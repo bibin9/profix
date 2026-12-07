@@ -7,6 +7,7 @@ import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Princ
 import { nextCode } from '../numbering.js'
 import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
+import { checkListValue } from '../lists.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
 const dec = (field: string, dp: number, max = '999999999999') =>
@@ -20,7 +21,8 @@ const trn = z.string().trim().regex(/^\d{15}$/, 'TRN must be 15 digits')
 const version = z.number().int().positive()
 
 const ItemIn = z.object({
-  sku, name: z.string().trim().min(1).max(200), barcode: barcode.nullish(),
+  sku: sku.optional(), name: z.string().trim().min(1).max(200), barcode: barcode.nullish(),
+  oldCode: z.string().trim().max(40).nullish().transform(v => v || null),
   uom: z.string().trim().toUpperCase().min(1), category: z.string().trim().max(80).default(''), group: z.string().trim().max(80).default(''),
   kind: z.enum(['stock', 'service', 'nonstock']).default('stock'),
   stdCost: dec('Cost', 4).default('0'), salePrice: dec('Sale price', 4).default('0'), minPrice: dec('Minimum price', 4).default('0'),
@@ -88,7 +90,7 @@ function checkItem(it: ItemInT) {
 }
 
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
-  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.active, i.version`
+  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.active, i.version`
 
 async function readItem(tx: Tx, companyId: string, s: string) {
   const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
@@ -99,6 +101,27 @@ async function readItem(tx: Tx, companyId: string, s: string) {
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
   vat_treatment AS "vatTreatment", currency, stage, active, version`
+
+/** Category and group must be on their lists (a group under its category); a record may keep a value that was since deactivated. */
+async function itemLists(tx: Tx, companyId: string, it: { category: string; group: string }, before?: { category: string; group: string }) {
+  if (it.category) it.category = (await checkListValue(tx, companyId, 'item_category', it.category, before?.category)).code
+  if (it.group) {
+    const g = await checkListValue(tx, companyId, 'item_group', it.group, before?.group)
+    if (g.parent && it.category && g.parent !== it.category) throw badRequest(`${g.code} is a group under ${g.parent}, not ${it.category}.`)
+    it.group = g.code
+  }
+}
+async function oldCodeFree(tx: Tx, companyId: string, oldCode: string | null, sku?: string) {
+  if (!oldCode) return
+  const r = (await tx.query('SELECT sku FROM item WHERE company_id=$1 AND lower(old_code)=lower($2) AND sku IS DISTINCT FROM $3', [companyId, oldCode, sku ?? null])).rows[0]
+  if (r) throw conflict(`Old code ${oldCode} is already used by ${r.sku}.`)
+}
+/** Country, currency and city must be on their lists. */
+async function partyLists(tx: Tx, companyId: string, b: { country: string; currency: string; city: string }, before?: { country: string; currency: string; city: string }) {
+  b.country = (await checkListValue(tx, companyId, 'country', b.country, before?.country)).code
+  b.currency = (await checkListValue(tx, companyId, 'currency', b.currency, before?.currency)).code
+  if (b.city) b.city = (await checkListValue(tx, companyId, 'city', b.city, before?.city)).code
+}
 
 export async function masterRoutes(app: FastifyInstance) {
   const db = app.db
@@ -131,7 +154,7 @@ export async function masterRoutes(app: FastifyInstance) {
     const r = await cq(db, p.companyId,
       `SELECT ${ITEM_COLS}, count(*) OVER() AS total FROM item i
         WHERE company_id=$1 AND ${activeSql(q.active)}
-          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR i.barcode = $2)
+          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR i.barcode = $2 OR i.old_code ILIKE '%'||$2||'%')
           AND ($3::text IS NULL OR i.category = $3)
         ORDER BY i.sku LIMIT $4 OFFSET $5`, [p.companyId, q.q ?? null, q.category ?? null, q.limit, q.offset])
     return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => x) }
@@ -158,16 +181,44 @@ export async function masterRoutes(app: FastifyInstance) {
     return r.rows[0]
   })
 
+  /** One box for a scanner or typed code: finds the item by its item code, any barcode, or the client's old code. */
+  app.get('/items/lookup/:code', async req => {
+    const p = me(req)
+    if (!can(p, 'inventory', 'view') && !can(p, 'sales', 'view') && !can(p, 'procurement', 'view')) throw forbidden()
+    const code = (req.params as { code: string }).code.trim()
+    const r = await cq(db, p.companyId,
+      `SELECT * FROM (
+         SELECT i.sku, i.uom, i.name, i.uom AS "stockUom", 1::numeric AS factor, 'sku' AS "matchedBy", 1 AS rank FROM item i WHERE i.company_id=$1 AND i.sku=upper($2) AND i.active
+         UNION ALL
+         SELECT b.sku, b.uom, i.name, i.uom, COALESCE(u.factor, 1), 'barcode', 2 FROM item_barcode b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku AND i.active
+           LEFT JOIN item_unit u ON u.company_id=b.company_id AND u.sku=b.sku AND u.uom=b.uom WHERE b.company_id=$1 AND b.barcode=$2
+         UNION ALL
+         SELECT i.sku, i.uom, i.name, i.uom, 1, 'oldCode', 3 FROM item i WHERE i.company_id=$1 AND lower(i.old_code)=lower($2) AND i.active
+       ) x ORDER BY rank LIMIT 1`, [p.companyId, code])
+    if (!r.rows[0]) throw notFound('Item')
+    const { rank: _r, ...row } = r.rows[0]
+    return row
+  })
+
   app.post('/items', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
-    const it = ItemIn.parse(req.body)
-    checkItem(it)
+    const body = ItemIn.parse(req.body)
     return withCompany(db, p.companyId, async tx => {
+      // No item code given: the next free one from the company's series (ITM-00001), skipping codes entered by hand.
+      let code = body.sku
+      while (!code) {
+        const c = await nextCode(tx, p.companyId, 'ITEM', 'ITM', 5)
+        if (!(await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, c])).rowCount) code = c
+      }
+      const it = { ...body, sku: code }
+      checkItem(it)
+      await itemLists(tx, p.companyId, it)
+      await oldCodeFree(tx, p.companyId, it.oldCode)
       await tx.query(
-        `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-        [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null])
+        `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin, old_code)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.oldCode])
       for (const u of it.units)
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null])
       await writeBarcodes(tx, p.companyId, it)
@@ -187,12 +238,14 @@ export async function masterRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const before = await readItem(tx, p.companyId, s)
       if (!before) throw notFound('Item')
+      await itemLists(tx, p.companyId, it, before)
+      await oldCodeFree(tx, p.companyId, it.oldCode, s)
       const r = await tx.query(
         `UPDATE item SET name=$3, barcode=$4, uom=$5, category=$6, item_group=$7, kind=$8, std_cost=$9, sale_price=$10, min_price=$11,
-                reorder_level=$12, tax_code=$13, hs_code=$14, origin=$15, active=$16, version=version+1
+                reorder_level=$12, tax_code=$13, hs_code=$14, origin=$15, active=$16, old_code=$18, version=version+1
           WHERE company_id=$1 AND sku=$2 AND version=$17`,
         [p.companyId, s, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice,
-          it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version])
+          it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version, it.oldCode])
       if (!r.rowCount) throw conflict('Someone else saved this item after you opened it. Reload and try again.')
       await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
       for (const u of it.units)
@@ -236,6 +289,7 @@ export async function masterRoutes(app: FastifyInstance) {
       if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
       const id = randomUUID()
       return withCompany(db, p.companyId, async tx => {
+        await partyLists(tx, p.companyId, b)
         const code = b.code || await nextCode(tx, p.companyId, kind.toUpperCase(), prefix)
         await tx.query(
           `INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days, credit_limit, vat_treatment, currency, stage)
@@ -256,6 +310,7 @@ export async function masterRoutes(app: FastifyInstance) {
       return withCompany(db, p.companyId, async tx => {
         const before = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, id])).rows[0]
         if (!before) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+        await partyLists(tx, p.companyId, b, before)
         const r = await tx.query(
           `UPDATE party SET name=$4, contact=$5, phone=$6, email=$7, address=$8, city=$9, country=$10, trn=$11, credit_days=$12, credit_limit=$13,
                   vat_treatment=$14, currency=$15, stage=$16, active=$17, version=version+1

@@ -711,6 +711,25 @@ export async function salesRoutes(app: FastifyInstance) {
     })
   })
 
+  /**
+   * The prices this customer was last invoiced for an item, newest first, for the popup on a sales line.
+   * Net unit price is after the line discount. Only invoices in branches this user can see.
+   */
+  app.get('/sales/last-prices', async req => {
+    const p = me(req)
+    requireSalesView(p)
+    const q = z.object({ customerId: z.string().min(1), sku: z.string().trim().toUpperCase().min(1), limit: z.coerce.number().int().min(1).max(20).default(5) }).parse(req.query)
+    const branches = p.branches === 'all' ? null : p.branches
+    const r = await cq(db, p.companyId,
+      `SELECT v.id AS "invoiceId", v.doc_no AS "docNo", v.doc_date AS date, w.branch_id AS "branchId", l.qty, l.unit_price AS "unitPrice", l.discount,
+              round(l.net / l.qty, 4) AS "netUnitPrice", l.tax_code AS "taxCode", l.credited_qty AS credited
+         FROM sales_invoice_line l JOIN sales_invoice v ON v.company_id=l.company_id AND v.id=l.invoice_id
+         JOIN warehouse w ON w.company_id=v.company_id AND w.id=v.wh
+        WHERE l.company_id=$1 AND v.customer_id=$2 AND l.sku=$3 AND ($4::text[] IS NULL OR v.branch_id = ANY($4))
+        ORDER BY v.doc_date DESC, v.doc_no DESC LIMIT $5`, [p.companyId, q.customerId, q.sku, branches, q.limit])
+    return { customerId: q.customerId, sku: q.sku, last: r.rows[0] ?? null, history: r.rows }
+  })
+
   /** Receivables by customer, aged by days past due (invoice date plus the customer's credit days). */
   app.get('/receivables', async req => {
     const p = me(req)

@@ -108,6 +108,20 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
   deliver, receive payment, credit note), so a button shows only when it is the valid next step.
 - Posted invoices, deliveries, receipts and credit notes cannot be changed or deleted, even directly in the database.
 
+## Dropdown lists, item codes and last price
+
+- **Every dropdown has a master and "+ New".** Full masters (customers, suppliers, items, units, VAT codes, accounts,
+  branches, warehouses) already have create screens. Smaller lists behind dropdowns (item categories, item groups
+  under a category, countries, cities under a country, currencies) are kept in `list_value`, with their own master
+  screen (`/api/lists/:list`) and the same API for the "+ New" popup. Each list says whether this user may add to it
+  (`canCreate`), so "+ New" shows only when it will work. Renaming keeps the code; deactivating removes a value from
+  dropdowns while records that use it keep it. Items, customers and suppliers only accept values on their lists.
+- **Item code** is generated (ITM-00001) when left blank; a code typed by hand is still accepted. The client's own
+  **old item code** is stored as well, unique per company, found by item search, and `/api/items/lookup/:code` finds an
+  item by item code, any barcode or old code from one box or scanner.
+- **Last price to this customer:** `/api/sales/last-prices?customerId=&sku=` gives what this customer was last
+  invoiced for the item (and the few before), for the popup on a sales line. Only branches the user can see.
+
 ## API
 
 | Method | Path | Who |
@@ -146,6 +160,10 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 | POST | /api/sales-invoices/:id/credit-note | finance: create |
 | POST | /api/customer-receipts | finance: post |
 | GET | /api/receivables | sales or finance: view |
+| GET | /api/lists, /api/lists/:list | signed in |
+| POST, PUT | /api/lists/:list, /api/lists/:list/:code | create in the list's module (inventory, crm/sales/procurement, finance) |
+| GET | /api/items/lookup/:code | inventory, sales or procurement: view |
+| GET | /api/sales/last-prices | sales or finance: view |
 
 ## Next
 

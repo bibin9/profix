@@ -6,6 +6,7 @@ import { postJournal } from './ledger.js'
 import { nextDocNo } from './numbering.js'
 import { createCompany } from './company.js'
 import { hashPassword } from './password.js'
+import { ensureListValue } from './lists.js'
 import { SAMPLE_ITEMS, SAMPLE_CUSTOMERS, SAMPLE_SUPPLIERS } from './sample-data.js'
 
 /** Fictional Marwa Coast Trading LLC with Dubai (two warehouses), Sharjah and Abu Dhabi, and one user per role. */
@@ -34,10 +35,14 @@ export async function seedSample(d: Db, password: string) {
       if (br !== 'all') for (const b of br) await tx.query(`INSERT INTO user_branch VALUES ('marwa',$1,$2)`, [id, b])
     }
     for (const [sku, name, barcode, uom, category, group, cost, price, reorder] of SAMPLE_ITEMS) {
+      await ensureListValue(tx, 'marwa', 'item_category', category, category)
+      await ensureListValue(tx, 'marwa', 'item_group', group, group, category)
       await tx.query(`INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, std_cost, sale_price, reorder_level, tax_code)
                       VALUES ('marwa',$1,$2,$3,$4,$5,$6,$7,$8,$9,'SR')`, [sku, name, barcode, uom, category, group, cost, price, reorder])
       await tx.query(`INSERT INTO item_barcode VALUES ('marwa',$1,$2,$3)`, [barcode, sku, uom])
     }
+    await ensureListValue(tx, 'marwa', 'city', 'Muscat', 'Muscat', 'OM')
+    await ensureListValue(tx, 'marwa', 'city', 'Shenzhen', 'Shenzhen', 'CN')
     let n = 0
     for (const [code, name, contact, phone, email, city, creditDays, stage] of SAMPLE_CUSTOMERS)
       await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage) VALUES ('marwa',$1,'customer',$2,$3,$4,$5,$6,$7,$8,$9)`,

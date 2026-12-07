@@ -4,6 +4,7 @@ import { defaultRoles } from './access.js'
 import { hashPassword, passwordProblem } from './password.js'
 import { audit } from './audit.js'
 import { DEFAULT_UOMS, DEFAULT_TAX_CODES, DEFAULT_ACCOUNTS } from './defaults.js'
+import { DEFAULT_LIST_VALUES, ensureListValue } from './lists.js'
 
 export interface NewCompany {
   id: string; name: string; trn?: string
@@ -30,6 +31,7 @@ export async function createCompany(db: Db, c: NewCompany): Promise<{ ownerId: s
     for (const a of DEFAULT_ACCOUNTS)
       await tx.query('INSERT INTO account (company_id, code, name, type, bank, system, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7)',
         [c.id, a.code, a.name, a.type, a.bank ?? false, !!a.purpose, a.purpose ?? null])
+    for (const [list, code, name, parent] of DEFAULT_LIST_VALUES) await ensureListValue(tx, c.id, list, code, name, parent)
     for (const b of c.branches ?? []) {
       const bid = `BR-${b.code}`
       await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [c.id, bid, b.code, b.name, b.city])
