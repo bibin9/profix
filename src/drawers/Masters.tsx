@@ -1,5 +1,5 @@
 import { customerRating } from '../lib/ratings'
-import { saveItemOnServer, savePartyOnServer } from '../lib/server'
+import { contraOnServer, linkPartyOnServer, saveItemOnServer, savePartyOnServer, unlinkPartyOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -498,9 +498,11 @@ function SupplierRatingSection({ id }: { id: string }) {
 
 /** A customer that is also a supplier: link the two records, one combined balance, and set one off against the other. */
 function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
-  const { idx, act, user, can, openDrawer } = useApp()
+  const { idx, act, user, can, openDrawer, server, serverAct } = useApp()
   const d = idx.data
   const p = d[type].find(x => x.id === id)!
+  // on the server, linking creates or changes a record on both sides, so it needs create rights for customers and for suppliers
+  const canLink = server ? (can('crm', 'create') || can('sales', 'create')) && (can('crm', 'create') || can('procurement', 'create')) : can('crm', 'create')
   const otherType = type === 'customers' ? 'suppliers' : 'customers'
   const otherLabel = otherType === 'suppliers' ? 'supplier' : 'customer'
   const nb = netBalance(d, type, id)
@@ -512,10 +514,10 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
   if (!nb) return <Section title={`Also a ${otherLabel}?`}>
     <p className="small muted">If {p.name} also {otherType === 'suppliers' ? 'sells to you' : 'buys from you'}, link a {otherLabel} record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.</p>
     {sameName.length > 0 && <p className="small" data-testid="cp-hint">There is a {otherLabel} with the same name: <b>{sameName[0].code} · {sameName[0].name}</b>.</p>}
-    {can('crm', 'create') && !linkOpen && <Btn onClick={() => { setLinkTo(sameName[0]?.id ?? ''); setLinkOpen(true) }} data-testid="cp-link">Also a {otherLabel}</Btn>}
+    {canLink && !linkOpen && <Btn onClick={() => { setLinkTo(sameName[0]?.id ?? ''); setLinkOpen(true) }} data-testid="cp-link">Also a {otherLabel}</Btn>}
     {linkOpen && <Modal title={`Also a ${otherLabel}`} onClose={() => setLinkOpen(false)} actions={<>
       <Btn onClick={() => setLinkOpen(false)}>Cancel</Btn>
-      <Btn variant="primary" data-testid="cp-link-save" onClick={() => { let o = ''; if (act(dd => { o = linkCounterpart(dd, type, id, user.id, linkTo || undefined).name }, () => linkTo ? `Linked to the ${otherLabel} ${o}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`)) setLinkOpen(false) }}>Link</Btn></>}>
+      <Btn variant="primary" data-testid="cp-link-save" onClick={() => { if (server) { const nm = d[otherType].find(x => x.id === linkTo)?.name; void serverAct(() => linkPartyOnServer(type, id, linkTo || undefined), () => linkTo ? `Linked to the ${otherLabel} ${nm}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`).then(r => { if (r) setLinkOpen(false) }); return } let o = ''; if (act(dd => { o = linkCounterpart(dd, type, id, user.id, linkTo || undefined).name }, () => linkTo ? `Linked to the ${otherLabel} ${o}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`)) setLinkOpen(false) }}>Link</Btn></>}>
       <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`}><select value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
         <option value="">Create a new {otherLabel} with the same details</option>
         {d[otherType].filter(x => !x.counterpartId).map(x => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</select></Field>
@@ -528,14 +530,14 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
       <KV items={[['They owe us (receivable)', fmtAED(nb.receivable)], ['We owe them (payable)', fmtAED(nb.payable)], ['Net', <b key="n" data-testid="cp-net">{nb.summary}</b>]]} />
       <div className="inline-form">
         {can('finance', 'post') && nb.canSetOff > 0.005 && <Btn variant="primary" onClick={() => setSetOff({ amount: String(nb.canSetOff), date: today(), note: '' })} data-testid="cp-contra">Set off {fmtAED(nb.canSetOff)}</Btn>}
-        {can('crm', 'create') && contras.length === 0 && <button className="link small" onClick={() => act(dd => unlinkCounterpart(dd, type, id, user.id), 'Unlinked.')} data-testid="cp-unlink">Unlink</button>}
+        {canLink && contras.length === 0 && <button className="link small" onClick={() => server ? void serverAct(() => unlinkPartyOnServer(type, id), 'Unlinked.') : act(dd => unlinkCounterpart(dd, type, id, user.id), 'Unlinked.')} data-testid="cp-unlink">Unlink</button>}
       </div>
       {contras.length > 0 && <table className="dt compact-table" data-testid="cp-contras"><thead><tr><th>Contra</th><th>Date</th><th className="num">Amount</th><th>Journal</th></tr></thead>
-        <tbody>{contras.map(c => <tr key={c.id}><td>{c.no}</td><td>{fmtDate(c.date)}</td><td className="num">{fmtAED(c.amount)}</td><td>{d.journals.find(j => j.id === c.journalId)?.no}</td></tr>)}</tbody></table>}
+        <tbody>{contras.map(c => <tr key={c.id}><td>{c.no}</td><td>{fmtDate(c.date)}</td><td className="num">{fmtAED(c.amount)}</td><td>{c.journalNo ?? d.journals.find(j => j.id === c.journalId)?.no}</td></tr>)}</tbody></table>}
     </div>
     {setOff && <Modal title="Set off receivable against payable" onClose={() => setSetOff(null)} actions={<>
       <Btn onClick={() => setSetOff(null)}>Cancel</Btn>
-      <Btn variant="primary" data-testid="cp-contra-save" onClick={() => { let no = ''; if (act(dd => { no = postContra(dd, { customerId: nb.customer.id, amount: Number(setOff.amount), date: setOff.date, note: setOff.note }, user.id).no }, () => `Contra ${no} posted: AED ${Number(setOff.amount).toFixed(2)} set off.`)) setSetOff(null) }}>Post contra</Btn></>}>
+      <Btn variant="primary" data-testid="cp-contra-save" onClick={() => { if (server) { void serverAct(() => contraOnServer({ partyId: nb.customer.id, amount: Number(setOff.amount), date: setOff.date, notes: setOff.note }), r => `Contra ${r.docNo} posted: AED ${Number(r.amount).toFixed(2)} set off.`).then(r => { if (r) setSetOff(null) }); return } let no = ''; if (act(dd => { no = postContra(dd, { customerId: nb.customer.id, amount: Number(setOff.amount), date: setOff.date, note: setOff.note }, user.id).no }, () => `Contra ${no} posted: AED ${Number(setOff.amount).toFixed(2)} set off.`)) setSetOff(null) }}>Post contra</Btn></>}>
       <p className="small">Clears the oldest invoices of {nb.customer.name} against the oldest bills of {nb.supplier.name}, and posts Dr Accounts Payable, Cr Accounts Receivable. At most {fmtAED(nb.canSetOff)}.</p>
       <Field label="Amount (AED)"><input type="number" min={0} max={nb.canSetOff} step={0.01} value={setOff.amount} onChange={e => setSetOff({ ...setOff, amount: e.target.value })} data-testid="cp-contra-amount" /></Field>
       <Field label="Date"><input type="date" value={setOff.date} onChange={e => setSetOff({ ...setOff, date: e.target.value })} /></Field>

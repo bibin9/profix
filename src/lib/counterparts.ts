@@ -9,7 +9,7 @@ import { round2, today, uid } from './util'
 
 const fmtN = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fail = (m: string): never => { throw new PostingError(m) }
-export interface Contra { id: string; no: string; date: string; customerId: string; supplierId: string; amount: number; journalId: string; invoices: { docId: string; amount: number }[]; bills: { docId: string; amount: number }[]; by: string; note?: string }
+export interface Contra { id: string; no: string; date: string; customerId: string; supplierId: string; amount: number; journalId: string; invoices: { docId: string; amount: number }[]; bills: { docId: string; amount: number }[]; by: string; note?: string; journalNo?: string }
 
 const SHARED = ['name', 'contact', 'phone', 'email', 'city', 'trn', 'creditDays', 'country', 'currency'] as const
 

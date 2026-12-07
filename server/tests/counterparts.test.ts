@@ -103,6 +103,8 @@ test('a contra sets off invoices against bills, oldest first, and posts Dr Payab
   assert.equal((await send('POST', '/api/contras', { partyId: supp }, FIN)).statusCode, 409)
   // Listed and readable; the link cannot be undone once balances were set off.
   assert.equal((await ok(get(`/api/contras?partyId=${supp}`, FIN))).length, 1)
+  // each contra names the journal it posted
+  assert.match((await ok(get(`/api/contras?partyId=${supp}`, FIN)))[0].journalNo, /^JV-/)
   assert.equal((await ok(get(`/api/contras/${k.id}`, OWN))).notes, 'Agreed with Faisal by phone')
   assert.equal((await send('POST', '/api/customers/c4/unlink', {}, OWN)).statusCode, 409)
   // A contra counts as settling the invoice in the customer's rating.

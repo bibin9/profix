@@ -5,6 +5,7 @@
    in server mode (see store.act), so nothing is ever kept only in one browser. */
 import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn } from './types'
 import { emptyData } from './seed'
+import type { Contra } from './counterparts'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
 export const SERVER = import.meta.env?.VITE_SERVER === '1'
@@ -107,7 +108,7 @@ export const createCompanyOnServer = (b: { name: string; trn?: string; owner: { 
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
-  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns] = await Promise.all([
+  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     safe(all<SItem>('/items?active=all'), []),
     safe(all<SParty>('/customers?active=all'), []),
@@ -125,6 +126,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<SAdj[]>('GET', '/adjustments'), []),
     safe(api<SQuote[]>('GET', '/quotations'), []),
     safe(api<SCredit[]>('GET', '/credit-notes'), []),
+    safe(api<SContra[]>('GET', '/contras'), []),
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
@@ -173,10 +175,23 @@ export async function loadServerData(me: Me): Promise<Data> {
       lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0 })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total) }
   })
   d.stockEntries = adjs.map(mapAdjustment).filter((e): e is StockEntry => !!e)
+  d.contras = ctrs.map((c): Contra => ({ id: c.id, no: c.docNo, date: String(c.date).slice(0, 10), customerId: c.customerId, supplierId: c.supplierId, amount: n(c.amount), journalId: '', invoices: [], bills: [], by: '',
+    ...(c.notes ? { note: c.notes } : {}), ...(c.journalNo ? { journalNo: c.journalNo } : {}) }))
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- customer that is also a supplier: link and contra ---------------- */
+export interface SContra { id: string; docNo: string; date: string; customerId: string; supplierId: string; amount: string; notes: string; journalNo: string | null }
+/** Mark a customer as also a supplier (or the other way round): link an existing record, or create one with the same details. */
+export const linkPartyOnServer = (type: 'customers' | 'suppliers', id: string, counterpartId?: string) =>
+  api<Record<string, SParty>>('POST', `/${type}/${id}/link`, counterpartId ? { counterpartId } : {})
+/** Undo the link while nothing has been set off between the two. */
+export const unlinkPartyOnServer = (type: 'customers' | 'suppliers', id: string) => api('POST', `/${type}/${id}/unlink`, {})
+/** Set off what they owe us against what we owe them: oldest invoices against oldest bills, Dr Payable, Cr Receivable. */
+export const contraOnServer = (b: { partyId: string; amount: number; date: string; notes: string }) =>
+  api<{ docNo: string; amount: string; journal: string | null }>('POST', '/contras', { partyId: b.partyId, amount: dec(b.amount, 2), date: b.date, notes: b.notes })
 
 /* ---------------- sales returns (credit notes) ---------------- */
 export interface SCredit { id: string; docNo: string; date: string; invoiceId: string; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; postedBy: string | null
@@ -320,8 +335,8 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
   const lines = po.lines.filter(l => n(l.toBill) > 0).map(l => ({ poLineNo: l.lineNo, qty: dec(n(l.toBill)) }))
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines })
 }
-export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string }) {
-  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
+export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string }) {
+  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...(p.branchId ? { branchId: p.branchId } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
 }
 export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; allocations: { billId: string; amount: number }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })

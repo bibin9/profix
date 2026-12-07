@@ -45,7 +45,10 @@ export function BillView({ id }: { id: string }) {
 }
 
 export function BillNew({ poId }: { poId?: string }) {
-  const { idx, act, openDrawer, closeDrawer, server, serverAct } = useApp()
+  const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
+  // on the server an expense bill belongs to a branch: the one in view, else the user's first
+  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
   const billable = idx.data.pos.filter(p => unbilledReceipts(idx.data, p.id).length)
   const [mode, setMode] = useState<'po' | 'expense'>(poId || billable.length ? 'po' : 'expense')
   const [po, setPo] = useState(poId ?? billable[0]?.id ?? '')
@@ -62,7 +65,7 @@ export function BillNew({ poId }: { poId?: string }) {
   const poNet = round2(open.reduce((s, r) => s + r.lines.reduce((t, l) => t + l.qty * (poDoc?.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0), 0))
   const save = () => {
     if (server) {
-      void serverAct(() => mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: Number(net), date, memo }), r => `Bill ${r.docNo} recorded.`)
+      void serverAct(() => mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: Number(net), date, memo, branchId }), r => `Bill ${r.docNo} recorded.`)
         .then(r => { if (r) closeDrawer() })
       return
     }
@@ -84,6 +87,7 @@ export function BillNew({ poId }: { poId?: string }) {
           <Field label="Expense account"><MasterSelect kind="account" accountType="Expense" value={account} onChange={v => setAccount(v)}>{idx.data.accounts.filter(a => a.type === 'Expense' && !a.system || ['1500', '1510'].includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
           <Field label="Amount before VAT"><input type="number" min={0} step="0.01" value={net} onChange={e => setNet(e.target.value)} /></Field>
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA October" /></Field>
+          {server && myBranches.length > 1 && <Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="bill-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
         </>}
         <Field label="Supplier invoice no."><input value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
         <Field label="Bill date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>

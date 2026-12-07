@@ -484,3 +484,83 @@ test('sales return on the server: finance takes goods back on a delivered invoic
   await expect(page.getByTestId('inv-return')).toHaveCount(0)
   await shot(page, 'srv-21-invoice-fully-returned')
 })
+
+test('customer that is also a supplier on the server: the owner links it, finance sets off part then the rest, and the button goes; sales cannot set off', async ({ page }) => {
+  await signIn(page, 'layla')
+  const name = `Gulf Contra Trading ${Date.now() % 100000}`
+  const cu = await (await page.request.post('/api/customers', { data: { name, city: 'Dubai', creditDays: 30 } })).json() as { id: string }
+  await page.goto('/#/masters/customers')
+  await page.getByRole('row', { name: new RegExp(name) }).first().click()
+  const dr = page.locator('.drawer').last()
+  await dr.getByTestId('cp-link').click()
+  await page.getByTestId('cp-link-save').click()
+  await expect(page.locator('.toast').last()).toContainText('Supplier record created and linked')
+  const c = await apiGet<{ counterpartId: string | null }>(page, `/customers/${cu.id}`)
+  expect(c.counterpartId).toBeTruthy()
+  await expect(page.getByTestId('cp-balance')).toBeVisible()
+  // they owe us an invoice; we owe them a bill of 300 + VAT
+  const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: cu.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 10 }] } })).json() as { docNo: string; total: string }
+  expect(inv.docNo).toBeTruthy()
+  const billR = await page.request.post('/api/purchase-bills', { data: { supplierId: c.counterpartId, branchId: 'BR-DXB', supplierInvoiceNo: `GCT-${Date.now() % 100000}`, lines: [{ account: '6200', description: 'Freight', qty: '1', unitPrice: '300' }] } })
+  const bill = await billR.json() as { docNo: string; total: string; message?: string }
+  expect(bill.message ?? '').toBe('')
+  expect(Number(bill.total)).toBe(315)
+  await signOut(page)
+  // the sales role sees the combined balance but cannot set off
+  await signIn(page, 'aisha')
+  await page.goto('/#/masters/customers')
+  await page.getByRole('row', { name: new RegExp(name) }).first().click()
+  await expect(page.getByTestId('cp-net')).toBeVisible()
+  await expect(page.getByTestId('cp-contra')).toHaveCount(0)
+  await signOut(page)
+  // finance sets off 200, then the remaining 115
+  await signIn(page, 'arjun')
+  await page.goto('/#/masters/customers')
+  await page.getByRole('row', { name: new RegExp(name) }).first().click()
+  await expect(page.getByTestId('cp-contra')).toContainText('315.00')
+  await page.getByTestId('cp-contra').click()
+  await page.getByTestId('cp-contra-amount').fill('200')
+  await shot(page, 'srv-22-contra-set-off')
+  await page.getByTestId('cp-contra-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Contra CTR-\S+ posted: AED 200.00 set off/)
+  await expect(page.getByTestId('cp-contras')).toContainText('JV-')
+  await expect(page.getByTestId('cp-contra')).toContainText('115.00')
+  // with a set-off on record, the link can no longer be undone
+  await expect(page.getByTestId('cp-unlink')).toHaveCount(0)
+  await page.getByTestId('cp-contra').click()
+  await page.getByTestId('cp-contra-save').click()
+  await expect(page.locator('.toast').last()).toContainText('AED 115.00 set off')
+  await expect(page.getByTestId('cp-contra')).toHaveCount(0)
+  await shot(page, 'srv-23-contra-settled')
+  const ks = await apiGet<{ amount: string; journalNo: string }[]>(page, `/contras?partyId=${cu.id}`)
+  expect(ks.map(k => Number(k.amount)).sort((a, b) => a - b)).toEqual([115, 200])
+  expect(ks.every(k => /^JV-/.test(k.journalNo))).toBe(true)
+  const b = await apiGet<{ payable: string }>(page, `/parties/${cu.id}/balance`)
+  expect(Number(b.payable)).toBe(0)
+})
+
+test('expense bill on the server (no PO): finance records it from the popup against the branch chosen; the storekeeper has no new-bill key', async ({ page }) => {
+  await signIn(page, 'arjun')
+  await page.keyboard.press('F9')
+  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
+  const dr = page.locator('.drawer').last()
+  await dr.locator('.field', { hasText: 'Amount before VAT' }).locator('input').fill('500')
+  await dr.locator('.field', { hasText: 'Description' }).locator('input').fill('Sharjah warehouse electricity')
+  const ref = `SEWA-${Date.now() % 100000}`
+  await page.getByTestId('bill-ref').fill(ref)
+  // arjun works in more than one branch, so the popup asks which one the bill belongs to
+  await page.getByTestId('bill-branch').selectOption({ label: 'Sharjah' })
+  await shot(page, 'srv-24-expense-bill')
+  await page.getByTestId('bill-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
+  // the first supplier may be overseas (reverse charge), so the check is on the amount before VAT
+  const b = (await apiGet<{ id: string; supplierInvoiceNo: string; subtotal: string }[]>(page, '/purchase-bills')).find(x => x.supplierInvoiceNo === ref)!
+  expect(Number(b.subtotal)).toBe(500)
+  const full = await apiGet<{ branchId: string }>(page, `/purchase-bills/${b.id}/landed-cost`)
+  expect(full.branchId).toBe('BR-SHJ')
+  await closeAll(page)
+  await signOut(page)
+  await signIn(page, 'yousuf')
+  await page.keyboard.press('F9')
+  await expect(page.getByTestId('bill-save')).toHaveCount(0)
+})

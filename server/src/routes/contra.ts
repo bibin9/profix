@@ -143,7 +143,8 @@ export async function contraRoutes(app: FastifyInstance) {
     requirePerm(p, 'finance', 'view')
     const q = z.object({ partyId: z.string().optional() }).parse(req.query)
     return withCompany(db, p.companyId, async tx => (await tx.query(
-      `SELECT k.id, k.doc_no AS "docNo", k.doc_date AS date, k.customer_id AS "customerId", k.supplier_id AS "supplierId", c.name, k.amount, k.branch_id AS "branchId", k.notes
+      `SELECT k.id, k.doc_no AS "docNo", k.doc_date AS date, k.customer_id AS "customerId", k.supplier_id AS "supplierId", c.name, k.amount, k.branch_id AS "branchId", k.notes,
+              (SELECT j.doc_no FROM journal j WHERE j.company_id=k.company_id AND j.source_type='contra' AND j.source_id=k.id LIMIT 1) AS "journalNo"
          FROM contra k JOIN party c ON c.company_id=k.company_id AND c.id=k.customer_id
         WHERE k.company_id=$1 AND ($2::text IS NULL OR $2 IN (k.customer_id, k.supplier_id)) ORDER BY k.doc_date DESC, k.doc_no DESC LIMIT 500`,
       [p.companyId, q.partyId ?? null])).rows)
