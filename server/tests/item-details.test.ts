@@ -44,7 +44,7 @@ test('shelf life and serials; a bad serial prefix is refused', async () => {
 
 test('opening stock with batches, manufacturing and expiry dates: on a new item, and later on an item never stocked, posted with the change', async () => {
   await ok(req('PUT', '/api/settings/batches', OWN, { batchTracking: true }))
-  const d = (n: number) => { const x = new Date(); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
+  const d = (n: number) => { const x = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()) + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
   const it = await ok(req('POST', '/api/items', OWN, { sku: 'SIL-300', name: 'Silicone sealant 300ml', uom: 'PCS', stdCost: '8', batchTracked: true, hasExpiry: true, shelfLifeDays: 365,
     openingStock: { qty: '30', unitCost: '8', stores: [{ wh: 'WH-DXB-MAIN', qty: '30', batches: [{ batchNo: 'L-2411', qty: '20', mfgDate: d(-60), expiryDate: d(300) }, { batchNo: 'L-2412', qty: '10', mfgDate: d(-30), expiryDate: d(330) }] }] } }))
   assert.equal(it.shelfLifeDays, 365); assert.equal(it.openingStock.length, 1)

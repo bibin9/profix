@@ -16,6 +16,7 @@ import { ActivityPanel } from './Crm'
 import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, compoundName, compoundUnits, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
 import { MasterSelect } from '../components/MasterSelect'
+import { ListSelect, listValues } from '../components/ListSelect'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal } from '../components/ui'
@@ -42,7 +43,9 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const splitLeft = split ? Number(osTotal) - Object.values(split).reduce((t, v) => t + (Number(v) || 0), 0) : 0
   const openSplit = () => { const first = blankOs().wh; setSplit(Object.fromEntries(os.filter(l => Number(l.qty) > 0).map(l => [l.wh, l.qty]).concat(os.some(l => Number(l.qty) > 0) ? [] : [[first, osTotal]]))) }
   const applySplit = () => { if (!split || splitLeft !== 0) return; const rate = os.find(l => l.rate)?.rate ?? ''; const ls = Object.entries(split).filter(([, q]) => Number(q) > 0).map(([wh, qty]) => ({ ...blankOs(), wh, qty, rate })); setOs(ls.length ? ls : [blankOs()]); setSplit(null) }
-  const [f, setF] = useState<Item>(existing ?? { sku: '', name: '', barcode: '', uom: 'PCS', category: 'Lighting', group: 'Indoor Lighting', cost: 0, price: 0, reorderLevel: 10 })
+  const [f, setF] = useState<Item>(existing ?? { sku: '', name: '', barcode: '', uom: 'PCS', cost: 0, price: 0, reorderLevel: 10,
+    // the demo's usual class; on the server only when the company has it on its lists
+    ...(!server || listValues(idx.data, 'item_group', 'Lighting').some(g => g.code === 'Indoor Lighting') ? { category: 'Lighting', group: 'Indoor Lighting' } : { category: '', group: '' }) })
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
   const cats = [...new Set(idx.data.items.map(i => i.category))], groups = [...new Set(idx.data.items.map(i => i.group))]
   const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
@@ -89,8 +92,14 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
         <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
         <Field label="Stock unit" hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        {server ? <>
+          <Field label="Stock category"><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>
+          <Field label="Stock group" hint={f.category ? undefined : 'Choose the category first to see its groups'}><ListSelect list="item_group" noun="stock group" parent={f.category} value={f.group} onChange={v => setF(x => ({ ...x, group: v }))} testid="item-group" /></Field>
+        </> : <>
         <Field label="Stock category"><input list="cats" value={f.category} onChange={s('category')} /><datalist id="cats">{cats.map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
+        </>}
+        {server && <Field label="Cost centre" hint="Where its sales and costs are reported"><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="item-cc" /></Field>}
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
         <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
@@ -100,7 +109,11 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
       <h3 className="form-sub">Reporting</h3>
       <p className="small muted">Used to group and filter the sales reports, such as Brand Wise or Department Wise.</p>
       <div className="form-grid">
-        {([['brand', 'Brand'], ['division', 'Division'], ['department', 'Department'], ['itemType', 'Item type'], ['color', 'Colour'], ['finish', 'Finish'], ['size', 'Size']] as const).map(([k, label]) => {
+        {server && ([['brand', 'Brand', 'brand'], ['division', 'Division', 'division'], ['department', 'Department', 'department'], ['itemType', 'Item type', 'item_type']] as const).map(([k, label, list]) =>
+          <Field key={k} label={label}><ListSelect list={list} value={f[k] ?? ''} onChange={v => setF(x => ({ ...x, [k]: v || undefined }))} testid={`item-${k}`} /></Field>)}
+        {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes('item')).map(l =>
+          <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`item-f-${l.list}`} /></Field>)}
+        {([['brand', 'Brand'], ['division', 'Division'], ['department', 'Department'], ['itemType', 'Item type'], ['color', 'Colour'], ['finish', 'Finish'], ['size', 'Size']] as const).filter(([k]) => !server || ['color', 'finish', 'size'].includes(k)).map(([k, label]) => {
           const opts = [...new Set(idx.data.items.map(i => i[k]).filter(Boolean))] as string[]
           return <Field key={k} label={label}><input list={`item-${k}-list`} value={f[k] ?? ''} onChange={e => setF(x => ({ ...x, [k]: e.target.value.trim() ? e.target.value : undefined }))} data-testid={`item-${k}`} /><datalist id={`item-${k}-list`}>{opts.map(o => <option key={o} value={o} />)}</datalist></Field>
         })}
@@ -236,7 +249,8 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
         <Field label="Company name" wide><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Phone"><input value={f.phone} onChange={s('phone')} /></Field>
-        <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>
+        {server ? <Field label="City / emirate"><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
+          : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
         {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
@@ -250,7 +264,8 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Phone"><input value={f.phone} onChange={s('phone')} /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={s('email')} /></Field>
-        <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>
+        {server ? <Field label="City / emirate"><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
+          : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
         <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><select value={f.currency ?? ''} onChange={e => setF(x => ({ ...x, currency: e.target.value || undefined }))} data-testid="party-currency"><option value="">AED</option>{CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
@@ -263,6 +278,9 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
           return <Field key={k} label={label}><input list={`party-${k}-list`} value={f[k] ?? ''} placeholder={ph} onChange={e => setF(x => ({ ...x, [k]: e.target.value.trim() ? e.target.value : undefined }))} data-testid={`party-${k}`} /><datalist id={`party-${k}-list`}>{opts.map(o => <option key={o} value={o} />)}</datalist></Field>
         })}
         {type === 'customers' && <Field label="Lead stage"><select value={f.stage} onChange={s('stage')}>{STAGES.map(x => <option key={x}>{x}</option>)}</select></Field>}
+        {server && <Field label="Cost centre" hint="Where this party's sales or purchases are reported"><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="party-cc" /></Field>}
+        {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes(type === 'customers' ? 'customer' : 'supplier')).map(l =>
+          <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
       </div>
       <h3 className="form-sub">Address</h3>
       <div className="form-grid">
@@ -271,7 +289,8 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
         <Field label="Emirate / state"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} placeholder="e.g. Dubai" data-testid="party-state" /></Field>
         <Field label="PO Box"><input value={f.poBox ?? ''} onChange={e => setF(x => ({ ...x, poBox: e.target.value }))} data-testid="party-pobox" /></Field>
         <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} /></Field>
-        <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => setF(x => ({ ...x, country: e.target.value }))} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>
+        {server ? <Field label="Country"><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={v => setF(x => ({ ...x, country: v, city: x.city && listValues(idx.data, 'city', v, '').some(c => c.code === x.city) ? x.city : '' }))} testid="party-country" /></Field>
+          : <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => setF(x => ({ ...x, country: e.target.value }))} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>}
       </div>
       {!hasOpening && can('finance', 'post') && <>
         <h3 className="form-sub">Opening balance</h3>

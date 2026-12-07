@@ -4,6 +4,16 @@ import { isReportGroup } from './transactions'
 /** Master data: the lists every transaction picks from. Each one still lives in its own module (same address, same
  *  permissions, same industry and edition switches) but the menu shows them together under Masters. */
 export interface MasterDef { id: string; label: string; module: ModuleId; page: string; blurb: string; count: (d: Data) => number; /** The menu group it is listed under: Accounts, Inventory, HR & Payroll or CRM. */ group: MasterGroup }
+/** The server build (VITE_SERVER=1); the GitHub Pages demo never sets it, so server-only masters stay out of the demo. */
+const SERVER_BUILD = import.meta.env?.VITE_SERVER === '1'
+/** Masters that exist only on the server (kept in its value lists and bank master). */
+const SERVER_MASTERS: MasterDef[] = [
+  { id: 'cost-centre-master', group: 'finance', label: 'Cost Centres', module: 'finance', page: 'cost-centre-master', blurb: 'Head office, each branch, projects: set on items, customers, suppliers, banks and journal lines.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'cost_centre' && v.active).length },
+  { id: 'bank-accounts', group: 'finance', label: 'Bank Accounts', module: 'finance', page: 'bank-accounts', blurb: 'Your banks: IBAN, SWIFT, account number and currency, each with its ledger account.', count: d => (d.bankAccounts ?? []).filter(b => b.active).length },
+  { id: 'item-lists', group: 'inventory', label: 'Brands, Divisions & Item Types', module: 'inventory', page: 'item-lists', blurb: 'Brands, divisions, departments and item types items are reported by.', count: d => (d.lists?.values ?? []).filter(v => ['brand', 'division', 'department', 'item_type'].includes(v.list) && v.active).length },
+  { id: 'places', group: 'crm', label: 'Countries & Cities', module: 'crm', page: 'places', blurb: 'Countries and the cities under them, picked on customers and suppliers.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'city' && v.active).length },
+  { id: 'own-lists', group: 'general', label: 'Your Own Lists', module: 'settings', page: 'lists', blurb: 'Lists you make yourself, such as Warranty or Region, shown as fields on items, customers or suppliers.', count: d => (d.lists?.defs ?? []).filter(l => l.custom && l.active).length },
+]
 export const MASTERS: MasterDef[] = [
   { id: 'items', group: 'inventory', label: 'Items', module: 'inventory', page: 'items', blurb: 'Products and services you buy, stock and sell, with their units, cost and price.', count: d => d.items.length },
   { id: 'variants', group: 'inventory', label: 'Item Variants', module: 'inventory', page: 'variants', blurb: 'One product in many sizes or colours, each a stock item of its own.', count: d => d.items.filter(i => i.variantOf).length },
@@ -25,13 +35,16 @@ export const MASTERS: MasterDef[] = [
   { id: 'currencies', group: 'finance', label: 'Currencies & Rates', module: 'finance', page: 'currencies', blurb: 'Foreign currencies and their exchange rates.', count: d => new Set((d.fxRates ?? []).map(r => r.currency)).size },
   { id: 'boms', group: 'inventory', label: 'Bills of Materials', module: 'manufacturing', page: 'boms', blurb: 'What goes into each item you make.', count: d => (d.boms ?? []).length },
   { id: 'locations', group: 'inventory', label: 'Branches & Warehouses', module: 'branches', page: 'locations', blurb: 'Where you trade from and hold stock.', count: d => d.warehouses.length },
+  ...(SERVER_BUILD ? SERVER_MASTERS : []),
 ]
 export const masterById = (id: string) => MASTERS.find(m => m.id === id)
 /** Masters are grouped in four: Accounts, Inventory, HR & Payroll and CRM. The menu opens each group in place. */
-export const MASTER_GROUPS = [
+export type MasterGroup = 'finance' | 'inventory' | 'hr' | 'crm' | 'general'
+export const MASTER_GROUPS: readonly { id: MasterGroup; label: string }[] = [
   { id: 'finance', label: 'Accounts' }, { id: 'inventory', label: 'Inventory' }, { id: 'hr', label: 'HR & Payroll' }, { id: 'crm', label: 'CRM' },
-] as const
-export type MasterGroup = typeof MASTER_GROUPS[number]['id']
+  // the server's own lists (dynamic masters)
+  ...(SERVER_BUILD ? [{ id: 'general' as const, label: 'General' }] : []),
+]
 export const isMasterGroup = (p: string) => MASTER_GROUPS.some(g => g.id === p)
 export const masterOf = (m: ModuleId, p: string | undefined) => (p ? MASTERS.find(x => x.module === m && x.page === p) : undefined)
 export const isMasterPage = (m: ModuleId, p: string) => m !== 'masters' && !!masterOf(m, p)

@@ -13,6 +13,8 @@ export type Uom = string
 export interface ItemUnit { uom: string; factor: number; barcode?: string; price?: number }
 export interface Item {
   sku: string; name: string; barcode: string; uom: Uom
+  /** Server: the cost centre its postings default to, and the company's own list fields ({ u_warranty: '1 year' }). */
+  costCentre?: string; fields?: Record<string, string>
   category: string; group: string; cost: number; price: number; reorderLevel: number
   /** Lot tracking with shelf life (days, 0 = no expiry), unit serial numbers, and buying/selling units other than the stock unit. */
   batchTracked?: boolean; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string
@@ -49,6 +51,8 @@ export interface Account { code: string; name: string; type: AccountType; bank?:
 export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
 export interface Party {
   id: string; code: string; name: string; contact: string; phone: string
+  /** Server: cost centre and the company's own list fields. */
+  costCentre?: string; fields?: Record<string, string>
   email: string; city: string; trn: string; creditDays: number; stage?: LeadStage
   /** Postal address (server mode keeps these with the party). */
   address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string
@@ -232,8 +236,15 @@ export interface LandedCost {
   alloc: { movementId: string; sku: string; qty: number; perUnit: number }[]; by: string
 }
 
+/** Server value lists: built-in ones (stock categories and groups, cost centres, countries …) and the company's own. */
+export interface ListDef { list: string; label: string; parent: string | null; enterCode: boolean; canCreate: boolean; custom: boolean; appliesTo: string[]; active: boolean; version?: number }
+export interface ListValue { list: string; code: string; name: string; parent: string | null; active: boolean; sort: number; version: number }
+/** Server: a bank account's details behind its bank ledger account. */
+export interface BankAccountRec { id: string; account: string; ledgerName: string; bankName: string; accountName: string; accountNo: string; iban: string | null; swift: string | null; bankBranch: string; currency: string; branchId: string | null; costCentre: string | null; active: boolean; version: number; balance: string }
 export interface Data {
   version: number; seededOn: string; company: CompanyProfile
+  /** Server only. */
+  lists?: { defs: ListDef[]; values: ListValue[] }; bankAccounts?: BankAccountRec[]
   branches: Branch[]; warehouses: Warehouse[]; items: Item[]; accounts: Account[]
   /** Your own account groups and sub-groups; the primary groups are fixed in coa.ts. */
   accountGroups?: import('./coa').AccountGroup[]

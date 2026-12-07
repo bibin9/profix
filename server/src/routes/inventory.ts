@@ -8,6 +8,7 @@ import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
+import { checkListValue } from '../lists.js'
 import { me } from '../app.js'
 import { FxIn, fxCols } from '../fx.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
@@ -479,7 +480,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const q = z.object({ sourceId: z.string().optional(), sourceType: z.string().optional(), account: z.string().optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration,
-              l.account, a.name AS "accountName", l.debit, l.credit, l.branch_id AS "branchId"
+              l.account, a.name AS "accountName", l.debit, l.credit, l.branch_id AS "branchId", l.cost_centre AS "costCentre"
          FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
         WHERE j.company_id=$1 AND ($2::text IS NULL OR j.source_id=$2) AND ($3::text IS NULL OR l.account=$3) AND ($5::text IS NULL OR j.source_type=$5)
         ORDER BY j.posted_at DESC, j.doc_no, l.id LIMIT $4`, [p.companyId, q.sourceId ?? null, q.account ?? null, q.limit, q.sourceType ?? null])).rows
@@ -497,7 +498,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     })
     const b = z.object({
       date: docDate, branchId: z.string().optional(), narration: z.string().trim().min(1, 'Describe the journal.').max(300),
-      lines: z.array(z.object({ account: z.string().trim().min(1), debit: money.default(D(0)), credit: money.default(D(0)), narration: z.string().max(300).optional() })).min(2, 'A journal needs at least two lines.').max(100),
+      lines: z.array(z.object({ account: z.string().trim().min(1), debit: money.default(D(0)), credit: money.default(D(0)), narration: z.string().max(300).optional(), costCentre: z.string().trim().max(40).nullish() })).min(2, 'A journal needs at least two lines.').max(100),
+      // the cost centre for every line that does not name its own
+      costCentre: z.string().trim().max(40).nullish(),
       // entered in a foreign currency: the lines are in it; the books take them in AED at the rate
       fx: FxIn,
     }).parse(req.body)
@@ -532,9 +535,13 @@ export async function inventoryRoutes(app: FastifyInstance) {
         if (a.purpose && ['ar', 'ap', 'inventory'].includes(a.purpose))
           throw badRequest(`${a.code} · ${a.name} is kept by its own documents (${a.purpose === 'inventory' ? 'stock entries' : a.purpose === 'ar' ? 'invoices, receipts and credit notes' : 'bills and payments'}). Use those instead of a journal.`)
       }
+      const ccs = new Map<string, string>()
+      for (const c of new Set([b.costCentre, ...b.lines.map(l => l.costCentre)].filter((x): x is string => !!x)))
+        ccs.set(c, (await checkListValue(tx, p.companyId, 'cost_centre', c)).code)
+      const ccOf = (l: { costCentre?: string | null }) => { const c = l.costCentre || b.costCentre; return c ? ccs.get(c)! : null }
       const id = randomUUID()
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'manual', sourceId: id, narration: b.narration,
-        lines: b.lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.narration ? { narration: l.narration } : {}) })), ...(fx[0] ? { fx: { currency: fx[0], rate: fx[1]! } } : {}) })
+        lines: b.lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit, costCentre: ccOf(l), ...(l.narration ? { narration: l.narration } : {}) })), ...(fx[0] ? { fx: { currency: fx[0], rate: fx[1]! } } : {}) })
       await audit(tx, p, 'post', 'journal', id, null, { docNo: j?.docNo, narration: b.narration, total: dr.toFixed(2) }, req.ip)
       return { id: j!.id, docNo: j!.docNo, sourceId: id, total: dr.toFixed(2) }
     })

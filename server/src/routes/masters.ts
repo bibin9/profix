@@ -7,7 +7,7 @@ import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Princ
 import { nextCode } from '../numbering.js'
 import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
-import { checkListValue } from '../lists.js'
+import { checkListValue, ensureListValue, customDef, type Entity } from '../lists.js'
 import { requireBranch, canBranch } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { postJournal } from '../ledger.js'
@@ -28,6 +28,9 @@ const version = z.number().int().positive()
 /** Report attributes are saved only when sent, so a screen that does not show them leaves them as they are. */
 async function itemAttrs(tx: Tx, companyId: string, sku: string, a: { brand?: string; division?: string; department?: string; itemType?: string }) {
   if ([a.brand, a.division, a.department, a.itemType].every(v => v === undefined)) return
+  // typed values join their lists, so the next item can pick them (the lists are kept on Masters › Lists)
+  for (const [l, v] of [['brand', a.brand], ['division', a.division], ['department', a.department], ['item_type', a.itemType]] as const)
+    if (v) await ensureListValue(tx, companyId, l, v, v)
   await tx.query('UPDATE item SET brand=COALESCE($3,brand), division=COALESCE($4,division), department=COALESCE($5,department), item_type=COALESCE($6,item_type) WHERE company_id=$1 AND sku=$2',
     [companyId, sku, a.brand ?? null, a.division ?? null, a.department ?? null, a.itemType ?? null])
 }
@@ -43,6 +46,32 @@ async function itemDetails(tx: Tx, companyId: string, sku: string, a: { uom: str
   const set = cols.filter(([, v]) => v !== undefined)
   if (!set.length) return
   await tx.query(`UPDATE item SET ${set.map(([c], i) => `${c}=${c === 'buy_uom' || c === 'sell_uom' ? `NULLIF($${i + 3}::text,'')` : `$${i + 3}`}`).join(', ')} WHERE company_id=$1 AND sku=$2`, [companyId, sku, ...set.map(([, v]) => v)])
+}
+/**
+ * Cost centre and the company's own list fields on an item or a party. Left out = unchanged; '' clears.
+ * Each value must be on its list and active; a record may keep a value since deactivated.
+ */
+const ExtrasIn = {
+  costCentre: z.string().trim().max(40).nullish(),
+  attrs: z.record(z.string().regex(/^u_[a-z0-9_]{1,40}$/), z.string().trim().max(80)).optional(),
+}
+async function masterExtras(tx: Tx, companyId: string, table: 'item' | 'party', where: [string, string], entity: Entity,
+  a: { costCentre?: string | null; attrs?: Record<string, string> }, before?: { costCentre?: string | null; attrs?: Record<string, string> | null }) {
+  if (a.costCentre !== undefined) {
+    const cc = a.costCentre ? (await checkListValue(tx, companyId, 'cost_centre', a.costCentre, before?.costCentre)).code : null
+    await tx.query(`UPDATE ${table} SET cost_centre=$3 WHERE company_id=$1 AND ${where[0]}=$2`, [companyId, where[1], cc])
+  }
+  if (a.attrs) {
+    const out: Record<string, string> = { ...(before?.attrs ?? {}) }
+    for (const [k, v] of Object.entries(a.attrs)) {
+      if (!v) { delete out[k]; continue }
+      const def = await customDef(tx, companyId, k)
+      if (!def) throw badRequest(`There is no list ${k}.`)
+      if (out[k] !== v && (!def.active || !def.appliesTo.includes(entity))) throw badRequest(`${def.label} is not a field on ${entity === 'item' ? 'items' : entity + 's'}.`)
+      out[k] = (await checkListValue(tx, companyId, k, v, before?.attrs?.[k])).code
+    }
+    await tx.query(`UPDATE ${table} SET attrs=$3 WHERE company_id=$1 AND ${where[0]}=$2`, [companyId, where[1], JSON.stringify(out)])
+  }
 }
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string }) {
   if ([a.category, a.customerType, a.slab].every(v => v === undefined)) return
@@ -68,6 +97,7 @@ const ItemIn = z.object({
   shelfLifeDays: z.number().int().min(0).max(36500).optional(), serialTracked: z.boolean().optional(), serialPrefix: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/, 'Serial prefix: letters, digits and dashes').optional(),
   buyUom: z.string().trim().toUpperCase().max(10).nullish(), sellUom: z.string().trim().toUpperCase().max(10).nullish(), bin: z.string().trim().max(30).optional(),
   color: z.string().trim().max(60).optional(), finish: z.string().trim().max(60).optional(), size: z.string().trim().max(60).optional(),
+  ...ExtrasIn,
 })
 type ItemInT = z.infer<typeof ItemIn>
 
@@ -84,6 +114,7 @@ const PartyIn = z.object({
   stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
   // customers' report attributes: left out = unchanged
   category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(),
+  ...ExtrasIn,
 })
 
 const AccountIn = z.object({
@@ -136,7 +167,7 @@ function checkItem(it: ItemInT) {
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
   i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version,
   i.brand, i.division, i.department, i.item_type AS "itemType", i.part_number AS "partNumber", i.description, i.shelf_life_days AS "shelfLifeDays", i.serial_tracked AS "serialTracked",
-  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size`
+  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs`
 
 async function readItem(tx: Tx, companyId: string, s: string) {
   const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
@@ -146,7 +177,7 @@ async function readItem(tx: Tx, companyId: string, s: string) {
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
-  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab,
+  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, cost_centre AS "costCentre", attrs,
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
@@ -337,6 +368,7 @@ export async function masterRoutes(app: FastifyInstance) {
         [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.oldCode, it.batchTracked, it.hasExpiry])
       await itemAttrs(tx, p.companyId, it.sku, it)
       await itemDetails(tx, p.companyId, it.sku, it)
+      await masterExtras(tx, p.companyId, 'item', ['sku', it.sku], 'item', it)
       for (const u of it.units)
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
       await writeBarcodes(tx, p.companyId, it)
@@ -406,6 +438,7 @@ export async function masterRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else saved this item after you opened it. Reload and try again.')
       await itemAttrs(tx, p.companyId, s, it)
       await itemDetails(tx, p.companyId, s, it)
+      await masterExtras(tx, p.companyId, 'item', ['sku', s], 'item', it, before)
       await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
       for (const u of it.units)
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
@@ -501,6 +534,7 @@ export async function masterRoutes(app: FastifyInstance) {
           [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null,
             b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
+        await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
         await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
         return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
       })
@@ -525,6 +559,7 @@ export async function masterRoutes(app: FastifyInstance) {
             b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version, b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
+        await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
         // The same company on the other side gets the same name, contacts and address.
         if (before.counterpartId)
           await tx.query(`UPDATE party c SET ${SHARED.map(f => `${f}=s.${f}`).join(', ')}, version=c.version+1

@@ -8,6 +8,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:4100', reducedMotion: 'reduce', launchOptions: { executablePath }, viewport: { width: 1440, height: 900 } },
+  // the browser is in Dubai, like the users: the screens and the server agree on today's date at any hour
+  use: { baseURL: 'http://localhost:4100', timezoneId: 'Asia/Dubai', reducedMotion: 'reduce', launchOptions: { executablePath }, viewport: { width: 1440, height: 900 } },
   webServer: { command: 'bash e2e-server/start.sh', url: 'http://localhost:4100/api/health', reuseExistingServer: false, timeout: 240_000 },
 })

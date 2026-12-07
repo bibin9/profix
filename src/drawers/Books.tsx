@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { costCentres, HO } from '../lib/control'
+import { ListSelect } from '../components/ListSelect'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, fxPick, pickRate, type FxPick } from './Fx'
 import { fmtFx } from '../lib/currency'
 import { useApp } from '../lib/store'
@@ -199,7 +200,7 @@ export function JournalNew() {
   const jfr = pickRate(fxp)
   const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0)), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0))
   const set = (i: number, k: 'account' | 'debit' | 'credit', v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
-  const saveOnServer = () => void serverAct(() => journalOnServer({ date, narration: memo, branchId, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), ...(fxp.currency !== 'AED' ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }), r => `Journal ${r.docNo} posted.`)
+  const saveOnServer = () => void serverAct(() => journalOnServer({ date, narration: memo, branchId, costCentre: cc || undefined, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), ...(fxp.currency !== 'AED' ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }), r => `Journal ${r.docNo} posted.`)
     .then(r => { if (r) openDrawer({ kind: 'journal', id: r.sourceId }, true) })
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addJournal(d, { date, memo, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), costCentre: cc || undefined, ...(fxp.currency !== 'AED' ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }).id }, 'Journal posted.')) openDrawer({ kind: 'journal', id }, true) }
   return (
@@ -207,6 +208,7 @@ export function JournalNew() {
       footer={<Actions>{fxp.currency === 'AED' ? <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtAED(dr)} · Credits {fmtAED(cr)}{dr !== cr ? ` · difference ${fmtAED(dr - cr)}` : ''}</span>
         : <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtFx(dr, fxp.currency)} · Credits {fmtFx(cr, fxp.currency)}{dr !== cr ? ` · difference ${fmtFx(round2(dr - cr), fxp.currency)}` : ''}{jfr ? <span className="muted"> · = {fmtAED(round2(dr * jfr))}</span> : null}</span>}<Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">Post journal</Btn></Actions>}>
       <div className="form-grid"><Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field><Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA bill for November" data-testid="jv-memo" /></Field>
+        {server && <Field label="Cost centre" hint="Every line goes to it; blank: none"><ListSelect list="cost_centre" value={cc} onChange={setCc} blank="None" testid="jv-cc" /></Field>}
         {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>

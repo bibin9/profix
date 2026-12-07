@@ -1,6 +1,8 @@
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
+import { SERVER } from '../lib/server'
+import { BankAccountsPage, CostCentresMaster, ItemListsPage, PlacesPage, StockClassesServer } from './ServerMasters'
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
@@ -335,7 +337,11 @@ export function ModulePage({ route }: { route: Route }) {
     case 'inventory/items': return <Items />
     case 'inventory/stock': return <StockByLocation />
     case 'inventory/units': return <UnitsPage />
-    case 'inventory/categories': return <ItemClassesPage />
+    case 'inventory/categories': return SERVER ? <StockClassesServer /> : <ItemClassesPage />
+    case 'inventory/item-lists': return SERVER ? <ItemListsPage /> : null
+    case 'finance/cost-centre-master': return SERVER ? <CostCentresMaster /> : null
+    case 'finance/bank-accounts': return SERVER ? <BankAccountsPage /> : null
+    case 'crm/places': return SERVER ? <PlacesPage /> : null
     case 'hr/departments': return <DepartmentsPage />
     case 'inventory/transfers': return <Transfers />
     case 'inventory/pick-lists': return <PickListsPage />

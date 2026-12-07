@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage } from './types'
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
@@ -61,9 +61,9 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty { address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
+interface SParty { costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean }
@@ -90,12 +90,14 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.shelfLifeDays ? { shelfLifeDays: i.shelfLifeDays } : {}), ...(i.serialTracked ? { serialTracked: true } : {}), ...(i.serialPrefix ? { serialPrefix: i.serialPrefix } : {}),
   ...(i.buyUom ? { buyUom: i.buyUom } : {}), ...(i.sellUom ? { sellUom: i.sellUom } : {}), ...(i.bin ? { bin: i.bin } : {}),
   ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}), ...(i.size ? { size: i.size } : {}),
+  ...(i.costCentre ? { costCentre: i.costCentre } : {}), ...(i.attrs && Object.keys(i.attrs).length ? { fields: i.attrs } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
   ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
-  ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}) })
+  ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}),
+  ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...(p.attrs && Object.keys(p.attrs).length ? { fields: p.attrs } : {}) })
 
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
@@ -184,6 +186,10 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.seq = d.movements.length
   // exchange rates set on the server (AED for 1 unit, from a date)
   d.fxRates = fxr.map((r, i) => ({ id: `fx-${i}`, currency: r.currency, date: String(r.date).slice(0, 10), rate: r.rate }))
+  // value lists (stock categories and groups, cost centres, brands, countries …, and the company's own) and bank accounts
+  const [ldefs, lvals, banks] = await Promise.all([safe(api<ListDef[]>('GET', '/lists'), []), safe(api<ListValue[]>('GET', '/list-values'), []), safe(api<BankAccountRec[]>('GET', '/bank-accounts'), [])])
+  d.lists = { defs: ldefs, values: lvals }
+  d.bankAccounts = banks
   const bt = await safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null)
   if (bt) d.company = { ...d.company, batchTracking: bt.batchTracking }
   // point of sale: tills, shifts and till sales
@@ -293,8 +299,8 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
 /* ---------------- manual journals ---------------- */
 interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string }
 /** A manual journal: debits must equal credits; the branch is the one in view, else the user's first. */
-export const journalOnServer = (j: { date: string; narration: string; branchId?: string; lines: { account: string; debit: number; credit: number }[]; fx?: { currency: string; rate: number } }) =>
-  api<{ id: string; docNo: string; sourceId: string; total: string }>('POST', '/journals', { date: j.date, narration: j.narration.trim(), ...(j.branchId ? { branchId: j.branchId } : {}),
+export const journalOnServer = (j: { date: string; narration: string; branchId?: string; costCentre?: string; lines: { account: string; debit: number; credit: number }[]; fx?: { currency: string; rate: number } }) =>
+  api<{ id: string; docNo: string; sourceId: string; total: string }>('POST', '/journals', { date: j.date, narration: j.narration.trim(), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.costCentre ? { costCentre: j.costCentre } : {}),
     lines: j.lines.filter(l => l.debit || l.credit).map(l => ({ account: l.account, debit: dec(l.debit, 2), credit: dec(l.credit, 2) })), ...(j.fx ? { fx: { currency: j.fx.currency, rate: String(j.fx.rate) } } : {}) })
 
 /* ---------------- setup: branches, warehouses, accounts, units, users, roles ---------------- */
@@ -430,6 +436,7 @@ export function itemBody(i: Item) {
     serialTracked: !!i.serialTracked, serialPrefix: i.serialTracked ? (i.serialPrefix ?? '').trim().toUpperCase() : '', bin: i.bin?.trim() ?? '',
     color: i.color ?? '', finish: i.finish ?? '', size: i.size ?? '',
     ...(i.hasExpiry !== undefined ? { hasExpiry: !!i.hasExpiry && !!i.batchTracked } : {}),
+    ...(i.costCentre !== undefined ? { costCentre: i.costCentre } : {}), ...(i.fields ? { attrs: i.fields } : {}),
     // packs: sent only when the screen knows them, so a save never drops packs it did not show
     ...(i.uoms ? { units: i.uoms.filter(u => u.uom && u.factor > 1).map(u => ({ uom: u.uom, factor: dec(u.factor, 6), barcode: u.barcode?.trim() || null, price: u.price != null ? dec(u.price) : null })),
       buyUom: i.buyUom && i.buyUom !== i.uom ? i.buyUom : null, sellUom: i.sellUom && i.sellUom !== i.uom ? i.sellUom : null } : {}) }
@@ -438,6 +445,7 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
   return { name: p.name.trim(), contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn?.trim() || null, creditDays: p.creditDays,
     ...(p.creditLimit !== undefined ? { creditLimit: dec(p.creditLimit, 2) } : {}), ...(p.vatTreatment ? { vatTreatment: p.vatTreatment } : {}), ...(p.stage ? { stage: p.stage } : {}),
     category: p.category ?? '', customerType: p.customerType ?? '', slab: p.slab ?? '', ...(p.area !== undefined ? { area: p.area } : {}),
+    ...(p.costCentre !== undefined ? { costCentre: p.costCentre } : {}), ...(p.fields ? { attrs: p.fields } : {}),
     ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])) }
 }
 
@@ -558,3 +566,22 @@ export async function expenseBillOnServer(p: { supplierId: string; supplierRef: 
 }
 export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; allocations: { billId: string; amount: number }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
+
+/* ---------------- value lists, your own lists, bank accounts, cost centres ---------------- */
+/** Add a value to a list from its master screen or a dropdown's "+ New" popup; the code comes back to select it. */
+export const listValueOnServer = (list: string, v: { name: string; code?: string; parent?: string | null }) =>
+  api<ListValue>('POST', `/lists/${encodeURIComponent(list)}`, { name: v.name.trim(), ...(v.code ? { code: v.code.trim().toUpperCase() } : {}), ...(v.parent ? { parent: v.parent } : {}) })
+/** Rename, move under another parent, or switch a value off or on. */
+export const listValueUpdateOnServer = (list: string, v: ListValue, ch: { name?: string; parent?: string | null; active?: boolean }) =>
+  api<ListValue>('PUT', `/lists/${encodeURIComponent(list)}/${encodeURIComponent(v.code)}`, { name: (ch.name ?? v.name).trim(), parent: ch.parent !== undefined ? ch.parent : v.parent, sort: v.sort, active: ch.active ?? v.active, version: v.version })
+/** A list of the company's own, such as Warranty, optionally shown as a field on items, customers or suppliers. */
+export const listDefOnServer = (label: string, appliesTo: string[]) => api<{ list: string }>('POST', '/list-defs', { label: label.trim(), appliesTo })
+export const listDefUpdateOnServer = (d: ListDef, ch: { label?: string; appliesTo?: string[]; active?: boolean }) =>
+  api('PUT', `/list-defs/${d.list}`, { label: (ch.label ?? d.label).trim(), appliesTo: ch.appliesTo ?? d.appliesTo, active: ch.active ?? d.active, version: d.version })
+export interface BankIn { bankName: string; accountName: string; accountNo: string; iban: string; swift: string; bankBranch: string; currency: string; branchId: string; costCentre: string }
+/** A bank account: its ledger account is created with it, and the opening balance posted when given. */
+export const bankAccountOnServer = (b: BankIn & { account?: string; openingBalance?: number; openingDate?: string }) =>
+  api<BankAccountRec & { openingDocNo: string | null }>('POST', '/bank-accounts', { ...b, account: b.account || undefined, ...(b.openingBalance ? { openingBalance: dec(b.openingBalance, 2), openingDate: b.openingDate } : {}) })
+export const bankAccountUpdateOnServer = (cur: BankAccountRec, b: BankIn & { active: boolean }) => api<BankAccountRec>('PUT', `/bank-accounts/${encodeURIComponent(cur.id)}`, { ...b, version: cur.version })
+export interface CostCentreRow { costCentre: string | null; name: string | null; income: string; expense: string; net: string }
+export const costCentreReportOnServer = (from?: string, to?: string) => api<CostCentreRow[]>('GET', `/reports/cost-centres?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`)

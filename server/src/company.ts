@@ -39,10 +39,14 @@ async function seedCompany(tx: Tx, c: NewCompany, ownerId: string) {
   for (const a of DEFAULT_ACCOUNTS)
     await tx.query('INSERT INTO account (company_id, code, name, type, bank, system, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [c.id, a.code, a.name, a.type, a.bank ?? false, !!a.purpose, a.purpose ?? null])
+  // the main bank ledger account gets its bank master, to fill in the IBAN and the rest
+  for (const a of DEFAULT_ACCOUNTS.filter(x => x.purpose === 'bank'))
+    await tx.query('INSERT INTO bank_account (company_id, id, account, bank_name, account_name) VALUES ($1,$2,$3,$4,$4)', [c.id, `BA-${a.code}`, a.code, a.name])
   for (const [list, code, name, parent] of DEFAULT_LIST_VALUES) await ensureListValue(tx, c.id, list, code, name, parent)
   for (const b of c.branches ?? []) {
     const bid = `BR-${b.code}`
     await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [c.id, bid, b.code, b.name, b.city])
+    await tx.query('INSERT INTO list_value (company_id, list, code, name) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [c.id, 'cost_centre', b.code.toUpperCase(), b.name])
     for (const w of b.warehouses)
       await tx.query('INSERT INTO warehouse (company_id, id, code, name, branch_id) VALUES ($1,$2,$3,$4,$5)', [c.id, `WH-${w.code}`, w.code, w.name, bid])
   }

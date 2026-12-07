@@ -20,7 +20,7 @@ const bal = async (code: string) => {
   const r = (await ok(get('/api/trial-balance', FIN))).rows.find((x: { code: string }) => x.code === code)
   return r ? Math.round((Number(r.debit) - Number(r.credit)) * 100) / 100 : 0
 }
-const day = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const day = (n: number) => { const d = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 
 test('rates: finance sets them, everyone reads them; the base currency has none; sales and HR cannot set one', async () => {
   await ok(send('/api/fx-rates', { currency: 'USD', date: day(-5), rate: '3.6725' }, FIN, 'PUT'))

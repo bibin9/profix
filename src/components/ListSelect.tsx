@@ -1,0 +1,59 @@
+import { useState, type SelectHTMLAttributes } from 'react'
+import { useApp } from '../lib/store'
+import { listValueOnServer } from '../lib/server'
+import type { Data, ListValue } from '../lib/types'
+import { Btn, Field, Modal } from './ui'
+
+const NEW = '__new__'
+export const listDef = (d: Data, list: string) => d.lists?.defs.find(x => x.list === list)
+/** The active values of a list (optionally under one parent), plus the current value even when it was since switched off. */
+export function listValues(d: Data, list: string, parent?: string | null, keep?: string) {
+  return (d.lists?.values ?? []).filter(v => v.list === list && (v.active || v.code === keep) && (parent === undefined || !parent || v.parent === parent))
+}
+export const listName = (d: Data, list: string, code?: string | null) => (code ? (d.lists?.values.find(v => v.list === list && v.code === code)?.name ?? code) : '')
+
+/**
+ * A dropdown filled from a server value list (stock category, stock group, cost centre, brand, country, your own lists …).
+ * "+ New …" at the bottom, for those allowed to add to the list, opens a small popup; the new value is saved to the list's
+ * master and picked straight away, so the form is never left.
+ */
+export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not set', noun, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+  list: string; value: string; onChange: (v: string) => void; parent?: string | null; testid?: string; blank?: string | false; /** What one value is called on this form, e.g. stock group. */ noun?: string
+}) {
+  const { idx, serverAct } = useApp()
+  const d = idx.data
+  const def = listDef(d, list)
+  const [adding, setAdding] = useState<{ name: string; code: string } | null>(null)
+  const opts = listValues(d, list, parent, value)
+  const label = (def?.label ?? list).toLowerCase()
+  const one = noun ?? label.replace(/ies$/, 'y').replace(/s$/, '')
+  const parentDef = def?.parent ? listDef(d, def.parent) : undefined
+  const save = () => {
+    if (!adding) return
+    void serverAct(() => listValueOnServer(list, { name: adding.name, code: def?.enterCode ? adding.code : undefined, parent: def?.parent ? parent : undefined }), (r: ListValue) => `${r.name} added to ${label}.`)
+      .then(r => { if (r) { setAdding(null); onChange(r.code) } })
+  }
+  return (
+    <span className="ms-pick">
+      <select {...rest} value={value} data-testid={testid} title={def?.canCreate ? `Alt+C: add to ${label}` : undefined}
+        onKeyDown={e => { if (e.altKey && e.code === 'KeyC' && def?.canCreate) { e.preventDefault(); setAdding({ name: '', code: '' }) } rest.onKeyDown?.(e) }}
+        onChange={e => { if (e.target.value === NEW) setAdding({ name: '', code: '' }); else onChange(e.target.value) }}>
+        {blank !== false && <option value="">{blank}</option>}
+        {opts.map(v => <option key={v.code} value={v.code}>{v.name}{v.code !== v.name ? ` (${v.code})` : ''}{v.active ? '' : ' (inactive)'}</option>)}
+        {def?.canCreate && <option value={NEW}>+ New {one}…</option>}
+      </select>
+      {adding && <Modal title={`New ${one}`} onClose={() => setAdding(null)} actions={<>
+        <Btn onClick={() => setAdding(null)}>Cancel</Btn>
+        <Btn variant="primary" disabled={!adding.name.trim() || (def?.enterCode && !adding.code.trim()) || (!!def?.parent && !parent)} onClick={save} data-testid={testid ? `${testid}-new-save` : 'lv-new-save'}>Add</Btn>
+      </>}>
+        <div className="form-grid flat" data-testid={testid ? `${testid}-new` : 'lv-new'}>
+          {def?.enterCode && <Field label="Code" hint={list === 'country' ? 'Two letters, e.g. OM' : list === 'currency' ? 'Three letters, e.g. EUR' : 'Short code, e.g. PRJ1'}>
+            <input autoFocus value={adding.code} onChange={e => setAdding({ ...adding, code: e.target.value.toUpperCase() })} data-testid={testid ? `${testid}-new-code` : 'lv-new-code'} /></Field>}
+          <Field label="Name"><input autoFocus={!def?.enterCode} value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }} data-testid={testid ? `${testid}-new-name` : 'lv-new-name'} /></Field>
+          {parentDef && <p className="small muted">{parent ? `Under ${listName(d, parentDef.list, parent)}.` : `Choose the ${parentDef.label.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')} first.`}</p>}
+        </div>
+      </Modal>}
+    </span>
+  )
+}

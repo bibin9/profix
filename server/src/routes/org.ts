@@ -31,6 +31,8 @@ export async function orgRoutes(app: FastifyInstance) {
     const id = `BR-${body.code.toUpperCase()}`
     return withCompany(db, p.companyId, async tx => {
       await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.code.toUpperCase(), body.name, body.city])
+      // each branch is a cost centre of its own
+      await tx.query('INSERT INTO list_value (company_id, list, code, name) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [p.companyId, 'cost_centre', body.code.toUpperCase(), body.name])
       await audit(tx, p, 'create', 'branch', id, null, body, req.ip)
       return { id }
     })
