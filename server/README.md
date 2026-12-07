@@ -73,6 +73,20 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 - Stock movements, adjustments and journals are append-only in the database, and every journal must balance at commit.
 - Sample data: the demo story is ready, LED-12 with 84 at Dubai Main and 6 at Sharjah (reorder level 10), nothing in transit.
 
+## Purchasing
+
+- **Purchase order:** draft, confirm, receive in full or in part, close (stop waiting for the rest) or cancel (only
+  before anything arrives). VAT is worked out per line and rounded per line (method from SuperFixERP). An overseas
+  supplier is always reverse charge: the VAT is booked both ways and is not in the amount owed.
+- **Goods receipt:** stock comes in at the order price and is averaged into cost. Dr Inventory / Cr Goods Received Not Invoiced.
+- **Supplier bill:** matched to the order, and only for what has been received and not yet billed. A price difference
+  goes to Purchase Price Differences. The same supplier invoice number cannot be entered twice. Bills without an
+  order go to an expense or asset account. Due date follows the supplier's credit days.
+- **Supplier payment:** from a bank or cash account, settling one or more bills; any remainder is an advance to the supplier.
+- **Payables:** aged by days past due (current, 1–30, 31–60, 61–90, over 90).
+- Each order returns the actions this user can take next (edit, confirm, receive, close, cancel, bill).
+- Foreign currency suppliers are held back until multi-currency is added.
+
 ## API
 
 | Method | Path | Who |
@@ -95,8 +109,14 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 | GET, POST, PUT | /api/transfers, /api/transfers/:id | inventory: view / create |
 | POST | /api/transfers/:id/dispatch, /receive, /cancel | inventory: post (source branch / destination branch) / create |
 | GET | /api/journals, /api/trial-balance | finance: view |
+| GET, POST, PUT | /api/purchase-orders, /api/purchase-orders/:id | procurement: view / create |
+| POST | /api/purchase-orders/:id/confirm, /cancel, /close | procurement: create |
+| POST | /api/purchase-orders/:id/receive | procurement: post, in the order's branch |
+| GET, POST | /api/purchase-bills | finance: view / create |
+| POST | /api/supplier-payments | finance: post |
+| GET | /api/payables | finance: view |
 
 ## Next
 
-Purchase (order, goods receipt, supplier bill, payment) and sales (quotation, order, invoice, delivery note, receipt,
+Sales (quotation, order, invoice, delivery note, receipt,
 credit note) postings with double-entry accounting, moving the prototype's posting rules (`src/lib/engine.ts`) to the server.

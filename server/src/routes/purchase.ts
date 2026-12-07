@@ -1,0 +1,434 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import { withCompany, cq, type Tx } from '../db.js'
+import { audit } from '../audit.js'
+import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { nextDocNo } from '../numbering.js'
+import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
+import { postJournal, type PostLine } from '../ledger.js'
+import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
+import { me } from '../app.js'
+
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
+const docDate = dateStr.optional().transform((v, ctx) => {
+  const d = v ?? today()
+  if (d > today()) { ctx.addIssue({ code: 'custom', message: 'The date cannot be in the future.' }); return z.NEVER }
+  return d
+})
+const decIn = (field: string, dp: number, positive: boolean) => z.union([z.string(), z.number()]).transform((v, ctx) => {
+  try {
+    const d = parseDec(v, field, { min: 0, dp, max: '999999999999' })
+    if (positive && d.isZero()) throw new Error(`${field} must be more than zero`)
+    return d
+  } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+})
+const bySku = <T extends { sku: string }>(a: T, b: T) => a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0
+const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+
+async function supplier(tx: Tx, companyId: string, id: string) {
+  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; vat_treatment: string; currency: string }>(
+    `SELECT id, name, active, credit_days, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='supplier'`, [companyId, id])
+  const s = r.rows[0]
+  if (!s) throw notFound('Supplier')
+  if (!s.active) throw badRequest(`${s.name} is inactive.`)
+  if (s.currency !== 'AED') throw badRequest(`${s.name} is billed in ${s.currency}. Foreign currency purchasing comes in a later step; set the supplier to AED for now.`)
+  return s
+}
+
+async function taxCode(tx: Tx, companyId: string, code: string) {
+  const r = await tx.query<{ code: string; rate: string; kind: string; active: boolean }>('SELECT code, rate, kind, active FROM tax_code WHERE company_id=$1 AND code=$2', [companyId, code])
+  const t = r.rows[0]
+  if (!t || !t.active) throw badRequest(`VAT code ${code} does not exist.`)
+  return { code: t.code, rate: D(t.rate).div(100), kind: t.kind }
+}
+
+/** VAT for a purchase line: an overseas supplier is always reverse charge; otherwise the line's code or the item's. */
+async function purchaseTax(tx: Tx, companyId: string, vatTreatment: string, given: string | undefined, itemCode: string) {
+  if (vatTreatment === 'overseas') return taxCode(tx, companyId, 'RC')
+  const code = given ?? itemCode
+  if (code === 'RC') throw badRequest('Reverse charge applies only to overseas suppliers.')
+  return taxCode(tx, companyId, code)
+}
+
+interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string }
+interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; lines: POLine[] }
+
+async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
+  const r = await tx.query(
+    `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.supplier_id AS "supplierId", s.name AS "supplierName", o.wh, w.name AS "whName",
+            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version
+       FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
+      WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
+  if (!r.rows[0]) return null
+  const l = await tx.query<POLine>(
+    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
+            l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty AS "toBill"
+       FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no`, [companyId, id])
+  return { ...r.rows[0], lines: l.rows }
+}
+
+/** The next valid steps on an order for this user, so screens show only buttons that will work. */
+function poActions(p: Principal, o: PODoc) {
+  const a: string[] = []
+  const create = can(p, 'procurement', 'create'), post = can(p, 'procurement', 'post'), inBranch = canBranch(p, o.branchId)
+  const received = o.lines.some(l => D(l.received).gt(0))
+  const toReceive = o.lines.some(l => D(l.toReceive).gt(0)), toBill = o.lines.some(l => D(l.toBill).gt(0))
+  if (o.status === 'draft' && create && inBranch) a.push('edit', 'confirm', 'cancel')
+  if ((o.status === 'open' || o.status === 'partly_received') && toReceive && post && inBranch) a.push('receive')
+  if (o.status === 'open' && !received && create && inBranch) a.push('cancel')
+  if (o.status === 'partly_received' && create && inBranch) a.push('close')
+  if (toBill && can(p, 'finance', 'create')) a.push('bill')
+  return a
+}
+
+const POIn = z.object({
+  supplierId: z.string().min(1), wh: z.string().min(1), date: docDate, expectedDate: dateStr.nullish(), supplierRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''),
+  lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), description: z.string().max(300).default(''), qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false), taxCode: z.string().trim().toUpperCase().optional() })).min(1).max(500),
+})
+
+async function writePOLines(tx: Tx, p: Principal, id: string, b: z.infer<typeof POIn>, vatTreatment: string) {
+  const prepared = []
+  const seen = new Set<string>()
+  for (const l of b.lines) {
+    if (seen.has(l.sku)) throw badRequest(`${l.sku} is listed twice. Put the total on one line.`)
+    seen.add(l.sku)
+    const it = await stockItem(tx, p.companyId, l.sku)
+    checkQty(l.qty, it.decimals, l.sku)
+    const itemTax = (await tx.query<{ tax_code: string }>('SELECT tax_code FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku])).rows[0]!.tax_code
+    prepared.push({ ...l, tax: await purchaseTax(tx, p.companyId, vatTreatment, l.taxCode, itemTax) })
+  }
+  const calc = calcDocument(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, vatRate: l.tax.rate })))
+  let n = 0
+  let payableVat = D(0)
+  for (const [i, l] of prepared.entries()) {
+    const c = calc.lines[i]!
+    await tx.query(
+      `INSERT INTO purchase_order_line (company_id, po_id, line_no, sku, description, qty, unit_price, tax_code, vat_rate, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [p.companyId, id, ++n, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, l.tax.rate.toFixed(5), c.taxable.toFixed(2), c.vat.toFixed(2)])
+    if (l.tax.kind !== 'reverse') payableVat = payableVat.plus(c.vat)
+  }
+  // Reverse-charge VAT is accounted for by us, not paid to the supplier, so it is not in the order total.
+  await tx.query('UPDATE purchase_order SET subtotal=$3, vat=$4, total=$5 WHERE company_id=$1 AND id=$2',
+    [p.companyId, id, calc.taxable.toFixed(2), payableVat.toFixed(2), calc.taxable.plus(payableVat).toFixed(2)])
+}
+
+export async function purchaseRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  // ---- Purchase orders -----------------------------------------------------
+  app.get('/purchase-orders', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'view')
+    const q = z.object({ status: z.string().optional(), supplierId: z.string().optional() }).parse(req.query)
+    const branches = p.branches === 'all' ? null : p.branches
+    return (await cq(db, p.companyId,
+      `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, s.name AS "supplierName", o.supplier_id AS "supplierId", w.name AS "whName", o.status, o.total,
+              (SELECT sum(qty - received_qty) FROM purchase_order_line l WHERE l.company_id=o.company_id AND l.po_id=o.id) AS "qtyToReceive"
+         FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
+        WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.supplier_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4))
+        ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.supplierId ?? null, branches])).rows
+  })
+
+  app.get('/purchase-orders/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'view')
+    const o = await withCompany(db, p.companyId, tx => readPO(tx, p.companyId, (req.params as { id: string }).id))
+    if (!o || !canBranch(p, o.branchId)) throw notFound('Purchase order')
+    return { ...o, actions: poActions(p, o) }
+  })
+
+  app.post('/purchase-orders', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'create')
+    const b = POIn.parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const s = await supplier(tx, p.companyId, b.supplierId)
+      const w = await warehouse(tx, p.companyId, b.wh)
+      requireBranch(p, w.branchId)
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'PO', b.date)
+      await tx.query(`INSERT INTO purchase_order (company_id, id, doc_no, doc_date, supplier_id, wh, branch_id, expected_date, supplier_ref, notes, created_by)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [p.companyId, id, docNo, b.date, s.id, w.id, w.branchId, b.expectedDate ?? null, b.supplierRef, b.notes, p.userId])
+      await writePOLines(tx, p, id, b, s.vat_treatment)
+      await audit(tx, p, 'create', 'purchase_order', id, null, { docNo, supplierId: s.id, wh: w.id, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() })) }, req.ip)
+      const o = (await readPO(tx, p.companyId, id))!
+      return { ...o, actions: poActions(p, o) }
+    })
+  })
+
+  app.put('/purchase-orders/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'create')
+    const id = (req.params as { id: string }).id
+    const b = POIn.extend({ version: z.number().int().positive() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await readPO(tx, p.companyId, id)
+      if (!before || !canBranch(p, before.branchId)) throw notFound('Purchase order')
+      if (before.status !== 'draft') throw conflict('Only a draft order can be edited.')
+      const s = await supplier(tx, p.companyId, b.supplierId)
+      const w = await warehouse(tx, p.companyId, b.wh)
+      requireBranch(p, w.branchId)
+      const r = await tx.query(`UPDATE purchase_order SET doc_date=$3, supplier_id=$4, wh=$5, branch_id=$6, expected_date=$7, supplier_ref=$8, notes=$9, version=version+1
+                                 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$10`,
+        [p.companyId, id, b.date, s.id, w.id, w.branchId, b.expectedDate ?? null, b.supplierRef, b.notes, b.version])
+      if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
+      await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, id])
+      await writePOLines(tx, p, id, b, s.vat_treatment)
+      await audit(tx, p, 'update', 'purchase_order', id, before, b, req.ip)
+      const o = (await readPO(tx, p.companyId, id))!
+      return { ...o, actions: poActions(p, o) }
+    })
+  })
+
+  /** Status changes that move no stock: confirm (draft to open), cancel (nothing received), close (stop waiting for the rest). */
+  for (const [action, from, to] of [['confirm', ['draft'], 'open'], ['cancel', ['draft', 'open'], 'cancelled'], ['close', ['partly_received'], 'closed']] as const) {
+    app.post(`/purchase-orders/:id/${action}`, async req => {
+      const p = me(req)
+      requirePerm(p, 'procurement', 'create')
+      const id = (req.params as { id: string }).id
+      return withCompany(db, p.companyId, async tx => {
+        const o = await readPO(tx, p.companyId, id)
+        if (!o || !canBranch(p, o.branchId)) throw notFound('Purchase order')
+        if (action === 'cancel' && o.lines.some(l => D(l.received).gt(0))) throw conflict('Goods have been received on this order. Close it instead of cancelling.')
+        const r = await tx.query(`UPDATE purchase_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status = ANY($4)`, [p.companyId, id, to, from])
+        if (!r.rowCount) throw conflict(`A ${o.status.replace('_', ' ')} order cannot be ${action === 'confirm' ? 'confirmed' : action === 'cancel' ? 'cancelled' : 'closed'}.`)
+        await audit(tx, p, action, 'purchase_order', id, { status: o.status }, { status: to }, req.ip)
+        const after = (await readPO(tx, p.companyId, id))!
+        return { ...after, actions: poActions(p, after) }
+      })
+    })
+  }
+
+  /**
+   * Goods receipt: all or part of what is still due. Stock comes in at the order price (net of VAT),
+   * averaged into the item's cost. Dr Inventory, Cr Goods Received Not Invoiced.
+   */
+  app.post('/purchase-orders/:id/receive', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'post')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ date: docDate, deliveryNote: z.string().max(60).default(''), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true) })).optional() }).parse(req.body ?? {})
+    return withCompany(db, p.companyId, async tx => {
+      const o0 = await readPO(tx, p.companyId, id)
+      if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Purchase order')
+      const st = (await tx.query(`SELECT status FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
+      if (st !== 'open' && st !== 'partly_received') throw conflict(st === 'draft' ? 'Confirm the order before receiving goods.' : `A ${st.replace('_', ' ')} order cannot receive goods.`)
+      const o = (await readPO(tx, p.companyId, id))!
+      const want = b.lines ?? o.lines.filter(l => D(l.toReceive).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toReceive) }))
+      if (!want.length) throw conflict('Everything on this order has been received.')
+      const seen = new Set<number>()
+      const rows = want.map(w => {
+        if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
+        seen.add(w.lineNo)
+        const l = o.lines.find(x => x.lineNo === w.lineNo)
+        if (!l) throw badRequest(`Line ${w.lineNo} is not on this order.`)
+        if (w.qty.gt(l.toReceive)) throw conflict(`${l.sku}: only ${D(l.toReceive).toFixed()} is still due on this order; you entered ${w.qty.toFixed()}.`)
+        return { ...l, take: w.qty }
+      }).sort(bySku)
+      const rid = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'GRN', b.date)
+      await tx.query(`INSERT INTO goods_receipt (company_id, id, doc_no, doc_date, po_id, supplier_id, wh, delivery_note, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [p.companyId, rid, docNo, b.date, id, o.supplierId, o.wh, b.deliveryNote, p.userId])
+      const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: o.supplierId }
+      let total = D(0)
+      for (const l of rows) {
+        const it = await stockItem(tx, p.companyId, l.sku)
+        checkQty(l.take, it.decimals, l.sku)
+        const r = await stockIn(tx, doc, { sku: l.sku, wh: o.wh, qty: l.take, unitCost: D(l.unitPrice), kind: 'receipt', newStock: true })
+        await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [p.companyId, rid, l.lineNo, l.sku, l.take.toFixed(4), D(l.unitPrice).toFixed(4), r.value.toFixed(2)])
+        await tx.query('UPDATE purchase_order_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
+        total = total.plus(r.value)
+      }
+      const left = (await tx.query(`SELECT COALESCE(sum(qty - received_qty),0) AS left FROM purchase_order_line WHERE company_id=$1 AND po_id=$2`, [p.companyId, id])).rows[0].left
+      await tx.query(`UPDATE purchase_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'received' : 'partly_received'])
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: o.branchId, sourceType: 'goods_receipt', sourceId: rid,
+        narration: `Goods received ${docNo} against ${o.docNo} from ${o.supplierName}`,
+        lines: [{ purpose: 'inventory', debit: total }, { purpose: 'grni', credit: total, partyId: o.supplierId }] })
+      await audit(tx, p, 'receive', 'purchase_order', id, { status: st }, { receipt: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
+      const after = (await readPO(tx, p.companyId, id))!
+      return { ...after, actions: poActions(p, after), receipt: { id: rid, docNo }, journal: j?.docNo ?? null }
+    })
+  })
+
+  // ---- Supplier bills ------------------------------------------------------
+  /**
+   * Post a supplier bill. Order lines can be billed up to what has been received and not yet billed
+   * (no paying for goods that have not arrived). Lines without an order go to an expense or asset account.
+   * Dr GRNI at the receipt value, any price difference to Purchase Price Differences, Dr VAT input; Cr Accounts Payable.
+   * Reverse charge: Dr VAT input and Cr VAT output, and the supplier is owed the net amount only.
+   */
+  app.post('/purchase-bills', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'create')
+    const b = z.object({
+      supplierId: z.string().min(1), supplierInvoiceNo: z.string().trim().min(1).max(60), date: docDate, dueDate: dateStr.optional(),
+      poId: z.string().optional(), branchId: z.string().optional(), notes: z.string().max(1000).default(''),
+      lines: z.array(z.object({
+        poLineNo: z.number().int().positive().optional(), account: z.string().optional(), description: z.string().max(300).default(''),
+        qty: decIn('Quantity', 4, true).default(D(1)), unitPrice: decIn('Unit price', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(),
+      })).min(1).max(500),
+    }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const s = await supplier(tx, p.companyId, b.supplierId)
+      let po: PODoc | null = null
+      if (b.poId) {
+        po = await readPO(tx, p.companyId, b.poId)
+        if (!po || po.supplierId !== s.id) throw badRequest('That order is not from this supplier.')
+        await tx.query('SELECT 1 FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, po.id])
+        po = (await readPO(tx, p.companyId, po.id))!
+      }
+      const branchId = po?.branchId ?? b.branchId
+      if (!branchId) throw badRequest('Choose the branch this bill belongs to.')
+      requireBranch(p, branchId)
+      const prepared: { poLine?: POLine; account?: string; description: string; qty: Decimal; unitPrice: Decimal; tax: { code: string; rate: Decimal; kind: string } }[] = []
+      const seen = new Set<number>()
+      for (const l of b.lines) {
+        if (l.poLineNo) {
+          if (!po) throw badRequest('Order lines need the order.')
+          if (seen.has(l.poLineNo)) throw badRequest(`Order line ${l.poLineNo} is listed twice.`)
+          seen.add(l.poLineNo)
+          const pl = po.lines.find(x => x.lineNo === l.poLineNo)
+          if (!pl) throw badRequest(`Line ${l.poLineNo} is not on order ${po.docNo}.`)
+          if (l.qty.gt(pl.toBill)) throw conflict(`${pl.sku}: only ${D(pl.toBill).toFixed()} has been received and not yet billed; the bill says ${l.qty.toFixed()}.`)
+          prepared.push({ poLine: pl, description: l.description || pl.name, qty: l.qty, unitPrice: l.unitPrice ?? D(pl.unitPrice), tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? pl.taxCode, pl.taxCode) })
+        } else {
+          if (!l.account) throw badRequest('Each line needs an order line or an account.')
+          const a = (await tx.query<{ type: string; active: boolean; purpose: string | null; bank: boolean }>('SELECT type, active, purpose, bank FROM account WHERE company_id=$1 AND code=$2', [p.companyId, l.account])).rows[0]
+          if (!a || !a.active) throw badRequest(`Account ${l.account} does not exist.`)
+          if (a.purpose || a.bank || !['Expense', 'Asset'].includes(a.type)) throw badRequest(`Account ${l.account} cannot be used on a bill. Choose an expense or asset account.`)
+          if (!l.unitPrice) throw badRequest('Each expense line needs an amount.')
+          prepared.push({ account: l.account, description: l.description, qty: l.qty, unitPrice: l.unitPrice, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode, 'SR') })
+        }
+      }
+      const calc = calcDocument(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, vatRate: l.tax.rate })))
+      const rcVat = prepared.reduce((sum, l, i) => l.tax.kind === 'reverse' ? sum.plus(calc.lines[i]!.vat) : sum, D(0))
+      const payable = calc.taxable.plus(calc.vat).minus(rcVat)
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'BILL', b.date)
+      const due = b.dueDate ?? addDays(b.date, s.credit_days)
+      try {
+        await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, po_id, branch_id, subtotal, vat, total, notes, posted_by)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          [p.companyId, id, docNo, b.date, due, s.id, b.supplierInvoiceNo, po?.id ?? null, branchId, calc.taxable.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2), b.notes, p.userId])
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw conflict(`Invoice ${b.supplierInvoiceNo} from ${s.name} has already been entered.`)
+        throw e
+      }
+      const jl: PostLine[] = []
+      for (const [i, l] of prepared.entries()) {
+        const c = calc.lines[i]!
+        await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, po_line_no, sku, account, description, qty, unit_price, tax_code, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [p.companyId, id, i + 1, l.poLine?.lineNo ?? null, l.poLine?.sku ?? null, l.account ?? null, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, c.taxable.toFixed(2), c.vat.toFixed(2)])
+        if (l.poLine) {
+          // Clear GRNI at the value the goods were received at; the rest is a price difference.
+          const received = r2(l.qty.mul(l.poLine.unitPrice))
+          jl.push({ purpose: 'grni', debit: received, partyId: s.id })
+          const diff = c.taxable.minus(received)
+          if (diff.gt(0)) jl.push({ purpose: 'price_diff', debit: diff })
+          if (diff.lt(0)) jl.push({ purpose: 'price_diff', credit: diff.neg() })
+          await tx.query('UPDATE purchase_order_line SET billed_qty = billed_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, po!.id, l.poLine.lineNo, l.qty.toFixed(4)])
+        } else {
+          jl.push({ account: l.account, debit: c.taxable, narration: l.description })
+        }
+        if (c.vat.gt(0)) {
+          jl.push({ purpose: 'vat_in', debit: c.vat })
+          if (l.tax.kind === 'reverse') jl.push({ purpose: 'vat_out', credit: c.vat })
+        }
+      }
+      jl.push({ purpose: 'ap', credit: payable, partyId: s.id })
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'purchase_bill', sourceId: id,
+        narration: `Bill ${docNo} (${b.supplierInvoiceNo}) from ${s.name}`, lines: jl })
+      await audit(tx, p, 'post', 'purchase_bill', id, null, { docNo, supplierInvoiceNo: b.supplierInvoiceNo, supplierId: s.id, total: payable.toFixed(2) }, req.ip)
+      return { id, docNo, dueDate: due, subtotal: calc.taxable.toFixed(2), vat: calc.vat.toFixed(2), reverseChargeVat: rcVat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null }
+    })
+  })
+
+  app.get('/purchase-bills', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const q = z.object({ supplierId: z.string().optional(), open: z.enum(['true', 'false']).optional() }).parse(req.query)
+    return (await cq(db, p.companyId,
+      `SELECT b.id, b.doc_no AS "docNo", b.doc_date AS date, b.due_date AS "dueDate", b.supplier_invoice_no AS "supplierInvoiceNo", b.supplier_id AS "supplierId", s.name AS "supplierName",
+              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding,
+              CASE WHEN b.paid = 0 THEN 'unpaid' WHEN b.paid < b.total THEN 'partly_paid' ELSE 'paid' END AS status
+         FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
+        WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)
+        ORDER BY b.due_date, b.doc_no`, [p.companyId, q.supplierId ?? null, q.open == null ? null : q.open === 'true'])).rows
+  })
+
+  // ---- Supplier payments ---------------------------------------------------
+  /**
+   * Pay a supplier from a bank or cash account, settling one or more bills. Anything not allocated
+   * to a bill is an advance to the supplier. Dr Accounts Payable (and Advances to Suppliers), Cr bank.
+   */
+  app.post('/supplier-payments', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'post')
+    const b = z.object({
+      supplierId: z.string().min(1), date: docDate, bankAccount: z.string().min(1), amount: decIn('Amount', 2, true), reference: z.string().max(60).default(''), branchId: z.string().optional(),
+      allocations: z.array(z.object({ billId: z.string().min(1), amount: decIn('Allocated amount', 2, true) })).max(200).default([]),
+    }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const s = await supplier(tx, p.companyId, b.supplierId)
+      const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
+      if (!bank || !bank.active || !bank.bank) throw badRequest('Pay from a bank or cash account.')
+      let allocated = D(0)
+      const seen = new Set<string>()
+      let branchId = b.branchId
+      const bills: { id: string; amount: Decimal }[] = []
+      for (const a of [...b.allocations].sort((x, y) => x.billId < y.billId ? -1 : 1)) {
+        if (seen.has(a.billId)) throw badRequest('A bill is listed twice.')
+        seen.add(a.billId)
+        const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string }>(
+          'SELECT doc_no, supplier_id, total, paid, branch_id FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, a.billId])).rows[0]
+        if (!bill || bill.supplier_id !== s.id) throw badRequest('A bill does not belong to this supplier.')
+        const open = D(bill.total).minus(bill.paid)
+        if (a.amount.gt(open)) throw conflict(`Bill ${bill.doc_no} has ${open.toFixed(2)} outstanding; you allocated ${a.amount.toFixed(2)}.`)
+        branchId ??= bill.branch_id
+        allocated = allocated.plus(a.amount)
+        bills.push({ id: a.billId, amount: a.amount })
+      }
+      if (allocated.gt(b.amount)) throw badRequest(`Allocations (${allocated.toFixed(2)}) are more than the payment (${b.amount.toFixed(2)}).`)
+      if (!branchId) throw badRequest('Choose the branch for this payment.')
+      requireBranch(p, branchId)
+      const advance = b.amount.minus(allocated)
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'PAY', b.date)
+      await tx.query(`INSERT INTO supplier_payment (company_id, id, doc_no, doc_date, supplier_id, bank_account, amount, advance, reference, branch_id, posted_by)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [p.companyId, id, docNo, b.date, s.id, b.bankAccount, b.amount.toFixed(2), advance.toFixed(2), b.reference, branchId, p.userId])
+      for (const a of bills) {
+        await tx.query('INSERT INTO supplier_payment_allocation (company_id, payment_id, bill_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, a.id, a.amount.toFixed(2)])
+        await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, a.id, a.amount.toFixed(2)])
+      }
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'supplier_payment', sourceId: id,
+        narration: `Payment ${docNo} to ${s.name}${b.reference ? ` (${b.reference})` : ''}`,
+        lines: [{ purpose: 'ap', debit: allocated, partyId: s.id }, { purpose: 'supplier_advance', debit: advance, partyId: s.id }, { account: b.bankAccount, credit: b.amount }] })
+      await audit(tx, p, 'post', 'supplier_payment', id, null, { docNo, supplierId: s.id, amount: b.amount.toFixed(2), allocations: bills.map(a => ({ billId: a.id, amount: a.amount.toFixed(2) })) }, req.ip)
+      return { id, docNo, allocated: allocated.toFixed(2), advance: advance.toFixed(2), journal: j?.docNo ?? null }
+    })
+  })
+
+  /** Payables by supplier, aged by days past the bill's due date. */
+  app.get('/payables', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const q = z.object({ asOf: dateStr.optional() }).parse(req.query)
+    const asOf = q.asOf ?? today()
+    const r = await cq(db, p.companyId,
+      `SELECT b.supplier_id AS "supplierId", s.name AS "supplierName",
+              sum(b.total - b.paid) AS outstanding,
+              sum(CASE WHEN $2::date - b.due_date <= 0 THEN b.total - b.paid ELSE 0 END) AS current,
+              sum(CASE WHEN $2::date - b.due_date BETWEEN 1 AND 30 THEN b.total - b.paid ELSE 0 END) AS "d1_30",
+              sum(CASE WHEN $2::date - b.due_date BETWEEN 31 AND 60 THEN b.total - b.paid ELSE 0 END) AS "d31_60",
+              sum(CASE WHEN $2::date - b.due_date BETWEEN 61 AND 90 THEN b.total - b.paid ELSE 0 END) AS "d61_90",
+              sum(CASE WHEN $2::date - b.due_date > 90 THEN b.total - b.paid ELSE 0 END) AS "over90"
+         FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
+        WHERE b.company_id=$1 AND b.paid < b.total AND b.doc_date <= $2
+        GROUP BY b.supplier_id, s.name ORDER BY outstanding DESC`, [p.companyId, asOf])
+    return { asOf, rows: r.rows }
+  })
+}

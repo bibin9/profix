@@ -39,6 +39,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?
   { code: '4300', name: 'Exchange Gain / (Loss)', type: 'Income', purpose: 'fx' },
   { code: '4400', name: 'Discount Received', type: 'Income', purpose: 'discount_received' },
   { code: '5000', name: 'Cost of Goods Sold', type: 'Expense', purpose: 'cogs' },
+  { code: '5050', name: 'Purchase Price Differences', type: 'Expense', purpose: 'price_diff' },
   { code: '5100', name: 'Stock Adjustments', type: 'Expense', purpose: 'stock_adjust' },
   { code: '5300', name: 'Discount Allowed', type: 'Expense', purpose: 'discount_allowed' },
   { code: '6100', name: 'Rent', type: 'Expense' },

@@ -12,3 +12,5 @@ GRANT EXECUTE ON FUNCTION auth_find_user(text), auth_session(text), auth_end_ses
 -- Posted stock and accounting records are never changed or deleted; corrections are new entries.
 REVOKE UPDATE, DELETE ON stock_move, journal, journal_line, stock_adjustment, stock_adjustment_line FROM profix_app;
 REVOKE DELETE ON transfer FROM profix_app;
+REVOKE UPDATE, DELETE ON goods_receipt, goods_receipt_line, purchase_bill_line, supplier_payment, supplier_payment_allocation FROM profix_app;
+REVOKE DELETE ON purchase_order, purchase_bill FROM profix_app;

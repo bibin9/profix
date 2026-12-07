@@ -10,6 +10,7 @@ import { userRoutes } from './routes/users.js'
 import { auditRoutes } from './routes/audit.js'
 import { masterRoutes } from './routes/masters.js'
 import { inventoryRoutes } from './routes/inventory.js'
+import { purchaseRoutes } from './routes/purchase.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -56,5 +57,6 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(auditRoutes, { prefix: '/api' })
   await app.register(masterRoutes, { prefix: '/api' })
   await app.register(inventoryRoutes, { prefix: '/api' })
+  await app.register(purchaseRoutes, { prefix: '/api' })
   return app
 }

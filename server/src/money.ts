@@ -20,3 +20,39 @@ export function parseDec(input: unknown, field: string, opts: { min?: Num; max?:
   if (opts.max !== undefined && d.gt(opts.max)) throw new Error(`${field} must be at most ${opts.max}`)
   return d
 }
+
+export type CalcLineIn = { key: string; qty: Num; unitPrice: Num; lineDiscount?: Num; vatRate: Num }
+export type CalcLineOut = { key: string; gross: Decimal; lineDiscount: Decimal; docDiscountShare: Decimal; taxable: Decimal; vat: Decimal; total: Decimal }
+
+/**
+ * UAE line VAT (from SuperFixERP lib/money.ts). Taxable = qty × unit price − line discount − share of the
+ * document discount (spread by line amount; the last line takes the rounding remainder). VAT = taxable ×
+ * rate, rounded per line. Document VAT = sum of line VAT. vatRate is a fraction (0.05).
+ */
+export function calcDocument(lines: CalcLineIn[], docDiscount: Num = 0) {
+  const pre = lines.map(l => {
+    const gross = r2(D(l.qty).mul(l.unitPrice))
+    const ld = r2(l.lineDiscount ?? 0)
+    if (ld.gt(gross)) throw new Error('Line discount cannot exceed the line amount')
+    return { l, gross, ld, net: gross.minus(ld) }
+  })
+  const netTotal = pre.reduce((s, p) => s.plus(p.net), D(0))
+  const dd = r2(docDiscount)
+  if (dd.gt(netTotal)) throw new Error('Document discount cannot exceed the total')
+  let allocated = D(0)
+  let lastIdx = -1
+  for (let i = pre.length - 1; i >= 0; i--) if (pre[i]!.net.gt(0)) { lastIdx = i; break }
+  const out: CalcLineOut[] = pre.map((p, i) => {
+    let share = D(0)
+    if (dd.gt(0) && p.net.gt(0)) {
+      share = i === lastIdx ? dd.minus(allocated) : r2(dd.mul(p.net).div(netTotal))
+      allocated = allocated.plus(share)
+    }
+    const taxable = p.net.minus(share)
+    const vat = r2(taxable.mul(p.l.vatRate))
+    return { key: p.l.key, gross: p.gross, lineDiscount: p.ld, docDiscountShare: share, taxable, vat, total: taxable.plus(vat) }
+  })
+  const sum = (f: (x: CalcLineOut) => Decimal) => out.reduce((s, x) => s.plus(f(x)), D(0))
+  const taxable = sum(x => x.taxable), vat = sum(x => x.vat)
+  return { lines: out, gross: sum(x => x.gross), discount: sum(x => x.lineDiscount.plus(x.docDiscountShare)), taxable, vat, total: taxable.plus(vat) }
+}
