@@ -9,3 +9,6 @@ REVOKE UPDATE, DELETE ON audit_log FROM profix_app;
 -- Companies are created and closed by the platform (owner connection), not by a company's own users.
 REVOKE INSERT, DELETE ON company FROM profix_app;
 GRANT EXECUTE ON FUNCTION auth_find_user(text), auth_session(text), auth_end_session(text), app_company_id() TO profix_app;
+-- Posted stock and accounting records are never changed or deleted; corrections are new entries.
+REVOKE UPDATE, DELETE ON stock_move, journal, journal_line, stock_adjustment, stock_adjustment_line FROM profix_app;
+REVOKE DELETE ON transfer FROM profix_app;

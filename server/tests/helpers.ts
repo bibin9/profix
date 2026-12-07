@@ -2,7 +2,7 @@ import pg from 'pg'
 import type { FastifyInstance } from 'fastify'
 import { createPool, migrate, type Db } from '../src/db.js'
 import { buildApp } from '../src/app.js'
-import { seedSample } from '../src/sample.js'
+import { seedSample, seedOpeningStock } from '../src/sample.js'
 
 export const PW = 'Profix-test-2026'
 const ADMIN_URL = process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres'
@@ -16,6 +16,7 @@ export async function setup(): Promise<{ app: FastifyInstance; db: Db; owner: Db
   const owner = createPool(ADMIN_URL.replace(/\/[^/]+$/, `/${name}`))
   await migrate(owner)
   await seedSample(owner, PW)
+  await seedOpeningStock(owner)
   const appUrl = new URL(ADMIN_URL.replace(/\/[^/]+$/, `/${name}`))
   appUrl.username = 'profix_app'; appUrl.password = process.env.APP_DB_PASSWORD ?? 'profix_app'
   const db = createPool(appUrl.toString())

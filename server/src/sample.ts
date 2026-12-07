@@ -1,4 +1,9 @@
 import { withTx, type Db } from './db.js'
+import { randomUUID } from 'node:crypto'
+import { D } from './money.js'
+import { stockIn, today } from './stock.js'
+import { postJournal } from './ledger.js'
+import { nextDocNo } from './numbering.js'
 import { createCompany } from './company.js'
 import { hashPassword } from './password.js'
 import { SAMPLE_ITEMS, SAMPLE_CUSTOMERS, SAMPLE_SUPPLIERS } from './sample-data.js'
@@ -44,5 +49,33 @@ export async function seedSample(d: Db, password: string) {
     // New customer and supplier codes continue after the samples.
     await tx.query(`INSERT INTO doc_series (company_id, doc_type, year, prefix, next_no) VALUES ('marwa','CUSTOMER',0,'C',$1), ('marwa','SUPPLIER',0,'S',$2)`,
       [SAMPLE_CUSTOMERS.length + 1, SAMPLE_SUPPLIERS.length + 1])
+  })
+}
+
+/** Opening stock for the demo story: LED-12 has 84 at Dubai Main and 6 at Sharjah (reorder level 10), nothing in transit. */
+export const SAMPLE_OPENING: Record<string, Record<string, number>> = {
+  'LED-12': { 'WH-DXB-MAIN': 84, 'WH-SHJ': 6, 'WH-AUH-MUS': 18 },
+}
+export async function seedOpeningStock(d: Db, date = today()) {
+  await withTx(d, async tx => {
+    await tx.query(`SELECT set_config('app.company_id', 'marwa', true)`)
+    const whs = ['WH-DXB-MAIN', 'WH-DXB-AQZ', 'WH-SHJ', 'WH-AUH-MUS']
+    const branchOf: Record<string, string> = { 'WH-DXB-MAIN': 'BR-DXB', 'WH-DXB-AQZ': 'BR-DXB', 'WH-SHJ': 'BR-SHJ', 'WH-AUH-MUS': 'BR-AUH' }
+    for (const wh of whs) {
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, 'marwa', 'OPN', date)
+      await tx.query(`INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes) VALUES ('marwa',$1,$2,$3,$4,'opening','Sample opening stock')`, [id, docNo, date, wh])
+      let total = D(0), n = 0
+      for (const [sku, , , , , , cost, , reorder] of SAMPLE_ITEMS) {
+        const mult: Record<string, number> = { 'WH-DXB-MAIN': 6, 'WH-DXB-AQZ': 2, 'WH-SHJ': 3, 'WH-AUH-MUS': 3 }
+        const qty = SAMPLE_OPENING[sku]?.[wh] ?? (SAMPLE_OPENING[sku] ? 0 : Number(reorder) * mult[wh]!)
+        if (!qty) continue
+        const r = await stockIn(tx, { companyId: 'marwa', userId: null, date, docType: 'OPN', docId: id, docNo }, { sku, wh, qty: D(qty), unitCost: D(cost), kind: 'opening', newStock: true })
+        await tx.query(`INSERT INTO stock_adjustment_line VALUES ('marwa',$1,$2,$3,$4,$5)`, [id, ++n, sku, qty, cost])
+        total = total.plus(r.value)
+      }
+      await postJournal(tx, { companyId: 'marwa', userId: null, date, branchId: branchOf[wh]!, sourceType: 'adjustment', sourceId: id, narration: `Opening stock ${docNo}`,
+        lines: [{ purpose: 'inventory', debit: total }, { purpose: 'opening', credit: total }] })
+    }
   })
 }

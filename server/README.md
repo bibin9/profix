@@ -56,6 +56,23 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 - Money and quantities are exact decimals (sent and returned as text). Edits carry a version number, so a
   second person saving an outdated copy gets a 409 instead of overwriting.
 
+## Inventory and the ledger
+
+- **Costing:** moving weighted average per item for the whole company, recalculated on every receipt (opening
+  stock, stock found, purchases). Stock in transit stays in the item's quantity, so transfers never change it.
+- **No negative stock:** only available stock (on hand less reserved) can leave a warehouse. Rows are locked in
+  SKU order, so two people posting at once cannot both take the last units.
+- **Transfers:** draft, dispatch (stock leaves at average cost, Dr Goods in Transit / Cr Inventory), receive in full or
+  in part (Dr Inventory / Cr Goods in Transit at the dispatch cost, so transit clears to zero). Dispatching twice,
+  receiving more than is in transit, and receiving a finished transfer are refused. Each transfer returns the
+  actions this user can take next (edit, cancel, dispatch, receive), so screens show only valid buttons.
+- **Adjustments:** opening stock (with cost, against Opening Balance Equity), count differences, damage, write-off
+  and stock found, against Stock Adjustments.
+- **Reports:** stock by warehouse (values only for finance or inventory export), low stock with stock elsewhere and a
+  suggested transfer quantity, movement ledger with opening and closing quantity, goods in transit, journals and trial balance.
+- Stock movements, adjustments and journals are append-only in the database, and every journal must balance at commit.
+- Sample data: the demo story is ready, LED-12 with 84 at Dubai Main and 6 at Sharjah (reorder level 10), nothing in transit.
+
 ## API
 
 | Method | Path | Who |
@@ -73,8 +90,13 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 | GET, POST, PUT | /api/suppliers, /api/suppliers/:id | crm or procurement: view / create |
 | GET, POST, PUT | /api/accounts, /api/accounts/:code | finance: view / create |
 | GET, POST | /api/uoms, /api/tax-codes | signed in / inventory: create |
+| GET | /api/stock, /api/low-stock, /api/stock-moves, /api/in-transit | inventory: view |
+| POST | /api/adjustments | inventory: post, in the warehouse's branch |
+| GET, POST, PUT | /api/transfers, /api/transfers/:id | inventory: view / create |
+| POST | /api/transfers/:id/dispatch, /receive, /cancel | inventory: post (source branch / destination branch) / create |
+| GET | /api/journals, /api/trial-balance | finance: view |
 
 ## Next
 
-Inventory (stock ledger, weighted average cost, transfers with goods in transit, adjustments), then purchase and
-sales postings with double-entry accounting, moving the prototype's posting rules (`src/lib/engine.ts`) to the server.
+Purchase (order, goods receipt, supplier bill, payment) and sales (quotation, order, invoice, delivery note, receipt,
+credit note) postings with double-entry accounting, moving the prototype's posting rules (`src/lib/engine.ts`) to the server.

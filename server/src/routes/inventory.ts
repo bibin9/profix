@@ -1,0 +1,417 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import { withCompany, cq, type Tx } from '../db.js'
+import { audit } from '../audit.js'
+import { requirePerm, requireBranch, canBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
+import { nextDocNo } from '../numbering.js'
+import { D, r2, parseDec, Decimal } from '../money.js'
+import { postJournal, type PostLine } from '../ledger.js'
+import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
+import { me } from '../app.js'
+
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
+const docDate = dateStr.optional().transform((v, ctx) => {
+  const d = v ?? today()
+  if (d > today()) { ctx.addIssue({ code: 'custom', message: 'The date cannot be in the future.' }); return z.NEVER }
+  return d
+})
+const qtyIn = (signed = false) => z.union([z.string(), z.number()]).transform((v, ctx) => {
+  try {
+    const d = parseDec(v, 'Quantity', { dp: 4, max: '999999999' })
+    if (d.isZero() || (!signed && d.isNeg())) throw new Error('Quantity must be more than zero')
+    return d
+  } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+})
+const costIn = z.union([z.string(), z.number()]).transform((v, ctx) => {
+  try { return parseDec(v, 'Unit cost', { min: 0, dp: 4 }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+})
+
+/** Lines sorted by SKU so concurrent postings always lock rows in the same order (no deadlocks). */
+const bySku = <T extends { sku: string }>(a: T, b: T) => a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0
+
+const TransferIn = z.object({
+  date: docDate, fromWh: z.string().min(1), toWh: z.string().min(1), notes: z.string().max(500).default(''),
+  lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn() })).min(1).max(500),
+})
+
+interface TLine { lineNo: number; sku: string; name: string; qty: string; dispatched: string; received: string; inTransit: string; unitCost: string }
+interface TDoc { id: string; docNo: string; date: string; fromWh: string; fromName: string; fromBranch: string; toWh: string; toName: string; toBranch: string; status: string; notes: string; version: number; lines: TLine[] }
+async function readTransfer(tx: Tx, companyId: string, id: string): Promise<TDoc | null> {
+  const t = await tx.query(
+    `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch",
+            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt"
+       FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
+      WHERE t.company_id=$1 AND t.id=$2`, [companyId, id])
+  if (!t.rows[0]) return null
+  const l = await tx.query<TLine>(
+    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
+            l.dispatched_qty - l.received_qty AS "inTransit", l.unit_cost AS "unitCost"
+       FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id=$2 ORDER BY l.line_no`, [companyId, id])
+  return { ...t.rows[0], lines: l.rows }
+}
+
+/** The next valid steps for this user on a transfer, so screens show only buttons that will work. */
+function transferActions(p: Principal, t: { status: string; fromBranch: string; toBranch: string }) {
+  const post = (p.perms.inventory ?? []).includes('post')
+  const create = (p.perms.inventory ?? []).includes('create')
+  const a: string[] = []
+  if (t.status === 'draft' && create && (canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) a.push('edit', 'cancel')
+  if (t.status === 'draft' && post && canBranch(p, t.fromBranch)) a.push('dispatch')
+  if ((t.status === 'dispatched' || t.status === 'partly_received') && post && canBranch(p, t.toBranch)) a.push('receive')
+  return a
+}
+
+export async function inventoryRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  // ---- Stock on hand -------------------------------------------------------
+  /**
+   * Stock by item and warehouse: on hand, reserved, available, reorder level, value at average cost.
+   * Quantities at every branch are visible to inventory viewers (to find stock to transfer); value needs finance or inventory export.
+   */
+  app.get('/stock', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const q = z.object({ branch: z.string().optional(), wh: z.string().optional(), sku: z.string().optional(), q: z.string().optional(), category: z.string().optional() }).parse(req.query)
+    const r = await cq(db, p.companyId,
+      `SELECT b.sku, i.name, i.category, i.item_group AS "group", i.uom, b.wh, w.name AS "whName", w.branch_id AS "branchId",
+              b.on_hand AS "onHand", b.reserved, b.on_hand - b.reserved AS available, i.reorder_level AS "reorderLevel",
+              COALESCE(c.avg_cost, i.std_cost) AS "avgCost", round(b.on_hand * COALESCE(c.avg_cost, i.std_cost), 2) AS value
+         FROM stock_balance b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku
+         JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
+         LEFT JOIN item_cost c ON c.company_id=b.company_id AND c.sku=b.sku
+        WHERE b.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) AND ($3::text IS NULL OR b.wh=$3) AND ($4::text IS NULL OR b.sku=upper($4))
+          AND ($5::text IS NULL OR i.sku ILIKE '%'||$5||'%' OR i.name ILIKE '%'||$5||'%' OR i.barcode=$5) AND ($6::text IS NULL OR i.category=$6)
+        ORDER BY b.sku, b.wh`, [p.companyId, q.branch ?? null, q.wh ?? null, q.sku ?? null, q.q ?? null, q.category ?? null])
+    const showValue = (p.perms.finance ?? []).includes('view') || (p.perms.inventory ?? []).includes('export')
+    return r.rows.map(x => showValue ? x : { ...x, avgCost: null, value: null })
+  })
+
+  /**
+   * Low stock: a warehouse that has stocked the item and whose available quantity is below the reorder level.
+   * Shows stock at other warehouses and a suggested quantity (up to twice the reorder level, rounded up to 10).
+   */
+  app.get('/low-stock', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const q = z.object({ branch: z.string().optional() }).parse(req.query)
+    const r = await cq(db, p.companyId,
+      `SELECT b.sku, i.name, b.wh, w.name AS "whName", w.branch_id AS "branchId", b.on_hand - b.reserved AS available, i.reorder_level AS "reorderLevel",
+              (SELECT COALESCE(json_agg(json_build_object('wh', o.wh, 'whName', ow.name, 'available', o.on_hand - o.reserved) ORDER BY o.on_hand - o.reserved DESC), '[]')
+                 FROM stock_balance o JOIN warehouse ow ON ow.company_id=o.company_id AND ow.id=o.wh
+                WHERE o.company_id=b.company_id AND o.sku=b.sku AND o.wh<>b.wh AND o.on_hand - o.reserved > 0) AS elsewhere,
+              COALESCE((SELECT sum(l.dispatched_qty - l.received_qty) FROM transfer_line l JOIN transfer t ON t.company_id=l.company_id AND t.id=l.transfer_id
+                 WHERE l.company_id=b.company_id AND l.sku=b.sku AND t.to_wh=b.wh AND t.status IN ('dispatched','partly_received')), 0) AS "inTransitHere"
+         FROM stock_balance b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku AND i.active AND i.kind='stock'
+         JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh AND w.active
+        WHERE b.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) AND i.reorder_level > 0 AND b.on_hand - b.reserved < i.reorder_level
+        ORDER BY (b.on_hand - b.reserved) / i.reorder_level, b.sku`, [p.companyId, q.branch ?? null])
+    return r.rows.map(x => {
+      const need = D(x.reorderLevel).mul(2).minus(x.available)
+      return { ...x, suggestedQty: need.div(10).ceil().mul(10).toFixed() }
+    })
+  })
+
+  /** Movement ledger for the user's branches: opening quantity, each movement with its document, closing quantity. */
+  app.get('/stock-moves', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const q = z.object({ sku: z.string().optional(), wh: z.string().optional(), branch: z.string().optional(), from: dateStr.optional(), to: dateStr.optional(), docId: z.string().optional() }).parse(req.query)
+    if (q.branch) requireBranch(p, q.branch)
+    const branches = p.branches === 'all' ? null : p.branches
+    const params = [p.companyId, q.sku?.toUpperCase() ?? null, q.wh ?? null, q.branch ?? null, branches, q.docId ?? null]
+    const where = `m.company_id=$1 AND ($2::text IS NULL OR m.sku=$2) AND ($3::text IS NULL OR m.wh=$3) AND ($4::text IS NULL OR w.branch_id=$4)
+                   AND ($5::text[] IS NULL OR w.branch_id = ANY($5)) AND ($6::text IS NULL OR m.doc_id=$6)`
+    return withCompany(db, p.companyId, async tx => {
+      const opening = q.from ? (await tx.query(
+        `SELECT COALESCE(sum(m.qty_in - m.qty_out), 0) AS qty FROM stock_move m JOIN warehouse w ON w.company_id=m.company_id AND w.id=m.wh WHERE ${where} AND m.move_date < $7`,
+        [...params, q.from])).rows[0].qty : '0'
+      const rows = (await tx.query(
+        `SELECT m.id, m.move_date AS date, m.sku, i.name, m.wh, w.name AS "whName", m.kind, m.qty_in AS "qtyIn", m.qty_out AS "qtyOut",
+                m.unit_cost AS "unitCost", m.value, m.balance_qty AS "balanceAtWh", m.doc_type AS "docType", m.doc_id AS "docId", m.doc_no AS "docNo"
+           FROM stock_move m JOIN warehouse w ON w.company_id=m.company_id AND w.id=m.wh JOIN item i ON i.company_id=m.company_id AND i.sku=m.sku
+          WHERE ${where} AND ($7::date IS NULL OR m.move_date >= $7) AND ($8::date IS NULL OR m.move_date <= $8)
+          ORDER BY m.move_date, m.id`, [...params, q.from ?? null, q.to ?? null])).rows
+      const receipts = rows.reduce((s, r) => s.plus(r.qtyIn), D(0)), issues = rows.reduce((s, r) => s.plus(r.qtyOut), D(0))
+      return { opening: D(opening).toFixed(), receipts: receipts.toFixed(), issues: issues.toFixed(), closing: D(opening).plus(receipts).minus(issues).toFixed(), rows }
+    })
+  })
+
+  /** Goods in transit: dispatched transfer lines not yet fully received. */
+  app.get('/in-transit', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const q = z.object({ sku: z.string().optional(), branch: z.string().optional() }).parse(req.query)
+    return (await cq(db, p.companyId,
+      `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", t.to_wh AS "toWh", w.name AS "toName",
+              l.sku, i.name, l.dispatched_qty AS dispatched, l.received_qty AS received, l.dispatched_qty - l.received_qty AS outstanding,
+              round((l.dispatched_qty - l.received_qty) * l.unit_cost, 2) AS value
+         FROM transfer_line l JOIN transfer t ON t.company_id=l.company_id AND t.id=l.transfer_id
+         JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
+         JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
+        WHERE l.company_id=$1 AND t.status IN ('dispatched','partly_received') AND l.dispatched_qty > l.received_qty
+          AND ($2::text IS NULL OR l.sku=upper($2)) AND ($3::text IS NULL OR f.branch_id=$3 OR w.branch_id=$3)
+        ORDER BY t.doc_date, t.doc_no, l.line_no`, [p.companyId, q.sku ?? null, q.branch ?? null])).rows
+  })
+
+  // ---- Adjustments and opening stock ---------------------------------------
+  /**
+   * Post a stock adjustment: positive lines add stock, negative lines remove it.
+   * Opening stock (reason opening) needs a unit cost and posts against Opening Balance Equity;
+   * other reasons post against Stock Adjustments at the current average cost (or the cost given for stock found).
+   */
+  app.post('/adjustments', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'post')
+    const b = z.object({
+      date: docDate, wh: z.string().min(1), reason: z.enum(['opening', 'count', 'damage', 'write_off', 'found', 'other']), notes: z.string().max(500).default(''),
+      lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional() })).min(1).max(1000),
+    }).parse(req.body)
+    if (b.reason === 'opening' && b.lines.some(l => l.qty.isNeg() || !l.unitCost)) throw badRequest('Opening stock lines need a positive quantity and a unit cost.')
+    if ((b.reason === 'damage' || b.reason === 'write_off') && b.lines.some(l => l.qty.isPos())) throw badRequest('Damage and write-off only remove stock.')
+    const skus = new Set<string>()
+    for (const l of b.lines) { if (skus.has(l.sku)) throw badRequest(`${l.sku} is listed twice.`); skus.add(l.sku) }
+    return withCompany(db, p.companyId, async tx => {
+      const w = await warehouse(tx, p.companyId, b.wh)
+      requireBranch(p, w.branchId)
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, b.reason === 'opening' ? 'OPN' : 'ADJ', b.date)
+      await tx.query('INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId])
+      const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: b.reason === 'opening' ? 'OPN' : 'ADJ', docId: id, docNo }
+      const contra = b.reason === 'opening' ? 'opening' : 'stock_adjust'
+      const jl: PostLine[] = []
+      let n = 0
+      for (const l of [...b.lines].sort(bySku)) {
+        const it = await stockItem(tx, p.companyId, l.sku)
+        checkQty(l.qty.abs(), it.decimals, l.sku)
+        let value: Decimal, unit: Decimal
+        if (l.qty.isPos()) {
+          unit = l.unitCost ?? await currentCost(tx, p.companyId, l.sku)
+          value = (await stockIn(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty, unitCost: unit, kind: b.reason === 'opening' ? 'opening' : 'adjust_in', newStock: true })).value
+          jl.push({ purpose: 'inventory', debit: value }, { purpose: contra, credit: value })
+        } else {
+          const out = await stockOut(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty.abs(), kind: 'adjust_out', leavesCompany: true, whName: w.name })
+          value = out.value; unit = out.unitCost
+          jl.push({ purpose: contra, debit: value }, { purpose: 'inventory', credit: value })
+        }
+        await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,$3,$4,$5,$6)',
+          [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4)])
+      }
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'adjustment', sourceId: id,
+        narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl })
+      await audit(tx, p, 'post', 'adjustment', id, null, { docNo, wh: b.wh, reason: b.reason, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
+      return { id, docNo, journal: j?.docNo ?? null }
+    })
+  })
+
+  // ---- Transfers -----------------------------------------------------------
+  app.get('/transfers', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const q = z.object({ status: z.string().optional(), branch: z.string().optional() }).parse(req.query)
+    const branches = p.branches === 'all' ? null : p.branches
+    return (await cq(db, p.companyId,
+      `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", t.to_wh AS "toWh", w.name AS "toName", t.status,
+              (SELECT sum(qty) FROM transfer_line l WHERE l.company_id=t.company_id AND l.transfer_id=t.id) AS qty
+         FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
+        WHERE t.company_id=$1 AND ($2::text IS NULL OR t.status=$2) AND ($3::text IS NULL OR f.branch_id=$3 OR w.branch_id=$3)
+          AND ($4::text[] IS NULL OR f.branch_id = ANY($4) OR w.branch_id = ANY($4))
+        ORDER BY t.doc_date DESC, t.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.branch ?? null, branches])).rows
+  })
+
+  app.get('/transfers/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const t = await withCompany(db, p.companyId, tx => readTransfer(tx, p.companyId, (req.params as { id: string }).id))
+    if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
+    return { ...t, actions: transferActions(p, t) }
+  })
+
+  async function checkTransferInput(tx: Tx, p: Principal, b: z.infer<typeof TransferIn>) {
+    if (b.fromWh === b.toWh) throw badRequest('Choose two different warehouses.')
+    const from = await warehouse(tx, p.companyId, b.fromWh), to = await warehouse(tx, p.companyId, b.toWh)
+    if (!canBranch(p, from.branchId) && !canBranch(p, to.branchId)) throw forbidden('You do not have access to either warehouse.')
+    const seen = new Set<string>()
+    for (const l of b.lines) {
+      if (seen.has(l.sku)) throw badRequest(`${l.sku} is listed twice.`)
+      seen.add(l.sku)
+      const it = await stockItem(tx, p.companyId, l.sku)
+      checkQty(l.qty, it.decimals, l.sku)
+    }
+    return { from, to }
+  }
+
+  /** Save a draft transfer. Stock does not move until it is dispatched. */
+  app.post('/transfers', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const b = TransferIn.parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      await checkTransferInput(tx, p, b)
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'TRF', b.date)
+      await tx.query('INSERT INTO transfer (company_id, id, doc_no, doc_date, from_wh, to_wh, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [p.companyId, id, docNo, b.date, b.fromWh, b.toWh, b.notes, p.userId])
+      let n = 0
+      for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+      await audit(tx, p, 'create', 'transfer', id, null, { docNo, fromWh: b.fromWh, toWh: b.toWh, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
+      const t = (await readTransfer(tx, p.companyId, id))!
+      return { ...t, actions: transferActions(p, t) }
+    })
+  })
+
+  /** Edit a draft (lines, warehouses, date, notes). version must match. */
+  app.put('/transfers/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const id = (req.params as { id: string }).id
+    const b = TransferIn.extend({ version: z.number().int().positive() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await readTransfer(tx, p.companyId, id)
+      if (!before || !(canBranch(p, before.fromBranch) || canBranch(p, before.toBranch))) throw notFound('Transfer')
+      if (before.status !== 'draft') throw conflict(`This transfer is already ${before.status.replace('_', ' ')} and can no longer be edited.`)
+      await checkTransferInput(tx, p, b)
+      const r = await tx.query(`UPDATE transfer SET doc_date=$3, from_wh=$4, to_wh=$5, notes=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$7`,
+        [p.companyId, id, b.date, b.fromWh, b.toWh, b.notes, b.version])
+      if (!r.rowCount) throw conflict('Someone else changed this transfer after you opened it. Reload and try again.')
+      // Draft lines are replaced; a draft has never moved stock, so this is safe.
+      await tx.query(`DELETE FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
+      let n = 0
+      for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+      await audit(tx, p, 'update', 'transfer', id, before, b, req.ip)
+      const t = (await readTransfer(tx, p.companyId, id))!
+      return { ...t, actions: transferActions(p, t) }
+    })
+  })
+
+  app.post('/transfers/:id/cancel', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const t = await readTransfer(tx, p.companyId, id)
+      if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
+      const r = await tx.query(`UPDATE transfer SET status='cancelled', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
+      if (!r.rowCount) throw conflict('Only a draft transfer can be cancelled. A dispatched transfer must be received.')
+      await audit(tx, p, 'cancel', 'transfer', id, { status: t.status }, { status: 'cancelled' }, req.ip)
+      return { ok: true }
+    })
+  })
+
+  /**
+   * Dispatch: stock leaves the source warehouse at the current average cost and becomes goods in transit.
+   * Dr Goods in transit, Cr Inventory. Only from a draft, and only once.
+   */
+  app.post('/transfers/:id/dispatch', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'post')
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const t = await readTransfer(tx, p.companyId, id)
+      if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
+      requireBranch(p, t.fromBranch)
+      // Claim the transfer: a second dispatch (double click, two users) finds it no longer a draft.
+      const claim = await tx.query(`UPDATE transfer SET status='dispatched', dispatched_by=$3, dispatched_at=now(), version=version+1
+                                     WHERE company_id=$1 AND id=$2 AND status='draft' RETURNING doc_no`, [p.companyId, id, p.userId])
+      if (!claim.rowCount) throw conflict(t.status === 'draft' ? 'This transfer changed. Reload and try again.' : `This transfer is already ${t.status.replace('_', ' ')}.`)
+      const date = today() < t.date ? t.date : today()
+      const doc = { companyId: p.companyId, userId: p.userId, date, docType: 'TRF', docId: id, docNo: t.docNo }
+      let total = D(0)
+      for (const l of [...t.lines].sort(bySku)) {
+        await stockItem(tx, p.companyId, l.sku)
+        const out = await stockOut(tx, doc, { sku: l.sku, wh: t.fromWh, qty: D(l.qty), kind: 'transfer_out', leavesCompany: false, whName: t.fromName })
+        await tx.query('UPDATE transfer_line SET dispatched_qty=qty, unit_cost=$4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3',
+          [p.companyId, id, l.lineNo, out.unitCost.toFixed(4)])
+        total = total.plus(out.value)
+      }
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: 'transfer_dispatch', sourceId: id,
+        narration: `Transfer ${t.docNo} dispatched from ${t.fromName} to ${t.toName}`, lines: [{ purpose: 'transit', debit: total }, { purpose: 'inventory', credit: total }] })
+      await audit(tx, p, 'dispatch', 'transfer', id, { status: 'draft' }, { status: 'dispatched', value: total.toFixed(2) }, req.ip)
+      const after = (await readTransfer(tx, p.companyId, id))!
+      return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
+    })
+  })
+
+  /**
+   * Receive all or part of what is in transit. Each line can take at most its outstanding quantity.
+   * Stock enters the destination at the dispatch cost; Dr Inventory, Cr Goods in transit.
+   * Without lines, everything outstanding is received.
+   */
+  app.post('/transfers/:id/receive', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'post')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: qtyIn() })).optional() }).parse(req.body ?? {})
+    return withCompany(db, p.companyId, async tx => {
+      const t0 = await readTransfer(tx, p.companyId, id)
+      if (!t0 || !(canBranch(p, t0.fromBranch) || canBranch(p, t0.toBranch))) throw notFound('Transfer')
+      requireBranch(p, t0.toBranch)
+      // Lock the transfer row so two receipts of the same transfer run one after the other.
+      const lock = await tx.query(`SELECT status FROM transfer WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])
+      const status = lock.rows[0].status as string
+      if (status !== 'dispatched' && status !== 'partly_received')
+        throw conflict(status === 'received' ? 'This transfer has already been fully received.' : `A ${status} transfer cannot be received.`)
+      const t = (await readTransfer(tx, p.companyId, id))!
+      const want: { lineNo: number; qty: Decimal }[] = b.lines ?? t.lines.filter(l => D(l.inTransit).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.inTransit) }))
+      if (!want.length) throw conflict('Nothing is left to receive on this transfer.')
+      const seen = new Set<number>()
+      const doc = { companyId: p.companyId, userId: p.userId, date: b.date < t.date ? t.date : b.date, docType: 'TRF', docId: id, docNo: t.docNo }
+      let total = D(0)
+      const rows = want.map(w => {
+        if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
+        seen.add(w.lineNo)
+        const l = t.lines.find(x => x.lineNo === w.lineNo)
+        if (!l) throw badRequest(`Line ${w.lineNo} is not on this transfer.`)
+        if (w.qty.gt(l.inTransit)) throw conflict(`${l.sku}: only ${D(l.inTransit).toFixed()} is still in transit; you entered ${w.qty.toFixed()}.`)
+        return { ...l, take: w.qty }
+      }).sort(bySku)
+      for (const l of rows) {
+        const it = await stockItem(tx, p.companyId, l.sku)
+        checkQty(l.take, it.decimals, l.sku)
+        const r = await stockIn(tx, doc, { sku: l.sku, wh: t.toWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false })
+        await tx.query('UPDATE transfer_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
+        total = total.plus(r.value)
+      }
+      const left = await tx.query(`SELECT COALESCE(sum(dispatched_qty - received_qty), 0) AS left FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
+      const newStatus = D(left.rows[0].left).isZero() ? 'received' : 'partly_received'
+      await tx.query(`UPDATE transfer SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, newStatus])
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.toBranch, sourceType: 'transfer_receipt', sourceId: id,
+        narration: `Transfer ${t.docNo} received at ${t.toName}`, lines: [{ purpose: 'inventory', debit: total }, { purpose: 'transit', credit: total }] })
+      await audit(tx, p, 'receive', 'transfer', id, { status }, { status: newStatus, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
+      const after = (await readTransfer(tx, p.companyId, id))!
+      return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
+    })
+  })
+
+  // ---- Ledger --------------------------------------------------------------
+  app.get('/journals', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const q = z.object({ sourceId: z.string().optional(), account: z.string().optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query)
+    return (await cq(db, p.companyId,
+      `SELECT j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration,
+              l.account, a.name AS "accountName", l.debit, l.credit, l.branch_id AS "branchId"
+         FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
+        WHERE j.company_id=$1 AND ($2::text IS NULL OR j.source_id=$2) AND ($3::text IS NULL OR l.account=$3)
+        ORDER BY j.posted_at DESC, j.doc_no, l.id LIMIT $4`, [p.companyId, q.sourceId ?? null, q.account ?? null, q.limit])).rows
+  })
+
+  app.get('/trial-balance', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const q = z.object({ to: dateStr.optional(), branch: z.string().optional() }).parse(req.query)
+    const r = await cq(db, p.companyId,
+      `SELECT a.code, a.name, a.type, COALESCE(sum(l.debit),0) AS debit, COALESCE(sum(l.credit),0) AS credit
+         FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
+        WHERE l.company_id=$1 AND ($2::date IS NULL OR j.journal_date <= $2) AND ($3::text IS NULL OR l.branch_id=$3)
+        GROUP BY a.code, a.name, a.type ORDER BY a.code`, [p.companyId, q.to ?? null, q.branch ?? null])
+    const rows = r.rows.map(x => {
+      const net = D(x.debit).minus(x.credit)
+      return { ...x, balanceDebit: net.gt(0) ? r2(net).toFixed(2) : '0.00', balanceCredit: net.lt(0) ? r2(net.neg()).toFixed(2) : '0.00' }
+    })
+    const sum = (k: 'balanceDebit' | 'balanceCredit') => rows.reduce((s, x) => s.plus(x[k]), D(0)).toFixed(2)
+    return { rows, totals: { debit: sum('balanceDebit'), credit: sum('balanceCredit') } }
+  })
+}
