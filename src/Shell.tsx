@@ -1,4 +1,5 @@
 import { TallyKeys } from './components/TallyKeys'
+import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -82,6 +83,7 @@ export function Logo({ small }: { small?: boolean }) {
   return (
     <span className="logo" aria-label="PROfix">
       <LogoMark size={30} />
+      {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={26} /></span>}
       {!small && <span className="logo-text"><span><b>PRO</b>fix</span><span className="logo-org">{data.company.name}</span></span>}
     </span>
   )

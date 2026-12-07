@@ -430,6 +430,8 @@ export interface CompanyProfile {
   /** Country pack: tax, payroll and compliance rules (default UAE). */
   country?: import('./country').CountryId; fiscalYearStart: string; docFooter: string
   theme?: string; brandColor?: string
+  /** The company's logo as a data URI (or an https link): the menu and the printed letterhead. */
+  logo?: string
   approvals?: ApprovalRules
   /** Industries ticked (ERPNext-style domains) and the modules / screens (`module:page`) switched off for the whole company. */
   industries?: ('trading' | 'retail' | 'services' | 'manufacturing' | 'contracting')[]; hiddenModules?: ModuleId[]; hiddenPages?: string[]; edition?: 'starter' | 'business' | 'enterprise'

@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill } from './types'
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile } from './types'
 import { emptyData } from './seed'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
@@ -86,10 +86,26 @@ function poReceipts(p: SPO) {
   return out
 }
 
+/** The company row on the server: profile, letterhead and its group. */
+export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; groupId: string; version: number }
+
+/** Save the company profile and logo (the Owner). */
+export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'>) {
+  const cur = await api<SCompany>('GET', '/company')
+  const r = await api<SCompany>('PUT', '/company', { version: cur.version, name: c.name, legalName: c.legalName ?? '', trn: c.trn ?? '', address: c.address ?? '', phone: c.phone ?? '', email: c.email ?? '', logoUrl: c.logo ?? '' })
+  return r
+}
+export interface SGroupCompany { id: string; name: string; logoUrl: string; active: boolean; createdAt: string; current: boolean }
+/** The companies in this group. */
+export const groupCompaniesOnServer = () => api<SGroupCompany[]>('GET', '/companies')
+/** An Owner adds a sister company with its own first Owner (who signs in with their own email). */
+export const createCompanyOnServer = (b: { name: string; trn?: string; owner: { name: string; email: string; password: string }; branch?: { code: string; name: string; city: string } }) =>
+  api<{ id: string; groupId: string; ownerEmail: string }>('POST', '/companies', b)
+
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
-  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills] = await Promise.all([
+  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     safe(all<SItem>('/items?active=all'), []),
     safe(all<SParty>('/customers?active=all'), []),
@@ -102,8 +118,12 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<SSO[]>('GET', '/sales-orders'), []),
     safe(api<SPO[]>('GET', '/purchase-orders'), []),
     safe(api<SBill[]>('GET', '/purchase-bills'), []),
+    safe(api<SCompany | null>('GET', '/company'), null),
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
+  if (co) {
+    d.company = { ...d.company, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}) }
+  }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
   d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId })))
   d.items = items.filter(i => i.active).map(mapItem)

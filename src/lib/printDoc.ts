@@ -44,6 +44,7 @@ export function qrSvg(text: string, cell = 3) {
 
 const STYLE = (brand: string) => `
   @page { size: A4; margin: 14mm }
+  .lh-logo { max-height: 56px; max-width: 200px; object-fit: contain; margin-bottom: 6px }
   body { font: 12px/1.45 system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; color: #111827; margin: 0 }
   .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid ${esc(brand)}; padding-bottom: 10px; gap: 16px }
   .co b { font-size: 16px } .m { color: #6b7280 } h1 { margin: 0; font-size: 20px; text-align: right } h1 span { display: block; font-size: 16px; font-weight: 600; color: #374151 }
@@ -60,7 +61,7 @@ const STYLE = (brand: string) => `
 
 const header = (d: Data, title: [string, string]) => {
   const c = d.company
-  return `<div class="top"><div class="co"><b>${esc(c.legalName)}</b><br>${esc(c.address)}<br>${esc(c.phone)} · ${esc(c.email)}<br><b>TRN ${esc(c.trn)}</b> <span class="m" dir="rtl">الرقم الضريبي</span></div>
+  return `<div class="top"><div class="co">${c.logo && /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/.test(c.logo) ? `<img class="lh-logo" src="${esc(c.logo)}" alt=""><br>` : ''}<b>${esc(c.legalName)}</b><br>${esc(c.address)}<br>${esc(c.phone)} · ${esc(c.email)}<br><b>TRN ${esc(c.trn)}</b> <span class="m" dir="rtl">الرقم الضريبي</span></div>
   <h1>${esc(title[0])}<span dir="rtl">${title[1]}</span></h1></div>`
 }
 

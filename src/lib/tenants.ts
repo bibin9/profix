@@ -22,6 +22,8 @@ export interface Tenant {
   industries: IndustryId[]
   country: CountryId
   brandColor?: string
+  /** The company's logo (data URI), shown in the switcher and the admin console. */
+  logo?: string
   owner: { name: string; email: string }
   /** How the books were started: the sample company or empty books. */
   start: 'sample' | 'blank'
@@ -171,7 +173,7 @@ export function deleteTenant(id: string) {
 /* ---------- making a new tenant's books ---------- */
 export interface NewTenant {
   name: string; legalName?: string; slug: string; plan: EditionId; trial: boolean
-  industries: IndustryId[]; country: CountryId; brandColor?: string
+  industries: IndustryId[]; country: CountryId; brandColor?: string; logo?: string
   owner: { name: string; email: string }; start: 'sample' | 'blank'
 }
 export interface BookMakers {
@@ -182,10 +184,10 @@ export interface BookMakers {
 }
 
 /** A full, separate set of books for one tenant: sample company or empty books, with the tenant's own name, owner and settings. */
-export function buildBooks(t: Pick<Tenant, 'name' | 'slug' | 'plan' | 'industries' | 'country' | 'brandColor' | 'owner' | 'start'> & { legalName?: string }, mk: BookMakers): Data {
+export function buildBooks(t: Pick<Tenant, 'name' | 'slug' | 'plan' | 'industries' | 'country' | 'brandColor' | 'logo' | 'owner' | 'start'> & { legalName?: string }, mk: BookMakers): Data {
   const d = t.start === 'sample' ? mk.seedData() : mk.emptyData()
   const domain = `${t.slug.replace(/-/g, '')}.example`
-  d.company = { ...d.company, ...mk.industryDefaults(t.industries), name: t.name, legalName: t.legalName?.trim() || `${t.name} LLC`, email: `accounts@${domain}`, edition: t.plan, brandColor: t.brandColor, trn: t.start === 'blank' ? '' : d.company.trn }
+  d.company = { ...d.company, ...mk.industryDefaults(t.industries), name: t.name, legalName: t.legalName?.trim() || `${t.name} LLC`, email: `accounts@${domain}`, edition: t.plan, brandColor: t.brandColor, ...(t.logo ? { logo: t.logo } : {}), trn: t.start === 'blank' ? '' : d.company.trn }
   mk.setCountry(d, t.country)
   if (t.start === 'blank') {
     // Empty books: one branch and warehouse, the standard chart of accounts, the owner as the only user. No items, parties or transactions.
@@ -212,7 +214,7 @@ export function createTenant(input: NewTenant, mk: BookMakers): Tenant {
   let id = input.slug.replace(/-/g, '').slice(0, 16) || 'co'
   while (list.some(t => t.id === id)) id += Math.floor(Math.random() * 10)
   const t: Tenant = {
-    id, name, slug: input.slug, plan: input.plan, status: input.trial ? 'trial' : 'active', industries: input.industries, country: input.country, brandColor: input.brandColor,
+    id, name, slug: input.slug, plan: input.plan, status: input.trial ? 'trial' : 'active', industries: input.industries, country: input.country, brandColor: input.brandColor, ...(input.logo ? { logo: input.logo } : {}),
     owner: { name: input.owner.name.trim(), email: input.owner.email.trim() }, start: input.start, createdOn: iso(new Date()), trialEnds: input.trial ? plusDays(TRIAL_DAYS) : undefined,
   }
   const d = buildBooks({ ...t, legalName: input.legalName }, mk)

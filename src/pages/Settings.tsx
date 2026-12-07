@@ -1,4 +1,8 @@
 import { EditionCompare } from '../components/EditionCompare'
+import { LogoField } from '../components/LogoField'
+import { useTenant } from '../components/Tenancy'
+import { updateTenant } from '../lib/tenants'
+import { saveCompanyOnServer } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx } from '../lib/util'
@@ -150,14 +154,20 @@ export function DemoSettings() {
 }
 
 export function CompanySettings() {
-  const { data, act, prefs, setPrefs, idx } = useApp()
+  const { data, act, prefs, setPrefs, idx, server, serverAct } = useApp()
+  const { tenantId, refresh } = useTenant()
   const [f, setF] = useState(data.company)
+  const saveProfile = () => {
+    if (server) { void serverAct(() => saveCompanyOnServer(f), 'Company profile saved.'); return }
+    const { theme: _t, brandColor: _b, ...rest } = f; void _t; void _b
+    if (act(d => { updateCompany(d, rest); if (!rest.logo) delete d.company.logo }, 'Company profile saved.')) { updateTenant(tenantId, { logo: rest.logo || undefined }); refresh() }
+  }
   const s = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
   const enabled = MODULES.filter(m => m.optional)
   return (
     <div className="settings">
       <PageHeader title="Company Profile" subtitle={<span className="muted">Your company details appear on the menu, printed reports and documents.</span>}
-        actions={<Btn variant="primary" data-testid="company-save" onClick={() => { const { theme: _t, brandColor: _b, ...rest } = f; void _t; void _b; act(d => updateCompany(d, rest), 'Company profile saved.') }}>Save profile</Btn>} />
+        actions={<Btn variant="primary" data-testid="company-save" onClick={saveProfile}>Save profile</Btn>} />
       <div className="settings-grid">
         <Section title="Company details" className="span-2">
           <div className="form-grid flat">
@@ -173,6 +183,10 @@ export function CompanySettings() {
             <Field label="Document footer" wide><input value={f.docFooter} onChange={s('docFooter')} /></Field>
           </div>
           <p className="muted small">Currency is AED and VAT is shown at {Math.round(data.company.vatRate * 100)}% for illustration. VAT returns, corporate tax and post-dated cheques are under Finance.</p>
+        </Section>
+        <Section title="Company logo">
+          <LogoField value={f.logo} name={f.name} onChange={v => setF({ ...f, logo: v || undefined })} testid="company-logo" />
+          <p className="muted small">Save the profile to keep the logo.</p>
         </Section>
         <ThemePicker />
         <IndustryFeatures />

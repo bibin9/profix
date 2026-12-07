@@ -1980,3 +1980,21 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .pchip.grade-pos { background: var(--green-soft); color: var(--green); }
 .pchip.grade-warn { background: var(--amber-soft); color: #8a4b04; }
 .pchip.grade-neg { background: var(--red-soft); color: var(--red); }
+
+/* company logo: the placeholder until one is chosen, and the logo itself */
+.co-logo { display: inline-grid; place-items: center; flex: none; border-radius: 8px; color: #fff; font-weight: 700; overflow: hidden }
+.co-logo.has { background: #fff; border: 1px solid var(--line, #e5e7eb); padding: 2px }
+.co-logo img { max-width: 100%; max-height: 100%; object-fit: contain }
+.logo-field { display: flex; gap: 14px; align-items: flex-start }
+.logo-box { display: grid; place-items: center; width: 132px; height: 72px; flex: none; border-radius: 10px; border: 1.5px dashed var(--line, #d1d5db); background: var(--bg-soft, #f8fafc) }
+.logo-box.has { border-style: solid; background: #fff; padding: 4px }
+.logo-box img { max-width: 100%; max-height: 100%; object-fit: contain }
+.logo-ph { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted, #6b7280) }
+.logo-side { flex: 1; min-width: 0 }
+.logo-side p { margin: 6px 0 0 }
+.logo-btns { display: flex; gap: 6px; flex-wrap: wrap }
+.logo-co { display: inline-flex; align-items: center; padding-left: 8px; margin-left: 2px; border-left: 1px solid rgba(255,255,255,.18) }
+.logo-co .co-logo.has { border-radius: 5px; border: 0 }
+.org-list { display: grid; gap: 8px }
+.org-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px }
+.org-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column }

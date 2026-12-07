@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { withTx, type Db } from './db.js'
+import { withTx, type Db, type Tx } from './db.js'
 import { defaultRoles } from './access.js'
 import { hashPassword, passwordProblem } from './password.js'
 import { audit } from './audit.js'
@@ -7,7 +7,7 @@ import { DEFAULT_UOMS, DEFAULT_TAX_CODES, DEFAULT_ACCOUNTS } from './defaults.js
 import { DEFAULT_LIST_VALUES, ensureListValue } from './lists.js'
 
 export interface NewCompany {
-  id: string; name: string; trn?: string
+  id: string; name: string; trn?: string; groupId?: string
   owner: { email: string; name: string; password: string }
   branches?: { code: string; name: string; city: string; warehouses: { code: string; name: string }[] }[]
 }
@@ -18,27 +18,49 @@ export async function createCompany(db: Db, c: NewCompany): Promise<{ ownerId: s
   if (problem) throw new Error(problem)
   const ownerId = randomUUID()
   await withTx(db, async tx => {
-    await tx.query('INSERT INTO company (id, name, trn) VALUES ($1,$2,$3)', [c.id, c.name, c.trn ?? null])
-    for (const r of defaultRoles())
-      await tx.query('INSERT INTO role (company_id, id, name, description, locked, perms) VALUES ($1,$2,$3,$4,$5,$6)',
-        [c.id, r.id, r.name, r.description, r.locked ?? false, JSON.stringify(r.perms)])
-    await tx.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash) VALUES ($1,$2,$3,$4,'owner',true,$5)`,
-      [c.id, ownerId, c.owner.email.toLowerCase(), c.owner.name, await hashPassword(c.owner.password)])
-    for (const [code, name, decimals] of DEFAULT_UOMS)
-      await tx.query('INSERT INTO uom (company_id, code, name, decimals) VALUES ($1,$2,$3,$4)', [c.id, code, name, decimals])
-    for (const [code, name, rate, kind] of DEFAULT_TAX_CODES)
-      await tx.query('INSERT INTO tax_code (company_id, code, name, rate, kind) VALUES ($1,$2,$3,$4,$5)', [c.id, code, name, rate, kind])
-    for (const a of DEFAULT_ACCOUNTS)
-      await tx.query('INSERT INTO account (company_id, code, name, type, bank, system, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [c.id, a.code, a.name, a.type, a.bank ?? false, !!a.purpose, a.purpose ?? null])
-    for (const [list, code, name, parent] of DEFAULT_LIST_VALUES) await ensureListValue(tx, c.id, list, code, name, parent)
-    for (const b of c.branches ?? []) {
-      const bid = `BR-${b.code}`
-      await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [c.id, bid, b.code, b.name, b.city])
-      for (const w of b.warehouses)
-        await tx.query('INSERT INTO warehouse (company_id, id, code, name, branch_id) VALUES ($1,$2,$3,$4,$5)', [c.id, `WH-${w.code}`, w.code, w.name, bid])
-    }
-    await audit(tx, { companyId: c.id, userId: null }, 'create', 'company', c.id, null, { name: c.name }, undefined)
+    await tx.query('INSERT INTO company (id, name, trn, group_id) VALUES ($1,$2,$3,$4)', [c.id, c.name, c.trn ?? null, c.groupId ?? c.id])
+    await seedCompany(tx, c, ownerId)
   })
   return { ownerId }
+}
+
+/** Everything a new company starts with, after its company row: roles, its first Owner, units, tax codes,
+ *  accounts, list values, and the branches and warehouses given. */
+async function seedCompany(tx: Tx, c: NewCompany, ownerId: string) {
+  for (const r of defaultRoles())
+    await tx.query('INSERT INTO role (company_id, id, name, description, locked, perms) VALUES ($1,$2,$3,$4,$5,$6)',
+      [c.id, r.id, r.name, r.description, r.locked ?? false, JSON.stringify(r.perms)])
+  await tx.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash) VALUES ($1,$2,$3,$4,'owner',true,$5)`,
+    [c.id, ownerId, c.owner.email.toLowerCase(), c.owner.name, await hashPassword(c.owner.password)])
+  for (const [code, name, decimals] of DEFAULT_UOMS)
+    await tx.query('INSERT INTO uom (company_id, code, name, decimals) VALUES ($1,$2,$3,$4)', [c.id, code, name, decimals])
+  for (const [code, name, rate, kind] of DEFAULT_TAX_CODES)
+    await tx.query('INSERT INTO tax_code (company_id, code, name, rate, kind) VALUES ($1,$2,$3,$4,$5)', [c.id, code, name, rate, kind])
+  for (const a of DEFAULT_ACCOUNTS)
+    await tx.query('INSERT INTO account (company_id, code, name, type, bank, system, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [c.id, a.code, a.name, a.type, a.bank ?? false, !!a.purpose, a.purpose ?? null])
+  for (const [list, code, name, parent] of DEFAULT_LIST_VALUES) await ensureListValue(tx, c.id, list, code, name, parent)
+  for (const b of c.branches ?? []) {
+    const bid = `BR-${b.code}`
+    await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [c.id, bid, b.code, b.name, b.city])
+    for (const w of b.warehouses)
+      await tx.query('INSERT INTO warehouse (company_id, id, code, name, branch_id) VALUES ($1,$2,$3,$4,$5)', [c.id, `WH-${w.code}`, w.code, w.name, bid])
+  }
+    await audit(tx, { companyId: c.id, userId: null }, 'create', 'company', c.id, null, { name: c.name }, undefined)
+}
+
+/** An Owner adds a sister company to their group, from the screens. The company row is written by the
+ *  company_create database function (which checks the session is an active Owner's); the rest runs in the
+ *  same transaction, scoped to the new company. The new company has its own books and its own first Owner. */
+export async function createGroupCompany(db: Db, tokenHash: string, c: NewCompany): Promise<{ ownerId: string; groupId: string }> {
+  const problem = passwordProblem(c.owner.password)
+  if (problem) throw new Error(problem)
+  const ownerId = randomUUID()
+  const groupId = await withTx(db, async tx => {
+    const g = await tx.query<{ g: string }>('SELECT company_create($1,$2,$3,$4) AS g', [tokenHash, c.id, c.name, c.trn ?? null])
+    await tx.query(`SELECT set_config('app.company_id', $1, true)`, [c.id])
+    await seedCompany(tx, c, ownerId)
+    return g.rows[0]!.g
+  })
+  return { ownerId, groupId }
 }

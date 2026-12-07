@@ -1,6 +1,7 @@
 /* Multi-company (multi-tenant) screens: the company switcher, sign-up for a new company, the
    suspended / trial-ended screen, the Organization & Plan settings page and the platform Admin console. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { CompanyLogo, LogoField } from './LogoField'
 import { ArrowLeft, ArrowRight, Building2, Check, ChevronDown, Copy, Download, ExternalLink, KeyRound, Layers, Lock, Palette, Plus, RotateCcw, Search, ShieldCheck, Sparkles, Trash2, Users, X } from 'lucide-react'
 import { bookMakers, useApp } from '../lib/store'
 import {
@@ -52,7 +53,8 @@ export function useAdminRoute() {
 export const openAdmin = () => { location.hash = '#/admin' }
 
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase()
-export function OrgAvatar({ t, size = 28 }: { t: Pick<Tenant, 'name' | 'brandColor'>; size?: number }) {
+export function OrgAvatar({ t, size = 28 }: { t: Pick<Tenant, 'name' | 'brandColor' | 'logo'>; size?: number }) {
+  if (t.logo) return <CompanyLogo logo={t.logo} name={t.name} size={size} />
   return <span className="org-av" style={{ width: size, height: size, background: t.brandColor || 'var(--teal)', fontSize: size * 0.4 }} aria-hidden>{initials(t.name)}</span>
 }
 const planName = (p: EditionId) => EDITIONS.find(e => e.id === p)?.name ?? p
@@ -168,6 +170,8 @@ export function SignupWizard({ onClose, onCreated }: { onClose: () => void; onCr
             <label className="field"><span className="field-label">Owner's email</span><input type="email" value={f.owner.email} data-testid="su-email" placeholder="name@company.com" onChange={e => set({ owner: { ...f.owner, email: e.target.value } })} /></label>
             <div className="field field-wide"><span className="field-label"><Palette size={13} /> Brand colour: used for the menu, buttons and printed documents</span>
               <div className="swatches">{SWATCHES.map(c => <button key={c} type="button" className={cx('swatch', f.brandColor === c && 'on')} style={{ background: c }} aria-label={`Colour ${c}`} aria-pressed={f.brandColor === c} onClick={() => set({ brandColor: c })} />)}</div></div>
+            <div className="field field-wide"><span className="field-label">Company logo (optional): you can add or change it later in Settings › Company Profile</span>
+              <LogoField value={f.logo} name={f.name} onChange={v => set({ logo: v || undefined })} testid="su-logo" /></div>
             <div className="field field-wide"><span className="field-label">How do you want to start?</span>
               <div className="start-cards">
                 <button type="button" className={cx('plan-card', f.start === 'sample' && 'on')} onClick={() => set({ start: 'sample' })} data-testid="su-start-sample"><b>With sample data</b><span className="small">Items, customers, suppliers and four months of transactions, renamed for your company. Good for trying things out.</span></button>
@@ -175,7 +179,7 @@ export function SignupWizard({ onClose, onCreated }: { onClose: () => void; onCr
               </div></div>
           </div>}
           {step === 3 && <div className="signup-review" data-testid="su-review">
-            <div className="signup-preview"><OrgAvatar t={{ name: f.name, brandColor: f.brandColor }} size={44} /><div><b>{f.name}</b><div className="muted small">profix.app/?org={f.slug}</div></div></div>
+            <div className="signup-preview"><OrgAvatar t={{ name: f.name, brandColor: f.brandColor, logo: f.logo }} size={44} /><div><b>{f.name}</b><div className="muted small">profix.app/?org={f.slug}</div></div></div>
             <KV items={[
               ['Plan', `${planName(f.plan)} · AED ${PLAN_PRICE[f.plan].toLocaleString()} / month${f.trial ? ` · ${TRIAL_DAYS}-day free trial` : ''}`],
               ['Industry', f.industries.map(i => INDUSTRIES.find(x => x.id === i)?.name).join(', ')],
