@@ -1,7 +1,7 @@
 import { customerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { accountOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, savePartyOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
+import { accountOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, batchTrackingOnServer, savePartyOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -26,7 +26,7 @@ import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
 import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
 
-interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string }
+interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
 export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const { idx, act, openDrawer, closeDrawer, setPicked, user, can, prefs, server, serverAct } = useApp()
   const existing = sku ? idx.items.get(sku) : undefined
@@ -52,8 +52,8 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const save = () => {
     if (server) {
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
-      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || f.cost })) } : undefined),
-        existing ? 'Item updated.' : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}`)
+      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || f.cost, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined),
+        existing ? `Item updated.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}` : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}`)
         .then(r => { if (!r) return; if (pick) { setPicked(pick, code); closeDrawer() } else openDrawer({ kind: 'item', sku: code }, true) })
       return
     }
@@ -84,13 +84,16 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
       <div className="form-grid">
         <Field label="SKU"><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Barcode" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" /></Field>
+        <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
         <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
         <Field label="Stock unit" hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         <Field label="Stock category"><input list="cats" value={f.category} onChange={s('category')} /><datalist id="cats">{cats.map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
         <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
+        <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
         <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /></Field>
       </div>
       <h3 className="form-sub">Reporting</h3>
@@ -126,7 +129,11 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
       </div>}
       <h3 className="form-sub">Tracking</h3>
       <div className="form-grid">
-        <label className="check-row"><input type="checkbox" checked={!!f.batchTracked} onChange={e => setF(x => ({ ...x, batchTracked: e.target.checked }))} data-testid="item-batch" /> Track by batch (lot)</label>
+        <label className="check-row"><input type="checkbox" checked={!!f.batchTracked} onChange={e => setF(x => ({ ...x, batchTracked: e.target.checked, ...(e.target.checked ? {} : { hasExpiry: false }) }))} data-testid="item-batch" /> Track by batch (lot)</label>
+        {f.batchTracked && <label className="check-row"><input type="checkbox" checked={!!f.hasExpiry || (f.shelfLifeDays ?? 0) > 0} onChange={e => setF(x => ({ ...x, hasExpiry: e.target.checked, ...(e.target.checked ? {} : { shelfLifeDays: 0 }) }))} data-testid="item-expiry" /> Batches have manufacturing and expiry dates</label>}
+        {server && f.batchTracked && idx.data.company.batchTracking === false && <p className="small warn-text" data-testid="item-batch-off">Batch tracking is off for the company.{can('settings', 'create')
+          ? <> <button className="link small" onClick={() => void serverAct(() => batchTrackingOnServer(true), 'Batch and expiry tracking switched on for the company.')} data-testid="item-batch-on">Switch it on</button></>
+          : ' Ask an administrator to switch it on.'}</p>}
         <Field label="Shelf life (days)" hint="0 or blank: lots do not expire"><input type="number" min={0} value={f.shelfLifeDays ?? ''} disabled={!f.batchTracked} onChange={e => setF(x => ({ ...x, shelfLifeDays: Number(e.target.value) || 0 }))} data-testid="item-shelf" /></Field>
         <label className="check-row"><input type="checkbox" checked={!!f.serialTracked} onChange={e => setF(x => ({ ...x, serialTracked: e.target.checked }))} data-testid="item-serial" /> Track each unit by serial number</label>
         <Field label="Serial prefix"><input value={f.serialPrefix ?? ''} disabled={!f.serialTracked} placeholder={f.sku.replace(/[^A-Z0-9]/gi, '')} onChange={e => setF(x => ({ ...x, serialPrefix: e.target.value.toUpperCase() }))} /></Field>
@@ -147,13 +154,14 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
             <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
           </div>
         </Modal>}
-        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>Location</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">Rate (AED)</th>{f.batchTracked && <><th>Batch no.</th><th>Expiry</th></>}<th className="num">Value</th><th aria-label="Remove" /></tr></thead>
+        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>Location</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">Rate (AED)</th>{f.batchTracked && <><th>Batch no.</th><th>Made on</th><th>Expiry</th></>}<th className="num">Value</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
             <td><select value={l.wh} onChange={e => setOsLine(i, { wh: e.target.value })} aria-label={`Opening location ${i + 1}`} data-testid={`item-os-wh-${i}`}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td>
             <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
             <td className="num"><input type="number" min={0} step={0.01} value={l.rate} placeholder={f.cost ? String(f.cost) : ''} onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
             {f.batchTracked && <><td><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
-              <td><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} /></td></>}
+              <td><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
+              <td><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
             <td className="num">{Number(l.qty) > 0 ? fmtAED(Number(l.qty) * (Number(l.rate) || f.cost || 0)) : ''}</td>
             <td>{os.length > 1 && <button className="icon-btn" aria-label={`Remove opening line ${i + 1}`} onClick={() => setOs(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button>}</td>
           </tr>)}</tbody></table>

@@ -34,6 +34,10 @@ export interface Item {
   brand?: string; division?: string; department?: string; itemType?: string; color?: string; finish?: string; size?: string
   /** Switched off (server mode): out of lists and new documents. */
   inactive?: boolean
+  /** Maker's or supplier's part number, and a longer description than the name (printed on documents when set). */
+  partNumber?: string; description?: string
+  /** Batches carry manufacturing and expiry dates (server mode; batch tracking must be on). */
+  hasExpiry?: boolean
 }
 export type AccountType = 'Asset' | 'Liability' | 'Equity' | 'Income' | 'Expense'
 export interface Account { code: string; name: string; type: AccountType; bank?: boolean; system?: boolean
@@ -459,6 +463,8 @@ export interface Deal {
 export interface CompanyProfile {
   name: string; legalName: string; trn: string; address: string; phone: string; email: string
   currency: string; vatRate: number;
+  /** Server mode: batch and expiry tracking switched on for the company. */
+  batchTracking?: boolean
   /** Country pack: tax, payroll and compliance rules (default UAE). */
   country?: import('./country').CountryId; fiscalYearStart: string; docFooter: string
   theme?: string; brandColor?: string

@@ -61,7 +61,8 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
+interface SItem { partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+  units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
 interface SParty { id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
@@ -84,7 +85,12 @@ const SO_STATUS: Record<string, SalesOrder['status']> = { draft: 'On credit hold
 
 export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel),
   ...(n(i.minPrice) > 0 ? { minPrice: n(i.minPrice) } : {}), ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.batchTracked ? { batchTracked: true } : {}),
-  ...(i.brand ? { brand: i.brand } : {}), ...(i.division ? { division: i.division } : {}), ...(i.department ? { department: i.department } : {}), ...(i.itemType ? { itemType: i.itemType } : {}) })
+  ...(i.brand ? { brand: i.brand } : {}), ...(i.division ? { division: i.division } : {}), ...(i.department ? { department: i.department } : {}), ...(i.itemType ? { itemType: i.itemType } : {}),
+  ...(i.partNumber ? { partNumber: i.partNumber } : {}), ...(i.description ? { description: i.description } : {}), ...(i.hasExpiry ? { hasExpiry: true } : {}),
+  ...(i.shelfLifeDays ? { shelfLifeDays: i.shelfLifeDays } : {}), ...(i.serialTracked ? { serialTracked: true } : {}), ...(i.serialPrefix ? { serialPrefix: i.serialPrefix } : {}),
+  ...(i.buyUom ? { buyUom: i.buyUom } : {}), ...(i.sellUom ? { sellUom: i.sellUom } : {}), ...(i.bin ? { bin: i.bin } : {}),
+  ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}), ...(i.size ? { size: i.size } : {}),
+  ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
@@ -177,6 +183,8 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.seq = d.movements.length
   // exchange rates set on the server (AED for 1 unit, from a date)
   d.fxRates = fxr.map((r, i) => ({ id: `fx-${i}`, currency: r.currency, date: String(r.date).slice(0, 10), rate: r.rate }))
+  const bt = await safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null)
+  if (bt) d.company = { ...d.company, batchTracking: bt.batchTracking }
   // point of sale: tills, shifts and till sales
   const posData = await safe(api<{ terminals: PosTerminal[]; shifts: PosShift[]; sales: PosSale[] }>('GET', '/pos'), null)
   if (posData) {
@@ -416,7 +424,14 @@ const dec = (x: number, dp = 4) => (Math.round(x * 10 ** dp) / 10 ** dp).toStrin
 export function itemBody(i: Item) {
   return { sku: i.sku.trim().toUpperCase(), name: i.name.trim(), barcode: i.barcode?.trim() || undefined, uom: i.uom, category: i.category, group: i.group, stdCost: dec(i.cost), salePrice: dec(i.price), minPrice: dec(i.minPrice ?? 0), reorderLevel: dec(i.reorderLevel),
     ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !!i.batchTracked,
-    brand: i.brand ?? '', division: i.division ?? '', department: i.department ?? '', itemType: i.itemType ?? '' }
+    brand: i.brand ?? '', division: i.division ?? '', department: i.department ?? '', itemType: i.itemType ?? '',
+    partNumber: i.partNumber?.trim() ?? '', description: i.description?.trim() ?? '', shelfLifeDays: i.batchTracked ? Math.max(0, Math.floor(i.shelfLifeDays ?? 0)) : 0,
+    serialTracked: !!i.serialTracked, serialPrefix: i.serialTracked ? (i.serialPrefix ?? '').trim().toUpperCase() : '', bin: i.bin?.trim() ?? '',
+    color: i.color ?? '', finish: i.finish ?? '', size: i.size ?? '',
+    ...(i.hasExpiry !== undefined ? { hasExpiry: !!i.hasExpiry && !!i.batchTracked } : {}),
+    // packs: sent only when the screen knows them, so a save never drops packs it did not show
+    ...(i.uoms ? { units: i.uoms.filter(u => u.uom && u.factor > 1).map(u => ({ uom: u.uom, factor: dec(u.factor, 6), barcode: u.barcode?.trim() || null, price: u.price != null ? dec(u.price) : null })),
+      buyUom: i.buyUom && i.buyUom !== i.uom ? i.buyUom : null, sellUom: i.sellUom && i.sellUom !== i.uom ? i.sellUom : null } : {}) }
 }
 export function partyBody(p: Omit<Party, 'id' | 'code'>) {
   return { name: p.name.trim(), contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn?.trim() || null, creditDays: p.creditDays,
@@ -425,18 +440,32 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
 }
 
 /** New item, or changes to one (the server record is read first so fields the screen does not show are kept). */
-export async function saveItemOnServer(i: Item, isNew: boolean, opening?: { date: string; lines: { wh: string; qty: number; cost: number }[] }) {
-  const body = itemBody(i)
-  if (isNew) {
-    const qty = opening?.lines.reduce((t, l) => t + l.qty, 0) ?? 0
-    const value = opening?.lines.reduce((t, l) => t + l.qty * l.cost, 0) ?? 0
-    return api<{ sku: string }>('POST', '/items', { ...body, ...(opening && qty > 0 ? { openingStock: { date: opening.date, qty: dec(qty), unitCost: dec(value / qty), stores: opening.lines.map(l => ({ wh: l.wh, qty: dec(l.qty) })) } } : {}) })
+export interface OpeningLine { wh: string; qty: number; cost: number; batch?: string; mfg?: string; expiry?: string }
+/** Opening stock for the server: one store line per store, with its batches (number, manufacturing and expiry dates) when the item is tracked by batch. */
+function openingBody(opening: { date: string; lines: OpeningLine[] }) {
+  const qty = opening.lines.reduce((t, l) => t + l.qty, 0)
+  const value = opening.lines.reduce((t, l) => t + l.qty * l.cost, 0)
+  const stores = new Map<string, { wh: string; qty: number; batches: { batchNo: string; qty: string; mfgDate?: string; expiryDate?: string }[] }>()
+  for (const l of opening.lines) {
+    const st = stores.get(l.wh) ?? { wh: l.wh, qty: 0, batches: [] }
+    st.qty += l.qty
+    if (l.batch?.trim()) st.batches.push({ batchNo: l.batch.trim().toUpperCase(), qty: dec(l.qty), ...(l.mfg ? { mfgDate: l.mfg } : {}), ...(l.expiry ? { expiryDate: l.expiry } : {}) })
+    stores.set(l.wh, st)
   }
+  return { date: opening.date, qty: dec(qty), unitCost: dec(qty ? value / qty : 0), stores: [...stores.values()].map(s => ({ wh: s.wh, qty: dec(s.qty), ...(s.batches.length ? { batches: s.batches } : {}) })) }
+}
+export async function saveItemOnServer(i: Item, isNew: boolean, opening?: { date: string; lines: OpeningLine[] }) {
+  const body = itemBody(i)
+  const hasOpening = !!opening && opening.lines.reduce((t, l) => t + l.qty, 0) > 0
+  if (isNew) return api<{ sku: string }>('POST', '/items', { ...body, ...(hasOpening ? { openingStock: openingBody(opening!) } : {}) })
   const cur = await api<Record<string, unknown> & { version: number }>('GET', `/items/${encodeURIComponent(body.sku)}`)
   const { sku, ...rest } = body
   const keep = Object.fromEntries(['oldCode', 'hasExpiry', 'kind', 'taxCode', 'units', 'active'].filter(k => cur[k] !== undefined && cur[k] !== null).map(k => [k, cur[k]]))
-  return api<{ sku: string }>('PUT', `/items/${encodeURIComponent(sku)}`, { ...keep, ...rest, version: cur.version })
+  // an item set up earlier but never stocked: its opening stock goes in with the change
+  return api<{ sku: string }>('PUT', `/items/${encodeURIComponent(sku)}`, { ...keep, ...rest, version: cur.version, ...(hasOpening ? { openingStock: openingBody(opening!) } : {}) })
 }
+/** Company switch: batch and expiry tracking (an administrator turns it on before the first batch-tracked item). */
+export const batchTrackingOnServer = (on: boolean) => api('PUT', '/settings/batches', { batchTracking: on })
 export async function savePartyOnServer(type: 'customers' | 'suppliers', id: string | undefined, p: Omit<Party, 'id' | 'code'>) {
   const body = partyBody(p)
   if (type === 'suppliers') delete (body as { stage?: string }).stage

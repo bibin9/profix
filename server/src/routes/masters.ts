@@ -31,6 +31,19 @@ async function itemAttrs(tx: Tx, companyId: string, sku: string, a: { brand?: st
   await tx.query('UPDATE item SET brand=COALESCE($3,brand), division=COALESCE($4,division), department=COALESCE($5,department), item_type=COALESCE($6,item_type) WHERE company_id=$1 AND sku=$2',
     [companyId, sku, a.brand ?? null, a.division ?? null, a.department ?? null, a.itemType ?? null])
 }
+/** Part number, description, shelf life, serials, default units, bin, colour, finish and size. Left out = unchanged. */
+async function itemDetails(tx: Tx, companyId: string, sku: string, a: { uom: string; units: { uom: string }[]; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string;
+  buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string }) {
+  const ok = new Set([a.uom, ...a.units.map(u => u.uom)])
+  for (const [k, v] of [['Buy in', a.buyUom], ['Sell in', a.sellUom]] as const)
+    if (v && !ok.has(v)) throw badRequest(`${k}: ${v} is not the stock unit or one of the item's packs.`)
+  const unit = (v: string | null | undefined) => v === undefined ? undefined : (v && v !== a.uom ? v : '')
+  const cols: [string, unknown][] = [['part_number', a.partNumber], ['description', a.description], ['shelf_life_days', a.shelfLifeDays], ['serial_tracked', a.serialTracked], ['serial_prefix', a.serialPrefix],
+    ['buy_uom', unit(a.buyUom)], ['sell_uom', unit(a.sellUom)], ['bin', a.bin], ['color', a.color], ['finish', a.finish], ['size', a.size]]
+  const set = cols.filter(([, v]) => v !== undefined)
+  if (!set.length) return
+  await tx.query(`UPDATE item SET ${set.map(([c], i) => `${c}=${c === 'buy_uom' || c === 'sell_uom' ? `NULLIF($${i + 3}::text,'')` : `$${i + 3}`}`).join(', ')} WHERE company_id=$1 AND sku=$2`, [companyId, sku, ...set.map(([, v]) => v)])
+}
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string }) {
   if ([a.category, a.customerType, a.slab].every(v => v === undefined)) return
   await tx.query('UPDATE party SET category=COALESCE($3,category), customer_type=COALESCE($4,customer_type), slab=COALESCE($5,slab) WHERE company_id=$1 AND id=$2',
@@ -49,7 +62,12 @@ const ItemIn = z.object({
   hsCode: z.string().trim().max(20).nullish(), origin: z.string().trim().max(60).nullish(),
   // report attributes: left out = unchanged
   brand: z.string().trim().max(80).optional(), division: z.string().trim().max(80).optional(), department: z.string().trim().max(80).optional(), itemType: z.string().trim().max(80).optional(),
-  units: z.array(z.object({ uom: z.string().trim().toUpperCase().min(1), factor: dec('Factor', 6), barcode: barcode.nullish() })).default([]),
+  units: z.array(z.object({ uom: z.string().trim().toUpperCase().min(1), factor: dec('Factor', 6), barcode: barcode.nullish(), price: dec('Pack price', 4).nullish() })).default([]),
+  // more details: left out = unchanged
+  partNumber: z.string().trim().max(60).optional(), description: z.string().trim().max(2000).optional(),
+  shelfLifeDays: z.number().int().min(0).max(36500).optional(), serialTracked: z.boolean().optional(), serialPrefix: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/, 'Serial prefix: letters, digits and dashes').optional(),
+  buyUom: z.string().trim().toUpperCase().max(10).nullish(), sellUom: z.string().trim().toUpperCase().max(10).nullish(), bin: z.string().trim().max(30).optional(),
+  color: z.string().trim().max(60).optional(), finish: z.string().trim().max(60).optional(), size: z.string().trim().max(60).optional(),
 })
 type ItemInT = z.infer<typeof ItemIn>
 
@@ -117,12 +135,13 @@ function checkItem(it: ItemInT) {
 
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
   i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version,
-  i.brand, i.division, i.department, i.item_type AS "itemType"`
+  i.brand, i.division, i.department, i.item_type AS "itemType", i.part_number AS "partNumber", i.description, i.shelf_life_days AS "shelfLifeDays", i.serial_tracked AS "serialTracked",
+  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size`
 
 async function readItem(tx: Tx, companyId: string, s: string) {
   const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
   if (!r.rows[0]) return null
-  const u = await tx.query('SELECT uom, factor, barcode FROM item_unit WHERE company_id=$1 AND sku=$2 ORDER BY factor', [companyId, s])
+  const u = await tx.query('SELECT uom, factor, barcode, price FROM item_unit WHERE company_id=$1 AND sku=$2 ORDER BY factor', [companyId, s])
   return { ...r.rows[0], units: u.rows }
 }
 
@@ -247,9 +266,10 @@ export async function masterRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'view')
     const q = ListQ.extend({ category: z.string().optional() }).parse(req.query)
     const r = await cq(db, p.companyId,
-      `SELECT ${ITEM_COLS}, count(*) OVER() AS total FROM item i
+      `SELECT ${ITEM_COLS}, COALESCE((SELECT json_agg(json_build_object('uom', u.uom, 'factor', u.factor, 'barcode', u.barcode, 'price', u.price) ORDER BY u.factor)
+                FROM item_unit u WHERE u.company_id=i.company_id AND u.sku=i.sku), '[]') AS units, count(*) OVER() AS total FROM item i
         WHERE company_id=$1 AND ${activeSql(q.active)}
-          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR i.barcode = $2 OR i.old_code ILIKE '%'||$2||'%')
+          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR i.barcode = $2 OR i.old_code ILIKE '%'||$2||'%' OR i.part_number ILIKE '%'||$2||'%')
           AND ($3::text IS NULL OR i.category = $3)
         ORDER BY i.sku LIMIT $4 OFFSET $5`, [p.companyId, q.q ?? null, q.category ?? null, q.limit, q.offset])
     return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => x) }
@@ -316,8 +336,9 @@ export async function masterRoutes(app: FastifyInstance) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
         [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.oldCode, it.batchTracked, it.hasExpiry])
       await itemAttrs(tx, p.companyId, it.sku, it)
+      await itemDetails(tx, p.companyId, it.sku, it)
       for (const u of it.units)
-        await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null])
+        await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
       await writeBarcodes(tx, p.companyId, it)
       await audit(tx, p, 'create', 'item', it.sku, null, it, req.ip)
       const opening = it.openingStock ? await postOpening(tx, p, it.sku, it.openingStock, req.ip) : undefined
@@ -355,12 +376,15 @@ export async function masterRoutes(app: FastifyInstance) {
           it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version, it.oldCode, it.batchTracked, it.hasExpiry])
       if (!r.rowCount) throw conflict('Someone else saved this item after you opened it. Reload and try again.')
       await itemAttrs(tx, p.companyId, s, it)
+      await itemDetails(tx, p.companyId, s, it)
       await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
       for (const u of it.units)
-        await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null])
+        await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
       await writeBarcodes(tx, p.companyId, it)
-      await audit(tx, p, 'update', 'item', s, before, it, req.ip)
-      return readItem(tx, p.companyId, s)
+      await audit(tx, p, 'update', 'item', s, before, { ...it, openingStock: undefined }, req.ip)
+      // opening stock entered on an item set up earlier: posted with the change, or neither is saved
+      const opening = it.openingStock ? await postOpening(tx, p, s, it.openingStock, req.ip) : undefined
+      return { ...(await readItem(tx, p.companyId, s)), ...(opening ? { openingStock: opening } : {}) }
     })
   })
 
