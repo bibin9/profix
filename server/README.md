@@ -186,6 +186,39 @@ unmapped godown or a unit we do not know are listed as errors, and errors block 
 
 The same file cannot be imported twice. Tally vouchers in the file are counted and ignored; only opening positions move.
 
+## Customer and supplier ratings
+
+The system rates every customer and supplier from the company's own history of the last 12 months, and every
+rating explains itself: a score out of 100 made of a few parts, each with a sentence in plain words, and a grade:
+A (80+, excellent), B (65+, good), C (50+, watch), D (poor). With fewer than two invoices or deliveries the grade is
+NEW, never poor.
+
+Customers (`GET /api/customers/:id/rating`, list worst first at `/api/insights/customers`):
+
+| Part | Points | How |
+| --- | --- | --- |
+| Pays on time | 40 | share of credit invoices paid by the due date, and average days late (60 days late scores nothing). Cash sales paid at the counter do not count. |
+| Nothing overdue now | 25 | the oldest overdue invoice; 90 days overdue scores nothing |
+| Profitable | 20 | gross margin on delivered goods against the company's own average margin |
+| Few returns | 10 | credit notes as a share of sales; 20% scores nothing |
+| Buys regularly | 5 | full at one invoice a month |
+
+Suppliers (`GET /api/suppliers/:id/rating`, list best first at `/api/insights/suppliers`): delivered by the expected
+date on the order (45), delivered the full quantity (25), price against the average paid to all suppliers for the
+same items (25; 10% dearer scores half), and days from order to arrival (5). `GET /api/items/:sku/supplier-options`
+lists everyone who supplied an item with their last price and rating, and recommends one, weighing price and
+reliability equally, with the reason.
+
+Before credit goes to a customer rated D, the sale stops with error `customer_risk` (409) and the reasons. The
+company chooses what happens next (`/api/settings/ratings`, `customerRiskPolicy`):
+
+- `warn` (default): the salesman can go ahead by giving a reason (`riskReason` on the invoice or on confirming the
+  order). The override is in the audit log and shows in management's alerts for 14 days.
+- `block`: credit is refused; only a finance manager or the owner can override, with a reason.
+- `off`: the rating is only shown.
+
+A cash sale paid in full is never stopped. A customer rated C goes through with `riskWarning` in the response.
+
 ## API
 
 | Method | Path | Who |
@@ -237,6 +270,9 @@ The same file cannot be imported twice. Tally vouchers in the file are counted a
 | GET, PUT | /api/settings/cash-collection | signed in / settings: create |
 | GET, POST, PUT | /api/customers/:id/addresses, /api/suppliers/:id/addresses(/:addressId) | crm, sales or procurement: view / create |
 | POST | /api/import/tally/preview, /api/import/tally | settings: create (administrator) |
+| GET | /api/customers/:id/rating, /api/insights/customers | sales, finance or crm: view |
+| GET | /api/suppliers/:id/rating, /api/insights/suppliers, /api/items/:sku/supplier-options | procurement or finance: view |
+| GET, PUT | /api/settings/ratings | signed in / settings: create |
 
 ## Next
 

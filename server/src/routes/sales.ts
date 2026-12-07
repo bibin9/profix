@@ -10,6 +10,8 @@ import { postJournal, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { me } from '../app.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
+import { customerRatings } from '../insights.js'
+import { HttpError } from '../access.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -149,6 +151,26 @@ async function exposure(tx: Tx, companyId: string, customerId: string, excludeSo
     [companyId, customerId, excludeSo ?? null])).rows[0].v
   return D(inv).plus(so)
 }
+/**
+ * Before credit goes to a customer with a poor record (rated D), the salesman is told why and must give a
+ * reason to go ahead; the override is logged and shown to management. Under the 'block' policy only a
+ * finance manager or the owner can override. A customer rated C goes through with a warning.
+ */
+const RiskZ = z.string().trim().min(5, 'Give a reason of at least 5 characters.').max(300)
+async function checkRisk(tx: Tx, p: Principal, cust: { id: string; name: string }, amount: Decimal, doc: string, reason: string | undefined, ip?: string) {
+  const policy = (await tx.query<{ customer_risk_policy: string }>('SELECT customer_risk_policy FROM company WHERE id=$1', [p.companyId])).rows[0]!.customer_risk_policy
+  if (policy === 'off') return null
+  const r = (await customerRatings(tx, p.companyId, today(), cust.id))[0]
+  if (!r || r.grade === 'NEW' || r.grade === 'A' || r.grade === 'B') return null
+  const why = `${cust.name} is rated ${r.grade} (${r.label}, score ${r.score} of 100). ${r.reasons.slice(0, 2).join(' ')}`
+  if (r.grade === 'C') return { grade: r.grade, score: r.score, message: `${why} ${r.advice}` }
+  if (policy === 'block' && !can(p, 'finance', 'post'))
+    throw new HttpError(409, `${why} Credit is stopped for customers rated D: take payment in full, or ask a finance manager to approve.`, 'customer_risk')
+  if (!reason) throw new HttpError(409, `${why} ${r.advice} To sell on credit anyway, give a reason; management will see it.`, 'customer_risk')
+  await audit(tx, p, 'risk_override', 'customer', cust.id, null, { grade: r.grade, score: r.score, reason, doc, amount: amount.toFixed(2) }, ip)
+  return { grade: r.grade, score: r.score, message: `Sold on credit to a customer rated D. Reason given: ${reason}` }
+}
+
 async function checkCredit(tx: Tx, companyId: string, cust: { id: string; name: string; credit_limit: string }, adding: Decimal, excludeSo?: string) {
   if (D(cust.credit_limit).isZero()) return
   const owed = await exposure(tx, companyId, cust.id, excludeSo)
@@ -224,6 +246,8 @@ const SaleIn = {
   saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).optional(),
   // Cash taken at the counter with the sale, into a cash or bank account.
   payment: z.object({ bankAccount: z.string().min(1), amount: decIn('Amount received', 2, true), reference: z.string().max(60).default('') }).optional(),
+  // Why the salesman goes ahead on credit with a customer rated D.
+  riskReason: RiskZ.optional(),
 }
 async function salesman(tx: Tx, companyId: string, id: string) {
   const u = (await tx.query<{ id: string; active: boolean }>('SELECT id, active FROM app_user WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
@@ -413,6 +437,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden()
     const id = (req.params as { id: string }).id
+    const body = z.object({ riskReason: RiskZ.optional() }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
@@ -420,6 +445,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
       const c = await customer(tx, p.companyId, o.customerId)
       await checkCredit(tx, p.companyId, c, D(o.total), id)
+      const risk = await checkRisk(tx, p, c, D(o.total), `sales order ${o.docNo}`, body.riskReason, req.ip)
       const short: string[] = []
       for (const l of [...o.lines].sort(bySku)) {
         if (l.kind !== 'stock') continue
@@ -434,7 +460,7 @@ export async function salesRoutes(app: FastifyInstance) {
       }
       await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, req.ip)
       const after = (await readSO(tx, p.companyId, id))!
-      return { ...after, actions: soActions(p, after), shortages: short }
+      return { ...after, actions: soActions(p, after), shortages: short, ...(risk ? { riskWarning: risk } : {}) }
     })
   })
 
@@ -520,13 +546,14 @@ export async function salesRoutes(app: FastifyInstance) {
       // A cash sale paid in full at the counter owes nothing; anything left unpaid counts against the credit limit.
       const unpaid = priced.total.minus(b.payment?.amount ?? 0)
       if (unpaid.gt(0)) await checkCredit(tx, p.companyId, c, unpaid)
+      const risk = unpaid.gt(0) ? await checkRisk(tx, p, c, unpaid, 'sales invoice', b.riskReason, req.ip) : null
       const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : p.userId
       const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
       const v = (await readInvoice(tx, p.companyId, inv.id))!
-      return { ...v, actions: invoiceActions(p, v), journal: inv.journal }
+      return { ...v, actions: invoiceActions(p, v), journal: inv.journal, ...(risk ? { riskWarning: risk } : {}) }
     })
   })
 
@@ -867,6 +894,18 @@ export async function salesRoutes(app: FastifyInstance) {
         type: 'cash_sale_uncollected', severity: Number(r.daysOpen) > Number(r.allowedDays) + 7 ? 'high' : 'medium',
         invoiceId: r.invoiceId, docNo: r.docNo, customerName: r.customerName, salesmanName: r.salesmanName, amount: r.outstanding, daysOpen: Number(r.daysOpen),
         message: `Cash sale ${r.docNo} to ${r.customerName} by ${r.salesmanName ?? 'unknown'}: AED ${D(r.outstanding).toFixed(2)} not collected after ${r.daysOpen} days.`,
+      })))
+    }
+    // Credit given to a poorly rated customer against the system's advice, for management, for 14 days.
+    if (can(p, 'finance', 'view')) {
+      const rows = (await cq(db, p.companyId,
+        `SELECT a.at, a.entity_id AS "customerId", c.name AS "customerName", u.name AS "userName", a.after
+           FROM audit_log a JOIN party c ON c.company_id=a.company_id AND c.id=a.entity_id LEFT JOIN app_user u ON u.company_id=a.company_id AND u.id=a.user_id
+          WHERE a.company_id=$1 AND a.action='risk_override' AND a.at > now() - interval '14 days' ORDER BY a.at DESC`, [p.companyId])).rows
+      out.push(...rows.map(r => ({
+        type: 'risky_credit_sale', severity: 'high', customerId: r.customerId, customerName: r.customerName, userName: r.userName, at: r.at,
+        grade: r.after.grade, amount: r.after.amount, reason: r.after.reason,
+        message: `${r.userName ?? 'Someone'} gave AED ${D(r.after.amount).toFixed(2)} credit to ${r.customerName} (rated ${r.after.grade}) on ${r.after.doc}. Reason: ${r.after.reason}`,
       })))
     }
     if (can(p, 'inventory', 'view')) {
