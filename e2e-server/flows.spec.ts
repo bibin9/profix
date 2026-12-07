@@ -170,3 +170,20 @@ test('buying on the server, three roles: owner orders, the Sharjah storekeeper r
   const paid = (await apiGet<{ id: string; outstanding: string }[]>(page, '/purchase-bills')).find(b => b.id === bill.id)!
   expect(Number(paid.outstanding)).toBe(0)
 })
+
+test('server mode keyboard: F8 full-screen voucher, Ctrl+A posts it to the server, Esc back', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.keyboard.press('F8')
+  await expect(page.locator('.drawer.drawer-full')).toBeVisible()
+  await page.getByTestId('so-customer').selectOption({ label: 'Blue Dhow Hospitality Group' })
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await page.getByPlaceholder(/Scan or type/).fill('BLB-09')
+  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await page.keyboard.press('Control+a')
+  await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
+  const invs = await apiGet<{ customerName: string; delivered: boolean }[]>(page, '/sales-invoices')
+  expect(invs.some(i => i.customerName === 'Blue Dhow Hospitality Group' && i.delivered)).toBe(true)
+  await shot(page, 'srv-09-keyboard-invoice')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.drawer')).toHaveCount(0)
+})

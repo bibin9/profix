@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx } from '../lib/util'
@@ -57,14 +57,19 @@ export function PageHeader({ title, subtitle, actions, crumbs }: { title: string
 export interface DocNav { pos: number; total: number; label: string; prev?: () => void; next?: () => void }
 /** False for a drawer kept open underneath another one (for example a document under a "+ New customer" form): it keeps what was typed. */
 export const DrawerTop = createContext(true)
+/** Entry screens with lines (vouchers) open full screen, as in Tally; views and small forms stay side panels. */
+export const DrawerFull = createContext(false)
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
 export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean }) {
   const { drawers, closeDrawer, closeAllDrawers } = useApp()
   const top = useContext(DrawerTop)
+  const fullCtx = useContext(DrawerFull)
+  full = full || fullCtx
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => { if (!top) return; const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select') : null; (first ?? ref.current)?.focus() }, [title, top, quick])
-  useEffect(() => {
+  // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
+  useLayoutEffect(() => {
     if (!top) return
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) closeDrawer() }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)

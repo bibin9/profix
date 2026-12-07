@@ -80,3 +80,41 @@ test('Tally keys: F8 sales, F9 purchase, F6 receipt, F7 journal, Ctrl+A saves, E
   await expect(page.locator('.toast').last()).toContainText('may not')
   await expect(page.locator('.drawer')).toHaveCount(0)
 })
+
+test('full-screen vouchers with Tally keys: F8 opens the sales invoice full screen; Alt+C, scan + Enter, Ctrl+A, Alt+P, Esc; a customer view stays a side panel', async ({ page }, info) => {
+  await page.goto('/#/home')
+  await expect(page.getByTestId('quick-create')).toBeVisible()
+  await page.keyboard.press('F8')
+  const v = page.locator('.drawer.drawer-full')
+  await expect(v).toBeVisible()
+  expect((await v.boundingBox())!.width).toBeGreaterThan(page.viewportSize()!.width - 4)
+  // Alt+C on the customer list: the small New customer popup, picked straight away
+  await page.getByTestId('so-customer').focus()
+  await page.keyboard.press('Alt+c')
+  await page.locator('.drawer-quick').getByLabel('Company name').fill('Keyboard Only Trading')
+  await page.keyboard.press('Control+a')
+  await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText('Keyboard Only Trading')
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
+  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await expect(v.locator('.line-table')).toContainText('LED-12')
+  await shot(page, `304-f8-full-screen-voucher-${info.project.name}`)
+  // Ctrl+A posts it; the invoice opens as a side panel; Alt+P prints it; Esc closes it
+  await page.keyboard.press('Control+a')
+  await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d+ raised/)
+  const view = page.locator('.drawer').last()
+  await expect(view).not.toHaveClass(/drawer-full/)
+  await page.keyboard.press('Alt+p')
+  await expect(page.locator('iframe')).toHaveCount(1)
+  // after the print, the keys work again on the screen (the print frame does not keep the focus)
+  await page.waitForTimeout(400)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.drawer')).toHaveCount(0)
+  // F9, F6, F5 and F7 vouchers are full screen too
+  for (const k of ['F9', 'F6', 'F5', 'F7']) { await page.keyboard.press(k); await expect(page.locator('.drawer.drawer-full'), k).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('.drawer'), `Esc after ${k}`).toHaveCount(0) }
+  // looking at a customer is a side panel
+  await page.goto('/#/masters/customers')
+  await page.getByRole('row', { name: /Desert Rose Interiors/ }).first().click()
+  await expect(page.locator('.drawer').last()).not.toHaveClass(/drawer-full/)
+  await shot(page, `305-customer-side-panel-${info.project.name}`)
+})

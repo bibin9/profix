@@ -118,7 +118,9 @@ export function printHtml(html: string, kind: string) {
   f.setAttribute('data-testid', 'print-frame'); f.setAttribute('data-doc', kind)
   document.body.appendChild(f)
   const w = f.contentWindow!; w.document.open(); w.document.write(html); w.document.close()
-  setTimeout(() => { try { w.focus(); w.print() } catch { /* ignore */ } setTimeout(() => f.remove(), 60000) }, 250)
+  const back = document.activeElement as HTMLElement | null
+  // after the print dialog closes, focus returns to the screen, so the Tally keys (Esc, F-keys, Ctrl+A) keep working
+  setTimeout(() => { try { w.focus(); w.print() } catch { /* ignore */ } window.focus(); if (back?.isConnected) back.focus(); setTimeout(() => f.remove(), 60000) }, 250)
 }
 /** Print a document through a hidden frame. */
 export const printDocument = (d: Data, p: PrintSpec) => printHtml(docHtml(d, p), p.kind)

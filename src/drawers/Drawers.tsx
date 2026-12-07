@@ -5,7 +5,7 @@ import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
 import { PDCView, PDCNew } from './Cheques'
 import { STEView, STENew, LCVView, LCVNew } from './StockDocs'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { DrawerTop } from '../components/ui'
+import { DrawerFull, DrawerTop } from '../components/ui'
 import { ItemDrawer, TransferNew, TransferView, PONew, POView, SONew, SOView, InvoiceView, OpeningView } from './Docs'
 import { DealView, DealNew } from './Deals'
 import { LeadView, LeadForm, ActivityForm } from './Crm'
@@ -15,6 +15,9 @@ import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew } from './Books'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
 import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm } from './Masters'
+
+/** Entry screens with item or amount lines: full screen like a Tally voucher. Views, previews and small forms stay side panels. */
+const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'enquiry-new', 'po-new', 'bill-new', 'receipt-new', 'supplier-pay', 'journal-new', 'transfer-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new'])
 
 /** The open drawers, newest on top. Those underneath stay mounted but hidden, so a half-filled document keeps its
  *  entries while a "+ New …" form or a linked record is open on top of it. */
@@ -27,7 +30,7 @@ export function Drawers() {
   return <>{drawers.map((d, i) => {
     if (i < from) return null
     const top = i === drawers.length - 1
-    return <DrawerTop.Provider key={i + ':' + JSON.stringify(d)} value={top}><div style={{ display: top ? 'contents' : 'none' }}>{one(d, 'd' + i)}</div></DrawerTop.Provider>
+    return <DrawerTop.Provider key={i + ':' + JSON.stringify(d)} value={top}><DrawerFull.Provider value={FULL.has(d.kind)}><div style={{ display: top ? 'contents' : 'none' }}>{one(d, 'd' + i)}</div></DrawerFull.Provider></DrawerTop.Provider>
   })}</>
 }
 function one(d: DrawerSpec, k: string) {
