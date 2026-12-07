@@ -63,3 +63,21 @@ test('opening stock with batches, manufacturing and expiry dates: on a new item,
   const g = await ok(req('POST', '/api/items', OWN, { sku: 'GLU-60', name: 'Glue 60ml', uom: 'PCS' }))
   assert.equal((await req('PUT', '/api/items/GLU-60', WH, { name: 'Glue 60ml', uom: 'PCS', version: g.version, openingStock: { qty: '5', unitCost: '1', stores: [{ wh: 'WH-DXB-MAIN', qty: '5' }] } })).statusCode, 403)
 })
+
+test('customer and supplier: address kept; opening balance posted as an open opening invoice or bill that a receipt settles; finance only; once per party is up to the screen', async () => {
+  const FIN = await login(app, 'arjun@marwacoast.example')
+  const c = await ok(req('POST', '/api/customers', OWN, { name: 'Gulf Fitout LLC', city: 'Dubai', address: 'Office 1204, Bay Square 3', address2: 'Business Bay', state: 'Dubai', poBox: '123456', country: 'AE', creditDays: 30 }))
+  const back = await ok(req('GET', `/api/customers/${c.id}`, SAL))
+  assert.equal(back.address, 'Office 1204, Bay Square 3'); assert.equal(back.poBox, '123456'); assert.equal(back.state, 'Dubai')
+  assert.equal((await req('POST', `/api/customers/${c.id}/opening-balance`, SAL, { amount: '1000', date: '2026-01-01', branchId: 'BR-DXB' })).statusCode, 403)
+  assert.equal((await req('POST', `/api/customers/${c.id}/opening-balance`, FIN, { amount: '0', date: '2026-01-01', branchId: 'BR-DXB' })).statusCode, 400)
+  const ob = await ok(req('POST', `/api/customers/${c.id}/opening-balance`, FIN, { amount: '12500', date: '2026-01-01', ref: 'OLD-1042', dueDays: 60, branchId: 'BR-DXB' }))
+  assert.match(ob.docNo, /^OB-INV-/)
+  const inv = (await ok(req('GET', `/api/sales-invoices?customerId=${c.id}`, FIN)))[0]
+  assert.equal(inv.opening, true); assert.equal(Number(inv.outstanding), 12500)
+  const s = await ok(req('POST', '/api/suppliers', OWN, { name: 'Shenzhen Lumen Co', city: 'Shenzhen', country: 'CN', creditDays: 45 }))
+  const ob2 = await ok(req('POST', `/api/suppliers/${s.id}/opening-balance`, FIN, { amount: '8000', date: '2026-01-01', branchId: 'BR-SHJ' }))
+  assert.match(ob2.docNo, /^OB-BILL-/)
+  const bill = (await ok(req('GET', `/api/purchase-bills?supplierId=${s.id}`, FIN)))[0]
+  assert.equal(bill.opening, true); assert.equal(Number(bill.outstanding), 8000); assert.equal(bill.branchId, 'BR-SHJ')
+})

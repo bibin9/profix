@@ -61,9 +61,9 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty { id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
+interface SParty { address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean }
@@ -76,7 +76,7 @@ interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?:
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { sku: string; qty: string; unitPrice: string }[] }
 interface SPO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[] }
-interface SBill { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
+interface SBill { opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
 const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
@@ -86,7 +86,7 @@ const SO_STATUS: Record<string, SalesOrder['status']> = { draft: 'On credit hold
 export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel),
   ...(n(i.minPrice) > 0 ? { minPrice: n(i.minPrice) } : {}), ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.batchTracked ? { batchTracked: true } : {}),
   ...(i.brand ? { brand: i.brand } : {}), ...(i.division ? { division: i.division } : {}), ...(i.department ? { department: i.department } : {}), ...(i.itemType ? { itemType: i.itemType } : {}),
-  ...(i.partNumber ? { partNumber: i.partNumber } : {}), ...(i.description ? { description: i.description } : {}), ...(i.hasExpiry ? { hasExpiry: true } : {}),
+  ...(i.oldCode ? { oldCode: i.oldCode } : {}), ...(i.partNumber ? { partNumber: i.partNumber } : {}), ...(i.description ? { description: i.description } : {}), ...(i.hasExpiry ? { hasExpiry: true } : {}),
   ...(i.shelfLifeDays ? { shelfLifeDays: i.shelfLifeDays } : {}), ...(i.serialTracked ? { serialTracked: true } : {}), ...(i.serialPrefix ? { serialPrefix: i.serialPrefix } : {}),
   ...(i.buyUom ? { buyUom: i.buyUom } : {}), ...(i.sellUom ? { sellUom: i.sellUom } : {}), ...(i.bin ? { bin: i.bin } : {}),
   ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}), ...(i.size ? { size: i.size } : {}),
@@ -94,7 +94,8 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
-  ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}) })
+  ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
+  ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}) })
 
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
@@ -231,7 +232,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   const wh0 = d.warehouses[0]?.id ?? ''
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) })), ...fxOf(s) }))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p) }))
-  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: [], memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...fxOf(b) }))
+  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: [], memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b) }))
   // transfers with their lines (the list has none); a cancelled draft is left out
   const trFull = await Promise.all(trfs.filter(t => t.status !== 'cancelled').slice(0, 300).map(t => safe(api<STransfer>('GET', `/transfers/${t.id}`), t)))
   d.transfers = trFull.map(mapTransfer)
@@ -425,7 +426,7 @@ export function itemBody(i: Item) {
   return { sku: i.sku.trim().toUpperCase(), name: i.name.trim(), barcode: i.barcode?.trim() || undefined, uom: i.uom, category: i.category, group: i.group, stdCost: dec(i.cost), salePrice: dec(i.price), minPrice: dec(i.minPrice ?? 0), reorderLevel: dec(i.reorderLevel),
     ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !!i.batchTracked,
     brand: i.brand ?? '', division: i.division ?? '', department: i.department ?? '', itemType: i.itemType ?? '',
-    partNumber: i.partNumber?.trim() ?? '', description: i.description?.trim() ?? '', shelfLifeDays: i.batchTracked ? Math.max(0, Math.floor(i.shelfLifeDays ?? 0)) : 0,
+    ...(i.oldCode !== undefined ? { oldCode: i.oldCode.trim() || null } : {}), partNumber: i.partNumber?.trim() ?? '', description: i.description?.trim() ?? '', shelfLifeDays: i.batchTracked ? Math.max(0, Math.floor(i.shelfLifeDays ?? 0)) : 0,
     serialTracked: !!i.serialTracked, serialPrefix: i.serialTracked ? (i.serialPrefix ?? '').trim().toUpperCase() : '', bin: i.bin?.trim() ?? '',
     color: i.color ?? '', finish: i.finish ?? '', size: i.size ?? '',
     ...(i.hasExpiry !== undefined ? { hasExpiry: !!i.hasExpiry && !!i.batchTracked } : {}),
@@ -436,7 +437,8 @@ export function itemBody(i: Item) {
 export function partyBody(p: Omit<Party, 'id' | 'code'>) {
   return { name: p.name.trim(), contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn?.trim() || null, creditDays: p.creditDays,
     ...(p.creditLimit !== undefined ? { creditLimit: dec(p.creditLimit, 2) } : {}), ...(p.vatTreatment ? { vatTreatment: p.vatTreatment } : {}), ...(p.stage ? { stage: p.stage } : {}),
-    category: p.category ?? '', customerType: p.customerType ?? '', slab: p.slab ?? '', ...(p.area !== undefined ? { area: p.area } : {}) }
+    category: p.category ?? '', customerType: p.customerType ?? '', slab: p.slab ?? '', ...(p.area !== undefined ? { area: p.area } : {}),
+    ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])) }
 }
 
 /** New item, or changes to one (the server record is read first so fields the screen does not show are kept). */
@@ -466,6 +468,9 @@ export async function saveItemOnServer(i: Item, isNew: boolean, opening?: { date
 }
 /** Company switch: batch and expiry tracking (an administrator turns it on before the first batch-tracked item). */
 export const batchTrackingOnServer = (on: boolean) => api('PUT', '/settings/batches', { batchTracking: on })
+/** A customer's or supplier's opening balance on the go-live date: an open opening invoice or bill. */
+export const partyOpeningOnServer = (type: 'customers' | 'suppliers', id: string, o: { amount: number; date: string; ref: string; dueDays: number; branchId: string }) =>
+  api<{ docNo: string }>('POST', `/${type}/${encodeURIComponent(id)}/opening-balance`, { ...o, amount: dec(o.amount, 2) })
 export async function savePartyOnServer(type: 'customers' | 'suppliers', id: string | undefined, p: Omit<Party, 'id' | 'code'>) {
   const body = partyBody(p)
   if (type === 'suppliers') delete (body as { stage?: string }).stage

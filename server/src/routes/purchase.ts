@@ -475,7 +475,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const q = z.object({ supplierId: z.string().optional(), open: z.enum(['true', 'false']).optional() }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT b.id, b.doc_no AS "docNo", b.doc_date AS date, b.due_date AS "dueDate", b.supplier_invoice_no AS "supplierInvoiceNo", b.supplier_id AS "supplierId", s.name AS "supplierName",
-              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding, b.landed_for AS "landedFor", b.currency, b.fx_rate AS "fxRate", b.branch_id AS "branchId",
+              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding, b.landed_for AS "landedFor", b.currency, b.fx_rate AS "fxRate", b.branch_id AS "branchId", b.opening,
               CASE WHEN b.paid = 0 THEN 'unpaid' WHEN b.paid < b.total THEN 'partly_paid' ELSE 'paid' END AS status
          FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
         WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)

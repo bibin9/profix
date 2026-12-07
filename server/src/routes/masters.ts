@@ -388,6 +388,48 @@ export async function masterRoutes(app: FastifyInstance) {
     })
   })
 
+  // ---- Opening balance of a customer or supplier ---------------------------
+  // What they owed (or were owed) on the go-live date, as an open opening invoice or bill, so receipts and payments
+  // settle it as usual. Dr Accounts Receivable / Cr Opening Balance Equity, or Dr Opening Balance Equity / Cr Accounts Payable.
+  for (const kind of ['customer', 'supplier'] as const) {
+    app.post(`/${kind}s/:id/opening-balance`, async req => {
+      const p = me(req)
+      if (!can(p, 'finance', 'post')) throw forbidden('Only Finance can post opening balances.')
+      const { id } = req.params as { id: string }
+      const b = z.object({ amount: dec('Opening amount', 2), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ref: z.string().trim().max(60).default(''),
+        dueDays: z.number().int().min(0).max(3650).default(30), branchId: z.string().min(1, 'Choose the branch.') }).parse(req.body)
+      if (D(b.amount).lte(0)) throw badRequest('Enter the opening amount.')
+      if (b.date > today()) throw badRequest('The date cannot be in the future.')
+      requireBranch(p, b.branchId)
+      return withCompany(db, p.companyId, async tx => {
+        const party = (await tx.query<{ id: string; code: string; name: string }>('SELECT id, code, name FROM party WHERE company_id=$1 AND id=$2 AND kind=$3 FOR UPDATE', [p.companyId, id, kind])).rows[0]
+        if (!party) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+        const ref = b.ref || `OPENING-${party.code}`
+        const due = new Date(b.date + 'T00:00:00Z'); due.setUTCDate(due.getUTCDate() + b.dueDays)
+        const dueDate = due.toISOString().slice(0, 10)
+        const docId = randomUUID()
+        let docNo: string
+        if (kind === 'customer') {
+          const wh = (await tx.query<{ id: string }>('SELECT id FROM warehouse WHERE company_id=$1 AND branch_id=$2 AND active ORDER BY id LIMIT 1', [p.companyId, b.branchId])).rows[0]?.id
+          if (!wh) throw badRequest('The branch has no active warehouse.')
+          docNo = await nextDocNo(tx, p.companyId, 'OBI', b.date, 'OB-INV')
+          await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, opening)
+                          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,$10,$11,true)`, [p.companyId, docId, docNo, b.date, dueDate, party.id, wh, b.branchId, ref, b.amount, p.userId])
+          await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: b.branchId, sourceType: 'sales_invoice', sourceId: docId,
+            narration: `Opening invoice ${ref} for ${party.name}`, lines: [{ purpose: 'ar', debit: D(b.amount), partyId: party.id }, { purpose: 'opening', credit: D(b.amount) }] })
+        } else {
+          docNo = await nextDocNo(tx, p.companyId, 'OBB', b.date, 'OB-BILL')
+          await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, branch_id, subtotal, vat, total, notes, posted_by, opening)
+                          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,$9,'Opening balance',$10,true)`, [p.companyId, docId, docNo, b.date, dueDate, party.id, `${ref} (opening)`, b.branchId, b.amount, p.userId])
+          await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: b.branchId, sourceType: 'purchase_bill', sourceId: docId,
+            narration: `Opening bill ${ref} from ${party.name}`, lines: [{ purpose: 'opening', debit: D(b.amount) }, { purpose: 'ap', credit: D(b.amount), partyId: party.id }] })
+        }
+        await audit(tx, p, 'opening_balance', 'party', party.id, null, { docNo, amount: b.amount, date: b.date, ref }, req.ip)
+        return { id: docId, docNo }
+      })
+    })
+  }
+
   // ---- Customers and suppliers ---------------------------------------------
   for (const kind of ['customer', 'supplier'] as const) {
     const path = `/${kind}s`

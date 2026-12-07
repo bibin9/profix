@@ -1,7 +1,7 @@
 import { customerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { accountOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, batchTrackingOnServer, savePartyOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
+import { accountOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -85,6 +85,7 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
         <Field label="SKU"><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Barcode" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
+        <Field label="Old code" hint="Its code in the old system (e.g. Tally); search still finds it"><input value={f.oldCode ?? ''} onChange={e => setF(x => ({ ...x, oldCode: e.target.value }))} data-testid="item-old-code" /></Field>
         <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
         <Field label="Stock unit" hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
@@ -202,6 +203,8 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
   const label = type === 'customers' ? 'customer' : 'supplier'
   const hasOpening = !!existing && (type === 'customers' ? idx.data.invoices.some(i => i.customerId === existing.id && i.opening) : idx.data.bills.some(b => b.supplierId === existing.id && b.opening))
   const [ob, setOb] = useState({ amount: 0, date: idx.data.openingBatches?.[0]?.date ?? today(), ref: '', dueDays: existing?.creditDays ?? 30 })
+  const myBranches = idx.data.branches.filter(b => user.branches === 'all' || user.branches.includes(b.id))
+  const [obBranch, setObBranch] = useState(myBranches[0]?.id ?? '')
   const postOb = (d: Data, pid: string) => {
     if (!(ob.amount > 0)) return
     const ref = ob.ref.trim() || `OPENING-${d[type].find(x => x.id === pid)?.code ?? ''}`
@@ -210,7 +213,13 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
   }
   const save = () => {
     if (server) {
-      void serverAct(() => savePartyOnServer(type, existing?.id, f), existing ? 'Saved.' : `New ${label} created.`)
+      const withOb = !hasOpening && ob.amount > 0 && can('finance', 'post')
+      void serverAct(async () => {
+        const r = await savePartyOnServer(type, existing?.id, f)
+        // the opening balance goes in right after the party is saved, from the same form
+        const o = withOb ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
+        return { ...r, ob: o?.docNo }
+      }, r => `${existing ? 'Saved.' : `New ${label} created.`}${r.ob ? ` Opening balance posted (${r.ob}).` : ''}`)
         .then(r => { if (!r) return; if (pick) { setPicked(pick, r.id); closeDrawer() } else openDrawer({ kind: 'party', type, id: r.id }, true) })
       return
     }
@@ -255,12 +264,22 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
         })}
         {type === 'customers' && <Field label="Lead stage"><select value={f.stage} onChange={s('stage')}>{STAGES.map(x => <option key={x}>{x}</option>)}</select></Field>}
       </div>
-      {!hasOpening && !server && can('finance', 'post') && <>
+      <h3 className="form-sub">Address</h3>
+      <div className="form-grid">
+        <Field label="Address line 1" wide><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
+        <Field label="Address line 2" wide><input value={f.address2 ?? ''} onChange={e => setF(x => ({ ...x, address2: e.target.value }))} placeholder="Office, floor" data-testid="party-address2" /></Field>
+        <Field label="Emirate / state"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} placeholder="e.g. Dubai" data-testid="party-state" /></Field>
+        <Field label="PO Box"><input value={f.poBox ?? ''} onChange={e => setF(x => ({ ...x, poBox: e.target.value }))} data-testid="party-pobox" /></Field>
+        <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} /></Field>
+        <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => setF(x => ({ ...x, country: e.target.value }))} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>
+      </div>
+      {!hasOpening && can('finance', 'post') && <>
         <h3 className="form-sub">Opening balance</h3>
         <p className="small muted">{type === 'customers' ? 'What this customer owed you on your go-live date (a debit balance).' : 'What you owed this supplier on your go-live date (a credit balance).'} It is posted as an open {type === 'customers' ? 'invoice they can pay against' : 'bill you can pay'}, against Opening Balance Equity. Leave blank if none. Several old invoices can be entered one by one in Finance › Opening Balances.</p>
         <div className="form-grid">
           <Field label={type === 'customers' ? 'Amount receivable (AED, Dr)' : 'Amount payable (AED, Cr)'}><input type="number" min={0} step={0.01} value={ob.amount || ''} onChange={e => setOb({ ...ob, amount: Number(e.target.value) })} data-testid="party-ob-amount" /></Field>
           <Field label="As on (go-live date)"><input type="date" value={ob.date} onChange={e => setOb({ ...ob, date: e.target.value })} data-testid="party-ob-date" /></Field>
+          {server && myBranches.length > 1 && <Field label="Branch"><select value={obBranch} onChange={e => setObBranch(e.target.value)} data-testid="party-ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           <Field label="Reference" hint="Old invoice or ledger reference"><input value={ob.ref} onChange={e => setOb({ ...ob, ref: e.target.value })} placeholder="e.g. OLD-1042" /></Field>
           <Field label="Due in (days)"><input type="number" min={0} value={ob.dueDays} onChange={e => setOb({ ...ob, dueDays: Number(e.target.value) })} /></Field>
         </div>

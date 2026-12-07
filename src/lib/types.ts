@@ -36,6 +36,8 @@ export interface Item {
   inactive?: boolean
   /** Maker's or supplier's part number, and a longer description than the name (printed on documents when set). */
   partNumber?: string; description?: string
+  /** The code it had in the old system (Tally), still found by search. */
+  oldCode?: string
   /** Batches carry manufacturing and expiry dates (server mode; batch tracking must be on). */
   hasExpiry?: boolean
 }
@@ -48,6 +50,8 @@ export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
 export interface Party {
   id: string; code: string; name: string; contact: string; phone: string
   email: string; city: string; trn: string; creditDays: number; stage?: LeadStage
+  /** Postal address (server mode keeps these with the party). */
+  address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string
   /** Customers only: AED credit limit (0 or blank = no limit) and the selling price list they buy on. */
   creditLimit?: number; priceListId?: string
   /** Default payment terms (instalments) for their invoices or bills. */
