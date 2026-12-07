@@ -104,14 +104,22 @@ export const setValuationOnServer = (method: 'average' | 'fifo', from?: string) 
 export interface SGroupCompany { id: string; name: string; logoUrl: string; active: boolean; createdAt: string; current: boolean }
 /** The companies in this group. */
 export const groupCompaniesOnServer = () => api<SGroupCompany[]>('GET', '/companies')
-/** An Owner adds a sister company with its own first Owner (who signs in with their own email). */
-export const createCompanyOnServer = (b: { name: string; trn?: string; owner: { name: string; email: string; password: string }; branch?: { code: string; name: string; city: string } }) =>
-  api<{ id: string; groupId: string; ownerEmail: string }>('POST', '/companies', b)
+/** An Owner adds a sister company: with its own first Owner (who signs in with their own email), or, with no
+ *  owner given, owned by the Owner adding it, who then switches to it with the same sign-in. */
+export const createCompanyOnServer = (b: { name: string; trn?: string; owner?: { name: string; email: string; password: string }; branch?: { code: string; name: string; city: string } }) =>
+  api<{ id: string; groupId: string; ownerEmail: string; sameSignIn?: boolean }>('POST', '/companies', b)
+/** The group's companies this person may open with their one sign-in. */
+export const myCompaniesOnServer = () => api<NonNullable<Data['myCompanies']>>('GET', '/auth/companies')
+/** Open another company of the group; the session moves there. */
+export const switchCompanyOnServer = (companyId: string) => api<{ ok: true; companyId: string }>('POST', '/auth/switch', { companyId })
+export interface SGroupRow { id: string; name: string; logoUrl: string; role: string; current: boolean; receivable: string; payable: string; cash: string; stock: string; monthIncome: string; monthProfit: string }
+/** The group at a glance, over the companies this person may see with finance rights. */
+export const groupSummaryOnServer = () => api<{ month: string; companies: SGroupRow[]; total: Record<'receivable' | 'payable' | 'cash' | 'stock' | 'monthIncome' | 'monthProfit', string>; hidden: number }>('GET', '/group/summary')
 
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
-  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs] = await Promise.all([
+  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     safe(all<SItem>('/items?active=all'), []),
     safe(all<SParty>('/customers?active=all'), []),
@@ -132,6 +140,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<SContra[]>('GET', '/contras'), []),
     safe(api<{ code: string; name: string; decimals: number; active: boolean }[]>('GET', '/uoms'), []),
     safe(api<SJournalRow[]>('GET', '/journals?sourceType=manual&limit=500'), []),
+    safe(myCompaniesOnServer(), []),
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
@@ -193,6 +202,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // units: the standard list, plus any the company added on the server
   const extra = uoms.filter(u => u.active !== false && !DEFAULT_UNITS.some(x => x.code === u.code))
   if (extra.length) d.units = [...DEFAULT_UNITS, ...extra.map(u => ({ code: u.code, name: u.name, whole: u.decimals === 0 }))]
+  d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
@@ -229,7 +239,7 @@ export async function renameAccountOnServer(code: string, name: string) {
   return api('PUT', `/accounts/${code}`, { name: name.trim(), type: cur.type, bank: cur.bank, active: cur.active, version: cur.version })
 }
 export const unitOnServer = (u: { code: string; name: string; whole: boolean }) => api<{ code: string }>('POST', '/uoms', { code: u.code.trim().toUpperCase(), name: (u.name.trim() || u.code.trim()).slice(0, 40), decimals: u.whole ? 0 : 3 })
-export const userOnServer = (u: { name: string; email: string; roleId: string; branches: 'all' | string[]; password: string }) => api<{ id: string }>('POST', '/users', u)
+export const userOnServer = (u: { name: string; email: string; roleId: string; branches: 'all' | string[]; password: string }) => api<{ id: string; sameSignIn?: string | null }>('POST', '/users', u)
 export const patchUserOnServer = (id: string, patch: { roleId?: string; active?: boolean; branches?: 'all' | string[] }) => api('PATCH', `/users/${id}`, patch)
 /** Save a role whole (creates it when new); only the modules the server knows are sent. */
 export const roleOnServer = (r: Role) => api('PUT', `/roles/${r.id}`, { name: r.name.trim() || 'Role', description: r.description ?? '',

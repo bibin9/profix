@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { withCompany } from '../db.js'
+import { withCompany, withTx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, notFound, conflict, forbidden, badRequest } from '../access.js'
 import { me } from '../app.js'
@@ -8,6 +8,7 @@ import { createGroupCompany } from '../company.js'
 import { passwordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
 import { today, valuationName } from '../stock.js'
+import { D } from '../money.js'
 
 /** A logo is a data URI of an image, or an https URL; anything else is refused, because a printed document
  *  goes outside the business and a src the browser fetches must be one the company chose. About 400 KB at most. */
@@ -25,7 +26,8 @@ const CompanyIn = z.object({
 })
 const NewCompanyIn = z.object({
   name: text(120).min(2), trn: text(20).default(''),
-  owner: z.object({ name: text(120).min(1), email: z.string().trim().email().max(200), password: z.string().min(1).max(200) }),
+  // left out: the Owner adding it is its Owner too, and switches to it with the same sign-in
+  owner: z.object({ name: text(120).min(1), email: z.string().trim().email().max(200), password: z.string().min(1).max(200) }).optional(),
   branch: z.object({ code: z.string().trim().min(1).max(10).regex(/^[A-Za-z0-9-]+$/), name: text(120).min(1), city: text(80).default('') }).optional(),
 })
 const slug = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^(\d)/, 'c-$1').slice(0, 28) || 'company'
@@ -112,14 +114,56 @@ export async function companyRoutes(app: FastifyInstance) {
     return r.rows.map(x => ({ id: x.id, name: x.name, logoUrl: x.logo_url ?? '', active: x.active, createdAt: x.created_at, current: x.id === p.companyId }))
   })
 
+  /**
+   * The group at a glance: for each company of the group this person may open with finance rights, what
+   * customers owe and what is owed to suppliers (open invoices and bills, opening ones included), and cash
+   * and bank, stock and this month's income and profit from the company's own ledger; and the group total. Inter-company balances are not netted off yet.
+   */
+  app.get('/group/summary', async req => {
+    const p = me(req)
+    const q = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }).parse(req.query)
+    const month = q.month ?? today().slice(0, 7)
+    const cos = (await withTx(db, tx => tx.query<{ company_id: string; name: string; logo_url: string | null; role_name: string; perms: Record<string, string[]>; current: boolean }>(
+      'SELECT company_id, name, logo_url, role_name, perms, current FROM auth_companies($1)', [sha256(req.cookies[SESSION_COOKIE] ?? '')]))).rows
+    const mine = cos.filter(c => c.perms?.finance?.includes('view'))
+    if (!mine.some(c => c.current)) requirePerm(p, 'finance', 'view')
+    const rows: ({ id: string; name: string; logoUrl: string; role: string; current: boolean } & Record<'receivable' | 'payable' | 'cash' | 'stock' | 'monthIncome' | 'monthProfit', string>)[] = []
+    for (const c of mine) {
+      const r = (await withCompany(db, c.company_id, tx => tx.query<Record<string, string>>(
+        `SELECT
+           (SELECT COALESCE(sum(v.total - v.paid - v.credited), 0) FROM sales_invoice v WHERE v.company_id=$1) AS receivable,
+           (SELECT COALESCE(sum(b.total - b.paid), 0) FROM purchase_bill b WHERE b.company_id=$1) AS payable,
+           COALESCE(sum(l.debit - l.credit) FILTER (WHERE a.bank), 0) AS cash,
+           COALESCE(sum(l.debit - l.credit) FILTER (WHERE a.purpose = 'inventory'), 0) AS stock,
+           COALESCE(sum(l.credit - l.debit) FILTER (WHERE a.type = 'Income' AND to_char(j.journal_date, 'YYYY-MM') = $2), 0) AS "monthIncome",
+           COALESCE(sum(l.debit - l.credit) FILTER (WHERE a.type = 'Expense' AND to_char(j.journal_date, 'YYYY-MM') = $2), 0) AS "monthExpense"
+         FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
+         JOIN account a ON a.company_id=l.company_id AND a.code=l.account
+         WHERE l.company_id=$1`, [c.company_id, month]))).rows[0]!
+      rows.push({ id: c.company_id, name: c.name, logoUrl: c.logo_url ?? '', role: c.role_name, current: c.current,
+        receivable: D(r.receivable!).toFixed(2), payable: D(r.payable!).toFixed(2), cash: D(r.cash!).toFixed(2), stock: D(r.stock!).toFixed(2),
+        monthIncome: D(r.monthIncome!).toFixed(2), monthProfit: D(r.monthIncome!).minus(r.monthExpense!).toFixed(2) })
+    }
+    const keys = ['receivable', 'payable', 'cash', 'stock', 'monthIncome', 'monthProfit'] as const
+    const total = Object.fromEntries(keys.map(k => [k, rows.reduce((t, x) => t.plus(x[k]), D(0)).toFixed(2)]))
+    return { month, companies: rows, total, hidden: cos.length - mine.length }
+  })
+
   /** An Owner adds a sister company: its own books, numbering and users, with its own first Owner who signs in
    *  with their own email. Users of one company do not see the other's records. */
   app.post('/companies', async req => {
     const p = me(req)
     if (p.roleId !== 'owner') throw forbidden('Only an Owner can add a company.')
     const b = NewCompanyIn.parse(req.body)
-    const problem = passwordProblem(b.owner.password)
-    if (problem) throw badRequest(problem)
+    // without an Owner (or naming themself) the Owner adding it owns it too, with the same sign-in;
+    // someone who already signs in to a company of the group keeps their one password
+    const self = !b.owner || b.owner.email.toLowerCase() === p.email.toLowerCase()
+    const hashOf = async (email: string) => (await withCompany(db, p.companyId, tx => tx.query<{ password_hash: string }>(
+      `SELECT password_hash FROM app_user WHERE company_id=$1 AND lower(email)=lower($2)
+       UNION ALL SELECT password_hash FROM group_user_hash($3,$2) LIMIT 1`, [p.companyId, email, sha256(req.cookies[SESSION_COOKIE]!)]))).rows[0]?.password_hash
+    const known = self ? await hashOf(p.email) : await hashOf(b.owner!.email)
+    if (!known) { const problem = passwordProblem(b.owner!.password); if (problem) throw badRequest(problem) }
+    const owner = self ? { name: p.name, email: p.email, password: '', passwordHash: known } : { ...b.owner!, ...(known ? { passwordHash: known } : {}) }
     const token = req.cookies[SESSION_COOKIE]!
     // a readable id from the name, made unique within the platform
     const base = slug(b.name)
@@ -129,18 +173,18 @@ export async function companyRoutes(app: FastifyInstance) {
     while (ids.has(id)) id = `${base}-${i++}`
     const code = b.branch?.code.toUpperCase()
     const tryCreate = (cid: string) => createGroupCompany(db, sha256(token), {
-      id: cid, name: b.name, trn: b.trn || undefined, owner: b.owner,
+      id: cid, name: b.name, trn: b.trn || undefined, owner,
       branches: b.branch ? [{ code: code!, name: b.branch.name, city: b.branch.city, warehouses: [{ code: `${code}-MAIN`, name: `${b.branch.name} main store` }] }] : [],
     })
     let res
     try { res = await tryCreate(id) } catch (e) {
       const pg = e as { code?: string; constraint?: string }
-      if (pg.code === '23505' && pg.constraint === 'app_user_email') throw conflict('That email already signs in to a company. Use another email for the new company\'s Owner.')
+      if (pg.code === '23505' && pg.constraint === 'app_user_email') throw conflict('That email already signs in to another group of companies. Use another email for the new company\'s Owner.')
       if (pg.code !== '23505') throw e
       id = `${base}-${Date.now().toString(36)}` // the id is taken by a company outside this group
       res = await tryCreate(id)
     }
-    await withCompany(db, p.companyId, tx => audit(tx, p, 'create', 'company', id, null, { name: b.name, owner: b.owner.email }, req.ip))
-    return { id, groupId: res.groupId, ownerEmail: b.owner.email.toLowerCase() }
+    await withCompany(db, p.companyId, tx => audit(tx, p, 'create', 'company', id, null, { name: b.name, owner: owner.email }, req.ip))
+    return { id, groupId: res.groupId, ownerEmail: owner.email.toLowerCase(), sameSignIn: !b.owner }
   })
 }

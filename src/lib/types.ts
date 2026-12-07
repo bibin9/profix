@@ -224,6 +224,8 @@ export interface Data {
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
   /** Set-offs between a customer and its own supplier record. */
   contras?: import('./counterparts').Contra[]
+  /** Server mode: the group's companies this person may open (one sign-in), the one in use marked. */
+  myCompanies?: { id: string; name: string; logoUrl: string; roleId: string; roleName: string; current: boolean }[]
   pdcs?: PDC[]; vatReturns?: VatReturn[]; ct?: CtSettings; openingBatches?: OpeningBatch[]
   stockEntries?: StockEntry[]; landedCosts?: LandedCost[]
   budgets?: Budget[]; assets?: Asset[]; claims?: ExpenseClaim[]

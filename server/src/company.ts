@@ -8,7 +8,7 @@ import { DEFAULT_LIST_VALUES, ensureListValue } from './lists.js'
 
 export interface NewCompany {
   id: string; name: string; trn?: string; groupId?: string
-  owner: { email: string; name: string; password: string }
+  owner: { email: string; name: string; password: string; passwordHash?: string }
   branches?: { code: string; name: string; city: string; warehouses: { code: string; name: string }[] }[]
 }
 
@@ -31,7 +31,7 @@ async function seedCompany(tx: Tx, c: NewCompany, ownerId: string) {
     await tx.query('INSERT INTO role (company_id, id, name, description, locked, perms) VALUES ($1,$2,$3,$4,$5,$6)',
       [c.id, r.id, r.name, r.description, r.locked ?? false, JSON.stringify(r.perms)])
   await tx.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash) VALUES ($1,$2,$3,$4,'owner',true,$5)`,
-    [c.id, ownerId, c.owner.email.toLowerCase(), c.owner.name, await hashPassword(c.owner.password)])
+    [c.id, ownerId, c.owner.email.toLowerCase(), c.owner.name, c.owner.passwordHash ?? await hashPassword(c.owner.password)])
   for (const [code, name, decimals] of DEFAULT_UOMS)
     await tx.query('INSERT INTO uom (company_id, code, name, decimals) VALUES ($1,$2,$3,$4)', [c.id, code, name, decimals])
   for (const [code, name, rate, kind] of DEFAULT_TAX_CODES)
@@ -53,7 +53,7 @@ async function seedCompany(tx: Tx, c: NewCompany, ownerId: string) {
  *  company_create database function (which checks the session is an active Owner's); the rest runs in the
  *  same transaction, scoped to the new company. The new company has its own books and its own first Owner. */
 export async function createGroupCompany(db: Db, tokenHash: string, c: NewCompany): Promise<{ ownerId: string; groupId: string }> {
-  const problem = passwordProblem(c.owner.password)
+  const problem = c.owner.passwordHash ? null : passwordProblem(c.owner.password)
   if (problem) throw new Error(problem)
   const ownerId = randomUUID()
   const groupId = await withTx(db, async tx => {

@@ -71,14 +71,14 @@ export function UsersRoles() {
       {adding && <Modal title="Add user" onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn>
         <Btn variant="primary" data-testid="user-add-save" onClick={() => void serverAct(() => userOnServer({ name: adding.name, email: adding.email, roleId: adding.roleId, branches: adding.all ? 'all' : [adding.branchId], password: adding.password }),
-          `User ${adding.name} added. They change the starting password when they first sign in.`).then(r => { if (r) setAdding(null) })}>Add user</Btn></>}>
+          r => r.sameSignIn ? `${adding.name} added. They already sign in to ${r.sameSignIn}, so they keep that password and pick this company under Company at the top.` : `User ${adding.name} added. They change the starting password when they first sign in.`).then(r => { if (r) setAdding(null) })}>Add user</Btn></>}>
         <div className="form-grid">
           <Field label="Name"><input value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} data-testid="user-add-name" /></Field>
           <Field label="Email (they sign in with it)"><input type="email" value={adding.email} onChange={e => setAdding({ ...adding, email: e.target.value })} data-testid="user-add-email" /></Field>
           <Field label="Role"><select value={adding.roleId} onChange={e => setAdding({ ...adding, roleId: e.target.value })} data-testid="user-add-role">{data.roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
           <Field label="Branch access"><select value={adding.all ? 'all' : adding.branchId} onChange={e => setAdding({ ...adding, all: e.target.value === 'all', branchId: e.target.value === 'all' ? adding.branchId : e.target.value })} data-testid="user-add-branch">
             <option value="all">All branches</option>{data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-          <Field label="Starting password" hint="At least 10 characters, with letters and a number. They must change it at first sign-in."><input type="password" value={adding.password} onChange={e => setAdding({ ...adding, password: e.target.value })} autoComplete="new-password" data-testid="user-add-password" /></Field>
+          <Field label="Starting password" hint="At least 10 characters, with letters and a number. They must change it at first sign-in. Someone who already signs in to another company of your group keeps their password: leave this empty."><input type="password" value={adding.password} onChange={e => setAdding({ ...adding, password: e.target.value })} autoComplete="new-password" data-testid="user-add-password" /></Field>
         </div>
       </Modal>}
     </div>

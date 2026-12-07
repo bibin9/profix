@@ -336,7 +336,8 @@ function UserMenu() {
 }
 
 export function Topbar({ onMenu }: { onMenu?: () => void } = {}) {
-  const { idx, prefs, setPrefs, navigate, route, branchesAllowed, shown } = useApp()
+  const { idx, prefs, setPrefs, navigate, route, branchesAllowed, shown, server, switchCompany, busy } = useApp()
+  const cos = server ? idx.data.myCompanies ?? [] : []
   const whs = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
   const pins = (prefs.pinned.map(id => SHORTCUTS.find(s => s.id === id)).filter(Boolean) as typeof SHORTCUTS).filter(s => shown(s.route.module))
   return (
@@ -344,6 +345,10 @@ export function Topbar({ onMenu }: { onMenu?: () => void } = {}) {
       {onMenu && <button className="btn btn-ghost layout-toggle mob-menu-btn" onClick={onMenu} aria-label={t('Menu')} data-testid="mobile-menu"><Menu size={20} /></button>}
       {onMenu && <span className="mob-logo"><LogoMark size={28} /></span>}
       <div className="ctx" aria-label="Active location">
+        {cos.length > 1 && <label className="ctx-sel ctx-company"><span>{t('Company')}</span>
+          <select value={cos.find(c => c.current)?.id ?? ''} disabled={busy} onChange={e => void switchCompany(e.target.value)} data-testid="company-select" aria-label={t('Company')}>
+            {cos.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></label>}
         <label className="ctx-sel"><span>{t('Branch')}</span>
           <select value={prefs.branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))} data-testid="branch-select">
             {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}

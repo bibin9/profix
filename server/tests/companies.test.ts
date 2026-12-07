@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import { setup, login } from './helpers.js'
 import type { Db } from '../src/db.js'
+import { createCompany } from '../src/company.js'
 
 let app: FastifyInstance, teardown: () => Promise<void>, owner: Db
 const OWNER = 'layla@marwacoast.example', FIN = 'arjun@marwacoast.example', SALES = 'aisha@marwacoast.example'
@@ -43,7 +44,9 @@ test('a new company in the group: only the Owner adds it; it has its own Owner, 
   const body = { name: 'Marwa Coast Electricals', trn: '100000000000099', owner: { name: 'Omar Haddad', email: 'omar@marwaelectric.example', password: 'Electric-2026' }, branch: { code: 'ajm', name: 'Ajman', city: 'Ajman' } }
   assert.equal((await send('POST', '/api/companies', body, f)).statusCode, 403)
   assert.equal((await send('POST', '/api/companies', { ...body, owner: { ...body.owner, password: 'short' } }, o)).statusCode, 400)
-  assert.equal((await send('POST', '/api/companies', { ...body, owner: { ...body.owner, email: FIN } }, o)).statusCode, 409)
+  // an email of another group of companies cannot be this company's Owner (one in this group can: see group.test.ts)
+  await createCompany(owner, { id: 'other-group-co', name: 'Other Group Co', owner: { email: 'zed@othergroup.example', name: 'Zed', password: 'Other-group-2026' } })
+  assert.equal((await send('POST', '/api/companies', { ...body, owner: { ...body.owner, email: 'zed@othergroup.example' } }, o)).statusCode, 409)
   const r = await send('POST', '/api/companies', body, o)
   assert.equal(r.statusCode, 200, r.body)
   assert.equal(r.json().id, 'marwa-coast-electricals'); assert.equal(r.json().groupId, 'marwa')

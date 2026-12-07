@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { withCompany, cq } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, notFound, badRequest, conflict, MODULES, ACTIONS } from '../access.js'
-import { hashPassword, passwordProblem } from '../password.js'
+import { hashPassword, passwordProblem, sha256 } from '../password.js'
+import { SESSION_COOKIE } from '../session.js'
 import { me } from '../app.js'
 
 const UserIn = z.object({
@@ -32,18 +33,25 @@ export async function userRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'settings', 'create')
     const body = UserIn.parse(req.body)
-    const problem = passwordProblem(body.password)
-    if (problem) throw badRequest(problem)
     const id = randomUUID()
     return withCompany(db, p.companyId, async tx => {
-      await tx.query(
-        `INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, must_change_pw) VALUES ($1,$2,$3,$4,$5,$6,$7,true)`,
-        [p.companyId, id, body.email.toLowerCase(), body.name, body.roleId, body.branches === 'all', await hashPassword(body.password)])
+      // someone who already signs in to another company of the group keeps their one password
+      const g = (await tx.query<{ password_hash: string; must_change_pw: boolean; company_name: string }>('SELECT * FROM group_user_hash($1,$2)', [sha256(req.cookies[SESSION_COOKIE] ?? ''), body.email])).rows[0]
+      if (!g) { const problem = passwordProblem(body.password); if (problem) throw badRequest(problem) }
+      if ((await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND lower(email)=lower($2)', [p.companyId, body.email])).rowCount) throw conflict('That email already signs in to this company.')
+      try {
+        await tx.query(
+          `INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, must_change_pw) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [p.companyId, id, body.email.toLowerCase(), body.name, body.roleId, body.branches === 'all', g?.password_hash ?? await hashPassword(body.password), g ? g.must_change_pw : true])
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw conflict('That email already signs in to another group of companies. Use another email.')
+        throw e
+      }
       if (body.branches !== 'all')
         for (const b of body.branches) await tx.query('INSERT INTO user_branch (company_id, user_id, branch_id) VALUES ($1,$2,$3)', [p.companyId, id, b])
       const { password: _pw, ...logged } = body
-      await audit(tx, p, 'create', 'user', id, null, logged, req.ip)
-      return { id }
+      await audit(tx, p, 'create', 'user', id, null, { ...logged, ...(g ? { sameSignInAs: g.company_name } : {}) }, req.ip)
+      return { id, sameSignIn: g ? g.company_name : null }
     })
   })
 

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withTx, withCompany } from '../db.js'
-import { hashPassword, verifyPassword, passwordProblem, sha256 } from '../password.js'
+import { hashPassword, verifyPassword, passwordProblem, sha256, newToken } from '../password.js'
 import { createSession, endSession, SESSION_COOKIE, SESSION_HOURS } from '../session.js'
 import { audit } from '../audit.js'
 import { HttpError, badRequest } from '../access.js'
@@ -40,6 +40,7 @@ export async function authRoutes(app: FastifyInstance) {
     return withCompany(db, u.company_id, async tx => {
       await tx.query(`UPDATE app_user SET failed_logins=0, locked_until=NULL WHERE company_id=$1 AND id=$2`, [u.company_id, u.user_id])
       const s = await createSession(tx, u.company_id, u.user_id)
+      await tx.query('SELECT auth_mark_login($1,$2)', [u.company_id, u.user_id])
       await audit(tx, { companyId: u.company_id, userId: u.user_id }, 'login', 'user', u.user_id, null, null, req.ip)
       reply.setCookie(SESSION_COOKIE, s.token, cookieOpts)
       return { ok: true, mustChangePassword: u.must_change_pw }
@@ -59,6 +60,33 @@ export async function authRoutes(app: FastifyInstance) {
     return { user: { id: p.userId, name: p.name, email: p.email, roleId: p.roleId, branches: p.branches }, perms: p.perms, company: { id: p.companyId, ...c.rows[0] } }
   })
 
+  /** The group's companies this person can open, with their role in each; the one in use is marked. */
+  app.get('/companies', async req => {
+    me(req)
+    const r = await withTx(db, tx => tx.query<{ company_id: string; name: string; logo_url: string | null; role_id: string; role_name: string; current: boolean }>(
+      'SELECT company_id, name, logo_url, role_id, role_name, current FROM auth_companies($1)', [sha256(req.cookies[SESSION_COOKIE] ?? '')]))
+    return r.rows.map(x => ({ id: x.company_id, name: x.name, logoUrl: x.logo_url ?? '', roleId: x.role_id, roleName: x.role_name, current: x.current }))
+  })
+
+  /** Open another company of the group with the same sign-in. The old session ends; a new one starts there. */
+  app.post('/switch', async (req, reply) => {
+    const p = me(req)
+    const b = z.object({ companyId: z.string().min(1) }).parse(req.body)
+    if (b.companyId === p.companyId) return { ok: true, companyId: p.companyId }
+    const token = newToken(), expires = new Date(Date.now() + SESSION_HOURS * 3600_000)
+    let userId: string
+    try {
+      userId = (await withTx(db, tx => tx.query<{ u: string }>('SELECT auth_switch($1,$2,$3,$4) AS u', [sha256(req.cookies[SESSION_COOKIE] ?? ''), b.companyId, sha256(token), expires]))).rows[0]!.u
+    } catch (e) {
+      if ((e as { code?: string }).code === '42501') throw new HttpError(403, 'You do not have access to that company.', 'forbidden')
+      throw e
+    }
+    await withCompany(db, p.companyId, tx => audit(tx, p, 'switch_company', 'company', b.companyId, null, null, req.ip))
+    await withCompany(db, b.companyId, tx => audit(tx, { companyId: b.companyId, userId }, 'login', 'user', userId, null, { from: p.companyId }, req.ip))
+    reply.setCookie(SESSION_COOKIE, token, cookieOpts)
+    return { ok: true, companyId: b.companyId }
+  })
+
   app.post('/change-password', async req => {
     const p = me(req)
     const body = z.object({ current: z.string(), next: z.string() }).parse(req.body)
@@ -67,7 +95,10 @@ export async function authRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const r = await tx.query<{ password_hash: string }>('SELECT password_hash FROM app_user WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, p.userId])
       if (!(await verifyPassword(body.current, r.rows[0]!.password_hash))) throw new HttpError(401, 'Current password is wrong.', 'bad_credentials')
-      await tx.query('UPDATE app_user SET password_hash=$3, must_change_pw=false WHERE company_id=$1 AND id=$2', [p.companyId, p.userId, await hashPassword(body.next)])
+      const hash = await hashPassword(body.next)
+      await tx.query('UPDATE app_user SET password_hash=$3, must_change_pw=false WHERE company_id=$1 AND id=$2', [p.companyId, p.userId, hash])
+      // one person, one password: the same on their rows in the group's other companies
+      await tx.query('SELECT auth_set_group_password($1,$2)', [sha256(req.cookies[SESSION_COOKIE] ?? ''), hash])
       // Sign out this user's other sessions.
       await tx.query(`DELETE FROM session WHERE company_id=$1 AND user_id=$2 AND token_hash <> $3`,
         [p.companyId, p.userId, sha256(req.cookies[SESSION_COOKIE] ?? '')])

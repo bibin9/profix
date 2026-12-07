@@ -14,7 +14,7 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
-import { SERVER, ApiError, loadServerData, serverChangePassword, serverLogin, serverLogout, serverMe } from './server'
+import { SERVER, ApiError, loadServerData, serverChangePassword, serverLogin, serverLogout, serverMe, switchCompanyOnServer } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -150,6 +150,8 @@ interface Ctx {
   serverSignIn: (email: string, password: string, next?: string) => Promise<boolean | 'change'>
   /** Run an API call for a flow moved to the server, then reload the books. Errors show as a toast. */
   serverAct: <T>(fn: () => Promise<T>, ok?: string | ((r: T) => string)) => Promise<T | undefined>
+  /** Server mode: open another company of the group with the same sign-in. */
+  switchCompany: (companyId: string) => Promise<boolean>
   reload: () => Promise<void>
 }
 const C = createContext<Ctx | null>(null)
@@ -330,6 +332,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return true
     } catch (e) { toast('err', e instanceof ApiError ? e.message : `Could not reach the server: ${(e as Error).message}`); return false }
   }, [reload, toast])
+  const switchCompany = useCallback(async (companyId: string) => {
+    setBusy(true)
+    try {
+      await switchCompanyOnServer(companyId)
+      setDrawers([])
+      // branches differ per company: start on all the person may see; reload narrows it if they have fewer
+      setPrefsState(p => ({ ...p, branch: 'all', warehouse: 'all' }))
+      await reload()
+      const name = dataRef.current?.myCompanies?.find(c => c.id === companyId)?.name ?? dataRef.current?.company.name
+      const h = '#/reports'; if (location.hash !== h) location.hash = h
+      setRoute({ module: 'reports' })
+      toast('ok', `Now working in ${name}.`)
+      return true
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { setSignedIn(false); toast('err', 'Your session ended. Sign in again.') }
+      else toast('err', e instanceof ApiError ? e.message : `Something went wrong: ${(e as Error).message}`)
+      return false
+    } finally { setTimeout(() => setBusy(false), 300) }
+  }, [reload, toast])
   const serverAct = useCallback(async <T,>(fn: () => Promise<T>, ok?: string | ((r: T) => string)) => {
     setBusy(true)
     try {
@@ -348,7 +369,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openDrawer, closeDrawer, closeAllDrawers,
     picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf,
     signedIn, signIn, signOut, tour, setTour,
-    server: SERVER, serverReady, serverSignIn, serverAct, reload,
+    server: SERVER, serverReady, serverSignIn, serverAct, reload, switchCompany,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }
