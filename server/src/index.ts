@@ -1,5 +1,12 @@
 import { createPool, migrate } from './db.js'
+import { existsSync } from 'node:fs'
 import { buildApp } from './app.js'
+
+// The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
+// that runs the build but was not given WEB_DIR still serves the app instead of an empty page).
+if (!process.env.WEB_DIR && existsSync(new URL('../../dist-server/index.html', import.meta.url))) {
+  process.env.WEB_DIR = new URL('../../dist-server', import.meta.url).pathname
+}
 
 // On a host that gives one database URL (Railway), the application role's URL is the owner's with the
 // profix_app user and APP_DB_PASSWORD swapped in, so only the owner URL and that password need setting.
