@@ -166,6 +166,26 @@ split across stores in a popup when it sits in more than one. The split must add
 store needs no split. Each store gets an opening stock document (Dr Inventory, Cr Opening Balance Equity), with
 batches for batch items.
 
+## Moving from Tally
+
+Most customers come from Tally. An administrator exports *Masters* from Tally (Gateway of Tally, Export, Masters, XML)
+and uploads the file. `POST /api/import/tally/preview` reads it and changes nothing: it shows the customers, suppliers,
+ledgers, units and stock items that would be created or reused (matched by name), how Tally godowns map to our
+warehouses, the opening bills, and the totals of the opening trial balance with any difference. Problems such as an
+unmapped godown or a unit we do not know are listed as errors, and errors block the import.
+
+`POST /api/import/tally` then posts everything in one transaction, so a failure keeps nothing:
+
+- Units, ledgers (Tally groups decide the account type; Cash and Profit & Loss go to our own accounts), customers and
+  suppliers with credit days, credit limit, TRN and address, and stock items with generated item codes and the Tally
+  name kept as the old code. Items with batches and expiry switch batch tracking on.
+- Opening stock per warehouse, with batches and expiry dates.
+- Each open Tally bill becomes an opening invoice (OB-INV) or opening bill (OB-BILL) with its own reference and due date,
+  so it ages and can be settled with a normal receipt or payment. Advances go to customer and supplier advance.
+- Ledger opening balances as one opening journal. When Tally's trial balance agrees, Opening Balance Equity is unchanged.
+
+The same file cannot be imported twice. Tally vouchers in the file are counted and ignored; only opening positions move.
+
 ## API
 
 | Method | Path | Who |
@@ -216,6 +236,7 @@ batches for batch items.
 | GET, PUT | /api/settings/batches | signed in / settings: create |
 | GET, PUT | /api/settings/cash-collection | signed in / settings: create |
 | GET, POST, PUT | /api/customers/:id/addresses, /api/suppliers/:id/addresses(/:addressId) | crm, sales or procurement: view / create |
+| POST | /api/import/tally/preview, /api/import/tally | settings: create (administrator) |
 
 ## Next
 

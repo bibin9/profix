@@ -537,7 +537,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const branches = p.branches === 'all' ? null : p.branches
     return (await cq(db, p.companyId,
       `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", c.name AS "customerName", v.total, v.paid, v.credited,
-              v.total - v.paid - v.credited AS outstanding,
+              v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef", v.opening,
               CASE WHEN v.paid + v.credited = 0 THEN 'unpaid' WHEN v.paid + v.credited < v.total THEN 'partly_paid' ELSE 'paid' END AS status,
               COALESCE((SELECT bool_and(l.delivered_qty + l.credited_qty >= l.qty OR NOT l.stock) FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id), true) AS delivered
          FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
