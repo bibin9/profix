@@ -13,6 +13,7 @@ import { nextDocNo } from '../numbering.js'
 import { postJournal } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
 import { BatchInZ } from '../batchz.js'
+import { groupType } from './coa.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
 const dec = (field: string, dp: number, max = '999999999999') =>
@@ -73,6 +74,16 @@ async function masterExtras(tx: Tx, companyId: string, table: 'item' | 'party', 
     await tx.query(`UPDATE ${table} SET attrs=$3 WHERE company_id=$1 AND ${where[0]}=$2`, [companyId, where[1], JSON.stringify(out)])
   }
 }
+/** File an account under a group of its own nature. */
+async function accountGroup(tx: Tx, companyId: string, code: string, type: string, groupId?: string) {
+  if (groupId === undefined) return
+  if (groupId) {
+    const t = await groupType(tx, companyId, groupId)
+    if (!t) throw badRequest('Choose a group.')
+    if (t !== type) throw badRequest(`This is ${type === 'Asset' || type === 'Expense' || type === 'Income' ? 'an' : 'a'} ${type.toLowerCase()} account, so it can only go under ${type.toLowerCase()} groups.`)
+  }
+  await tx.query('UPDATE account SET group_id=$3 WHERE company_id=$1 AND code=$2', [companyId, code, groupId || null])
+}
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string }) {
   if ([a.category, a.customerType, a.slab].every(v => v === undefined)) return
   await tx.query('UPDATE party SET category=COALESCE($3,category), customer_type=COALESCE($4,customer_type), slab=COALESCE($5,slab) WHERE company_id=$1 AND id=$2',
@@ -120,6 +131,8 @@ const PartyIn = z.object({
 const AccountIn = z.object({
   code: z.string().trim().regex(/^\d{3,8}$/, 'Account code: 3 to 8 digits'), name: z.string().trim().min(1).max(120),
   type: z.enum(['Asset', 'Liability', 'Equity', 'Income', 'Expense']), bank: z.boolean().default(false),
+  // the group it is filed under (a main group or one of yours, of the same nature); left out = unchanged, '' = by its code
+  groupId: z.string().trim().max(40).optional(),
 })
 
 const ListQ = z.object({
@@ -694,7 +707,7 @@ export async function masterRoutes(app: FastifyInstance) {
   app.get('/accounts', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
-    return (await cq(db, p.companyId, 'SELECT code, name, type, bank, system, purpose, active, version FROM account WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
+    return (await cq(db, p.companyId, 'SELECT code, name, type, bank, system, purpose, active, version, group_id AS "groupId" FROM account WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
   })
 
   app.post('/accounts', async req => {
@@ -704,6 +717,7 @@ export async function masterRoutes(app: FastifyInstance) {
     if (b.bank && b.type !== 'Asset') throw badRequest('A bank or cash account must be an Asset.')
     return withCompany(db, p.companyId, async tx => {
       await tx.query('INSERT INTO account (company_id, code, name, type, bank) VALUES ($1,$2,$3,$4,$5)', [p.companyId, b.code, b.name, b.type, b.bank])
+      await accountGroup(tx, p.companyId, b.code, b.type, b.groupId)
       await audit(tx, p, 'create', 'account', b.code, null, b, req.ip)
       return { code: b.code }
     })
@@ -724,6 +738,7 @@ export async function masterRoutes(app: FastifyInstance) {
       const r = await tx.query('UPDATE account SET name=$3, type=$4, bank=$5, active=$6, version=version+1 WHERE company_id=$1 AND code=$2 AND version=$7',
         [p.companyId, code, b.name, b.type, b.bank, b.active, b.version])
       if (!r.rowCount) throw conflict('Someone else saved this account after you opened it. Reload and try again.')
+      await accountGroup(tx, p.companyId, code, b.type, b.groupId)
       await audit(tx, p, 'update', 'account', code, before, b, req.ip)
       return { ok: true }
     })

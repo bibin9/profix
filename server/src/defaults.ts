@@ -3,6 +3,7 @@
 export const DEFAULT_UOMS: [code: string, name: string, decimals: number][] = [
   ['PCS', 'Pieces', 0], ['BOX', 'Box', 0], ['CTN', 'Carton', 0], ['PKT', 'Packet', 0], ['SET', 'Set', 0],
   ['ROLL', 'Roll', 0], ['LEN', 'Length', 0], ['MTR', 'Metre', 2], ['KG', 'Kilogram', 3], ['LTR', 'Litre', 3],
+  ['DZN', 'Dozen', 0], ['PLT', 'Pallet', 0],
 ]
 
 export const DEFAULT_TAX_CODES: [code: string, name: string, rate: number, kind: string][] = [

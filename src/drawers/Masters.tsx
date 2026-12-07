@@ -1,7 +1,7 @@
 import { customerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { accountOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
+import { accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -395,7 +395,7 @@ export function AccountForm({ pick, type, groupId }: { pick?: string; type?: Acc
   const opts = groupOptions(data, type)
   const g = groupById(data, f.groupId)
   return (
-    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={() => { if (server) { const t = groupById(data, f.groupId)?.type; if (!t) return; void serverAct(() => accountOnServer({ code: f.code, name: f.name, type: t }), 'Account created.').then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return } if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={() => { if (server) { const t = groupById(data, f.groupId)?.type; if (!t) return; void serverAct(() => accountOnServer({ code: f.code, name: f.name, type: t, groupId: f.groupId }), 'Account created.').then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return } if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Ledger code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. 6300" data-testid="acc-code" /></Field>
         <Field label="Account name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="acc-name" /></Field>
@@ -413,7 +413,9 @@ export function GroupSelect({ opts, value, onChange, testid, exclude }: { opts: 
 /** Account group (Tally style). New: name it and pick what it goes under. Existing (main groups too): add a sub-group
  *  straight under it, bring accounts into it, and for your own groups rename, move or delete. */
 export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) {
-  const { act, closeDrawer, data, can, openDrawer } = useApp()
+  const { act: actLocal, closeDrawer, data, can, openDrawer, server, serverAct } = useApp()
+  // on the server each step is saved there; the demo keeps its local books
+  const act = (fn: (d: Data) => void, msg: string) => actLocal(fn, msg)
   const g = id ? groupById(data, id) : undefined
   const [f, setF] = useState({ name: g?.name ?? '', parentId: g?.parentId ?? parentId ?? 'g-indirect-exp' })
   const [sub, setSub] = useState('')
@@ -423,7 +425,7 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
   if (id && !g) return <Drawer title="Group not found"><p className="muted">This group was deleted.</p></Drawer>
   if (!g) return (
     <Drawer title="New account group" subtitle="A group or sub-group to file ledger accounts under, as in Tally"
-      footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={() => { let made = ''; if (act(d => { made = createGroup(d, f).id }, `Group ${f.name.trim()} created.`)) openDrawer({ kind: 'group', id: made }) }} data-testid="grp-save">Create group</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => groupCreateOnServer(f), `Group ${f.name.trim()} created.`).then(r => { if (r) openDrawer({ kind: 'group', id: r.id }) }); return } let made = ''; if (act(d => { made = createGroup(d, f).id }, `Group ${f.name.trim()} created.`)) openDrawer({ kind: 'group', id: made }) }} data-testid="grp-save">Create group</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Group name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Dubai Debtors" data-testid="grp-name" /></Field>
         <Field label="Under" hint={parent ? `${groupPath(data, parent.id).join(' › ')}. Accounts in it will be ${parent.type.toLowerCase()} accounts.` : undefined}>
@@ -432,6 +434,10 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
     </Drawer>
   )
   const fixed = !!g.primary
+  const addSub = () => {
+    if (server) { void serverAct(() => groupCreateOnServer({ name: sub, parentId: g.id }), `Sub-group ${sub.trim()} added under ${g.name}.`).then(r => { if (r) setSub('') }); return }
+    if (act(d => { createGroup(d, { name: sub, parentId: g.id }) }, `Sub-group ${sub.trim()} added under ${g.name}.`)) setSub('')
+  }
   const inside = (x: AccountGroup) => { let y: AccountGroup | undefined = x; while (y) { if (y.id === g.id) return true; y = groupById(data, y.parentId) } return false }
   const accounts = data.accounts.filter(a => groupOf(data, a).id === g.id)
   const subs = childGroups(data, g.id)
@@ -439,13 +445,13 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
   return (
     <Drawer title={g.name} subtitle={`${groupPath(data, g.id).join(' › ')} · ${g.type} group${fixed ? ' · main group (fixed)' : ''}`}
       footer={<Actions>
-        {!fixed && <Btn perm={['finance', 'create']} onClick={() => { if (act(d => deleteGroup(d, g.id), `Group ${g.name} deleted.`)) closeDrawer() }} data-testid="grp-delete">Delete group</Btn>}
-        {!fixed && <Btn perm={['finance', 'create']} variant="primary" onClick={() => { act(d => updateGroup(d, g.id, f), 'Group saved.') }} data-testid="grp-update">Save name and place</Btn>}
+        {!fixed && <Btn perm={['finance', 'create']} onClick={() => { if (server) { void serverAct(() => groupDeleteOnServer(g.id), `Group ${g.name} deleted.`).then(r => { if (r) closeDrawer() }); return } if (act(d => deleteGroup(d, g.id), `Group ${g.name} deleted.`)) closeDrawer() }} data-testid="grp-delete">Delete group</Btn>}
+        {!fixed && <Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => groupUpdateOnServer(g.id, f), 'Group saved.'); return } act(d => updateGroup(d, g.id, f), 'Group saved.') }} data-testid="grp-update">Save name and place</Btn>}
         {fixed && <Btn onClick={closeDrawer}>Close</Btn>}</Actions>}>
       <Section title="Add a sub-group here">
         <div className="grp-inline">
-          <input value={sub} onChange={e => setSub(e.target.value)} placeholder={`e.g. a group inside ${g.name}`} disabled={!edit} data-testid="grp-sub-name" onKeyDown={e => { if (e.key === 'Enter' && sub.trim() && act(d => { createGroup(d, { name: sub, parentId: g.id }) }, `Sub-group ${sub.trim()} added under ${g.name}.`)) setSub('') }} />
-          <Btn perm={['finance', 'create']} variant="primary" disabled={!sub.trim()} onClick={() => { if (act(d => { createGroup(d, { name: sub, parentId: g.id }) }, `Sub-group ${sub.trim()} added under ${g.name}.`)) setSub('') }} data-testid="grp-sub-add">Add sub-group</Btn>
+          <input value={sub} onChange={e => setSub(e.target.value)} placeholder={`e.g. a group inside ${g.name}`} disabled={!edit} data-testid="grp-sub-name" onKeyDown={e => { if (e.key === 'Enter' && sub.trim()) addSub() }} />
+          <Btn perm={['finance', 'create']} variant="primary" disabled={!sub.trim()} onClick={addSub} data-testid="grp-sub-add">Add sub-group</Btn>
         </div>
         {subs.length > 0 ? <ul className="grp-list">{subs.map(c => <li key={c.id}><button className="link" onClick={() => openDrawer({ kind: 'group', id: c.id })} data-testid={`grp-open-${c.name}`}>{c.name}</button> <span className="small muted">{childGroups(data, c.id).length} sub-groups · {data.accounts.filter(a => groupOf(data, a).id === c.id).length} accounts</span></li>)}</ul>
           : <p className="small muted">No sub-groups yet. Sub-groups can have their own sub-groups, as deep as you need.</p>}
@@ -456,7 +462,7 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
           <select value={bring} onChange={e => setBring(e.target.value)} disabled={!edit || !others.length} data-testid="grp-bring" aria-label="Account to move here">
             <option value="">Move an account here…</option>
             {others.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name} ({groupOf(data, a).name})</option>)}</select>
-          <Btn perm={['finance', 'create']} disabled={!bring} onClick={() => { if (act(d => updateAccount(d, bring, { groupId: g.id }), 'Account moved.')) setBring('') }} data-testid="grp-bring-go">Move here</Btn>
+          <Btn perm={['finance', 'create']} disabled={!bring} onClick={() => { if (server) { const a = data.accounts.find(x => x.code === bring); if (a) void serverAct(() => renameAccountOnServer(a.code, a.name, g.id), 'Account moved.').then(r => { if (r) setBring('') }); return } if (act(d => updateAccount(d, bring, { groupId: g.id }), 'Account moved.')) setBring('') }} data-testid="grp-bring-go">Move here</Btn>
           <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'account-new', groupId: g.id })} data-testid="grp-new-acc">New account here</Btn>
         </div>
       </Section>
@@ -481,11 +487,11 @@ export function AccountEditForm({ code }: { code: string }) {
   return (
     <Drawer title={`${a.code} · ${a.name}`} subtitle={`${groupPath(data, groupOf(data, a).id).join(' › ')} · ${a.type}${a.system ? ' · used by automatic postings' : ''}`}
       footer={<Actions><Btn onClick={() => { ss.set('qanat.glAccount', a.code); closeDrawer(); navigate({ module: 'finance', page: 'ledger' }) }} data-testid="acc-ledger">Open ledger</Btn>
-        <Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => renameAccountOnServer(a.code, f.name), 'Account saved.').then(r => { if (r) closeDrawer() }); return } if (act(d => updateAccount(d, a.code, f), 'Account saved.')) closeDrawer() }} data-testid="acc-update">Save</Btn></Actions>}>
+        <Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => renameAccountOnServer(a.code, f.name, f.groupId), 'Account saved.').then(r => { if (r) closeDrawer() }); return } if (act(d => updateAccount(d, a.code, f), 'Account saved.')) closeDrawer() }} data-testid="acc-update">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Account name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} disabled={!can('finance', 'create')} data-testid="acc-edit-name" /></Field>
-        {server ? <Field label="Nature" hint="On the server an account keeps its nature; the name is what you can change here."><input value={a.type} disabled data-testid="acc-edit-type" /></Field>
-          : <Field label="Under (group)" hint={`Only ${a.type.toLowerCase()} groups: the account's nature stays ${a.type}.`}><GroupSelect opts={groupOptions(data, a.type)} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-edit-group" /></Field>}
+        {server && <Field label="Nature" hint="An account keeps its nature; it moves only between groups of that nature."><input value={a.type} disabled data-testid="acc-edit-type" /></Field>}
+        {<Field label="Under (group)" hint={`Only ${a.type.toLowerCase()} groups: the account's nature stays ${a.type}.`}><GroupSelect opts={groupOptions(data, a.type)} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-edit-group" /></Field>}
       </div>
     </Drawer>
   )
@@ -498,6 +504,7 @@ export function UnitForm({ pick, compound }: { pick?: string; compound?: boolean
   const [f, setF] = useState({ symbol: '', name: '', whole: true })
   const [c, setC] = useState({ first: '', factor: 0, second: '' })
   const save = () => {
+    if (server && type === 'compound') { void serverAct(() => compoundUnitOnServer(c), r => `Unit ${r.code} added.`).then(r => { if (r) closeDrawer() }); return }
     if (server && type === 'simple') { void serverAct(() => unitOnServer({ code: f.symbol, name: f.name, whole: f.whole }), r => `Unit ${r.code} added.`).then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return }
     let code = ''
     if (act(d => { code = type === 'simple' ? addUnit(d, { code: f.symbol, name: f.name, whole: f.whole }) : addCompoundUnit(d, c) }, () => `Unit ${code} added.`)) { if (pick && type === 'simple') setPicked(pick, code); closeDrawer() }

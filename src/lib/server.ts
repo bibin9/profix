@@ -143,7 +143,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(all<SItem>('/items?active=all'), []),
     safe(all<SParty>('/customers?active=all'), []),
     safe(all<SParty>('/suppliers?active=all'), []),
-    safe(api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean }[]>('GET', '/accounts'), []),
+    safe(api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null }[]>('GET', '/accounts'), []),
     safe(api<{ id: string; email: string; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     safe(api<Role[]>('GET', '/roles'), []),
     safe(api<{ rows: SMove[] }>('GET', '/stock-moves').then(r => r.rows), []),
@@ -175,7 +175,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.inactiveItems = items.filter(i => !i.active).map(i => ({ ...mapItem(i), inactive: true as const }))
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
-  if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}) }))
+  if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}) }))
   if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms }))
   else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, perms: me.perms } : r))
   const us: AppUser[] = users.length ? users.map(u => ({ id: u.id, name: u.name, email: u.email, roleId: u.roleId, branches: u.allBranches ? 'all' : u.branches, active: u.active }))
@@ -189,6 +189,9 @@ export async function loadServerData(me: Me): Promise<Data> {
   // value lists (stock categories and groups, cost centres, brands, countries …, and the company's own) and bank accounts
   const [ldefs, lvals, banks] = await Promise.all([safe(api<ListDef[]>('GET', '/lists'), []), safe(api<ListValue[]>('GET', '/list-values'), []), safe(api<BankAccountRec[]>('GET', '/bank-accounts'), [])])
   d.lists = { defs: ldefs, values: lvals }
+  // account groups and compound units kept on the server
+  const [grps, cus] = await Promise.all([safe(api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), [])])
+  d.accountGroups = grps.map(g => ({ id: g.id, name: g.name, type: g.type, parentId: g.parentId }))
   d.bankAccounts = banks
   const bt = await safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null)
   if (bt) d.company = { ...d.company, batchTracking: bt.batchTracking }
@@ -272,6 +275,12 @@ export async function loadServerData(me: Me): Promise<Data> {
   // units: the standard list, plus any the company added on the server
   const extra = uoms.filter(u => u.active !== false && !DEFAULT_UNITS.some(x => x.code === u.code))
   if (extra.length) d.units = [...DEFAULT_UNITS, ...extra.map(u => ({ code: u.code, name: u.name, whole: u.decimals === 0 }))]
+  // and the compound units (DZN of 12 PCS)
+  if (cus.length) {
+    const base = d.units ?? DEFAULT_UNITS
+    const nm = (c: string) => base.find(u => u.code === c)?.name ?? c
+    d.units = [...base, ...cus.map(c => ({ code: c.code, name: `${nm(c.first)} of ${n(c.factor)} ${nm(c.second)}`, whole: base.find(u => u.code === c.first)?.whole ?? true, compound: { first: c.first, factor: n(c.factor), second: c.second } }))]
+  }
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
@@ -308,13 +317,23 @@ export const journalOnServer = (j: { date: string; narration: string; branchId?:
 export const SERVER_MODULES = ['reports', 'inventory', 'procurement', 'sales', 'finance', 'crm', 'hr', 'projects', 'manufacturing', 'branches', 'settings'] as const
 export const branchOnServer = (b: { code: string; name: string; city: string }) => api<{ id: string }>('POST', '/branches', { code: b.code.trim(), name: b.name.trim(), city: b.city.trim() })
 export const warehouseOnServer = (w: { code: string; name: string; branchId: string }) => api<{ id: string }>('POST', '/warehouses', { code: w.code.trim(), name: w.name.trim(), branchId: w.branchId })
-export const accountOnServer = (a: { code: string; name: string; type: AccountType }) => api<{ code: string }>('POST', '/accounts', { code: a.code.trim(), name: a.name.trim(), type: a.type })
+export const accountOnServer = (a: { code: string; name: string; type: AccountType; groupId?: string }) => api<{ code: string }>('POST', '/accounts', { code: a.code.trim(), name: a.name.trim(), type: a.type, ...(a.groupId ? { groupId: a.groupId } : {}) })
 /** Rename an account; its type, bank flag and active state stay as they are. */
-export async function renameAccountOnServer(code: string, name: string) {
+export async function renameAccountOnServer(code: string, name: string, groupId?: string) {
   const cur = (await api<{ code: string; name: string; type: AccountType; bank: boolean; active: boolean; version: number }[]>('GET', '/accounts')).find(a => a.code === code)
   if (!cur) throw new ApiError(404, `No account ${code}.`)
-  return api('PUT', `/accounts/${code}`, { name: name.trim(), type: cur.type, bank: cur.bank, active: cur.active, version: cur.version })
+  return api('PUT', `/accounts/${code}`, { name: name.trim(), type: cur.type, bank: cur.bank, active: cur.active, version: cur.version, ...(groupId !== undefined ? { groupId } : {}) })
 }
+/** Account groups (Tally style): your own groups and sub-groups under the fixed main groups. */
+export const groupCreateOnServer = (g: { name: string; parentId: string }) => api<{ id: string; name: string }>('POST', '/account-groups', { name: g.name.trim(), parentId: g.parentId })
+export async function groupUpdateOnServer(id: string, g: { name: string; parentId: string }) {
+  const cur = (await api<{ id: string; version: number }[]>('GET', '/account-groups')).find(x => x.id === id)
+  if (!cur) throw new ApiError(404, 'Group not found.')
+  return api('PUT', `/account-groups/${encodeURIComponent(id)}`, { name: g.name.trim(), parentId: g.parentId, version: cur.version })
+}
+export const groupDeleteOnServer = (id: string) => api('DELETE', `/account-groups/${encodeURIComponent(id)}`)
+/** A compound unit such as DZN of 12 PCS. */
+export const compoundUnitOnServer = (c: { first: string; factor: number; second: string }) => api<{ code: string }>('POST', '/uom-compounds', c)
 export const unitOnServer = (u: { code: string; name: string; whole: boolean }) => api<{ code: string }>('POST', '/uoms', { code: u.code.trim().toUpperCase(), name: (u.name.trim() || u.code.trim()).slice(0, 40), decimals: u.whole ? 0 : 3 })
 export const userOnServer = (u: { name: string; email: string; roleId: string; branches: 'all' | string[]; password: string }) => api<{ id: string; sameSignIn?: string | null }>('POST', '/users', u)
 export const patchUserOnServer = (id: string, patch: { roleId?: string; active?: boolean; branches?: 'all' | string[] }) => api('PATCH', `/users/${id}`, patch)
