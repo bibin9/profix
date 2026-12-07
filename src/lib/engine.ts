@@ -1,3 +1,4 @@
+import { riskCheck } from './ratings'
 import { termsOnCreate } from './terms'
 import { fxTag } from './currency'
 import { wfGuard } from './customize'
@@ -197,9 +198,12 @@ export function customerExposure(d: Data, customerId: string, excludeSo?: string
   const cheques = (d.pdcs ?? []).filter(c => c.direction === 'in' && c.partyId === customerId && (c.status === 'In hand' || c.status === 'Deposited')).reduce((s, c) => s + c.amount, 0)
   return round2(owed + open + cheques)
 }
-export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string; discount?: number }): SalesOrder {
+export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string; discount?: number; risk?: { canOverride: boolean; reason?: string } }): SalesOrder {
   dRef = d
   const cust = d.customers.find(c => c.id === p.customerId) ?? fail('Choose a customer.')
+  // the customer's rating from their own history: grade D under the block policy needs Finance and a reason
+  const risk = p.risk ? riskCheck(d, cust.id, p.risk) : undefined
+  if (risk && !risk.ok) fail(risk.message)
   whName(d, p.wh)
   const ctl = controlsOf(d)
   let lines = cleanLines(p.lines)
@@ -212,6 +216,7 @@ export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({
   const so: SalesOrder = { id: uid('so'), no: nextNo(d, 'SO'), date: p.date ?? today(), customerId: p.customerId, wh: p.wh, status: 'Confirmed', lines: lines.map(l => ({ ...l, price: round4(l.price) })), createdBy: p.by,
     ...(p.discount ? { discount: Math.round(p.discount * 100) / 100 } : {}), ...(salesmanId ? { salesmanId } : {}) }
   d.salesOrders.push(so)
+  if (risk && 'override' in risk && risk.override) d.audit.push({ id: uid('aud'), at: new Date().toISOString(), userId: p.by ?? '', roleId: d.users.find(u => u.id === p.by)?.roleId ?? '', docId: so.id, docNo: so.no, action: 'Risk override', detail: `Customer rated D (score ${risk.rating!.score}): ${p.risk!.reason!.trim()}` })
   // an account on stop after a final notice: every new order waits for Finance (Starter has no approvals, so it is refused)
   if (cust.onStop && !approvalsOn(d.company)) fail(`${cust.name} is on stop after a final notice. Lift the stop in Finance › Payment Reminders once they pay.`)
   if (cust.onStop) {

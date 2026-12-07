@@ -54,6 +54,8 @@ export interface Party {
   currency?: string
   /** Customers only: put on stop by a final payment reminder; new orders wait for Finance until it is lifted. */
   onStop?: boolean
+  /** The same company on the other side: a customer's supplier record, or a supplier's customer record (Tally keeps two ledgers; linked here for one balance and set-off). */
+  counterpartId?: string
   /** Customers only: the salesperson (employee) who looks after them and earns commission on what they pay. */
   salesRep?: string
   /** Customers only: the salesman (Salesmen master) tagged on their orders and invoices by default. */
@@ -212,6 +214,8 @@ export interface Data {
   /** Reports saved from the report builder, shared by everyone in the company. */
   customReports?: BuilderSpec[]
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
+  /** Set-offs between a customer and its own supplier record. */
+  contras?: import('./counterparts').Contra[]
   pdcs?: PDC[]; vatReturns?: VatReturn[]; ct?: CtSettings; openingBatches?: OpeningBatch[]
   stockEntries?: StockEntry[]; landedCosts?: LandedCost[]
   budgets?: Budget[]; assets?: Asset[]; claims?: ExpenseClaim[]

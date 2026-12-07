@@ -1,3 +1,7 @@
+import { customerRating } from '../lib/ratings'
+import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
+import { scorecards } from '../lib/quality'
+import { GradeChip } from './Docs'
 import { ss } from '../lib/tenants'
 import { useState } from 'react'
 import { CustomFieldsSection } from '../components/Customize'
@@ -11,9 +15,9 @@ import { addUnit, addCompoundUnit, compoundName, compoundUnits, packSizes, resol
 import { MasterSelect } from '../components/MasterSelect'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
-import { Drawer, Field, Section, StatusBadge, KV } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge, KV, Modal } from '../components/ui'
 import { Btn, Actions } from './common'
-import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf } from '../lib/trade'
 import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
@@ -29,6 +33,12 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const blankOs = (): OsLine => ({ wh: prefs.warehouse && prefs.warehouse !== 'all' ? prefs.warehouse : idx.data.warehouses[0]?.id ?? '', qty: '', rate: '', batch: '', expiry: '' })
   const [os, setOs] = useState<OsLine[]>(() => [blankOs()])
   const setOsLine = (i: number, p: Partial<OsLine>) => setOs(ls => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
+  // opening stock by total: type the total, press Enter, and split it across stores in a small popup
+  const [osTotal, setOsTotal] = useState('')
+  const [split, setSplit] = useState<Record<string, string> | null>(null)
+  const splitLeft = split ? Number(osTotal) - Object.values(split).reduce((t, v) => t + (Number(v) || 0), 0) : 0
+  const openSplit = () => { const first = blankOs().wh; setSplit(Object.fromEntries(os.filter(l => Number(l.qty) > 0).map(l => [l.wh, l.qty]).concat(os.some(l => Number(l.qty) > 0) ? [] : [[first, osTotal]]))) }
+  const applySplit = () => { if (!split || splitLeft !== 0) return; const rate = os.find(l => l.rate)?.rate ?? ''; const ls = Object.entries(split).filter(([, q]) => Number(q) > 0).map(([wh, qty]) => ({ ...blankOs(), wh, qty, rate })); setOs(ls.length ? ls : [blankOs()]); setSplit(null) }
   const [f, setF] = useState<Item>(existing ?? { sku: '', name: '', barcode: '', uom: 'PCS', category: 'Lighting', group: 'Indoor Lighting', cost: 0, price: 0, reorderLevel: 10 })
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
   const cats = [...new Set(idx.data.items.map(i => i.category))], groups = [...new Set(idx.data.items.map(i => i.group))]
@@ -114,7 +124,19 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
       {showOs && <>
         <h3 className="form-sub">Opening stock</h3>
         <p className="small muted">Stock of this item you already hold on your go-live date, by location. It is valued at the rate you enter (blank: the standard cost) and posted against Opening Balance Equity when you save. Leave it blank if you hold none. For many items at once use Inventory › Opening Stock or Settings › Data Import.</p>
-        <div className="form-grid"><Field label="Opening date" hint="Your go-live date"><input type="date" value={osDate} onChange={e => setOsDate(e.target.value)} data-testid="item-os-date" /></Field></div>
+        <div className="form-grid"><Field label="Opening date" hint="Your go-live date"><input type="date" value={osDate} onChange={e => setOsDate(e.target.value)} data-testid="item-os-date" /></Field>
+          <Field label={`Total quantity (${f.uom || 'units'})`} hint="Type the total and press Enter to split it across your stores"><input type="number" min={0} step={1} value={osTotal} onChange={e => setOsTotal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && Number(osTotal) > 0) { e.preventDefault(); openSplit() } }} data-testid="item-os-total" /></Field></div>
+        {split && <Modal title={`Split ${osTotal} ${f.uom} across stores`} onClose={() => setSplit(null)} actions={<>
+          <Btn onClick={() => setSplit(null)}>Cancel</Btn>
+          <Btn variant="primary" disabled={splitLeft !== 0} onClick={applySplit} data-testid="os-split-ok">Use this split</Btn></>}>
+          <div data-testid="os-split">
+            <table className="dt compact-table"><thead><tr><th>Store</th><th className="num">Quantity</th></tr></thead>
+              <tbody>{idx.data.warehouses.filter(w => !w.subcontractor).map((w, i) => <tr key={w.id}><td>{w.name}</td><td className="num"><input type="number" min={0} step={1} value={split[w.id] ?? ''} autoFocus={i === 0}
+                onChange={e => setSplit(x => ({ ...x, [w.id]: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (splitLeft === 0) applySplit(); else (e.currentTarget.closest('tr')?.nextElementSibling?.querySelector('input') as HTMLInputElement | null)?.focus() } }}
+                aria-label={`Quantity at ${w.name}`} data-testid={`os-split-${w.id}`} /></td></tr>)}</tbody></table>
+            <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
+          </div>
+        </Modal>}
         <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>Location</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">Rate (AED)</th>{f.batchTracked && <><th>Batch no.</th><th>Expiry</th></>}<th className="num">Value</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
             <td><select value={l.wh} onChange={e => setOsLine(i, { wh: e.target.value })} aria-label={`Opening location ${i + 1}`} data-testid={`item-os-wh-${i}`}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td>
@@ -170,7 +192,7 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
   }
   const save = () => {
     let newId = id ?? ''
-    const ok = existing ? act(d => { updateParty(d, type, existing.id, f); if (!hasOpening) postOb(d, existing.id) }, 'Saved.') : act(d => { newId = addParty(d, type, f).id; postOb(d, newId) }, ob.amount > 0 ? `New ${label} created with an opening balance of ${fmtAED(ob.amount)}.` : `New ${label} created.`)
+    const ok = existing ? act(d => { updateParty(d, type, existing.id, f); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, 'Saved.') : act(d => { newId = addParty(d, type, f).id; postOb(d, newId) }, ob.amount > 0 ? `New ${label} created with an opening balance of ${fmtAED(ob.amount)}.` : `New ${label} created.`)
     if (ok && pick) { setPicked(pick, newId); closeDrawer() }
     else if (ok) openDrawer({ kind: 'party', type, id: newId }, true)
   }
@@ -256,6 +278,8 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         {type === 'customers' && bal > 0 && <Btn perm={['finance', 'post']} onClick={() => openDrawer({ kind: 'receipt-new', customerId: id })} data-testid="party-receive">Receive payment</Btn>}
         {type === 'suppliers' && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new' })}>New bill</Btn>}</Actions>}>
       <KV items={[['Contact', p.contact], ['Phone', p.phone], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', `${p.creditDays} days`], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
+      {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
+      <CounterpartSection type={type} id={p.id} />
       {type === 'customers' && <Section title="Lead stage">
         <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{s}</button>)}</div>
       </Section>}
@@ -434,4 +458,75 @@ export function UnitForm({ pick, compound }: { pick?: string; compound?: boolean
       </>}
     </Drawer>
   )
+}
+
+/** Customer rating from their own history: grade, score parts and what to do. */
+function CustomerRatingSection({ id }: { id: string }) {
+  const { idx } = useApp()
+  const r = customerRating(idx.data, id)
+  const parts: [string, number, number][] = [['Pays on time', r.parts.onTime, 40], ['Nothing long overdue', r.parts.overdue, 25], ['Margin', r.parts.margin, 20], ['Few returns', r.parts.returns, 10], ['Buys regularly', r.parts.regular, 5]]
+  return <Section title="Rating from their history">
+    <div data-testid="party-rating">
+      <p><GradeChip r={r} /> <span className="small">{r.advice}</span></p>
+      <table className="dt compact-table"><tbody>{parts.map(([l, v, max]) => <tr key={l}><td>{l}</td><td className="num">{v} / {max}</td></tr>)}<tr><td><b>Score</b></td><td className="num"><b>{r.score} / 100</b></td></tr></tbody></table>
+      <p className="small muted">{r.invoices} invoice{r.invoices === 1 ? '' : 's'}{r.paidOnTimePct !== null ? ` · ${r.paidOnTimePct}% paid on time` : ''}{r.avgDaysLate ? ` · on average ${Math.round(r.avgDaysLate)} days late` : ''}{r.marginPct !== null ? ` · margin ${r.marginPct}%` : ''}{r.returnsPct ? ` · returns ${r.returnsPct}%` : ''}</p>
+      {r.reasons.length > 0 && <ul className="plain small">{r.reasons.map(x => <li key={x}>{x}</li>)}</ul>}
+    </div>
+  </Section>
+}
+function SupplierRatingSection({ id }: { id: string }) {
+  const { idx } = useApp()
+  const c = scorecards(idx.data).find(x => x.supplierId === id)
+  return <Section title="Rating from their history">
+    <div data-testid="party-rating">{c ? <p><span className={cx('pchip grade-chip', c.grade === 'D' ? 'grade-neg' : c.grade === 'C' ? 'grade-warn' : 'grade-pos')} data-testid="grade-chip">Rated {c.grade} · {c.score}</span> <span className="small">On time {Math.round(c.onTime * 100)}% · filled {Math.round(c.fill * 100)}%{c.quality !== null ? ` · quality ${Math.round(c.quality * 100)}%` : ''} · price {c.priceVar > 0 ? '+' : ''}{Math.round(c.priceVar * 100)}% against standard cost, over the last 12 months.</span></p>
+      : <p className="small muted">No purchase orders in the last 12 months, so no rating yet.</p>}</div>
+  </Section>
+}
+
+/** A customer that is also a supplier: link the two records, one combined balance, and set one off against the other. */
+function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
+  const { idx, act, user, can, openDrawer } = useApp()
+  const d = idx.data
+  const p = d[type].find(x => x.id === id)!
+  const otherType = type === 'customers' ? 'suppliers' : 'customers'
+  const otherLabel = otherType === 'suppliers' ? 'supplier' : 'customer'
+  const nb = netBalance(d, type, id)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [linkTo, setLinkTo] = useState('')
+  const [setOff, setSetOff] = useState<{ amount: string; date: string; note: string } | null>(null)
+  const sameName = d[otherType].filter(x => !x.counterpartId && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())
+  const contras = (d.contras ?? []).filter(c => nb && c.customerId === nb.customer.id)
+  if (!nb) return <Section title={`Also a ${otherLabel}?`}>
+    <p className="small muted">If {p.name} also {otherType === 'suppliers' ? 'sells to you' : 'buys from you'}, link a {otherLabel} record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.</p>
+    {sameName.length > 0 && <p className="small" data-testid="cp-hint">There is a {otherLabel} with the same name: <b>{sameName[0].code} · {sameName[0].name}</b>.</p>}
+    {can('crm', 'create') && !linkOpen && <Btn onClick={() => { setLinkTo(sameName[0]?.id ?? ''); setLinkOpen(true) }} data-testid="cp-link">Also a {otherLabel}</Btn>}
+    {linkOpen && <Modal title={`Also a ${otherLabel}`} onClose={() => setLinkOpen(false)} actions={<>
+      <Btn onClick={() => setLinkOpen(false)}>Cancel</Btn>
+      <Btn variant="primary" data-testid="cp-link-save" onClick={() => { let o = ''; if (act(dd => { o = linkCounterpart(dd, type, id, user.id, linkTo || undefined).name }, () => linkTo ? `Linked to the ${otherLabel} ${o}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`)) setLinkOpen(false) }}>Link</Btn></>}>
+      <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`}><select value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
+        <option value="">Create a new {otherLabel} with the same details</option>
+        {d[otherType].filter(x => !x.counterpartId).map(x => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</select></Field>
+    </Modal>}
+  </Section>
+  const other = type === 'customers' ? nb.supplier : nb.customer
+  return <Section title={`Also a ${otherLabel}: combined balance`}>
+    <div data-testid="cp-balance">
+      <p className="small">Linked to the {otherLabel} <button className="link" onClick={() => openDrawer({ kind: 'party', type: otherType, id: other.id })} data-testid="cp-open">{other.code} · {other.name}</button></p>
+      <KV items={[['They owe us (receivable)', fmtAED(nb.receivable)], ['We owe them (payable)', fmtAED(nb.payable)], ['Net', <b key="n" data-testid="cp-net">{nb.summary}</b>]]} />
+      <div className="inline-form">
+        {can('finance', 'post') && nb.canSetOff > 0.005 && <Btn variant="primary" onClick={() => setSetOff({ amount: String(nb.canSetOff), date: today(), note: '' })} data-testid="cp-contra">Set off {fmtAED(nb.canSetOff)}</Btn>}
+        {can('crm', 'create') && contras.length === 0 && <button className="link small" onClick={() => act(dd => unlinkCounterpart(dd, type, id, user.id), 'Unlinked.')} data-testid="cp-unlink">Unlink</button>}
+      </div>
+      {contras.length > 0 && <table className="dt compact-table" data-testid="cp-contras"><thead><tr><th>Contra</th><th>Date</th><th className="num">Amount</th><th>Journal</th></tr></thead>
+        <tbody>{contras.map(c => <tr key={c.id}><td>{c.no}</td><td>{fmtDate(c.date)}</td><td className="num">{fmtAED(c.amount)}</td><td>{d.journals.find(j => j.id === c.journalId)?.no}</td></tr>)}</tbody></table>}
+    </div>
+    {setOff && <Modal title="Set off receivable against payable" onClose={() => setSetOff(null)} actions={<>
+      <Btn onClick={() => setSetOff(null)}>Cancel</Btn>
+      <Btn variant="primary" data-testid="cp-contra-save" onClick={() => { let no = ''; if (act(dd => { no = postContra(dd, { customerId: nb.customer.id, amount: Number(setOff.amount), date: setOff.date, note: setOff.note }, user.id).no }, () => `Contra ${no} posted: AED ${Number(setOff.amount).toFixed(2)} set off.`)) setSetOff(null) }}>Post contra</Btn></>}>
+      <p className="small">Clears the oldest invoices of {nb.customer.name} against the oldest bills of {nb.supplier.name}, and posts Dr Accounts Payable, Cr Accounts Receivable. At most {fmtAED(nb.canSetOff)}.</p>
+      <Field label="Amount (AED)"><input type="number" min={0} max={nb.canSetOff} step={0.01} value={setOff.amount} onChange={e => setSetOff({ ...setOff, amount: e.target.value })} data-testid="cp-contra-amount" /></Field>
+      <Field label="Date"><input type="date" value={setOff.date} onChange={e => setSetOff({ ...setOff, date: e.target.value })} /></Field>
+      <Field label="Note"><input value={setOff.note} onChange={e => setSetOff({ ...setOff, note: e.target.value })} placeholder="e.g. Agreed with their accounts team" /></Field>
+    </Modal>}
+  </Section>
 }

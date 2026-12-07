@@ -1,3 +1,4 @@
+import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -12,7 +13,7 @@ import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, deliveredQty, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
-import { Drawer, StatusBadge, KV, Field, Section, Badge, DocStepper, AsideBlock, AsideRow, type DocNav } from '../components/ui'
+import { Drawer, StatusBadge, KV, Field, Section, Badge, DocStepper, AsideBlock, AsideRow, Modal, type DocNav } from '../components/ui'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown } from './common'
 import { ApprovalBox, History } from '../components/Approvals'
@@ -320,7 +321,7 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
         <WhSelect label="Deliver to" value={wh} onChange={setWh} />
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
       </div>
-      <LineEditor side="buy" lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}</div> }} />
+      <LineEditor side="buy" lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /></div> }} />
       <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% (demo) {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
     </Drawer>
   )
@@ -410,7 +411,7 @@ function FlowStrip({ steps, hint }: { steps: { label: string; doc: string; done:
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
 export function SONew({ direct, customerId: preCust }: { direct?: boolean; customerId?: string } = {}) {
-  const { idx, prefs, act, openDrawer, user } = useApp()
+  const { idx, prefs, act, openDrawer, user, can } = useApp()
   const st = useStock()
   const d = idx.data
   const ctl = controlsOf(d)
@@ -420,6 +421,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : d.warehouses.find(w => prefs.branch === 'all' || w.branchId === prefs.branch)?.id ?? '')
   const [lines, setLines] = useState<EditLine[]>([])
   const [discount, setDiscount] = useState('')
+  const [riskReason, setRiskReason] = useState('')
   const pickCustomer = (v: string) => { setCust(v); setSalesman(salesmanForCustomer(d, v) ?? '') }
   const afterLine = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0)
   const docDisc = Math.max(0, Number(discount) || 0)
@@ -431,10 +433,13 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const exposure = customerId ? customerExposure(d, customerId) : 0
   const limit = cust?.creditLimit ?? 0
   const over = limit > 0 && exposure + net * (1 + VAT_RATE) > limit + 0.005
+  const policy = riskPolicyOf(d)
+  const rating = cust && policy !== 'off' ? customerRating(d, cust.id) : undefined
+  const risk = { canOverride: can('finance', 'post'), reason: riskReason }
   const save = () => {
     let id = '', held = false, invId = '', invNo = ''
     const ok = act(dd => {
-      const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || undefined, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, ...(direct ? { date: invDate } : {}) }); id = so.id; held = so.status === 'On credit hold'
+      const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || undefined, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, risk, ...(direct ? { date: invDate } : {}) }); id = so.id; held = so.status === 'On credit hold'
       audit(dd, user.id, so.id, so.no, direct ? 'Created for a direct invoice' : 'Created', salesmanName(dd, so.salesmanId) ? `Salesman ${salesmanName(dd, so.salesmanId)}` : undefined)
       if (direct && !held) { const inv = deliverSO(dd, so.id, invDate); invId = inv.id; invNo = inv.no; audit(dd, user.id, inv.id, inv.no, 'Direct sales invoice', `${so.no} delivered in the same step`) }
     }, () => held ? (direct ? 'Over the credit controls: saved as a sales order on credit hold. Deliver it once Finance releases it.' : 'Sales order saved on credit hold. Finance has been asked to release it.') : direct ? `Sales invoice ${invNo} raised. Stock issued and the sale posted.` : 'Sales order confirmed. Stock is reserved until delivery.')
@@ -448,6 +453,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
     return <div className="so-checks">
       {wh && <span className={short ? 'neg' : ''}>Available: <b>{st.avail(sku, wh)}</b>{short ? (ctl.negativeStock === 'allow' ? ' · will go negative on delivery' : ' · short for delivery') : ''}</span>}
       {customerId && <span className="muted" data-testid={`last-rate-${sku}`}>{last ? <>Last sold to them: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not sold to them before'}</span>}
+      <PriceHistoryLink sku={sku} customerId={customerId} />
       {it?.minPrice ? <span className={belowBottom(it, unitNet) && ctl.bottomPrice !== 'off' ? 'neg' : 'muted'} data-testid={`bottom-${sku}`}>Bottom price {fmtAED(it.minPrice)}{belowBottom(it, unitNet) && ctl.bottomPrice !== 'off' ? (ctl.bottomPrice === 'block' ? ' · below it: will be refused' : ' · below it') : ''}</span> : null}
     </div>
   }
@@ -457,7 +463,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
     if (!thenInvoice) return save()
     let id = '', invId = '', held = false
     const ok = act(dd => {
-      const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || undefined, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id }); id = so.id; held = so.status === 'On credit hold'
+      const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || undefined, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, risk }); id = so.id; held = so.status === 'On credit hold'
       audit(dd, user.id, so.id, so.no, 'Created', salesmanName(dd, so.salesmanId) ? `Salesman ${salesmanName(dd, so.salesmanId)}` : undefined)
       if (!held) { const inv = invoiceSO(dd, so.id); invId = inv.id; audit(dd, user.id, so.id, so.no, 'Invoiced', inv.no); audit(dd, user.id, inv.id, inv.no, 'Invoice raised from the sales order', `${so.no} · goods to follow on a delivery note`) }
     }, () => held ? 'Sales order saved on credit hold. Finance has been asked to release it; invoice it once released.' : 'Sales order confirmed and its tax invoice raised. Send the delivery note when the goods go out.')
@@ -480,7 +486,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
               <b>{cust.name}</b>
               <span>{[cust.contact, cust.phone].filter(Boolean).join(' · ')}</span>
               <span>{[cust.city, cust.trn ? `TRN ${cust.trn}` : ''].filter(Boolean).join(' · ')}</span>
-              <span className="paper-chips"><span className="pchip">{cust.creditDays} days credit</span>{limit > 0 && <span className={cx('pchip', over && 'warn')}>Limit {fmtAED(limit)}</span>}<span className={cx('pchip', owes > 0 && late.length > 0 && 'warn')}>Owes {fmtAED(owes)}</span></span>
+              <span className="paper-chips"><span className="pchip">{cust.creditDays} days credit</span>{limit > 0 && <span className={cx('pchip', over && 'warn')}>Limit {fmtAED(limit)}</span>}<span className={cx('pchip', owes > 0 && late.length > 0 && 'warn')}>Owes {fmtAED(owes)}</span>{rating && <GradeChip r={rating} />}</span>
             </div> : <p className="muted small paper-empty">Pick the customer. Their price list, salesman and credit terms come with them.</p>}
           </div>
           <div className="paper-meta">
@@ -496,6 +502,12 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
         {cust && (late.length > 0 || over) && <div className={cx('banner', (over && ctl.creditLimit !== 'warn') || (late.length && (ctl.creditDays === 'hold' || ctl.creditDays === 'block')) ? 'warn' : 'info')} data-testid="so-credit-check">
           {over && <div><b>Over credit limit.</b> Owes and has on order {fmtAED(exposure)}; with this order {fmtAED(exposure + net * (1 + VAT_RATE))} against a limit of {fmtAED(limit)}. {ctl.creditLimit === 'block' ? 'The order will be refused.' : ctl.creditLimit === 'hold' ? 'The order will wait for Finance to release it.' : 'Warning only.'}</div>}
           {late.length > 0 && <div><b>Past credit days.</b> {late.length} invoice{late.length > 1 ? 's' : ''} unpaid beyond {cust.creditDays} days{ctl.graceDays ? ` + ${ctl.graceDays} grace` : ''}: {late.slice(0, 3).map(x => `${x.inv.no} (${x.late} days, ${fmtAED(x.balance)})`).join(', ')}{late.length > 3 ? '…' : ''}. {ctl.creditDays === 'block' ? 'The order will be refused.' : ctl.creditDays === 'hold' ? 'The order will wait for Finance to release it.' : 'Warning only.'}</div>}
+        </div>}
+        {rating && (rating.grade === 'C' || rating.grade === 'D') && <div className={cx('banner', rating.grade === 'D' ? 'warn' : 'info')} data-testid="so-risk">
+          <div><b>{rating.grade === 'D' ? 'High-risk customer (rated D).' : 'Watch this customer (rated C).'}</b> {rating.reasons.join(' ')} {rating.advice}</div>
+          {rating.grade === 'D' && policy === 'block' && (risk.canOverride
+            ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-risk-reason" /></label>
+            : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
         <LineEditor side="sell" withDisc lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks} />
         <div className="paper-foot">
@@ -694,4 +706,46 @@ export function OpeningView({ id }: { id: string }) {
         <tbody>{mv.map(m => <tr key={m.id}><td>{m.sku}</td><td>{idx.whs.get(m.wh)?.name}</td><td className="num">{fmtQty(m.qty)}</td><td className="num">{fmtAED(m.unitCost ?? 0)}</td></tr>)}</tbody></table>
     </Drawer>
   )
+}
+
+/** Customer grade from their own history (A best, D high risk, NEW too little history). */
+export function GradeChip({ r }: { r: CustomerRating }) {
+  const tone = r.grade === 'D' ? 'neg' : r.grade === 'C' ? 'warn' : r.grade === 'NEW' ? '' : 'pos'
+  return <span className={cx('pchip grade-chip', tone && `grade-${tone}`)} title={`Score ${r.score} of 100. ${r.advice}`} data-testid="grade-chip">Rated {r.grade}{r.grade !== 'NEW' ? ` · ${r.score}` : ''}</span>
+}
+
+/** On a purchase line: who to buy the item from, by last price and the supplier's rating (50/50). */
+function SupplierPick({ sku, current, onUse }: { sku: string; current: string; onUse: (id: string) => void }) {
+  const { idx } = useApp()
+  const opts = supplierOptions(idx.data, sku)
+  if (!opts.length) return null
+  const best = opts[0]
+  return <span className="small" data-testid={`sup-pick-${sku}`}>
+    {best.supplierId === current ? <span className="pos">Best supplier for this item: rated {best.grade ?? 'not yet'}, last {fmtAED(best.lastPrice)}</span>
+      : <>Best: <b>{best.name}</b> ({best.grade ? `rated ${best.grade}, ` : ''}last {fmtAED(best.lastPrice)} on {fmtDate(best.lastDate)}) <button type="button" className="link small" onClick={() => onUse(best.supplierId)} data-testid={`sup-use-${sku}`}>Use them</button></>}
+    {opts.length > 1 && <span className="muted"> · {opts.slice(1, 3).map(o => `${o.name}${o.grade ? ` (${o.grade})` : ''} ${fmtAED(o.lastPrice)}`).join(' · ')}</span>}
+  </span>
+}
+
+/** The last prices of an item: to this customer, to everyone, and what it was bought at, in a popup from the order line. */
+function PriceHistoryLink({ sku, customerId }: { sku: string; customerId?: string }) {
+  const { idx } = useApp()
+  const [open, setOpen] = useState(false)
+  if (!open) return <button type="button" className="link small" onClick={() => setOpen(true)} data-testid={`price-hist-${sku}`}>Price history</button>
+  const d = idx.data
+  const sales = d.invoices.flatMap(inv => invoiceLines(d, inv).filter(l => l.sku === sku).map(l => ({ date: inv.date, doc: inv.no, customerId: inv.customerId, qty: l.qty, price: l.price }))).sort((a, b) => b.date.localeCompare(a.date) || b.doc.localeCompare(a.doc))
+  const mine = customerId ? sales.filter(x => x.customerId === customerId).slice(0, 8) : []
+  const all = sales.slice(0, 8)
+  const buys = d.pos.flatMap(po => po.lines.filter(l => l.sku === sku).map(l => ({ date: po.date, doc: po.no, supplierId: po.supplierId, qty: l.qty, price: l.cost }))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
+  const it = idx.items.get(sku)
+  const tbl = (rows: { date: string; doc: string; qty: number; price: number; who?: string }[], who?: string) => rows.length ? <table className="dt compact-table"><thead><tr><th>Date</th><th>Doc</th>{who && <th>{who}</th>}<th className="num">Qty</th><th className="num">Rate</th></tr></thead>
+    <tbody>{rows.map((r, i) => <tr key={i}><td>{fmtDate(r.date)}</td><td>{r.doc}</td>{who && <td>{r.who}</td>}<td className="num">{r.qty}</td><td className="num">{fmtAED(r.price)}</td></tr>)}</tbody></table> : <p className="small muted">None yet.</p>
+  return <Modal title={`Price history · ${sku}`} onClose={() => setOpen(false)} actions={<Btn onClick={() => setOpen(false)} data-testid="price-hist-close">Close</Btn>}>
+    <div data-testid="price-hist">
+      <p className="small">{it?.name} · list {fmtAED(it?.price ?? 0)} · standard cost {fmtAED(it?.cost ?? 0)}{it?.minPrice ? ` · bottom ${fmtAED(it.minPrice)}` : ''}</p>
+      {customerId && <><h4>To this customer</h4>{tbl(mine)}</>}
+      <h4>To all customers</h4>{tbl(all.map(r => ({ ...r, who: d.customers.find(c => c.id === r.customerId)?.name })), 'Customer')}
+      <h4>Bought at</h4>{tbl(buys.map(r => ({ ...r, who: d.suppliers.find(x => x.id === r.supplierId)?.name })), 'Supplier')}
+    </div>
+  </Modal>
 }

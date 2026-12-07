@@ -28,9 +28,11 @@ export interface TradeControls {
   graceDays: number
   /** Highest line discount a salesperson may give on a sales order (%). */
   maxLineDiscount: number
+  /** Selling to a customer rated C or D from their own history: off, warn the salesman, or refuse grade D unless Finance gives a reason. */
+  customerRisk?: 'off' | 'warn' | 'block'
 }
 /** Before a company sets its controls: the behaviour the demo always had. */
-export const DEFAULT_CONTROLS: TradeControls = { bottomPrice: 'off', negativeStock: 'block', creditLimit: 'hold', creditDays: 'off', graceDays: 0, maxLineDiscount: 100 }
+export const DEFAULT_CONTROLS: TradeControls = { bottomPrice: 'off', negativeStock: 'block', creditLimit: 'hold', creditDays: 'off', graceDays: 0, maxLineDiscount: 100, customerRisk: 'warn' }
 export const controlsOf = (d: Data): TradeControls => ({ ...DEFAULT_CONTROLS, ...d.company.controls })
 export function setControls(d: Data, patch: Partial<TradeControls>, by: string) {
   const c = { ...controlsOf(d), ...patch }

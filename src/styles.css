@@ -1977,3 +1977,6 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .share-print-head { display: none; }
 @media print { .share-print-head { display: block; margin-bottom: 8px; font-size: 12px; color: #333; } main:has(.page-anim .print-header) > .share-print-head { display: none !important; } }
 .help-block kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11px; background: var(--surface-3); margin-inline-end: 4px; }
+.pchip.grade-pos { background: var(--green-soft); color: var(--green); }
+.pchip.grade-warn { background: var(--amber-soft); color: #8a4b04; }
+.pchip.grade-neg { background: var(--red-soft); color: var(--red); }
