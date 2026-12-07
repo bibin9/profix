@@ -2366,7 +2366,9 @@ test('four menus by default: Masters, Transactions, Reports and Settings reach e
   await shot(page, `190-four-menus-${info.project.name}`)
   // an entry screen through Transactions, and the menu stays lit while on it
   await page.getByTestId('topnav-transactions').click()
-  await page.getByRole('menuitem', { name: 'CRM', exact: true }).click()
+  // areas open in place like Masters; "All CRM" opens the area's transaction page
+  await page.getByTestId('tnav-crm').click()
+  await page.getByTestId('tnav-all-crm').click()
   await page.getByTestId('tx-open-deal').click()
   await expect(page).toHaveURL(/#\/crm\/pipeline/)
   await expect(page.getByTestId('topnav-transactions')).toHaveClass(/active/)
