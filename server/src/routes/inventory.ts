@@ -9,6 +9,7 @@ import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
 import { me } from '../app.js'
+import { FxIn, fxCols } from '../fx.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
@@ -497,6 +498,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const b = z.object({
       date: docDate, branchId: z.string().optional(), narration: z.string().trim().min(1, 'Describe the journal.').max(300),
       lines: z.array(z.object({ account: z.string().trim().min(1), debit: money.default(D(0)), credit: money.default(D(0)), narration: z.string().max(300).optional() })).min(2, 'A journal needs at least two lines.').max(100),
+      // entered in a foreign currency: the lines are in it; the books take them in AED at the rate
+      fx: FxIn,
     }).parse(req.body)
     const branchId = b.branchId ?? (p.branches !== 'all' && p.branches.length === 1 ? p.branches[0] : undefined)
     if (!branchId) throw badRequest('Choose the branch this journal belongs to.')
@@ -504,9 +507,22 @@ export async function inventoryRoutes(app: FastifyInstance) {
     b.lines.forEach((l, i) => {
       if (l.debit.gt(0) === l.credit.gt(0)) throw badRequest(`Line ${i + 1}: enter a debit or a credit, not both and not neither.`)
     })
-    const dr = b.lines.reduce((s, l) => s.plus(l.debit), D(0)), cr = b.lines.reduce((s, l) => s.plus(l.credit), D(0))
-    if (!dr.eq(cr)) throw badRequest(`Debits (${dr.toFixed(2)}) must equal credits (${cr.toFixed(2)}).`)
+    const fdr = b.lines.reduce((s, l) => s.plus(l.debit), D(0)), fcr = b.lines.reduce((s, l) => s.plus(l.credit), D(0))
+    if (!fdr.eq(fcr)) throw badRequest(`Debits (${b.fx ? b.fx.currency + ' ' : ''}${fdr.toFixed(2)}) must equal credits (${b.fx ? b.fx.currency + ' ' : ''}${fcr.toFixed(2)}).`)
     return withCompany(db, p.companyId, async tx => {
+      const fx = await fxCols(tx, p.companyId, b.fx)
+      if (fx[0]) {
+        // convert each line at the rate; a fils or two of rounding goes on the largest line of the short side
+        const rate = D(fx[1]!)
+        for (const l of b.lines) { l.debit = r2(l.debit.mul(rate)); l.credit = r2(l.credit.mul(rate)) }
+        const gap = b.lines.reduce((s, l) => s.plus(l.debit).minus(l.credit), D(0))
+        if (!gap.isZero()) {
+          const side = gap.gt(0) ? 'credit' : 'debit'
+          const big = b.lines.filter(l => l[side].gt(0)).sort((x, y) => y[side].comparedTo(x[side]))[0]!
+          big[side] = big[side].plus(gap.abs())
+        }
+      }
+      const dr = b.lines.reduce((s, l) => s.plus(l.debit), D(0))
       const codes = [...new Set(b.lines.map(l => l.account))]
       const accs = (await tx.query<{ code: string; name: string; active: boolean; purpose: string | null }>('SELECT code, name, active, purpose FROM account WHERE company_id=$1 AND code = ANY($2)', [p.companyId, codes])).rows
       for (const c of codes) {
@@ -518,7 +534,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       }
       const id = randomUUID()
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'manual', sourceId: id, narration: b.narration,
-        lines: b.lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.narration ? { narration: l.narration } : {}) })) })
+        lines: b.lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.narration ? { narration: l.narration } : {}) })), ...(fx[0] ? { fx: { currency: fx[0], rate: fx[1]! } } : {}) })
       await audit(tx, p, 'post', 'journal', id, null, { docNo: j?.docNo, narration: b.narration, total: dr.toFixed(2) }, req.ip)
       return { id: j!.id, docNo: j!.docNo, sourceId: id, total: dr.toFixed(2) }
     })

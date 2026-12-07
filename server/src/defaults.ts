@@ -37,6 +37,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?
   { code: '4000', name: 'Sales', type: 'Income', purpose: 'sales' },
   { code: '4100', name: 'Other Income', type: 'Income' },
   { code: '4300', name: 'Exchange Gain / (Loss)', type: 'Income', purpose: 'fx' },
+  { code: '4310', name: 'Unrealised Exchange Gain / (Loss)', type: 'Income', purpose: 'fx_unrealised' },
   { code: '4400', name: 'Discount Received', type: 'Income', purpose: 'discount_received' },
   { code: '5000', name: 'Cost of Goods Sold', type: 'Expense', purpose: 'cogs' },
   { code: '5050', name: 'Purchase Price Differences', type: 'Expense', purpose: 'price_diff' },

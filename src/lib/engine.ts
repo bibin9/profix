@@ -1,8 +1,8 @@
 import { riskCheck } from './ratings'
 import { termsOnCreate } from './terms'
-import { fxTag } from './currency'
+import { CURRENCIES, fxTag } from './currency'
 import { wfGuard } from './customize'
-import type {
+import type { DocFx,
   Data, DocLine, Item, Movement, MovementKind, DocType, Transfer, PurchaseOrder, SalesOrder,
   Invoice, Party, Branch, Warehouse, Account, Uom, LineUnit, LineDisc, Deal, DealStage, Enquiry, EnquirySource, Quotation, SODelivery,
 } from './types'
@@ -15,6 +15,21 @@ export let VAT_RATE = 0.05
 export function setVatRate(r: number) { VAT_RATE = r }
 export class PostingError extends Error {}
 export const fail = (msg: string): never => { throw new PostingError(msg) }
+/** A document's chosen currency, checked: nothing for AED (or none chosen), else a known currency with a rate above zero. */
+export function docFx(fx?: { currency?: string; rate?: number }): { fx?: DocFx } {
+  if (!fx?.currency || fx.currency === 'AED') return {}
+  if (!CURRENCIES.some(c => c.code === fx.currency)) fail(`Currency ${fx.currency} is not set up. Add it in Finance › Currencies & Rates.`)
+  if (!(Number(fx.rate) > 0)) fail(`Enter the exchange rate: how many AED one ${fx.currency} is worth.`)
+  return { fx: { currency: fx.currency, rate: Math.round(Number(fx.rate) * 1e6) / 1e6 } }
+}
+/** The currency an order or quotation is made in. AED chosen for a party that bills in another currency is kept, so
+ *  its invoices or bills stay in AED; with nothing chosen, the invoices take the party's currency as before. */
+export function orderFx(fx: { currency?: string; rate?: number } | undefined, party: Party | undefined): { fx?: DocFx; inAed?: boolean } {
+  if (fx?.currency === 'AED' && party?.currency && party.currency !== 'AED') return { inAed: true }
+  return docFx(fx)
+}
+/** The currency an invoice or bill takes from its order: the order's own, AED if AED was chosen, else the party's. */
+export const inheritFx = (doc: { fx?: DocFx; inAed?: boolean }, fallback: { fx?: DocFx }): { fx?: DocFx } => (doc.fx ? { fx: { ...doc.fx } } : doc.inAed ? {} : fallback)
 
 /* ---------------- numbering & low-level posting ---------------- */
 /** A filed VAT return locks its period: nothing new can be dated inside it. */
@@ -127,7 +142,7 @@ export function receiveTransfer(d: Data, id: string, lines: DocLine[], date = to
 }
 
 /* ---------------- purchase orders ---------------- */
-export function createPO(d: Data, p: { supplierId: string; wh: string; lines: ({ sku: string; qty: number; cost: number } & LineUnit)[]; date?: string; expected?: string; note?: string }): PurchaseOrder {
+export function createPO(d: Data, p: { supplierId: string; wh: string; lines: ({ sku: string; qty: number; cost: number } & LineUnit)[]; date?: string; expected?: string; note?: string; fx?: { currency: string; rate?: number } }): PurchaseOrder {
   dRef = d
   if (!d.suppliers.find(s => s.id === p.supplierId)) fail('Choose a supplier.')
   whName(d, p.wh)
@@ -136,7 +151,7 @@ export function createPO(d: Data, p: { supplierId: string; wh: string; lines: ({
   const date = p.date ?? today()
   const po: PurchaseOrder = {
     id: uid('po'), no: nextNo(d, 'PO'), date, expected: p.expected ?? addDays(date, 7), supplierId: p.supplierId, wh: p.wh,
-    status: 'Open', lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: round4(l.cost), received: 0, ...unitOf(l) })), receipts: [], note: p.note ?? '',
+    status: 'Open', lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: round4(l.cost), received: 0, ...unitOf(l) })), receipts: [], note: p.note ?? '', ...orderFx(p.fx, d.suppliers.find(s => s.id === p.supplierId)),
   }
   d.pos.push(po)
   return po
@@ -198,7 +213,7 @@ export function customerExposure(d: Data, customerId: string, excludeSo?: string
   const cheques = (d.pdcs ?? []).filter(c => c.direction === 'in' && c.partyId === customerId && (c.status === 'In hand' || c.status === 'Deposited')).reduce((s, c) => s + c.amount, 0)
   return round2(owed + open + cheques)
 }
-export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string; discount?: number; risk?: { canOverride: boolean; reason?: string } }): SalesOrder {
+export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string; discount?: number; fx?: { currency: string; rate?: number }; risk?: { canOverride: boolean; reason?: string } }): SalesOrder {
   dRef = d
   const cust = d.customers.find(c => c.id === p.customerId) ?? fail('Choose a customer.')
   // the customer's rating from their own history: grade D under the block policy needs Finance and a reason
@@ -214,7 +229,7 @@ export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({
   if (p.salesmanId && !(d.salesmen ?? []).some(s => s.id === p.salesmanId)) fail('Choose a salesman from the list.')
   const salesmanId = p.salesmanId ?? salesmanForCustomer(d, cust.id)
   const so: SalesOrder = { id: uid('so'), no: nextNo(d, 'SO'), date: p.date ?? today(), customerId: p.customerId, wh: p.wh, status: 'Confirmed', lines: lines.map(l => ({ ...l, price: round4(l.price) })), createdBy: p.by,
-    ...(p.discount ? { discount: Math.round(p.discount * 100) / 100 } : {}), ...(salesmanId ? { salesmanId } : {}) }
+    ...(p.discount ? { discount: Math.round(p.discount * 100) / 100 } : {}), ...(salesmanId ? { salesmanId } : {}), ...orderFx(p.fx, cust) }
   d.salesOrders.push(so)
   if (risk && 'override' in risk && risk.override) d.audit.push({ id: uid('aud'), at: new Date().toISOString(), userId: p.by ?? '', roleId: d.users.find(u => u.id === p.by)?.roleId ?? '', docId: so.id, docNo: so.no, action: 'Risk override', detail: `Customer rated D (score ${risk.rating!.score}): ${p.risk!.reason!.trim()}` })
   // an account on stop after a final notice: every new order waits for Finance (Starter has no approvals, so it is refused)
@@ -285,7 +300,7 @@ export function deliverSO(d: Data, id: string, date = today(), lines?: DocLine[]
   const rate = vatRateFor(cust)
   const vat = round2(net * rate)
   const branchId = d.warehouses.find(w => w.id === so.wh)!.branchId
-  const inv: Invoice = { id: uid('inv'), no: nextNo(d, 'INV'), date, dueDate: addDays(date, cust.creditDays), customerId: cust.id, branchId, soId: so.id, net, vat, total: round2(net + vat), paid: 0, lines: invLines, deliveryNo: no, ...(so.salesmanId ? { salesmanId: so.salesmanId } : {}), ...(rate === 0 ? { zeroRated: true } : {}), ...fxTag(d, cust, date) }
+  const inv: Invoice = { id: uid('inv'), no: nextNo(d, 'INV'), date, dueDate: addDays(date, cust.creditDays), customerId: cust.id, branchId, soId: so.id, net, vat, total: round2(net + vat), paid: 0, lines: invLines, deliveryNo: no, ...(so.salesmanId ? { salesmanId: so.salesmanId } : {}), ...(rate === 0 ? { zeroRated: true } : {}), ...inheritFx(so, fxTag(d, cust, date)) }
   termsOnCreate(d, inv, cust)
   d.invoices.push(inv)
   so.deliveries = [...deliveriesOf(so), { event, invoiceId: inv.id }]
@@ -318,7 +333,7 @@ export function invoiceSO(d: Data, id: string, date = today(), lines?: DocLine[]
   const rate = vatRateFor(cust)
   const vat = round2(net * rate)
   const branchId = d.warehouses.find(w => w.id === so.wh)!.branchId
-  const inv: Invoice = { id: uid('inv'), no: nextNo(d, 'INV'), date, dueDate: addDays(date, cust.creditDays), customerId: cust.id, branchId, soId: so.id, net, vat, total: round2(net + vat), paid: 0, lines: invLines, deliverLater: true, ...(so.salesmanId ? { salesmanId: so.salesmanId } : {}), ...(rate === 0 ? { zeroRated: true } : {}), ...fxTag(d, cust, date) }
+  const inv: Invoice = { id: uid('inv'), no: nextNo(d, 'INV'), date, dueDate: addDays(date, cust.creditDays), customerId: cust.id, branchId, soId: so.id, net, vat, total: round2(net + vat), paid: 0, lines: invLines, deliverLater: true, ...(so.salesmanId ? { salesmanId: so.salesmanId } : {}), ...(rate === 0 ? { zeroRated: true } : {}), ...inheritFx(so, fxTag(d, cust, date)) }
   termsOnCreate(d, inv, cust)
   d.invoices.push(inv)
   if (cust.stage && cust.stage !== 'Customer') cust.stage = 'Customer'
@@ -581,7 +596,7 @@ export function createEnquiry(d: Data, p: { customerId: string; source: EnquiryS
   d.enquiries.push(e)
   return e
 }
-export function quoteEnquiry(d: Data, id: string, p: { lines?: { sku: string; qty: number; price: number }[]; validDays?: number; date?: string; draft?: boolean; by?: string } = {}): Quotation {
+export function quoteEnquiry(d: Data, id: string, p: { lines?: { sku: string; qty: number; price: number }[]; validDays?: number; date?: string; draft?: boolean; by?: string; fx?: { currency: string; rate?: number } } = {}): Quotation {
   dRef = d
   const e = d.enquiries.find(x => x.id === id) ?? fail('Enquiry not found.')
   if (e.quoteId) fail(`${e.no} already has a quotation. A duplicate quotation was blocked.`)
@@ -590,7 +605,7 @@ export function quoteEnquiry(d: Data, id: string, p: { lines?: { sku: string; qt
   for (const l of lines) if (!(l.price > 0)) fail(`Enter a price for ${l.sku}.`)
   const date = p.date ?? today()
   const q: Quotation = { id: uid('qt'), no: nextNo(d, 'QT'), date, validUntil: addDays(date, p.validDays ?? 14), customerId: e.customerId, wh: e.wh, owner: e.owner, enquiryId: e.id,
-    lines: lines.map(l => ({ ...l, price: round4(l.price) })), status: p.draft ? 'Draft' : 'Sent', createdBy: p.by }
+    lines: lines.map(l => ({ ...l, price: round4(l.price) })), status: p.draft ? 'Draft' : 'Sent', createdBy: p.by, ...orderFx(p.fx, d.customers.find(c => c.id === e.customerId)) }
   d.quotations.push(q)
   e.quoteId = q.id; e.status = 'Quoted'
   return q
@@ -612,7 +627,7 @@ export function acceptQuote(d: Data, id: string, date = today()): SalesOrder {
   if (q.soId) fail(`${q.no} has already been converted. A duplicate sales order was blocked.`)
   if (q.status !== 'Sent') fail(q.status === 'Draft' || q.status === 'Awaiting approval' ? `${q.no} has not been sent to the customer yet.` : `${q.no} is ${q.status.toLowerCase()} and cannot be converted.`)
   if (q.validUntil < date) fail(`${q.no} expired on ${q.validUntil}. Issue a new quotation.`)
-  const so = createSO(d, { customerId: q.customerId, wh: q.wh, lines: q.lines, date, by: q.createdBy ?? q.owner })
+  const so = createSO(d, { customerId: q.customerId, wh: q.wh, lines: q.lines, date, by: q.createdBy ?? q.owner, ...(q.fx ? { fx: q.fx } : q.inAed ? { fx: { currency: 'AED' } } : {}) })
   so.quoteId = q.id
   q.status = 'Accepted'; q.decidedOn = date; q.soId = so.id
   const c = d.customers.find(x => x.id === q.customerId)

@@ -2064,3 +2064,10 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .login-srv .login-note { margin-top: 2px; }
 .login-help { text-align: center; margin: 16px auto auto; }
 @media (max-width: 900px) { .login-feats, .login-foot { display: none; } .login-srv .login-brand { padding: 28px 22px; } .login-srv .login-brand h1 { font-size: 30px; } .login-srv .login-brand .login-tagline { font-size: 22px; } }
+/* currency on a new document */
+.fx-pick { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fx-pick select { max-width: 170px; }
+.fx-rate { display: inline-flex; align-items: center; gap: 4px; }
+.fx-rate input { width: 86px; }
+.fx-total { font-size: 13px; }
+.fx-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }

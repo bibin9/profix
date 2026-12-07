@@ -3,7 +3,7 @@
 import { lcEntries } from './lc'
 import { fxTag } from './currency'
 import type { Account, Bill, Data, Invoice, Payment } from './types'
-import { PostingError, VAT_RATE, assertVatOpen, deliveriesOf, nextNo, type Index } from './engine'
+import { PostingError, VAT_RATE, docFx, inheritFx, assertVatOpen, deliveriesOf, nextNo, type Index } from './engine'
 import { addDays, daysBetween, round2, today, uid } from './util'
 import { ADV_ACC, termsOnCreate } from './terms'
 import { RETAINER_ACC } from './books'
@@ -376,7 +376,7 @@ export function createBillFromPO(d: Data, poId: string, p: { supplierRef: string
   assertVatOpen(d, date, 'The bill')
   const terms = sup?.creditDays ?? 30
   const bill: Bill = { id: uid('bill'), no: nextNo(d, 'BILL'), supplierRef: p.supplierRef.trim(), date, dueDate: addDays(date, terms), supplierId: po.supplierId,
-    branchId: d.warehouses.find(w => w.id === po.wh)?.branchId ?? 'BR-DXB', poId, receiptIds: open.map(r => r.id), memo: po.no + (returned ? ` less returns ${prns.map(r => r.no).join(', ')}` : ''), net, vat, total: round2(net + vat), paid: 0, ...(rcm ? { rcm: 'goods' as const } : {}), ...fxTag(d, sup, date) }
+    branchId: d.warehouses.find(w => w.id === po.wh)?.branchId ?? 'BR-DXB', poId, receiptIds: open.map(r => r.id), memo: po.no + (returned ? ` less returns ${prns.map(r => r.no).join(', ')}` : ''), net, vat, total: round2(net + vat), paid: 0, ...(rcm ? { rcm: 'goods' as const } : {}), ...inheritFx(po, fxTag(d, sup, date)) }
   termsOnCreate(d, bill, sup)
   for (const r of prns) { r.billId = bill.id; r.applied = 0 }
   // three-way match: compare the supplier's own invoice total with PO price × quantity received
@@ -388,7 +388,7 @@ export function createBillFromPO(d: Data, poId: string, p: { supplierRef: string
   d.bills.push(bill)
   return bill
 }
-export function createExpenseBill(d: Data, p: { supplierId: string; supplierRef: string; account: string; net: number; date?: string; memo: string; branchId?: string }): Bill {
+export function createExpenseBill(d: Data, p: { supplierId: string; supplierRef: string; account: string; net: number; date?: string; memo: string; branchId?: string; fx?: { currency: string; rate?: number } }): Bill {
   if (!d.suppliers.find(s => s.id === p.supplierId)) fail('Choose a supplier.')
   if (!d.accounts.find(a => a.code === p.account && a.type !== 'Income')) fail('Choose an expense or asset account.')
   if (!(p.net > 0)) fail('Enter an amount above zero.')
@@ -400,7 +400,7 @@ export function createExpenseBill(d: Data, p: { supplierId: string; supplierRef:
   assertVatOpen(d, date, 'The bill')
   const terms = sup?.creditDays ?? 30
   const bill: Bill = { id: uid('bill'), no: nextNo(d, 'BILL'), supplierRef: p.supplierRef.trim(), date, dueDate: addDays(date, terms), supplierId: p.supplierId, branchId: p.branchId ?? 'BR-DXB',
-    receiptIds: [], expenseAccount: p.account, memo: p.memo.trim(), net, vat, total: round2(net + vat), paid: 0, ...(rcm ? { rcm: 'services' as const } : {}), ...fxTag(d, sup, date) }
+    receiptIds: [], expenseAccount: p.account, memo: p.memo.trim(), net, vat, total: round2(net + vat), paid: 0, ...(rcm ? { rcm: 'services' as const } : {}), ...(p.fx ? docFx(p.fx) : fxTag(d, sup, date)) }
   termsOnCreate(d, bill, sup)
   d.bills.push(bill)
   return bill
@@ -456,15 +456,30 @@ export function receiveFromCustomer(d: Data, p: { customerId: string; amount: nu
 }
 
 /* ---------------- manual journals and bank reconciliation ---------------- */
-export function addJournal(d: Data, p: { date: string; memo: string; lines: { account: string; debit: number; credit: number }[]; costCentre?: string }, auto = false) {
-  const lines = p.lines.filter(l => l.account && (l.debit || l.credit)).map(l => ({ account: l.account, debit: round2(l.debit || 0), credit: round2(l.credit || 0), ...((l as { cc?: string }).cc ? { cc: (l as { cc?: string }).cc } : {}) }))
+export function addJournal(d: Data, p: { date: string; memo: string; lines: { account: string; debit: number; credit: number }[]; costCentre?: string; fx?: { currency: string; rate?: number } }, auto = false) {
+  // a journal entered in a foreign currency: its lines are in that currency; the books take them in AED at the rate
+  const fx = docFx(p.fx).fx
+  const entered = p.lines.filter(l => l.account && (l.debit || l.credit))
+  const lines = entered.map(l => ({ account: l.account, debit: round2((l.debit || 0) * (fx?.rate ?? 1)), credit: round2((l.credit || 0) * (fx?.rate ?? 1)), ...((l as { cc?: string }).cc ? { cc: (l as { cc?: string }).cc } : {}) }))
+  if (fx) {
+    const fdr = round2(entered.reduce((s, l) => s + (l.debit || 0), 0)), fcr = round2(entered.reduce((s, l) => s + (l.credit || 0), 0))
+    if (Math.abs(fdr - fcr) > 0.001) fail(`Debits (${fx.currency} ${fdr.toFixed(2)}) and credits (${fx.currency} ${fcr.toFixed(2)}) must be equal.`)
+    // rounding each line to fils can leave a fils or two between the sides: put it on the largest line of the short side
+    const gap = round2(lines.reduce((s, l) => s + l.debit - l.credit, 0))
+    if (gap !== 0 && Math.abs(gap) <= 0.05) {
+      const side = gap > 0 ? 'credit' : 'debit'
+      const big = lines.filter(l => l[side] > 0).sort((a, b) => b[side] - a[side])[0]
+      if (big) big[side] = round2(big[side] + Math.abs(gap))
+    }
+  }
   if (lines.length < 2) fail('A journal needs at least two lines.')
   for (const l of lines) { if (!d.accounts.find(a => a.code === l.account)) fail(`Unknown account ${l.account}.`); if (l.debit < 0 || l.credit < 0) fail('Amounts cannot be negative.'); if (l.debit && l.credit) fail('Put each amount in either Debit or Credit, not both.') }
   const dr = round2(lines.reduce((s, l) => s + l.debit, 0)), cr = round2(lines.reduce((s, l) => s + l.credit, 0))
   if (Math.abs(dr - cr) > 0.001) fail(`Debits (AED ${dr.toFixed(2)}) and credits (AED ${cr.toFixed(2)}) must be equal.`)
   if (!p.memo.trim()) fail('Add a short description.')
   assertVatOpen(d, p.date || today(), 'The journal')
-  const j = { id: uid('jv'), no: nextNo(d, 'JV'), date: p.date || today(), memo: p.memo.trim(), lines, auto, ...(p.costCentre ? { costCentre: p.costCentre } : {}) }
+  const j = { id: uid('jv'), no: nextNo(d, 'JV'), date: p.date || today(), memo: p.memo.trim(), lines, auto, ...(p.costCentre ? { costCentre: p.costCentre } : {}),
+    ...(fx ? { fx: { ...fx, lines: entered.map(l => ({ debit: round2(l.debit || 0), credit: round2(l.credit || 0) })) } } : {}) }
   d.journals.push(j)
   return j
 }

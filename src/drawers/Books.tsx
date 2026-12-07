@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { costCentres, HO } from '../lib/control'
-import { ForeignPanel } from './Fx'
+import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, fxPick, pickRate, type FxPick } from './Fx'
+import { fmtFx } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Postings, Actions } from './common'
@@ -67,19 +68,22 @@ export function BillNew({ poId }: { poId?: string }) {
   const [net, setNet] = useState('')
   const [memo, setMemo] = useState('')
   const [supTotal, setSupTotal] = useState('')
+  const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers[0]?.currency, today()))
+  const pickSup = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, date)) }
+  const fr = pickRate(fxp)
   const open = po ? unbilledReceipts(idx.data, po) : []
   const poDoc = idx.data.pos.find(p => p.id === po)
   const returnedOff = round2(idx.data.purchaseReturns.filter(r => r.poId === po && r.mode === 'before-bill' && !r.billId).reduce((s, r) => s + r.net, 0))
   const poNet = round2(open.reduce((s, r) => s + r.lines.reduce((t, l) => t + l.qty * (poDoc?.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0), 0))
   const save = () => {
     if (server) {
-      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: Number(net), date, memo, branchId }), r => `Bill ${r.docNo} recorded.`)
+      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === 'AED' ? Number(net) : round2(Number(net) * fr), date, memo, branchId, fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => `Bill ${r.docNo} recorded.`)
         .then(r => { if (r) closeDrawer() })
       return
     }
     let id = '', held = false
     const ok = mode === 'po' ? act(d => { const b = createBillFromPO(d, po, { supplierRef: ref, date, supplierTotal: supTotal ? Number(supTotal) : undefined }); id = b.id; held = !!b.hold }, () => held ? "Bill recorded but put on hold: the supplier's total does not match the PO and goods received." : 'Bill recorded and matched against the PO and goods receipts.')
-      : act(d => { id = createExpenseBill(d, { supplierId: sup, supplierRef: ref, account, net: Number(net), date, memo }).id }, 'Expense bill recorded.')
+      : act(d => { id = createExpenseBill(d, { supplierId: sup, supplierRef: ref, account, net: fxp.currency === 'AED' ? Number(net) : round2(Number(net) * fr), date, memo, fx: { currency: fxp.currency, rate: Number(fxp.rate) } }).id }, 'Expense bill recorded.')
     if (ok) openDrawer({ kind: 'bill', id }, true)
   }
   return (
@@ -104,11 +108,13 @@ export function BillNew({ poId }: { poId?: string }) {
         </> : mode === 'po' ? <>
           <Field label="Purchase order" wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length && <option value="">No unbilled receipts</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {unbilledReceipts(idx.data, p.id).length} receipt(s)</option>)}</select></Field>
           <div className="field-wide muted small">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(poNet)}, VAT {fmtAED(round2(poNet * VAT_RATE))}, total <b>{fmtAED(round2(poNet * (1 + VAT_RATE)))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
+          {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2(poNet * (1 + VAT_RATE) / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
           <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(round2((poNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
         </> : <>
-          <Field label="Supplier"><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)}>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+          <Field label="Supplier"><MasterSelect kind="supplier" value={sup} onChange={pickSup} testid="bill-supplier">{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
           <Field label="Expense account"><MasterSelect kind="account" accountType="Expense" value={account} onChange={v => setAccount(v)}>{idx.data.accounts.filter(a => a.type === 'Expense' && !a.system || ['1500', '1510'].includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
-          <Field label="Amount before VAT"><input type="number" min={0} step="0.01" value={net} onChange={e => setNet(e.target.value)} /></Field>
+          <CurrencyPicker value={fxp} onChange={setFxp} date={date} partyCurrency={idx.data.suppliers.find(s => s.id === sup)?.currency} testid="bill" />
+          <Field label={fxp.currency === 'AED' ? 'Amount before VAT' : `Amount before VAT (${fxp.currency})`} hint={fxp.currency !== 'AED' && Number(net) > 0 ? <FxTotal fx={fxp} aed={round2(Number(net) * fr)} label="" testid="bill-fx-net" /> : undefined}><input type="number" min={0} step="0.01" value={net} onChange={e => setNet(e.target.value)} data-testid="bill-net" /></Field>
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA October" /></Field>
           {server && myBranches.length > 1 && <Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="bill-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
         </>}
@@ -144,8 +150,9 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
       </div>
       <Section title={`Open bills (${open.length})`}>
         <table className="dt"><thead><tr><th>Bill</th><th>Supplier invoice</th><th>Due</th><th className="num">Balance</th></tr></thead>
-          <tbody>{open.map(b => <tr key={b.id}><td>{b.no}</td><td>{b.supplierRef}</td><td className={b.dueDate < today() ? 'neg' : ''}>{fmtDate(b.dueDate)}</td><td className="num">{fmtAED(billBalance(b))}</td></tr>)}</tbody></table>
+          <tbody>{open.map(b => <tr key={b.id}><td>{b.no}</td><td>{b.supplierRef}</td><td className={b.dueDate < today() ? 'neg' : ''}>{fmtDate(b.dueDate)}</td><td className="num">{fmtAED(billBalance(b))}{b.fx && <div className="muted small" data-testid={`pay-fx-${b.no}`}>{fmtFx(round2(billBalance(b) / b.fx.rate), b.fx.currency)}</div>}</td></tr>)}</tbody></table>
       </Section>
+      {open.filter(b => b.fx && !b.hold).map(b => <div key={b.id} data-testid={`pay-foreign-${b.no}`}><p className="small muted">{b.no} is in {b.fx!.currency}: pay it in {b.fx!.currency} at today's rate here, and the exchange difference is posted for you.</p><ForeignPanel kind="bill" id={b.id} /></div>)}
     </Drawer>
   )
 }
@@ -173,7 +180,11 @@ export function JournalView({ id }: { id: string }) {
   const { idx } = useApp()
   const j = idx.data.journals.find(x => x.id === id)
   if (!j) return <Drawer title="Journal not found"><p>This journal no longer exists.</p></Drawer>
-  return <Drawer wide title={j.no} subtitle={<>{fmtDate(j.date)} · {j.memo} · {j.auto ? 'recurring / opening entry' : 'manual journal'}</>}><Postings sourceId={j.id} /></Drawer>
+  return <Drawer wide title={j.no} subtitle={<>{fmtDate(j.date)} · {j.memo} · {j.auto ? 'recurring / opening entry' : 'manual journal'}</>}>
+    {j.fx && <><FxLine fx={j.fx} total={round2(j.lines.reduce((s, l) => s + l.debit, 0))} what="journal" />
+      <table className="dt compact-table" data-testid="jv-fx-lines"><thead><tr><th>Account</th><th className="num">Debit ({j.fx.currency})</th><th className="num">Credit ({j.fx.currency})</th><th className="num">Debit (AED)</th><th className="num">Credit (AED)</th></tr></thead>
+        <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.account} {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{j.fx!.lines[i]?.debit ? fmtFx(j.fx!.lines[i].debit, j.fx!.currency) : ''}</td><td className="num">{j.fx!.lines[i]?.credit ? fmtFx(j.fx!.lines[i].credit, j.fx!.currency) : ''}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody></table></>}
+    <Postings sourceId={j.id} /></Drawer>
 }
 
 export function JournalNew() {
@@ -184,18 +195,22 @@ export function JournalNew() {
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
   const [lines, setLines] = useState([{ account: '6300', debit: '', credit: '' }, { account: ACC.bank as string, debit: '', credit: '' }])
+  const [fxp, setFxp] = useState<FxPick>({ currency: 'AED', rate: '' })
+  const jfr = pickRate(fxp)
   const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0)), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0))
   const set = (i: number, k: 'account' | 'debit' | 'credit', v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
-  const saveOnServer = () => void serverAct(() => journalOnServer({ date, narration: memo, branchId, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })) }), r => `Journal ${r.docNo} posted.`)
+  const saveOnServer = () => void serverAct(() => journalOnServer({ date, narration: memo, branchId, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), ...(fxp.currency !== 'AED' ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }), r => `Journal ${r.docNo} posted.`)
     .then(r => { if (r) openDrawer({ kind: 'journal', id: r.sourceId }, true) })
-  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addJournal(d, { date, memo, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), costCentre: cc || undefined }).id }, 'Journal posted.')) openDrawer({ kind: 'journal', id }, true) }
+  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addJournal(d, { date, memo, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), costCentre: cc || undefined, ...(fxp.currency !== 'AED' ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }).id }, 'Journal posted.')) openDrawer({ kind: 'journal', id }, true) }
   return (
     <Drawer wide title="New journal entry" subtitle="For accruals, corrections and costs without a document. Debits must equal credits."
-      footer={<Actions><span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtAED(dr)} · Credits {fmtAED(cr)}{dr !== cr ? ` · difference ${fmtAED(dr - cr)}` : ''}</span><Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">Post journal</Btn></Actions>}>
+      footer={<Actions>{fxp.currency === 'AED' ? <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtAED(dr)} · Credits {fmtAED(cr)}{dr !== cr ? ` · difference ${fmtAED(dr - cr)}` : ''}</span>
+        : <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtFx(dr, fxp.currency)} · Credits {fmtFx(cr, fxp.currency)}{dr !== cr ? ` · difference ${fmtFx(round2(dr - cr), fxp.currency)}` : ''}{jfr ? <span className="muted"> · = {fmtAED(round2(dr * jfr))}</span> : null}</span>}<Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">Post journal</Btn></Actions>}>
       <div className="form-grid"><Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field><Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA bill for November" data-testid="jv-memo" /></Field>
         {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-          : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}</div>
-      <table className="dt jv-table"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th><th /></tr></thead>
+          : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+        <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>
+      <table className="dt jv-table"><thead><tr><th>Account</th><th className="num">Debit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th className="num">Credit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
           <td><select value={l.account} onChange={e => set(i, 'account', e.target.value)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
           <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.debit} onChange={e => set(i, 'debit', e.target.value)} aria-label={`Debit line ${i + 1}`} data-testid={`jv-dr-${i}`} /></td>

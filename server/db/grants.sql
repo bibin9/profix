@@ -26,3 +26,4 @@ REVOKE DELETE ON attachment FROM profix_app;
 REVOKE DELETE ON salesman_profile, salesman_target FROM profix_app;
 REVOKE DELETE ON enquiry, deal, deal_stage_log FROM profix_app;
 REVOKE UPDATE, DELETE ON enquiry_line, deal_line FROM profix_app;
+REVOKE DELETE ON fx_rate FROM profix_app;

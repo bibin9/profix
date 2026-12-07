@@ -12,6 +12,7 @@ import { me } from '../app.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
 import { HttpError } from '../access.js'
+import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn } from '../fx.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -109,11 +110,11 @@ async function readLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string
        FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.doc_kind=$2 AND l.doc_id=$3 ORDER BY l.line_no`, [companyId, kind, id])).rows
 }
 
-interface SODoc { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; lines: SLine[] }
+interface SODoc { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; lines: SLine[] }
 async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
-            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version
+            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate"
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
   if (!r.rows[0]) return null
@@ -180,13 +181,13 @@ async function checkCredit(tx: Tx, companyId: string, cust: { id: string; name: 
 }
 
 interface ILine { lineNo: number; soLineNo: number | null; sku: string; name: string; description: string; stock: boolean; qty: string; unitPrice: string; discount: string; taxCode: string; net: string; vat: string; delivered: string; credited: string; returned: string; deliveredValue: string; toDeliver: string; toCredit: string }
-interface IDoc { id: string; docNo: string; date: string; dueDate: string; customerId: string; customerName: string; customerTrn: string | null; soId: string | null; soNo: string | null; wh: string; whName: string; branchId: string; subtotal: string; vat: string; total: string; paid: string; credited: string; outstanding: string; customerRef: string; lines: ILine[] }
+interface IDoc { id: string; docNo: string; date: string; dueDate: string; customerId: string; customerName: string; customerTrn: string | null; soId: string | null; soNo: string | null; wh: string; whName: string; branchId: string; subtotal: string; vat: string; total: string; paid: string; credited: string; outstanding: string; customerRef: string; currency: string | null; fxRate: string | null; lines: ILine[] }
 async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc | null> {
   const r = await tx.query(
     `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", c.name AS "customerName", c.trn AS "customerTrn",
             json_build_object('address', c.address, 'address2', c.address2, 'area', c.area, 'city', c.city, 'state', c.state, 'country', c.country, 'poBox', c.po_box, 'postalCode', c.postal_code) AS "customerAddress",
             v.so_id AS "soId", o.doc_no AS "soNo", v.wh, w.name AS "whName", v.branch_id AS "branchId", v.subtotal, v.vat, v.total, v.paid, v.credited,
-            v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef", v.sale_type AS "saleType", v.salesman_id AS "salesmanId",
+            v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef", v.sale_type AS "saleType", v.salesman_id AS "salesmanId", v.currency, v.fx_rate AS "fxRate",
             (SELECT name FROM app_user u WHERE u.company_id=v.company_id AND u.id=v.salesman_id) AS "salesmanName"
        FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id JOIN warehouse w ON w.company_id=v.company_id AND w.id=v.wh
        LEFT JOIN sales_order o ON o.company_id=v.company_id AND o.id=v.so_id
@@ -216,7 +217,7 @@ function invoiceActions(p: Principal, v: IDoc) {
 }
 
 /** Post a tax invoice. Dr Accounts Receivable, Cr Sales and VAT output. Stock stays reserved until delivery. */
-async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string;
+async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string; fx?: [string | null, string | null];
   lines: { soLineNo?: number; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal }[] }) {
   const subtotal = f.lines.reduce((s, l) => s.plus(l.net), D(0)), vat = f.lines.reduce((s, l) => s.plus(l.vat), D(0)), total = subtotal.plus(vat)
   const id = randomUUID()
@@ -227,6 +228,7 @@ async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: 
   await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, sale_type, salesman_id)
                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId ?? p.userId])
+  if (f.fx) await tagFx(tx, 'sales_invoice', p.companyId, id, f.fx)
   let n = 0
   for (const l of f.lines)
     await tx.query(`INSERT INTO sales_invoice_line (company_id, invoice_id, line_no, so_line_no, sku, description, stock, qty, unit_price, discount, tax_code, vat_rate, net, vat)
@@ -240,8 +242,8 @@ async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: 
   return { id, docNo, total, journal: j?.docNo ?? null }
 }
 
-const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500) })
-const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500) })
+const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), fx: FxIn })
+const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), fx: FxIn })
 
 const SaleIn = {
   saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).optional(),
@@ -281,7 +283,7 @@ export async function salesRoutes(app: FastifyInstance) {
   const readQuote = async (tx: Tx, companyId: string, id: string) => {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
-              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version,
+              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate",
               (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id=$2`, [companyId, id])
     if (!r.rows[0]) return null
@@ -321,6 +323,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO quotation (company_id, id, doc_no, doc_date, valid_until, customer_id, branch_id, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [p.companyId, id, docNo, b.date, addDays(b.date, b.validDays), c.id, b.branchId, b.notes, p.userId])
       await writeLines(tx, p.companyId, 'q', id, priced)
+      await tagFx(tx, 'quotation', p.companyId, id, await fxCols(tx, p.companyId, b.fx))
       await audit(tx, p, 'create', 'quotation', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       const q = (await readQuote(tx, p.companyId, id))!
       return { ...q, actions: quoteActions(p, q) }
@@ -361,6 +364,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, quotation_id, customer_ref, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [p.companyId, soId, docNo, today(), c.id, w.id, w.branchId, id, b.customerRef, p.userId])
       await writeLines(tx, p.companyId, 'so', soId, priced)
+      await tagFx(tx, 'sales_order', p.companyId, soId, [q.currency ?? null, q.fxRate ?? null])
       await audit(tx, p, 'convert', 'quotation', id, { status: 'draft' }, { status: 'accepted', salesOrder: docNo }, req.ip)
       const o = (await readSO(tx, p.companyId, soId))!
       return { ...o, actions: soActions(p, o) }
@@ -401,6 +405,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, customer_ref, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [p.companyId, id, docNo, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, p.userId])
       await writeLines(tx, p.companyId, 'so', id, priced)
+      await tagFx(tx, 'sales_order', p.companyId, id, await fxCols(tx, p.companyId, b.fx))
       await audit(tx, p, 'create', 'sales_order', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       const o = (await readSO(tx, p.companyId, id))!
       return { ...o, actions: soActions(p, o) }
@@ -424,6 +429,8 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)
+      const fxc = await fxCols(tx, p.companyId, b.fx)
+      await tx.query('UPDATE sales_order SET currency=$3, fx_rate=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1]])
       await audit(tx, p, 'update', 'sales_order', id, before, b, req.ip)
       const o = (await readSO(tx, p.companyId, id))!
       return { ...o, actions: soActions(p, o) }
@@ -523,7 +530,7 @@ export async function salesRoutes(app: FastifyInstance) {
       }
       const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]?.created_by
       const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : (soBy ?? p.userId)
-      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm })
+      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm, fx: [o.currency ?? null, o.fxRate ?? null] })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: o.branchId, payment: b.payment })
       const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])).rows[0].left
       await tx.query(`UPDATE sales_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'invoiced' : 'partly_invoiced'])
@@ -549,7 +556,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (unpaid.gt(0)) await checkCredit(tx, p.companyId, c, unpaid)
       const risk = unpaid.gt(0) ? await checkRisk(tx, p, c, unpaid, 'sales invoice', b.riskReason, req.ip) : null
       const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : p.userId
-      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm,
+      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: await fxCols(tx, p.companyId, b.fx),
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
@@ -819,6 +826,43 @@ export async function salesRoutes(app: FastifyInstance) {
         lines: [{ account: b.bankAccount, debit: b.amount }, { purpose: 'ar', credit: allocated, partyId: c.id }, { purpose: 'customer_advance', credit: advance, partyId: c.id }] })
       await audit(tx, p, 'post', 'customer_receipt', id, null, { docNo, customerId: c.id, amount: b.amount.toFixed(2) }, req.ip)
       return { id, docNo, allocated: allocated.toFixed(2), advance: advance.toFixed(2), journal: j?.docNo ?? null }
+    })
+  })
+
+  /**
+   * Money received in the currency of a foreign-currency invoice. The invoice clears at its own rate; the bank takes
+   * the money at the day's rate; the difference is a realised exchange gain or loss.
+   */
+  app.post('/customer-receipts/foreign', async req => {
+    const p = me(req)
+    if (!can(p, 'finance', 'post')) throw forbidden('Your role cannot record receipts.')
+    const b = z.object({ invoiceId: z.string().min(1), ...ForeignSettleIn, date: docDate }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const inv = (await tx.query<{ doc_no: string; customer_id: string; total: string; paid: string; credited: string; branch_id: string; currency: string | null; fx_rate: string | null }>(
+        'SELECT doc_no, customer_id, total, paid, credited, branch_id, currency, fx_rate FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.invoiceId])).rows[0]
+      if (!inv) throw notFound('Invoice')
+      if (!inv.currency || !inv.fx_rate) throw badRequest(`${inv.doc_no} is in AED. Use the normal receipt.`)
+      requireBranch(p, inv.branch_id)
+      const c = await customer(tx, p.companyId, inv.customer_id, true)
+      const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
+      if (!bank || !bank.active || !bank.bank) throw badRequest('Receive into a bank or cash account.')
+      const open = D(inv.total).minus(inv.paid).minus(inv.credited)
+      if (!open.gt(0)) throw conflict(`${inv.doc_no} is already settled.`)
+      const s = foreignSettle(open, D(inv.fx_rate), b.amount, b.rate, inv.currency, inv.doc_no)
+      if ('error' in s) throw conflict(s.error!)
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'RCT', b.date)
+      await tx.query(`INSERT INTO customer_receipt (company_id, id, doc_no, doc_date, customer_id, bank_account, amount, advance, reference, branch_id, posted_by, currency, fx_rate, fx_amount, fx_diff)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,$14)`,
+        [p.companyId, id, docNo, b.date, c.id, b.bankAccount, s.cash.toFixed(2), b.reference, inv.branch_id, p.userId, inv.currency, b.rate.toFixed(6), b.amount.toFixed(2), s.diff.toFixed(2)])
+      await tx.query('INSERT INTO customer_receipt_allocation (company_id, receipt_id, invoice_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, b.invoiceId, s.settle.toFixed(2)])
+      await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, b.invoiceId, s.settle.toFixed(2)])
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: inv.branch_id, sourceType: 'customer_receipt', sourceId: id,
+        narration: `Receipt ${docNo} from ${c.name}: ${inv.currency} ${b.amount.toFixed(2)} at ${b.rate.toFixed()} for ${inv.doc_no}${b.reference ? ` (${b.reference})` : ''}`,
+        lines: [{ account: b.bankAccount, debit: s.cash }, { purpose: 'ar', credit: s.settle, partyId: c.id },
+          s.diff.gt(0) ? { purpose: 'fx', credit: s.diff } : { purpose: 'fx', debit: s.diff.neg() }] })
+      await audit(tx, p, 'post', 'customer_receipt', id, null, { docNo, invoice: inv.doc_no, currency: inv.currency, amount: b.amount.toFixed(2), rate: b.rate.toFixed(), aed: s.cash.toFixed(2), diff: s.diff.toFixed(2) }, req.ip)
+      return { id, docNo, allocated: s.settle.toFixed(2), received: s.cash.toFixed(2), diff: s.diff.toFixed(2), journal: j?.docNo ?? null }
     })
   })
 

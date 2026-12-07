@@ -8,10 +8,12 @@ export const CURRENCIES: { code: string; name: string; pegged?: boolean }[] = [
   { code: 'QAR', name: 'Qatari Riyal', pegged: true },
 ]
 /** AED per unit on a date: the latest rate on or before it, else the earliest known. */
+/** Currencies fixed to the US dollar: their AED rate when no rate has been set yet. */
+const PEGGED: Record<string, number> = { USD: 3.6725, SAR: 0.979333, QAR: 1.008929, OMR: 9.551365 }
 export function rateOn(d: Data, currency: string, date: string): number {
   if (!currency || currency === 'AED') return 1
   const list = (d.fxRates ?? []).filter(r => r.currency === currency).sort((a, b) => a.date.localeCompare(b.date))
-  if (!list.length) return 0
+  if (!list.length) return PEGGED[currency] ?? 0
   let r = list[0].rate
   for (const x of list) { if (x.date <= date) r = x.rate; else break }
   return r

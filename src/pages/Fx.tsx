@@ -3,6 +3,7 @@ import { Globe2, TrendingUp, TrendingDown, RefreshCw, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { CURRENCIES, rateOn, fmtFx } from '../lib/currency'
 import { setRate, revaluation, postRevaluation } from '../lib/fx'
+import { fxRateOnServer, revalueOnServer } from '../lib/server'
 import { billBalance } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
 import { DataTable, type Row } from '../components/DataTable'
@@ -12,7 +13,7 @@ import { DemoScope } from './Finance'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
 
 export function CurrenciesPage() {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, act, user, busy, can, server, serverAct } = useApp()
   const t = today(), monthAgo = addDays(t, -30)
   const [cur, setCur] = useState('CNY')
   const [date, setDate] = useState(t)
@@ -50,7 +51,9 @@ export function CurrenciesPage() {
             <Field label="From date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
             <Field label="AED per 1 unit" hint={`Today: ${rateOn(d, cur, t)}`}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRateIn(e.target.value)} data-testid="fx-new-rate" /></Field>
           </div>
-          <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => { if (act(dd => setRate(dd, { currency: cur, date, rate: Number(rate) }, user.id), `1 ${cur} = AED ${rate} from ${fmtDate(date)}.`)) setRateIn('') }} data-testid="fx-save-rate">Save rate</Btn>
+          <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => { const okMsg = `1 ${cur} = AED ${rate} from ${fmtDate(date)}.`
+            if (server) { if (!(Number(rate) > 0)) return; void serverAct(() => fxRateOnServer(cur, date, Number(rate)), okMsg).then(x => { if (x) setRateIn('') }); return }
+            if (act(dd => setRate(dd, { currency: cur, date, rate: Number(rate) }, user.id), okMsg)) setRateIn('') }} data-testid="fx-save-rate">Save rate</Btn>
           <p className="muted small">A version for sale can fetch daily rates from the Central Bank of the UAE.</p>
         </Section>}
       </div>
@@ -60,7 +63,7 @@ export function CurrenciesPage() {
 }
 
 export function RevaluationPage() {
-  const { idx, act, user, busy, openDrawer } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
   const [asOf, setAsOf] = useState(today())
   const r = revaluation(idx.data, asOf)
   const done = (idx.data.fxRevaluations ?? []).slice().reverse()
@@ -76,7 +79,8 @@ export function RevaluationPage() {
       </div>
       <div className="toolbar slim">
         <Field label="Revalue at"><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} data-testid="rv-date" /></Field>
-        <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !r.rows.length} onClick={() => act(d => postRevaluation(d, asOf, user.id), `Revaluation posted at ${fmtDate(asOf)} and reversed on ${fmtDate(addDays(asOf, 1))}.`)} data-testid="rv-post">Post revaluation</Btn>
+        <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !r.rows.length} onClick={() => server ? void serverAct(() => revalueOnServer(asOf), r => r.journal ? `Revaluation ${r.journal} posted at ${fmtDate(asOf)} and reversed on ${fmtDate(addDays(asOf, 1))} (${r.reversal}).` : 'Nothing to revalue: open balances are already at this rate.')
+          : act(d => postRevaluation(d, asOf, user.id), `Revaluation posted at ${fmtDate(asOf)} and reversed on ${fmtDate(addDays(asOf, 1))}.`)} data-testid="rv-post">Post revaluation</Btn>
       </div>
       <div className="card table-card"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: x._k === 'invoice' ? 'invoice' : 'bill', id: String(x._id) })} empty={<EmptyState title="Nothing open in other currencies" />}
         cols={[{ key: 'kind', label: 'Type' }, { key: 'no', label: 'Document' }, { key: 'party', label: 'Party' }, { key: 'foreign', label: 'Open amount' }, { key: 'docRate', label: 'Booked at', type: 'num', render: x => String(x.docRate) }, { key: 'now', label: 'Rate now', type: 'num', render: x => String(x.now) },

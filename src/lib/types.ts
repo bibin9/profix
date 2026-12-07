@@ -105,6 +105,10 @@ export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
   status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number } & LineUnit)[]
   receipts: PostingEvent[]; note: string; approvalId?: string; createdBy?: string
+  /** Ordered in a foreign currency: currency and the AED rate agreed on the order (costs stay in AED). Its bills carry it. */
+  fx?: DocFx
+  /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */
+  inAed?: boolean
 }
 
 export type SOStatus = 'Confirmed' | 'Partly delivered' | 'Delivered' | 'On credit hold' | 'Cancelled'
@@ -123,6 +127,10 @@ export interface SalesOrder {
   /** First delivery and its invoice (kept for older saved data); every delivery, including the first, is in deliveries. */
   delivery?: PostingEvent; invoiceId?: string; quoteId?: string
   deliveries?: SODelivery[]; approvalId?: string; createdBy?: string
+  /** Sold in a foreign currency: currency and the AED rate agreed on the order (prices stay in AED). Its invoices carry it. */
+  fx?: DocFx
+  /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */
+  inAed?: boolean
 }
 
 /* ---------- Enquiry → quotation → order ---------- */
@@ -141,6 +149,10 @@ export interface Quotation {
   enquiryId?: string; lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
   /** Server mode: the next steps this user may take. */
   actions?: string[]
+  /** Quoted in a foreign currency: currency and the AED rate (prices stay in AED). The sales order carries it. */
+  fx?: DocFx
+  /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */
+  inAed?: boolean
 }
 export interface Invoice {
   id: string; no: string; date: string; dueDate: string; customerId: string; branchId: string
@@ -357,7 +369,11 @@ export type PaymentKind = 'receipt' | 'supplier' | 'payroll' | 'refund'
 export interface Payment { id: string; no: string; date: string; kind: PaymentKind; partyId: string; bankAccount: string; amount: number; ref: string; allocations: { docId: string; amount: number }[]
   /** Paid or received in a foreign currency: amount in that currency, the rate on the day, and the realised exchange difference (AED, + = gain). */
   fx?: { currency: string; rate: number; amount: number; diff: number; journalId?: string } }
-export interface ManualJournal { id: string; no: string; date: string; memo: string; lines: { account: string; debit: number; credit: number; cc?: string }[]; auto?: boolean; costCentre?: string }
+export interface ManualJournal { id: string; no: string; date: string; memo: string; lines: { account: string; debit: number; credit: number; cc?: string }[]; auto?: boolean; costCentre?: string
+  /** Entered in a foreign currency: currency, rate, and each line's amount in that currency (lines hold the AED). */
+  fx?: DocFx & { lines: { debit: number; credit: number }[] } }
+/** A document's currency when it is not AED: the currency and how many AED one unit was worth. */
+export interface DocFx { currency: string; rate: number }
 /** Budget for one expense or income account for a fiscal year, for the whole company or one branch (cost centre). */
 /* ---------- projects, timesheets, shifts and service (ERPNext Projects, HR Shift and Support ideas) ---------- */
 export type ProjectStatus = 'Open' | 'On hold' | 'Completed' | 'Cancelled'

@@ -5,6 +5,7 @@ import { useApp } from '../lib/store'
 import { journalFor } from '../lib/accounting'
 import { Btn } from '../components/ui'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
+import { fmtFx } from '../lib/currency'
 import type { Item } from '../lib/types'
 import { compound, compoundHint, docUnit, factorOf, findByCode, nestedLabel, parseQty, unitDef, unitPrice, unitsOf } from '../lib/units'
 
@@ -31,14 +32,18 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 const MIX = '__mix__'
 /** Line entry with barcode/SKU scanning. Keyboard-style scanners type the code and press Enter. A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
   /** Show a discount % column and the net line value (sales documents). */
   withDisc?: boolean
   info?: (sku: string, qty: number) => React.ReactNode
   /** buy: purchase documents start in the item's buying unit; sell: sales documents in its selling unit (at that unit's price). */
   side?: 'buy' | 'sell' | 'stock'
+  /** The document is in a foreign currency: prices are typed and shown in it, and kept in AED at the rate. */
+  fx?: { currency: string; rate: number }
 }) {
+  const fr = fx && fx.rate > 0 ? fx.rate : 1, cur = fx && fx.rate > 0 ? fx.currency : 'AED'
+  const money = (aed: number) => (cur === 'AED' ? fmtAED(aed) : fmtFx(aed / fr, cur))
   const { idx, toast } = useApp()
   const [code, setCode] = useState('')
   const [draft, setDraft] = useState<Record<string, string>>({})
@@ -72,7 +77,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
         </MasterSelect>
       </div>
       <table className="dt line-table">
-        <thead><tr><th>Item</th><th className="num">Quantity</th>{amountLabel && <th className="num">{amountLabel} (AED)</th>}{withDisc && <th className="num">Disc %</th>}{withDisc && <th className="num">Net (AED)</th>}{info && <th>{withDisc ? 'Stock, last rate and checks' : 'Availability'}</th>}<th aria-label="Remove" /></tr></thead>
+        <thead><tr><th>Item</th><th className="num">Quantity</th>{amountLabel && <th className="num">{amountLabel} ({cur})</th>}{withDisc && <th className="num">Disc %</th>}{withDisc && <th className="num">Net ({cur})</th>}{info && <th>{withDisc ? 'Stock, last rate and checks' : 'Availability'}</th>}<th aria-label="Remove" /></tr></thead>
         <tbody>
           {lines.length === 0 && <tr><td colSpan={withDisc ? 7 : 5} className="empty-cell">No lines yet. Scan a barcode or pick an item above.</td></tr>}
           {lines.map((l, i) => {
@@ -99,11 +104,11 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
                     <option value={MIX}>Mixed units…</option></select> : <span className="muted">{it?.uom}</span>}
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}</span></td>
-                {amountLabel && <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
-                  onChange={e => setLine(i, { amount: Number(e.target.value) / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">per {l.mix ? it?.uom : l.uom}</small>}</td>}
+                {amountLabel && <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">per {l.mix ? it?.uom : l.uom}</small>}</td>}
                 {withDisc && <td className="num"><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
-                {withDisc && <td className="num" data-testid={`net-${l.sku}`}>{fmtAED(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
+                {withDisc && <td className="num" data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
                 {info && <td className="small">{info(l.sku, l.qty)}</td>}
                 <td><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button></td>
               </tr>

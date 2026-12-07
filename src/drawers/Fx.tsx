@@ -4,14 +4,16 @@ import { useApp } from '../lib/store'
 import { Section, Field } from '../components/ui'
 import { Btn } from './common'
 import { settleForeign } from '../lib/fx'
-import { rateOn, fmtFx } from '../lib/currency'
+import { settleForeignOnServer } from '../lib/server'
+import { rateOn, fmtFx, CURRENCIES } from '../lib/currency'
+import type { Data, DocFx } from '../lib/types'
 import { billBalance } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
 import { fmtAED, round2, today, cx } from '../lib/util'
 
 /** Foreign-currency block for a bill or an invoice: amounts in the party's currency, and settling at the day's rate. */
 export function ForeignPanel({ kind, id }: { kind: 'bill' | 'invoice'; id: string }) {
-  const { idx, act, user, busy } = useApp()
+  const { idx, act, user, busy, server, serverAct } = useApp()
   const doc = kind === 'bill' ? idx.data.bills.find(b => b.id === id) : idx.data.invoices.find(i => i.id === id)
   const t = today()
   const fx = doc?.fx
@@ -41,9 +43,51 @@ export function ForeignPanel({ kind, id }: { kind: 'bill' | 'invoice'; id: strin
         </div>
         <p className="small" data-testid="fx-preview">{kind === 'bill' ? 'Bank pays' : 'Bank receives'} <b>{fmtAED(cash)}</b>; the {kind} clears <b>{fmtAED(settle)}</b> at its own rate.{' '}
           <span className={cx(diff < 0 ? 'neg' : diff > 0 ? 'pos' : 'muted')}>{diff === 0 ? 'No exchange difference.' : `Realised exchange ${diff > 0 ? 'gain' : 'loss'} of ${fmtAED(Math.abs(diff))} (4300).`}</span></p>
-        <Btn perm={['finance', 'post']} variant="primary" disabled={busy || (kind === 'bill' && !!(doc as { hold?: string }).hold)} onClick={() => { if (act(d => settleForeign(d, { kind, docId: doc.id, amount: amt, rate: r, bankAccount: bank }, user.id), `${kind === 'bill' ? 'Paid' : 'Received'} ${fmtFx(amt, fx.currency)}. ${diff === 0 ? '' : `Exchange ${diff > 0 ? 'gain' : 'loss'} ${fmtAED(Math.abs(diff))} booked.`}`)) setAmount('') }} data-testid="fx-settle">
+        <Btn perm={['finance', 'post']} variant="primary" disabled={busy || (kind === 'bill' && !!(doc as { hold?: string }).hold)} onClick={() => { const done = `${kind === 'bill' ? 'Paid' : 'Received'} ${fmtFx(amt, fx.currency)}. ${diff === 0 ? '' : `Exchange ${diff > 0 ? 'gain' : 'loss'} ${fmtAED(Math.abs(diff))} booked.`}`
+          if (server) { void serverAct(() => settleForeignOnServer({ kind, docId: doc.id, amount: amt, rate: r, bankAccount: bank, date: t }), done).then(x => { if (x) setAmount('') }); return }
+          if (act(d => settleForeign(d, { kind, docId: doc.id, amount: amt, rate: r, bankAccount: bank }, user.id), `${kind === 'bill' ? 'Paid' : 'Received'} ${fmtFx(amt, fx.currency)}. ${diff === 0 ? '' : `Exchange ${diff > 0 ? 'gain' : 'loss'} ${fmtAED(Math.abs(diff))} booked.`}`)) setAmount('') }} data-testid="fx-settle">
           {kind === 'bill' ? `Pay in ${fx.currency}` : `Receive in ${fx.currency}`}</Btn>
       </>}
     </Section>
   )
+}
+
+/* ---------- currency on a new document ---------- */
+/** The currency chosen on a form: AED, or a foreign currency with its rate as typed. */
+export interface FxPick { currency: string; rate: string }
+/** Start a form in the party's billing currency at the rate of the day (AED when the party has none). */
+export const fxPick = (d: Data, currency: string | undefined, date: string): FxPick =>
+  !currency || currency === 'AED' ? { currency: 'AED', rate: '' } : { currency, rate: String(rateOn(d, currency, date) || '') }
+/** What to save: nothing for AED, else the currency and rate. */
+export const fxOfPick = (p: FxPick): DocFx | undefined => (p.currency === 'AED' ? undefined : { currency: p.currency, rate: Number(p.rate) })
+/** The rate to show amounts with: 1 for AED, or the typed rate when it is above zero. */
+export const pickRate = (p: FxPick) => (p.currency === 'AED' ? 1 : Number(p.rate) > 0 ? Number(p.rate) : 0)
+
+/** Currency and exchange rate on a new transaction. The books stay in AED; amounts typed in the currency are converted at the rate. */
+export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 'doc', compact }: {
+  value: FxPick; onChange: (p: FxPick) => void; date: string; partyCurrency?: string; testid?: string; compact?: boolean
+}) {
+  const { idx } = useApp()
+  const pick = (c: string) => onChange(fxPick(idx.data, c, date))
+  const sel = <select value={value.currency} onChange={e => pick(e.target.value)} aria-label="Currency" data-testid={`${testid}-currency`}>
+    <option value="AED">AED · UAE Dirham</option>{CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select>
+  const rate = value.currency !== 'AED' && <input type="number" min={0} step={0.0001} value={value.rate} onChange={e => onChange({ ...value, rate: e.target.value })} aria-label={`AED for 1 ${value.currency}`} data-testid={`${testid}-rate`} />
+  const note = value.currency !== 'AED' && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || 'AED'}</span> : null
+  if (compact) return <span className="fx-pick" data-testid={`${testid}-fx`}>{sel}{rate && <span className="fx-rate">{rate}<small className="muted">AED for 1 {value.currency}</small></span>}</span>
+  return <>
+    <Field label="Currency" hint={value.currency === 'AED' ? 'Books are kept in AED' : note ?? `Rate on ${date}; change it if your bank gave another`}>{sel}</Field>
+    {rate && <Field label={`Rate (AED for 1 ${value.currency})`}>{rate}</Field>}
+  </>
+}
+/** A total in the document's currency with its AED value, e.g. "USD 1,000.00 = AED 3,672.50". */
+export function FxTotal({ fx, aed, label = 'Total', testid = 'fx-total' }: { fx?: DocFx | FxPick; aed: number; label?: string; testid?: string }) {
+  if (!fx || fx.currency === 'AED') return null
+  const r = Number(fx.rate)
+  if (!(r > 0)) return <span className="neg small" data-testid={testid}>Enter the rate for {fx.currency}</span>
+  return <span className="fx-total" data-testid={testid}>{label} <b>{fmtFx(round2(aed / r), fx.currency)}</b> <span className="muted">= {fmtAED(aed)} at {r}</span></span>
+}
+/** On a saved document: the currency it was made in, its rate, and the total in that currency. */
+export function FxLine({ fx, total, what = 'document' }: { fx?: DocFx; total: number; what?: string }) {
+  if (!fx) return null
+  return <div className="banner info fx-line" data-testid="fx-line"><Globe2 size={15} aria-hidden /> This {what} is in <b>{fx.currency}</b> at {fx.rate} AED for 1 {fx.currency}: total <b>{fmtFx(round2(total / fx.rate), fx.currency)}</b> <span className="muted">({fmtAED(total)} in the books)</span></div>
 }

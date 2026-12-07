@@ -25,6 +25,8 @@ export interface PrintSpec {
   meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[]; note?: string
   /** VAT rate on the document: 0 for a zero-rated export. Defaults to the standard 5%. */
   rate?: number
+  /** Billed in a foreign currency: the total is also shown in that currency at the document's rate (VAT stays in AED). */
+  fx?: { currency: string; rate: number }
 }
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const aed = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -89,7 +91,7 @@ export function docHtml(d: Data, p: PrintSpec): string {
   <div class="grid"><div class="box"><h3>${bi(p.kind === 'delivery-note' ? 'Deliver to' : 'Bill to')}</h3><b>${esc(cust?.name)}</b><br>${esc(cust?.contact)} · ${esc(cust?.phone)}<br>${esc(cust?.city)}${cust?.trn ? `<br>TRN ${esc(cust.trn)}` : ''}${!rate && priced ? `<br><b>${bi('Zero rated (export)')}</b>` : ''}</div>
   <div class="box"><h3>${bi('Document')}</h3><table>${[['Number', p.no], ['Date', dmy(p.date)], ...p.meta].map(([k, v]) => `<tr><td class="m" style="border:0;padding:1px 0">${esc(k)}${AR[k] ? ` <span dir="rtl">${AR[k]}</span>` : ''}</td><td style="border:0;padding:1px 0"><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
   <table><thead><tr><th>#</th><th>${bi('Item')}</th><th class="n">${bi('Qty')}</th>${priced ? `<th class="n">${bi('Unit price')}</th><th class="n">${bi('Taxable amount')}</th><th class="n">${bi('VAT rate')}</th><th class="n">${bi('VAT')}</th><th class="n">${bi('Total')} (AED)</th>` : ''}</tr></thead><tbody>${rows}</tbody></table>
-  ${priced ? `<div class="end">${qr}<table class="tot"><tr><td>${bi('Total excluding VAT')}</td><td class="n">${sign}AED ${aed(net)}</td></tr><tr><td>${bi('VAT')} ${rate ? Math.round(rate * 100) : 0}%</td><td class="n">${sign}AED ${aed(vat)}</td></tr><tr><td>${bi('Total including VAT')}</td><td class="n">${sign}AED ${aed(net + vat)}</td></tr></table></div>` : ''}
+  ${priced ? `<div class="end">${qr}<table class="tot"><tr><td>${bi('Total excluding VAT')}</td><td class="n">${sign}AED ${aed(net)}</td></tr><tr><td>${bi('VAT')} ${rate ? Math.round(rate * 100) : 0}%</td><td class="n">${sign}AED ${aed(vat)}</td></tr><tr><td>${bi('Total including VAT')}</td><td class="n">${sign}AED ${aed(net + vat)}</td></tr></table></div>${p.fx ? `<div class="fxp" data-fx="${esc(p.fx.currency)}" style="text-align:right;margin-top:4px">Total in ${esc(p.fx.currency)}: <b>${sign}${esc(p.fx.currency)} ${aed(Math.round((net + vat) / p.fx.rate * 100) / 100)}</b> <span class="m">· 1 ${esc(p.fx.currency)} = AED ${p.fx.rate}</span></div>` : ''}` : ''}
   ${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}
   <div class="sig"><div>${bi('Prepared by')}</div><div>${bi(p.kind === 'delivery-note' ? 'Received by (name, signature, date)' : 'Authorised signatory')}</div></div>
   <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · amounts in UAE dirhams</div>

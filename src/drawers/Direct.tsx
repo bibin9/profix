@@ -2,6 +2,8 @@
    and pickers that open the purchase order to receive against, the invoice to return goods on, or the order to return to a supplier. */
 import { useState } from 'react'
 import { useApp } from '../lib/store'
+import { ForeignPanel } from './Fx'
+import { fmtFx } from '../lib/currency'
 import { Drawer, Field, Section } from '../components/ui'
 import { Btn, Actions } from './common'
 import { ACC, receiveFromCustomer } from '../lib/accounting'
@@ -24,7 +26,8 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
   const owing = round2(open.reduce((s, i) => s + invoiceBalance(i), 0))
   const selDue = round2(open.filter(i => ticked.includes(i.id)).reduce((s, i) => s + invoiceBalance(i), 0))
   const amount = Number(amt || (ticked.length ? selDue : owing))
-  const withDue = d.customers.filter(c => d.invoices.some(i => i.customerId === c.id && !i.fx && invoiceBalance(i) > 0.005))
+  const withDue = d.customers.filter(c => d.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0.005))
+  const foreign = d.invoices.filter(i => i.customerId === cust && i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
   const saveOnServer = () => {
     // allocate to the ticked invoices (or all open ones), oldest first, as far as the amount goes
     let left = round2(amount); const allocations: { invoiceId: string; amount: number }[] = []
@@ -34,7 +37,7 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (
     <Drawer wide title="New customer receipt" subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0)} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setAmt('') }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         <Field label="Received into"><select value={bank} onChange={e => setBank(e.target.value)} data-testid="rcpt-bank">{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
@@ -48,6 +51,10 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
             <td>{i.no}</td><td>{fmtDate(i.date)}</td><td className={i.dueDate < today() ? 'neg' : ''}>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
           : <p className="muted">Nothing due.</p>}
         <p className="small muted">Tick invoices to receive against them; leave all unticked to settle the oldest first. Foreign-currency invoices are received from the invoice itself.</p>
+      </Section>}
+      {cust && foreign.length > 0 && <Section title={`Invoices in other currencies (${foreign.length})`}>
+        <p className="small muted" data-testid="rcpt-fx-note">Receive these in their own currency at today's rate, right here. The exchange gain or loss is posted for you.</p>
+        {foreign.map(i => <div key={i.id} data-testid={`rcpt-foreign-${i.no}`}><p className="small"><b>{i.no}</b> · {fmtDate(i.date)} · open {fmtFx(round2(invoiceBalance(i) / i.fx!.rate), i.fx!.currency)} ({fmtAED(invoiceBalance(i))})</p><ForeignPanel kind="invoice" id={i.id} /></div>)}
       </Section>}
     </Drawer>
   )

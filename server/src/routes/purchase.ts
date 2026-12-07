@@ -9,6 +9,7 @@ import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers } from '../stock.js'
 import { me } from '../app.js'
+import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn } from '../fx.js'
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
 
@@ -55,12 +56,12 @@ async function purchaseTax(tx: Tx, companyId: string, vatTreatment: string, give
 }
 
 interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string }
-interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; lines: POLine[] }
+interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; lines: POLine[] }
 
 async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.supplier_id AS "supplierId", s.name AS "supplierName", o.wh, w.name AS "whName",
-            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version
+            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate"
        FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
   if (!r.rows[0]) return null
@@ -88,6 +89,7 @@ function poActions(p: Principal, o: PODoc) {
 const POIn = z.object({
   supplierId: z.string().min(1), wh: z.string().min(1), date: docDate, expectedDate: dateStr.nullish(), supplierRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''),
   lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), description: z.string().max(300).default(''), qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false), taxCode: z.string().trim().toUpperCase().optional() })).min(1).max(500),
+  fx: FxIn,
 })
 
 async function writePOLines(tx: Tx, p: Principal, id: string, b: z.infer<typeof POIn>, vatTreatment: string) {
@@ -228,6 +230,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, id, docNo, b.date, s.id, w.id, w.branchId, b.expectedDate ?? null, b.supplierRef, b.notes, p.userId])
       await writePOLines(tx, p, id, b, s.vat_treatment)
+      await tagFx(tx, 'purchase_order', p.companyId, id, await fxCols(tx, p.companyId, b.fx))
       await audit(tx, p, 'create', 'purchase_order', id, null, { docNo, supplierId: s.id, wh: w.id, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() })) }, req.ip)
       const o = (await readPO(tx, p.companyId, id))!
       return { ...o, actions: poActions(p, o) }
@@ -252,6 +255,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, id])
       await writePOLines(tx, p, id, b, s.vat_treatment)
+      const fxc = await fxCols(tx, p.companyId, b.fx)
+      await tx.query('UPDATE purchase_order SET currency=$3, fx_rate=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1]])
       await audit(tx, p, 'update', 'purchase_order', id, before, b, req.ip)
       const o = (await readPO(tx, p.companyId, id))!
       return { ...o, actions: poActions(p, o) }
@@ -344,6 +349,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       poId: z.string().optional(), branchId: z.string().optional(), notes: z.string().max(1000).default(''),
       // goods bought without a PO: the store they arrive in (the bill receives them; no goods receipt first)
       wh: z.string().optional(),
+      fx: FxIn,
       lines: z.array(z.object({
         poLineNo: z.number().int().positive().optional(), sku: z.string().trim().optional(), batches: z.array(BatchInZ).max(200).optional(), account: z.string().optional(), description: z.string().max(300).default(''),
         qty: decIn('Quantity', 4, true).default(D(1)), unitPrice: decIn('Unit price', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(),
@@ -411,6 +417,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, po_id, branch_id, subtotal, vat, total, notes, posted_by)
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
           [p.companyId, id, docNo, b.date, due, s.id, b.supplierInvoiceNo, po?.id ?? null, branchId, calc.taxable.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2), b.notes, p.userId])
+        // a bill for a purchase order is in the order's currency; a bill without one in the currency chosen on it
+        await tagFx(tx, 'purchase_bill', p.companyId, id, po ? [po.currency ?? null, po.fxRate ?? null] : await fxCols(tx, p.companyId, b.fx))
       } catch (e) {
         if ((e as { code?: string }).code === '23505') throw conflict(`Invoice ${b.supplierInvoiceNo} from ${s.name} has already been entered.`)
         throw e
@@ -467,7 +475,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const q = z.object({ supplierId: z.string().optional(), open: z.enum(['true', 'false']).optional() }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT b.id, b.doc_no AS "docNo", b.doc_date AS date, b.due_date AS "dueDate", b.supplier_invoice_no AS "supplierInvoiceNo", b.supplier_id AS "supplierId", s.name AS "supplierName",
-              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding, b.landed_for AS "landedFor",
+              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding, b.landed_for AS "landedFor", b.currency, b.fx_rate AS "fxRate", b.branch_id AS "branchId",
               CASE WHEN b.paid = 0 THEN 'unpaid' WHEN b.paid < b.total THEN 'partly_paid' ELSE 'paid' END AS status
          FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
         WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)
@@ -547,6 +555,42 @@ export async function purchaseRoutes(app: FastifyInstance) {
         lines: [{ purpose: 'ap', debit: allocated, partyId: s.id }, { purpose: 'supplier_advance', debit: advance, partyId: s.id }, { account: b.bankAccount, credit: b.amount }] })
       await audit(tx, p, 'post', 'supplier_payment', id, null, { docNo, supplierId: s.id, amount: b.amount.toFixed(2), allocations: bills.map(a => ({ billId: a.id, amount: a.amount.toFixed(2) })) }, req.ip)
       return { id, docNo, allocated: allocated.toFixed(2), advance: advance.toFixed(2), journal: j?.docNo ?? null }
+    })
+  })
+
+  /** Payment in the currency of a foreign-currency bill: the bill clears at its own rate; the bank pays at the day's rate; the difference is a realised exchange gain or loss. */
+  app.post('/supplier-payments/foreign', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'post')
+    const b = z.object({ billId: z.string().min(1), ...ForeignSettleIn, date: docDate }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string; currency: string | null; fx_rate: string | null }>(
+        'SELECT doc_no, supplier_id, total, paid, branch_id, currency, fx_rate FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.billId])).rows[0]
+      if (!bill) throw notFound('Bill')
+      if (!bill.currency || !bill.fx_rate) throw badRequest(`${bill.doc_no} is in AED. Use the normal payment.`)
+      requireBranch(p, bill.branch_id)
+      const s = await supplier(tx, p.companyId, bill.supplier_id, true)
+      const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
+      if (!bank || !bank.active || !bank.bank) throw badRequest('Pay from a bank or cash account.')
+      const open = D(bill.total).minus(bill.paid)
+      if (!open.gt(0)) throw conflict(`${bill.doc_no} is already paid.`)
+      const st = foreignSettle(open, D(bill.fx_rate), b.amount, b.rate, bill.currency, bill.doc_no)
+      if ('error' in st) throw conflict(st.error!)
+      // paying: a lower AED cost than the bill booked is a gain
+      const gain = st.settle.minus(st.cash)
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'PAY', b.date)
+      await tx.query(`INSERT INTO supplier_payment (company_id, id, doc_no, doc_date, supplier_id, bank_account, amount, advance, reference, branch_id, posted_by, currency, fx_rate, fx_amount, fx_diff)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,$14)`,
+        [p.companyId, id, docNo, b.date, s.id, b.bankAccount, st.cash.toFixed(2), b.reference, bill.branch_id, p.userId, bill.currency, b.rate.toFixed(6), b.amount.toFixed(2), gain.toFixed(2)])
+      await tx.query('INSERT INTO supplier_payment_allocation (company_id, payment_id, bill_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, b.billId, st.settle.toFixed(2)])
+      await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, b.billId, st.settle.toFixed(2)])
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: bill.branch_id, sourceType: 'supplier_payment', sourceId: id,
+        narration: `Payment ${docNo} to ${s.name}: ${bill.currency} ${b.amount.toFixed(2)} at ${b.rate.toFixed()} for ${bill.doc_no}${b.reference ? ` (${b.reference})` : ''}`,
+        lines: [{ purpose: 'ap', debit: st.settle, partyId: s.id }, { account: b.bankAccount, credit: st.cash },
+          gain.gt(0) ? { purpose: 'fx', credit: gain } : { purpose: 'fx', debit: gain.neg() }] })
+      await audit(tx, p, 'post', 'supplier_payment', id, null, { docNo, bill: bill.doc_no, currency: bill.currency, amount: b.amount.toFixed(2), rate: b.rate.toFixed(), aed: st.cash.toFixed(2), diff: gain.toFixed(2) }, req.ip)
+      return { id, docNo, allocated: st.settle.toFixed(2), paid: st.cash.toFixed(2), diff: gain.toFixed(2), journal: j?.docNo ?? null }
     })
   })
 

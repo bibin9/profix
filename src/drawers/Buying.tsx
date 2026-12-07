@@ -1,3 +1,4 @@
+import { FxLine } from './Fx'
 import { scorecards } from '../lib/quality'
 import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
@@ -221,6 +222,7 @@ export function PRNView({ id }: { id: string }) {
           {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button></AsideRow>}
           {bill && <AsideRow label="Bill"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button></AsideRow>}</AsideBlock></>}
       footer={<Actions><Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email debit note</Btn><Btn variant="ghost" icon={<Printer size={15} />} onClick={() => window.print()}>Print / PDF</Btn></Actions>}>
+      <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <Section title="Returned items">
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Value</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>

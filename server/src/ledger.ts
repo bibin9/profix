@@ -23,7 +23,7 @@ async function accountFor(tx: Tx, companyId: string, purpose: string): Promise<s
  * Post a balanced journal in the caller's transaction. Zero lines are dropped; lines on the same
  * account, side, party and branch are merged. The database also refuses an unbalanced journal at commit.
  */
-export async function postJournal(tx: Tx, j: { companyId: string; userId: string | null; date: string; branchId: string; sourceType: string; sourceId: string; narration: string; lines: PostLine[] }) {
+export async function postJournal(tx: Tx, j: { companyId: string; userId: string | null; date: string; branchId: string; sourceType: string; sourceId: string; narration: string; lines: PostLine[]; fx?: { currency: string; rate: string } }) {
   const merged = new Map<string, { account: string; debit: Decimal; credit: Decimal; partyId: string | null; branchId: string; narration?: string }>()
   for (const l of j.lines) {
     const debit = D(l.debit ?? 0).toDecimalPlaces(2), credit = D(l.credit ?? 0).toDecimalPlaces(2)
@@ -44,8 +44,8 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
   const id = randomUUID()
   const docNo = await nextDocNo(tx, j.companyId, 'JV', j.date)
   await tx.query(
-    `INSERT INTO journal (company_id, id, doc_no, journal_date, branch_id, source_type, source_id, narration, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [j.companyId, id, docNo, j.date, j.branchId, j.sourceType, j.sourceId, j.narration, j.userId])
+    `INSERT INTO journal (company_id, id, doc_no, journal_date, branch_id, source_type, source_id, narration, posted_by, currency, fx_rate) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [j.companyId, id, docNo, j.date, j.branchId, j.sourceType, j.sourceId, j.narration, j.userId, j.fx?.currency ?? null, j.fx?.rate ?? null])
   for (const l of lines)
     await tx.query(`INSERT INTO journal_line (company_id, journal_id, account, branch_id, debit, credit, party_id, narration) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [j.companyId, id, l.account, l.branchId, l.debit.toFixed(2), l.credit.toFixed(2), l.partyId, l.narration ?? null])
