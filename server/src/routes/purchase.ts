@@ -28,12 +28,13 @@ const decIn = (field: string, dp: number, positive: boolean) => z.union([z.strin
 const bySku = <T extends { sku: string }>(a: T, b: T) => a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0
 const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 
-async function supplier(tx: Tx, companyId: string, id: string) {
+/** A supplier to buy from. `settle`: an inactive supplier may still be paid what we owe. */
+async function supplier(tx: Tx, companyId: string, id: string, settle = false) {
   const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; vat_treatment: string; currency: string }>(
     `SELECT id, name, active, credit_days, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='supplier'`, [companyId, id])
   const s = r.rows[0]
   if (!s) throw notFound('Supplier')
-  if (!s.active) throw badRequest(`${s.name} is inactive.`)
+  if (!s.active && !settle) throw badRequest(`${s.name} is inactive.`)
   if (s.currency !== 'AED') throw badRequest(`${s.name} is billed in ${s.currency}. Foreign currency purchasing comes in a later step; set the supplier to AED for now.`)
   return s
 }
@@ -341,8 +342,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const b = z.object({
       supplierId: z.string().min(1), supplierInvoiceNo: z.string().trim().min(1).max(60), date: docDate, dueDate: dateStr.optional(),
       poId: z.string().optional(), branchId: z.string().optional(), notes: z.string().max(1000).default(''),
+      // goods bought without a PO: the store they arrive in (the bill receives them; no goods receipt first)
+      wh: z.string().optional(),
       lines: z.array(z.object({
-        poLineNo: z.number().int().positive().optional(), account: z.string().optional(), description: z.string().max(300).default(''),
+        poLineNo: z.number().int().positive().optional(), sku: z.string().trim().optional(), batches: z.array(BatchInZ).max(200).optional(), account: z.string().optional(), description: z.string().max(300).default(''),
         qty: decIn('Quantity', 4, true).default(D(1)), unitPrice: decIn('Unit price', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(),
       })).min(1).max(500),
       // Landed cost: other suppliers' charges for these goods, each owed to its own supplier and added to item cost.
@@ -361,10 +364,14 @@ export async function purchaseRoutes(app: FastifyInstance) {
         await tx.query('SELECT 1 FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, po.id])
         po = (await readPO(tx, p.companyId, po.id))!
       }
-      const branchId = po?.branchId ?? b.branchId
+      const goodsWh = b.lines.some(l => l.sku && !l.poLineNo) ? b.wh : undefined
+      if (b.lines.some(l => l.sku && !l.poLineNo) && !b.wh) throw badRequest('Choose the store the goods arrive in.')
+      const whInfo = goodsWh ? await warehouse(tx, p.companyId, goodsWh) : null
+      if (whInfo && b.branchId && whInfo.branchId !== b.branchId) throw badRequest(`${whInfo.name} is not in the branch chosen.`)
+      const branchId = po?.branchId ?? whInfo?.branchId ?? b.branchId
       if (!branchId) throw badRequest('Choose the branch this bill belongs to.')
       requireBranch(p, branchId)
-      const prepared: { poLine?: POLine; account?: string; description: string; qty: Decimal; unitPrice: Decimal; tax: { code: string; rate: Decimal; kind: string } }[] = []
+      const prepared: { poLine?: POLine; item?: { sku: string; stock: boolean; batches?: z.infer<typeof BatchInZ>[] }; account?: string; description: string; qty: Decimal; unitPrice: Decimal; tax: { code: string; rate: Decimal; kind: string } }[] = []
       const seen = new Set<number>()
       for (const l of b.lines) {
         if (l.poLineNo) {
@@ -375,8 +382,18 @@ export async function purchaseRoutes(app: FastifyInstance) {
           if (!pl) throw badRequest(`Line ${l.poLineNo} is not on order ${po.docNo}.`)
           if (l.qty.gt(pl.toBill)) throw conflict(`${pl.sku}: only ${D(pl.toBill).toFixed()} has been received and not yet billed; the bill says ${l.qty.toFixed()}.`)
           prepared.push({ poLine: pl, description: l.description || pl.name, qty: l.qty, unitPrice: l.unitPrice ?? D(pl.unitPrice), tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? pl.taxCode, pl.taxCode) })
+        } else if (l.sku) {
+          // an item bought straight on the bill, with no PO
+          const tc = (await tx.query<{ name: string; tax_code: string; kind: string; active: boolean; decimals: number }>(
+            'SELECT i.name, i.tax_code, i.kind, i.active, u.decimals FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku=$2', [p.companyId, l.sku])).rows[0]
+          if (!tc) throw notFound(`Item ${l.sku}`)
+          if (!tc.active) throw badRequest(`${l.sku} is inactive.`)
+          const it = { name: tc.name, decimals: tc.decimals }
+          if (tc.kind === 'stock') checkQty(l.qty, it.decimals, l.sku)
+          if (l.unitPrice === undefined) throw badRequest(`${l.sku}: enter the price.`)
+          prepared.push({ item: { sku: l.sku, stock: tc.kind === 'stock', batches: l.batches }, description: l.description || it.name, qty: l.qty, unitPrice: l.unitPrice, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode, tc.tax_code || 'SR') })
         } else {
-          if (!l.account) throw badRequest('Each line needs an order line or an account.')
+          if (!l.account) throw badRequest('Each line needs an order line, an item or an account.')
           const a = (await tx.query<{ type: string; active: boolean; purpose: string | null; bank: boolean }>('SELECT type, active, purpose, bank FROM account WHERE company_id=$1 AND code=$2', [p.companyId, l.account])).rows[0]
           if (!a || !a.active) throw badRequest(`Account ${l.account} does not exist.`)
           if (a.purpose || a.bank || !['Expense', 'Asset'].includes(a.type)) throw badRequest(`Account ${l.account} cannot be used on a bill. Choose an expense or asset account.`)
@@ -402,8 +419,19 @@ export async function purchaseRoutes(app: FastifyInstance) {
       for (const [i, l] of prepared.entries()) {
         const c = calc.lines[i]!
         await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, po_line_no, sku, account, description, qty, unit_price, tax_code, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-          [p.companyId, id, i + 1, l.poLine?.lineNo ?? null, l.poLine?.sku ?? null, l.account ?? null, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, c.taxable.toFixed(2), c.vat.toFixed(2)])
-        if (l.poLine) {
+          [p.companyId, id, i + 1, l.poLine?.lineNo ?? null, l.poLine?.sku ?? l.item?.sku ?? null, l.account ?? null, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, c.taxable.toFixed(2), c.vat.toFixed(2)])
+        if (l.item?.stock) {
+          // the goods come into stock at their net cost on this bill
+          const r = await stockIn(tx, { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'BILL', docId: id, docNo, partyId: s.id },
+            { sku: l.item.sku, wh: goodsWh!, qty: l.qty, unitCost: c.taxable.div(l.qty), kind: 'receipt', newStock: true, batches: l.item.batches })
+          jl.push({ purpose: 'inventory', debit: r.value })
+          const diff = c.taxable.minus(r.value)
+          if (diff.gt(0)) jl.push({ purpose: 'price_diff', debit: diff })
+          if (diff.lt(0)) jl.push({ purpose: 'price_diff', credit: diff.neg() })
+        } else if (l.item) {
+          // a service or non-stock item is a cost straight away
+          jl.push({ purpose: 'cogs', debit: c.taxable, narration: l.description })
+        } else if (l.poLine) {
           // Clear GRNI at the value the goods were received at; the rest is a price difference.
           const received = r2(l.qty.mul(l.poLine.unitPrice))
           jl.push({ purpose: 'grni', debit: received, partyId: s.id })
@@ -482,7 +510,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       allocations: z.array(z.object({ billId: z.string().min(1), amount: decIn('Allocated amount', 2, true) })).max(200).default([]),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const s = await supplier(tx, p.companyId, b.supplierId)
+      const s = await supplier(tx, p.companyId, b.supplierId, true)
       const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
       if (!bank || !bank.active || !bank.bank) throw badRequest('Pay from a bank or cash account.')
       let allocated = D(0)

@@ -1,4 +1,6 @@
 import { customerRating } from '../lib/ratings'
+import { Attachments } from '../components/Attachments'
+import { ActiveToggle } from '../components/ActiveState'
 import { accountOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, savePartyOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
@@ -277,7 +279,7 @@ function CustomerCrm({ id }: { id: string }) {
   </>
 }
 export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
-  const { idx, openDrawer, act, server, serverAct } = useApp()
+  const { idx, openDrawer, act, server, serverAct, can } = useApp()
   const p = idx.data[type].find(x => x.id === id)
   if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
   const invs = type === 'customers' ? idx.data.invoices.filter(i => i.customerId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
@@ -286,10 +288,11 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
   return (
     <Drawer wide title={<>{p.name} {p.stage && <StatusBadge status={p.stage} />}</>} subtitle={`${p.code} · ${p.city}`}
       footer={<Actions><Btn variant="primary" onClick={() => openDrawer({ kind: 'party-edit', type, id })}>Edit details</Btn>
-        {type === 'customers' && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id } })} data-testid="party-new-deal">New deal</Btn>}
-        {type === 'customers' && <Btn perm={['sales', 'create']} onClick={() => openDrawer({ kind: 'invoice-new', customerId: id })} data-testid="party-new-invoice">New invoice</Btn>}
+        {type === 'customers' && !p.inactive && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id } })} data-testid="party-new-deal">New deal</Btn>}
+        {type === 'customers' && !p.inactive && <Btn perm={['sales', 'create']} onClick={() => openDrawer({ kind: 'invoice-new', customerId: id })} data-testid="party-new-invoice">New invoice</Btn>}
         {type === 'customers' && bal > 0 && <Btn perm={['finance', 'post']} onClick={() => openDrawer({ kind: 'receipt-new', customerId: id })} data-testid="party-receive">Receive payment</Btn>}
-        {type === 'suppliers' && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new' })}>New bill</Btn>}</Actions>}>
+        {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new' })}>New bill</Btn>}
+        <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
       <KV items={[['Contact', p.contact], ['Phone', p.phone], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', `${p.creditDays} days`], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       <CounterpartSection type={type} id={p.id} />
@@ -306,6 +309,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         <table className="dt"><thead><tr><th>PO</th><th>Date</th><th>Status</th></tr></thead>
           <tbody>{pos.slice(0, 15).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: x.id })}><td className="link">{x.no}</td><td>{fmtDate(x.date)}</td><td><StatusBadge status={x.status} /></td></tr>)}</tbody></table>
       </Section>}
+      <Attachments docType={type === 'customers' ? 'customer' : 'supplier'} docId={p.id} canAdd={can('crm', 'create') || can(type === 'customers' ? 'sales' : 'procurement', 'create')} />
       <CustomFieldsSection doctype={type === 'customers' ? 'customer' : 'supplier'} id={p.id} perm={['crm', 'create']} />
     </Drawer>
   )

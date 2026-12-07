@@ -32,6 +32,8 @@ export interface Item {
   paper?: import('./paper').PaperSpec
   /** Reporting attributes (as in Vertics: brand, division, department, item type, colour, finish, size). Width, height and substance come from the paper details when set. */
   brand?: string; division?: string; department?: string; itemType?: string; color?: string; finish?: string; size?: string
+  /** Switched off (server mode): out of lists and new documents. */
+  inactive?: boolean
 }
 export type AccountType = 'Asset' | 'Liability' | 'Equity' | 'Income' | 'Expense'
 export interface Account { code: string; name: string; type: AccountType; bank?: boolean; system?: boolean
@@ -48,6 +50,8 @@ export interface Party {
   paymentTermsId?: string
   /** VAT treatment: standard 5% in the UAE, zero-rated (export customer) or overseas supplier (reverse charge). */
   vatTreatment?: 'standard' | 'zero' | 'overseas'; country?: string
+  /** Switched off (server mode): out of lists and new documents; payments of open balances still go through. */
+  inactive?: boolean
   /** A company of the same group (inter-company customer / supplier). */
   internal?: string
   /** Billing currency for this party (blank = AED). */
@@ -226,6 +230,8 @@ export interface Data {
   contras?: import('./counterparts').Contra[]
   /** Server mode: the group's companies this person may open (one sign-in), the one in use marked. */
   myCompanies?: { id: string; name: string; logoUrl: string; roleId: string; roleName: string; current: boolean }[]
+  /** Server mode: items, customers and suppliers switched off. Kept out of lists and new documents; still named on history and reports. */
+  inactiveItems?: Item[]; inactiveCustomers?: Party[]; inactiveSuppliers?: Party[]
   pdcs?: PDC[]; vatReturns?: VatReturn[]; ct?: CtSettings; openingBatches?: OpeningBatch[]
   stockEntries?: StockEntry[]; landedCosts?: LandedCost[]
   budgets?: Budget[]; assets?: Asset[]; claims?: ExpenseClaim[]

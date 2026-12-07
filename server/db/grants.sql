@@ -22,3 +22,4 @@ REVOKE UPDATE ON item_batch FROM profix_app;
 REVOKE UPDATE, DELETE ON data_import FROM profix_app;
 REVOKE UPDATE, DELETE ON contra, contra_invoice, contra_bill FROM profix_app;
 GRANT EXECUTE ON FUNCTION auth_companies(text), auth_switch(text, text, text, timestamptz), group_user_hash(text, text), auth_set_group_password(text, text), auth_mark_login(text, text) TO profix_app;
+REVOKE DELETE ON attachment FROM profix_app;

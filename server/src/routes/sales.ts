@@ -41,12 +41,13 @@ const canSell = (p: Principal) => can(p, 'sales', 'create') || can(p, 'finance',
 function requireSell(p: Principal) { if (!canSell(p)) throw forbidden('Your role cannot raise sales documents.') }
 function requireSalesView(p: Principal) { if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) throw forbidden('Your role cannot see sales.') }
 
-async function customer(tx: Tx, companyId: string, id: string) {
+/** A customer to sell to. `settle`: an inactive customer may still pay what they owe. */
+async function customer(tx: Tx, companyId: string, id: string, settle = false) {
   const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null }>(
     `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
   const c = r.rows[0]
   if (!c) throw notFound('Customer')
-  if (!c.active) throw badRequest(`${c.name} is inactive.`)
+  if (!c.active && !settle) throw badRequest(`${c.name} is inactive.`)
   if (c.currency !== 'AED') throw badRequest(`${c.name} is billed in ${c.currency}. Foreign currency sales come in a later step; set the customer to AED for now.`)
   return c
 }
@@ -781,7 +782,7 @@ export async function salesRoutes(app: FastifyInstance) {
       allocations: z.array(z.object({ invoiceId: z.string().min(1), amount: decIn('Allocated amount', 2, true) })).max(200).default([]),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const c = await customer(tx, p.companyId, b.customerId)
+      const c = await customer(tx, p.companyId, b.customerId, true)
       const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
       if (!bank || !bank.active || !bank.bank) throw badRequest('Receive into a bank or cash account.')
       let allocated = D(0)

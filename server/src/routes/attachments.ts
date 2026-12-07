@@ -1,0 +1,132 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import { withCompany, cq } from '../db.js'
+import { audit } from '../audit.js'
+import { can, canBranch, forbidden, notFound, badRequest, type Principal } from '../access.js'
+import type { ModuleId } from '../access.js'
+import { me } from '../app.js'
+
+/**
+ * Supporting documents (a supplier's invoice scan, a signed delivery note, a customer's LPO) on sales and
+ * purchase documents and on masters. The file is kept in the database; removing one hides it and records
+ * who did it, the file itself stays for the audit trail.
+ */
+const MAX_BYTES = 5 * 1024 * 1024
+const TYPES = {
+  // doc type: [table, module that may see it, module(s) that may add, has branch]
+  quotation: ['quotation', 'sales', ['sales'], true],
+  sales_order: ['sales_order', 'sales', ['sales'], true],
+  sales_invoice: ['sales_invoice', 'sales', ['sales', 'finance'], true],
+  credit_note: ['credit_note', 'sales', ['sales', 'finance'], false],
+  customer_receipt: ['customer_receipt', 'finance', ['finance'], true],
+  purchase_order: ['purchase_order', 'procurement', ['procurement'], true],
+  purchase_bill: ['purchase_bill', 'finance', ['finance', 'procurement'], true],
+  goods_receipt: ['goods_receipt', 'procurement', ['procurement', 'inventory'], false],
+  supplier_payment: ['supplier_payment', 'finance', ['finance'], true],
+  transfer: ['transfer', 'inventory', ['inventory'], false],
+  adjustment: ['stock_adjustment', 'inventory', ['inventory'], false],
+  journal: ['journal', 'finance', ['finance'], true],
+  contra: ['contra', 'finance', ['finance'], true],
+  item: ['item', 'inventory', ['inventory'], false],
+  customer: ['party', 'crm', ['crm', 'sales'], false],
+  supplier: ['party', 'procurement', ['procurement', 'crm'], false],
+} as const satisfies Record<string, readonly [string, ModuleId, readonly ModuleId[], boolean]>
+type DocType = keyof typeof TYPES
+const DocTypeZ = z.enum(Object.keys(TYPES) as [DocType, ...DocType[]])
+
+// What may be uploaded, by its first bytes as well as its name; scripts and HTML (and SVG) are refused.
+const KINDS: { mime: string; ext: string[]; magic?: (b: Buffer) => boolean }[] = [
+  { mime: 'application/pdf', ext: ['pdf'], magic: b => b.subarray(0, 5).toString('latin1') === '%PDF-' },
+  { mime: 'image/png', ext: ['png'], magic: b => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  { mime: 'image/jpeg', ext: ['jpg', 'jpeg'], magic: b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { mime: 'image/gif', ext: ['gif'], magic: b => b.subarray(0, 4).toString('latin1') === 'GIF8' },
+  { mime: 'image/webp', ext: ['webp'], magic: b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' },
+  { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ext: ['xlsx'], magic: b => b[0] === 0x50 && b[1] === 0x4b },
+  { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ext: ['docx'], magic: b => b[0] === 0x50 && b[1] === 0x4b },
+  { mime: 'application/vnd.ms-excel', ext: ['xls'], magic: b => b[0] === 0xd0 && b[1] === 0xcf },
+  { mime: 'application/msword', ext: ['doc'], magic: b => b[0] === 0xd0 && b[1] === 0xcf },
+  { mime: 'text/csv', ext: ['csv'] },
+  { mime: 'text/plain', ext: ['txt'] },
+]
+const kindOf = (name: string) => KINDS.find(k => k.ext.includes(name.toLowerCase().split('.').pop() ?? ''))
+
+function mayView(p: Principal, t: DocType) { const m = TYPES[t][1]; return can(p, m, 'view') || TYPES[t][2].some(x => can(p, x, 'view')) }
+function mayAdd(p: Principal, t: DocType) { return TYPES[t][2].some(m => can(p, m, 'create') || can(p, m, 'post')) }
+
+export async function attachmentRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  /** Check the document exists in this company, in a branch the user may see. */
+  async function docCheck(p: Principal, t: DocType, id: string) {
+    const [table, , , branch] = TYPES[t]
+    const key = table === 'item' ? 'sku' : 'id'
+    const kind = t === 'customer' ? `AND kind='customer'` : t === 'supplier' ? `AND kind='supplier'` : ''
+    const r = (await cq(db, p.companyId, `SELECT ${branch ? 'branch_id' : 'NULL'} AS b FROM ${table} WHERE company_id=$1 AND ${key}=$2 ${kind}`, [p.companyId, id])).rows[0]
+    if (!r) throw notFound('Document')
+    if (r.b && !canBranch(p, r.b)) throw forbidden('That document is in a branch you do not have access to.')
+  }
+
+  app.get('/attachments', async req => {
+    const p = me(req)
+    const q = z.object({ docType: DocTypeZ, docId: z.string().min(1) }).parse(req.query)
+    if (!mayView(p, q.docType)) throw forbidden('Your role cannot see these documents.')
+    await docCheck(p, q.docType, q.docId)
+    return (await cq(db, p.companyId,
+      `SELECT a.id, a.file_name AS "fileName", a.mime, a.size_bytes AS size, a.note, a.uploaded_at AS "uploadedAt", u.name AS "uploadedBy"
+         FROM attachment a LEFT JOIN app_user u ON u.company_id=a.company_id AND u.id=a.uploaded_by
+        WHERE a.company_id=$1 AND a.doc_type=$2 AND a.doc_id=$3 AND a.removed_at IS NULL ORDER BY a.uploaded_at, a.id`,
+      [p.companyId, q.docType, q.docId])).rows.map(r => ({ ...r, canRemove: mayAdd(p, q.docType) }))
+  })
+
+  app.post('/attachments', { bodyLimit: 8 * 1024 * 1024 }, async req => {
+    const p = me(req)
+    const b = z.object({ docType: DocTypeZ, docId: z.string().min(1), fileName: z.string().trim().min(1).max(200), content: z.string().min(1), note: z.string().trim().max(300).default('') }).parse(req.body)
+    if (!mayAdd(p, b.docType)) throw forbidden('Your role cannot add supporting documents here.')
+    await docCheck(p, b.docType, b.docId)
+    const k = kindOf(b.fileName)
+    if (!k) throw badRequest('Upload a PDF, an image (PNG, JPEG, GIF, WebP), Excel, Word, CSV or text file.')
+    const bytes = Buffer.from(b.content.replace(/^data:[^,]*,/, ''), 'base64')
+    if (!bytes.length) throw badRequest('The file is empty.')
+    if (bytes.length > MAX_BYTES) throw badRequest('A supporting document can be at most 5 MB.')
+    if (k.magic && !k.magic(bytes)) throw badRequest(`${b.fileName} is not really a ${k.ext[0]!.toUpperCase()} file.`)
+    const name = b.fileName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+    const id = randomUUID()
+    await withCompany(db, p.companyId, async tx => {
+      await tx.query(`INSERT INTO attachment (company_id, id, doc_type, doc_id, file_name, mime, size_bytes, content, note, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [p.companyId, id, b.docType, b.docId, name, k.mime, bytes.length, bytes, b.note, p.userId])
+      await audit(tx, p, 'attach', b.docType, b.docId, null, { attachmentId: id, fileName: name, size: bytes.length }, req.ip)
+    })
+    return { id, fileName: name, mime: k.mime, size: bytes.length }
+  })
+
+  app.get('/attachments/:id/file', async (req, reply) => {
+    const p = me(req)
+    const id = (req.params as { id: string }).id
+    const a = (await cq(db, p.companyId, 'SELECT doc_type, doc_id, file_name, mime, content FROM attachment WHERE company_id=$1 AND id=$2 AND removed_at IS NULL', [p.companyId, id])).rows[0]
+    if (!a) throw notFound('Document')
+    if (!mayView(p, a.doc_type as DocType)) throw forbidden('Your role cannot see these documents.')
+    await docCheck(p, a.doc_type as DocType, a.doc_id)
+    const inline = a.mime === 'application/pdf' || a.mime.startsWith('image/')
+    reply.header('content-type', a.mime)
+      .header('content-disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.file_name)}`)
+      .header('x-content-type-options', 'nosniff')
+      .header('content-security-policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
+      .header('cache-control', 'private, no-store')
+    return reply.send(a.content)
+  })
+
+  app.post('/attachments/:id/remove', async req => {
+    const p = me(req)
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const a = (await tx.query('SELECT doc_type, doc_id, file_name FROM attachment WHERE company_id=$1 AND id=$2 AND removed_at IS NULL FOR UPDATE', [p.companyId, id])).rows[0]
+      if (!a) throw notFound('Document')
+      if (!mayAdd(p, a.doc_type as DocType)) throw forbidden('Your role cannot remove supporting documents here.')
+      await docCheck(p, a.doc_type as DocType, a.doc_id)
+      await tx.query('UPDATE attachment SET removed_at=now(), removed_by=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, p.userId])
+      await audit(tx, p, 'detach', a.doc_type, a.doc_id, { attachmentId: id, fileName: a.file_name }, null, req.ip)
+      return { ok: true }
+    })
+  })
+}

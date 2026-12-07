@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Attachments } from '../components/Attachments'
 import { Printer, Undo2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { creditNoteOnServer } from '../lib/server'
@@ -41,7 +42,7 @@ export function SRNNew({ invoiceId }: { invoiceId: string }) {
 }
 
 export function SRNView({ id }: { id: string }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, can } = useApp()
   const r = (idx.data.salesReturns ?? []).find(x => x.id === id)
   if (!r) return <Drawer title="Return not found"><p>This return no longer exists.</p></Drawer>
   const inv = idx.data.invoices.find(i => i.id === r.invoiceId)
@@ -56,6 +57,7 @@ export function SRNView({ id }: { id: string }) {
       </Section>
       <Section title="Finance posting (illustrative)"><Postings sourceId={r.id} /></Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
+      <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       <History docId={r.id} />
     </Drawer>
   )

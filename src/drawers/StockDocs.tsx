@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Attachments } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
 import { stockEntryOnServer } from '../lib/server'
@@ -11,7 +12,7 @@ import { DAMAGE_TYPES, controlsOf } from '../lib/trade'
 import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 
 export function STEView({ id }: { id: string }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, can } = useApp()
   const e = (idx.data.stockEntries ?? []).find(x => x.id === id)
   const tr = useMemo(() => tracking(idx), [idx])
   if (!e) return <Drawer title="Stock entry not found"><p>This stock entry no longer exists.</p></Drawer>
@@ -30,6 +31,7 @@ export function STEView({ id }: { id: string }) {
             <td className="num">{count ? (l.qty > 0 ? '+' : '') + fmtQty(l.qty) : fmtQty(l.qty)}</td><td className="num">{m ? fmtAED(c) : ''}</td><td className="num">{m ? fmtAED(Math.abs(m.qty) * c) : ''}</td>
             <td className="small">{lots || (units?.length ? units.slice(0, 3).join(', ') + (units.length > 3 ? ` +${units.length - 3}` : '') : '')}</td></tr> })}</tbody></table>
       <Section title="Finance posting"><Postings sourceId={e.id} /></Section>
+      <Attachments docType="adjustment" docId={e.id} canAdd={can('inventory', 'create')} />
       <History docId={e.id} />
     </Drawer>
   )

@@ -17,6 +17,7 @@ import { salesRoutes } from './routes/sales.js'
 import { listRoutes } from './routes/lists.js'
 import { importRoutes } from './routes/imports.js'
 import { insightRoutes } from './routes/insights.js'
+import { attachmentRoutes } from './routes/attachments.js'
 import { contraRoutes } from './routes/contra.js'
 import { reportRoutes } from './routes/reports.js'
 import { companyRoutes } from './routes/company.js'
@@ -72,6 +73,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(importRoutes, { prefix: '/api' })
   await app.register(insightRoutes, { prefix: '/api' })
   await app.register(contraRoutes, { prefix: '/api' })
+  await app.register(attachmentRoutes, { prefix: '/api' })
   await app.register(reportRoutes, { prefix: '/api' })
   await app.register(companyRoutes, { prefix: '/api' })
   if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)

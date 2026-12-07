@@ -414,7 +414,7 @@ export interface Index {
 }
 export function buildIndex(data: Data): Index {
   const sorted = [...data.movements].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.seq - b.seq))
-  const items = new Map(data.items.map(i => [i.sku, i]))
+  const items = new Map([...(data.inactiveItems ?? []), ...data.items].map(i => [i.sku, i]))
   const fifo = data.company.valuation === 'fifo'
   const state = new Map<string, { qty: number; avg: number; layers: { qty: number; cost: number }[] }>()
   const movCost = new Map<string, number>()
@@ -463,7 +463,7 @@ export function buildIndex(data: Data): Index {
   for (const so of data.salesOrders) if (soReserves(so)) for (const l of so.lines) reserved.set(key(l.sku, so.wh), (reserved.get(key(l.sku, so.wh)) ?? 0) + l.qty - deliveredQty(so, l.sku))
   return {
     data, items, whs: new Map(data.warehouses.map(w => [w.id, w])), branches: new Map(data.branches.map(b => [b.id, b])),
-    customers: new Map(data.customers.map(c => [c.id, c])), suppliers: new Map(data.suppliers.map(s => [s.id, s])),
+    customers: new Map([...(data.inactiveCustomers ?? []), ...data.customers].map(c => [c.id, c])), suppliers: new Map([...(data.inactiveSuppliers ?? []), ...data.suppliers].map(s => [s.id, s])),
     sorted, movCost, avgTimeline, balance: bal, reserved,
   }
 }

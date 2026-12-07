@@ -71,7 +71,7 @@ interface SPO { id: string; docNo: string; date: string; expectedDate?: string; 
 interface SBill { id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
-const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
+const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
 const PO_STATUS: Record<string, PurchaseOrder['status']> = { draft: 'Awaiting approval', open: 'Open', partly_received: 'Partially Received', received: 'Received', closed: 'Received' }
 const SO_STATUS: Record<string, SalesOrder['status']> = { draft: 'On credit hold', confirmed: 'Confirmed', partly_invoiced: 'Partly delivered', invoiced: 'Delivered', closed: 'Delivered', cancelled: 'Cancelled' }
 
@@ -151,6 +151,10 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.items = items.filter(i => i.active).map(mapItem)
   d.customers = customers.filter(c => c.active).map(mapParty)
   d.suppliers = suppliers.filter(c => c.active).map(mapParty)
+  // inactive ones: out of lists and new documents, but still named on old documents and reports
+  d.inactiveItems = items.filter(i => !i.active).map(i => ({ ...mapItem(i), inactive: true as const }))
+  d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
+  d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}) }))
   if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms }))
   else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, perms: me.perms } : r))
@@ -218,6 +222,13 @@ export const unlinkPartyOnServer = (type: 'customers' | 'suppliers', id: string)
 /** Set off what they owe us against what we owe them: oldest invoices against oldest bills, Dr Payable, Cr Receivable. */
 export const contraOnServer = (b: { partyId: string; amount: number; date: string; notes: string }) =>
   api<{ docNo: string; amount: string; journal: string | null }>('POST', '/contras', { partyId: b.partyId, amount: dec(b.amount, 2), date: b.date, notes: b.notes })
+
+/* ---------------- active / inactive masters ---------------- */
+/** Switch an item, customer or supplier on or off. Inactive ones leave lists and new documents; history and reports keep them. */
+export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers', id: string, active: boolean) {
+  const cur = await api<Record<string, unknown> & { version: number }>('GET', `/${kind}/${encodeURIComponent(id)}`)
+  return api('PUT', `/${kind}/${encodeURIComponent(id)}`, { ...cur, active })
+}
 
 /* ---------------- manual journals ---------------- */
 interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string }
@@ -392,6 +403,11 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
   const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
   const lines = po.lines.filter(l => n(l.toBill) > 0).map(l => ({ poLineNo: l.lineNo, qty: dec(n(l.toBill)) }))
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines })
+}
+/** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
+export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number }[] }) {
+  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh,
+    lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })) })
 }
 export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...(p.branchId ? { branchId: p.branchId } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })

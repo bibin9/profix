@@ -823,3 +823,149 @@ test('group of companies with one sign-in: the Owner adds a company they own, sw
   await expect(page.getByTestId('branch-select')).toBeVisible()
   await expect(page.getByTestId('company-select')).toHaveCount(0)
 })
+
+const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF')
+
+// Sign-in reopens the company last worked in, and the group test leaves the Owner in the sister company:
+// these tests work in Marwa Coast Trading, so they switch back to it (as a user would, from the top bar).
+async function signInMarwa(page: import('@playwright/test').Page, who: string) {
+  await signIn(page, who)
+  const me = await apiGet<{ company?: { id: string } }>(page, '/auth/me')
+  if (me.company?.id !== 'marwa') {
+    expect((await page.request.post('/api/auth/switch', { data: { companyId: 'marwa' } })).ok()).toBe(true)
+    await page.reload()
+  }
+}
+
+// Earlier tests sell from the Dubai store, so a test that sells first buys the goods in (a bill with items, no PO).
+async function stockUp(page: import('@playwright/test').Page, sku: string, qty: number) {
+  const r = await page.request.post('/api/purchase-bills', { data: { supplierId: 's1', supplierInvoiceNo: `STK-${sku}-${Date.now() % 1000000}`, wh: 'WH-DXB-MAIN', lines: [{ sku, qty, unitPrice: '5' }] } })
+  expect(r.ok(), await r.text()).toBe(true)
+}
+
+test('a bill with items and no PO, from the bill popup: it receives the stock; finance attaches the supplier invoice and removes a wrong one; the storekeeper cannot bill', async ({ page }) => {
+  await signInMarwa(page, 'layla')
+  const before = (await apiGet<{ sku: string; wh: string; onHand: string }[]>(page, '/stock?sku=LED-12')).find(r => r.wh === 'WH-DXB-MAIN') ?? { onHand: '0' }
+  await signOut(page)
+  await signInMarwa(page, 'arjun')
+  await page.keyboard.press('F9')
+  await page.getByTestId('bill-mode-items').click()
+  await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
+  await page.getByTestId('bill-item-0').selectOption('LED-12')
+  await page.getByTestId('bill-qty-0').fill('6')
+  await page.getByTestId('bill-price-0').fill('7.25')
+  const ref = `MKT-${Date.now() % 100000}`
+  await page.getByTestId('bill-ref').fill(ref)
+  await expect(page.getByTestId('bill-items-total')).toContainText('43.50')
+  await shot(page, 'srv-34-bill-items-no-po')
+  await page.getByTestId('bill-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
+  const after = (await apiGet<{ sku: string; wh: string; onHand: string }[]>(page, '/stock?sku=LED-12')).find(r => r.wh === 'WH-DXB-MAIN')!
+  expect(Number(after.onHand) - Number(before.onHand)).toBe(6)
+  const bill = (await apiGet<{ id: string; docNo: string; supplierInvoiceNo: string; subtotal: string }[]>(page, '/purchase-bills')).find(b => b.supplierInvoiceNo === ref)!
+  expect(Number(bill.subtotal)).toBe(43.5)
+  // supporting documents on the bill, from the same screen
+  await page.goto('/#/finance/bills')
+  await page.getByRole('row', { name: new RegExp(bill.docNo) }).first().click()
+  await expect(page.getByTestId('att-empty')).toBeVisible()
+  await page.getByTestId('att-file').setInputFiles([{ name: 'supplier-invoice.pdf', mimeType: 'application/pdf', buffer: PDF_BYTES }, { name: 'wrong-scan.pdf', mimeType: 'application/pdf', buffer: PDF_BYTES }])
+  await expect(page.getByTestId('att-row')).toHaveCount(2)
+  await expect(page.getByTestId('att-list')).toContainText('Arjun')
+  const href = await page.getByTestId('att-open').first().getAttribute('href')
+  const file = await page.request.get(href!)
+  expect(file.headers()['content-type']).toBe('application/pdf')
+  await page.getByRole('button', { name: 'Remove wrong-scan.pdf' }).click()
+  await expect(page.getByTestId('att-row')).toHaveCount(1)
+  await expect(page.getByTestId('att-list')).toContainText('supplier-invoice.pdf')
+  await shot(page, 'srv-35-bill-supporting-documents')
+  // a file that is not what it says is refused
+  await page.getByTestId('att-file').setInputFiles({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('hello') })
+  await expect(page.locator('.toast').last()).toContainText('not really a PDF')
+  await closeAll(page)
+  await signOut(page)
+  await signIn(page, 'yousuf')
+  await page.keyboard.press('F9')
+  await expect(page.getByTestId('bill-save')).toHaveCount(0)
+  expect((await page.request.post('/api/purchase-bills', { data: { supplierId: 's3', supplierInvoiceNo: 'X-1', wh: 'WH-SHJ-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '1' }] } })).status()).toBe(403)
+})
+
+test('supporting documents on a sales invoice: the sales role attaches the customer LPO; the storekeeper sees no upload on items it cannot change', async ({ page }) => {
+  await signInMarwa(page, 'layla')
+  await stockUp(page, 'LED-12', 2)
+  const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }] } })).json() as { id: string; docNo: string }
+  await signOut(page)
+  await signIn(page, 'aisha')
+  await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
+  await page.goto('/#/sales/invoices')
+  await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().click()
+  await page.getByTestId('att-file').setInputFiles({ name: 'customer-LPO.png', mimeType: 'image/png', buffer: (await import('node:fs')).readFileSync(new URL('../e2e/fixtures/logo-sample.png', import.meta.url)) })
+  await expect(page.getByTestId('att-row')).toHaveCount(1)
+  await shot(page, 'srv-36-invoice-supporting-documents')
+  const list = await apiGet<{ fileName: string }[]>(page, `/attachments?docType=sales_invoice&docId=${inv.id}`)
+  expect(list.map(a => a.fileName)).toEqual(['customer-LPO.png'])
+  await signOut(page)
+  // HR has no sales rights: the server refuses the list
+  await signIn(page, 'mariam')
+  expect((await page.request.get(`/api/attachments?docType=sales_invoice&docId=${inv.id}`)).status()).toBe(403)
+})
+
+test('inactive item and customer: switched off from their own screen, gone from lists and new documents, still on old documents; back on from the Inactive list', async ({ page }) => {
+  await signInMarwa(page, 'layla')
+  await stockUp(page, 'CBL-25', 2)
+  const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'CBL-25', qty: 1 }] } })).json() as { id: string; docNo: string; customerId: string }
+  expect(inv.docNo).toBeTruthy()
+  const custName = (await apiGet<{ name: string }>(page, '/customers/c5')).name
+  // the item
+  await page.goto('/#/inventory/items')
+  await page.getByRole('row', { name: /CBL-25/ }).first().click()
+  await page.getByTestId('active-off').click()
+  await shot(page, 'srv-37-make-item-inactive')
+  await page.getByTestId('active-off-confirm').click()
+  await expect(page.locator('.toast').last()).toContainText('CBL-25 is inactive')
+  await expect(page.locator('.drawer').last()).toContainText('Inactive')
+  await expect(page.getByTestId('item-start-transfer')).toHaveCount(0)
+  await closeAll(page)
+  await expect(page.getByRole('row', { name: /CBL-25/ })).toHaveCount(0)
+  await expect(page.getByTestId('inactive-list')).toContainText('Inactive (1)')
+  // the customer
+  await page.goto('/#/masters/customers')
+  await page.getByRole('row', { name: new RegExp(custName) }).first().click()
+  await page.getByTestId('active-off').click()
+  await page.getByTestId('active-off-confirm').click()
+  await expect(page.locator('.toast').last()).toContainText(`${custName} is inactive`)
+  await expect(page.getByTestId('party-new-invoice')).toHaveCount(0)
+  await closeAll(page)
+  await expect(page.getByRole('row', { name: new RegExp(custName) })).toHaveCount(0)
+  // not offered on a new invoice
+  await page.keyboard.press('F8')
+  await expect(page.locator('.drawer').last().locator('option', { hasText: custName })).toHaveCount(0)
+  await closeAll(page)
+  // the old invoice still names both
+  await page.goto('/#/sales/invoices')
+  await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().click()
+  await expect(page.locator('.drawer').last()).toContainText(custName)
+  await expect(page.locator('.drawer').last()).toContainText('CBL-25')
+  await shot(page, 'srv-38-old-invoice-keeps-inactive')
+  await closeAll(page)
+  // the server refuses new documents for them
+  expect((await page.request.post('/api/sales-invoices', { data: { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }] } })).status()).toBe(400)
+  // back on from the Inactive list
+  await page.goto('/#/masters/customers')
+  await page.getByTestId('inactive-list').click()
+  await shot(page, 'srv-39-inactive-list')
+  await page.getByTestId('inactive-on-c5').click()
+  await expect(page.locator('.toast').last()).toContainText(`${custName} is active again`)
+  await expect(page.getByRole('row', { name: new RegExp(custName) }).first()).toBeVisible()
+  await page.goto('/#/inventory/items')
+  await page.getByTestId('inactive-list').click()
+  await page.getByTestId('inactive-on-CBL-25').click()
+  await expect(page.locator('.toast').last()).toContainText('is active again')
+  await expect(page.getByRole('row', { name: /CBL-25/ }).first()).toBeVisible()
+  // the sales role cannot switch items off
+  await signOut(page)
+  await signIn(page, 'aisha')
+  await page.goto('/#/inventory/items')
+  await page.getByRole('row', { name: /CBL-25/ }).first().click()
+  await expect(page.locator('.drawer').last()).toContainText('CBL-25')
+  await expect(page.getByTestId('active-off')).toHaveCount(0)
+})

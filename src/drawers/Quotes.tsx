@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Attachments } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -146,7 +147,7 @@ export function QuoteNew() {
 }
 
 export function QuoteView({ id }: { id: string }) {
-  const { idx, act, openDrawer, busy, user, server, serverAct } = useApp()
+  const { idx, act, openDrawer, busy, user, server, serverAct, can } = useApp()
   const [note, setNote] = useState('')
   const q = idx.data.quotations.find(x => x.id === id)
   if (!q) return <Drawer title="Quotation not found"><p>This quotation no longer exists.</p></Drawer>
@@ -192,6 +193,7 @@ export function QuoteView({ id }: { id: string }) {
         <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% (demo) {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
         {st === 'Draft' && <p className="small muted">Your discount limit is {(mine.limit * 100).toFixed(0)}%. {mine.reasons.length ? <b>{mine.reasons.join('. ')}. Sending will ask for approval.</b> : 'Within your limits: it goes straight to the customer.'}</p>}
       </Section> : <Section title="Quoted lines"><Lines lines={q.lines} /></Section>}
+      <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
       <History docId={q.id} />
       {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">This quotation has passed its validity date.</p>}
     </Drawer>

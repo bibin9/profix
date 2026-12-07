@@ -1,4 +1,6 @@
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
+import { Attachments } from '../components/Attachments'
+import { ActiveToggle } from '../components/ActiveState'
 import { cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
@@ -73,7 +75,7 @@ const WhSelect = ({ value, onChange, label, exclude, testid }: { value: string; 
 
 /* =================== ITEM =================== */
 export function ItemDrawer({ sku }: { sku: string }) {
-  const { idx, openDrawer, navigate, setReportState, prefs, setPrefs, markDemo } = useApp()
+  const { idx, openDrawer, navigate, setReportState, prefs, setPrefs, markDemo, can } = useApp()
   const st = useStock()
   const it = idx.items.get(sku)
   const [tab, setTab] = useState<'moves' | 'sales' | 'buys'>('moves')
@@ -127,14 +129,16 @@ export function ItemDrawer({ sku }: { sku: string }) {
         </AsideBlock>
       </>}
       footer={<Actions>
-        <Btn perm={['inventory', 'create']} variant="primary" icon={<Truck size={16} />} data-testid="item-start-transfer" onClick={() => {
+        {/* an inactive item takes no new documents: only its history, and switching it back on */}
+        {!it.inactive && <Btn perm={['inventory', 'create']} variant="primary" icon={<Truck size={16} />} data-testid="item-start-transfer" onClick={() => {
           const to = target?.w.id ?? (prefs.warehouse !== 'all' ? prefs.warehouse : '')
           const from = best(to)
           openDrawer({ kind: 'transfer-new', preset: { sku, toWh: to, fromWh: from?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : 10, reason: target ? `${target.w.name} is below reorder level` : undefined } })
-        }}>{target ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>
-        <Btn perm={['procurement', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>
+        }}>{target ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
+        {!it.inactive && <Btn perm={['procurement', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
         <Btn variant="ghost" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</Btn>
+        <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
       <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Reserved</span>}>
         <table className="dt" data-testid="item-stock-table">
@@ -182,6 +186,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
             : <tr><td colSpan={7} className="empty-cell">No purchase orders for this item yet.</td></tr>}</tbody>
         </table>}
       </Section>
+      <Attachments docType="item" docId={it.sku} canAdd={can('inventory', 'create')} />
       <CustomFieldsSection doctype="item" id={it.sku} perm={['inventory', 'create']} />
     </Drawer>
   )
@@ -230,7 +235,7 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
 }
 
 export function TransferView({ id }: { id: string }) {
-  const { idx, act, openDrawer, navigate, setReportState, setPrefs, busy, server, serverAct, closeDrawer } = useApp()
+  const { idx, act, openDrawer, navigate, setReportState, setPrefs, busy, server, serverAct, closeDrawer, can } = useApp()
   const st = useStock()
   const t = idx.data.transfers.find(x => x.id === id)
   const nav = useDocNav('Transfer', idx.data.transfers, id, 'transfer')
@@ -306,6 +311,7 @@ export function TransferView({ id }: { id: string }) {
         {t.status === 'Draft' && <p className="muted small">Dispatch reduces stock at {from.name} and creates stock in transit. Nothing has been posted yet.</p>}
         {canReceive && <p className="muted small">Enter a lower quantity for a partial receipt. The remainder stays in transit.</p>}
       </Section>
+      <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
       <Section title="Finance posting (illustrative)"><Postings sourceId={t.id} /></Section>
     </Drawer>
   )
@@ -346,7 +352,7 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
 }
 
 export function POView({ id }: { id: string }) {
-  const { idx, act, openDrawer, busy, user, server, serverAct } = useApp()
+  const { idx, act, openDrawer, busy, user, server, serverAct, can } = useApp()
   const po = idx.data.pos.find(x => x.id === id)
   const nav = useDocNav('Purchase order', idx.data.pos, id, 'po')
   const [rec, setRec] = useState<Record<string, number>>({})
@@ -410,6 +416,7 @@ export function POView({ id }: { id: string }) {
       </Section>
       <Section title="Finance posting (illustrative)"><Postings sourceId={po.id} /></Section>
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
+      <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
       <History docId={po.id} />
     </Drawer>
   )
@@ -558,7 +565,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   )
 }
 export function SOView({ id }: { id: string }) {
-  const { idx, act, openDrawer, busy, user } = useApp()
+  const { idx, act, openDrawer, busy, user, can } = useApp()
   const so = idx.data.salesOrders.find(x => x.id === id)
   const nav = useDocNav('Sales order', idx.data.salesOrders, id, 'so')
   const [part, setPart] = useState<Record<string, string>>({})
@@ -641,6 +648,7 @@ export function SOView({ id }: { id: string }) {
       </Section>}
       <Section title="Finance posting (illustrative)"><Postings sourceId={so.id} /></Section>
       <CustomFieldsSection doctype="so" id={so.id} perm={['sales', 'create']} />
+      <Attachments docType="sales_order" docId={so.id} canAdd={can('sales', 'create')} />
       <History docId={so.id} />
     </Drawer>
   )
@@ -721,6 +729,7 @@ export function InvoiceView({ id }: { id: string }) {
       </Section>}
       {!inv.opening && !inv.posShiftId && <EInvoicePanel kind="invoice" docId={inv.id} date={inv.date} />}
       <CustomFieldsSection doctype="invoice" id={inv.id} perm={['sales', 'create']} />
+      <Attachments docType="sales_invoice" docId={inv.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       <History docId={inv.id} />
     </Drawer>
   )

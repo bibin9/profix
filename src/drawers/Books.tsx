@@ -1,4 +1,5 @@
-import { billFromPOOnServer, expenseBillOnServer, journalOnServer, supplierPaymentOnServer } from '../lib/server'
+import { billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer } from '../lib/server'
+import { Attachments } from '../components/Attachments'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
@@ -17,7 +18,7 @@ import { VAT_RATE } from '../lib/engine'
 const banks = (accounts: { code: string; name: string; bank?: boolean }[]) => accounts.filter(a => a.bank)
 
 export function BillView({ id }: { id: string }) {
-  const { idx, openDrawer, act, user, busy } = useApp()
+  const { idx, openDrawer, act, user, busy, can } = useApp()
   const [note, setNote] = useState('')
   const b = idx.data.bills.find(x => x.id === id)
   if (!b) return <Drawer title="Bill not found"><p>This bill no longer exists.</p></Drawer>
@@ -39,6 +40,7 @@ export function BillView({ id }: { id: string }) {
       <ForeignPanel kind="bill" id={b.id} />
       {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><b>{p.no}</b> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
       <Section title="Finance posting"><Postings sourceId={b.id} /></Section>
+      <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
       <History docId={b.id} />
     </Drawer>
   )
@@ -50,7 +52,13 @@ export function BillNew({ poId }: { poId?: string }) {
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
   const billable = idx.data.pos.filter(p => unbilledReceipts(idx.data, p.id).length)
-  const [mode, setMode] = useState<'po' | 'expense'>(poId || billable.length ? 'po' : 'expense')
+  const [mode, setMode] = useState<'po' | 'expense' | 'items'>(poId || billable.length ? 'po' : 'expense')
+  // goods bought without a PO (server): the bill receives them into this store
+  const myWhs = idx.data.warehouses.filter(w => myBranches.some(b => b.id === w.branchId))
+  const [wh, setWh] = useState(prefs.warehouse !== 'all' && myWhs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : myWhs.find(w => w.branchId === branchId)?.id ?? myWhs[0]?.id ?? '')
+  const [glines, setGlines] = useState([{ sku: '', qty: '1', price: '' }])
+  const gset = (i: number, k: 'sku' | 'qty' | 'price', v: string) => setGlines(ls => ls.map((l, j) => j === i ? { ...l, [k]: v, ...(k === 'sku' && !l.price ? { price: String(idx.items.get(v)?.cost ?? '') } : {}) } : l))
+  const gnet = round2(glines.reduce((t, l) => t + Number(l.qty || 0) * Number(l.price || 0), 0))
   const [po, setPo] = useState(poId ?? billable[0]?.id ?? '')
   const [ref, setRef] = useState('')
   const [date, setDate] = useState(today())
@@ -65,7 +73,7 @@ export function BillNew({ poId }: { poId?: string }) {
   const poNet = round2(open.reduce((s, r) => s + r.lines.reduce((t, l) => t + l.qty * (poDoc?.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0), 0))
   const save = () => {
     if (server) {
-      void serverAct(() => mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: Number(net), date, memo, branchId }), r => `Bill ${r.docNo} recorded.`)
+      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: Number(net), date, memo, branchId }), r => `Bill ${r.docNo} recorded.`)
         .then(r => { if (r) closeDrawer() })
       return
     }
@@ -76,9 +84,24 @@ export function BillNew({ poId }: { poId?: string }) {
   }
   return (
     <Drawer title="New purchase bill" subtitle="Record a supplier invoice. VAT at 5% is added automatically (demo)." footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
-      <div className="seg" role="tablist" style={{ marginBottom: 12 }}><button className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>Match a purchase order</button><button className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>Expense (no PO)</button></div>
+      <div className="seg" role="tablist" style={{ marginBottom: 12 }}><button className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>Match a purchase order</button><button className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>Expense (no PO)</button>{server && <button className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">Items (no PO)</button>}</div>
       <div className="form-grid">
-        {mode === 'po' ? <>
+        {mode === 'items' ? <>
+          <Field label="Supplier"><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)}>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+          <Field label="Goods arrive in" hint="The bill receives them into stock: no PO or goods receipt needed"><select value={wh} onChange={e => setWh(e.target.value)} data-testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+          <div className="field-wide">
+            <table className="dt jv-table" data-testid="bill-items"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price (before VAT)</th><th className="num">Amount</th><th /></tr></thead>
+              <tbody>{glines.map((l, i) => <tr key={i}>
+                <td><select value={l.sku} onChange={e => gset(i, 'sku', e.target.value)} aria-label={`Item line ${i + 1}`} data-testid={`bill-item-${i}`}><option value="">Choose…</option>{idx.data.items.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</select></td>
+                <td className="num"><input type="number" min={0} step="any" className="amt" value={l.qty} onChange={e => gset(i, 'qty', e.target.value)} aria-label={`Quantity line ${i + 1}`} data-testid={`bill-qty-${i}`} /></td>
+                <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.price} onChange={e => gset(i, 'price', e.target.value)} aria-label={`Price line ${i + 1}`} data-testid={`bill-price-${i}`} /></td>
+                <td className="num">{fmtAED(round2(Number(l.qty || 0) * Number(l.price || 0)))}</td>
+                <td>{glines.length > 1 && <button className="icon-btn" onClick={() => setGlines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
+            <button className="link small" onClick={() => setGlines(ls => [...ls, { sku: '', qty: '1', price: '' }])} data-testid="bill-add-line"><Plus size={13} /> Add line</button>
+            <div className="muted small" data-testid="bill-items-total">Net {fmtAED(gnet)}, plus VAT by each item's tax code.</div>
+          </div>
+          <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. Cash purchase from the market" /></Field>
+        </> : mode === 'po' ? <>
           <Field label="Purchase order" wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length && <option value="">No unbilled receipts</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {unbilledReceipts(idx.data, p.id).length} receipt(s)</option>)}</select></Field>
           <div className="field-wide muted small">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(poNet)}, VAT {fmtAED(round2(poNet * VAT_RATE))}, total <b>{fmtAED(round2(poNet * (1 + VAT_RATE)))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(round2((poNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
