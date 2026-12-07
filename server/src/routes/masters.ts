@@ -23,6 +23,7 @@ const version = z.number().int().positive()
 const ItemIn = z.object({
   sku: sku.optional(), name: z.string().trim().min(1).max(200), barcode: barcode.nullish(),
   oldCode: z.string().trim().max(40).nullish().transform(v => v || null),
+  batchTracked: z.boolean().default(false), hasExpiry: z.boolean().default(false),
   uom: z.string().trim().toUpperCase().min(1), category: z.string().trim().max(80).default(''), group: z.string().trim().max(80).default(''),
   kind: z.enum(['stock', 'service', 'nonstock']).default('stock'),
   stdCost: dec('Cost', 4).default('0'), salePrice: dec('Sale price', 4).default('0'), minPrice: dec('Minimum price', 4).default('0'),
@@ -88,10 +89,12 @@ function checkItem(it: ItemInT) {
     if (D(u.factor).lte(0)) throw badRequest(`Factor for ${u.uom} must be more than zero.`)
   }
   if (it.kind !== 'stock' && D(it.reorderLevel).gt(0)) throw badRequest('Only stock items have a reorder level.')
+  if (it.hasExpiry && !it.batchTracked) throw badRequest('Expiry dates are kept per batch: turn on batch tracking for this item.')
+  if (it.batchTracked && it.kind !== 'stock') throw badRequest('Only stock items can be tracked by batch.')
 }
 
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
-  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.active, i.version`
+  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version`
 
 async function readItem(tx: Tx, companyId: string, s: string) {
   const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
@@ -102,6 +105,18 @@ async function readItem(tx: Tx, companyId: string, s: string) {
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
   vat_treatment AS "vatTreatment", currency, stage, active, version`
+
+/** Batch tracking must be on for the company, and can be switched on or off for an item only while it has no stock. */
+async function batchRules(tx: Tx, companyId: string, it: { sku: string; batchTracked: boolean; hasExpiry: boolean }, before?: { batchTracked: boolean; hasExpiry: boolean }) {
+  if (it.batchTracked && !before?.batchTracked) {
+    const on = (await tx.query<{ batch_tracking: boolean }>('SELECT batch_tracking FROM company WHERE id=$1', [companyId])).rows[0]?.batch_tracking
+    if (!on) throw badRequest('Batch and expiry tracking is off for this company. Turn it on in settings first.')
+  }
+  if (before && before.batchTracked !== it.batchTracked) {
+    const q = (await tx.query<{ qty: string }>('SELECT qty FROM item_cost WHERE company_id=$1 AND sku=$2', [companyId, it.sku])).rows[0]?.qty
+    if (q && D(q).gt(0)) throw conflict(`${it.sku} has stock. Batch tracking can be changed only when it has none.`)
+  }
+}
 
 /** Category and group must be on their lists (a group under its category); a record may keep a value that was since deactivated. */
 async function itemLists(tx: Tx, companyId: string, it: { category: string; group: string }, before?: { category: string; group: string }) {
@@ -216,10 +231,11 @@ export async function masterRoutes(app: FastifyInstance) {
       checkItem(it)
       await itemLists(tx, p.companyId, it)
       await oldCodeFree(tx, p.companyId, it.oldCode)
+      await batchRules(tx, p.companyId, it)
       await tx.query(
-        `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin, old_code)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-        [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.oldCode])
+        `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin, old_code, batch_tracked, has_expiry)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+        [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.oldCode, it.batchTracked, it.hasExpiry])
       for (const u of it.units)
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null])
       await writeBarcodes(tx, p.companyId, it)
@@ -241,12 +257,13 @@ export async function masterRoutes(app: FastifyInstance) {
       if (!before) throw notFound('Item')
       await itemLists(tx, p.companyId, it, before)
       await oldCodeFree(tx, p.companyId, it.oldCode, s)
+      await batchRules(tx, p.companyId, it, before)
       const r = await tx.query(
         `UPDATE item SET name=$3, barcode=$4, uom=$5, category=$6, item_group=$7, kind=$8, std_cost=$9, sale_price=$10, min_price=$11,
-                reorder_level=$12, tax_code=$13, hs_code=$14, origin=$15, active=$16, old_code=$18, version=version+1
+                reorder_level=$12, tax_code=$13, hs_code=$14, origin=$15, active=$16, old_code=$18, batch_tracked=$19, has_expiry=$20, version=version+1
           WHERE company_id=$1 AND sku=$2 AND version=$17`,
         [p.companyId, s, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice,
-          it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version, it.oldCode])
+          it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version, it.oldCode, it.batchTracked, it.hasExpiry])
       if (!r.rowCount) throw conflict('Someone else saved this item after you opened it. Reload and try again.')
       await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
       for (const u of it.units)

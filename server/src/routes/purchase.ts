@@ -10,6 +10,7 @@ import { postJournal, type PostLine } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
 import { me } from '../app.js'
 import { checkListValue } from '../lists.js'
+import { BatchInZ } from '../batchz.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -281,14 +282,14 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'procurement', 'post')
     const id = (req.params as { id: string }).id
-    const b = z.object({ date: docDate, deliveryNote: z.string().max(60).default(''), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true) })).optional() }).parse(req.body ?? {})
+    const b = z.object({ date: docDate, deliveryNote: z.string().max(60).default(''), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), batches: z.array(BatchInZ).max(200).optional() })).optional() }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
       const o0 = await readPO(tx, p.companyId, id)
       if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Purchase order')
       const st = (await tx.query(`SELECT status FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
       if (st !== 'open' && st !== 'partly_received') throw conflict(st === 'draft' ? 'Confirm the order before receiving goods.' : `A ${st.replace('_', ' ')} order cannot receive goods.`)
       const o = (await readPO(tx, p.companyId, id))!
-      const want = b.lines ?? o.lines.filter(l => D(l.toReceive).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toReceive) }))
+      const want: { lineNo: number; qty: Decimal; batches?: z.infer<typeof BatchInZ>[] }[] = b.lines ?? o.lines.filter(l => D(l.toReceive).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toReceive) }))
       if (!want.length) throw conflict('Everything on this order has been received.')
       const seen = new Set<number>()
       const rows = want.map(w => {
@@ -297,7 +298,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const l = o.lines.find(x => x.lineNo === w.lineNo)
         if (!l) throw badRequest(`Line ${w.lineNo} is not on this order.`)
         if (w.qty.gt(l.toReceive)) throw conflict(`${l.sku}: only ${D(l.toReceive).toFixed()} is still due on this order; you entered ${w.qty.toFixed()}.`)
-        return { ...l, take: w.qty }
+        return { ...l, take: w.qty, batches: w.batches }
       }).sort(bySku)
       const rid = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'GRN', b.date)
@@ -308,7 +309,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       for (const l of rows) {
         const it = await stockItem(tx, p.companyId, l.sku)
         checkQty(l.take, it.decimals, l.sku)
-        const r = await stockIn(tx, doc, { sku: l.sku, wh: o.wh, qty: l.take, unitCost: D(l.unitPrice), kind: 'receipt', newStock: true })
+        const r = await stockIn(tx, doc, { sku: l.sku, wh: o.wh, qty: l.take, unitCost: D(l.unitPrice), kind: 'receipt', newStock: true, batches: l.batches })
         await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value) VALUES ($1,$2,$3,$4,$5,$6,$7)',
           [p.companyId, rid, l.lineNo, l.sku, l.take.toFixed(4), D(l.unitPrice).toFixed(4), r.value.toFixed(2)])
         await tx.query('UPDATE purchase_order_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])

@@ -3,12 +3,13 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, requireBranch, canBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
+import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
 import { me } from '../app.js'
+import { BatchInZ, BatchOutZ } from '../batchz.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -129,7 +130,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         [...params, q.from])).rows[0].qty : '0'
       const rows = (await tx.query(
         `SELECT m.id, m.move_date AS date, m.sku, i.name, m.wh, w.name AS "whName", m.kind, m.qty_in AS "qtyIn", m.qty_out AS "qtyOut",
-                m.unit_cost AS "unitCost", m.value, m.balance_qty AS "balanceAtWh", m.doc_type AS "docType", m.doc_id AS "docId", m.doc_no AS "docNo"
+                m.unit_cost AS "unitCost", m.value, m.balance_qty AS "balanceAtWh", m.doc_type AS "docType", m.doc_id AS "docId", m.doc_no AS "docNo", m.batch_no AS "batchNo"
            FROM stock_move m JOIN warehouse w ON w.company_id=m.company_id AND w.id=m.wh JOIN item i ON i.company_id=m.company_id AND i.sku=m.sku
           WHERE ${where} AND ($7::date IS NULL OR m.move_date >= $7) AND ($8::date IS NULL OR m.move_date <= $8)
           ORDER BY m.move_date, m.id`, [...params, q.from ?? null, q.to ?? null])).rows
@@ -166,7 +167,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'post')
     const b = z.object({
       date: docDate, wh: z.string().min(1), reason: z.enum(['opening', 'count', 'damage', 'write_off', 'found', 'other']), notes: z.string().max(500).default(''),
-      lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional() })).min(1).max(1000),
+      lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional() })).min(1).max(1000),
     }).parse(req.body)
     if (b.reason === 'opening' && b.lines.some(l => l.qty.isNeg() || !l.unitCost)) throw badRequest('Opening stock lines need a positive quantity and a unit cost.')
     if ((b.reason === 'damage' || b.reason === 'write_off') && b.lines.some(l => l.qty.isPos())) throw badRequest('Damage and write-off only remove stock.')
@@ -189,10 +190,12 @@ export async function inventoryRoutes(app: FastifyInstance) {
         let value: Decimal, unit: Decimal
         if (l.qty.isPos()) {
           unit = l.unitCost ?? await currentCost(tx, p.companyId, l.sku)
-          value = (await stockIn(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty, unitCost: unit, kind: b.reason === 'opening' ? 'opening' : 'adjust_in', newStock: true })).value
+          value = (await stockIn(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty, unitCost: unit, kind: b.reason === 'opening' ? 'opening' : 'adjust_in', newStock: true, batches: l.batches })).value
           jl.push({ purpose: 'inventory', debit: value }, { purpose: contra, credit: value })
         } else {
-          const out = await stockOut(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty.abs(), kind: 'adjust_out', leavesCompany: true, whName: w.name })
+          // Removing stock may name batches (by default earliest expiry first); expired stock can be written off.
+          const out = await stockOut(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty.abs(), kind: 'adjust_out', leavesCompany: true, whName: w.name, allowExpired: true,
+            batches: l.batches?.map(x => ({ batchNo: x.batchNo, qty: x.qty })) })
           value = out.value; unit = out.unitCost
           jl.push({ purpose: contra, debit: value }, { purpose: 'inventory', credit: value })
         }
@@ -308,6 +311,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'post')
     const id = (req.params as { id: string }).id
+    // Optional: which batches to send on a line; by default the earliest expiry goes first.
+    const b = z.object({ lines: z.array(z.object({ lineNo: z.number().int().positive(), batches: z.array(BatchOutZ).min(1).max(200) })).optional() }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
       const t = await readTransfer(tx, p.companyId, id)
       if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
@@ -321,9 +326,13 @@ export async function inventoryRoutes(app: FastifyInstance) {
       let total = D(0)
       for (const l of [...t.lines].sort(bySku)) {
         await stockItem(tx, p.companyId, l.sku)
-        const out = await stockOut(tx, doc, { sku: l.sku, wh: t.fromWh, qty: D(l.qty), kind: 'transfer_out', leavesCompany: false, whName: t.fromName })
+        const out = await stockOut(tx, doc, { sku: l.sku, wh: t.fromWh, qty: D(l.qty), kind: 'transfer_out', leavesCompany: false, whName: t.fromName,
+          batches: b.lines?.find(x => x.lineNo === l.lineNo)?.batches })
         await tx.query('UPDATE transfer_line SET dispatched_qty=qty, unit_cost=$4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3',
           [p.companyId, id, l.lineNo, out.unitCost.toFixed(4)])
+        // Remember which batches left, so the destination receives the same ones.
+        for (const x of out.batches)
+          await tx.query('INSERT INTO transfer_batch (company_id, transfer_id, line_no, batch_no, dispatched) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, l.lineNo, x.batchNo, x.qty.toFixed(4)])
         total = total.plus(out.value)
       }
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: 'transfer_dispatch', sourceId: id,
@@ -370,7 +379,20 @@ export async function inventoryRoutes(app: FastifyInstance) {
       for (const l of rows) {
         const it = await stockItem(tx, p.companyId, l.sku)
         checkQty(l.take, it.decimals, l.sku)
-        const r = await stockIn(tx, doc, { sku: l.sku, wh: t.toWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false })
+        // Batches in transit on this line, earliest expiry first, take what is received.
+        const tb = (await tx.query<{ batch_no: string; left: string }>(
+          `SELECT t.batch_no, t.dispatched - t.received AS left FROM transfer_batch t JOIN item_batch b ON b.company_id=t.company_id AND b.sku=$4 AND b.batch_no=t.batch_no
+            WHERE t.company_id=$1 AND t.transfer_id=$2 AND t.line_no=$3 AND t.dispatched > t.received ORDER BY b.expiry_date NULLS LAST, t.batch_no FOR UPDATE OF t`,
+          [p.companyId, id, l.lineNo, l.sku])).rows
+        const batches: { batchNo: string; qty: Decimal }[] = []
+        let need = l.take
+        for (const x of tb) {
+          if (need.lte(0)) break
+          const q = Decimal.min(need, D(x.left))
+          batches.push({ batchNo: x.batch_no, qty: q }); need = need.minus(q)
+          await tx.query('UPDATE transfer_batch SET received = received + $5 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3 AND batch_no=$4', [p.companyId, id, l.lineNo, x.batch_no, q.toFixed(4)])
+        }
+        const r = await stockIn(tx, doc, { sku: l.sku, wh: t.toWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false, batches: batches.length ? batches : undefined })
         await tx.query('UPDATE transfer_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
         total = total.plus(r.value)
       }
@@ -382,6 +404,45 @@ export async function inventoryRoutes(app: FastifyInstance) {
       await audit(tx, p, 'receive', 'transfer', id, { status }, { status: newStatus, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
       const after = (await readTransfer(tx, p.companyId, id))!
       return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
+    })
+  })
+
+  // ---- Batches and expiry ----------------------------------------------------
+  /**
+   * Stock by batch, earliest expiry first (the order to pick in), with days left and whether it has expired.
+   * Sales can read it too, to see which batch will go out.
+   */
+  app.get('/stock/batches', async req => {
+    const p = me(req)
+    if (!can(p, 'inventory', 'view') && !can(p, 'sales', 'view')) throw forbidden()
+    const q = z.object({ sku: z.string().trim().toUpperCase().optional(), wh: z.string().optional(), expiringWithin: z.coerce.number().int().min(0).max(3650).optional() }).parse(req.query)
+    const branches = p.branches === 'all' ? null : p.branches
+    return (await cq(db, p.companyId,
+      `SELECT s.sku, i.name, s.wh, w.name AS "whName", w.branch_id AS "branchId", s.batch_no AS "batchNo", b.mfg_date AS "mfgDate", b.expiry_date AS "expiryDate",
+              s.on_hand AS "onHand", b.expiry_date - $5::date AS "daysToExpiry", COALESCE(b.expiry_date <= $5::date, false) AS expired
+         FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
+         JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
+        WHERE s.company_id=$1 AND s.on_hand > 0 AND ($2::text IS NULL OR s.sku=$2) AND ($3::text IS NULL OR s.wh=$3)
+          AND ($4::int IS NULL OR b.expiry_date <= $5::date + $4) AND ($6::text[] IS NULL OR w.branch_id = ANY($6))
+        ORDER BY s.sku, s.wh, b.expiry_date NULLS LAST, s.batch_no`, [p.companyId, q.sku ?? null, q.wh ?? null, q.expiringWithin ?? null, today(), branches])).rows
+  })
+
+  /** Company switches: batch and expiry tracking on or off, and how many days ahead to warn about expiry. */
+  app.get('/settings/batches', async req => {
+    const p = me(req)
+    return (await cq(db, p.companyId, 'SELECT batch_tracking AS "batchTracking", expiry_alert_days AS "expiryAlertDays" FROM company WHERE id=$1', [p.companyId])).rows[0]
+  })
+  app.put('/settings/batches', async req => {
+    const p = me(req)
+    if (!can(p, 'settings', 'create')) throw forbidden('Only an administrator can change this setting.')
+    const b = z.object({ batchTracking: z.boolean(), expiryAlertDays: z.number().int().min(0).max(365).default(30) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('SELECT batch_tracking, expiry_alert_days FROM company WHERE id=$1', [p.companyId])).rows[0]
+      if (!b.batchTracking && (await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND batch_tracked LIMIT 1', [p.companyId])).rowCount)
+        throw conflict('Some items are tracked by batch. Turn it off on those items first.')
+      await tx.query('UPDATE company SET batch_tracking=$2, expiry_alert_days=$3 WHERE id=$1', [p.companyId, b.batchTracking, b.expiryAlertDays])
+      await audit(tx, p, 'update', 'company_setting', 'batches', before, b, req.ip)
+      return b
     })
   })
 

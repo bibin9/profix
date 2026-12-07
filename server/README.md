@@ -148,6 +148,17 @@ cash sale may stay uncollected. `/api/sales/cash-collection` shows each cash sal
 `/api/alerts` flags cash sales not collected in time to management and to the salesperson. Sale type and salesman
 cannot be changed after posting.
 
+## Batches and expiry
+
+Switched on for the company in settings (`/api/settings/batches`), then per item (`batchTracked`, `hasExpiry`).
+An item can change only while it has no stock. A batch number belongs to one item with its manufacturing and expiry
+dates; stock is held per batch and warehouse. Every stock-in of a batch item names its batches (adding up to the
+line): goods receipts, opening stock, stock found, returns. Stock leaves by the batches chosen, or else earliest
+expiry first (FEFO); expired batches are never sold or moved, only written off. Transfers carry their batches to the
+receiving warehouse; returns go back into the batch delivered. `/api/stock/batches` lists stock by batch in picking
+order with days to expiry; `/api/alerts` warns inventory users of batches expired or expiring within the company's
+alert days (default 30), in their branches. Each stock movement records its batch.
+
 ## API
 
 | Method | Path | Who |
@@ -193,6 +204,8 @@ cannot be changed after posting.
 | GET | /api/purchase-bills/:id/landed-cost | finance: view |
 | GET | /api/sales/cash-collection | sales or finance: view (sales sees own) |
 | GET | /api/alerts | signed in |
+| GET | /api/stock/batches | inventory or sales: view |
+| GET, PUT | /api/settings/batches | signed in / settings: create |
 | GET, PUT | /api/settings/cash-collection | signed in / settings: create |
 | GET, POST, PUT | /api/customers/:id/addresses, /api/suppliers/:id/addresses(/:addressId) | crm, sales or procurement: view / create |
 

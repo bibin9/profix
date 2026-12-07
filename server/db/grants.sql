@@ -16,3 +16,5 @@ REVOKE UPDATE, DELETE ON goods_receipt, goods_receipt_line, purchase_bill_line, 
 REVOKE DELETE ON purchase_order, purchase_bill FROM profix_app;
 REVOKE UPDATE, DELETE ON landed_cost_alloc FROM profix_app;
 REVOKE DELETE ON party_address FROM profix_app;
+REVOKE DELETE ON item_batch, stock_batch, transfer_batch FROM profix_app;
+REVOKE UPDATE ON item_batch FROM profix_app;

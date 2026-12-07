@@ -7,8 +7,9 @@ import { requireBranch, canBranch, can, forbidden, notFound, badRequest, conflic
 import { nextDocNo } from '../numbering.js'
 import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
-import { stockIn, stockOut, stockItem, warehouse, checkQty, today } from '../stock.js'
+import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { me } from '../app.js'
+import { BatchInZ, BatchOutZ } from '../batchz.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -560,14 +561,14 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     const id = (req.params as { id: string }).id
-    const b = z.object({ date: docDate, vehicle: z.string().max(40).default(''), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true) })).optional() }).parse(req.body ?? {})
+    const b = z.object({ date: docDate, vehicle: z.string().max(40).default(''), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), batches: z.array(BatchOutZ).max(200).optional() })).optional() }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
       const v0 = await readInvoice(tx, p.companyId, id)
       if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
       requireBranch(p, v0.branchId)
       await tx.query('SELECT 1 FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
       const v = (await readInvoice(tx, p.companyId, id))!
-      const want = b.lines ?? v.lines.filter(l => D(l.toDeliver).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toDeliver) }))
+      const want: { lineNo: number; qty: Decimal; batches?: { batchNo: string; qty: Decimal }[] }[] = b.lines ?? v.lines.filter(l => D(l.toDeliver).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toDeliver) }))
       if (!want.length) throw conflict('Everything on this invoice has been delivered.')
       const seen = new Set<number>()
       const rows = want.map(w => {
@@ -577,7 +578,7 @@ export async function salesRoutes(app: FastifyInstance) {
         if (!l) throw badRequest(`Line ${w.lineNo} is not on this invoice.`)
         if (!l.stock) throw badRequest(`${l.sku} is not a stock item and needs no delivery.`)
         if (w.qty.gt(l.toDeliver)) throw conflict(`${l.sku}: only ${D(l.toDeliver).toFixed()} is left to deliver; you entered ${w.qty.toFixed()}.`)
-        return { ...l, take: w.qty }
+        return { ...l, take: w.qty, batches: w.batches }
       }).sort(bySku)
       const did = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'DN', b.date)
@@ -594,14 +595,19 @@ export async function salesRoutes(app: FastifyInstance) {
           fromRes = Decimal.min(l.take, D(res?.reserved_qty ?? 0))
         }
         let value = D(0), qty = D(0), unitCost = D(0)
+        if (l.batches?.length) {
+          const sum = l.batches.reduce((s, x) => s.plus(x.qty), D(0))
+          if (!sum.eq(l.take)) throw badRequest(`${l.sku}: the batches add up to ${sum.toFixed()}, but you are delivering ${l.take.toFixed()}.`)
+        }
+        const [resBatches, freeBatches] = splitBatches(l.batches, fromRes)
         if (fromRes.gt(0)) {
-          const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, whName: w.name })
+          const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, whName: w.name, batches: resBatches })
           await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, v.soId, l.soLineNo, fromRes.toFixed(4)])
           value = value.plus(out.value); qty = qty.plus(fromRes); unitCost = out.unitCost
         }
         const rest = l.take.minus(fromRes)
         if (rest.gt(0)) {
-          const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: rest, kind: 'issue', leavesCompany: true, whName: w.name })
+          const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: rest, kind: 'issue', leavesCompany: true, whName: w.name, batches: freeBatches })
           value = value.plus(out.value); qty = qty.plus(rest); unitCost = out.unitCost
         }
         await tx.query('INSERT INTO delivery_note_line (company_id, delivery_id, invoice_line_no, sku, qty, unit_cost, value) VALUES ($1,$2,$3,$4,$5,$6,$7)',
@@ -629,7 +635,7 @@ export async function salesRoutes(app: FastifyInstance) {
     if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
     const id = (req.params as { id: string }).id
     const b = z.object({ date: docDate, reason: z.string().trim().min(3).max(300),
-      lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)) })).min(1) }).parse(req.body)
+      lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)), returnBatches: z.array(BatchInZ).max(200).optional() })).min(1) }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const v0 = await readInvoice(tx, p.companyId, id)
       if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
@@ -654,7 +660,7 @@ export async function salesRoutes(app: FastifyInstance) {
                                          WHERE cl.company_id=$1 AND cn.invoice_id=$2 AND cl.invoice_line_no=$3`, [p.companyId, id, l.lineNo])).rows[0]
         const net = last ? D(l.net).minus(prior.net) : r2(D(l.net).mul(share))
         const vat = last ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
-        rows.push({ ...l, take: w.qty, ret: w.returnQty, cancelQty, netC: net, vatC: vat })
+        rows.push({ ...l, take: w.qty, ret: w.returnQty, retBatches: w.returnBatches, cancelQty, netC: net, vatC: vat })
       }
       const subtotal = rows.reduce((s, r) => s.plus(r.netC), D(0)), vat = rows.reduce((s, r) => s.plus(r.vatC), D(0)), total = subtotal.plus(vat)
       const applied = Decimal.min(total, D(v.outstanding))
@@ -672,7 +678,27 @@ export async function salesRoutes(app: FastifyInstance) {
         await tx.query('UPDATE sales_invoice_line SET credited_qty = credited_qty + $4 WHERE company_id=$1 AND invoice_id=$2 AND line_no=$3', [p.companyId, id, r.lineNo, r.take.toFixed(4)])
         if (r.ret.gt(0)) {
           const unit = r4(D(r.deliveredValue).div(r.delivered))
-          const res = await stockIn(tx, doc, { sku: r.sku, wh: v.wh, qty: r.ret, unitCost: unit, kind: 'return_in', newStock: true })
+          // A batch item comes back into the batches named, or by default the batches this invoice delivered, latest first.
+          let batches = r.retBatches?.length ? r.retBatches : undefined
+          if (!batches) {
+            const out = (await tx.query<{ batch_no: string; qty: string }>(
+              `SELECT m.batch_no, sum(m.qty_out) - COALESCE((SELECT sum(r.qty_in) FROM stock_move r JOIN credit_note c ON c.company_id=r.company_id AND c.id=r.doc_id
+                                                              WHERE r.company_id=m.company_id AND c.invoice_id=$2 AND r.sku=m.sku AND r.batch_no=m.batch_no), 0) AS qty
+                 FROM stock_move m JOIN delivery_note d ON d.company_id=m.company_id AND d.id=m.doc_id
+                WHERE m.company_id=$1 AND d.invoice_id=$2 AND m.sku=$3 AND m.batch_no IS NOT NULL GROUP BY m.company_id, m.sku, m.batch_no
+                ORDER BY max(m.id) DESC`,
+              [p.companyId, id, r.sku])).rows
+            if (out.length) {
+              batches = []
+              let need = r.ret
+              for (const x of out) {
+                if (need.lte(0)) break
+                const q = Decimal.min(need, D(x.qty))
+                if (q.gt(0)) { batches.push({ batchNo: x.batch_no, qty: q }); need = need.minus(q) }
+              }
+            }
+          }
+          const res = await stockIn(tx, doc, { sku: r.sku, wh: v.wh, qty: r.ret, unitCost: unit, kind: 'return_in', newStock: true, batches })
           returnedValue = returnedValue.plus(res.value)
         }
         // Credited and no longer to be delivered: release what the order still holds for it.
@@ -828,16 +854,39 @@ export async function salesRoutes(app: FastifyInstance) {
     return { allowedDays: rows[0]?.allowedDays ?? (await cq(db, p.companyId, 'SELECT cash_collect_days FROM company WHERE id=$1', [p.companyId])).rows[0].cash_collect_days, salesmen, rows }
   })
 
-  /** Alerts for the signed-in user: cash sales not collected within the allowed days (all for management, own for a salesperson). */
+  /**
+   * Alerts for the signed-in user: cash sales not collected within the allowed days (all for management,
+   * own for a salesperson), and batches expired or expiring soon in the user's branches (inventory users).
+   */
   app.get('/alerts', async req => {
     const p = me(req)
-    if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) return []
-    const rows = (await cashRows(p, { asOf: today() })).filter(r => r.status === 'overdue')
-    return rows.map(r => ({
-      type: 'cash_sale_uncollected', severity: Number(r.daysOpen) > Number(r.allowedDays) + 7 ? 'high' : 'medium',
-      invoiceId: r.invoiceId, docNo: r.docNo, customerName: r.customerName, salesmanName: r.salesmanName, amount: r.outstanding, daysOpen: Number(r.daysOpen),
-      message: `Cash sale ${r.docNo} to ${r.customerName} by ${r.salesmanName ?? 'unknown'}: AED ${D(r.outstanding).toFixed(2)} not collected after ${r.daysOpen} days.`,
-    }))
+    const out: Record<string, unknown>[] = []
+    if (can(p, 'sales', 'view') || can(p, 'finance', 'view')) {
+      const rows = (await cashRows(p, { asOf: today() })).filter(r => r.status === 'overdue')
+      out.push(...rows.map(r => ({
+        type: 'cash_sale_uncollected', severity: Number(r.daysOpen) > Number(r.allowedDays) + 7 ? 'high' : 'medium',
+        invoiceId: r.invoiceId, docNo: r.docNo, customerName: r.customerName, salesmanName: r.salesmanName, amount: r.outstanding, daysOpen: Number(r.daysOpen),
+        message: `Cash sale ${r.docNo} to ${r.customerName} by ${r.salesmanName ?? 'unknown'}: AED ${D(r.outstanding).toFixed(2)} not collected after ${r.daysOpen} days.`,
+      })))
+    }
+    if (can(p, 'inventory', 'view')) {
+      const branches = p.branches === 'all' ? null : p.branches
+      const rows = (await cq(db, p.companyId,
+        `SELECT s.sku, i.name, s.wh, w.name AS "whName", s.batch_no AS "batchNo", b.expiry_date AS "expiryDate", s.on_hand AS "onHand", b.expiry_date - $2::date AS days
+           FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
+           JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh JOIN company c ON c.id=s.company_id
+          WHERE s.company_id=$1 AND s.on_hand > 0 AND b.expiry_date IS NOT NULL AND b.expiry_date <= $2::date + c.expiry_alert_days
+            AND ($3::text[] IS NULL OR w.branch_id = ANY($3))
+          ORDER BY b.expiry_date, s.sku`, [p.companyId, today(), branches])).rows
+      out.push(...rows.map(r => {
+        const days = Number(r.days)
+        return { type: days <= 0 ? 'batch_expired' : 'batch_expiring', severity: days <= 0 ? 'high' : days <= 7 ? 'medium' : 'low',
+          sku: r.sku, wh: r.wh, batchNo: r.batchNo, expiryDate: r.expiryDate, onHand: r.onHand, daysToExpiry: days,
+          message: days <= 0 ? `${r.name} batch ${r.batchNo} in ${r.whName} expired on ${r.expiryDate}: ${D(r.onHand).toFixed()} still in stock.`
+                             : `${r.name} batch ${r.batchNo} in ${r.whName} expires in ${days} days (${r.expiryDate}): ${D(r.onHand).toFixed()} in stock.` }
+      }))
+    }
+    return out
   })
 
   app.get('/settings/cash-collection', async req => {

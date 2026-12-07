@@ -78,7 +78,7 @@ test('cash sales booked but collected weeks later are tracked: days to collect, 
 test('alerts flag uncollected cash sales to management and to the salesperson who made them', async () => {
   const fin = (await get('/api/alerts', FIN)).json() as Row[]
   assert.equal(fin.length, 1); assert.equal(fin[0]!.invoiceId, unpaid); assert.equal(fin[0]!.severity, 'high')
-  assert.match(fin[0]!.message, /not collected after 20 days/)
+  assert.match(fin[0]!.message!, /not collected after 20 days/)
   assert.equal(((await get('/api/alerts', SAL)).json() as Row[]).length, 1)
   assert.deepEqual((await get('/api/alerts', WH)).json(), []) // not their sales
   assert.deepEqual((await get('/api/alerts', HR)).json(), [])

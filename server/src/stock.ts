@@ -52,19 +52,65 @@ export async function currentCost(tx: Tx, companyId: string, sku: string): Promi
 
 interface MoveDoc { companyId: string; userId: string | null; date: string; docType: string; docId: string; docNo: string; partyId?: string | null }
 
-async function writeMove(tx: Tx, d: MoveDoc, m: { sku: string; wh: string; kind: string; qtyIn?: Decimal; qtyOut?: Decimal; unitCost: Decimal; value: Decimal; balance: Decimal }) {
+async function writeMove(tx: Tx, d: MoveDoc, m: { sku: string; wh: string; kind: string; qtyIn?: Decimal; qtyOut?: Decimal; unitCost: Decimal; value: Decimal; balance: Decimal; batchNo?: string }) {
   await tx.query(
-    `INSERT INTO stock_move (company_id, move_date, sku, wh, kind, qty_in, qty_out, unit_cost, value, balance_qty, doc_type, doc_id, doc_no, party_id, user_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    `INSERT INTO stock_move (company_id, move_date, sku, wh, kind, qty_in, qty_out, unit_cost, value, balance_qty, doc_type, doc_id, doc_no, party_id, user_id, batch_no)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [d.companyId, d.date, m.sku, m.wh, m.kind, (m.qtyIn ?? D(0)).toFixed(4), (m.qtyOut ?? D(0)).toFixed(4), m.unitCost.toFixed(4), m.value.toFixed(2),
-      m.balance.toFixed(4), d.docType, d.docId, d.docNo, d.partyId ?? null, d.userId])
+      m.balance.toFixed(4), d.docType, d.docId, d.docNo, d.partyId ?? null, d.userId, m.batchNo ?? null])
+}
+
+/** A batch on a stock-in line: dates are needed the first time a batch number is seen. */
+export interface BatchIn { batchNo: string; qty: Decimal; mfgDate?: string | null; expiryDate?: string | null }
+/** A batch chosen on a stock-out line. */
+export interface BatchOut { batchNo: string; qty: Decimal }
+
+async function batchInfo(tx: Tx, companyId: string, sku: string) {
+  const r = await tx.query<{ batch_tracked: boolean; has_expiry: boolean; on: boolean }>(
+    `SELECT i.batch_tracked, i.has_expiry, c.batch_tracking AS on FROM item i JOIN company c ON c.id=i.company_id WHERE i.company_id=$1 AND i.sku=$2`, [companyId, sku])
+  const x = r.rows[0]
+  return { tracked: !!x && x.on && x.batch_tracked, hasExpiry: !!x?.has_expiry }
+}
+
+/** Batches on a line must add up to the line, each batch once. */
+function checkBatchSum(sku: string, qty: Decimal, batches: { batchNo: string; qty: Decimal }[]) {
+  const seen = new Set<string>()
+  let sum = D(0)
+  for (const b of batches) {
+    if (!b.batchNo.trim()) throw badRequest(`${sku}: enter the batch number.`)
+    if (seen.has(b.batchNo)) throw badRequest(`${sku}: batch ${b.batchNo} is listed twice.`)
+    seen.add(b.batchNo)
+    if (b.qty.lte(0)) throw badRequest(`${sku}: each batch needs a quantity.`)
+    sum = sum.plus(b.qty)
+  }
+  if (!sum.eq(qty)) throw badRequest(`${sku}: the batches add up to ${sum.toFixed()}, but the line is ${qty.toFixed()}.`)
+}
+
+/** Register a batch number or check it against what is already known. */
+async function ensureBatch(tx: Tx, companyId: string, sku: string, hasExpiry: boolean, b: BatchIn) {
+  const known = (await tx.query<{ mfg_date: string | null; expiry_date: string | null }>('SELECT mfg_date, expiry_date FROM item_batch WHERE company_id=$1 AND sku=$2 AND batch_no=$3', [companyId, sku, b.batchNo])).rows[0]
+  if (known) {
+    if (b.expiryDate && known.expiry_date && b.expiryDate !== known.expiry_date)
+      throw badRequest(`${sku}: batch ${b.batchNo} is already recorded with expiry ${known.expiry_date}, not ${b.expiryDate}.`)
+    if (b.mfgDate && known.mfg_date && b.mfgDate !== known.mfg_date)
+      throw badRequest(`${sku}: batch ${b.batchNo} is already recorded as made on ${known.mfg_date}, not ${b.mfgDate}.`)
+    return
+  }
+  if (hasExpiry && !b.expiryDate) throw badRequest(`${sku}: enter the expiry date of batch ${b.batchNo}.`)
+  if (b.mfgDate && b.expiryDate && b.expiryDate <= b.mfgDate) throw badRequest(`${sku}: batch ${b.batchNo} expires before it was made.`)
+  await tx.query('INSERT INTO item_batch (company_id, sku, batch_no, mfg_date, expiry_date) VALUES ($1,$2,$3,$4,$5)', [companyId, sku, b.batchNo, b.mfgDate ?? null, b.expiryDate ?? null])
 }
 
 /**
  * Stock in. New stock (receipts, opening, found) is averaged in: (qty × avg + in qty × cost) ÷ total.
  * A transfer receipt (newStock false) is already in the company's quantity, so the average does not change.
+ * A batch item needs its batches (adding up to the quantity); each batch gets its own ledger line.
  */
-export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; unitCost: Decimal; kind: string; newStock: boolean }) {
+export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; unitCost: Decimal; kind: string; newStock: boolean; batches?: BatchIn[] }) {
+  const bi = await batchInfo(tx, d.companyId, f.sku)
+  if (bi.tracked && !f.batches?.length) throw badRequest(`${f.sku} is tracked by batch: enter the batch number${bi.hasExpiry ? ' and expiry date' : ''}.`)
+  if (!bi.tracked && f.batches?.length) throw badRequest(`${f.sku} is not tracked by batch.`)
+  if (f.batches?.length) checkBatchSum(f.sku, f.qty, f.batches)
   const cost = await lockCost(tx, d.companyId, f.sku)
   if (f.newStock) {
     const q0 = D(cost.qty), a0 = D(cost.avg_cost), q1 = q0.plus(f.qty)
@@ -75,7 +121,20 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
   const onHand = D(bal.on_hand).plus(f.qty)
   await tx.query('UPDATE stock_balance SET on_hand=$4, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3', [d.companyId, f.sku, f.wh, onHand.toFixed(4)])
   const value = r2(f.qty.mul(f.unitCost))
-  await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyIn: f.qty, unitCost: r4(f.unitCost), value, balance: onHand })
+  if (!f.batches?.length) {
+    await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyIn: f.qty, unitCost: r4(f.unitCost), value, balance: onHand })
+    return { value }
+  }
+  let running = D(bal.on_hand), left = value
+  for (const [i, b] of [...f.batches].sort((x, y) => x.batchNo < y.batchNo ? -1 : 1).entries()) {
+    await ensureBatch(tx, d.companyId, f.sku, bi.hasExpiry, b)
+    await tx.query(`INSERT INTO stock_batch (company_id, sku, wh, batch_no, on_hand) VALUES ($1,$2,$3,$4,$5)
+                    ON CONFLICT (company_id, sku, wh, batch_no) DO UPDATE SET on_hand = stock_batch.on_hand + EXCLUDED.on_hand`, [d.companyId, f.sku, f.wh, b.batchNo, b.qty.toFixed(4)])
+    running = running.plus(b.qty)
+    const v = i === f.batches.length - 1 ? left : r2(b.qty.mul(f.unitCost))
+    left = left.minus(v)
+    await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyIn: b.qty, unitCost: r4(f.unitCost), value: v, balance: running, batchNo: b.batchNo })
+  }
   return { value }
 }
 
@@ -83,20 +142,82 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
  * Stock out at the current average cost. Only available stock (on hand less reserved) can leave,
  * unless fromReserved (a delivery against its own reservation). Stock leaving the company
  * (issues, write-offs) reduces the costed quantity; a transfer dispatch (leavesCompany false) does not.
+ * A batch item leaves from the batches given, or else earliest expiry first (FEFO). Expired batches
+ * are skipped and refused unless allowExpired (write-off of expired goods).
  */
-export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; kind: string; leavesCompany: boolean; fromReserved?: boolean; whName?: string }) {
+export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; kind: string; leavesCompany: boolean; fromReserved?: boolean; whName?: string;
+  batches?: BatchOut[]; allowExpired?: boolean; asOf?: string }) {
+  const bi = await batchInfo(tx, d.companyId, f.sku)
+  if (!bi.tracked && f.batches?.length) throw badRequest(`${f.sku} is not tracked by batch.`)
+  if (f.batches?.length) checkBatchSum(f.sku, f.qty, f.batches)
   const cost = await lockCost(tx, d.companyId, f.sku)
   const unit = D(cost.qty).gt(0) || D(cost.avg_cost).gt(0) ? D(cost.avg_cost) : await currentCost(tx, d.companyId, f.sku)
   const bal = await lockBalance(tx, d.companyId, f.sku, f.wh)
   const available = f.fromReserved ? D(bal.reserved) : D(bal.on_hand).minus(bal.reserved)
   if (available.lt(f.qty))
     throw conflict(`Not enough stock of ${f.sku} in ${f.whName ?? f.wh}: ${Decimal.max(available, 0).toString()} available, ${f.qty.toString()} needed.`)
+  // Pick batches before anything changes.
+  let picked: { batchNo: string; qty: Decimal; expiryDate: string | null }[] = []
+  if (bi.tracked) {
+    const asOf = f.asOf ?? d.date
+    const rows = (await tx.query<{ batch_no: string; on_hand: string; expiry_date: string | null }>(
+      `SELECT s.batch_no, s.on_hand, b.expiry_date FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
+        WHERE s.company_id=$1 AND s.sku=$2 AND s.wh=$3 AND s.on_hand > 0 ORDER BY b.expiry_date NULLS LAST, s.batch_no FOR UPDATE OF s`, [d.companyId, f.sku, f.wh])).rows
+    const expired = (e: string | null) => !!e && e <= asOf
+    if (f.batches?.length) {
+      for (const b of f.batches) {
+        const r = rows.find(x => x.batch_no === b.batchNo)
+        if (!r) throw conflict(`${f.sku}: batch ${b.batchNo} has no stock in ${f.whName ?? f.wh}.`)
+        if (D(r.on_hand).lt(b.qty)) throw conflict(`${f.sku}: batch ${b.batchNo} has ${D(r.on_hand).toFixed()} in ${f.whName ?? f.wh}; ${b.qty.toFixed()} needed.`)
+        if (expired(r.expiry_date) && !f.allowExpired) throw conflict(`${f.sku}: batch ${b.batchNo} expired on ${r.expiry_date} and cannot be ${f.kind === 'issue' ? 'sold' : 'moved'}.`)
+        picked.push({ batchNo: b.batchNo, qty: b.qty, expiryDate: r.expiry_date })
+      }
+    } else {
+      let need = f.qty
+      for (const r of rows) {
+        if (need.lte(0)) break
+        if (expired(r.expiry_date) && !f.allowExpired) continue
+        const take = Decimal.min(need, D(r.on_hand))
+        picked.push({ batchNo: r.batch_no, qty: take, expiryDate: r.expiry_date })
+        need = need.minus(take)
+      }
+      if (need.gt(0)) {
+        const blocked = rows.filter(r => expired(r.expiry_date)).reduce((s, r) => s.plus(r.on_hand), D(0))
+        throw conflict(`Not enough unexpired stock of ${f.sku} in ${f.whName ?? f.wh}: ${f.qty.minus(need).toFixed()} available, ${f.qty.toFixed()} needed${blocked.gt(0) ? ` (${blocked.toFixed()} expired)` : ''}.`)
+      }
+    }
+  }
   if (f.leavesCompany)
     await tx.query('UPDATE item_cost SET qty = qty - $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4)])
   const onHand = D(bal.on_hand).minus(f.qty)
   await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3',
     [d.companyId, f.sku, f.wh, onHand.toFixed(4), f.fromReserved ? f.qty.toFixed(4) : '0'])
   const value = r2(f.qty.mul(unit))
-  await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: f.qty, unitCost: unit, value, balance: onHand })
-  return { value, unitCost: unit }
+  if (!picked.length) {
+    await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: f.qty, unitCost: unit, value, balance: onHand })
+    return { value, unitCost: unit, batches: [] as { batchNo: string; qty: Decimal; expiryDate: string | null }[] }
+  }
+  let running = D(bal.on_hand), left = value
+  for (const [i, b] of picked.entries()) {
+    await tx.query('UPDATE stock_batch SET on_hand = on_hand - $5 WHERE company_id=$1 AND sku=$2 AND wh=$3 AND batch_no=$4', [d.companyId, f.sku, f.wh, b.batchNo, b.qty.toFixed(4)])
+    running = running.minus(b.qty)
+    const v = i === picked.length - 1 ? left : r2(b.qty.mul(unit))
+    left = left.minus(v)
+    await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: b.qty, unitCost: unit, value: v, balance: running, batchNo: b.batchNo })
+  }
+  return { value, unitCost: unit, batches: picked }
+}
+
+/** Split chosen batches into the first `qty` and the rest (a delivery taken partly from its reservation). */
+export function splitBatches(batches: BatchOut[] | undefined, qty: Decimal): [BatchOut[] | undefined, BatchOut[] | undefined] {
+  if (!batches?.length) return [undefined, undefined]
+  const a: BatchOut[] = [], b: BatchOut[] = []
+  let need = qty
+  for (const x of batches) {
+    const take = Decimal.min(need, x.qty)
+    if (take.gt(0)) a.push({ batchNo: x.batchNo, qty: take })
+    if (x.qty.gt(take)) b.push({ batchNo: x.batchNo, qty: x.qty.minus(take) })
+    need = need.minus(take)
+  }
+  return [a.length ? a : undefined, b.length ? b : undefined]
 }
