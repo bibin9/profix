@@ -114,3 +114,32 @@ test('a sales line shows what this customer last paid for the item, newest first
   assert.equal(all.last.unitPrice, '35.0000'); assert.equal(all.history.length, 3)
   assert.equal((await get('/api/sales/last-prices?customerId=c1&sku=LED-12', HR)).statusCode, 403)
 })
+
+// ---- Customer and supplier addresses --------------------------------------
+
+test('customers and suppliers carry a full address and any number of delivery addresses; the invoice shows the address', async () => {
+  const c = await send('POST', '/api/customers', {
+    name: 'Bay Square Fit-Out LLC', contact: 'Nadia Farouk', phone: '+971 4 555 0190',
+    address: 'Office 1204, Bay Square Building 7', address2: 'Al Abraj Street', area: 'Business Bay', city: 'Dubai', state: 'Dubai', poBox: '123456', country: 'AE',
+  }, SAL)
+  assert.equal(c.statusCode, 200, c.body)
+  const id = c.json().id
+  assert.equal(c.json().area, 'Business Bay'); assert.equal(c.json().poBox, '123456'); assert.equal(c.json().address2, 'Al Abraj Street')
+  const site = await send('POST', `/api/customers/${id}/addresses`, { label: 'Site: Marina Heights tower', address: 'Plot 39, Al Marsa Street', area: 'Dubai Marina', city: 'Dubai', contact: 'Site engineer', phone: '+971 50 555 0111', defaultDelivery: true }, SAL)
+  assert.equal(site.statusCode, 200, site.body); assert.equal(site.json().defaultDelivery, true)
+  const store = await send('POST', `/api/customers/${id}/addresses`, { label: 'Store: Al Quoz', address: 'Warehouse 14, Street 8', area: 'Al Quoz Industrial 3', city: 'Dubai', defaultDelivery: true }, SAL)
+  assert.equal(store.statusCode, 200)
+  const all = (await get(`/api/customers/${id}/addresses`, SAL)).json() as { label: string; defaultDelivery: boolean }[]
+  assert.equal(all.length, 2); assert.deepEqual(all.filter(a => a.defaultDelivery).map(a => a.label), ['Store: Al Quoz']) // only one default
+  assert.equal((await send('POST', `/api/customers/${id}/addresses`, { label: 'X', address: 'Y', city: 'Gotham' }, SAL)).statusCode, 400)
+  assert.equal((await send('POST', `/api/customers/${id}/addresses`, { label: 'X', address: 'Y' }, WH)).statusCode, 403)
+  const off = await send('PUT', `/api/customers/${id}/addresses/${site.json().id}`, { ...site.json(), active: false, defaultDelivery: false }, SAL)
+  assert.equal(off.statusCode, 200, off.body); assert.equal(off.json().active, false)
+  assert.equal((await send('PUT', `/api/customers/${id}/addresses/${site.json().id}`, { ...site.json(), active: false }, SAL)).statusCode, 409) // stale version
+  assert.equal((await get(`/api/suppliers/${id}/addresses`, FIN)).statusCode, 404) // a customer is not a supplier
+  const s = await send('POST', '/api/suppliers', { name: 'Ningbo Lumen Co.', address: 'No. 88 Jiangnan Road', area: 'Beilun', city: 'Shenzhen', state: 'Guangdong', postalCode: '315800', country: 'CN', vatTreatment: 'overseas' }, FIN)
+  assert.equal(s.statusCode, 200, s.body); assert.equal(s.json().postalCode, '315800')
+  const inv = await send('POST', '/api/sales-invoices', { customerId: id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }] }, SAL)
+  assert.equal(inv.statusCode, 200, inv.body)
+  assert.equal(inv.json().customerAddress.area, 'Business Bay'); assert.equal(inv.json().customerAddress.poBox, '123456')
+})

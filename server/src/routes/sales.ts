@@ -160,6 +160,7 @@ interface IDoc { id: string; docNo: string; date: string; dueDate: string; custo
 async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc | null> {
   const r = await tx.query(
     `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", c.name AS "customerName", c.trn AS "customerTrn",
+            json_build_object('address', c.address, 'address2', c.address2, 'area', c.area, 'city', c.city, 'state', c.state, 'country', c.country, 'poBox', c.po_box, 'postalCode', c.postal_code) AS "customerAddress",
             v.so_id AS "soId", o.doc_no AS "soNo", v.wh, w.name AS "whName", v.branch_id AS "branchId", v.subtotal, v.vat, v.total, v.paid, v.credited,
             v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef"
        FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id JOIN warehouse w ON w.company_id=v.company_id AND w.id=v.wh

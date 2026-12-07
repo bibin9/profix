@@ -122,6 +122,21 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 - **Last price to this customer:** `/api/sales/last-prices?customerId=&sku=` gives what this customer was last
   invoiced for the item (and the few before), for the popup on a sales line. Only branches the user can see.
 
+## Landed cost
+
+A purchase bill can carry charges from other suppliers (freight forwarder, transporter, customs broker, insurer).
+Each charge becomes a bill of its own, owed to that supplier, paid and aged like any bill, and linked to the main
+bill. The main supplier is still owed only their goods price. Charges are spread over the bill's item lines by value
+(default) or by quantity, net of VAT. For stock still held the share raises the average cost; for goods already sold
+it goes to cost of goods sold. Charge types (Freight, Customs duty, Clearing and forwarding, Transport, Insurance,
+Handling) are a dropdown list with its own master. `/api/purchase-bills/:id/landed-cost` shows the split.
+
+## Customer and supplier addresses
+
+Each customer and supplier has a full main address (address lines, area, city, emirate or state, country, P.O. Box,
+postal code), and any number of extra addresses such as delivery sites, one of them the default for delivery.
+Invoices return the customer's address for printing.
+
 ## API
 
 | Method | Path | Who |
@@ -164,6 +179,8 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 | POST, PUT | /api/lists/:list, /api/lists/:list/:code | create in the list's module (inventory, crm/sales/procurement, finance) |
 | GET | /api/items/lookup/:code | inventory, sales or procurement: view |
 | GET | /api/sales/last-prices | sales or finance: view |
+| GET | /api/purchase-bills/:id/landed-cost | finance: view |
+| GET, POST, PUT | /api/customers/:id/addresses, /api/suppliers/:id/addresses(/:addressId) | crm, sales or procurement: view / create |
 
 ## Next
 

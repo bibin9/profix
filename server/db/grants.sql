@@ -14,3 +14,5 @@ REVOKE UPDATE, DELETE ON stock_move, journal, journal_line, stock_adjustment, st
 REVOKE DELETE ON transfer FROM profix_app;
 REVOKE UPDATE, DELETE ON goods_receipt, goods_receipt_line, purchase_bill_line, supplier_payment, supplier_payment_allocation FROM profix_app;
 REVOKE DELETE ON purchase_order, purchase_bill FROM profix_app;
+REVOKE UPDATE, DELETE ON landed_cost_alloc FROM profix_app;
+REVOKE DELETE ON party_address FROM profix_app;

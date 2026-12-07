@@ -13,6 +13,7 @@ export const LISTS = {
   country: { label: 'Countries', modules: ['crm', 'sales', 'procurement'], code: /^[A-Z]{2}$/, parent: null },
   city: { label: 'Cities', modules: ['crm', 'sales', 'procurement'], code: 'name', parent: 'country' },
   currency: { label: 'Currencies', modules: ['finance'], code: /^[A-Z]{3}$/, parent: null },
+  landed_charge: { label: 'Landed cost charge types', modules: ['finance', 'procurement'], code: 'name', parent: null },
 } as const satisfies Record<string, { label: string; modules: ModuleId[]; code: 'name' | RegExp; parent: string | null }>
 export type ListName = keyof typeof LISTS
 export const LIST_NAMES = Object.keys(LISTS) as ListName[]
@@ -28,6 +29,7 @@ export const DEFAULT_LIST_VALUES: [ListName, string, string, string?][] = [
   ...([['AED', 'UAE Dirham'], ['USD', 'US Dollar'], ['EUR', 'Euro'], ['GBP', 'Pound Sterling'], ['SAR', 'Saudi Riyal'], ['OMR', 'Omani Rial'],
     ['QAR', 'Qatari Riyal'], ['KWD', 'Kuwaiti Dinar'], ['BHD', 'Bahraini Dinar'], ['INR', 'Indian Rupee'], ['CNY', 'Chinese Yuan'], ['JPY', 'Japanese Yen']] as const)
     .map(([c, n]) => ['currency', c, n] as [ListName, string, string]),
+  ...(['Freight', 'Customs duty', 'Clearing and forwarding', 'Transport', 'Insurance', 'Handling'] as const).map(c => ['landed_charge', c, c] as [ListName, string, string]),
 ]
 
 /** Add a value if it is not there yet (seeding and imports). */

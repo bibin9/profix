@@ -36,7 +36,8 @@ const PartyIn = z.object({
   code: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/).optional(),
   name: z.string().trim().min(1).max(200), contact: z.string().trim().max(120).default(''),
   phone: z.string().trim().max(40).default(''), email: z.union([z.literal(''), z.string().trim().email()]).default(''),
-  address: z.string().trim().max(400).default(''), city: z.string().trim().max(80).default(''),
+  address: z.string().trim().max(400).default(''), address2: z.string().trim().max(200).default(''), area: z.string().trim().max(80).default(''),
+  city: z.string().trim().max(80).default(''), state: z.string().trim().max(80).default(''), poBox: z.string().trim().max(20).default(''), postalCode: z.string().trim().max(20).default(''),
   country: z.string().trim().toUpperCase().length(2).default('AE'), trn: trn.nullish().or(z.literal('').transform(() => null)),
   creditDays: z.number().int().min(0).max(365).default(0), creditLimit: dec('Credit limit', 2).default('0'),
   vatTreatment: z.enum(['standard', 'zero', 'overseas']).default('standard'),
@@ -99,7 +100,7 @@ async function readItem(tx: Tx, companyId: string, s: string) {
   return { ...r.rows[0], units: u.rows }
 }
 
-const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
+const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
   vat_treatment AS "vatTreatment", currency, stage, active, version`
 
 /** Category and group must be on their lists (a group under its category); a record may keep a value that was since deactivated. */
@@ -292,9 +293,11 @@ export async function masterRoutes(app: FastifyInstance) {
         await partyLists(tx, p.companyId, b)
         const code = b.code || await nextCode(tx, p.companyId, kind.toUpperCase(), prefix)
         await tx.query(
-          `INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days, credit_limit, vat_treatment, currency, stage)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-          [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null])
+          `INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days, credit_limit, vat_treatment, currency, stage,
+                              address2, area, state, po_box, postal_code)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+          [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null,
+            b.address2, b.area, b.state, b.poBox, b.postalCode])
         await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
         return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
       })
@@ -313,13 +316,78 @@ export async function masterRoutes(app: FastifyInstance) {
         await partyLists(tx, p.companyId, b, before)
         const r = await tx.query(
           `UPDATE party SET name=$4, contact=$5, phone=$6, email=$7, address=$8, city=$9, country=$10, trn=$11, credit_days=$12, credit_limit=$13,
-                  vat_treatment=$14, currency=$15, stage=$16, active=$17, version=version+1
+                  vat_treatment=$14, currency=$15, stage=$16, active=$17, address2=$19, area=$20, state=$21, po_box=$22, postal_code=$23, version=version+1
             WHERE company_id=$1 AND kind=$2 AND id=$3 AND version=$18`,
           [p.companyId, kind, id, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit,
-            b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version])
+            b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version, b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
         await audit(tx, p, 'update', kind, id, before, b, req.ip)
         return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+      })
+    })
+  }
+
+  // ---- Extra addresses (delivery sites) for customers and suppliers ----------
+  const AddressIn = z.object({
+    label: z.string().trim().min(1).max(80), address: z.string().trim().min(1).max(400), address2: z.string().trim().max(200).default(''),
+    area: z.string().trim().max(80).default(''), city: z.string().trim().max(80).default(''), state: z.string().trim().max(80).default(''),
+    country: z.string().trim().toUpperCase().length(2).default('AE'), poBox: z.string().trim().max(20).default(''), postalCode: z.string().trim().max(20).default(''),
+    contact: z.string().trim().max(120).default(''), phone: z.string().trim().max(40).default(''), defaultDelivery: z.boolean().default(false),
+  })
+  const ADDR_COLS = `id, label, address, address2, area, city, state, country, po_box AS "poBox", postal_code AS "postalCode", contact, phone,
+    is_default_delivery AS "defaultDelivery", active, version`
+  for (const kind of ['customer', 'supplier'] as const) {
+    const path = `/${kind}s/:id/addresses`
+    const owner = async (tx: Tx, companyId: string, id: string) => {
+      if (!(await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND kind=$2 AND id=$3', [companyId, kind, id])).rowCount) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+    }
+    const lists = async (tx: Tx, companyId: string, a: { country: string; city: string }, before?: { country: string; city: string }) => {
+      a.country = (await checkListValue(tx, companyId, 'country', a.country, before?.country)).code
+      if (a.city) a.city = (await checkListValue(tx, companyId, 'city', a.city, before?.city)).code
+    }
+    app.get(path, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'view')
+      const id = (req.params as { id: string }).id
+      return withCompany(db, p.companyId, async tx => {
+        await owner(tx, p.companyId, id)
+        return (await tx.query(`SELECT ${ADDR_COLS} FROM party_address WHERE company_id=$1 AND party_id=$2 ORDER BY active DESC, is_default_delivery DESC, label`, [p.companyId, id])).rows
+      })
+    })
+    app.post(path, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'create')
+      const id = (req.params as { id: string }).id
+      const a = AddressIn.parse(req.body)
+      return withCompany(db, p.companyId, async tx => {
+        await owner(tx, p.companyId, id)
+        await lists(tx, p.companyId, a)
+        if (a.defaultDelivery) await tx.query('UPDATE party_address SET is_default_delivery=false WHERE company_id=$1 AND party_id=$2 AND is_default_delivery', [p.companyId, id])
+        const aid = randomUUID()
+        await tx.query(`INSERT INTO party_address (company_id, party_id, id, label, address, address2, area, city, state, country, po_box, postal_code, contact, phone, is_default_delivery)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+          [p.companyId, id, aid, a.label, a.address, a.address2, a.area, a.city, a.state, a.country, a.poBox, a.postalCode, a.contact, a.phone, a.defaultDelivery])
+        await audit(tx, p, 'create', `${kind}_address`, aid, null, { partyId: id, ...a }, req.ip)
+        return (await tx.query(`SELECT ${ADDR_COLS} FROM party_address WHERE company_id=$1 AND id=$2`, [p.companyId, aid])).rows[0]
+      })
+    })
+    app.put(`${path}/:addressId`, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'create')
+      const { id, addressId } = req.params as { id: string; addressId: string }
+      const a = AddressIn.extend({ active: z.boolean().default(true), version }).parse(req.body)
+      return withCompany(db, p.companyId, async tx => {
+        await owner(tx, p.companyId, id)
+        const before = (await tx.query(`SELECT ${ADDR_COLS} FROM party_address WHERE company_id=$1 AND party_id=$2 AND id=$3`, [p.companyId, id, addressId])).rows[0]
+        if (!before) throw notFound('Address')
+        await lists(tx, p.companyId, a, before)
+        if (a.defaultDelivery && a.active) await tx.query('UPDATE party_address SET is_default_delivery=false WHERE company_id=$1 AND party_id=$2 AND id<>$3 AND is_default_delivery', [p.companyId, id, addressId])
+        const r = await tx.query(`UPDATE party_address SET label=$4, address=$5, address2=$6, area=$7, city=$8, state=$9, country=$10, po_box=$11, postal_code=$12, contact=$13, phone=$14,
+                                    is_default_delivery=$15, active=$16, version=version+1 WHERE company_id=$1 AND party_id=$2 AND id=$3 AND version=$17`,
+          [p.companyId, id, addressId, a.label, a.address, a.address2, a.area, a.city, a.state, a.country, a.poBox, a.postalCode, a.contact, a.phone, a.defaultDelivery && a.active, a.active, a.version])
+        if (!r.rowCount) throw conflict('Someone else saved this address after you opened it. Reload and try again.')
+        await audit(tx, p, 'update', `${kind}_address`, addressId, before, a, req.ip)
+        return (await tx.query(`SELECT ${ADDR_COLS} FROM party_address WHERE company_id=$1 AND id=$2`, [p.companyId, addressId])).rows[0]
       })
     })
   }

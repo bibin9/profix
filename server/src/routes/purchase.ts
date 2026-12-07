@@ -9,6 +9,7 @@ import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
 import { me } from '../app.js'
+import { checkListValue } from '../lists.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -111,6 +112,77 @@ async function writePOLines(tx: Tx, p: Principal, id: string, b: z.infer<typeof 
   // Reverse-charge VAT is accounted for by us, not paid to the supplier, so it is not in the order total.
   await tx.query('UPDATE purchase_order SET subtotal=$3, vat=$4, total=$5 WHERE company_id=$1 AND id=$2',
     [p.companyId, id, calc.taxable.toFixed(2), payableVat.toFixed(2), calc.taxable.plus(payableVat).toFixed(2)])
+}
+
+interface ChargeIn { supplierId: string; supplierInvoiceNo: string; chargeType: string; description: string; amount: Decimal; taxCode?: string; dueDate?: string }
+
+/**
+ * Landed cost. Each charge becomes a bill of its own, owed to its supplier (forwarder, transporter, customs),
+ * linked to the main bill. Its amount (net of VAT) is spread over the main bill's item lines by value or by
+ * quantity, the last line taking the rounding. For each line, the share for stock the company still holds
+ * raises the item's average cost (Dr Inventory); the share for goods already sold goes to cost of goods sold.
+ */
+async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; billNo: string; date: string; branchId: string; allocateBy: 'value' | 'qty'; charges: ChargeIn[];
+  items: { lineNo: number; sku: string; qty: Decimal; net: Decimal }[] }) {
+  if (!f.items.length) throw badRequest('Landed charges need item lines from a purchase order on the bill to spread over.')
+  const basis = f.items.map(i => f.allocateBy === 'qty' ? i.qty : i.net)
+  const base = basis.reduce((a, b) => a.plus(b), D(0))
+  if (base.isZero()) throw badRequest('The item lines have no value to spread the charges over. Spread by quantity instead.')
+  const charges = []
+  const perLine = new Map<number, { sku: string; qty: Decimal; net: Decimal; charges: Decimal }>(f.items.map(i => [i.lineNo, { sku: i.sku, qty: i.qty, net: i.net, charges: D(0) }]))
+  for (const c of f.charges) {
+    const s = await supplier(tx, p.companyId, c.supplierId)
+    const type = (await checkListValue(tx, p.companyId, 'landed_charge', c.chargeType)).code
+    const tax = await purchaseTax(tx, p.companyId, s.vat_treatment, c.taxCode, 'SR')
+    const net = c.amount, vat = r2(net.mul(tax.rate))
+    const payable = tax.kind === 'reverse' ? net : net.plus(vat)
+    const id = randomUUID()
+    const docNo = await nextDocNo(tx, p.companyId, 'BILL', f.date)
+    const due = c.dueDate ?? addDays(f.date, s.credit_days)
+    try {
+      await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, branch_id, subtotal, vat, total, notes, posted_by, landed_for)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [p.companyId, id, docNo, f.date, due, s.id, c.supplierInvoiceNo, f.branchId, net.toFixed(2), vat.toFixed(2), payable.toFixed(2), `${type} for bill ${f.billNo}`, p.userId, f.billId])
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') throw conflict(`Invoice ${c.supplierInvoiceNo} from ${s.name} has already been entered.`)
+      throw e
+    }
+    await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, charge_type, description, qty, unit_price, tax_code, net, vat) VALUES ($1,$2,1,$3,$4,1,$5,$6,$7,$8)`,
+      [p.companyId, id, type, c.description || `${type} for bill ${f.billNo}`, net.toFixed(4), tax.code, net.toFixed(2), vat.toFixed(2)])
+    const jl: PostLine[] = []
+    let left = net
+    for (const [k, it] of f.items.entries()) {
+      const share = k === f.items.length - 1 ? left : r2(net.mul(basis[k]!).div(base))
+      left = left.minus(share)
+      // Only the part of the billed quantity the company still holds can carry the cost.
+      await tx.query('INSERT INTO item_cost (company_id, sku) VALUES ($1,$2) ON CONFLICT DO NOTHING', [p.companyId, it.sku])
+      const cost = (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, it.sku])).rows[0]!
+      const held = Decimal.min(D(cost.qty), it.qty)
+      const toStock = held.gt(0) ? r2(share.mul(held).div(it.qty)) : D(0)
+      const toCogs = share.minus(toStock)
+      const avgAfter = D(cost.qty).gt(0) ? D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4) : D(cost.avg_cost)
+      if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, avgAfter.toFixed(4)])
+      await tx.query(`INSERT INTO landed_cost_alloc (company_id, bill_id, charge_bill_id, bill_line_no, sku, qty, amount, to_stock, to_cogs, avg_before, avg_after)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [p.companyId, f.billId, id, it.lineNo, it.sku, it.qty.toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])
+      jl.push({ purpose: 'inventory', debit: toStock }, { purpose: 'cogs', debit: toCogs })
+      perLine.get(it.lineNo)!.charges = perLine.get(it.lineNo)!.charges.plus(share)
+    }
+    if (vat.gt(0)) {
+      jl.push({ purpose: 'vat_in', debit: vat })
+      if (tax.kind === 'reverse') jl.push({ purpose: 'vat_out', credit: vat })
+    }
+    jl.push({ purpose: 'ap', credit: payable, partyId: s.id })
+    const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'purchase_bill', sourceId: id,
+      narration: `${type} bill ${docNo} (${c.supplierInvoiceNo}) from ${s.name}, landed cost of ${f.billNo}`, lines: jl })
+    await audit(tx, p, 'post', 'purchase_bill', id, null, { docNo, landedFor: f.billNo, chargeType: type, supplierId: s.id, total: payable.toFixed(2) }, undefined)
+    charges.push({ id, docNo, supplierId: s.id, supplierName: s.name, chargeType: type, subtotal: net.toFixed(2), vat: vat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null })
+  }
+  const lines = [...perLine.entries()].map(([lineNo, l]) => ({
+    lineNo, sku: l.sku, qty: l.qty.toFixed(4), goods: l.net.toFixed(2), charges: l.charges.toFixed(2), landed: l.net.plus(l.charges).toFixed(2),
+    landedUnitCost: l.net.plus(l.charges).div(l.qty).toDecimalPlaces(4).toFixed(4),
+  }))
+  return { charges, lines }
 }
 
 export async function purchaseRoutes(app: FastifyInstance) {
@@ -270,6 +342,12 @@ export async function purchaseRoutes(app: FastifyInstance) {
         poLineNo: z.number().int().positive().optional(), account: z.string().optional(), description: z.string().max(300).default(''),
         qty: decIn('Quantity', 4, true).default(D(1)), unitPrice: decIn('Unit price', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(),
       })).min(1).max(500),
+      // Landed cost: other suppliers' charges for these goods, each owed to its own supplier and added to item cost.
+      allocateBy: z.enum(['value', 'qty']).default('value'),
+      charges: z.array(z.object({
+        supplierId: z.string().min(1), supplierInvoiceNo: z.string().trim().min(1).max(60), chargeType: z.string().trim().min(1).max(80),
+        description: z.string().max(300).default(''), amount: decIn('Charge amount', 2, true), taxCode: z.string().trim().toUpperCase().optional(), dueDate: dateStr.optional(),
+      })).max(20).default([]),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const s = await supplier(tx, p.companyId, b.supplierId)
@@ -342,7 +420,13 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'purchase_bill', sourceId: id,
         narration: `Bill ${docNo} (${b.supplierInvoiceNo}) from ${s.name}`, lines: jl })
       await audit(tx, p, 'post', 'purchase_bill', id, null, { docNo, supplierInvoiceNo: b.supplierInvoiceNo, supplierId: s.id, total: payable.toFixed(2) }, req.ip)
-      return { id, docNo, dueDate: due, subtotal: calc.taxable.toFixed(2), vat: calc.vat.toFixed(2), reverseChargeVat: rcVat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null }
+      const landed = b.charges.length
+        ? await postLandedCharges(tx, p, { billId: id, billNo: docNo, date: b.date, branchId, allocateBy: b.allocateBy, charges: b.charges,
+            items: prepared.flatMap((l, i) => l.poLine ? [{ lineNo: i + 1, sku: l.poLine.sku, qty: l.qty, net: calc.lines[i]!.taxable }] : []) })
+        : null
+      if (landed) await tx.query('UPDATE purchase_bill SET allocate_by=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.allocateBy])
+      return { id, docNo, dueDate: due, subtotal: calc.taxable.toFixed(2), vat: calc.vat.toFixed(2), reverseChargeVat: rcVat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null,
+        ...(landed ? { charges: landed.charges, landedCost: landed.lines } : {}) }
     })
   })
 
@@ -352,11 +436,34 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const q = z.object({ supplierId: z.string().optional(), open: z.enum(['true', 'false']).optional() }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT b.id, b.doc_no AS "docNo", b.doc_date AS date, b.due_date AS "dueDate", b.supplier_invoice_no AS "supplierInvoiceNo", b.supplier_id AS "supplierId", s.name AS "supplierName",
-              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding,
+              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding, b.landed_for AS "landedFor",
               CASE WHEN b.paid = 0 THEN 'unpaid' WHEN b.paid < b.total THEN 'partly_paid' ELSE 'paid' END AS status
          FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
         WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)
         ORDER BY b.due_date, b.doc_no`, [p.companyId, q.supplierId ?? null, q.open == null ? null : q.open === 'true'])).rows
+  })
+
+  /** Landed cost of a bill: each charge and how it was spread over the item lines. */
+  app.get('/purchase-bills/:id/landed-cost', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const bill = (await tx.query('SELECT id, doc_no AS "docNo", branch_id AS "branchId", allocate_by AS "allocateBy" FROM purchase_bill WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+      if (!bill || !canBranch(p, bill.branchId)) throw notFound('Bill')
+      const charges = (await tx.query(
+        `SELECT c.id, c.doc_no AS "docNo", c.supplier_id AS "supplierId", s.name AS "supplierName", c.supplier_invoice_no AS "supplierInvoiceNo", l.charge_type AS "chargeType",
+                c.subtotal, c.vat, c.total, c.paid
+           FROM purchase_bill c JOIN party s ON s.company_id=c.company_id AND s.id=c.supplier_id JOIN purchase_bill_line l ON l.company_id=c.company_id AND l.bill_id=c.id
+          WHERE c.company_id=$1 AND c.landed_for=$2 ORDER BY c.doc_no`, [p.companyId, id])).rows
+      const lines = (await tx.query(
+        `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.net AS goods, COALESCE(sum(a.amount),0)::numeric(18,2) AS charges, (l.net + COALESCE(sum(a.amount),0))::numeric(18,2) AS landed,
+                round((l.net + COALESCE(sum(a.amount),0)) / l.qty, 4) AS "landedUnitCost", COALESCE(sum(a.to_cogs),0)::numeric(18,2) AS "toCogs"
+           FROM purchase_bill_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
+           LEFT JOIN landed_cost_alloc a ON a.company_id=l.company_id AND a.bill_id=l.bill_id AND a.bill_line_no=l.line_no
+          WHERE l.company_id=$1 AND l.bill_id=$2 AND l.sku IS NOT NULL GROUP BY l.line_no, l.sku, i.name, l.qty, l.net ORDER BY l.line_no`, [p.companyId, id])).rows
+      return { ...bill, charges, lines }
+    })
   })
 
   // ---- Supplier payments ---------------------------------------------------
