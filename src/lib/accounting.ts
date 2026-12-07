@@ -87,6 +87,8 @@ const L = (account: string, debit: number, credit = 0): JournalLine => ({ accoun
 export function journalFor(idx: Index): JournalEntry[] {
   const out: JournalEntry[] = []
   const d = idx.data
+  // on the server the books are what the server posted, not worked out again in the browser
+  if (d.serverJournal) return d.serverJournal
   const costOf = (refNo: string) => idx.sorted.filter(m => m.refNo === refNo).reduce((s, m) => s + Math.abs(m.qty) * (idx.movCost.get(m.id) ?? 0), 0)
   for (const o of d.openings) {
     const v = round2(costOf(o.no))

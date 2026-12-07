@@ -245,6 +245,8 @@ export interface Data {
   version: number; seededOn: string; company: CompanyProfile
   /** Server only. */
   lists?: { defs: ListDef[]; values: ListValue[] }; bankAccounts?: BankAccountRec[]
+  /** Server only: the general ledger as posted on the server; the finance screens are built from it. */
+  serverJournal?: import('./accounting').JournalEntry[]
   branches: Branch[]; warehouses: Warehouse[]; items: Item[]; accounts: Account[]
   /** Your own account groups and sub-groups; the primary groups are fixed in coa.ts. */
   accountGroups?: import('./coa').AccountGroup[]

@@ -8,6 +8,7 @@ import type { PosTerminal, PosShift, PosSale } from './pos'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import { DEFAULT_UNITS } from './units'
+import type { JournalEntry, SourceKind } from './accounting'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
 export const SERVER = import.meta.env?.VITE_SERVER === '1'
@@ -189,6 +190,9 @@ export async function loadServerData(me: Me): Promise<Data> {
   // value lists (stock categories and groups, cost centres, brands, countries …, and the company's own) and bank accounts
   const [ldefs, lvals, banks] = await Promise.all([safe(api<ListDef[]>('GET', '/lists'), []), safe(api<ListValue[]>('GET', '/list-values'), []), safe(api<BankAccountRec[]>('GET', '/bank-accounts'), [])])
   d.lists = { defs: ldefs, values: lvals }
+  // the general ledger as posted (finance users): trial balance, P&L, balance sheet and ledgers are built from it
+  const gl = await safe(api<SGl[]>('GET', '/gl'), null)
+  if (gl) d.serverJournal = gl.map(mapGl)
   // account groups and compound units kept on the server
   const [grps, cus] = await Promise.all([safe(api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), [])])
   d.accountGroups = grps.map(g => ({ id: g.id, name: g.name, type: g.type, parentId: g.parentId }))
@@ -304,6 +308,14 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
   const cur = await api<Record<string, unknown> & { version: number }>('GET', `/${kind}/${encodeURIComponent(id)}`)
   return api('PUT', `/${kind}/${encodeURIComponent(id)}`, { ...cur, active })
 }
+
+/* ---------------- the general ledger ---------------- */
+interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string }[] }
+const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal' }
+/** A server journal as the finance screens use it; the cost centre of a line is its own, else its branch. */
+const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.docNo, memo: j.narration,
+  source: GL_SOURCE[j.sourceType] ? { kind: GL_SOURCE[j.sourceType]!, id: j.sourceId } : null, ...(j.sourceType === 'manual' ? { manual: true } : {}), cc: j.branchId,
+  lines: j.lines.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.costCentre ? { cc: l.costCentre } : {}) })) })
 
 /* ---------------- manual journals ---------------- */
 interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string }

@@ -547,6 +547,23 @@ export async function inventoryRoutes(app: FastifyInstance) {
     })
   })
 
+  /**
+   * The whole general ledger (or a period of it): every journal with its lines, newest first. The finance screens (trial
+   * balance, profit and loss, balance sheet, general ledger, chart of accounts balances, cost centres) are built from it,
+   * so they show exactly what the server posted.
+   */
+  app.get('/gl', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const q = z.object({ from: dateStr.optional(), to: dateStr.optional() }).parse(req.query)
+    return (await cq(db, p.companyId,
+      `SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
+              json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id) ORDER BY l.id) AS lines
+         FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id
+        WHERE j.company_id=$1 AND ($2::date IS NULL OR j.journal_date >= $2) AND ($3::date IS NULL OR j.journal_date <= $3)
+        GROUP BY j.company_id, j.id ORDER BY j.journal_date DESC, j.doc_no DESC`, [p.companyId, q.from ?? null, q.to ?? null])).rows
+  })
+
   app.get('/trial-balance', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
