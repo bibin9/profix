@@ -29,3 +29,5 @@ REVOKE UPDATE, DELETE ON enquiry_line, deal_line FROM profix_app;
 REVOKE DELETE ON fx_rate FROM profix_app;
 REVOKE DELETE ON pos_terminal, pos_shift FROM profix_app;
 REVOKE UPDATE, DELETE ON pos_sale, pos_sale_line FROM profix_app;
+REVOKE DELETE ON interco_charge FROM profix_app;
+REVOKE UPDATE, DELETE ON interco_netting FROM profix_app;

@@ -25,6 +25,7 @@ import { salesmenRoutes } from './routes/salesmen.js'
 import { fxRoutes } from './routes/fx.js'
 import { crmRoutes } from './routes/crm.js'
 import { contraRoutes } from './routes/contra.js'
+import { intercoRoutes } from './routes/interco.js'
 import { reportRoutes } from './routes/reports.js'
 import { companyRoutes } from './routes/company.js'
 
@@ -81,6 +82,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(importRoutes, { prefix: '/api' })
   await app.register(insightRoutes, { prefix: '/api' })
   await app.register(contraRoutes, { prefix: '/api' })
+  await app.register(intercoRoutes, { prefix: '/api' })
   await app.register(attachmentRoutes, { prefix: '/api' })
   await app.register(reportDataRoutes, { prefix: '/api' })
   await app.register(salesmenRoutes, { prefix: '/api' })

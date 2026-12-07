@@ -616,3 +616,12 @@ export const bankAccountOnServer = (b: BankIn & { account?: string; openingBalan
 export const bankAccountUpdateOnServer = (cur: BankAccountRec, b: BankIn & { active: boolean }) => api<BankAccountRec>('PUT', `/bank-accounts/${encodeURIComponent(cur.id)}`, { ...b, version: cur.version })
 export interface CostCentreRow { costCentre: string | null; name: string | null; income: string; expense: string; net: string }
 export const costCentreReportOnServer = (from?: string, to?: string) => api<CostCentreRow[]>('GET', `/reports/cost-centres?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`)
+
+/** Inter-company: per sister company what it owes us and what we owe it, the charges in this company's books, and nettings. */
+export interface IntercoPeer { companyId: string; name: string; canPost: boolean; dueFromThem: string; dueToThem: string; net: string; canNet: string; position: 'they_owe_us' | 'we_owe_them' | 'even'; summary: string; actions: ('charge' | 'net')[] }
+export interface IntercoCharge { id: string; docNo: string; direction: 'out' | 'in'; peerCompany: string; peerName: string; date: string; branchId: string; memo: string; account: string; net: string; vat: string; total: string; settled: string; open: string; journalId: string }
+export interface IntercoNetting { id: string; docNo: string; peerCompany: string; peerName: string; date: string; amount: string }
+export const intercoOnServer = () => api<{ companies: IntercoPeer[]; charges: IntercoCharge[]; nettings: IntercoNetting[] }>('GET', '/interco')
+export const intercoChargeOnServer = (b: { toCompanyId: string; date?: string; memo: string; net: string; vat: boolean; incomeAccount?: string }) =>
+  api<{ docNo: string; total: string; message: string }>('POST', '/interco/charges', b)
+export const intercoNetOnServer = (b: { companyId: string; date?: string; amount?: string }) => api<{ docNo: string; amount: string; message: string }>('POST', '/interco/net', b)

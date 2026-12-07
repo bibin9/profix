@@ -2,7 +2,7 @@ import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
 import { SERVER } from '../lib/server'
-import { BankAccountsPage, CostCentresMaster, ItemListsPage, PlacesPage, StockClassesServer } from './ServerMasters'
+import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, PlacesPage, StockClassesServer } from './ServerMasters'
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
@@ -397,7 +397,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'finance/opening': return <OpeningBalancesPage />
     case 'finance/cost-centres': return <CostCentresPage />
     case 'finance/cash-flow': return <CashFlowPage />
-    case 'finance/group': return <GroupPage />
+    case 'finance/group': return SERVER ? <IntercoServerPage /> : <GroupPage />
     case 'sales/portal': return <PortalPage />
     case 'finance/currencies': return <CurrenciesPage />
     case 'finance/fx-revaluation': return <RevaluationPage />

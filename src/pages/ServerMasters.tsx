@@ -5,7 +5,7 @@ import { DataTable } from '../components/DataTable'
 import { Actions } from '../drawers/common'
 import { Badge, Btn, Drawer, Field, Modal, PageHeader, Section } from '../components/ui'
 import { ListSelect, listDef, listName } from '../components/ListSelect'
-import { bankAccountOnServer, bankAccountUpdateOnServer, costCentreReportOnServer, listDefOnServer, listDefUpdateOnServer, listValueOnServer, listValueUpdateOnServer, type BankIn, type CostCentreRow } from '../lib/server'
+import { bankAccountOnServer, bankAccountUpdateOnServer, costCentreReportOnServer, intercoOnServer, intercoChargeOnServer, intercoNetOnServer, type IntercoPeer, type IntercoCharge, type IntercoNetting, listDefOnServer, listDefUpdateOnServer, listValueOnServer, listValueUpdateOnServer, type BankIn, type CostCentreRow } from '../lib/server'
 import type { BankAccountRec, ListValue } from '../lib/types'
 import { fmtAED, today } from '../lib/util'
 
@@ -250,5 +250,71 @@ export function BankDrawer({ pick }: { pick?: string }) {
     <Drawer quick title="New bank account" subtitle="Its ledger account is made with it" footer={<Actions><Btn variant="primary" perm={['finance', 'create']} disabled={!f.bankName.trim()} onClick={save} data-testid="bank-save">Add bank account</Btn></Actions>}>
       <BankFields f={f} set={set} setF={p => setFf(x => ({ ...x, ...p }))} isNew unlinked={[]} />
     </Drawer>
+  )
+}
+
+/** Finance › Group Companies on the server: charges between companies of the group (booked in both), balances and netting. */
+export function IntercoServerPage() {
+  const { idx, serverAct, can } = useApp()
+  const [v, setV] = useState<{ companies: IntercoPeer[]; charges: IntercoCharge[]; nettings: IntercoNetting[] } | null>(null)
+  const [err, setErr] = useState('')
+  const [ch, setCh] = useState<{ toCompanyId: string; memo: string; net: string; vat: boolean; date: string } | null>(null)
+  const [nt, setNt] = useState<{ peer: IntercoPeer; amount: string; date: string } | null>(null)
+  const load = () => intercoOnServer().then(x => { setV(x); setErr('') }, e => setErr((e as Error).message))
+  useEffect(() => { void load() }, [idx.data])
+  const peers = v?.companies ?? []
+  const postable = peers.filter(p => p.actions.includes('charge'))
+  const raise = () => ch && void serverAct(() => intercoChargeOnServer({ toCompanyId: ch.toCompanyId, memo: ch.memo, net: ch.net, vat: ch.vat, date: ch.date }), r => r.message).then(r => { if (r) { setCh(null); void load() } })
+  const net = () => nt && void serverAct(() => intercoNetOnServer({ companyId: nt.peer.companyId, amount: nt.amount, date: nt.date }), r => r.message).then(r => { if (r) { setNt(null); void load() } })
+  const vat = ch ? Math.round(Number(ch.net || 0) * 5) / 100 : 0
+  return (
+    <div>
+      <PageHeader title="Group Companies" subtitle={<span className="muted">Charges between companies of your group, such as shared rent, staff or delivery. A charge is booked in both companies at once: income and a receivable here, the expense and a payable there. Netting sets what a sister company owes you against what you owe it, in both books.</span>}
+        actions={can('finance', 'post') && postable.length ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setCh({ toCompanyId: postable[0]!.companyId, memo: '', net: '', vat: true, date: today() })} data-testid="icx-new">New charge</Btn> : undefined} />
+      {err && <p className="small neg">{err}</p>}
+      <Section title="Balances with group companies">
+        <div data-testid="icx-peers"><DataTable compact cols={[
+          { key: 'name', label: 'Company' }, { key: 'from', label: 'Owes us', type: 'aed' }, { key: 'to', label: 'We owe', type: 'aed' },
+          { key: 'summary', label: 'Position' },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => {
+            const p = peers.find(x => x.companyId === r._id)!
+            return <span className="rem-acts" onClick={e => e.stopPropagation()}>
+              {p.actions.includes('charge') && <Btn onClick={() => setCh({ toCompanyId: p.companyId, memo: '', net: '', vat: true, date: today() })} data-testid={`icx-charge-${p.companyId}`}>Charge</Btn>}
+              {p.actions.includes('net') && <Btn variant="primary" onClick={() => setNt({ peer: p, amount: p.canNet, date: today() })} data-testid={`icx-net-${p.companyId}`}>Net AED {fmtAED(Number(p.canNet)).replace(/^AED\s*/, '')}</Btn>}
+            </span>
+          } },
+        ]} rows={peers.map(p => ({ _id: p.companyId, name: p.name, from: Number(p.dueFromThem), to: Number(p.dueToThem), summary: p.summary }))}
+          empty={v ? 'No other companies in your group that you can open. Add one from Settings › Companies.' : 'Loading…'} /></div>
+      </Section>
+      <Section title="Charges">
+        <div data-testid="icx-charges"><DataTable compact cols={[
+          { key: 'no', label: 'Charge' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'dir', label: 'Direction' }, { key: 'peer', label: 'Company' }, { key: 'memo', label: 'For' },
+          { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'vat', label: 'VAT', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'open', label: 'Open', type: 'aed', total: true },
+          { key: 'status', label: 'Status', render: r => r.open > 0.004 ? <Badge tone="amber">Open</Badge> : <Badge tone="green">Netted</Badge> },
+        ]} rows={(v?.charges ?? []).map(c => ({ _id: c.id, no: c.docNo, date: c.date, dir: c.direction === 'out' ? 'We charged' : 'Charged to us', peer: c.peerName, memo: c.memo, net: Number(c.net), vat: Number(c.vat), total: Number(c.total), open: Number(c.open), status: Number(c.open) > 0 ? 'Open' : 'Netted' }))}
+          empty="No charges between companies yet." /></div>
+      </Section>
+      {(v?.nettings.length ?? 0) > 0 && <Section title="Nettings">
+        <div data-testid="icx-nettings"><DataTable compact cols={[{ key: 'no', label: 'Netting' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'peer', label: 'With' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
+          rows={v!.nettings.map(n => ({ _id: n.id, no: n.docNo, date: n.date, peer: n.peerName, amount: Number(n.amount) }))} /></div>
+      </Section>}
+      {ch && <Modal title="New inter-company charge" onClose={() => setCh(null)} actions={<><Btn onClick={() => setCh(null)}>Cancel</Btn><Btn variant="primary" disabled={!ch.memo.trim() || !(Number(ch.net) > 0)} onClick={raise} data-testid="icx-save">Raise charge</Btn></>}>
+        <div className="form-grid flat">
+          <Field label="Charge to"><select value={ch.toCompanyId} onChange={e => setCh({ ...ch, toCompanyId: e.target.value })} data-testid="icx-to">{postable.map(p => <option key={p.companyId} value={p.companyId}>{p.name}</option>)}</select></Field>
+          <Field label="Date"><input type="date" value={ch.date} max={today()} onChange={e => setCh({ ...ch, date: e.target.value })} data-testid="icx-date" /></Field>
+          <Field label="For" hint="Shown in both companies' books"><input autoFocus value={ch.memo} onChange={e => setCh({ ...ch, memo: e.target.value })} placeholder="e.g. Shared warehouse rent, December" data-testid="icx-memo" /></Field>
+          <Field label="Amount before VAT (AED)"><input type="number" min={0} step="0.01" value={ch.net} onChange={e => setCh({ ...ch, net: e.target.value })} data-testid="icx-net" /></Field>
+          <label className="check-row"><input type="checkbox" checked={ch.vat} onChange={e => setCh({ ...ch, vat: e.target.checked })} data-testid="icx-vat" /> Add VAT at 5% (separate TRNs; leave off inside one VAT group)</label>
+          <p className="small muted">Total AED {(Number(ch.net || 0) + (ch.vat ? vat : 0)).toFixed(2)}{ch.vat ? ` including VAT ${vat.toFixed(2)}` : ''}.</p>
+        </div>
+      </Modal>}
+      {nt && <Modal title={`Net with ${nt.peer.name}`} onClose={() => setNt(null)} actions={<><Btn onClick={() => setNt(null)}>Cancel</Btn><Btn variant="primary" disabled={!(Number(nt.amount) > 0)} onClick={net} data-testid="icx-net-save">Net it</Btn></>}>
+        <p className="small">{nt.peer.name} owes us AED {nt.peer.dueFromThem}; we owe it AED {nt.peer.dueToThem}. Up to AED {nt.peer.canNet} can be netted; open charges clear oldest first in both companies.</p>
+        <div className="form-grid flat">
+          <Field label="Amount (AED)"><input type="number" min={0} max={Number(nt.peer.canNet)} step="0.01" value={nt.amount} onChange={e => setNt({ ...nt, amount: e.target.value })} data-testid="icx-net-amount" /></Field>
+          <Field label="Date"><input type="date" value={nt.date} max={today()} onChange={e => setNt({ ...nt, date: e.target.value })} /></Field>
+        </div>
+      </Modal>}
+    </div>
   )
 }

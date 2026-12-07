@@ -55,7 +55,11 @@ export const editionOf = (c: CompanyProfile): EditionId => c.edition ?? 'busines
 export const editionName = (c: CompanyProfile) => EDITIONS.find(e => e.id === editionOf(c))!.name
 /** Starter has no approval steps: documents go straight through. */
 export const approvalsOn = (c: CompanyProfile) => editionOf(c) !== 'starter'
-export const editionHidesPage = (c: CompanyProfile, m: ModuleId, p: string) => EDITION_HIDES[editionOf(c)].includes(pageKey(m, p))
+// On the server a Business company can already add sister companies (one sign-in for the group), so it also gets
+// the Group Companies screen for charges and netting between them. The demo keeps the edition list as it is.
+const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1'
+export const editionHidesPage = (c: CompanyProfile, m: ModuleId, p: string) =>
+  !(ON_SERVER && editionOf(c) === 'business' && pageKey(m, p) === 'finance:group') && EDITION_HIDES[editionOf(c)].includes(pageKey(m, p))
 export const companyHidesPage = (c: CompanyProfile, m: ModuleId, p: string) => (c.hiddenPages ?? []).includes(pageKey(m, p)) || editionHidesPage(c, m, p) || countryHidesPage(c, pageKey(m, p))
 /** Screens and modules to switch off for a set of industries. */
 export const hiddenFor = (ids: IndustryId[]) => Object.entries(PAGE_NEEDS).filter(([, need]) => !need.some(n => ids.includes(n))).map(([k]) => k)
