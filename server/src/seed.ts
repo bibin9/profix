@@ -27,16 +27,5 @@ if (!admin.rowCount) {
 // The admin signs in with the username "admin" (no email needed).
 await db.query(`UPDATE app_user SET username='admin' WHERE company_id='marwa' AND id='u-admin' AND username IS NULL
   AND NOT EXISTS (SELECT 1 FROM app_user WHERE lower(username)='admin')`)
-// Until the admin has chosen their own password, the starting password follows SEED_PASSWORD (it may have been
-// set on the host after the admin was first added), and an earlier lock from wrong tries is cleared.
-// ADMIN_PASSWORD, when set, always becomes the admin's password (to recover a forgotten one).
-const adminPw = process.env.ADMIN_PASSWORD
-if (adminPw) {
-  await db.query(`UPDATE app_user SET password_hash=$1, must_change_pw=false, failed_logins=0, locked_until=NULL WHERE company_id='marwa' AND id='u-admin'`, [await hashPassword(adminPw)])
-  console.log('Admin password set from ADMIN_PASSWORD.')
-} else {
-  const r = await db.query(`UPDATE app_user SET password_hash=$1, failed_logins=0, locked_until=NULL WHERE company_id='marwa' AND id='u-admin' AND must_change_pw`, [await hashPassword(pw)])
-  if (r.rowCount) console.log('Admin starting password follows SEED_PASSWORD (until the admin sets their own).')
-}
 await db.end()
 
