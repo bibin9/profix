@@ -1,0 +1,265 @@
+import { useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
+import { invoiceBalance } from '../lib/engine'
+import { DataTable } from '../components/DataTable'
+import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
+import { Kpi } from '../components/Kpi'
+import { fmtAED, fmtDate, today } from '../lib/util'
+
+const KIND_LABEL: Record<RecurKind, string> = { invoice: 'Sales invoice', bill: 'Supplier bill', journal: 'Journal' }
+const stTone = (s: string) => (s === 'Active' ? 'green' : s === 'Paused' ? 'amber' : 'neutral') as 'green' | 'amber' | 'neutral'
+
+/* ================= Finance › Recurring Transactions ================= */
+export function RecurringPage() {
+  const { idx, act, user, busy, can, openDrawer } = useApp()
+  const d = idx.data
+  const T = today()
+  const list = [...recurring(d)].sort((a, b) => (a.status === 'Ended' ? 1 : 0) - (b.status === 'Ended' ? 1 : 0) || a.nextRun.localeCompare(b.nextRun))
+  const due = list.filter(r => isDue(r, T))
+  const canPost = can('finance', 'post')
+  const [sel, setSel] = useState<string | null>(null)
+  const [form, setForm] = useState<null | { id?: string }>(null)
+  const r = list.find(x => x.id === sel)
+  const openDoc = (kind: RecurKind, id: string) => openDrawer(kind === 'invoice' ? { kind: 'invoice', id } : kind === 'bill' ? { kind: 'bill', id } : { kind: 'journal', id })
+  const monthly = list.filter(x => x.status === 'Active').reduce((s, x) => s + recurAmount(d, x) * (x.frequency === 'Weekly' ? 52 / 12 : x.frequency === 'Monthly' ? 1 : x.frequency === 'Quarterly' ? 1 / 3 : x.frequency === 'Half-yearly' ? 1 / 6 : 1 / 12), 0)
+  const inMonthly = list.filter(x => x.status === 'Active' && x.kind === 'invoice').reduce((s, x) => s + recurAmount(d, x) * (x.frequency === 'Weekly' ? 52 / 12 : x.frequency === 'Monthly' ? 1 : x.frequency === 'Quarterly' ? 1 / 3 : x.frequency === 'Half-yearly' ? 1 / 6 : 1 / 12), 0)
+
+  return (
+    <div>
+      <PageHeader title="Recurring Transactions" subtitle={<span className="muted">Invoices, bills and journals that repeat on a schedule: rent, maintenance contracts (AMC), subscriptions, monthly accruals. Set them up once; each one is created on its date with the period in the description, and never twice for the same date.</span>}
+        actions={canPost ? <>{due.length > 0 && <Btn variant="primary" disabled={busy} icon={<Play size={16} />} onClick={() => act(dd => { runDue(dd, user.id) }, () => `${due.length} due profile${due.length > 1 ? 's' : ''} run: documents created.`)} data-testid="rec-run-due">Create {due.length} due now</Btn>}
+          <Btn variant={due.length ? 'default' : 'primary'} icon={<Plus size={16} />} onClick={() => { setForm({}); setSel(null) }} data-testid="rec-new">New recurring profile</Btn></> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<CalendarClock size={18} />} label="Due now" value={String(due.length)} sub={due.length ? due.map(x => x.name).slice(0, 2).join(', ') : 'nothing waiting'} tone={due.length ? 'amber' : 'green'} testid="rec-due" />
+        <Kpi icon={<Repeat size={18} />} label="Active profiles" value={String(list.filter(x => x.status === 'Active').length)} sub={`${list.filter(x => x.status === 'Paused').length} paused, ${list.filter(x => x.status === 'Ended').length} ended`} />
+        <Kpi icon={<Wallet size={18} />} label="Billed each month" value={fmtAED(inMonthly)} sub="recurring invoices, with VAT" tone="green" />
+        <Kpi icon={<CalendarRange size={18} />} label="All profiles, per month" value={fmtAED(monthly)} sub="invoices, bills and journals" />
+      </div>
+
+      {form && <RecurringForm id={form.id} onClose={() => setForm(null)} onSaved={id => { setForm(null); setSel(id) }} />}
+
+      {r && !form && <Section title={<>{r.no} · {r.name} <Badge tone={stTone(r.status)}>{r.status}</Badge> {isDue(r, T) && <Badge tone="amber">Due</Badge>}</>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
+        <div data-testid="rec-detail">
+          <div className="kv-grid">
+            <div><span className="muted small">Creates</span><b>{KIND_LABEL[r.kind]}</b></div>
+            <div><span className="muted small">{r.kind === 'invoice' ? 'Customer' : r.kind === 'bill' ? 'Supplier' : 'Posting'}</span><b>{recurParty(d, r)}</b></div>
+            <div><span className="muted small">Repeats</span><b>{r.frequency}, from {fmtDate(r.start)}{r.end ? ` to ${fmtDate(r.end)}` : ', no end date'}</b></div>
+            <div><span className="muted small">Each time</span><b>{fmtAED(recurAmount(d, r))}</b></div>
+          </div>
+          {r.kind === 'invoice' && <DataTable compact cols={[{ key: 'description', label: 'Line' }, { key: 'qty', label: 'Qty', type: 'num' }, { key: 'price', label: 'Price', type: 'aed' }, { key: 'amt', label: 'Amount', type: 'aed', total: true }]} rows={(r.lines ?? []).map((l, i) => ({ _id: String(i), ...l, amt: l.qty * l.price }))} />}
+          {r.kind === 'bill' && <p className="small">Booked to <b>{r.account} {d.accounts.find(a => a.code === r.account)?.name}</b> · {fmtAED(r.net ?? 0)} before VAT · supplier reference <b>{r.supplierRef || r.no}/YYYY-MM</b></p>}
+          {r.kind === 'journal' && <DataTable compact cols={[{ key: 'acc', label: 'Account' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }]} rows={(r.journal ?? []).map((l, i) => ({ _id: String(i), acc: `${l.account} ${d.accounts.find(a => a.code === l.account)?.name ?? ''}`, debit: l.debit, credit: l.credit }))} />}
+          <h4>Next dates</h4>
+          <p data-testid="rec-upcoming">{upcoming(r).length ? upcoming(r).map(x => <Badge key={x} tone={x <= T ? 'amber' : 'blue'}>{fmtDate(x)}</Badge>) : <span className="muted">No more dates: the profile has ended.</span>}</p>
+          {canPost && <div className="inline-form">
+            {isDue(r, T) && <Btn variant="primary" disabled={busy} icon={<Play size={14} />} onClick={() => act(dd => { runDue(dd, user.id, T, r.id) }, 'Created for every date that was due.')} data-testid="rec-run-one">Create what is due</Btn>}
+            {r.status === 'Active' && !isDue(r, T) && <Btn disabled={busy} icon={<Play size={14} />} onClick={() => act(dd => { runNow(dd, r.id, user.id) }, 'Next one created early, dated today.')} data-testid="rec-run-now">Create next one now</Btn>}
+            {r.status !== 'Ended' && <Btn disabled={busy} icon={<SkipForward size={14} />} onClick={() => act(dd => skipNext(dd, r.id, user.id), 'Next date skipped.')} data-testid="rec-skip">Skip {fmtDate(r.nextRun)}</Btn>}
+            {r.status === 'Active' && <Btn disabled={busy} icon={<Pause size={14} />} onClick={() => act(dd => setRecurStatus(dd, r.id, 'Paused', user.id), 'Paused. Nothing is created until you resume it.')} data-testid="rec-pause">Pause</Btn>}
+            {r.status === 'Paused' && <Btn disabled={busy} icon={<Play size={14} />} onClick={() => act(dd => setRecurStatus(dd, r.id, 'Active', user.id), 'Resumed.')} data-testid="rec-resume">Resume</Btn>}
+            {r.status !== 'Ended' && <Btn variant="ghost" disabled={busy} onClick={() => act(dd => setRecurStatus(dd, r.id, 'Ended', user.id), 'Stopped. Documents already created stay as they are.')} data-testid="rec-stop">Stop for good</Btn>}
+            <Btn onClick={() => setForm({ id: r.id })} data-testid="rec-edit">Edit</Btn>
+          </div>}
+          <h4>Created so far ({r.created.length})</h4>
+          <DataTable compact cols={[{ key: 'date', label: 'For date', type: 'date' }, { key: 'docNo', label: 'Document', render: x => <button className="link" onClick={() => openDoc(r.kind, String(x.docId))}>{String(x.docNo)}</button> }, { key: 'total', label: 'Amount', type: 'aed', total: true }]}
+            rows={[...r.created].reverse().map(c => ({ _id: c.docId, ...c }))} empty="Nothing created yet. The first one is created on its date." />
+        </div>
+      </Section>}
+
+      <Section title="Profiles">
+        <div data-testid="rec-list"><DataTable cols={[
+          { key: 'no', label: 'Profile' }, { key: 'name', label: 'Name' }, { key: 'kind', label: 'Creates' }, { key: 'party', label: 'Customer / supplier' },
+          { key: 'freq', label: 'Repeats' }, { key: 'next', label: 'Next date', render: x => x.status === 'Ended' ? <span className="muted">—</span> : <span>{fmtDate(String(x.next))} {x.due ? <Badge tone="amber">Due</Badge> : null}</span> },
+          { key: 'amount', label: 'Each time', type: 'aed' }, { key: 'made', label: 'Created', type: 'num' }, { key: 'status', label: 'Status', render: x => <Badge tone={stTone(String(x.status))}>{String(x.status)}</Badge> },
+        ]} rows={list.map(x => ({ _id: x.id, no: x.no, name: x.name, kind: KIND_LABEL[x.kind], party: recurParty(d, x), freq: x.frequency, next: x.nextRun, due: isDue(x, T), amount: recurAmount(d, x), made: x.created.length, status: x.status }))}
+          onRowClick={x => { setSel(String(x._id)); setForm(null) }} rowName={x => String(x.no)} empty="No recurring profiles yet. Click New recurring profile to set up rent, a maintenance contract or a monthly accrual." /></div>
+      </Section>
+    </div>
+  )
+}
+
+function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => void; onSaved: (id: string) => void }) {
+  const { idx, act, user, busy } = useApp()
+  const d = idx.data
+  const ex = recurring(d).find(x => x.id === id)
+  const [kind, setKind] = useState<RecurKind>(ex?.kind ?? 'invoice')
+  const [f, setF] = useState({ name: ex?.name ?? '', frequency: (ex?.frequency ?? 'Monthly') as Frequency, start: ex?.start ?? today(), end: ex?.end ?? '', memo: ex?.memo ?? '',
+    customerId: ex?.customerId ?? d.customers.find(c => !c.internal && c.id !== 'c-walkin')?.id ?? '', supplierId: ex?.supplierId ?? d.suppliers.find(s => !s.internal)?.id ?? '',
+    account: ex?.account ?? '6100', net: String(ex?.net ?? ''), supplierRef: ex?.supplierRef ?? '' })
+  const [lines, setLines] = useState<RecurLine[]>(ex?.lines ?? [{ description: '', qty: 1, price: 0 }])
+  const [jl, setJl] = useState<{ account: string; debit: number; credit: number }[]>(ex?.journal ?? [{ account: '6700', debit: 0, credit: 0 }, { account: '1450', debit: 0, credit: 0 }])
+  const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v })
+  const prev = upcoming({ nextRun: ex?.created.length ? ex.nextRun : f.start, frequency: f.frequency, end: f.end || undefined, status: 'Active' }, 5)
+  const save = () => { let nid = ''; if (act(dd => { nid = saveRecurring(dd, { id, name: f.name, kind, frequency: f.frequency, start: f.start, end: f.end || undefined, memo: f.memo, customerId: f.customerId, lines, supplierId: f.supplierId, account: f.account, net: Number(f.net), supplierRef: f.supplierRef, journal: jl }, user.id).id }, id ? 'Profile saved.' : 'Recurring profile created. It runs on each date from the first one.')) onSaved(nid) }
+  const accs = d.accounts.filter(a => !a.bank)
+  return (
+    <Section title={id ? `Edit ${ex?.no}` : 'New recurring profile'} actions={<Btn onClick={onClose}>Cancel</Btn>}>
+      <div data-testid="rec-form">
+        {!id && <div className="seg" role="tablist" aria-label="What it creates">{(['invoice', 'bill', 'journal'] as RecurKind[]).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)} data-testid={`rec-kind-${k}`}>{KIND_LABEL[k]}</button>)}</div>}
+        <div className="form-grid">
+          <Field label="Name"><input value={f.name} onChange={e => set('name', e.target.value)} placeholder={kind === 'invoice' ? 'e.g. AMC: Corniche Facilities' : kind === 'bill' ? 'e.g. Warehouse rent' : 'e.g. Insurance released monthly'} data-testid="rec-name" /></Field>
+          <Field label="Repeats"><select value={f.frequency} onChange={e => set('frequency', e.target.value)} data-testid="rec-freq">{FREQUENCIES.map(x => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="First date"><input type="date" value={f.start} onChange={e => set('start', e.target.value)} data-testid="rec-start" /></Field>
+          <Field label="End date (optional)" hint="Leave empty to repeat until you stop it"><input type="date" value={f.end} onChange={e => set('end', e.target.value)} data-testid="rec-end" /></Field>
+          {kind === 'invoice' && <Field label="Customer"><select value={f.customerId} onChange={e => set('customerId', e.target.value)} data-testid="rec-customer">{d.customers.filter(c => !c.internal && c.id !== 'c-walkin').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+          {kind === 'bill' && <>
+            <Field label="Supplier"><select value={f.supplierId} onChange={e => set('supplierId', e.target.value)} data-testid="rec-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+            <Field label="Expense account"><select value={f.account} onChange={e => set('account', e.target.value)} data-testid="rec-account">{accs.filter(a => a.type === 'Expense' || a.type === 'Asset').map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+            <Field label="Amount before VAT (AED)" hint="5% VAT is added, unless the supplier is overseas"><input inputMode="decimal" value={f.net} onChange={e => set('net', e.target.value)} data-testid="rec-net" /></Field>
+            <Field label="Supplier reference" hint="The month is added: RENT-AQZ/2026-12"><input value={f.supplierRef} onChange={e => set('supplierRef', e.target.value)} placeholder="e.g. RENT-AQZ" data-testid="rec-ref" /></Field>
+          </>}
+          {kind === 'journal' && <Field label="Description" wide><input value={f.memo} onChange={e => set('memo', e.target.value)} placeholder="e.g. Monthly share of the annual insurance premium" /></Field>}
+        </div>
+        {kind === 'invoice' && <table className="dt line-table" data-testid="rec-lines"><thead><tr><th>What is billed</th><th className="num">Qty</th><th className="num">Price (AED)</th><th className="num">Amount</th><th aria-label="Remove" /></tr></thead><tbody>
+          {lines.map((l, i) => <tr key={i}>
+            <td><input value={l.description} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} placeholder="e.g. Monthly maintenance visit" aria-label={`Line ${i + 1}`} data-testid={`rec-line-${i}`} style={{ width: '100%' }} /></td>
+            <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: Number(e.target.value) } : x))} aria-label={`Quantity ${i + 1}`} /></td>
+            <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.price || ''} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: Number(e.target.value) } : x))} aria-label={`Price ${i + 1}`} data-testid={`rec-price-${i}`} /></td>
+            <td className="num">{fmtAED(l.qty * l.price)}</td>
+            <td>{lines.length > 1 && <button className="link small" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label="Remove line"><Trash2 size={14} /></button>}</td>
+          </tr>)}
+          <tr><td colSpan={5}><button className="link small" onClick={() => setLines([...lines, { description: '', qty: 1, price: 0 }])}>+ Add line</button></td></tr>
+        </tbody></table>}
+        {kind === 'journal' && <table className="dt line-table" data-testid="rec-journal"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead><tbody>
+          {jl.map((l, i) => <tr key={i}>
+            <td><select value={l.account} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, account: e.target.value } : x))} aria-label={`Account ${i + 1}`}>{d.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
+            <td className="num"><input type="number" min={0} className="amt" value={l.debit || ''} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, debit: Number(e.target.value) } : x))} aria-label={`Debit ${i + 1}`} data-testid={`rec-dr-${i}`} /></td>
+            <td className="num"><input type="number" min={0} className="amt" value={l.credit || ''} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, credit: Number(e.target.value) } : x))} aria-label={`Credit ${i + 1}`} data-testid={`rec-cr-${i}`} /></td>
+          </tr>)}
+          <tr><td colSpan={3}><button className="link small" onClick={() => setJl([...jl, { account: '6700', debit: 0, credit: 0 }])}>+ Add line</button></td></tr>
+        </tbody></table>}
+        <p className="small muted" data-testid="rec-preview">Runs on: {prev.map(x => fmtDate(x)).join(', ')}{prev.length === 5 ? ' …' : ''}</p>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="rec-save">{id ? 'Save profile' : 'Create profile'}</Btn></div>
+      </div>
+    </Section>
+  )
+}
+
+/* ================= Finance › Customer Advances ================= */
+export function CustomerAdvancesPage() {
+  const { idx, act, user, busy, can, openDrawer } = useApp()
+  const d = idx.data
+  const list = [...retainers(d)].sort((a, b) => b.date.localeCompare(a.date))
+  const [sel, setSel] = useState<string | null>(list.find(a => retLeft(a) > 0)?.id ?? null)
+  const [add, setAdd] = useState(false)
+  const custs = d.customers.filter(c => !c.internal && c.id !== 'c-walkin')
+  const [f, setF] = useState({ customerId: custs[0]?.id ?? '', amount: '', bankAccount: '1110', ref: '', note: '', soId: '' })
+  const [amt, setAmt] = useState<Record<string, string>>({})
+  const [refund, setRefund] = useState<{ amount: string; reason: string } | null>(null)
+  const a = list.find(x => x.id === sel)
+  const canPost = can('finance', 'post')
+  const cust = (id: string) => d.customers.find(c => c.id === id)?.name ?? id
+  const sos = d.salesOrders.filter(s => s.customerId === f.customerId && s.status !== 'Delivered' && s.status !== 'Cancelled')
+  const unused = list.reduce((s, x) => s + retLeft(x), 0)
+  return (
+    <div>
+      <PageHeader title="Customer Advances" subtitle={<span className="muted">Money a customer pays before the invoice: a deposit on an order, an advance on a project. It sits in 2170 Advances from Customers (it is owed back to them until invoiced), then is set against their invoices, or refunded if the order is cancelled.</span>}
+        actions={canPost ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setAdd(!add)} data-testid="cadv-new">Receive an advance</Btn> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<HandCoins size={18} />} label="Unused advances" value={fmtAED(unused)} sub={`${list.filter(x => retLeft(x) > 0).length} customers`} tone="amber" testid="cadv-unused" />
+        <Kpi icon={<Wallet size={18} />} label="Received in advance" value={fmtAED(list.reduce((s, x) => s + x.amount, 0))} sub="all advances" />
+        <Kpi icon={<ListChecks size={18} />} label="Applied to invoices" value={fmtAED(list.reduce((s, x) => s + retApplied(x), 0))} sub={`${list.reduce((s, x) => s + x.applied.length, 0)} applications`} tone="green" />
+        <Kpi icon={<Undo2 size={18} />} label="Refunded" value={fmtAED(list.reduce((s, x) => s + retRefunded(x), 0))} sub={`${list.reduce((s, x) => s + x.refunds.length, 0)} refunds`} />
+      </div>
+      {add && <Section title="Receive an advance">
+        <div className="form-grid" data-testid="cadv-form">
+          <Field label="Customer"><select value={f.customerId} onChange={e => setF({ ...f, customerId: e.target.value, soId: '' })} data-testid="cadv-customer">{custs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label="For order (optional)"><select value={f.soId} onChange={e => setF({ ...f, soId: e.target.value })} data-testid="cadv-so"><option value="">General advance</option>{sos.map(s => <option key={s.id} value={s.id}>{s.no} · {s.status}</option>)}</select></Field>
+          <Field label="Amount received (AED)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="cadv-amount" /></Field>
+          <Field label="Received into"><select value={f.bankAccount} onChange={e => setF({ ...f, bankAccount: e.target.value })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></Field>
+          <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder="e.g. TT 88412 or cheque number" data-testid="cadv-ref" /></Field>
+          <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. 30% deposit on the hotel order" /></Field>
+        </div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = receiveAdvance(dd, { customerId: f.customerId, amount: Number(f.amount), bankAccount: f.bankAccount, ref: f.ref, note: f.note, soId: f.soId }, user.id).id }, 'Advance received. It is held for the customer until their invoice.')) { setAdd(false); setSel(id); setF({ ...f, amount: '', ref: '', note: '' }) } }} data-testid="cadv-save">Record advance</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+      </Section>}
+      {a && <Section title={<>{a.no} · {cust(a.customerId)} <Badge tone={retLeft(a) > 0 ? 'amber' : 'green'}>{retLeft(a) > 0 ? `${fmtAED(retLeft(a))} unused` : 'Used up'}</Badge></>} actions={<Btn onClick={() => { setSel(null); setRefund(null) }}>Close</Btn>}>
+        <div data-testid="cadv-detail">
+          <p className="small muted">Received {fmtDate(a.date)} · {fmtAED(a.amount)}{a.ref ? ` · ${a.ref}` : ''}{a.soId ? ` · for ${d.salesOrders.find(s => s.id === a.soId)?.no}` : ''}{a.note ? ` · ${a.note}` : ''}</p>
+          <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'what', label: 'Used for' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
+            rows={[...a.applied.map(x => ({ _id: x.id, date: x.date, what: `Invoice ${d.invoices.find(i => i.id === x.invoiceId)?.no ?? ''}`, amount: x.amount })), ...a.refunds.map(x => ({ _id: x.id, date: x.date, what: `Refund: ${x.reason}`, amount: x.amount }))]} empty="Not used yet." />
+          {retLeft(a) > 0 && <>
+            <h4>Their open invoices</h4>
+            <DataTable compact cols={[
+              { key: 'no', label: 'Invoice' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'total', label: 'Total', type: 'aed' }, { key: 'left', label: 'Left to pay', type: 'aed' },
+              { key: 'act', label: 'Apply', noSort: true, noCsv: true, render: x => canPost ? <span className="rem-acts">
+                <input value={amt[String(x._id)] ?? String(x.sug)} onChange={e => setAmt({ ...amt, [String(x._id)]: e.target.value })} inputMode="decimal" aria-label={`Apply to ${x.no}`} style={{ width: 100 }} data-testid={`cadv-amt-${x.no}`} />
+                <Btn size="sm" variant="primary" disabled={busy} onClick={() => act(dd => { applyAdvance(dd, a.id, String(x._id), Number(amt[String(x._id)] ?? x.sug), user.id) }, 'Advance applied. The invoice needs that much less.')} data-testid={`cadv-apply-${x.no}`}>Apply</Btn>
+                <button className="link small" onClick={() => openDrawer({ kind: 'invoice', id: String(x._id) })}>Open</button></span> : null },
+            ]} rows={invoicesForAdvance(d, a).map(i => ({ _id: i.id, no: i.no, date: i.date, total: i.total, left: invoiceBalance(i), sug: Math.min(retLeft(a), invoiceBalance(i)) }))} empty="No open invoices for this customer yet. When their invoice is posted, apply the advance here." />
+            {canPost && (refund ? <div className="inline-form" data-testid="cadv-refund-form">
+              <input inputMode="decimal" value={refund.amount} onChange={e => setRefund({ ...refund, amount: e.target.value })} aria-label="Refund amount" style={{ width: 110 }} data-testid="cadv-refund-amt" />
+              <input value={refund.reason} onChange={e => setRefund({ ...refund, reason: e.target.value })} placeholder="Why, e.g. Order cancelled" aria-label="Refund reason" data-testid="cadv-refund-reason" />
+              <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => { refundAdvance(dd, a.id, { amount: Number(refund.amount), reason: refund.reason, bankAccount: a.bankAccount }, user.id) }, 'Refund recorded and paid from the bank.')) setRefund(null) }} data-testid="cadv-refund-save">Refund</Btn>
+              <Btn onClick={() => setRefund(null)}>Cancel</Btn></div>
+              : <Btn variant="ghost" icon={<Undo2 size={14} />} onClick={() => setRefund({ amount: String(retLeft(a)), reason: '' })} data-testid="cadv-refund">Refund unused amount</Btn>)}
+          </>}
+        </div>
+      </Section>}
+      <Section title="All customer advances">
+        <div data-testid="cadv-list"><DataTable compact cols={[
+          { key: 'no', label: 'Advance' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'ref', label: 'Reference' },
+          { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'used', label: 'Applied', type: 'aed', total: true }, { key: 'ref2', label: 'Refunded', type: 'aed', total: true }, { key: 'left', label: 'Unused', type: 'aed', total: true },
+        ]} rows={list.map(x => ({ _id: x.id, no: x.no, date: x.date, cust: cust(x.customerId), ref: x.ref, amount: x.amount, used: retApplied(x), ref2: retRefunded(x), left: retLeft(x) }))} onRowClick={x => setSel(String(x._id))} rowName={x => String(x.no)} empty="No advances yet." /></div>
+      </Section>
+    </div>
+  )
+}
+
+/* ================= Finance › Bank Rules ================= */
+export function BankRulesPage() {
+  const { idx, act, user, busy, can, navigate } = useApp()
+  const d = idx.data
+  const rules = bankRules(d)
+  const canPost = can('finance', 'post')
+  const waiting = (d.bankFeed ?? []).filter(f => !f.matched)
+  const hits = useMemo(() => waiting.map(f => ({ f, r: ruleFor(d, f.narrative, f.amount) })).filter(x => x.r), [d, waiting])
+  const [form, setForm] = useState<null | { id?: string; name: string; contains: string; direction: RuleDirection; account: string; vat: boolean; memo: string }>(null)
+  const [test, setTest] = useState('DEWA BILL PAYMENT 2004561237')
+  const testHit = ruleFor(d, test, -100)
+  const acc = (c: string) => `${c} · ${d.accounts.find(a => a.code === c)?.name ?? ''}`
+  return (
+    <div>
+      <PageHeader title="Bank Rules" subtitle={<span className="muted">Tell the system how to book lines that come every month. When a bank statement line contains the words of a rule, it is offered for booking to the rule's account (with 5% VAT split out if you tick it), and "Accept sure matches" on Bank &amp; Cash books them all at once. Rules are tried from the top; the first one that fits wins.</span>}
+        actions={canPost ? <><Btn onClick={() => navigate({ module: 'finance', page: 'bank' })} icon={<Landmark size={16} />}>Bank &amp; Cash</Btn><Btn variant="primary" icon={<Plus size={16} />} onClick={() => setForm({ name: '', contains: '', direction: 'Money out', account: '6300', vat: true, memo: '' })} data-testid="br-new">New rule</Btn></> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<ListChecks size={18} />} label="Active rules" value={String(rules.filter(r => r.active).length)} sub={`${rules.length} in all`} />
+        <Kpi icon={<Landmark size={18} />} label="Statement lines waiting" value={String(waiting.length)} sub="not matched yet" tone={waiting.length ? 'amber' : 'green'} />
+        <Kpi icon={<Repeat size={18} />} label="Lines a rule will book" value={String(hits.length)} sub={hits.length ? fmtAED(hits.reduce((s, x) => s + Math.abs(x.f.amount), 0)) : 'none waiting'} tone="green" testid="br-hits" />
+        <Kpi icon={<CalendarClock size={18} />} label="Lines booked by rules" value={String(rules.reduce((s, r) => s + r.used, 0))} sub="since the rules were set" />
+      </div>
+      {form && <Section title={form.id ? 'Edit rule' : 'New bank rule'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+        <div className="form-grid" data-testid="br-form">
+          <Field label="Rule name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. DEWA bills" data-testid="br-name" /></Field>
+          <Field label="Narrative contains" hint="Separate words with commas: all must appear (e.g. SALIK, TOP UP)"><input value={form.contains} onChange={e => setForm({ ...form, contains: e.target.value })} placeholder="e.g. DEWA" data-testid="br-contains" /></Field>
+          <Field label="Applies to"><select value={form.direction} onChange={e => setForm({ ...form, direction: e.target.value as RuleDirection })} data-testid="br-dir">{(['Money out', 'Money in', 'Either'] as RuleDirection[]).map(x => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Book to account"><select value={form.account} onChange={e => setForm({ ...form, account: e.target.value })} data-testid="br-account">{d.accounts.filter(a => !a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+          <Field label="VAT"><label className="check"><input type="checkbox" checked={form.vat} onChange={e => setForm({ ...form, vat: e.target.checked })} data-testid="br-vat" /> The amount includes 5% VAT: split it out</label></Field>
+          <Field label="Description on the entry"><input value={form.memo} onChange={e => setForm({ ...form, memo: e.target.value })} placeholder="e.g. DEWA bill" /></Field>
+        </div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => { saveRule(dd, form, user.id) }, form.id ? 'Rule saved.' : 'Rule created. Matching lines on the statement are now offered for booking.')) setForm(null) }} data-testid="br-save">{form.id ? 'Save rule' : 'Create rule'}</Btn></div>
+      </Section>}
+      <Section title="Rules, in the order they are tried">
+        <div data-testid="br-list"><DataTable compact cols={[
+          { key: 'order', label: '#', type: 'num' }, { key: 'name', label: 'Rule' }, { key: 'contains', label: 'Narrative contains' }, { key: 'dir', label: 'Applies to' }, { key: 'acc', label: 'Books to' },
+          { key: 'vat', label: 'VAT' }, { key: 'used', label: 'Used', type: 'num' }, { key: 'active', label: 'Status', render: x => <Badge tone={x.active ? 'green' : 'neutral'}>{x.active ? 'On' : 'Off'}</Badge> },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: x => canPost ? <span className="rem-acts">
+            <button className="link small" aria-label="Move up" disabled={busy || x.order === 1} onClick={() => act(dd => moveRule(dd, String(x._id), -1))}><ArrowUp size={14} /></button>
+            <button className="link small" aria-label="Move down" disabled={busy || x.order === rules.length} onClick={() => act(dd => moveRule(dd, String(x._id), 1))}><ArrowDown size={14} /></button>
+            <button className="link small" onClick={() => { const r = rules.find(y => y.id === x._id)!; setForm({ id: r.id, name: r.name, contains: r.contains.join(', '), direction: r.direction, account: r.account, vat: r.vat, memo: r.memo }) }}>Edit</button>
+            <button className="link small" disabled={busy} onClick={() => act(dd => toggleRule(dd, String(x._id), user.id))} data-testid={`br-toggle-${x.order}`}>{x.active ? 'Switch off' : 'Switch on'}</button></span> : null },
+        ]} rows={rules.map((r, i) => ({ _id: r.id, order: i + 1, name: r.name, contains: r.contains.join(' + '), dir: r.direction, acc: acc(r.account), vat: r.vat ? '5% split out' : 'No VAT', used: r.used, active: r.active }))} empty="No rules yet." /></div>
+      </Section>
+      <Section title="Try a narrative">
+        <div className="inline-form"><input value={test} onChange={e => setTest(e.target.value)} style={{ minWidth: 340 }} aria-label="Bank narrative to test" data-testid="br-test" />
+          <span data-testid="br-test-result">{testHit ? <><Badge tone="green">{testHit.name}</Badge> books to {acc(testHit.account)}{testHit.vat ? ', VAT split out' : ''}</> : <Badge tone="neutral">No rule fits: it waits for a person</Badge>}</span></div>
+      </Section>
+      <Section title="Statement lines a rule will book">
+        <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'narrative', label: 'Bank narrative' }, { key: 'amount', label: 'Amount', type: 'aed' }, { key: 'rule', label: 'Rule' }, { key: 'acc', label: 'Books to' }]}
+          rows={hits.map(x => ({ _id: x.f.id, date: x.f.date, narrative: x.f.narrative, amount: x.f.amount, rule: x.r!.name, acc: acc(x.r!.account) }))} empty="Nothing waiting that a rule fits. Import a statement on Bank & Cash." />
+        {hits.length > 0 && canPost && <p className="small muted">Open <button className="link" onClick={() => navigate({ module: 'finance', page: 'bank' })}>Bank &amp; Cash</button> and click "Book by rule" on each line, or "Accept sure matches" to book them together.</p>}
+      </Section>
+    </div>
+  )
+}

@@ -1,0 +1,85 @@
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { DataTable } from '../components/DataTable'
+import { Btn, PageHeader, Section } from '../components/ui'
+import { compoundUnits, nestedLabel, renameEmpClass, renameItemClass, simpleUnits } from '../lib/units'
+
+/** Masters › Units of Measure: the unit codes, and which items are packed in more than one. */
+export function UnitsPage() {
+  const { idx, openDrawer } = useApp()
+  const d = idx.data
+  const used = (code: string) => d.items.filter(i => i.uom === code || i.uoms?.some(u => u.uom === code)).length
+  const multi = d.items.filter(i => i.uoms?.length)
+  return (
+    <div>
+      <PageHeader title="Units of Measure" subtitle={<span className="muted">The units items are counted in: simple units such as PCS or KG, and compound units made of two of them, such as DZN of 12 PCS. Every item keeps its stock in its smallest unit (such as PCS); bigger packs such as BOX of 24 or CTN of 240 are set on the item, each with its own barcode and price. Documents can be entered in any of them, or as mixed units like 2 CTN 3 BOX 5 PCS.</span>}
+        actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'unit-new' })} data-testid="unit-new">New unit</Btn>} />
+      <Section title="Units">
+        <div data-testid="unit-list"><DataTable compact cols={[{ key: 'code', label: 'Unit' }, { key: 'name', label: 'Description' }, { key: 'whole', label: 'Whole units only' }, { key: 'items', label: 'Items using it', type: 'num' }]}
+          rows={simpleUnits(d).map(u => ({ _id: u.code, code: u.code, name: u.name === u.code ? '' : u.name, whole: u.whole ? 'Yes' : 'No, can be split', items: used(u.code) }))} /></div>
+      </Section>
+      <Section title="Compound units" actions={<Btn perm={['inventory', 'create']} size="sm" icon={<Plus size={14} />} onClick={() => openDrawer({ kind: 'unit-new', compound: true })} data-testid="cu-new">New compound unit</Btn>}>
+        <p className="small muted">Two existing units joined by a conversion, such as DZN of 12 PCS. When an item counted in the smaller unit is given the bigger one as a pack, the conversion fills in by itself (chains work too: PLT of 40 CTN and CTN of 10 BOX give a pallet of 400 boxes).</p>
+        <div data-testid="cu-list"><DataTable compact cols={[{ key: 'code', label: 'Compound unit' }, { key: 'first', label: 'First unit' }, { key: 'factor', label: 'Conversion', type: 'num' }, { key: 'second', label: 'Second unit' }]}
+          rows={compoundUnits(d).map(u => ({ _id: u.code, code: u.code, first: u.compound!.first, factor: u.compound!.factor, second: u.compound!.second }))} empty="No compound units yet." /></div>
+      </Section>
+      <Section title="Items packed in more than one unit">
+        <div data-testid="unit-items"><DataTable compact cols={[{ key: 'sku', label: 'Item' }, { key: 'name', label: 'Name' }, { key: 'base', label: 'Stock unit' }, { key: 'packs', label: 'Packs' }, { key: 'buy', label: 'Buy in' }, { key: 'sell', label: 'Sell in' }]}
+          rows={multi.map(i => ({ _id: i.sku, sku: i.sku, name: i.name, base: i.uom, packs: (i.uoms ?? []).map(u => nestedLabel(i, u)).join(' · '), buy: i.buyUom ?? i.uom, sell: i.sellUom ?? i.uom }))}
+          onRowClick={r => openDrawer({ kind: 'item', sku: String(r._id) })} empty="No item has packs yet. Edit an item and add a unit such as BOX." /></div>
+      </Section>
+    </div>
+  )
+}
+
+function Rename({ what, onSave, testid }: { what: string; onSave: (to: string) => void; testid: string }) {
+  const [v, setV] = useState<string | null>(null)
+  if (v === null) return <button className="link small" onClick={e => { e.stopPropagation(); setV(what) }} data-testid={`${testid}-rename`}>Rename</button>
+  return <span className="rem-acts" onClick={e => e.stopPropagation()}><input value={v} onChange={e => setV(e.target.value)} aria-label={`New name for ${what}`} data-testid={`${testid}-to`} style={{ width: 160 }} />
+    <Btn size="sm" variant="primary" onClick={() => { onSave(v); setV(null) }} data-testid={`${testid}-save`}>Save</Btn><button className="link small" onClick={() => setV(null)}>Cancel</button></span>
+}
+
+/** Masters › Item Categories: the categories and groups items are filed under, with how many items each holds. */
+export function ItemClassesPage() {
+  const { idx, act, can, navigate } = useApp()
+  const d = idx.data
+  const pairs = [...new Map(d.items.map(i => [`${i.category}|${i.group}`, { category: i.category, group: i.group }])).values()].sort((a, b) => (a.category + a.group).localeCompare(b.category + b.group))
+  const edit = can('inventory', 'create')
+  return (
+    <div>
+      <PageHeader title="Item Categories" subtitle={<span className="muted">Each item sits in a category (such as Lighting) and a group within it (such as Indoor Lighting). Reports, price lists and stock screens filter and total by them. A new category or group is made by typing it on an item; rename one here and every item follows.</span>} />
+      <Section title="Categories and groups">
+        <div data-testid="cls-list"><DataTable compact cols={[
+          { key: 'category', label: 'Category' }, { key: 'group', label: 'Group' }, { key: 'n', label: 'Items', type: 'num' },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => edit ? <Rename what={String(r.group)} testid={`cls-${String(r.group).replace(/\W+/g, '-')}`} onSave={to => act(dd => { renameItemClass(dd, 'group', String(r.group), to) }, `Group renamed to ${to}.`)} /> : null },
+        ]} rows={pairs.map(p => ({ _id: p.category + p.group, category: p.category, group: p.group, n: d.items.filter(i => i.category === p.category && i.group === p.group).length }))} onRowClick={() => navigate({ module: 'inventory', page: 'items' })} /></div>
+      </Section>
+    </div>
+  )
+}
+
+/** Masters › Departments: departments and job titles, with headcount. */
+export function DepartmentsPage() {
+  const { idx, act, can } = useApp()
+  const staff = idx.data.employees.filter(e => e.status !== 'Left')
+  const depts = [...new Set(staff.map(e => e.department))].sort()
+  const titles = [...new Set(staff.map(e => e.designation))].sort()
+  const edit = can('hr', 'create')
+  return (
+    <div>
+      <PageHeader title="Departments" subtitle={<span className="muted">The departments and job titles your people are grouped by. Payroll, leave and the HR reports total by department. Set them on each employee; rename one here and everyone in it follows.</span>} />
+      <div className="ms-two">
+        <Section title="Departments">
+          <div data-testid="dept-list"><DataTable compact cols={[{ key: 'name', label: 'Department' }, { key: 'n', label: 'People', type: 'num' }, { key: 'pay', label: 'Monthly pay', type: 'aed' },
+            { key: 'act', label: '', noSort: true, noCsv: true, render: r => edit ? <Rename what={String(r.name)} testid={`dept-${String(r.name).replace(/\W+/g, '-')}`} onSave={to => act(dd => { renameEmpClass(dd, 'department', String(r.name), to) }, `Department renamed to ${to}.`)} /> : null }]}
+            rows={depts.map(x => { const p = staff.filter(e => e.department === x); return { _id: x, name: x, n: p.length, pay: p.reduce((s, e) => s + e.basic + e.housing + e.transport + e.other, 0) } })} /></div>
+        </Section>
+        <Section title="Job titles">
+          <div data-testid="title-list"><DataTable compact cols={[{ key: 'name', label: 'Job title' }, { key: 'dept', label: 'Department' }, { key: 'n', label: 'People', type: 'num' }]}
+            rows={titles.map(x => { const p = staff.filter(e => e.designation === x); return { _id: x, name: x, dept: [...new Set(p.map(e => e.department))].join(', '), n: p.length } })} /></div>
+        </Section>
+      </div>
+    </div>
+  )
+}

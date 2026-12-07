@@ -1,0 +1,176 @@
+import { ss } from '../lib/tenants'
+import { useEffect, useMemo, useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
+import { Plus, Calculator, Send, CheckCircle2, Copy, Trophy, XCircle, Printer, Trash2, Package } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { TRADES, UNITS, CREW_RATES, estimateTotals, takeOff, bestOption, createEstimate, addLine, removeLine, setTerms, addBid, chooseSub, submitEstimate, approveEstimate, markSent, reviseEstimate, winEstimate, loseEstimate, type Estimate, type Trade } from '../lib/estimate'
+import { printHtml } from '../lib/printDoc'
+import { suggestRates } from '../lib/ai'
+import { DrawingTakeoff } from './AiTools'
+import { AiBadge, takeFocus } from '../components/AiBadge'
+import { DataTable, type Row } from '../components/DataTable'
+import { Btn, PageHeader, Section, Field, StatusBadge, EmptyState } from '../components/ui'
+import { Kpi } from '../components/Kpi'
+import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtNum, today, cx } from '../lib/util'
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+
+export function EstimatesPage() {
+  const { idx, act, user, busy, can } = useApp()
+  const d = idx.data
+  const list = [...(d.estimates ?? [])].filter(e => e.status !== 'Superseded').sort((a, b) => b.date.localeCompare(a.date))
+  const [sel, setSel] = useState<string | null>(list[0]?.id ?? null)
+  const [nw, setNw] = useState<{ customerId: string; title: string; trade: Trade; site: string } | null>(null)
+  const cust = (id: string) => d.customers.find(c => c.id === id)?.name ?? id
+  const open = list.filter(e => ['Draft', 'Submitted', 'Approved', 'Sent'].includes(e.status))
+  const pipe = open.reduce((s, e) => s + estimateTotals(e).sell, 0)
+  const decided = list.filter(e => e.status === 'Won' || e.status === 'Lost')
+  const won = decided.filter(e => e.status === 'Won')
+  const rows: Row[] = list.map(e => { const t = estimateTotals(e); return { _id: e.id, no: `${e.no}${e.rev ? ` rev ${e.rev}` : ''}`, date: e.date, cust: cust(e.customerId), title: e.title, trade: TRADES.find(x => x.id === e.trade)?.label ?? e.trade, sell: t.sell, margin: t.marginPct / 100, status: e.status } })
+  // arriving from the AI highlights: open a draft for the drawing take-off, or start one
+  useEffect(() => {
+    let f: string | null = null; try { f = ss.get('qanat-focus') } catch { /* private mode */ }
+    if (f === 'ai-takeoff') {
+      const dr = list.find(e => e.status === 'Draft')
+      if (dr) setSel(dr.id)
+      else if (can('projects', 'create')) { try { ss.set('qanat-focus', 'est-form') } catch { /* ignore */ } setNw({ customerId: '', title: 'Villa electrical works from drawing E-101', trade: 'mep', site: '' }) }
+    }
+    takeFocus()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const create = () => { let id = ''; if (nw && act(dd => { id = createEstimate(dd, nw, user.id).id }, 'Estimate started: add the BOQ.')) { setSel(id); setNw(null) } }
+  const e = (d.estimates ?? []).find(x => x.id === sel)
+  return (
+    <div>
+      <PageHeader title="Estimates & BOQ" subtitle={<span className="muted">Price a job from its bill of quantities: material with wastage, labour hours by trade, equipment, or a subcontractor's rate; then overheads, contingency and markup. On award the estimate becomes the project budget.</span>}
+        actions={can('projects', 'create') && !nw ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setNw({ customerId: '', title: '', trade: 'mep', site: '' })} data-testid="est-new">New estimate</Btn> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<Calculator size={18} />} label="Open estimates" value={String(open.length)} sub={`${open.filter(x => x.status === 'Submitted').length} waiting for approval`} />
+        <Kpi icon={<Send size={18} />} label="Value in play" value={fmtAEDShort(pipe)} sub="draft to sent, at selling price" />
+        <Kpi icon={<Trophy size={18} />} label="Win rate" value={decided.length ? `${Math.round(won.length / decided.length * 100)}%` : '—'} sub={`${won.length} won of ${decided.length} decided`} />
+        <Kpi icon={<CheckCircle2 size={18} />} label="Average margin" value={list.length ? `${Math.round(list.reduce((s, x) => s + estimateTotals(x).marginPct, 0) / list.length * 10) / 10}%` : '—'} sub={`minimum ${d.company.approvals?.minMarginPct ?? 15}% before owner approval`} />
+      </div>
+      {nw && <Section title="New estimate">
+        <div className="form-grid" id="est-form" data-testid="est-form">
+          <Field label="Customer"><MasterSelect kind="customer" value={nw.customerId} onChange={v => setNw({ ...nw, customerId: v })} testid="estf-customer"><option value="">Choose…</option>{d.customers.filter(c => !c.internal).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+          <Field label="Job"><input value={nw.title} onChange={x => setNw({ ...nw, title: x.target.value })} placeholder="e.g. Warehouse lighting upgrade" data-testid="estf-title" /></Field>
+          <Field label="Trade"><select value={nw.trade} onChange={x => setNw({ ...nw, trade: x.target.value as Trade })} data-testid="estf-trade">{TRADES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
+          <Field label="Site"><input value={nw.site} onChange={x => setNw({ ...nw, site: x.target.value })} /></Field>
+        </div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={create} data-testid="estf-save">Start estimate</Btn><Btn onClick={() => setNw(null)}>Cancel</Btn></div>
+      </Section>}
+      <Section title="Estimates">
+        <DataTable compact cols={[{ key: 'no', label: 'Estimate' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'title', label: 'Job' }, { key: 'trade', label: 'Trade' }, { key: 'sell', label: 'Price', type: 'aed' }, { key: 'margin', label: 'Margin %', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]}
+          rows={rows} onRowClick={r => setSel(String(r._id))} highlight={r => r._id === sel} empty="No estimates yet." />
+      </Section>
+      {e ? <EstimateDetail e={e} onSelect={setSel} key={e.id} /> : <EmptyState title="Choose an estimate" />}
+    </div>
+  )
+}
+
+function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) => void }) {
+  const { idx, act, user, busy, openDrawer } = useApp()
+  const d = idx.data
+  const t = useMemo(() => estimateTotals(e), [e, idx])
+  const mto = takeOff(d, e)
+  const draft = e.status === 'Draft'
+  const sections = TRADES.find(x => x.id === e.trade)?.sections ?? ['General']
+  const blank = { section: sections[0], description: '', unit: 'm', qty: '', sku: '', matRate: '', wastage: '5', labourHrs: '', crew: Object.keys(CREW_RATES)[0], equipHrs: '0', equipRate: '0' }
+  const [ln, setLn] = useState(blank)
+  const [bid, setBid] = useState<{ lineId: string; supplierId: string; rate: string } | null>(null)
+  const [win, setWin] = useState<{ po: string; start: string; end: string } | null>(null)
+  const [lost, setLost] = useState<string | null>(null)
+  const item = d.items.find(i => i.sku === ln.sku)
+  const min = d.company.approvals?.minMarginPct ?? 15
+  const add = () => { if (act(dd => addLine(dd, e.id, { section: ln.section, description: ln.description, unit: ln.unit, qty: Number(ln.qty), sku: ln.sku || undefined, matPer: 1, matRate: Number(ln.matRate || item?.cost || 0), wastage: Number(ln.wastage || 0), labourHrs: Number(ln.labourHrs || 0), crew: ln.crew, equipHrs: Number(ln.equipHrs || 0), equipRate: Number(ln.equipRate || 0) }, user.id), 'BOQ line added.')) setLn({ ...blank, section: ln.section }) }
+  const proposal = () => {
+    const c = d.customers.find(x => x.id === e.customerId)
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(e.no)}</title><style>body{font-family:Arial,sans-serif;font-size:12px;margin:28px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border-bottom:1px solid #ddd;padding:5px;text-align:left}td.n,th.n{text-align:right}tr.sec td{background:#f1f5f9;font-weight:bold}.tot td{font-weight:bold;border-top:2px solid #111}</style></head><body>
+      <h1>${esc(d.company.legalName)}: commercial proposal</h1><p>${esc(e.no)} rev ${e.rev} · ${esc(fmtDate(e.date))} · valid ${e.validDays} days<br>To: ${esc(c?.name)}<br>Project: ${esc(e.title)}, ${esc(e.site)}<br>Material supply: ${e.supply === 'foc' ? 'free issue by the client' : 'turnkey, by us'}</p>
+      <table><thead><tr><th>Item</th><th>Unit</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>
+      ${t.bySection.map(s => `<tr class="sec"><td colspan="5">${esc(s.section)}</td></tr>${t.rows.filter(r => r.l.section === s.section).map(r => `<tr><td>${esc(r.l.description)}</td><td>${esc(r.l.unit)}</td><td class="n">${fmtNum(r.l.qty)}</td><td class="n">${fmtNum(r.sellRate)}</td><td class="n">${fmtNum(r.sellTotal)}</td></tr>`).join('')}`).join('')}
+      <tr class="tot"><td colspan="4">Total before VAT</td><td class="n">${esc(fmtAED(t.sell))}</td></tr></tbody></table>
+      <p>Prices exclude VAT. Payment against monthly progress valuations; 10% retention released on handover.</p></body></html>`
+    printHtml(html, 'proposal')
+  }
+  return (
+    <Section className="est-detail" title={<span>{e.no} rev {e.rev} · {e.title} <StatusBadge status={e.status} /></span>}
+      actions={<span className="inline-form">
+        {draft && <Btn disabled={busy} onClick={() => act(dd => submitEstimate(dd, e.id, user.id), 'Submitted for approval.')} data-testid="est-submit" icon={<Send size={15} />}>Submit</Btn>}
+        {e.status === 'Submitted' && <Btn variant="primary" disabled={busy} onClick={() => act(dd => approveEstimate(dd, e.id, user.id), 'Estimate approved.')} data-testid="est-approve" icon={<CheckCircle2 size={15} />}>Approve</Btn>}
+        {e.status === 'Approved' && <Btn variant="primary" disabled={busy} onClick={() => { proposal(); act(dd => markSent(dd, e.id, user.id), 'Proposal printed and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Print and send proposal</Btn>}
+        {e.status === 'Sent' && <><Btn variant="primary" onClick={() => setWin({ po: '', start: today(), end: addDays(today(), 60) })} data-testid="est-win" icon={<Trophy size={15} />}>Won</Btn><Btn onClick={() => setLost('')} icon={<XCircle size={15} />}>Lost</Btn></>}
+        {!['Won', 'Superseded', 'Draft'].includes(e.status) && <Btn disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = reviseEstimate(dd, e.id, user.id, 'Customer comments').id }, 'Revision created.')) onSelect(id) }} data-testid="est-revise" icon={<Copy size={15} />}>Revise</Btn>}
+        {e.projectId && <Btn onClick={() => openDrawer({ kind: 'project', id: e.projectId! })}>Open project</Btn>}
+      </span>}>
+      <p className="small muted">{d.customers.find(c => c.id === e.customerId)?.name} · {e.site} · {TRADES.find(x => x.id === e.trade)?.label}{e.lostReason ? ` · lost: ${e.lostReason}` : ''}</p>
+      {win && <div className="inline-form est-win" data-testid="est-win-form">
+        <input value={win.po} onChange={x => setWin({ ...win, po: x.target.value })} placeholder="Customer PO / LOA no." aria-label="Customer PO" data-testid="estw-po" />
+        <label className="small">Start <input type="date" value={win.start} onChange={x => setWin({ ...win, start: x.target.value })} /></label>
+        <label className="small">Finish <input type="date" value={win.end} onChange={x => setWin({ ...win, end: x.target.value })} /></label>
+        <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => winEstimate(dd, e.id, { start: win.start, end: win.end, customerPo: win.po }, user.id), 'Won: project created with the estimate as its budget.')) setWin(null) }} data-testid="estw-save">Create project</Btn>
+      </div>}
+      {lost !== null && <div className="inline-form"><input value={lost} onChange={x => setLost(x.target.value)} placeholder="Why was it lost? e.g. price, programme" aria-label="Reason" /><Btn variant="danger" onClick={() => { if (act(dd => loseEstimate(dd, e.id, lost, user.id), 'Marked as lost.')) setLost(null) }}>Mark lost</Btn></div>}
+      {e.status === 'Submitted' && t.marginPct < min && <p className="warn-text small" data-testid="est-margin-warn">Margin {t.marginPct}% is under the {min}% minimum: only the owner can approve.</p>}
+
+      <div className="est-grid">
+        <div>
+          <div className="est-terms">
+            {([['overheadPct', 'Overheads %'], ['contingencyPct', 'Contingency %'], ['markupPct', 'Markup %']] as const).map(([k, label]) =>
+              <label key={k} className="small">{label}<input type="number" min={0} value={e[k]} disabled={!draft} onChange={x => act(dd => setTerms(dd, e.id, { [k]: Number(x.target.value) }))} data-testid={`est-${k}`} /></label>)}
+            <label className="small">Material<select value={e.supply} disabled={!draft} onChange={x => act(dd => setTerms(dd, e.id, { supply: x.target.value as Estimate['supply'] }))} data-testid="est-supply"><option value="turnkey">Turnkey (we supply)</option><option value="foc">Free issue by client</option></select></label>
+          </div>
+          <div className="table-wrap" data-testid="est-boq">
+            <table className="dt compact est-boq">
+              <thead><tr><th>BOQ item</th><th>Unit</th><th className="num">Qty</th><th className="num">Material</th><th className="num">Labour</th><th className="num">Plant</th><th>Subcontract</th><th className="num">Cost</th><th className="num">Rate</th><th className="num">Amount</th>{draft && <th />}</tr></thead>
+              <tbody>
+                {t.bySection.map(s => [<tr key={s.section} className="est-sec"><td colSpan={7}>{s.section}</td><td className="num">{fmtNum(s.cost)}</td><td /><td className="num">{fmtNum(s.sell)}</td>{draft && <td />}</tr>,
+                  ...t.rows.filter(r => r.l.section === s.section).map(r => { const b = bestOption(r.l, e.supply)
+                    return <tr key={r.l.id}>
+                      <td>{r.l.description}{r.l.sku && <span className="muted small"> · {r.l.sku}</span>}</td><td>{r.l.unit}</td><td className="num">{fmtNum(r.l.qty)}</td>
+                      <td className="num">{fmtNum(r.c.material)}</td><td className="num">{fmtNum(r.c.labour)}</td><td className="num">{fmtNum(r.c.equipment)}</td>
+                      <td className="small">{(r.l.bids ?? []).length ? <select value={r.l.subcontract ?? ''} disabled={!draft} onChange={x => act(dd => chooseSub(dd, e.id, r.l.id, x.target.value || undefined))} aria-label={`Who does ${r.l.description}`} data-testid={`est-sub-${r.l.id}`}>
+                          <option value="">Self: {fmtNum(b.self)}</option>{r.l.bids!.map(bd => <option key={bd.supplierId} value={bd.supplierId}>{d.suppliers.find(s2 => s2.id === bd.supplierId)?.name.split(' ').slice(0, 2).join(' ')}: {fmtNum(bd.rate * r.l.qty)}</option>)}</select> : null}
+                        {draft && <button className="link small" onClick={() => setBid({ lineId: r.l.id, supplierId: '', rate: '' })} data-testid={`est-bid-${r.l.id}`}>+ bid</button>}</td>
+                      <td className="num">{fmtNum(r.c.direct)}</td><td className="num">{fmtNum(r.sellRate)}</td><td className="num">{fmtNum(r.sellTotal)}</td>
+                      {draft && <td><button className="icon-btn" onClick={() => act(dd => removeLine(dd, e.id, r.l.id))} aria-label={`Remove ${r.l.description}`}><Trash2 size={14} /></button></td>}
+                    </tr> })])}
+              </tbody>
+            </table>
+          </div>
+          {bid && <div className="inline-form est-bidform" data-testid="est-bid-form">
+            <MasterSelect kind="supplier" value={bid.supplierId} onChange={v => setBid({ ...bid, supplierId: v })} aria-label="Subcontractor" testid="estb-supplier"><option value="">Subcontractor…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
+            <input type="number" value={bid.rate} onChange={x => setBid({ ...bid, rate: x.target.value })} placeholder="Rate per unit" aria-label="Rate" data-testid="estb-rate" />
+            <Btn variant="primary" onClick={() => { if (act(dd => addBid(dd, e.id, bid.lineId, { supplierId: bid.supplierId, rate: Number(bid.rate) }), 'Bid recorded.')) setBid(null) }} data-testid="estb-save">Add bid</Btn><Btn onClick={() => setBid(null)}>Cancel</Btn>
+          </div>}
+          {draft && <div className="est-add" data-testid="est-add">
+            <select value={ln.section} onChange={x => setLn({ ...ln, section: x.target.value })} aria-label="Section">{sections.map(s => <option key={s}>{s}</option>)}</select>
+            <input value={ln.description} onChange={x => setLn({ ...ln, description: x.target.value })} placeholder="BOQ item description" aria-label="Description" data-testid="estl-desc" />
+            <select value={ln.unit} onChange={x => setLn({ ...ln, unit: x.target.value })} aria-label="Unit">{UNITS.map(u => <option key={u}>{u}</option>)}</select>
+            <input type="number" value={ln.qty} onChange={x => setLn({ ...ln, qty: x.target.value })} placeholder="Qty" aria-label="Quantity" data-testid="estl-qty" />
+            <MasterSelect kind="item" value={ln.sku} onChange={v => setLn({ ...ln, sku: v, matRate: '' })} aria-label="Stock item" testid="estl-sku"><option value="">Material not stocked</option>{d.items.map(i => <option key={i.sku} value={i.sku}>{i.sku}</option>)}</MasterSelect>
+            <input type="number" value={ln.matRate} onChange={x => setLn({ ...ln, matRate: x.target.value })} placeholder={item ? `Cost ${item.cost}` : 'Material / unit'} aria-label="Material cost per unit" data-testid="estl-mat" />
+            <input type="number" value={ln.wastage} onChange={x => setLn({ ...ln, wastage: x.target.value })} placeholder="Waste %" aria-label="Wastage percent" />
+            <input type="number" value={ln.labourHrs} onChange={x => setLn({ ...ln, labourHrs: x.target.value })} placeholder="Hrs / unit" aria-label="Labour hours per unit" data-testid="estl-hrs" />
+            <select value={ln.crew} onChange={x => setLn({ ...ln, crew: x.target.value })} aria-label="Trade">{Object.entries(CREW_RATES).map(([k, v]) => <option key={k} value={k}>{k} {v}/h</option>)}</select>
+            <Btn variant="primary" icon={<Plus size={15} />} disabled={busy} onClick={add} data-testid="estl-add">Add</Btn>
+            {ln.description.trim().length > 3 && (() => { const sg = suggestRates(d, ln.description, ln.unit).filter(x => x.score >= 0.3); return sg.length ? <div className="est-suggest" data-testid="est-suggest"><AiBadge /> From past estimates: {sg.map((x, i) =>
+              <button key={i} className="link small" onClick={() => setLn({ ...ln, unit: x.unit, matRate: String(x.matRate), labourHrs: String(x.labourHrs), crew: x.crew })} data-testid={`est-use-${i}`}>{x.description} ({x.est}): material {fmtNum(x.matRate)}, {x.labourHrs} h/{x.unit}</button>)}</div> : null })()}
+          </div>}
+          {draft && <DrawingTakeoff estimateId={e.id} />}
+        </div>
+        <aside className="est-sum" data-testid="est-summary">
+          <h4>Build-up</h4>
+          <dl>
+            <dt>Material</dt><dd>{fmtAED(t.material)}</dd><dt>Labour ({fmtNum(t.hours)} h)</dt><dd>{fmtAED(t.labour)}</dd><dt>Plant</dt><dd>{fmtAED(t.equipment)}</dd><dt>Subcontract</dt><dd>{fmtAED(t.sub)}</dd>
+            <dt className="b">Direct cost</dt><dd className="b">{fmtAED(t.direct)}</dd><dt>Overheads {e.overheadPct}%</dt><dd>{fmtAED(t.overhead)}</dd><dt>Contingency {e.contingencyPct}%</dt><dd>{fmtAED(t.contingency)}</dd>
+            <dt className="b">Total cost</dt><dd className="b">{fmtAED(t.cost)}</dd><dt>Profit</dt><dd>{fmtAED(t.profit)}</dd>
+            <dt className="b">Price before VAT</dt><dd className="b" data-testid="est-sell">{fmtAED(t.sell)}</dd>
+            <dt>Margin</dt><dd className={cx(t.marginPct < min && 'warn-text')} data-testid="est-margin">{t.marginPct}%</dd>
+          </dl>
+          <h4><Package size={14} aria-hidden /> Material take-off</h4>
+          {mto.length ? <ul className="est-mto">{mto.map(m => <li key={m.sku}><b>{m.sku}</b> {m.qty} <span className={cx('small', m.short ? 'warn-text' : 'muted')}>{m.short ? `${m.short} short` : 'in stock'}</span></li>)}</ul> : <p className="small muted">{e.supply === 'foc' ? 'Client supplies the materials.' : 'No stocked materials.'}</p>}
+        </aside>
+      </div>
+    </Section>
+  )
+}

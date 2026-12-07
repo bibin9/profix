@@ -1,0 +1,80 @@
+import { ls } from '../lib/tenants'
+import { Art } from './Art'
+import { t } from '../lib/i18n'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Bell, PackageSearch, Truck, Clock, Wallet, Trophy, CalendarClock, IdCard, Plane, Banknote, Receipt } from 'lucide-react'
+import { docAlerts, monthOf } from '../lib/hr'
+import { billBalance, monthName } from '../lib/accounting'
+import { useApp, type Route } from '../lib/store'
+import { invoiceBalance, lowStock, whInScope, dealValue } from '../lib/engine'
+import { daysBetween, fmtAED, today } from '../lib/util'
+import { approvalTarget, pendingFor, userName } from '../lib/approvals'
+import { ShieldCheck } from 'lucide-react'
+
+interface Note { id: string; icon: React.ReactNode; tone: string; title: string; detail: string; go: () => void }
+const SEEN = 'qanat.seenAlerts'
+
+/** Alerts worked out from the records, filtered by what the signed-in role may see. */
+export function Notifications() {
+  const { idx, prefs, can, navigate, openDrawer, setReportState, user } = useApp()
+  const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState<string[]>(() => { try { return JSON.parse(ls.get(SEEN) || '[]') } catch { return [] } })
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', h); document.addEventListener('keydown', k)
+    return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k) }
+  }, [open])
+  const report = (page: string) => { setReportState(page, s => ({ ...s, filters: { ...s.filters, segment: null }, viewId: null })); navigate({ module: 'reports', page } as Route) }
+  const notes = useMemo(() => {
+    const t = today(), out: Note[] = []
+    const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))
+    for (const a of pendingFor(idx.data, user)) out.push({ id: `apr-${a.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: `${a.docNo} needs your approval`, detail: `${userName(idx.data, a.requestedBy)} · ${a.reasons[0]}`, go: () => openDrawer(approvalTarget(a)) })
+    if (can('inventory', 'view')) {
+      for (const l of lowStock(idx, whs)) out.push({ id: `low-${l.sku}-${l.wh}`, icon: <PackageSearch size={16} />, tone: 'red', title: `${l.sku} low at ${idx.whs.get(l.wh)?.name.replace(' Warehouse', '')}`, detail: `${l.available} available, reorder level ${l.reorder}`, go: () => report('low-stock') })
+      for (const tr of idx.data.transfers) if (tr.dispatch && tr.status !== 'Received' && (whs.has(tr.toWh) || whs.has(tr.fromWh)) && daysBetween(tr.dispatch.date, t) >= 2)
+        out.push({ id: `trf-${tr.id}-${tr.receipts.length}`, icon: <Truck size={16} />, tone: 'blue', title: `${tr.no} still in transit`, detail: `Dispatched ${daysBetween(tr.dispatch.date, t)} days ago to ${idx.whs.get(tr.toWh)?.name}`, go: () => openDrawer({ kind: 'transfer', id: tr.id }) })
+    }
+    if (can('procurement', 'view')) for (const po of idx.data.pos) if (po.status !== 'Received' && po.expected < t && whs.has(po.wh))
+      out.push({ id: `po-${po.id}`, icon: <Clock size={16} />, tone: 'amber', title: `${po.no} is ${daysBetween(po.expected, t)} days late`, detail: idx.suppliers.get(po.supplierId)?.name ?? '', go: () => openDrawer({ kind: 'po', id: po.id }) })
+    if (can('finance', 'view')) for (const i of idx.data.invoices) if ((prefs.branch === 'all' || i.branchId === prefs.branch) && invoiceBalance(i) > 0 && daysBetween(i.dueDate, t) > 60)
+      out.push({ id: `inv-${i.id}`, icon: <Wallet size={16} />, tone: 'amber', title: `${i.no} over 60 days past due`, detail: `${idx.customers.get(i.customerId)?.name} · ${fmtAED(invoiceBalance(i))}`, go: () => openDrawer({ kind: 'invoice', id: i.id }) })
+    if (can('crm', 'view')) for (const d of idx.data.deals) {
+      if (d.stage === 'Won' && !d.soId) out.push({ id: `won-${d.id}`, icon: <Trophy size={16} />, tone: 'teal', title: `${d.no} won, no sales order yet`, detail: `${idx.customers.get(d.customerId)?.name} · ${fmtAED(dealValue(d))}`, go: () => openDrawer({ kind: 'deal', id: d.id }) })
+      else if (!['Won', 'Lost'].includes(d.stage) && d.expectedClose < t) out.push({ id: `late-${d.id}`, icon: <CalendarClock size={16} />, tone: 'amber', title: `${d.no} past expected close`, detail: `${d.title} · ${d.stage}`, go: () => openDrawer({ kind: 'deal', id: d.id }) })
+    }
+    if (can('hr', 'view')) {
+      for (const a of docAlerts(idx.data, t, 30)) out.push({ id: `doc-${a.emp.id}-${a.doc}-${a.date}`, icon: <IdCard size={16} />, tone: a.days < 0 ? 'red' : 'amber', title: `${a.emp.name}: ${a.doc} ${a.days < 0 ? 'expired' : `expires in ${a.days} days`}`, detail: `${a.emp.designation} · ${a.date}`, go: () => openDrawer({ kind: 'employee', id: a.emp.id }) })
+      for (const l of idx.data.leaves) if (l.status === 'Requested') out.push({ id: `leave-${l.id}`, icon: <Plane size={16} />, tone: 'blue', title: `${idx.data.employees.find(e => e.id === l.empId)?.name} requested ${l.days} days ${l.type.toLowerCase()} leave`, detail: `${l.from} to ${l.to}`, go: () => navigate({ module: 'hr', page: 'leave' }) })
+      const m = monthOf(t)
+      const run = idx.data.payrolls.find(r => r.month === m)
+      if ((!run || run.status !== 'Paid') && Number(t.slice(8, 10)) >= 20) out.push({ id: `payroll-${m}-${run?.status ?? 'none'}`, icon: <Banknote size={16} />, tone: 'teal', title: `Payroll for ${monthName(m)} ${!run ? 'not run yet' : run.status === 'Draft' ? 'waiting for approval' : 'approved, not paid'}`, detail: 'Salaries are due by month end under WPS', go: () => run ? openDrawer({ kind: 'payroll', id: run.id }) : navigate({ module: 'hr', page: 'payroll' }) })
+    }
+    if (can('finance', 'view')) for (const b of idx.data.bills) if (billBalance(b) > 0 && b.dueDate < t)
+      out.push({ id: `bill-${b.id}`, icon: <Receipt size={16} />, tone: 'amber', title: `${b.no} overdue to supplier`, detail: `${idx.suppliers.get(b.supplierId)?.name} · ${fmtAED(billBalance(b))}`, go: () => openDrawer({ kind: 'bill', id: b.id }) })
+    return out
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, prefs.branch, can, user])
+  const unread = notes.filter(n => !seen.includes(n.id)).length
+  const markAll = () => { const ids = notes.map(n => n.id); setSeen(ids); try { ls.set(SEEN, JSON.stringify(ids)) } catch { /* ignore */ } }
+  return (
+    <div className="notif" ref={ref}>
+      <button className="btn btn-ghost layout-toggle notif-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`Notifications, ${unread} unread`} title="Notifications" data-testid="notif-btn">
+        <Bell size={18} />{unread > 0 && <span className="notif-count" data-testid="notif-count">{unread > 99 ? '99+' : unread}</span>}
+      </button>
+      {open && (
+        <div className="notif-pop" role="dialog" aria-label="Notifications">
+          <div className="notif-head"><b>{t('Notifications')}</b><span className="muted small">{notes.length} alert{notes.length === 1 ? '' : 's'}</span>{unread > 0 && <button className="link small" onClick={markAll} data-testid="notif-read">{t('Mark all as read')}</button>}</div>
+          {notes.length === 0 ? <div className="notif-empty"><Art name="bell" size={110} /><p className="muted">Nothing needs attention.</p></div> : (
+            <ul>{notes.slice(0, 30).map(n => (
+              <li key={n.id} className={seen.includes(n.id) ? 'read' : ''}>
+                <button onClick={() => { setOpen(false); n.go() }}><span className={`notif-ic nt-${n.tone}`}>{n.icon}</span><span className="notif-text"><b>{n.title}</b><small>{n.detail}</small></span></button>
+              </li>))}</ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

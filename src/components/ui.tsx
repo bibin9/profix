@@ -1,0 +1,159 @@
+import { createContext, useContext, useEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react'
+import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin } from 'lucide-react'
+import { useApp, useScope } from '../lib/store'
+import { cx } from '../lib/util'
+import { t } from '../lib/i18n'
+import { Art, type ArtName } from './Art'
+import type { ModuleId, PermAction } from '../lib/types'
+import { LIST_SOURCE, openListAsReport } from '../reports/builder'
+
+export function Btn({ variant = 'default', size, icon, children, className, perm, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'link'; size?: 'sm'; icon?: ReactNode; perm?: [ModuleId, PermAction] }) {
+  const { can, role } = useApp()
+  const denied = perm ? !can(perm[0], perm[1]) : false
+  return <button type="button" {...rest} disabled={rest.disabled || denied} title={denied ? `The ${role.name} role cannot ${perm![1]} in ${perm![0]}` : rest.title}
+    className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', denied && 'btn-denied', className)}>{icon}{typeof children === 'string' ? t(children) : children}</button>
+}
+
+export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'teal' | 'amber' | 'red' | 'blue' | 'green' | 'navy'; children: ReactNode }) {
+  return <span className={cx('badge', `badge-${tone}`)}>{children}</span>
+}
+export function StatusBadge({ status }: { status: string }) {
+  const tone = ({ Draft: 'neutral', 'In Transit': 'blue', 'Partially Received': 'amber', Received: 'green', Open: 'blue', Confirmed: 'blue', Delivered: 'green', Paid: 'green', Overdue: 'red', Low: 'red', OK: 'green', Lead: 'neutral', Qualified: 'blue', Customer: 'green', Inactive: 'neutral', Quoted: 'blue', Sent: 'blue', Accepted: 'green', Declined: 'red', Expired: 'amber', Lost: 'red', Pending: 'amber', Approved: 'green', Rejected: 'red', 'Awaiting approval': 'amber', 'Partly fulfilled': 'blue', Fulfilled: 'green', Awarded: 'green', Cancelled: 'neutral', 'On hold': 'red', 'Partly delivered': 'amber', 'On credit hold': 'red', Credited: 'neutral', 'Credit due': 'amber', 'Partly paid': 'blue', 'Partly paid, overdue': 'red', Unpaid: 'blue', 'In hand': 'blue', Deposited: 'amber', Cleared: 'green', Bounced: 'red', Issued: 'blue', Filed: 'green', 'Not filed': 'amber', 'Due to file': 'red', 'Material Issue': 'amber', 'Material Receipt': 'blue', 'Stock Count': 'neutral', 'Expiring soon': 'amber', Good: 'green', 'No expiry': 'neutral', 'In stock': 'green', Sold: 'blue', 'In transit': 'amber', Submitted: 'amber', Active: 'green', Disposed: 'neutral', 'Fully depreciated': 'neutral', 'Over budget': 'red', 'On track': 'green', Behind: 'amber', 'No budget': 'neutral', 'To do': 'neutral', 'In progress': 'blue', Done: 'green', Completed: 'green', Scheduled: 'blue', Resolved: 'green', Closed: 'neutral', Urgent: 'red', High: 'amber', Medium: 'blue', Default: 'green', 'Not started': 'neutral', 'In process': 'blue' } as const)[status] ?? 'neutral'
+  return <Badge tone={tone}>{t(status)}</Badge>
+}
+
+export function EmptyState({ title, children, action, art = 'empty' }: { title: string; children?: ReactNode; action?: ReactNode; art?: ArtName }) {
+  return (
+    <div className="empty">
+      <Art name={art} />
+      <div className="empty-title">{t(title)}</div>
+      {children && <div className="empty-text">{children}</div>}
+      {action}
+    </div>
+  )
+}
+
+export function ScopeBadge() {
+  const s = useScope()
+  return <span className="scope" title="Active branch and warehouse"><MapPin size={14} aria-hidden /> <b>{s.branch}</b><span className="scope-sep">·</span>{s.warehouse}</span>
+}
+
+export function PageHeader({ title, subtitle, actions, crumbs }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
+  const { route, can, defaultPage } = useApp()
+  const lk = `${route.module}:${route.page ?? defaultPage(route.module)}`
+  const asReport = LIST_SOURCE[lk] && can('reports', 'view') ? <button className="btn btn-ghost" onClick={() => openListAsReport(lk)} title="Open this list in the report builder: pick columns, filter, group, chart and save" data-testid="as-report"><BarChart3 size={16} /> {t('Report view')}</button> : null
+  return (
+    <div className="page-header">
+      <div>
+        {crumbs && <div className="crumbs">{crumbs}</div>}
+        <h1>{t(title)}</h1>
+        {subtitle && <div className="page-sub">{subtitle}</div>}
+      </div>
+      <div className="page-actions">{asReport}{actions}</div>
+    </div>
+  )
+}
+
+export interface DocNav { pos: number; total: number; label: string; prev?: () => void; next?: () => void }
+/** False for a drawer kept open underneath another one (for example a document under a "+ New customer" form): it keeps what was typed. */
+export const DrawerTop = createContext(true)
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode }) {
+  const { drawers, closeDrawer, closeAllDrawers } = useApp()
+  const top = useContext(DrawerTop)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (top) ref.current?.focus() }, [title, top])
+  useEffect(() => {
+    if (!top) return
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) closeDrawer() }
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
+  }, [closeDrawer, top])
+  return (
+    <div className="drawer-wrap" role="presentation">
+      <div className="drawer-backdrop" onClick={closeAllDrawers} />
+      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref}
+>
+        <header className="drawer-head">
+          {drawers.length > 1 && <button className="icon-btn" onClick={closeDrawer} aria-label="Back"><ChevronLeft size={20} /></button>}
+          <div className="drawer-titles">
+            <h2>{title}</h2>
+            {subtitle && <div className="drawer-sub">{subtitle}</div>}
+          </div>
+          {nav && <div className="doc-nav" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
+            <span className="doc-pos" data-testid="doc-pos">{nav.label} <b>{nav.pos}</b> of {nav.total}</span>
+            <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
+            <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
+          </div>}
+          <button className="icon-btn" onClick={closeAllDrawers} aria-label="Close"><X size={20} /></button>
+        </header>
+        {head && <div className="drawer-strip">{head}</div>}
+        {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
+        {footer && <footer className="drawer-foot">{footer}</footer>}
+      </aside>
+    </div>
+  )
+}
+
+export function Modal({ title, children, onClose, actions }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode }) {
+  return (
+    <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
+      <div className="drawer-backdrop" onClick={onClose} />
+      <div className="modal" role="alertdialog" aria-modal="true" aria-label={title}>
+        <h2>{title}</h2>
+        <div className="modal-body">{children}</div>
+        <div className="modal-actions">{actions}</div>
+      </div>
+    </div>
+  )
+}
+
+export function Field({ label, children, hint, wide }: { label: string; children: ReactNode; hint?: ReactNode; wide?: boolean }) {
+  return <label className={cx('field', wide && 'field-wide')}><span className="field-label">{label}</span>{children}{hint && <span className="field-hint">{hint}</span>}</label>
+}
+
+export function Toasts() {
+  const { toasts } = useApp()
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map(t => (
+        <div key={t.id} className={cx('toast', `toast-${t.kind}`)} role={t.kind === 'err' ? 'alert' : 'status'}>
+          {t.kind === 'ok' ? <CheckCircle2 size={18} /> : t.kind === 'err' ? <AlertTriangle size={18} /> : <Info size={18} />}
+          <span>{t.text}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function Section({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cx('card', className)}>
+      {(title || actions) && <div className="card-head">{title && <h3>{typeof title === 'string' ? t(title) : title}</h3>}<div className="card-actions">{actions}</div></div>}
+      {children}
+    </section>
+  )
+}
+
+export function KV({ items }: { items: [string, ReactNode][] }) {
+  return <dl className="kv">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+}
+
+export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current' | 'todo' }
+/** Horizontal status tracker for documents. */
+export function DocStepper({ steps }: { steps: Step[] }) {
+  return (
+    <ol className="doc-steps" aria-label="Document progress" data-testid="doc-steps">
+      {steps.map((s, i) => (
+        <li key={s.label} className={`ds-${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined}>
+          <span className="ds-dot" aria-hidden>{s.state === 'done' ? '✓' : i + 1}</span>
+          <span className="ds-text"><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+export function AsideBlock({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="aside-block"><h4>{title}</h4>{children}</section>
+}
+export function AsideRow({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="aside-row"><span>{label}</span><b>{children}</b></div>
+}

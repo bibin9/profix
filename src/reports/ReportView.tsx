@@ -1,0 +1,208 @@
+import { DensityToggle } from '../components/TableBits'
+import { chartAnim } from '../lib/motion'
+import { chart as C } from '../lib/theme'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Columns3, Download, Printer, Save, X, Info, Layers } from 'lucide-react'
+import { useApp, defaultFilters, type ReportState } from '../lib/store'
+import type { Filters, SavedView } from '../lib/types'
+import { reportById, rangePresets, type ReportDef } from './defs'
+import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
+import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
+import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } from '../lib/util'
+
+export function useReportFilters(id: string): [Filters, ReportState] {
+  const { reportState, prefs } = useApp()
+  const rs = reportState[id] ?? { filters: defaultFilters(), columns: null, sort: null, groupBy: '', viewId: null }
+  return [{ ...rs.filters, branch: prefs.branch, warehouse: prefs.warehouse }, rs]
+}
+
+export function filterChips(def: ReportDef, f: Filters, names: { branch: string; warehouse: string; sku: string; customer: string }) {
+  const chips: { k: string; label: string }[] = []
+  const d = defaultFilters()
+  if (def.filters.includes('asOf')) chips.push({ k: 'asOf', label: `As of ${fmtDate(f.asOf)}` })
+  if (def.filters.includes('range')) chips.push({ k: 'range', label: `${fmtDate(f.from)} – ${fmtDate(f.to)}` })
+  if (f.branch !== 'all') chips.push({ k: 'branch', label: `Branch: ${names.branch}` })
+  if (f.warehouse !== 'all') chips.push({ k: 'warehouse', label: `Warehouse: ${names.warehouse}` })
+  if (f.category !== 'all' && def.filters.includes('category')) chips.push({ k: 'category', label: `Category: ${f.category}` })
+  if (f.group !== 'all' && def.filters.includes('group')) chips.push({ k: 'group', label: `Group: ${f.group}` })
+  if (f.sku !== 'all' && def.filters.includes('sku')) chips.push({ k: 'sku', label: `SKU: ${names.sku}` })
+  if (f.customer !== 'all' && def.filters.includes('customer')) chips.push({ k: 'customer', label: `Customer: ${names.customer}` })
+  if (f.segment) chips.push({ k: 'segment', label: f.segment.label })
+  return chips.map(c => ({ ...c, removable: !((c.k === 'asOf' && f.asOf === d.asOf) || (c.k === 'range' && f.from === d.from && f.to === d.to)) }))
+}
+
+export function ReportView({ id }: { id: string }) {
+  const def = reportById(id)!
+  const app = useApp()
+  const { idx, prefs, setPrefs, setReportState, openDrawer, views, setViews, toast, markDemo } = app
+  const [f, rs] = useReportFilters(id)
+  const out = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can }), [def, idx, f, openDrawer, app.can])
+  const rows = useMemo(() => f.segment ? out.rows.filter(r => String(r[f.segment!.key]) === f.segment!.value) : out.rows, [out.rows, f.segment])
+  const visibleKeys = rs.columns ?? out.cols.filter(c => !c.defaultHidden).map(c => c.key)
+  const cols = out.cols.filter(c => c.locked || visibleKeys.includes(c.key))
+  const [saving, setSaving] = useState(false)
+  const [colsOpen, setColsOpen] = useState(false)
+  const set = (fn: (s: ReportState) => ReportState) => setReportState(id, fn)
+  const setF = (patch: Partial<Filters>) => set(s => ({ ...s, filters: { ...s.filters, ...patch }, viewId: s.viewId }))
+  const view = views.find(v => v.id === rs.viewId)
+
+  useEffect(() => { if (id === 'low-stock' && prefs.branch === 'BR-SHJ') markDemo('lowstock') }, [id, prefs.branch, markDemo])
+
+  const names = {
+    branch: idx.branches.get(f.branch)?.name ?? 'All', warehouse: idx.whs.get(f.warehouse)?.name ?? 'All',
+    sku: f.sku === 'all' ? 'All' : `${f.sku} ${idx.items.get(f.sku)?.name ?? ''}`, customer: idx.customers.get(f.customer)?.name ?? 'All',
+  }
+  const chips = filterChips(def, f, names)
+  const removeChip = (k: string) => {
+    const d = defaultFilters()
+    if (k === 'branch') setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' }))
+    else if (k === 'warehouse') setPrefs(p => ({ ...p, warehouse: 'all' }))
+    else if (k === 'asOf') setF({ asOf: d.asOf })
+    else if (k === 'range') setF({ from: d.from, to: d.to })
+    else setF({ [k]: k === 'segment' ? null : 'all' } as Partial<Filters>)
+  }
+  const exportCsv = () => {
+    const csv = toCsv(cols, sortRows(rows, cols, rs.sort))
+    const name = (view?.name ?? def.title).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
+    downloadText(`${name}-${today()}.csv`, csv)
+    toast('ok', `Exported ${rows.length} rows and ${cols.filter(c => !c.noCsv).length} columns to CSV.`)
+  }
+  const saveView = (name: string) => {
+    const existing = views.find(v => v.report === id && v.name.toLowerCase() === name.toLowerCase())
+    const v: SavedView = { id: existing?.id ?? uid('view'), name, report: id, filters: f, columns: visibleKeys, sort: rs.sort, groupBy: rs.groupBy, createdAt: new Date().toISOString() }
+    setViews(all => [...all.filter(x => x.id !== v.id), v])
+    set(s => ({ ...s, viewId: v.id }))
+    toast('ok', existing ? `Updated saved view “${name}”.` : `Saved view “${name}”. Find it under Reports › Saved views.`)
+    setSaving(false)
+  }
+  const cats = [...new Set(idx.data.items.map(i => i.category))]
+  const groups = [...new Set(idx.data.items.filter(i => f.category === 'all' || i.category === f.category).map(i => i.group))]
+  const whOptions = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
+  const chart = out.chart
+  const fmtV = (v: number) => chart?.valueType === 'aed' ? fmtAEDShort(v) : fmtQty(v)
+
+  return (
+    <div className="report">
+      <PageHeader title={view ? view.name : def.title}
+        crumbs={<><button className="link" onClick={() => app.navigate({ module: 'reports', page: 'overview' })}>Reports</button> <span aria-hidden>›</span> {view ? <>{def.title} <span aria-hidden>›</span> saved view</> : def.title}</>}
+        subtitle={<><ScopeBadge /> <span className="muted">{def.description}</span></>}
+        actions={<>
+          <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
+          <Btn perm={['reports', 'export']} icon={<Download size={16} />} onClick={exportCsv} disabled={!rows.length}>Export CSV</Btn>
+          <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
+        </>} />
+
+      <div className="print-header">
+        <div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div>
+        <h1>{view ? `${view.name} — ${def.title}` : def.title}</h1>
+        <div>Filters: {chips.map(c => c.label).join(' · ') || 'None'}</div>
+        <div>Printed {new Date().toLocaleString('en-GB')} · {rows.length} rows · Values in AED</div>
+      </div>
+
+      <div className="toolbar" role="search" aria-label="Report filters">
+        {def.filters.includes('asOf') && <label className="tf"><span>As of</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
+        {def.filters.includes('range') && <>
+          <label className="tf"><span>From</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
+          <label className="tf"><span>To</span><input type="date" value={f.to} min={f.from} onChange={e => e.target.value && setF({ to: e.target.value })} /></label>
+          <label className="tf"><span>Period</span><select value="" onChange={e => { const p = rangePresets(today())[Number(e.target.value)]; if (p) setF({ from: p.from, to: p.to }) }}>
+            <option value="">Quick range…</option>{rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}</select></label>
+        </>}
+        {def.filters.includes('branch') && <label className="tf"><span>Branch</span><select value={prefs.branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))}>
+          <option value="all">All branches</option>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+        {def.filters.includes('warehouse') && <label className="tf"><span>Warehouse</span><select value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))}>
+          <option value="all">All warehouses</option>{whOptions.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
+        {def.filters.includes('category') && <label className="tf"><span>Category</span><select value={f.category} onChange={e => setF({ category: e.target.value, group: 'all' })}>
+          <option value="all">All categories</option>{cats.map(c => <option key={c}>{c}</option>)}</select></label>}
+        {def.filters.includes('group') && <label className="tf"><span>Stock group</span><select value={f.group} onChange={e => setF({ group: e.target.value })}>
+          <option value="all">All groups</option>{groups.map(c => <option key={c}>{c}</option>)}</select></label>}
+        {def.filters.includes('sku') && <label className="tf"><span>SKU</span><select value={f.sku} onChange={e => setF({ sku: e.target.value })}>
+          <option value="all">All SKUs</option>{idx.data.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></label>}
+        {def.filters.includes('customer') && <label className="tf"><span>Customer</span><select value={f.customer} onChange={e => setF({ customer: e.target.value })}>
+          <option value="all">All customers</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        <div className="toolbar-spacer" />
+        <label className="tf"><span><Layers size={12} /> Group by</span><select value={rs.groupBy} onChange={e => set(s => ({ ...s, groupBy: e.target.value }))}>
+          <option value="">No grouping</option>{out.groupable.map(g => <option key={g} value={g}>{out.cols.find(c => c.key === g)?.label ?? g}</option>)}</select></label>
+        <div className="popover-anchor">
+          <Btn icon={<Columns3 size={16} />} onClick={() => setColsOpen(o => !o)} aria-expanded={colsOpen}>Columns</Btn>
+          {colsOpen && <ColumnPicker cols={out.cols} visible={visibleKeys} onChange={v => set(s => ({ ...s, columns: v }))} onClose={() => setColsOpen(false)} onReset={() => set(s => ({ ...s, columns: null }))} />}
+        </div>
+        <DensityToggle />
+      </div>
+
+      <div className="chips" aria-label="Applied filters">
+        {chips.map(c => (
+          <span key={c.k} className={cx('chip', c.k === 'segment' && 'chip-teal')}>
+            {c.label}{c.removable && <button aria-label={`Remove filter ${c.label}`} onClick={() => removeChip(c.k)}><X size={13} /></button>}
+          </span>
+        ))}
+        {chips.some(c => c.removable) && <button className="link small" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: defaultFilters() })) }}>Clear all</button>}
+        <span className="chips-count">{rows.length} {rows.length === 1 ? 'row' : 'rows'}</span>
+      </div>
+
+      {(chart && chart.data.length > 0) || out.extra ? (
+        <div className={cx('report-top', !(chart && chart.data.length) && 'single')}>
+          {chart && chart.data.length > 0 && (
+            <div className="card chart-card">
+              <div className="card-head"><h3>{chart.title}</h3><span className="muted small">Click a bar to filter the table</span></div>
+              <ResponsiveContainer width="100%" height={150}>
+                <BarChart data={chart.data} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
+                  <CartesianGrid vertical={false} stroke="#e6eaf0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} interval={0} tickFormatter={(v: string) => v.length > 16 ? v.slice(0, 15) + '…' : v} />
+                  <YAxis tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={70} />
+                  <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity']} cursor={{ fill: '#f0f4f8' }} />
+                  <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} isAnimationActive={chartAnim()} animationDuration={750}
+                    onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey}: ${name}` } }) }}>
+                    {chart.data.map(d => <Cell key={d.name} fill={!f.segment || f.segment.value === d.name ? C.accent : C.light} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          {out.extra && <div className="card extra-card"><div className="card-head"><h3>Opening and closing quantity</h3></div>{out.extra}</div>}
+        </div>
+      ) : null}
+
+      <div className="card table-card">
+        <DataTable cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
+          onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={out.empty} caption={def.title} />
+      </div>
+      {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>Method.</b> {def.method} Accounting entries and VAT are illustrative demo scope.</span></p>}
+
+      {saving && <SaveViewModal initial={view?.name ?? ''} onClose={() => setSaving(false)} onSave={saveView} existing={views.filter(v => v.report === id).map(v => v.name)} />}
+    </div>
+  )
+}
+
+function ColumnPicker({ cols, visible, onChange, onClose, onReset }: { cols: Col[]; visible: string[]; onChange: (v: string[]) => void; onClose: () => void; onReset: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose() }
+    setTimeout(() => document.addEventListener('mousedown', h)); return () => document.removeEventListener('mousedown', h)
+  }, [onClose])
+  return (
+    <div className="popover" ref={ref} role="dialog" aria-label="Choose columns">
+      <div className="popover-title">Columns</div>
+      {cols.map(c => (
+        <label key={c.key} className="check">
+          <input type="checkbox" disabled={c.locked} checked={c.locked || visible.includes(c.key)} onChange={e => onChange(e.target.checked ? cols.filter(x => x.key === c.key || visible.includes(x.key)).map(x => x.key) : visible.filter(k => k !== c.key))} />
+          {c.label}{c.noCsv && <span className="muted small"> (not exported)</span>}
+        </label>
+      ))}
+      <div className="popover-foot"><button className="link small" onClick={onReset}>Reset columns</button><Btn size="sm" onClick={onClose}>Done</Btn></div>
+    </div>
+  )
+}
+
+function SaveViewModal({ initial, onClose, onSave, existing }: { initial: string; onClose: () => void; onSave: (n: string) => void; existing: string[] }) {
+  const [name, setName] = useState(initial)
+  const clash = existing.some(e => e.toLowerCase() === name.trim().toLowerCase())
+  return (
+    <Modal title="Save this view" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!name.trim()} onClick={() => onSave(name.trim())}>{clash ? 'Update view' : 'Save view'}</Btn></>}>
+      <p className="muted">Saves the current filters, branch, warehouse, columns, sorting and grouping.</p>
+      <label className="field"><span className="field-label">View name</span>
+        <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sharjah Operations" onKeyDown={e => { if (e.key === 'Enter' && name.trim()) onSave(name.trim()) }} /></label>
+      {clash && <p className="field-hint">A view with this name exists and will be updated.</p>}
+    </Modal>
+  )
+}

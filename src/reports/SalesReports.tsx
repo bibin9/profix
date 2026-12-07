@@ -1,0 +1,101 @@
+/* Sales Reports: every sales report on one screen, the way the old ERP lists them.
+   Pick a report on the left, Detailed or Summary, dates and filters at the top. */
+import { useMemo, useState } from 'react'
+import { Download, FileSpreadsheet, Printer, Wand2 } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { DataTable, toCsv } from '../components/DataTable'
+import { Btn, PageHeader } from '../components/ui'
+import { cx, downloadText, today } from '../lib/util'
+import { downloadBytes } from '../lib/xlsx'
+import { MONTHS, builderLink, runSpec } from './builder'
+import { outTable, tableXlsx } from './outTable'
+import { SALES_REPORTS, salesSpec, type SalesFilters } from './salesReports'
+
+const AREAS = ['Sales', 'Targets, areas and customers', 'Profit and analysis', 'Month wise'] as const
+const firstOfYear = () => today().slice(0, 4) + '-01-01'
+
+export function SalesReportsPage() {
+  const { idx, openDrawer, toast, can } = useApp()
+  const [id, setId] = useState('all')
+  const [f, setF] = useState<SalesFilters>(() => ({ from: firstOfYear(), to: today(), code: '', detail: false }))
+  const def = SALES_REPORTS.find(r => r.id === id)!
+  const spec = useMemo(() => salesSpec(def, f), [def, f])
+  const out = useMemo(() => runSpec(idx, spec), [idx, spec])
+  const table = outTable(out, spec)
+  const set = (p: Partial<SalesFilters>) => setF(x => ({ ...x, ...p }))
+  const monthWise = !!def.spec.pivot
+  const isSales = def.spec.source === 'sales-items', isTargets = def.spec.source === 'salesman-targets'
+  const years = useMemo(() => [...new Set(idx.data.invoices.map(i => Number(i.date.slice(0, 4))))].sort(), [idx])
+  const opts = (k: string) => [...new Set(runSpec(idx, { ...spec, conds: [], groupBy: '', thenBy: [], pivot: null, detail: false }).rows.map(r => String(r[k] ?? '')).filter(Boolean))].sort().slice(0, 300)
+  const period = monthWise ? `${f.fromYear ?? years[0] ?? ''} to ${f.toYear ?? years.at(-1) ?? ''}${f.months?.length ? ', ' + f.months.map(m => MONTHS[m - 1]).join(' ') : ''}` : `${f.from ?? '…'} to ${f.to ?? '…'}`
+  const file = `${def.name.replace(/[^a-z0-9]+/gi, '-')}-${today()}`
+  const xlsx = () => { downloadBytes(`${file}.xlsx`, tableXlsx(def.name, [`${idx.data.company.legalName} · ${def.name}${def.fixed || !spec.groupBy ? '' : f.detail ? ' (Detailed)' : ' (Summary)'}`, period, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${def.name} to Excel.`) }
+  const csv = () => { downloadText(`${file}.csv`, toCsv(table.cols, table.rows)); toast('ok', `Exported ${def.name} to CSV.`) }
+  const text = (k: keyof SalesFilters, label: string, field: string) => (
+    <label className="field"><span className="field-label">{label}</span>
+      <input list={`sr-${k}`} value={String(f[k] ?? '')} onChange={e => set({ [k]: e.target.value })} data-testid={`sr-${k}`} placeholder="All" />
+      <datalist id={`sr-${k}`}>{opts(field).map(o => <option key={o} value={o} />)}</datalist></label>)
+
+  return (
+    <div className="report sales-reports">
+      <PageHeader title="Sales Reports" subtitle={<span className="muted">Every sales report in one place. Pick one, choose Detailed or Summary, then filter.</span>}
+        actions={<>
+          {can('reports', 'export') && <Btn icon={<FileSpreadsheet size={16} />} variant="primary" onClick={xlsx} disabled={!table.rows.length} data-testid="sr-xlsx">Export to Excel</Btn>}
+          {can('reports', 'export') && <Btn icon={<Download size={16} />} onClick={csv} disabled={!table.rows.length}>CSV</Btn>}
+          <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print / PDF</Btn>
+          <Btn icon={<Wand2 size={16} />} onClick={() => builderLink(spec)} data-testid="sr-builder">Customise</Btn>
+        </>} />
+      <div className="print-header">
+        <div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div>
+        <h1>{def.name}</h1><div>{period}</div>
+      </div>
+      <div className="rb">
+        <aside className="rb-side card" aria-label="Reports">
+          {AREAS.map(a => (
+            <div key={a} className="rb-block">
+              <div className="rb-head"><b>{a}</b></div>
+              <ul className="sr-list" role="radiogroup" aria-label={a}>
+                {SALES_REPORTS.filter(r => r.area === a).map(r => (
+                  <li key={r.id}><label className={cx('check', r.id === id && 'on')} title={r.what}>
+                    <input type="radio" name="sr-report" checked={r.id === id} onChange={() => setId(r.id)} data-testid={`sr-${r.id}`} /> {r.name}</label></li>))}
+              </ul>
+            </div>))}
+        </aside>
+        <section className="rb-main">
+          <div className="card sr-filters" data-testid="sr-filters">
+            {!def.fixed && def.spec.groupBy && <div className="sr-layout" role="radiogroup" aria-label="Layout">
+              <label className="check"><input type="radio" name="sr-layout" checked={!f.detail} onChange={() => set({ detail: false })} data-testid="sr-summary" /> Summary</label>
+              <label className="check"><input type="radio" name="sr-layout" checked={!!f.detail} onChange={() => set({ detail: true })} data-testid="sr-detailed" /> Detailed</label>
+            </div>}
+            {monthWise ? <>
+              <label className="field"><span className="field-label">From year</span>
+                <select value={f.fromYear ?? ''} onChange={e => set({ fromYear: Number(e.target.value) || undefined })} data-testid="sr-from-year"><option value="">Any</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
+              <label className="field"><span className="field-label">To year</span>
+                <select value={f.toYear ?? ''} onChange={e => set({ toYear: Number(e.target.value) || undefined })} data-testid="sr-to-year"><option value="">Any</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
+              <div className="rb-months sr-months" aria-label="Months">{MONTHS.map((m, i) => {
+                const on = !f.months?.length || f.months.includes(i + 1)
+                return <label key={m} className="check"><input type="checkbox" checked={on} onChange={() => { const cur = f.months?.length ? f.months : MONTHS.map((_, j) => j + 1); const n = on ? cur.filter(x => x !== i + 1) : [...cur, i + 1].sort((a, b) => a - b); set({ months: n.length === 12 ? [] : n }) }} data-testid={`sr-month-${i + 1}`} /> {m}</label>
+              })}</div>
+            </> : <>
+              <label className="field"><span className="field-label">From</span><input type="date" value={f.from ?? ''} onChange={e => set({ from: e.target.value || undefined })} data-testid="sr-from" /></label>
+              <label className="field"><span className="field-label">To</span><input type="date" value={f.to ?? ''} onChange={e => set({ to: e.target.value || undefined })} data-testid="sr-to" /></label>
+            </>}
+            {isSales && <label className="field"><span className="field-label">Transaction code</span>
+              <select value={f.code ?? ''} onChange={e => set({ code: e.target.value as SalesFilters['code'] })} data-testid="sr-code"><option value="">All</option><option value="POS">POS (till)</option><option value="SI">SI (direct invoice)</option></select></label>}
+            {isTargets ? text('salesman', 'Salesman', 'salesman') : <>{text('docNo', 'Doc no', isSales ? 'invoice' : 'no')}
+            {text('customer', 'Customer name', 'customer')}</>}
+            {isSales && <>{text('salesman', 'Salesman', 'salesman')}{text('item', 'Item name', 'item')}{text('department', 'Department', 'department')}{text('category', 'Category', 'category')}{text('brand', 'Brand', 'brand')}</>}
+          </div>
+          <div className="chips"><span className="chip">{def.name}</span><span className="chip">{period}</span>
+            <span className="chips-count" data-testid="sr-count">{out.rows.length} {out.rows.length === 1 ? 'line' : 'lines'}{out.groups ? ` in ${out.groups.length} groups` : ''}</span></div>
+          <div className="card table-card" data-testid="sr-table">
+            <DataTable cols={table.cols} rows={table.rows} caption={def.name} highlight={table.bold}
+              onRowClick={table.kind === 'records' || table.kind === 'levels' ? r => { if (table.clickable(r) && r._open) openDrawer(r._open) } : undefined}
+              empty="No sales match. Widen the dates or clear a filter." />
+          </div>
+          <p className="small muted">{def.what} Customise opens it in the report builder, where you can add columns such as colour, size, substance or customer slab, and save it for the company.</p>
+        </section>
+      </div>
+    </div>
+  )
+}

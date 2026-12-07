@@ -1,0 +1,185 @@
+import { useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
+import { FileText, Send, X, CheckCircle2, MessageSquareText } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
+import { priceFor } from '../lib/engine'
+import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
+import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow } from '../components/ui'
+import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
+import { PartyBlock } from './Docs'
+import { ApprovalBox, History } from '../components/Approvals'
+import { InlineNumber } from '../components/TableBits'
+import { audit, quoteChecks, sendQuote, setQuotePrice, rulesOf } from '../lib/approvals'
+import type { Data, LineUnit } from '../lib/types'
+const rulesMin = (d: Data) => rulesOf(d).minMarginPct / 100
+import { fmtAED, fmtDate, today } from '../lib/util'
+import { fail } from '../lib/engine'
+import { WhatsAppButton } from '../components/WhatsApp'
+import { draftForQuote } from '../lib/whatsapp'
+import { round2 } from '../lib/util'
+
+export const quoteStatus = (q: Quotation) => (quoteExpired(q) ? 'Expired' : q.status)
+
+function Lines({ lines }: { lines: ({ sku: string; qty: number; price: number } & LineUnit)[] }) {
+  const { idx, openDrawer } = useApp()
+  const net = docValue(lines)
+  return <>
+    <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price</th><th className="num">Line total</th></tr></thead>
+      <tbody>{lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
+    <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% (demo) {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+  </>
+}
+
+function FlowSteps({ enquiryId, quoteId, soId }: { enquiryId?: string; quoteId?: string; soId?: string }) {
+  const { idx } = useApp()
+  const e = idx.data.enquiries.find(x => x.id === enquiryId)
+  const q = idx.data.quotations.find(x => x.id === (quoteId ?? e?.quoteId))
+  const so = idx.data.salesOrders.find(x => x.id === (soId ?? q?.soId))
+  const inv = so?.invoiceId ? idx.data.invoices.find(i => i.id === so.invoiceId) : undefined
+  const lost = e?.status === 'Lost' || (q && ['Declined', 'Expired'].includes(quoteStatus(q)))
+  return <DocStepper steps={[
+    { label: 'Enquiry', sub: e ? `${e.no} · ${fmtDate(e.date)}` : 'Direct', state: 'done' },
+    { label: 'Quotation', sub: q ? `${q.no} · ${quoteStatus(q)}` : e?.status === 'Lost' ? 'Lost' : 'To prepare', state: q && q.status === 'Accepted' ? 'done' : lost ? 'todo' : 'current' },
+    { label: 'Sales order', sub: so ? so.no : lost ? '—' : 'On acceptance', state: so ? 'done' : 'todo' },
+    { label: 'Invoice', sub: inv ? inv.no : 'On delivery', state: inv ? 'done' : so ? 'current' : 'todo' },
+  ]} />
+}
+
+export function EnquiryView({ id }: { id: string }) {
+  const { idx, act, openDrawer, busy, user } = useApp()
+  const e = idx.data.enquiries.find(x => x.id === id)
+  const [reason, setReason] = useState('')
+  if (!e) return <Drawer title="Enquiry not found"><p>This enquiry no longer exists.</p></Drawer>
+  const q = idx.data.quotations.find(x => x.id === e.quoteId)
+  const quote = () => { let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
+  return (
+    <Drawer wide title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · {idx.customers.get(e.customerId)?.name} · via {e.source}</>}
+      head={<FlowSteps enquiryId={e.id} />}
+      aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
+        <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{e.source}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
+          {e.lostReason && <AsideRow label="Lost reason">{e.lostReason}</AsideRow>}</AsideBlock></>}
+      footer={<Actions>
+        {e.status === 'Open' && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy} onClick={quote} data-testid="enq-quote">Prepare quotation</Btn>}
+        {e.status === 'Open' && <><input className="inline-reason" value={reason} onChange={ev => setReason(ev.target.value)} placeholder="Reason, e.g. bought elsewhere" aria-label="Lost reason" />
+          <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => act(d => { loseEnquiry(d, e.id, reason); audit(d, user.id, e.id, e.no, 'Closed as lost', reason) }, `${e.no} closed as lost.`)} data-testid="enq-lost">Mark lost</Btn></>}
+        {q && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote', id: q.id })}>Open quotation {q.no}</Btn>}
+      </Actions>}>
+      <Section title="Requested items (list prices)"><Lines lines={e.lines} /></Section>
+      <History docId={e.id} />
+    </Drawer>
+  )
+}
+
+export function EnquiryNew() {
+  const { idx, act, openDrawer, prefs, user } = useApp()
+  const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort()
+  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>({ customerId: '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
+  const [lines, setLines] = useState<EditLine[]>([])
+  const save = () => { let id = ''; if (act(d => { const e = createEnquiry(d, { ...f, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
+  return (
+    <Drawer wide title="New enquiry" subtitle="Record what the customer asked for. Prepare the quotation from it in one click." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="enq-save">Save enquiry</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Customer or lead"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.stage !== 'Customer' ? ` (${c.stage})` : ''}</option>)}</MasterSelect></Field>
+        <Field label="Received via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
+        <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="e.g. LED panels for a new office floor" data-testid="enq-subject" /></Field>
+        {(idx.data.campaigns ?? []).some(c => c.start <= today()) && <Field label="From campaign"><select value={f.campaignId ?? ''} onChange={e => setF({ ...f, campaignId: e.target.value || undefined })} data-testid="enq-campaign"><option value="">None</option>{(idx.data.campaigns ?? []).filter(c => c.start <= today()).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+        <Field label="Owner"><input list="enq-owners" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /><datalist id="enq-owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
+        <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+      </div>
+      <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="List price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} />
+    </Drawer>
+  )
+}
+
+/** New quotation: start from an open enquiry, or quote straight away (an enquiry is recorded behind it so the sales funnel stays whole). */
+export function QuoteNew() {
+  const { idx, act, openDrawer, prefs, user } = useApp()
+  const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
+  const [mode, setMode] = useState<'enquiry' | 'direct'>(open.length ? 'enquiry' : 'direct')
+  const [enq, setEnq] = useState(open[0]?.id ?? '')
+  const [f, setF] = useState({ customerId: '', source: 'Email' as EnquirySource, wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
+  const [lines, setLines] = useState<EditLine[]>([])
+  const owner = user.name.split(' ')[0]
+  const save = () => {
+    let qid = ''
+    const ok = act(d => {
+      const e = mode === 'enquiry' ? d.enquiries.find(x => x.id === enq) ?? fail('Choose an enquiry.')
+        : (() => { if (!f.customerId) fail('Choose a customer.'); const e = createEnquiry(d, { ...f, subject: 'Direct quotation', owner, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); audit(d, user.id, e.id, e.no, 'Recorded', `direct quotation via ${e.source}`); return e })()
+      const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id
+      audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no)
+    }, 'Draft quotation prepared. Check the prices, then send it.')
+    if (ok) openDrawer({ kind: 'quote', id: qid }, true)
+  }
+  const pick = open.find(e => e.id === enq)
+  return (
+    <Drawer wide title="New quotation" subtitle="Quote from a customer's enquiry, or start a direct quote." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="qn-save">Prepare quotation</Btn></Actions>}>
+      <div className="seg" role="radiogroup" aria-label="Start from">
+        <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => setMode('enquiry')} data-testid="qn-mode-enquiry">From an enquiry ({open.length} open)</button>
+        <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => setMode('direct')} data-testid="qn-mode-direct">Direct quote</button>
+      </div>
+      {mode === 'enquiry' ? <>
+        <div className="form-grid" style={{ marginTop: 12 }}>
+          <Field label="Enquiry" wide><select value={enq} onChange={e => setEnq(e.target.value)} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
+        </div>
+        {pick && <Section title="Lines from the enquiry"><table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th></tr></thead>
+          <tbody>{pick.lines.map(l => <tr key={l.sku}><td>{l.sku} <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
+          <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
+      </> : <>
+        <div className="form-grid" style={{ marginTop: 12 }}>
+          <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="qn-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+          <Field label="Asked via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
+          <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        </div>
+        <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} />
+      </>}
+    </Drawer>
+  )
+}
+
+export function QuoteView({ id }: { id: string }) {
+  const { idx, act, openDrawer, busy, user } = useApp()
+  const [note, setNote] = useState('')
+  const q = idx.data.quotations.find(x => x.id === id)
+  if (!q) return <Drawer title="Quotation not found"><p>This quotation no longer exists.</p></Drawer>
+  const st = quoteStatus(q)
+  const e = idx.data.enquiries.find(x => x.id === q.enquiryId)
+  const so = idx.data.salesOrders.find(x => x.id === q.soId)
+  const accept = () => { let soId = ''; if (act(d => { const so = acceptQuote(d, q.id); soId = so.id; audit(d, user.id, q.id, q.no, 'Accepted by customer', so.no); audit(d, user.id, so.id, so.no, 'Created from ' + q.no) }, `${q.no} accepted. Sales order created with the quoted lines.`)) openDrawer({ kind: 'so', id: soId }, true) }
+  const checks = quoteChecks(idx.data, q, q.createdBy ?? user.id)
+  const mine = quoteChecks(idx.data, q, user.id)
+  const send = () => { let needed = false; if (act(d => { needed = !!sendQuote(d, q.id, user.id, note) }, mine.reasons.length ? `${q.no} sent for approval.` : `${q.no} sent to the customer.`)) setNote(''); void needed }
+  const net = docValue(q.lines)
+  return (
+    <Drawer wide title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<>{idx.customers.get(q.customerId)?.name} · valid until {fmtDate(q.validUntil)} · {q.owner}</>}
+      head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} />}
+      aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
+        <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Valid until">{fmtDate(q.validUntil)}</AsideRow>
+          <AsideRow label="Total incl. VAT">{fmtAED(net * (1 + VAT_RATE))}</AsideRow>
+          {e && <AsideRow label="Enquiry"><button className="link" onClick={() => openDrawer({ kind: 'enquiry', id: e.id })}>{e.no}</button></AsideRow>}
+          {so && <AsideRow label="Sales order"><button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button></AsideRow>}
+          {q.decidedOn && <AsideRow label="Decided">{fmtDate(q.decidedOn)}</AsideRow>}</AsideBlock></>}
+      footer={<Actions>
+        {st === 'Draft' && <><input className="inline-reason" value={note} onChange={ev => setNote(ev.target.value)} placeholder={mine.reasons.length ? 'Why this price? (for the approver)' : 'Note (optional)'} aria-label="Note" />
+          <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={send} data-testid="quote-send">{mine.reasons.length ? 'Send for approval' : 'Send to customer'}</Btn></>}
+        {st === 'Sent' && <Btn perm={['sales', 'create']} variant="primary" icon={<CheckCircle2 size={16} />} disabled={busy} onClick={accept} data-testid="quote-accept">Accept and create sales order</Btn>}
+        {st === 'Sent' && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}
+        {st === 'Sent' && <Btn variant="ghost" icon={<Send size={15} />} onClick={() => window.print()}>Print / PDF</Btn>}
+        {st === 'Sent' && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, round2(net * (1 + VAT_RATE)))} />}
+        {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>Open {so.no}</Btn>}
+        {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> Expired on {fmtDate(q.validUntil)}. Record a new enquiry to quote again.</span>}
+      </Actions>}>
+      {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}
+      {st === 'Draft' || st === 'Awaiting approval' ? <Section title="Quoted lines">
+        <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">List</th><th className="num">Unit price</th><th className="num">Discount</th><th className="num">Margin</th><th className="num">Line total</th></tr></thead>
+          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
+            <td className="num">{st === 'Draft' ? <InlineNumber value={l.price} money label={`Unit price for ${l.sku}`} testid={`qprice-${l.sku}`} onSave={v => act(d => setQuotePrice(d, q.id, l.sku, v, user.id))} /> : fmtAED(l.price)}</td>
+            <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
+        <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% (demo) {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+        {st === 'Draft' && <p className="small muted">Your discount limit is {(mine.limit * 100).toFixed(0)}%. {mine.reasons.length ? <b>{mine.reasons.join('. ')}. Sending will ask for approval.</b> : 'Within your limits: it goes straight to the customer.'}</p>}
+      </Section> : <Section title="Quoted lines"><Lines lines={q.lines} /></Section>}
+      <History docId={q.id} />
+      {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">This quotation has passed its validity date.</p>}
+    </Drawer>
+  )
+}

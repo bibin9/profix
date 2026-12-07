@@ -1,0 +1,213 @@
+/* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
+import { useState } from 'react'
+import { CheckCircle2, Phone, Users, UserCheck, ListTodo, XCircle, Pencil, Ban, RotateCcw } from 'lucide-react'
+import { useApp } from '../lib/store'
+import {
+  ACTIVITY_TYPES, LEAD_INDUSTRIES, LEAD_RATINGS, LEAD_SOURCES, CRM_OWNERS, activities, activitiesFor, activityBucket, cancelActivity, campaigns, completeActivity, convertLead, leads,
+  relatedLabel, saveActivity, saveLead, setLeadStatus, type Activity, type ActivityType, type Lead, type LeadStatus, type RelatedKind,
+} from '../lib/crm'
+import { DEAL_STAGES, type DealStage } from '../lib/types'
+import { leadScore, routing } from '../lib/crmplus'
+import { Drawer, Field, KV, Section, Badge, Btn } from '../components/ui'
+import { Actions } from './common'
+import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
+
+export const gradeTone = (g: string) => (g === 'A' ? 'green' : g === 'B' ? 'teal' : g === 'C' ? 'amber' : 'neutral') as 'green' | 'teal' | 'amber' | 'neutral'
+const ratingTone = (r: string) => (r === 'Hot' ? 'red' : r === 'Warm' ? 'amber' : 'blue') as 'red' | 'amber' | 'blue'
+export const leadTone = (s: string) => (s === 'Converted' ? 'green' : s === 'Unqualified' ? 'neutral' : s === 'Qualified' ? 'teal' : s === 'Contacted' ? 'blue' : 'amber') as 'green' | 'neutral' | 'teal' | 'blue' | 'amber'
+export const bucketTone = (b: string) => (b === 'Overdue' ? 'red' : b === 'Today' ? 'amber' : b === 'Done' ? 'green' : b === 'Cancelled' ? 'neutral' : 'blue') as 'red' | 'amber' | 'green' | 'neutral' | 'blue'
+const typeIcon = (t: ActivityType) => (t === 'Call' ? <Phone size={14} /> : t === 'Meeting' ? <Users size={14} /> : <ListTodo size={14} />)
+const firstName = (n: string) => n.split(' ')[0]
+
+/* ---------------- lead ---------------- */
+export function LeadView({ id }: { id: string }) {
+  const { idx, act, user, busy, openDrawer, can, prefs } = useApp()
+  const d = idx.data
+  const l = leads(d).find(x => x.id === id)
+  const [conv, setConv] = useState<null | { mode: 'new' | 'existing'; customerId: string; deal: boolean; title: string; amount: number; stage: DealStage; expectedClose: string }>(null)
+  const [unq, setUnq] = useState<string | null>(null)
+  if (!l) return <Drawer title="Lead not found"><p>This lead no longer exists.</p></Drawer>
+  const camp = campaigns(d).find(c => c.id === l.campaignId)
+  const closed = l.status === 'Converted'
+  const status = (s: LeadStatus) => act(x => setLeadStatus(x, l.id, s, user.id), `${l.no} marked ${s.toLowerCase()}.`)
+  const convert = () => {
+    if (!conv) return
+    let cid = ''
+    if (act(x => { cid = convertLead(x, l.id, { customerId: conv.mode === 'existing' ? conv.customerId : undefined, deal: conv.deal ? { title: conv.title, amount: conv.amount, stage: conv.stage, expectedClose: conv.expectedClose, wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' } : undefined }, user.id).customer.id }, () => `${l.no} converted: customer, contact${conv.deal ? ' and deal' : ''} created.`)) { setConv(null); openDrawer({ kind: 'party', type: 'customers', id: cid }) }
+  }
+  const startConvert = () => setConv({ mode: d.customers.some(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase()) ? 'existing' : 'new', customerId: d.customers.find(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase())?.id ?? '', deal: l.estValue > 0, title: `${l.company || l.name}: ${l.industry ?? 'new business'}`, amount: l.estValue, stage: l.status === 'Qualified' ? 'Qualified' : 'Lead', expectedClose: addDays(today(), 30) })
+  return (
+    <Drawer wide title={<>{l.no} · {l.name} <Badge tone={leadTone(l.status)}>{l.status}</Badge> <Badge tone={ratingTone(l.rating)}>{l.rating}</Badge></>}
+      subtitle={<>{l.designation ? `${l.designation}, ` : ''}{l.company || 'No company'} · {l.city} · owner {l.owner}</>}
+      footer={<Actions>
+        {!closed && l.status !== 'Unqualified' && <Btn perm={['crm', 'post']} variant="primary" icon={<UserCheck size={16} />} disabled={busy} onClick={startConvert} data-testid="lead-convert">Convert</Btn>}
+        {!closed && <Btn perm={['crm', 'create']} icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'lead-new', id: l.id })} data-testid="lead-edit">Edit</Btn>}
+        {!closed && l.status !== 'Unqualified' && <Btn perm={['crm', 'create']} variant="ghost" icon={<Ban size={16} />} onClick={() => setUnq('')} data-testid="lead-unqualify">Not qualified</Btn>}
+        {l.status === 'Unqualified' && <Btn perm={['crm', 'create']} icon={<RotateCcw size={16} />} onClick={() => status('Contacted')} data-testid="lead-reopen">Reopen</Btn>}
+        {l.customerId && <Btn onClick={() => openDrawer({ kind: 'party', type: 'customers', id: l.customerId! })}>Open customer</Btn>}
+        {l.dealId && <Btn onClick={() => openDrawer({ kind: 'deal', id: l.dealId! })}>Open deal</Btn>}
+      </Actions>}>
+      <KV items={[['Email', l.email || '—'], ['Phone', l.phone || '—'], ['Source', `${l.source}${camp ? ` · ${camp.name}` : ''}`], ['Industry', l.industry ?? '—'], ['Estimated value', fmtAED(l.estValue)], ['Created', fmtDate(l.created)],
+        ['Last activity', l.lastActivity ? fmtDate(l.lastActivity) : 'None yet'], ...(l.convertedOn ? [['Converted', fmtDate(l.convertedOn)] as [string, string]] : []), ...(l.disqualifyReason ? [['Not qualified because', l.disqualifyReason] as [string, string]] : [])]} />
+      {(() => { const sc = leadScore(d, l); return <Section title={<>Lead score <Badge tone={gradeTone(sc.grade)}>{sc.score} / 100 · grade {sc.grade}</Badge></>}>
+        <div data-testid="lead-score">
+          <p className="small muted">How likely this lead is to buy, worked out from what you know and how recently you talked. A is 60 or more, B 40 to 59, C 20 to 39, D under 20. Work the A and B leads first.</p>
+          <ul className="score-parts">{sc.parts.map(p => <li key={p.label}><span>{p.label}</span> <b className={p.points < 0 ? 'neg' : 'pos'}>{p.points > 0 ? '+' : ''}{p.points}</b></li>)}</ul>
+          {l.assignedBy && <p className="small muted">Assigned to {l.owner} automatically: {l.assignedBy}.</p>}
+        </div>
+      </Section> })()}
+      {!closed && l.status !== 'Unqualified' && <Section title="Status">
+        <div className="stepper" role="group" aria-label="Lead status">
+          {(['New', 'Contacted', 'Qualified'] as const).map(s => <button key={s} disabled={busy || !can('crm', 'create')} className={cx(l.status === s && 'on')} aria-pressed={l.status === s} onClick={() => status(s)} data-testid={`lead-status-${s}`}>{s}</button>)}
+          <button disabled className="">Converted</button>
+        </div>
+      </Section>}
+      {unq !== null && <Section title="Why is this lead not qualified?">
+        <div className="inline-form"><input value={unq} onChange={e => setUnq(e.target.value)} placeholder="e.g. No budget this year, wrong contact, only buys abroad" aria-label="Reason" data-testid="lead-unq-reason" style={{ minWidth: 320 }} />
+          <Btn variant="primary" disabled={busy} onClick={() => { if (act(x => setLeadStatus(x, l.id, 'Unqualified', user.id, unq), `${l.no} marked not qualified.`)) setUnq(null) }} data-testid="lead-unq-save">Save</Btn><Btn variant="ghost" onClick={() => setUnq(null)}>Cancel</Btn></div>
+      </Section>}
+      {conv && <Section title="Convert lead" className="card pad">
+        <p className="small muted">Converting makes {l.company ? <b>{l.company}</b> : 'the lead'} a customer, adds <b>{l.name}</b> as its contact and, if you tick it, opens a deal in the pipeline. Open tasks and calls move with it.</p>
+        <div className="form-grid" data-testid="lead-convert-form">
+          <Field label="Customer"><select value={conv.mode} onChange={e => setConv({ ...conv, mode: e.target.value as 'new' | 'existing' })} data-testid="conv-mode"><option value="new">Create a new customer: {l.company || l.name}</option><option value="existing">Add to an existing customer</option></select></Field>
+          {conv.mode === 'existing' && <Field label="Existing customer"><select value={conv.customerId} onChange={e => setConv({ ...conv, customerId: e.target.value })} data-testid="conv-customer"><option value="">Choose…</option>{d.customers.filter(c => !c.internal).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+          <Field label="Deal" wide><label className="check"><input type="checkbox" checked={conv.deal} onChange={e => setConv({ ...conv, deal: e.target.checked })} data-testid="conv-deal" /> Also create a deal in the pipeline</label></Field>
+          {conv.deal && <>
+            <Field label="Deal title" wide><input value={conv.title} onChange={e => setConv({ ...conv, title: e.target.value })} data-testid="conv-title" /></Field>
+            <Field label="Amount (AED, before VAT)"><input type="number" min={0} step={500} value={conv.amount} onChange={e => setConv({ ...conv, amount: Number(e.target.value) })} data-testid="conv-amount" /></Field>
+            <Field label="Stage"><select value={conv.stage} onChange={e => setConv({ ...conv, stage: e.target.value as DealStage })}>{DEAL_STAGES.filter(s => s !== 'Won' && s !== 'Lost').map(s => <option key={s}>{s}</option>)}</select></Field>
+            <Field label="Expected close"><input type="date" value={conv.expectedClose} onChange={e => setConv({ ...conv, expectedClose: e.target.value })} /></Field>
+          </>}
+        </div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={convert} data-testid="conv-save">Convert</Btn><Btn variant="ghost" onClick={() => setConv(null)}>Cancel</Btn></div>
+      </Section>}
+      {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
+      <ActivityPanel kind="lead" id={l.id} />
+    </Drawer>
+  )
+}
+
+const blankLead = (owner: string): Omit<Lead, 'id' | 'no' | 'status' | 'created'> & { status?: LeadStatus } => ({ name: '', company: '', designation: '', email: '', phone: '', city: 'Dubai', industry: 'Contracting', source: 'Website', rating: 'Warm', owner, estValue: 0, notes: '' })
+export function LeadForm({ id }: { id?: string }) {
+  const { idx, act, user, openDrawer, busy } = useApp()
+  const d = idx.data
+  const existing = id ? leads(d).find(x => x.id === id) : undefined
+  const owners = [...new Set([firstName(user.name), ...CRM_OWNERS(d)])]
+  const auto = routing(d).mode !== 'manual'
+  const [f, setF] = useState(existing ? { ...existing } : blankLead(auto ? '' : firstName(user.name)))
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }))
+  const save = () => { let lid = ''; if (act(x => { lid = saveLead(x, { ...f, id: existing?.id }, user.id).id }, existing ? 'Lead saved.' : 'Lead added.')) openDrawer({ kind: 'lead', id: lid }, true) }
+  return (
+    <Drawer wide title={existing ? `Edit ${existing.no}` : 'New lead'} subtitle="A person who may buy. Qualify them, then convert into a customer, contact and deal."
+      footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="lead-save">{existing ? 'Save lead' : 'Add lead'}</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Name"><input value={f.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Omar Haddad" data-testid="lead-name" /></Field>
+        <Field label="Company"><input value={f.company} onChange={e => set('company', e.target.value)} placeholder="e.g. Sky Towers Facilities LLC" data-testid="lead-company" /></Field>
+        <Field label="Job title"><input value={f.designation ?? ''} onChange={e => set('designation', e.target.value)} placeholder="e.g. Facilities Manager" /></Field>
+        <Field label="Email"><input type="email" value={f.email} onChange={e => set('email', e.target.value)} data-testid="lead-email" /></Field>
+        <Field label="Mobile / WhatsApp"><input value={f.phone} onChange={e => set('phone', e.target.value)} data-testid="lead-phone" /></Field>
+        <Field label="City / emirate"><input value={f.city} onChange={e => set('city', e.target.value)} /></Field>
+        <Field label="Industry"><select value={f.industry ?? ''} onChange={e => set('industry', e.target.value)}>{LEAD_INDUSTRIES.map(x => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Lead source"><select value={f.source} onChange={e => set('source', e.target.value)} data-testid="lead-source">{LEAD_SOURCES.map(x => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Campaign" hint="Tag it to count towards the campaign's results"><select value={f.campaignId ?? ''} onChange={e => set('campaignId', e.target.value || undefined)}><option value="">None</option>{campaigns(d).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Field label="Rating"><select value={f.rating} onChange={e => set('rating', e.target.value as Lead['rating'])} data-testid="lead-rating">{LEAD_RATINGS.map(x => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Owner" hint={!existing && auto ? 'Leave empty to assign by the lead assignment rules' : undefined}><input list="lead-owners" value={f.owner} placeholder={auto ? 'Auto-assign' : ''} onChange={e => set('owner', e.target.value)} data-testid="lead-owner" /><datalist id="lead-owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
+        <Field label="Estimated value (AED)"><input type="number" min={0} step={500} value={f.estValue} onChange={e => set('estValue', Number(e.target.value))} data-testid="lead-value" /></Field>
+        <Field label="Notes" wide><textarea rows={3} value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} placeholder="What they need, budget, timing, who decides" /></Field>
+      </div>
+    </Drawer>
+  )
+}
+
+/* ---------------- activities ---------------- */
+type ActForm = { id?: string; type: ActivityType; subject: string; due: string; time: string; owner: string; priority: Activity['priority']; related: { kind: RelatedKind; id: string }; direction: 'Outbound' | 'Inbound'; minutes: number; location: string; notes: string; done: boolean; outcome: string }
+export function ActivityForm({ id, type, related }: { id?: string; type?: ActivityType; related?: { kind: RelatedKind; id: string } }) {
+  const { idx, act, user, closeDrawer, busy } = useApp()
+  const d = idx.data
+  const existing = id ? activities(d).find(a => a.id === id) : undefined
+  const owners = [...new Set([firstName(user.name), ...CRM_OWNERS(d)])]
+  const [f, setF] = useState<ActForm>(existing
+    ? { id: existing.id, type: existing.type, subject: existing.subject, due: existing.due, time: existing.time ?? '', owner: existing.owner, priority: existing.priority, related: existing.related, direction: existing.direction ?? 'Outbound', minutes: existing.minutes ?? 0, location: existing.location ?? '', notes: existing.notes ?? '', done: false, outcome: '' }
+    : { type: type ?? 'Task', subject: '', due: today(), time: '', owner: firstName(user.name), priority: 'Normal', related: related ?? { kind: 'lead', id: leads(d).find(l => l.status !== 'Converted' && l.status !== 'Unqualified')?.id ?? '' }, direction: 'Outbound', minutes: type === 'Meeting' ? 45 : 10, location: '', notes: '', done: false, outcome: '' })
+  const set = <K extends keyof ActForm>(k: K, v: ActForm[K]) => setF(x => ({ ...x, [k]: v }))
+  const options = f.related.kind === 'lead' ? leads(d).filter(l => l.status !== 'Converted' || l.id === f.related.id).map(l => [l.id, `${l.no} · ${l.name}${l.company ? `, ${l.company}` : ''}`])
+    : f.related.kind === 'deal' ? d.deals.filter(x => (x.stage !== 'Won' && x.stage !== 'Lost') || x.id === f.related.id).map(x => [x.id, `${x.no} · ${x.title}`]) : d.customers.filter(c => !c.internal).map(c => [c.id, c.name])
+  const save = () => { if (act(x => saveActivity(x, { ...f, minutes: f.type === 'Task' ? undefined : f.minutes }, user.id), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`)) closeDrawer() }
+  const verb = f.type === 'Call' ? 'call' : f.type === 'Meeting' ? 'meeting' : 'task'
+  return (
+    <Drawer title={existing ? `Edit ${existing.no}` : f.done ? `Log a ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
+      footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="act-save">{existing ? 'Save' : f.done ? `Log ${verb}` : `Schedule ${verb}`}</Btn></Actions>}>
+      {!existing && <div className="seg" role="radiogroup" aria-label="Type">{ACTIVITY_TYPES.map(t => <button key={t} role="radio" aria-checked={f.type === t} className={cx('seg-btn', f.type === t && 'on')} onClick={() => setF(x => ({ ...x, type: t, minutes: t === 'Meeting' ? 45 : t === 'Call' ? 10 : 0 }))} data-testid={`act-type-${t}`}>{typeIcon(t)} {t}</button>)}</div>}
+      <div className="form-grid">
+        <Field label="Subject" wide><input value={f.subject} onChange={e => set('subject', e.target.value)} placeholder={f.type === 'Call' ? 'e.g. Follow up on the quotation' : f.type === 'Meeting' ? 'e.g. Site visit' : 'e.g. Send the datasheets'} data-testid="act-subject" /></Field>
+        <Field label="About"><select value={f.related.kind} onChange={e => set('related', { kind: e.target.value as RelatedKind, id: '' })} data-testid="act-rel-kind" disabled={!!related && !existing}><option value="lead">A lead</option><option value="customer">A customer</option><option value="deal">A deal</option></select></Field>
+        <Field label={f.related.kind === 'lead' ? 'Lead' : f.related.kind === 'deal' ? 'Deal' : 'Customer'}><select value={f.related.id} onChange={e => set('related', { ...f.related, id: e.target.value })} data-testid="act-rel" disabled={!!related && !existing}><option value="">Choose…</option>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></Field>
+        <Field label={f.done ? 'Date' : 'Due'}><input type="date" value={f.due} onChange={e => set('due', e.target.value)} data-testid="act-due" /></Field>
+        {f.type !== 'Task' && <Field label="Time"><input type="time" value={f.time} onChange={e => set('time', e.target.value)} /></Field>}
+        <Field label="Owner"><input list="act-owners" value={f.owner} onChange={e => set('owner', e.target.value)} data-testid="act-owner" /><datalist id="act-owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
+        <Field label="Priority"><select value={f.priority} onChange={e => set('priority', e.target.value as Activity['priority'])}><option>High</option><option>Normal</option><option>Low</option></select></Field>
+        {f.type === 'Call' && <Field label="Direction"><select value={f.direction} onChange={e => set('direction', e.target.value as 'Outbound' | 'Inbound')}><option>Outbound</option><option>Inbound</option></select></Field>}
+        {f.type !== 'Task' && <Field label="Minutes"><input type="number" min={0} value={f.minutes} onChange={e => set('minutes', Number(e.target.value))} /></Field>}
+        {f.type === 'Meeting' && <Field label="Where" wide><input value={f.location} onChange={e => set('location', e.target.value)} placeholder="Client office, site, showroom or video call" /></Field>}
+        <Field label="Notes" wide><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>
+        {!existing && <Field label="Already done?" wide><label className="check"><input type="checkbox" checked={f.done} onChange={e => set('done', e.target.checked)} data-testid="act-done" /> It has happened: log it now</label></Field>}
+        {f.done && <Field label="Outcome" wide><input value={f.outcome} onChange={e => set('outcome', e.target.value)} placeholder="What came of it" data-testid="act-outcome" /></Field>}
+      </div>
+    </Drawer>
+  )
+}
+
+/** Close an open activity with its outcome, and book the next one in the same step. */
+export function ActivityDone({ a, onDone }: { a: Activity; onDone?: () => void }) {
+  const { act, user, busy } = useApp()
+  const [outcome, setOutcome] = useState('')
+  const [next, setNext] = useState({ on: false, type: 'Call' as ActivityType, subject: '', due: addDays(today(), 3) })
+  const done = () => { if (act(x => completeActivity(x, a.id, outcome, user.id, next.on ? next : undefined), next.on ? 'Done. Next follow-up scheduled.' : 'Marked done.')) onDone?.() }
+  return (
+    <div className="act-done card pad" data-testid={`act-done-form-${a.id}`}>
+      <div className="form-grid">
+        <Field label="Outcome" wide><input value={outcome} onChange={e => setOutcome(e.target.value)} placeholder={a.type === 'Task' ? 'Optional note' : `What came of the ${a.type.toLowerCase()}`} data-testid="act-done-outcome" autoFocus /></Field>
+        <Field label="Follow-up" wide><label className="check"><input type="checkbox" checked={next.on} onChange={e => setNext({ ...next, on: e.target.checked })} data-testid="act-next" /> Schedule the next step</label></Field>
+        {next.on && <>
+          <Field label="Type"><select value={next.type} onChange={e => setNext({ ...next, type: e.target.value as ActivityType })}>{ACTIVITY_TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
+          <Field label="Due"><input type="date" value={next.due} onChange={e => setNext({ ...next, due: e.target.value })} /></Field>
+          <Field label="Subject" wide><input value={next.subject} onChange={e => setNext({ ...next, subject: e.target.value })} data-testid="act-next-subject" /></Field>
+        </>}
+      </div>
+      <div className="inline-form"><Btn variant="primary" size="sm" disabled={busy} onClick={done} data-testid="act-done-save">Mark done</Btn>{onDone && <Btn size="sm" variant="ghost" onClick={onDone}>Cancel</Btn>}</div>
+    </div>
+  )
+}
+
+/** The activity timeline on a lead, deal or customer: open follow-ups first, then what has happened. */
+export function ActivityPanel({ kind, id }: { kind: RelatedKind; id: string }) {
+  const { idx, openDrawer, act, user, can } = useApp()
+  const d = idx.data
+  const list = activitiesFor(d, kind, id)
+  const [closing, setClosing] = useState<string | null>(null)
+  const edit = can('crm', 'create')
+  return (
+    <Section title={`Activities · ${list.filter(a => a.status === 'Open').length} open`} actions={edit ? <>
+      <Btn size="sm" icon={<ListTodo size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Task', related: { kind, id } })} data-testid="ap-task">Task</Btn>
+      <Btn size="sm" icon={<Phone size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Call', related: { kind, id } })} data-testid="ap-call">Call</Btn>
+      <Btn size="sm" icon={<Users size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Meeting', related: { kind, id } })} data-testid="ap-meeting">Meeting</Btn></> : undefined}>
+      {!list.length ? <p className="muted small">No tasks, calls or meetings yet. Add the next follow-up so it has a date and an owner.</p> : (
+        <ul className="act-list" data-testid={`ap-list-${kind}`}>
+          {list.map(a => { const b = activityBucket(a); return <li key={a.id} className={cx('act-item', a.status !== 'Open' && 'act-closed')}>
+            <span className="act-ico" aria-hidden>{typeIcon(a.type)}</span>
+            <div className="act-body">
+              <div><b>{a.subject}</b> <Badge tone={bucketTone(b)}>{b}</Badge>{a.priority === 'High' && a.status === 'Open' && <> <Badge tone="red">High</Badge></>}</div>
+              <div className="muted small">{a.type}{a.direction ? ` · ${a.direction.toLowerCase()}` : ''} · {fmtDate(a.status === 'Done' ? a.doneOn ?? a.due : a.due)}{a.time ? ` ${a.time}` : ''} · {a.owner}{a.minutes ? ` · ${a.minutes} min` : ''}{a.location ? ` · ${a.location}` : ''}{kind === 'customer' && a.related.kind !== 'customer' ? ` · ${relatedLabel(d, a.related)}` : ''}</div>
+              {a.outcome && <div className="small">→ {a.outcome}</div>}
+              {a.notes && <div className="muted small">{a.notes}</div>}
+              {closing === a.id && <ActivityDone a={a} onDone={() => setClosing(null)} />}
+            </div>
+            {a.status === 'Open' && edit && closing !== a.id && <span className="rem-acts">
+              <button className="link small" onClick={() => setClosing(a.id)} data-testid={`ap-done-${a.no}`}><CheckCircle2 size={13} /> Done</button>
+              <button className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })}>Edit</button>
+              <button className="link small" onClick={() => act(x => cancelActivity(x, a.id, user.id), 'Cancelled.')}><XCircle size={13} /> Cancel</button></span>}
+          </li> })}
+        </ul>)}
+    </Section>
+  )
+}

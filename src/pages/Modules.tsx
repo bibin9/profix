@@ -1,0 +1,439 @@
+import { compareRFQ } from '../lib/buying'
+import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
+import { compound, compoundHint } from '../lib/units'
+import { cfRow, cfCols } from '../lib/customize'
+import { userName } from '../lib/approvals'
+import { useMemo, useState } from 'react'
+import { Plus, Search, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
+import { openImport } from './DataImport'
+import { InlineNumber, DensityToggle } from '../components/TableBits'
+import { t } from '../lib/i18n'
+import { updateItem } from '../lib/engine'
+import { useApp, moduleById, type Route } from '../lib/store'
+import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf } from '../lib/engine'
+import { invoiceStatus } from '../lib/selling'
+import { quoteStatus } from '../drawers/Quotes'
+import { ProfitLoss, BalanceSheetPage, TrialBalancePage, GeneralLedger, JournalEntries, ChartOfAccounts, Bills, PaymentsList, BankCash } from './Finance'
+import { StockEntries, StockCountPage, BatchesPage, SerialsPage, LandedCostsPage } from './Stock'
+import { BOMsPage, WorkOrdersPage, ProductionPlanPage } from './Manufacturing'
+import { ProjectsList, TasksPage, TimesheetsPage, ServiceCallsPage, ShiftsPage } from './Projects'
+import { CurrenciesPage, RevaluationPage } from './Fx'
+import { GroupPage } from './Group'
+import { EstimatesPage } from './Estimates'
+import { QualityPage, ScorecardsPage } from './Quality'
+import { RemindersPage } from './Reminders'
+import { CommissionsPage } from './Commissions'
+import { PickListsPage } from './Picking'
+import { SubcontractingPage } from './Subcontracting'
+import { ContactsPage, CampaignsPage, LeadsPage, ActivitiesPage, CrmReportsPage } from './Crm'
+import { RecurringPage, CustomerAdvancesPage, BankRulesPage } from './Books'
+import { PackagesPage } from './Shipping'
+import { LcPage } from './Lc'
+import { PaperPage } from './Paper'
+import { ForecastPage, LeadRulesPage } from './CrmPlus'
+import { RecruitmentPage, AppraisalsPage } from './Talent'
+import { SupplierAdvancesPage, PaymentTermsPage } from './Terms'
+import { CheckinPage } from './Checkin'
+import { MusterPage } from './Muster'
+import { PunchMachinesPage } from './PunchMachines'
+import { PosPage, VariantsPage } from './Pos'
+import { PortalPage } from './Portal'
+import { CostCentresPage, BudgetsPage, AssetsPage, PeriodClosePage, ClaimsPage, CashFlowPage } from './Control'
+import { ChequesPage, StatementsPage, Vat201Page, CorporateTaxPage, OpeningBalancesPage } from './Tax'
+import { EInvoicingPage } from './EInvoicing'
+import { Employees, Documents, AttendancePage, LeavePage, PayrollPage, Gratuity } from './HR'
+import { DataTable, type Col, type Row, type Sort, type RowAction } from '../components/DataTable'
+import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
+import { daysBetween, fmtAED, fmtQty, today, cx } from '../lib/util'
+import type { Item, ModuleId } from '../lib/types'
+import { findItem } from '../drawers/common'
+import { Pipeline } from './Pipeline'
+import { PriceLists, SalesReturns } from './Selling'
+import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
+
+function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions }: {
+  title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
+  tabs?: { value: string; set: (v: string) => void; options: string[] }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
+}) {
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState<Sort>(null)
+  const shown = useMemo(() => { const s = q.trim().toLowerCase(); return s ? rows.filter(r => Object.values(r).some(v => typeof v === 'string' && v.toLowerCase().includes(s))) : rows }, [rows, q])
+  return (
+    <div>
+      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={actions} />
+      <div className="toolbar slim">
+        {search && <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={`Filter ${title}`} /></label>}
+        {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{o}</button>)}</div>}
+        <span className="chips-count">{shown.length} {t('records')}</span>
+        <DensityToggle />
+      </div>
+      <div className="card table-card"><DataTable cols={cols} rows={shown} sort={sort} onSort={setSort} onRowClick={onRow} empty={empty}
+        rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} /></div>
+    </div>
+  )
+}
+const useWhScope = () => { const { idx, prefs } = useApp(); return new Set(whInScope(idx, prefs.branch, prefs.warehouse).map(w => w.id)) }
+
+/* ---------------- Inventory ---------------- */
+function Items() {
+  const { idx, openDrawer, toast, act, can, navigate } = useApp()
+  const scope = useWhScope()
+  const [code, setCode] = useState('')
+  const editable = can('inventory', 'create')
+  const saveNum = (sku: string, field: 'price' | 'reorderLevel', label: string) => (v: number) => act(d => updateItem(d, sku, { [field]: v }), `${sku}: ${label} updated.`)
+  const rows: Row[] = idx.data.items.map(i => {
+    let total = 0, here = 0
+    for (const w of idx.data.warehouses) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; total += q; if (scope.has(w.id)) here += q }
+    return { _id: i.sku, _uom: i.uom, ...i, ...cfRow(idx.data, 'item', i.sku), avg: avgCostAsOf(idx, i.sku, today()), total, here }
+  })
+  return (
+    <ListPage title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
+      rowActions={[
+        { label: 'Open', icon: <Eye size={15} />, onClick: r => openDrawer({ kind: 'item', sku: r.sku }) },
+        { label: 'Transfer', icon: <ArrowLeftRight size={15} />, onClick: r => openDrawer({ kind: 'transfer-new', preset: { sku: r.sku } }), show: () => can('inventory', 'create') },
+        { label: 'Purchase order', icon: <ShoppingCart size={15} />, onClick: r => openDrawer({ kind: 'po-new', preset: { sku: r.sku } }), show: () => can('procurement', 'create') },
+      ]}
+      actions={<>
+        <label className="scan big"><input value={code} onChange={e => setCode(e.target.value)} placeholder="Scan barcode…" aria-label="Scan barcode to open item"
+          onKeyDown={e => { if (e.key === 'Enter') { const it = findItem(idx.data.items, code); if (it) { openDrawer({ kind: 'item', sku: it.sku }); setCode('') } else toast('err', `No item with barcode or SKU “${code}”.`) } }} /></label>
+        {can('settings', 'view') && <Btn perm={['inventory', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, 'items')} data-testid="items-import">Import</Btn>}
+        <Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'item-new' })}>New item</Btn></>}
+      cols={[...cfCols(idx.data, 'item'), { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item name' }, { key: 'barcode', label: 'Barcode' }, { key: 'uom', label: 'Unit' }, { key: 'category', label: 'Category' }, { key: 'group', label: 'Stock group' }, { key: 'hsCode', label: 'HS code' }, { key: 'origin', label: 'Origin' },
+        { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'minPrice', label: 'Bottom price', type: 'aed' }, { key: 'price', label: 'List price', type: 'aed', render: r => <InlineNumber value={r.price} money disabled={!editable} label={`List price for ${r.sku}`} onSave={saveNum(r.sku, 'price', 'list price')} testid={`edit-price-${r.sku}`} /> },
+        { key: 'reorderLevel', label: 'Reorder level', type: 'num', render: r => <InlineNumber value={r.reorderLevel} disabled={!editable} label={`Reorder level for ${r.sku}`} onSave={saveNum(r.sku, 'reorderLevel', 'reorder level')} testid={`edit-reorder-${r.sku}`} /> },
+        { key: 'here', label: 'On hand (scope)', type: 'qty', total: true }, { key: 'total', label: 'On hand (all)', type: 'qty', total: true }]} />
+  )
+}
+function StockByLocation() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const whs = idx.data.warehouses.filter(w => scope.has(w.id))
+  const stocked = new Set(idx.sorted.map(m => key(m.sku, m.wh)))
+  const [packs, setPacks] = useState(false)
+  const q = (i: Item, n: number) => (packs && i.uoms?.length ? compound(i, n) : fmtQty(n))
+  return (
+    <div>
+      <PageHeader title="Stock by Location" subtitle={<><ScopeBadge /> <span className="muted">Available quantity per warehouse. Red cells are below reorder level.</span></>}
+        actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> Show in cartons and boxes</label>} />
+      {!whs.length ? <EmptyState title="No warehouses in this branch">Add one under Branches.</EmptyState> : (
+        <div className="card table-card"><div className="table-wrap"><table className="dt matrix">
+          <thead><tr><th>SKU</th><th>Item</th>{whs.map(w => <th key={w.id} className="num">{w.name.replace(' Warehouse', '')}</th>)}<th className="num">Total</th></tr></thead>
+          <tbody>{idx.data.items.map(i => {
+            const vals = whs.map(w => ({ w, q: idx.balance.get(key(i.sku, w.id)) ?? 0, a: (idx.balance.get(key(i.sku, w.id)) ?? 0) - (idx.reserved.get(key(i.sku, w.id)) ?? 0) }))
+            return <tr key={i.sku} className="clickable" onClick={() => openDrawer({ kind: 'item', sku: i.sku })}><td><b>{i.sku}</b></td><td>{i.name}</td>
+              {vals.map(v => <td key={v.w.id} className={cx('num', stocked.has(key(i.sku, v.w.id)) && v.a < i.reorderLevel && 'cell-low')}>{stocked.has(key(i.sku, v.w.id)) ? q(i, v.q) : <span className="muted">—</span>}</td>)}
+              <td className="num" data-testid={`stock-total-${i.sku}`}><b>{q(i, vals.reduce((s, v) => s + v.q, 0))}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, vals.reduce((s, v) => s + v.q, 0)) && <div className="muted small">{compoundHint(i, vals.reduce((s, v) => s + v.q, 0))}</div>}</td></tr>
+          })}</tbody></table></div></div>
+      )}
+    </div>
+  )
+}
+function Transfers() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const [tab, setTab] = useState('All')
+  const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
+    _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name, to: idx.whs.get(t.toWh)?.name, status: t.status, items: t.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
+    qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
+  }))
+  return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
+    actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
+    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines' },
+      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+}
+
+/* ---------------- Procurement ---------------- */
+function PurchaseOrders() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const [tab, setTab] = useState('All')
+  const rows: Row[] = [...idx.data.pos].reverse().filter(p => scope.has(p.wh) && (tab === 'All' || p.status === tab)).map(p => ({
+    _id: p.id, no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: p.status,
+    value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
+    overdue: p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
+  }))
+  return <ListPage title="Purchase Orders" sub="Issue orders, receive goods fully or partially, and see the illustrative finance posting." rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: ['All', 'Open', 'Partially Received', 'Received'] }}
+    actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
+    cols={[{ key: 'no', label: 'PO' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Deliver to' },
+      { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'remaining', label: 'Remaining value', type: 'aed', total: true },
+      { key: 'status', label: 'Status', render: r => <>{<StatusBadge status={r.status} />} {r.overdue > 0 && <StatusBadge status="Overdue" />}</> }]} />
+}
+function GoodsReceipts() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => p.receipts.map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
+    value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) }))).sort((a, b) => b.date.localeCompare(a.date))
+  return <ListPage title="Goods Receipts" sub="Every receipt posted against a purchase order. New goods receipt picks the order the goods came in on." rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._po })}
+    actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
+    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
+}
+
+function MaterialRequests() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const [tab, setTab] = useState('Open')
+  const open = (st: string) => ['Awaiting approval', 'Approved', 'Partly fulfilled'].includes(st)
+  const rows: Row[] = [...idx.data.materialRequests].reverse().filter(m => scope.has(m.wh) && (tab === 'All' || (tab === 'Open' ? open(m.status) : m.status === tab))).map(m => ({
+    _id: m.id, no: m.no, date: m.date, needed: m.neededBy, wh: idx.whs.get(m.wh)?.name, purpose: m.purpose, by: userName(idx.data, m.requestedBy),
+    lines: m.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), status: m.status }))
+  return <ListPage title="Material Requests" sub="Branches and sites ask for items. Once approved, fill them from a warehouse with spare stock or request supplier quotes." rows={rows} onRow={r => openDrawer({ kind: 'mr', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: ['Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All'] }}
+    actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'mr-new' })} data-testid="mr-new">New material request</Btn>}
+    cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lines', label: 'Items' }, { key: 'by', label: 'Requested by' },
+      { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+}
+function SupplierQuotes() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const [tab, setTab] = useState('Open')
+  const rows: Row[] = [...idx.data.rfqs].reverse().filter(r => scope.has(r.wh) && (tab === 'All' || r.status === tab)).map(r => {
+    const c = compareRFQ(idx.data, r)
+    return { _id: r.id, no: r.no, date: r.date, due: r.dueDate, wh: idx.whs.get(r.wh)?.name, items: r.lines.length, suppliers: r.supplierIds.length, quoted: new Set(r.offers.map(o => o.supplierId)).size,
+      best: c.best ? `${idx.suppliers.get(c.best)?.name}` : '', bestTotal: c.suppliers.find(s => s.supplierId === c.best)?.total ?? 0, awarded: r.award ? idx.suppliers.get(r.award.supplierId)?.name : '', status: r.status }
+  })
+  return <ListPage title="Supplier Quotes" sub="Requests for quotation sent to several suppliers, with their prices compared side by side." rows={rows} onRow={r => openDrawer({ kind: 'rfq', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: ['Open', 'Awarded', 'Cancelled', 'All'] }}
+    actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'rfq-new' })} data-testid="rfq-new">New request for quotation</Btn>}
+    cols={[{ key: 'no', label: 'RFQ' }, { key: 'date', label: 'Sent', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'wh', label: 'Deliver to' }, { key: 'items', label: 'Items', type: 'num' },
+      { key: 'quoted', label: 'Quotes in', render: r => `${r.quoted} of ${r.suppliers}` }, { key: 'best', label: 'Lowest offer' }, { key: 'bestTotal', label: 'Lowest total', type: 'aed' }, { key: 'awarded', label: 'Awarded to' },
+      { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+}
+function PurchaseReturns() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const rows: Row[] = [...idx.data.purchaseReturns].reverse().filter(r => scope.has(r.wh)).map(r => ({
+    _id: r.id, no: r.no, dn: r.debitNoteNo, date: r.date, po: idx.data.pos.find(p => p.id === r.poId)?.no, supplier: idx.suppliers.get(r.supplierId)?.name, reason: r.reason,
+    lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), total: r.total, treatment: r.mode === 'debit-note' ? 'Set off against bill' : r.billId ? 'Deducted on bill' : 'Off next bill' }))
+  return <ListPage title="Purchase Returns" sub="Goods sent back to suppliers, each with a debit note. Start one with New purchase return, or from the purchase order." rows={rows} onRow={r => openDrawer({ kind: 'prn', id: r._id })}
+    actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'prn' })} data-testid="prn-new">New purchase return</Btn>}
+    cols={[{ key: 'no', label: 'Return' }, { key: 'dn', label: 'Debit note' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'lines', label: 'Items' }, { key: 'reason', label: 'Reason' },
+      { key: 'total', label: 'Debit note total', type: 'aed', total: true }, { key: 'treatment', label: 'Treatment' }]} />
+}
+
+/* ---------------- Sales ---------------- */
+function Enquiries() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const [tab, setTab] = useState('Open')
+  const rows: Row[] = [...idx.data.enquiries].reverse().filter(e => scope.has(e.wh) && (tab === 'All' || e.status === tab)).map(e => ({
+    _id: e.id, no: e.no, date: e.date, customer: idx.customers.get(e.customerId)?.name, subject: e.subject, source: e.source, owner: e.owner, value: docValue(e.lines), status: e.status,
+    quote: idx.data.quotations.find(q => q.id === e.quoteId)?.no ?? '' }))
+  return <ListPage title="Enquiries" sub="Customer requests by phone, email, WhatsApp or walk-in. Prepare a quotation from any open enquiry." rows={rows} onRow={r => openDrawer({ kind: 'enquiry', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: ['Open', 'Quoted', 'Lost', 'All'] }}
+    actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-new">New enquiry</Btn>}
+    cols={[{ key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'subject', label: 'Request' }, { key: 'source', label: 'Via' }, { key: 'owner', label: 'Owner' },
+      { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+}
+function Quotations() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const [tab, setTab] = useState('Sent')
+  const all = [...idx.data.quotations].reverse().filter(q => scope.has(q.wh))
+  const rows: Row[] = all.filter(q => tab === 'All' || quoteStatus(q) === tab).map(q => ({
+    _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),
+    enquiry: idx.data.enquiries.find(e => e.id === q.enquiryId)?.no ?? '', so: idx.data.salesOrders.find(s => s.id === q.soId)?.no ?? '' }))
+  const decided = all.filter(q => q.status !== 'Sent')
+  const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
+  return <ListPage title="Quotations" sub={`Quotes sent to customers. Accepting one creates the sales order with the same lines. Win rate ${Math.round(winRate * 100)}% of decided quotes.`} rows={rows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: ['Draft', 'Awaiting approval', 'Sent', 'Accepted', 'Declined', 'Expired', 'All'] }}
+    actions={<><Btn perm={['sales', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })}>New enquiry</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-new">New quotation</Btn></>}
+    cols={[{ key: 'no', label: 'Quotation' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Valid until', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'owner', label: 'Owner' },
+      { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+}
+function SalesOrders() {
+  const { idx, openDrawer } = useApp()
+  const scope = useWhScope()
+  const [tab, setTab] = useState('All')
+  const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || s.status === tab)).map(s => ({
+    _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: s.status, delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
+  }))
+  return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'] }}
+    actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn>}
+    cols={[{ key: 'no', label: 'Order' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+}
+function Invoices() {
+  const { idx, openDrawer, prefs } = useApp()
+  const rows: Row[] = [...idx.data.invoices].reverse().filter(i => prefs.branch === 'all' || i.branchId === prefs.branch).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, total: i.total, balance: invoiceBalance(i),
+    status: invoiceStatus(i) }))
+  return <ListPage title="Invoices" sub="Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope)." rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
+    actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}
+    cols={[{ key: 'no', label: 'Invoice' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+}
+
+/* ---------------- Finance ---------------- */
+function Balances() {
+  const { idx, openDrawer } = useApp()
+  const rows: Row[] = idx.data.customers.map(c => {
+    const inv = idx.data.invoices.filter(i => i.customerId === c.id)
+    const bal = inv.reduce((s, i) => s + invoiceBalance(i), 0)
+    const overdue = inv.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)
+    return { _id: c.id, name: c.name, city: c.city, terms: `${c.creditDays} days`, invoiced: inv.reduce((s, i) => s + i.total, 0), paid: inv.reduce((s, i) => s + i.paid, 0), balance: bal, overdue }
+  })
+  return <ListPage scope={false} title="Customer Balances" sub="Outstanding balance per customer. See Reports › Receivables Aging for age buckets." rows={rows} onRow={r => openDrawer({ kind: 'party', type: 'customers', id: r._id })}
+    cols={[{ key: 'name', label: 'Customer' }, { key: 'city', label: 'City' }, { key: 'terms', label: 'Terms' }, { key: 'invoiced', label: 'Invoiced', type: 'aed', total: true }, { key: 'paid', label: 'Paid', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'overdue', label: 'Overdue', type: 'aed', total: true }]} />
+}
+
+/* ---------------- CRM ---------------- */
+function Parties({ type }: { type: 'customers' | 'suppliers' }) {
+  const { idx, openDrawer, navigate, can } = useApp()
+  const rows: Row[] = idx.data[type].map(p => ({ _id: p.id, ...p, ...cfRow(idx.data, type === 'customers' ? 'customer' : 'supplier', p.id), balance: type === 'customers' ? idx.data.invoices.filter(i => i.customerId === p.id).reduce((s, i) => s + invoiceBalance(i), 0) : 0 }))
+  const stages = ['Lead', 'Qualified', 'Customer', 'Inactive']
+  return (
+    <>
+      {type === 'customers' && <div className="pipeline">{stages.map(s => <div key={s} className="pipe"><span>{s}</span><b>{idx.data.customers.filter(c => c.stage === s).length}</b></div>)}</div>}
+      <ListPage scope={false} title={type === 'customers' ? 'Customers' : 'Suppliers'} sub={type === 'customers' ? 'Customer master with contacts and a simple lead stage.' : 'Supplier master with contacts and terms.'} rows={rows}
+        onRow={r => openDrawer({ kind: 'party', type, id: r._id })}
+        actions={<>{can('settings', 'view') && <Btn perm={['crm', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, type)} data-testid="party-import">Import</Btn>}
+          <Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'party-new', type })}>New {type === 'customers' ? 'customer' : 'supplier'}</Btn></>}
+        cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name' }, ...cfCols(idx.data, type === 'customers' ? 'customer' : 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' },
+          ...(type === 'customers' ? [{ key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">Not set</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }, { key: 'stage', label: 'Stage', render: (r: Row) => <StatusBadge status={r.stage} /> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true }] : [{ key: 'creditDays', label: 'Terms (days)', type: 'num' as const }])]} />
+    </>
+  )
+}
+
+/* ---------------- Branches ---------------- */
+function Locations() {
+  const { idx, openDrawer, setPrefs, navigate } = useApp()
+  return (
+    <div>
+      <PageHeader title="Branches & Warehouses" subtitle={<span className="muted">Locations that hold stock. Select one to view its stock.</span>}
+        actions={<><Btn perm={['branches', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'branch-new' })}>New branch</Btn><Btn perm={['branches', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'warehouse-new' })}>New warehouse</Btn></>} />
+      <div className="branch-grid">
+        {idx.data.branches.map(b => {
+          const whs = idx.data.warehouses.filter(w => w.branchId === b.id)
+          return (
+            <Section key={b.id} title={<>{b.name} <span className="muted small">{b.code}</span></>}>
+              {!whs.length && <EmptyState title="No warehouses yet" action={<Btn size="sm" onClick={() => openDrawer({ kind: 'warehouse-new' })}>Add warehouse</Btn>} />}
+              {whs.map(w => {
+                let value = 0, skus = 0
+                for (const i of idx.data.items) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; if (q) { skus++; value += q * avgCostAsOf(idx, i.sku, today()) } }
+                return (
+                  <div key={w.id} className="wh-row">
+                    <div><b>{w.name}</b><div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
+                    <Btn size="sm" onClick={() => { setPrefs(p => ({ ...p, branch: b.id, warehouse: w.id })); navigate({ module: 'inventory', page: 'stock' }) }}>View stock</Btn>
+                  </div>
+                )
+              })}
+            </Section>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export function ModulePage({ route }: { route: Route }) {
+  const m = moduleById(route.module as ModuleId)
+  const page = route.page ?? m.pages[0].id
+  switch (`${route.module}/${page}`) {
+    case 'inventory/items': return <Items />
+    case 'inventory/stock': return <StockByLocation />
+    case 'inventory/units': return <UnitsPage />
+    case 'inventory/categories': return <ItemClassesPage />
+    case 'hr/departments': return <DepartmentsPage />
+    case 'inventory/transfers': return <Transfers />
+    case 'inventory/pick-lists': return <PickListsPage />
+    case 'inventory/entries': return <StockEntries />
+    case 'inventory/opening-stock': return <OpeningStockPage />
+    case 'inventory/damage': return <DamagePage />
+    case 'sales/salesmen': return <SalesmenPage />
+    case 'sales/salesman-reports': return <SalesmanReportsPage />
+    case 'sales/last-rates': return <LastRatesPage key="c" kind="customer" />
+    case 'procurement/last-rates': return <LastRatesPage key="s" kind="supplier" />
+    case 'finance/monthly-ageing': return <MonthlyAgeingPage />
+    case 'finance/amortization': return <AmortizationPage />
+    case 'finance/cheque-printing': return <ChequePrintingPage />
+    case 'inventory/count': return <StockCountPage />
+    case 'inventory/batches': return <BatchesPage />
+    case 'inventory/serials': return <SerialsPage />
+    case 'procurement/landed-costs': return <LandedCostsPage />
+    case 'procurement/lcs': return <LcPage />
+    case 'inventory/paper': return <PaperPage />
+    case 'procurement/orders': return <PurchaseOrders />
+    case 'procurement/receipts': return <GoodsReceipts />
+    case 'procurement/requests': return <MaterialRequests />
+    case 'procurement/rfqs': return <SupplierQuotes />
+    case 'procurement/returns': return <PurchaseReturns />
+    case 'sales/enquiries': return <Enquiries />
+    case 'sales/quotations': return <Quotations />
+    case 'sales/orders': return <SalesOrders />
+    case 'sales/invoices': return <Invoices />
+    case 'sales/returns': return <SalesReturns />
+    case 'sales/packages': return <PackagesPage />
+    case 'sales/price-lists': return <PriceLists />
+    case 'sales/commissions': return <CommissionsPage />
+    case 'finance/pnl': return <ProfitLoss />
+    case 'finance/balance-sheet': return <BalanceSheetPage />
+    case 'finance/trial-balance': return <TrialBalancePage />
+    case 'finance/ledger': return <GeneralLedger />
+    case 'finance/journal': return <JournalEntries />
+    case 'finance/accounts': return <ChartOfAccounts />
+    case 'finance/bills': return <Bills />
+    case 'finance/supplier-payments': return <PaymentsList kind="supplier" />
+    case 'finance/balances': return <Balances />
+    case 'finance/receipts': return <PaymentsList kind="receipt" />
+    case 'finance/bank': return <BankCash />
+    case 'finance/bank-rules': return <BankRulesPage />
+    case 'finance/recurring': return <RecurringPage />
+    case 'finance/customer-advances': return <CustomerAdvancesPage />
+    case 'finance/vat': return <Vat201Page />
+    case 'finance/einvoicing': return <EInvoicingPage />
+    case 'finance/cheques': return <ChequesPage />
+    case 'finance/statements': return <StatementsPage />
+    case 'finance/reminders': return <RemindersPage />
+    case 'finance/corporate-tax': return <CorporateTaxPage />
+    case 'finance/opening': return <OpeningBalancesPage />
+    case 'finance/cost-centres': return <CostCentresPage />
+    case 'finance/cash-flow': return <CashFlowPage />
+    case 'finance/group': return <GroupPage />
+    case 'sales/portal': return <PortalPage />
+    case 'finance/currencies': return <CurrenciesPage />
+    case 'finance/fx-revaluation': return <RevaluationPage />
+    case 'finance/budgets': return <BudgetsPage />
+    case 'finance/assets': return <AssetsPage />
+    case 'finance/period-close': return <PeriodClosePage />
+    case 'hr/claims': return <ClaimsPage />
+    case 'hr/shifts': return <ShiftsPage />
+    case 'procurement/advances': return <SupplierAdvancesPage />
+    case 'finance/payment-terms': return <PaymentTermsPage />
+    case 'hr/checkins': return <CheckinPage />
+    case 'hr/muster': return <MusterPage />
+    case 'hr/devices': return <PunchMachinesPage />
+    case 'hr/recruitment': return <RecruitmentPage />
+    case 'hr/appraisals': return <AppraisalsPage />
+    case 'manufacturing/boms': return <BOMsPage />
+    case 'manufacturing/work-orders': return <WorkOrdersPage />
+    case 'manufacturing/plan': return <ProductionPlanPage />
+    case 'manufacturing/subcontracting': return <SubcontractingPage />
+    case 'projects/estimates': return <EstimatesPage />
+    case 'inventory/quality': return <QualityPage />
+    case 'inventory/variants': return <VariantsPage />
+    case 'sales/pos': return <PosPage />
+    case 'procurement/scorecards': return <ScorecardsPage />
+    case 'projects/list': return <ProjectsList />
+    case 'projects/tasks': return <TasksPage />
+    case 'projects/timesheets': return <TimesheetsPage />
+    case 'projects/service': return <ServiceCallsPage />
+    case 'hr/employees': return <Employees />
+    case 'hr/documents': return <Documents />
+    case 'hr/attendance': return <AttendancePage />
+    case 'hr/leave': return <LeavePage />
+    case 'hr/payroll': return <PayrollPage />
+    case 'hr/gratuity': return <Gratuity />
+    case 'crm/pipeline': return <Pipeline />
+    case 'crm/customers': return <Parties type="customers" />
+    case 'crm/suppliers': return <Parties type="suppliers" />
+    case 'crm/contacts': return <ContactsPage />
+    case 'crm/leads': return <LeadsPage />
+    case 'crm/activities': return <ActivitiesPage />
+    case 'crm/forecast': return <ForecastPage />
+    case 'crm/lead-rules': return <LeadRulesPage />
+    case 'crm/reports': return <CrmReportsPage />
+    case 'crm/campaigns': return <CampaignsPage />
+    case 'branches/locations': return <Locations />
+    default: return <EmptyState title="Page not found">Pick a page from the menu.</EmptyState>
+  }
+}

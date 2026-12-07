@@ -1,0 +1,38 @@
+{
+  "name": "qanat-trade-erp-demo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "test:unit": "tsx --test tests/engine.test.ts tests/help.test.ts tests/trade.test.ts tests/menu.test.ts tests/coa.test.ts tests/crm.test.ts tests/books.test.ts tests/tenants.test.ts tests/silverstar.test.ts tests/einvoice.test.ts tests/vertics.test.ts tests/dataimport.test.ts tests/attendance-site.test.ts tests/salesperf.test.ts tests/share.test.ts tests/whatsapp.test.ts",
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run build && npm run test:unit",
+    "build:single": "tsc -b && vite build --config vite.single.config.ts"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "fflate": "^0.8.3",
+    "lucide-react": "^1.83.0",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "tsx": "^4.23.15",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

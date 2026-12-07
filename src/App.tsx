@@ -1,0 +1,95 @@
+import { HelpPage } from './components/Help'
+import { AppProvider, useApp } from './lib/store'
+import { useEffect, useState } from 'react'
+import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia } from './Shell'
+import { Login } from './components/Login'
+import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
+import { Tour } from './components/Tour'
+import { Drawers } from './drawers/Drawers'
+import { Toasts, EmptyState } from './components/ui'
+import { Overview } from './reports/Overview'
+import { Insights } from './reports/Insights'
+import { ReportView } from './reports/ReportView'
+import { reportById } from './reports/defs'
+import { ReportBuilder, ReportGroupPage, ReportLibrary } from './reports/Builder'
+import { isReportGroup } from './lib/transactions'
+import { SalesReportsPage } from './reports/SalesReports'
+import { SalesPerformancePage } from './reports/SalesPerformance'
+import { ReportPrintHead, isReportPage } from './components/ReportShare'
+import { Workspace, WORKSPACE_MODULES } from './pages/Workspace'
+import { ApprovalsPage, AuditLog } from './pages/Approvals'
+import { CustomFieldsPage, WorkflowsPage } from './pages/Customize'
+import { ApiPage } from './pages/Api'
+import { WebShopPage } from './pages/WebShop'
+import { CountryPage } from './pages/Country'
+import { AssistPage } from './pages/Assist'
+import { ModulePage } from './pages/Modules'
+import { MastersHome } from './pages/Masters'
+import { TransactionsHub, ControlsPage } from './pages/Trade'
+import { DataImportPage } from './pages/DataImport'
+import { masterById } from './lib/masters'
+import { NavigationSettings, DemoSettings, CompanySettings } from './pages/Settings'
+import { UsersRoles } from './pages/Users'
+import { cx } from './lib/util'
+import { AdminConsole, BlockedCompany, OrganizationPage, TenantRoot, useAdminRoute, useTenant } from './components/Tenancy'
+import { accessBlock, ss } from './lib/tenants'
+import { companyHidesPage, editionHidesPage, editionName, industryLabel } from './lib/industry'
+import { WhatsAppPage } from './pages/WhatsApp'
+
+function Gate() {
+  const { signedIn } = useApp()
+  const { tenant } = useTenant()
+  const admin = useAdminRoute()
+  const [picked, setPicked] = useState(industryPicked)
+  // once someone has signed in, signing out goes back to the sign-in screen, not the industry screen
+  useEffect(() => { if (signedIn && !picked) { ss.set(INDUSTRY_PICKED, '1'); setPicked(true) } }, [signedIn, picked])
+  if (admin) return <><AdminConsole /><Toasts /></>
+  const blocked = accessBlock(tenant)
+  if (blocked) return <><BlockedCompany reason={blocked} /><Toasts /></>
+  if (signedIn) return <Main />
+  return picked ? <><Login onChangeIndustry={() => { ss.remove(INDUSTRY_PICKED); setPicked(false) }} /><Toasts /></> : <><IndustryPick onDone={() => setPicked(true)} /><Toasts /></>
+}
+function Main() {
+  const { route, prefs, shown, role, defaultPage, can, data, navigate } = useApp()
+  const mobile = useMedia('(max-width: 760px)')
+  const [menu, setMenu] = useState(false)
+  useScanner()
+  const { markDemo, toast } = useApp()
+  // first visit after creating a company
+  useEffect(() => { const w = ss.get('qanat.welcome'); if (w) { ss.remove('qanat.welcome'); toast('ok', `Welcome to ${w}. Its books are completely separate from your other companies.`) } }, [toast])
+  const vk = `v:${route.module}:${route.page ?? defaultPage(route.module)}`
+  useEffect(() => { markDemo(vk) }, [vk, markDemo])
+  // an old or typed address such as #/masters/items opens the screen at its own module's address
+  useEffect(() => { const x = route.module === 'masters' && route.page && route.page !== 'home' ? masterById(route.page) : undefined; if (x) navigate({ module: x.module, page: x.page }) }, [route, navigate])
+  let page: React.ReactNode
+  if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
+  else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
+  else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
+  else if (route.module === 'reports') {
+    const rp = route.page ?? defaultPage('reports')
+    page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
+      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'library' ? <ReportLibrary /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
+  }
+  else if (route.module === 'masters') page = <MastersHome key={route.page ?? 'home'} group={route.page ?? 'home'} />
+  else if (route.module === 'transactions') page = <TransactionsHub key={route.page ?? 'home'} group={route.page ?? 'home'} />
+  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'organization' ? <OrganizationPage /> : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : <CompanySettings />
+  else if (WORKSPACE_MODULES.includes(route.module) && (route.page ?? defaultPage(route.module)) === 'home') page = <Workspace module={route.module} />
+  else page = <ModulePage key={route.module + route.page} route={route} />
+  return (
+    <div className={cx('app', mobile ? 'mobile-layout' : prefs.navLayout === 'top' ? 'top-layout' : (prefs.sidebarCollapsed || prefs.presentation) && 'sb-collapsed', prefs.density === 'compact' && 'dense')}>
+      <a className="skip" href="#main">Skip to content</a>
+      {mobile ? (menu && <div className="mob-sheet" onClick={e => { if (e.target === e.currentTarget) setMenu(false) }}><Sidebar mobile onNavigate={() => setMenu(false)} /></div>)
+        : prefs.navLayout === 'top' ? null : <Sidebar />}
+      <div className="workspace">
+        {!mobile && prefs.navLayout === 'top' && <TopNav />}
+        <Topbar onMenu={mobile ? () => setMenu(m => !m) : undefined} />
+        <main id="main" className="content" tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}>{page}</div></main>
+      </div>
+      {mobile && <MobileBar onMenu={() => setMenu(m => !m)} />}
+      <Drawers />
+      <Toasts />
+      <Tour />
+    </div>
+  )
+}
+export default function App() { return <TenantRoot>{key => <AppProvider key={key}><Gate /></AppProvider>}</TenantRoot> }

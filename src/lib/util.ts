@@ -1,0 +1,81 @@
+export const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+export function today(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+export function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + n))
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`
+}
+export function daysBetween(a: string, b: string): number {
+  const pa = a.split('-').map(Number), pb = b.split('-').map(Number)
+  return Math.round((Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) / 86400000)
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export function fmtDate(iso?: string): string {
+  if (!iso) return '—'
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${pad(d)} ${MONTHS[m - 1]} ${y}`
+}
+export function shortDate(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number)
+  return `${d} ${MONTHS[m - 1]}`
+}
+const aedFmt = new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const aed0 = new Intl.NumberFormat('en-AE', { maximumFractionDigits: 0 })
+const qtyFmt = new Intl.NumberFormat('en-AE', { maximumFractionDigits: 2 })
+let CUR = 'AED'
+/** The company's currency code, set from its country pack. */
+export const setCurrencyCode = (c: string) => { CUR = c }
+export const currencyCode = () => CUR
+export const fmtAED = (v: number) => `${CUR} ${aedFmt.format(round2(v))}`
+export const fmtAEDShort = (v: number) => {
+  const a = Math.abs(v)
+  if (a >= 1_000_000) return `${CUR} ${(v / 1_000_000).toFixed(2)}M`
+  if (a >= 10_000) return `${CUR} ${(v / 1000).toFixed(1)}K`
+  return `${CUR} ${aed0.format(v)}`
+}
+export const fmtNum = (v: number) => aedFmt.format(round2(v))
+export const fmtQty = (v: number) => qtyFmt.format(v)
+export const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
+/** Unit prices and costs keep 4 decimals, so a box of 24 at 200 is exactly 200 again on the document. */
+export const round4 = (v: number) => Math.round((v + Number.EPSILON) * 10000) / 10000
+const issued = new Set<string>()
+export function uid(prefix = 'id'): string {
+  // the sample data makes thousands of ids in the same millisecond: draw again on the rare repeat, so two records never share one
+  let id: string
+  do id = `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`; while (issued.has(id))
+  issued.add(id)
+  return id
+}
+export function mulberry32(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+export function csvEscape(v: unknown): string {
+  const s = v == null ? '' : String(v)
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+export function downloadText(filename: string, text: string, type = 'text/csv;charset=utf-8') {
+  const blob = new Blob([text], { type })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = filename
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
+/** Compact axis label: AED 140K, AED 1.2M. */
+export const fmtAxis = (v: number) => {
+  const a = Math.abs(v)
+  if (a >= 1e6) return `AED ${+(v / 1e6).toFixed(1)}M`
+  if (a >= 1e3) return `AED ${+(v / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K`
+  return `AED ${Math.round(v)}`
+}

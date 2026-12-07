@@ -1,0 +1,141 @@
+import { useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
+import { ScanLine, Trash2, Plus } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { journalFor } from '../lib/accounting'
+import { Btn } from '../components/ui'
+import { fmtAED, fmtDate, fmtQty } from '../lib/util'
+import type { Item } from '../lib/types'
+import { compound, compoundHint, docUnit, factorOf, findByCode, nestedLabel, parseQty, unitDef, unitPrice, unitsOf } from '../lib/units'
+
+/** A document line. qty is always in the item's stock unit and amount is per stock unit; uom is the unit it was
+ *  entered in (BOX, CTN …) and mix shows the quantity as mixed units ("2 CTN 3 BOX 5 PCS"). */
+export interface EditLine { sku: string; qty: number; amount?: number; uom?: string; mix?: boolean; disc?: number }
+
+export function findItem(items: Item[], code: string): Item | undefined {
+  return findByCode(items, code)?.it
+}
+
+/** What to save about the unit a line was typed in: the pack, or that it was mixed units. */
+export const lineUnit = (l: EditLine) => (l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {})
+/** A saved line's quantity as it was entered: "3 BOX" or "2 CTN 3 BOX 5 PCS", with the stock-unit total underneath. */
+export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: number; uom?: string; mix?: boolean; unit?: boolean }) {
+  const { idx } = useApp()
+  const it = idx.items.get(sku)
+  const f = factorOf(it, uom)
+  if (!it || (!mix && f === 1)) return <>{fmtQty(qty)}{unit && it ? ` ${it.uom}` : ''}</>
+  const main = !mix && qty % f === 0 ? `${qty / f} ${uom}` : compound(it, qty)
+  return <span className="qty-shown"><b>{main}</b><small className="muted">{fmtQty(qty)} {it.uom}</small></span>
+}
+
+const MIX = '__mix__'
+/** Line entry with barcode/SKU scanning. Keyboard-style scanners type the code and press Enter. A carton's own barcode
+ *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc }: {
+  lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
+  /** Show a discount % column and the net line value (sales documents). */
+  withDisc?: boolean
+  info?: (sku: string, qty: number) => React.ReactNode
+  /** buy: purchase documents start in the item's buying unit; sell: sales documents in its selling unit (at that unit's price). */
+  side?: 'buy' | 'sell' | 'stock'
+}) {
+  const { idx, toast } = useApp()
+  const [code, setCode] = useState('')
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const fOf = (l: EditLine) => factorOf(idx.items.get(l.sku), l.mix ? undefined : l.uom)
+  /** per-stock-unit amount for a line in unit u: a sales line in a unit with its own price uses that price */
+  const amountIn = (it: Item, u: string, base: number | undefined) => {
+    const f = factorOf(it, u)
+    if (side === 'sell' && base != null && f > 1 && base === it.price && it.uoms?.find(x => x.uom === u)?.price != null) return Math.round(unitPrice(it, u) / f * 10000) / 10000
+    return base
+  }
+  const add = (it: Item, uom?: string) => {
+    const u = uom ?? docUnit(it, side), f = factorOf(it, u)
+    const ex = lines.find(l => l.sku === it.sku)
+    if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
+    else onChange([...lines, { sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it)) }])
+  }
+  const scan = () => {
+    const hit = findByCode(idx.data.items, code)
+    if (!hit) { toast('err', `No item found for “${code}”. Try a barcode such as 100002 or a SKU such as LED-12.`); return }
+    add(hit.it, hit.uom === hit.it.uom ? undefined : hit.uom); setCode('')
+  }
+  const setLine = (i: number, patch: Partial<EditLine>) => onChange(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  return (
+    <div className="lines">
+      <div className="scan-row">
+        <label className="scan"><ScanLine size={16} aria-hidden />
+          <input value={code} onChange={e => setCode(e.target.value)} placeholder="Scan or type barcode / SKU, then Enter" aria-label="Scan or type barcode or SKU"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} data-testid="scan-input" /></label>
+        <MasterSelect kind="item" value="" aria-label="Add item" onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
+          <option value="">Add item…</option>{idx.data.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}
+        </MasterSelect>
+      </div>
+      <table className="dt line-table">
+        <thead><tr><th>Item</th><th className="num">Quantity</th>{amountLabel && <th className="num">{amountLabel} (AED)</th>}{withDisc && <th className="num">Disc %</th>}{withDisc && <th className="num">Net (AED)</th>}{info && <th>{withDisc ? 'Stock, last rate and checks' : 'Availability'}</th>}<th aria-label="Remove" /></tr></thead>
+        <tbody>
+          {lines.length === 0 && <tr><td colSpan={withDisc ? 7 : 5} className="empty-cell">No lines yet. Scan a barcode or pick an item above.</td></tr>}
+          {lines.map((l, i) => {
+            const it = idx.items.get(l.sku)
+            const f = fOf(l)
+            const whole = !it || unitDef(idx.data, it.uom)?.whole !== false
+            const hint = l.mix ? (l.qty ? `= ${l.qty} ${it?.uom}` : '') : f > 1 ? `= ${l.qty} ${it?.uom}` : compoundHint(it, l.qty) ? `= ${compoundHint(it, l.qty)}` : ''
+            return (
+              <tr key={l.sku}>
+                <td><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
+                <td className="num"><span className="qty-in">
+                  {l.mix && it
+                    ? <input className="qty-mix" value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
+                      onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, { qty: parseQty(it, v) }) } catch { /* still typing */ } }}
+                      onBlur={() => setDraft(({ [l.sku]: _, ...rest }) => rest)} />
+                    : <input type="number" min={0} step={whole || f > 1 ? 1 : 'any'} value={l.qty ? Math.round(l.qty / f * 10000) / 10000 : ''} aria-label={`Quantity for ${l.sku}`} data-testid={`qty-${l.sku}`}
+                      onChange={e => { const n = Math.max(0, Number(e.target.value)); setLine(i, { qty: (whole || f > 1 ? Math.floor(n) : Math.round(n * 1000) / 1000) * f }) }} />}
+                  {it?.uoms?.length ? <select className="uom-sel" value={l.mix ? MIX : l.uom ?? it.uom} aria-label={`Unit for ${l.sku}`} data-testid={`uom-${l.sku}`} onChange={e => {
+                    const v = e.target.value
+                    if (v === MIX) { setLine(i, { mix: true, uom: it.uom }); return }
+                    const nf = factorOf(it, v)
+                    setLine(i, { mix: false, uom: v, qty: Math.max(1, Math.round(l.qty / f)) * nf, amount: amountIn(it, v, defaultAmount && side === 'sell' ? defaultAmount(it) : l.amount) })
+                  }}>
+                    {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
+                    <option value={MIX}>Mixed units…</option></select> : <span className="muted">{it?.uom}</span>}
+                  {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}</span></td>
+                {amountLabel && <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">per {l.mix ? it?.uom : l.uom}</small>}</td>}
+                {withDisc && <td className="num"><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
+                  onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
+                {withDisc && <td className="num" data-testid={`net-${l.sku}`}>{fmtAED(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
+                {info && <td className="small">{info(l.sku, l.qty)}</td>}
+                <td><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button></td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function Postings({ sourceId }: { sourceId: string }) {
+  const { idx } = useApp()
+  const entries = journalFor(idx).filter(e => e.source?.id === sourceId)
+  const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
+  if (!entries.length) return <p className="muted small">No finance postings yet. They appear when stock is posted.</p>
+  return (
+    <div className="postings">
+      {entries.map(e => (
+        <div key={e.id} className="posting">
+          <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {e.memo}</div>
+          <table className="dt compact-table">
+            <thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
+            <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
+          </table>
+        </div>
+      ))}
+      <p className="demo-note">Illustrative posting for the demo. Ledger mapping and 5% VAT treatment are not a statutory accounting configuration.</p>
+    </div>
+  )
+}
+
+export function AddLineHint() { return <span className="muted small"><Plus size={12} /> Tip: a scanner gun works in the scan box.</span> }
+export function Actions({ children }: { children: React.ReactNode }) { return <div className="drawer-actions">{children}</div> }
+export { Btn }

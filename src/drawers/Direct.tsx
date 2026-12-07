@@ -1,0 +1,70 @@
+/* "+ New" for screens whose documents are made from another document: a customer receipt over several invoices,
+   and pickers that open the purchase order to receive against, the invoice to return goods on, or the order to return to a supplier. */
+import { useState } from 'react'
+import { useApp } from '../lib/store'
+import { Drawer, Field, Section } from '../components/ui'
+import { Btn, Actions } from './common'
+import { ACC, receiveFromCustomer } from '../lib/accounting'
+import { invoiceBalance } from '../lib/engine'
+import { returnable } from '../lib/buying'
+import { returnableOnInvoice } from '../lib/selling'
+import { fmtAED, fmtDate, round2, today } from '../lib/util'
+
+export function ReceiptNew({ customerId }: { customerId?: string }) {
+  const { idx, act, openDrawer, busy } = useApp()
+  const d = idx.data
+  const [cust, setCust] = useState(customerId ?? '')
+  const [bank, setBank] = useState<string>(ACC.bank)
+  const [date, setDate] = useState(today())
+  const [ref, setRef] = useState('')
+  const [ticked, setTicked] = useState<string[]>([])
+  const [amt, setAmt] = useState('')
+  const open = d.invoices.filter(i => i.customerId === cust && !i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
+  const owing = round2(open.reduce((s, i) => s + invoiceBalance(i), 0))
+  const selDue = round2(open.filter(i => ticked.includes(i.id)).reduce((s, i) => s + invoiceBalance(i), 0))
+  const amount = Number(amt || (ticked.length ? selDue : owing))
+  const withDue = d.customers.filter(c => d.invoices.some(i => i.customerId === c.id && !i.fx && invoiceBalance(i) > 0.005))
+  const save = () => { let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
+  return (
+    <Drawer wide title="New customer receipt" subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setAmt('') }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Field label="Received into"><select value={bank} onChange={e => setBank(e.target.value)} data-testid="rcpt-bank">{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
+        <Field label="Amount (AED)" hint={cust ? `Owes ${fmtAED(owing)}` : undefined}><input type="number" min={0} step={0.01} value={amt} placeholder={String(ticked.length ? selDue : owing)} onChange={e => setAmt(e.target.value)} data-testid="rcpt-amount" /></Field>
+        <Field label="Reference" hint="Transfer reference or cheque number"><input value={ref} onChange={e => setRef(e.target.value)} /></Field>
+      </div>
+      {cust && <Section title={`Open invoices (${open.length})`}>
+        {open.length ? <table className="dt" data-testid="rcpt-invoices"><thead><tr><th aria-label="Pick" /><th>Invoice</th><th>Date</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th></tr></thead>
+          <tbody>{open.map(i => <tr key={i.id}><td><input type="checkbox" checked={ticked.includes(i.id)} onChange={e => setTicked(t => e.target.checked ? [...t, i.id] : t.filter(x => x !== i.id))} aria-label={`Receive against ${i.no}`} data-testid={`rcpt-tick-${i.no}`} /></td>
+            <td>{i.no}</td><td>{fmtDate(i.date)}</td><td className={i.dueDate < today() ? 'neg' : ''}>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
+          : <p className="muted">Nothing due.</p>}
+        <p className="small muted">Tick invoices to receive against them; leave all unticked to settle the oldest first. Foreign-currency invoices are received from the invoice itself.</p>
+      </Section>}
+    </Drawer>
+  )
+}
+
+/** Pick the document a receipt or return is made against, then open it. */
+export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
+  const { idx, openDrawer } = useApp()
+  const d = idx.data
+  const [q, setQ] = useState('')
+  const s = q.trim().toLowerCase()
+  const rows = kind === 'grn' ? d.pos.filter(p => p.status === 'Open' || p.status === 'Partially Received').map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: p.lines.filter(l => l.qty > l.received).map(l => `${l.qty - l.received} × ${l.sku}`).join(', ') }))
+    : kind === 'prn' ? d.pos.filter(p => returnable(d, p.id).some(r => r.left > 0)).map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: returnable(d, p.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
+    : [...d.invoices].reverse().filter(i => returnableOnInvoice(d, i.id).some(r => r.left > 0)).slice(0, 80).map(i => ({ id: i.id, no: i.no, date: i.date, who: idx.customers.get(i.customerId)?.name ?? '', what: returnableOnInvoice(d, i.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
+  const shown = rows.filter(r => !s || `${r.no} ${r.who} ${r.what}`.toLowerCase().includes(s))
+  const go = (id: string) => openDrawer(kind === 'grn' ? { kind: 'po', id } : kind === 'prn' ? { kind: 'prn-new', poId: id } : { kind: 'srn-new', invoiceId: id }, true)
+  const title = kind === 'grn' ? 'New goods receipt' : kind === 'prn' ? 'New purchase return' : 'New sales return'
+  const hint = kind === 'grn' ? 'Choose the purchase order the goods came in on. Its receive form opens with what is still to come.' : kind === 'prn' ? 'Choose the purchase order whose goods go back. The return raises a debit note.' : 'Choose the invoice the goods were sold on. The return puts stock back and issues a credit note.'
+  return (
+    <Drawer wide title={title} subtitle={hint}>
+      <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{shown.length} to choose from</span></div>
+      {shown.length ? <table className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>Date</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>
+        <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>
+        : <p className="muted">{kind === 'grn' ? 'No purchase order is waiting for goods. Raise a purchase order first.' : 'Nothing that can be returned.'}</p>}
+    </Drawer>
+  )
+}

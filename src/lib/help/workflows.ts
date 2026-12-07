@@ -1,0 +1,576 @@
+import type { EditionId, IndustryId } from '../industry'
+
+/** The user manual, part 2: end-to-end workflows, each a chain of screens with the clicks on each one. */
+export interface Click { do: string; see?: string }
+export interface FlowStep { title: string; screen: string; clicks: Click[] }
+export interface Workflow {
+  id: string; title: string; area: 'Selling' | 'Buying' | 'Stock' | 'Money' | 'People' | 'Projects' | 'Making' | 'Setup'
+  who: string; intro: string; industries?: IndustryId[]; minEdition?: EditionId; steps: FlowStep[]; mistakes?: string[]
+}
+const STOCK: IndustryId[] = ['trading', 'retail', 'manufacturing', 'contracting']
+const B2B: IndustryId[] = ['trading', 'services', 'manufacturing', 'contracting']
+const JOBS: IndustryId[] = ['services', 'contracting']
+
+export const WORKFLOWS: Workflow[] = [
+  { id: 'quote-to-cash', area: 'Selling', title: 'Quote to cash: from a customer\'s enquiry to payment', who: 'Sales, then Warehouse, then Finance', industries: B2B,
+    intro: 'The full sale: the customer asks, you quote, they order, you deliver and invoice, they pay. Each document is created from the one before it, so nothing is typed twice.',
+    steps: [
+      { title: 'Record the enquiry', screen: 'sales:enquiries', clicks: [
+        { do: 'Click New enquiry.', see: 'A side panel opens.' },
+        { do: 'Choose the customer, how they asked (phone, email, WhatsApp) and type what they need, for example "LED panels for a new office".' },
+        { do: 'Scan or type each item code in the box and press Enter, then set the quantity.', see: 'Each item appears as a line with the customer\'s price filled in.' },
+        { do: 'Click Save enquiry.', see: 'The enquiry gets a number such as ENQ-0160 and shows as Open.' },
+      ] },
+      { title: 'Prepare and send the quotation', screen: 'sales:quotations', clicks: [
+        { do: 'Click New quotation. Leave "From an enquiry" selected and pick the enquiry. (Or choose Direct quote if there was no enquiry.)' },
+        { do: 'Click Prepare quotation.', see: 'A Draft quotation opens with the same lines.' },
+        { do: 'Check the prices. Double-click a price to change it.' },
+        { do: 'Click Send to customer.', see: 'The status becomes Sent. If you gave a big discount, the button says Send for approval instead, and a manager must approve it first (Business and Enterprise).' },
+      ] },
+      { title: 'Customer accepts: create the sales order', screen: 'sales:quotations', clicks: [
+        { do: 'Open the quotation and click Accept and create sales order.', see: 'A sales order (SO) opens with the same lines. Stock is now reserved for this customer.' },
+        { do: 'If the order shows On credit hold, the customer is over their credit limit. Finance must release it before delivery.' },
+      ] },
+      { title: 'Deliver the goods', screen: 'sales:orders', clicks: [
+        { do: 'Open the sales order and click Confirm delivery.', see: 'Stock goes down, a delivery note is created and the tax invoice (with 5% VAT) is raised automatically.' },
+        { do: 'To send only part, type the quantities in the "Deliver now" column and click Deliver these quantities. Deliver the rest later the same way.' },
+        { do: 'Click Print next to the delivery to print the delivery note for the driver.' },
+      ] },
+      { title: 'Send the invoice and collect payment', screen: 'sales:invoices', clicks: [
+        { do: 'Open the invoice from the order (Open invoice) or from Sales › Invoices.' },
+        { do: 'Click Print tax invoice to print or save it as PDF for the customer.' },
+        { do: 'When the money arrives, type the amount (or leave it empty for the full balance) and click Record payment.', see: 'The invoice shows Paid, and the customer\'s balance goes down.' },
+        { do: 'If they pay by a future-dated cheque, use Finance › Post-Dated Cheques instead.' },
+      ] },
+    ],
+    mistakes: ['Creating a new sales order instead of accepting the quotation. Always accept the quotation, so the chain stays linked.', 'Typing a payment on the wrong invoice. Check the invoice number on the customer\'s remittance.', 'Delivering more than is available. The line shows "short for delivery" in red when stock is not enough.'] },
+  { id: 'lead-to-order', area: 'Selling', title: 'Lead to order: work a new lead into a customer and a sale (CRM)', who: 'Sales', industries: B2B,
+    intro: 'A new prospect comes in. You record them as a lead, follow up with calls and meetings, qualify them, convert them into a customer with a deal, quote, and win the order.',
+    steps: [
+      { title: 'Record the lead', screen: 'crm:leads', clicks: [
+        { do: 'Click New lead. Type the name, company, email, mobile, source and rating, and the estimated value. Click Add lead.', see: 'It shows as New with no follow-up booked.' },
+      ] },
+      { title: 'Follow up', screen: 'crm:activities', clicks: [
+        { do: 'Click Log or schedule call. Choose A lead and the new lead, type the subject and today\'s date, tick It has happened and type the outcome. Click Log call.', see: 'The lead moves to Contacted.' },
+        { do: 'Click New meeting for the site visit, with the date, time and place.', see: 'It shows under Upcoming, and under Today on the day.' },
+        { do: 'After the meeting, click Mark done, type the outcome and tick Schedule the next step.' },
+      ] },
+      { title: 'Qualify and convert', screen: 'crm:leads', clicks: [
+        { do: 'Open the lead and click Qualified.' },
+        { do: 'Click Convert, tick Also create a deal, check the amount and close date, and click Convert.', see: 'A customer, its contact and a deal are created; open follow-ups move to the deal.' },
+      ] },
+      { title: 'Quote and win', screen: 'crm:pipeline', clicks: [
+        { do: 'Open the deal, click Edit if you need to change the amount or next step.' },
+        { do: 'For a deal with item lines click Create quotation; for an estimate-only deal, prepare the quotation in Sales › Quotations for the customer.', see: 'The deal moves to Proposal.' },
+        { do: 'When the customer agrees, accept the quotation or click Mark won and create sales order.', see: 'The sales order goes on to delivery and invoicing as in Quote to cash.' },
+        { do: 'If they say no, click Mark lost and choose the reason.' },
+      ] },
+      { title: 'Review', screen: 'crm:reports', clicks: [
+        { do: 'Open CRM Reports to see conversion by source, pipeline by stage and each salesperson\'s follow-ups.' },
+      ] },
+    ], mistakes: ['Creating a customer for every enquiry: keep them as leads until qualified.', 'Not booking the next activity: deals with no follow-up are listed in CRM Reports.'] },
+  { id: 'direct-invoice', area: 'Selling', title: 'Sell from stock with a direct sales invoice, then receive payment', who: 'Sales, then Finance', industries: STOCK,
+    intro: 'For a sale with no quotation or order: raise the tax invoice directly. Goods leave the warehouse in the same step. Then record the money when it comes in.',
+    steps: [
+      { title: 'Raise the invoice', screen: 'sales:invoices', clicks: [
+        { do: 'Click New invoice. Choose the customer, date and warehouse.' },
+        { do: 'Add the items with quantity and price. Check the credit warning, available stock and last price shown.' },
+        { do: 'Click Post sales invoice.', see: 'The invoice opens: stock issued, VAT posted. Click Print tax invoice.' },
+      ] },
+      { title: 'Receive payment', screen: 'finance:receipts', clicks: [
+        { do: 'Click New receipt, choose the customer and the bank account.' },
+        { do: 'Tick the invoices paid (or none for oldest first), type the amount and reference, and click Record receipt.', see: 'The invoices show Paid or Partly paid.' },
+      ] },
+    ] },
+  { id: 'campaign', area: 'Selling', title: 'Run a campaign and see what it brought in', who: 'Sales or Marketing', minEdition: 'business',
+    intro: 'Plan an offer, an exhibition or a broadcast, tag the enquiries it brings in, and compare the orders won with what it cost.',
+    steps: [
+      { title: 'Check your contacts', screen: 'crm:contacts', clicks: [
+        { do: 'Make sure the people you want to reach are contacts and have agreed to marketing.' },
+      ] },
+      { title: 'Create and send', screen: 'crm:campaigns', clicks: [
+        { do: 'Click New campaign, choose who to reach and write the message. Click Create campaign.' },
+        { do: 'For email or WhatsApp, click Send. Record spend as bills come in.' },
+      ] },
+      { title: 'Tag the enquiries', screen: 'sales:enquiries', clicks: [
+        { do: 'When recording an enquiry it brought in, choose the campaign under From campaign.' },
+      ] },
+      { title: 'Measure', screen: 'crm:campaigns', clicks: [
+        { do: 'Open the campaign to see enquiries, quotations, orders, value won and the return on spend.' },
+      ] },
+    ] },
+  { id: 'quick-sale', area: 'Selling', title: 'Quick sale: order, deliver, get paid', who: 'Sales or the counter', industries: STOCK,
+    intro: 'For customers who just want to buy: no enquiry or quotation needed. Six clicks from order to payment.',
+    steps: [
+      { title: 'Create the sales order', screen: 'sales:orders', clicks: [
+        { do: 'Click Quick Create (top right) › Sales Order, or New sales order on this screen.' },
+        { do: 'Choose the customer and the warehouse it ships from.' },
+        { do: 'Scan or type each item, press Enter and set the quantity.', see: 'Under each line you see how many are available.' },
+        { do: 'Click Confirm sales order.', see: 'The order opens with status Confirmed.' },
+      ] },
+      { title: 'Deliver and invoice in one click', screen: 'sales:orders', clicks: [
+        { do: 'Click Confirm delivery.', see: 'Stock goes down and the invoice is raised.' },
+        { do: 'Click Open invoice, type the amount received and click Record payment.', see: 'The invoice shows Paid.' },
+      ] },
+    ] },
+  { id: 'pos', area: 'Selling', title: 'Shop counter: open the till, sell, close the drawer', who: 'Cashier', industries: ['retail'],
+    intro: 'Walk-in customers pay at the till. Every sale is a tax invoice, so stock and VAT update straight away.',
+    steps: [
+      { title: 'Open a shift', screen: 'sales:pos', clicks: [
+        { do: 'Type the cash you are starting with (the float) and click Open shift.', see: 'The till is ready and shows "Sales this shift".' },
+      ] },
+      { title: 'Sell', screen: 'sales:pos', clicks: [
+        { do: 'Scan each item or tap it. Tap again to add one more.' },
+        { do: 'Add a discount if allowed (up to 15%).' },
+        { do: 'Take cash, or click All on card and type the approval code from the card machine. Click Charge.', see: 'The sale is recorded as a tax invoice and the basket empties.' },
+      ] },
+      { title: 'Close the shift', screen: 'sales:pos', clicks: [
+        { do: 'Click Count the drawer, count the cash and type the amount.' },
+        { do: 'If it differs from the expected cash by more than AED 50, write a note explaining why.' },
+        { do: 'Click Close shift.', see: 'A Z report is saved under Closed shifts, and the takings move to the bank account.' },
+      ] },
+    ],
+    mistakes: ['Selling before opening a shift: the till stays locked until a shift is open.', 'Forgetting the card approval code: card sales need the 4 to 6 digit code from the card machine.'] },
+  { id: 'sales-return', area: 'Selling', title: 'Customer returns goods', who: 'Sales and Warehouse', industries: STOCK,
+    intro: 'Goods come back. The stock goes back on the shelf and a credit note reduces what the customer owes, including the VAT.',
+    steps: [
+      { title: 'Start from the invoice', screen: 'sales:invoices', clicks: [
+        { do: 'Open the invoice the goods were sold on and click Return goods.' },
+        { do: 'Type how many of each item came back and choose a reason.' },
+        { do: 'Click Receive return and issue credit note.', see: 'Stock goes up, a credit note is created and the invoice balance goes down. If the invoice was already paid, a "Credit due" balance shows.' },
+      ] },
+      { title: 'Refund if they already paid', screen: 'sales:invoices', clicks: [
+        { do: 'On the same invoice, type the refund amount and click Record refund.', see: 'The money is paid out of the bank account.' },
+      ] },
+    ] },
+  { id: 'procure-to-pay', area: 'Buying', title: 'Procure to pay: from a need to paying the supplier', who: 'Buyer, Warehouse, Finance', industries: STOCK,
+    intro: 'You need stock: compare suppliers, order, receive the goods, record the supplier\'s bill and pay it.',
+    steps: [
+      { title: 'Ask suppliers for prices (Business and Enterprise)', screen: 'procurement:rfqs', clicks: [
+        { do: 'Click New request for quotation, add the items and quantities and tick three suppliers.' },
+        { do: 'Click Send to suppliers.' },
+        { do: 'When their prices come back, type them in. The cheapest is highlighted, with each supplier\'s scorecard grade.' },
+        { do: 'Click Award and raise PO on the best offer.', see: 'A purchase order is created for that supplier.' },
+      ] },
+      { title: 'Or order directly', screen: 'procurement:orders', clicks: [
+        { do: 'Click New purchase order, choose the supplier and the warehouse to deliver to.' },
+        { do: 'Add items, quantities and prices, set the expected date and click Issue purchase order.', see: 'The PO shows as Open. Large orders may wait for approval first.' },
+      ] },
+      { title: 'Receive the goods (GRN)', screen: 'procurement:orders', clicks: [
+        { do: 'When the truck arrives, open the purchase order.' },
+        { do: 'Count what arrived. To receive everything, click Receive goods. To receive part, type the quantities first.', see: 'A goods receipt (GRN) is created and stock goes up. The PO shows Partially Received until everything has arrived.' },
+      ] },
+      { title: 'Record the supplier\'s bill', screen: 'finance:bills', clicks: [
+        { do: 'On the purchase order, click Record supplier bill (or New bill here).' },
+        { do: 'Type the supplier\'s invoice number, date and total from their paper.', see: 'If the total does not match what you received, the bill is held so someone can check it.' },
+        { do: 'Click Save bill.' },
+      ] },
+      { title: 'Pay the supplier', screen: 'finance:supplier-payments', clicks: [
+        { do: 'Click Pay supplier, choose the supplier and the bank account.' },
+        { do: 'Type the amount and click Record payment.', see: 'The payment settles their oldest bills first.' },
+      ] },
+    ],
+    mistakes: ['Receiving goods that did not arrive. Only receive what you counted.', 'Recording the bill before the goods arrive: the system compares the bill with what was received.'] },
+  { id: 'purchase-return', area: 'Buying', title: 'Return goods to a supplier', who: 'Warehouse and Finance', industries: STOCK,
+    intro: 'Damaged or wrong goods go back. Stock goes down and a debit note reduces what you owe the supplier.',
+    steps: [
+      { title: 'Start from the purchase order', screen: 'procurement:orders', clicks: [
+        { do: 'Open the purchase order the goods came on and click Return goods.' },
+        { do: 'Type the quantities going back and the reason.' },
+        { do: 'Click Return and raise debit note.', see: 'The return appears under Procurement › Purchase Returns with its debit note.' },
+      ] },
+    ] },
+  { id: 'material-request', area: 'Buying', title: 'A site or branch asks for materials', who: 'Site staff, then a manager', industries: ['manufacturing', 'contracting'],
+    intro: 'Someone needs items. Once approved, you send them from a warehouse that has spare, or buy them.',
+    steps: [
+      { title: 'Raise the request', screen: 'procurement:requests', clicks: [
+        { do: 'Click New material request, choose where the items are needed and by when.' },
+        { do: 'Add the items and quantities and click Send for approval.' },
+      ] },
+      { title: 'Approve and fill it', screen: 'procurement:requests', clicks: [
+        { do: 'The approver opens it and clicks Approve.' },
+        { do: 'The request shows which warehouses have spare stock. Transfer from there, or request supplier quotes for the rest.', see: 'The request shows Fulfilled when everything is covered.' },
+      ] },
+    ] },
+  { id: 'transfer', area: 'Stock', title: 'Move stock between warehouses', who: 'Warehouse', industries: STOCK,
+    intro: 'Send stock from one warehouse to another. It leaves the first when dispatched and arrives in the second when received; in between it is "in transit".',
+    steps: [
+      { title: 'Prepare the transfer', screen: 'inventory:transfers', clicks: [
+        { do: 'Click New transfer. Choose From and To warehouses.' },
+        { do: 'Scan or type each item and set the quantity.', see: 'You see how many are available at the source.' },
+        { do: 'Click Save draft (or Save and dispatch if the van is leaving now).' },
+      ] },
+      { title: 'Dispatch', screen: 'inventory:transfers', clicks: [
+        { do: 'Open the transfer and click Dispatch now.', see: 'The source warehouse goes down and the quantity shows In transit.' },
+      ] },
+      { title: 'Receive at the other end', screen: 'inventory:transfers', clicks: [
+        { do: 'The receiving warehouse opens the transfer, checks the quantities and clicks Receive quantities.', see: 'Their stock goes up. If some is missing, receive what arrived; the rest stays in transit.' },
+      ] },
+    ] },
+  { id: 'low-stock', area: 'Stock', title: 'Low stock: top up before you run out', who: 'Warehouse or Buyer', industries: STOCK,
+    intro: 'Each morning, check what is below its reorder level and either move stock from another branch or buy more.',
+    steps: [
+      { title: 'See what is low', screen: 'reports:low-stock', clicks: [
+        { do: 'Open Reports › Low Stock. Pick a branch at the top to focus on one location.', see: 'Each row shows what is available, the reorder level and stock at other locations.' },
+      ] },
+      { title: 'Fix it', screen: 'reports:low-stock', clicks: [
+        { do: 'If another warehouse has spare, click Transfer on the row.', see: 'A transfer opens with the item and the warehouses already filled in.' },
+        { do: 'If nobody has spare, click Purchase to start a purchase order.' },
+      ] },
+    ] },
+  { id: 'count', area: 'Stock', title: 'Count the shelves (stock take)', who: 'Warehouse', industries: STOCK,
+    intro: 'Check the system against what is really there. Differences are posted as stock gains or losses in one go.',
+    steps: [
+      { title: 'Count', screen: 'inventory:count', clicks: [
+        { do: 'Choose the warehouse at the top. Click Print count sheet and count each shelf.' },
+        { do: 'Type the counted quantity for each item. Leave an item empty if you did not count it.' },
+        { do: 'Click Post count.', see: 'Differences post as gains or losses and the stock now matches the shelves.' },
+      ] },
+    ],
+    mistakes: ['Counting while goods are being received or delivered. Count when the warehouse is quiet.'] },
+  { id: 'pick-pack', area: 'Stock', title: 'Pick and deliver several orders in one go', who: 'Warehouse', industries: ['trading', 'retail', 'manufacturing'], minEdition: 'business',
+    intro: 'Instead of walking the warehouse once per order, put the day\'s orders on one pick list, collect everything in shelf order, then deliver them together.',
+    steps: [
+      { title: 'Create the pick list', screen: 'inventory:pick-lists', clicks: [
+        { do: 'Choose the warehouse, tick the orders going out and click Create pick list.' },
+        { do: 'Click Print pick sheet.' },
+      ] },
+      { title: 'Pick', screen: 'inventory:pick-lists', clicks: [
+        { do: 'Walk the shelves in the order printed, taking the batch shown. Write what you took in the Picked column.' },
+        { do: 'Type the picked quantities in and click Confirm picked.' },
+      ] },
+      { title: 'Deliver', screen: 'inventory:pick-lists', clicks: [
+        { do: 'Click Deliver and invoice.', see: 'Every order is delivered and invoiced; the invoices are listed under the pick list.' },
+      ] },
+    ] },
+  { id: 'quality', area: 'Stock', title: 'Inspect goods and handle a failed check', who: 'Quality or Warehouse', industries: ['trading', 'manufacturing', 'contracting'], minEdition: 'business',
+    intro: 'Check a sample of received goods. Rejected units open a non-conformance report (NCR), where you decide to return or scrap them.',
+    steps: [
+      { title: 'Inspect', screen: 'inventory:quality', clicks: [
+        { do: 'Pick a receipt waiting for inspection. The sample size is worked out from the lot size.' },
+        { do: 'Enter each reading or tick pass or fail, and the number of rejected units. Click Save inspection.', see: 'Rejects open an NCR automatically.' },
+      ] },
+      { title: 'Decide', screen: 'inventory:quality', clicks: [
+        { do: 'In Non-conformance reports, click Decide, choose Return to supplier or Scrap and click Save decision.', see: 'Returning raises a purchase return and debit note; scrapping writes off the stock.' },
+        { do: 'Click Close report once the fix is done.' },
+      ] },
+    ] },
+  { id: 'advance', area: 'Buying', title: 'Pay a supplier advance and recover it from bills', who: 'Finance', minEdition: 'business',
+    intro: 'A mobilisation advance to a subcontractor or a deposit on an import order, recovered from their bills so nothing is paid twice.',
+    steps: [
+      { title: 'Pay', screen: 'procurement:advances', clicks: [
+        { do: 'Click Pay an advance, choose the supplier, the amount and how much of each bill recovers it.' },
+      ] },
+      { title: 'Book their bill', screen: 'finance:bills', clicks: [
+        { do: 'Book the supplier\'s bill as usual when it arrives.' },
+      ] },
+      { title: 'Recover, then pay the rest', screen: 'procurement:advances', clicks: [
+        { do: 'Open the advance and click Recover on the bill.', see: 'The bill needs that much less cash.' },
+        { do: 'Pay what is left from Supplier Payments.' },
+      ] },
+    ] },
+  { id: 'instalments', area: 'Money', title: 'Invoice and get paid in instalments', who: 'Finance', minEdition: 'business',
+    intro: 'Stage payments and retention for contracts: each instalment has its own due date and is followed up on its own.',
+    steps: [
+      { title: 'Terms', screen: 'finance:payment-terms', clicks: [
+        { do: 'Create the payment terms and give them to the customer or supplier.' },
+      ] },
+      { title: 'Invoice', screen: 'sales:orders', clicks: [
+        { do: 'Deliver and invoice as usual.', see: 'The invoice follows the customer\'s terms.' },
+      ] },
+      { title: 'Collect each instalment', screen: 'finance:payment-terms', clicks: [
+        { do: 'Instalments not yet paid shows what is due and overdue. Record receipts as usual; they settle the earliest instalment first.' },
+      ] },
+    ] },
+  { id: 'reminders', area: 'Money', title: 'Chase late payers: friendly, firm, final notice', who: 'Finance',
+    intro: 'When invoices go past their due date, remind the customer in three steps that get firmer each time. After the final notice you can hold their new orders until they pay.',
+    steps: [
+      { title: 'Check who is late', screen: 'finance:reminders', clicks: [
+        { do: 'Open Finance, then Payment Reminders. Customers due a reminder today are at the top.' },
+        { do: 'Look at the Risk column to decide who to chase first.' },
+      ] },
+      { title: 'Send the reminder', screen: 'finance:reminders', clicks: [
+        { do: 'Click Prepare, choose Email, WhatsApp or Letter, send it, then click Record as sent.', see: 'The step shows in Reminders sent. The next step can go 7 days later if they still have not paid.' },
+      ] },
+      { title: 'Final notice', screen: 'finance:reminders', clicks: [
+        { do: 'For the final notice, tick "Put the account on stop" if you want to hold their orders.', see: 'New sales orders for them wait in Approvals.' },
+      ] },
+      { title: 'They pay', screen: 'finance:receipts', clicks: [
+        { do: 'Record the payment in Customer Receipts.', see: 'The invoices drop off the reminder list.' },
+        { do: 'Go back to Payment Reminders and click Lift stop.' },
+      ] },
+    ], mistakes: ['Skipping straight to a final notice for a good customer who is a few days late. Start friendly.'] },
+  { id: 'pdc', area: 'Money', title: 'Post-dated cheques: receive, deposit, clear', who: 'Finance',
+    intro: 'Customers often pay with cheques dated weeks ahead. Record the cheque now; it settles the invoice and reaches the bank on its date.',
+    steps: [
+      { title: 'Receive the cheque', screen: 'finance:cheques', clicks: [
+        { do: 'Click Receive cheque. Choose the customer, type the cheque number, bank, date and amount, and pick the invoices it pays.' },
+        { do: 'Click Record cheque.', see: 'The cheque shows In hand and the invoices are settled.' },
+      ] },
+      { title: 'On the cheque date', screen: 'finance:cheques', clicks: [
+        { do: 'Open the cheque and click Deposit.' },
+        { do: 'When the bank confirms, click Mark cleared. If it bounces, click Mark returned unpaid.', see: 'A returned cheque makes the invoices unpaid again.' },
+      ] },
+    ] },
+  { id: 'multi-company', area: 'Setup', title: 'Run several companies: sign up, switch and manage', who: 'Owner, or the platform admin',
+    intro: 'Each company (tenant) on PROfix has completely separate books: its own chart of accounts, ledgers, stock, customers, suppliers, document numbers, fiscal year, users, roles and branding. You can own several and switch between them, like organizations in Zoho Books.',
+    steps: [
+      { title: 'Sign up a new company', screen: 'settings:organization', clicks: [
+        { do: 'On the start screen click New company, or in the app click the company button at the top right and choose Create a new company.' },
+        { do: 'Type the company name; the workspace address fills in. Pick industries and country, then Next.' },
+        { do: 'Pick a plan and keep the 14-day free trial ticked. Next.' },
+        { do: 'Type the owner\'s name and email, pick a brand colour, choose sample data or empty books. Next, then Create company.', see: 'The new company opens with you signed in as Owner. Its menu uses its own colour.' },
+      ] },
+      { title: 'Switch company', screen: 'settings:organization', clicks: [
+        { do: 'Click the company button at the top right and pick another company.', see: 'The other company\'s books open. Reports, documents and saved views are its own.' },
+        { do: 'Or open its address, such as ?org=gulf-build, in the browser.' },
+      ] },
+      { title: 'Manage all companies', screen: 'settings:organization', clicks: [
+        { do: 'Click Admin console (company button, or Admin on the start screen).' },
+        { do: 'Click a company to see its plan, status and usage. Change the plan, extend or convert a trial, suspend or reactivate it, export or reset its books, or delete it.', see: 'A suspended company shows a notice instead of the sign-in screen; its books are kept.' },
+      ] },
+    ], mistakes: ['Deleting a company removes its books for good. Export them first.'] },
+  { id: 'go-live', area: 'Setup', title: 'Go live: units, opening stock and opening balances', who: 'Owner or Finance, with the Warehouse',
+    intro: 'Moving from Tally, another system or spreadsheets. Set up your units, import your lists, bring in the stock you hold with its value, and enter what customers owe you and you owe suppliers on the go-live date.',
+    steps: [
+      { title: 'Units', screen: 'inventory:units', clicks: [
+        { do: 'Add any unit you use that is missing with New unit (just the unit, such as SQM, and whether it can be split).' },
+        { do: 'Add compound units such as BOX of 12 PCS with New compound unit, picking both units from the list.' },
+      ] },
+      { title: 'Bring in your lists', screen: 'settings:import', clicks: [
+        { do: 'Moving from Tally? Click From Tally and choose the XML export of All Masters: ledgers, parties with their open bills, and items with their stock come across in one go.' },
+        { do: 'From spreadsheets or another system: import Items, Customers, Suppliers, Employees and the Chart of accounts from Excel, one template each.', see: 'Each row is checked first; only good rows are brought in.' },
+      ] },
+      { title: 'Opening stock', screen: 'inventory:opening-stock', clicks: [
+        { do: 'Set the opening date. Click Add items with no stock here, or pick items one by one, per location.' },
+        { do: 'Type each quantity and either the rate or the total value. Click Post opening stock.', see: 'Stock and its value are in each location.' },
+      ] },
+      { title: 'Opening balances', screen: 'finance:opening', clicks: [
+        { do: 'Use the same go-live date. Enter bank, cash, assets, loans and capital by account.' },
+        { do: 'Click Add every customer and type what each one owes; click Add every supplier and type what you owe each.' },
+        { do: 'Click Post opening balances.', see: 'Customer Balances and supplier bills show the amounts, ready to collect and pay.' },
+      ] },
+    ], mistakes: ['Using different dates for opening stock and balances: use one go-live date for both.'] },
+  { id: 'month-end', area: 'Money', title: 'Month end: bank, VAT and closing the month', who: 'Finance',
+    intro: 'Once a month, agree the bank, check the numbers and lock the month so nothing changes behind you.',
+    steps: [
+      { title: 'Reconcile the bank', screen: 'finance:bank', clicks: [
+        { do: 'Click Import bank statement and choose the file from your bank: Excel, PDF, CSV, SWIFT MT940 or MT950, or ISO 20022 camt.053.', see: 'The format is recognised by itself and the lines appear with a suggested match each.' },
+        { do: 'Choose the bank account. Click Accept on each suggested match, or Accept sure matches (the button shows how many) to take all the certain ones at once.' },
+        { do: 'For a bank line with no match, such as a bank charge, click Record and match.', see: 'The difference to the statement goes down to zero.' },
+      ] },
+      { title: 'Check the reports', screen: 'finance:pnl', clicks: [
+        { do: 'Look at Profit & Loss and Balance Sheet. Click any figure to see the entries behind it.' },
+      ] },
+      { title: 'VAT return (each quarter)', screen: 'finance:vat', clicks: [
+        { do: 'Open VAT Return (VAT 201). The FTA boxes are filled from your invoices and bills.' },
+        { do: 'After the quarter ends, click Mark as filed with the FTA. Click FTA audit file if the FTA asks for it.', see: 'The quarter is locked so its numbers cannot change.' },
+      ] },
+      { title: 'Close the month', screen: 'finance:period-close', clicks: [
+        { do: 'Work through the checklist. Each item shows whether it passes.' },
+        { do: 'Click Close the books through the month end.', see: 'Nothing can be posted on or before that date. An Owner can reopen the last month if needed.' },
+      ] },
+    ] },
+  { id: 'payroll', area: 'People', title: 'Monthly payroll through WPS', who: 'HR, then Finance', minEdition: 'business',
+    intro: 'HR prepares the salaries, Finance approves and pays them through the bank (WPS).',
+    steps: [
+      { title: 'Check attendance and leave', screen: 'hr:attendance', clicks: [
+        { do: 'Check unpaid absences and overtime. Double-click a number to change it.' },
+      ] },
+      { title: 'Run payroll', screen: 'hr:payroll', clicks: [
+        { do: 'Click Run payroll for the month.', see: 'Each employee\'s pay, deductions, overtime and approved sales commission are worked out.' },
+      ] },
+      { title: 'Approve and pay', screen: 'hr:payroll', clicks: [
+        { do: 'Finance opens the run and clicks Approve and post journal.' },
+        { do: 'Click Pay salaries. Click WPS SIF file to download the file for the bank.', see: 'The run shows Paid; payslips are ready to print.' },
+      ] },
+    ] },
+  { id: 'commissions', area: 'Selling', title: 'Pay sales commission with the salaries', who: 'Sales manager, then Finance and HR', minEdition: 'business',
+    intro: 'Salespeople earn a percentage of what their customers pay. Once a month, approve last month\'s commission and it is added to the payroll.',
+    steps: [
+      { title: 'Check last month', screen: 'sales:commissions', clicks: [
+        { do: 'Open Sales › Sales Commissions. Last month is shown.' },
+        { do: 'Click Details on any salesperson to check the payments behind their commission.' },
+      ] },
+      { title: 'Approve', screen: 'sales:commissions', clicks: [
+        { do: 'Click Approve and send to payroll.', see: 'The tile shows which payroll month pays it.' },
+      ] },
+      { title: 'Pay it', screen: 'hr:payroll', clicks: [
+        { do: 'Run that month\'s payroll as usual.', see: 'The Commission column shows each salesperson\'s amount; the journal books it to Sales Commissions.' },
+      ] },
+    ] },
+  { id: 'muster', area: 'People', title: 'Site muster to project cost and payroll', who: 'Foreman, site engineer, then HR', industries: ['services', 'contracting'], minEdition: 'business',
+    intro: 'Every day the foreman takes the muster of the crew on each site. Approved sheets put the hours on the project and the attendance into payroll.',
+    steps: [
+      { title: 'Each morning', screen: 'hr:devices', clicks: [
+        { do: 'Import the site punching machine\'s log, if the site has one.' },
+      ] },
+      { title: 'Each day', screen: 'hr:muster', clicks: [
+        { do: 'Start the muster for the site, mark P, H or A and overtime (or fill it from the punching machine), then Submit.' },
+        { do: 'The site engineer approves.', see: 'The hours go on the project timesheet as labour cost.' },
+      ] },
+      { title: 'Month end', screen: 'hr:muster', clicks: [
+        { do: 'Click Update attendance for payroll.' },
+      ] },
+      { title: 'Payroll', screen: 'hr:payroll', clicks: [
+        { do: 'Prepare the payroll run.', see: 'Absences are deducted and overtime paid from the musters.' },
+      ] },
+    ] },
+  { id: 'checkin', area: 'People', title: 'Daily check-in to payroll and timesheets', who: 'Staff, then HR', minEdition: 'business',
+    intro: 'Clock in and out every day; at month end the late arrivals, absences and overtime go to payroll, and site hours go to project timesheets.',
+    steps: [
+      { title: 'Every day', screen: 'hr:checkins', clicks: [
+        { do: 'Each person checks in on arrival and checks out when they leave.' },
+      ] },
+      { title: 'Month end', screen: 'hr:checkins', clicks: [
+        { do: 'Click Update attendance for payroll, and Add to timesheet for site hours.' },
+      ] },
+      { title: 'Payroll', screen: 'hr:payroll', clicks: [
+        { do: 'Prepare the payroll run.', see: 'Unpaid absence is deducted and overtime paid from the check-ins.' },
+      ] },
+    ] },
+  { id: 'hiring', area: 'People', title: 'Hire someone new', who: 'HR, with the hiring manager', minEdition: 'business',
+    intro: 'From a job opening to a new employee on payroll, with every applicant tracked.',
+    steps: [
+      { title: 'Post the job', screen: 'hr:recruitment', clicks: [
+        { do: 'Click New job opening and enter the title, pay range and skills.' },
+      ] },
+      { title: 'Choose', screen: 'hr:recruitment', clicks: [
+        { do: 'Add applicants, shortlist the best matches, book and score interviews.' },
+        { do: 'Make an offer within the range. When they accept, click Offer accepted: hire.' },
+      ] },
+      { title: 'Get them ready', screen: 'hr:documents', clicks: [
+        { do: 'Record their visa and Emirates ID dates once issued.', see: 'They are paid from their joining date in the next payroll.' },
+      ] },
+    ] },
+  { id: 'appraisal', area: 'People', title: 'Yearly performance review and pay rise', who: 'HR, each employee and their manager', minEdition: 'business',
+    intro: 'Agree goals, review them at year end and turn the rating into a pay rise.',
+    steps: [
+      { title: 'Goals', screen: 'hr:appraisals', clicks: [
+        { do: 'Set three or four weighted goals for each person at the start of the cycle.' },
+      ] },
+      { title: 'Review', screen: 'hr:appraisals', clicks: [
+        { do: 'The employee scores themselves, then the manager scores and comments.' },
+      ] },
+      { title: 'Pay', screen: 'hr:appraisals', clicks: [
+        { do: 'Apply the suggested pay rise.', see: 'Basic salary goes up from the next payroll run.' },
+      ] },
+    ] },
+  { id: 'leave', area: 'People', title: 'Leave request and approval', who: 'Any employee, then their manager',
+    intro: 'Ask for leave and get it approved. Unpaid leave is deducted in payroll automatically.',
+    steps: [
+      { title: 'Ask', screen: 'hr:leave', clicks: [
+        { do: 'Click New leave request, choose the employee, type of leave and the dates. Click Submit request.' },
+      ] },
+      { title: 'Decide', screen: 'hr:leave', clicks: [
+        { do: 'The manager clicks Approve or Reject on the request.', see: 'Approved days come off the annual leave balance (30 days a year).' },
+      ] },
+    ] },
+  { id: 'claims', area: 'People', title: 'Expense claims', who: 'Any employee, then Finance',
+    intro: 'Staff claim back money they spent for work, such as taxis or parking.',
+    steps: [
+      { title: 'Claim', screen: 'hr:claims', clicks: [
+        { do: 'Click New claim, add each expense with its amount and click Submit claim.' },
+      ] },
+      { title: 'Approve and reimburse', screen: 'hr:claims', clicks: [
+        { do: 'Finance clicks Approve (or Reject), then reimburses it.', see: 'The claim shows Paid.' },
+      ] },
+    ] },
+  { id: 'visas', area: 'People', title: 'Renew visas and Emirates IDs on time', who: 'HR',
+    intro: 'Expired documents mean fines. Check monthly and start renewals at least 30 days ahead.',
+    steps: [
+      { title: 'See what expires', screen: 'hr:documents', clicks: [
+        { do: 'Choose Within 30 days or Within 60 days.', see: 'Each document shows the employee and the expiry date.' },
+        { do: 'Click the employee to open their record and update the new expiry date once the renewed document is issued.' },
+        { do: 'Mission visas for project staff are listed below; click Renew 90 days to extend one.' },
+      ] },
+    ] },
+  { id: 'gratuity', area: 'People', title: 'An employee leaves: final settlement', who: 'HR', minEdition: 'business',
+    intro: 'Work out end-of-service gratuity and the final settlement under UAE law.',
+    steps: [
+      { title: 'Calculate', screen: 'hr:gratuity', clicks: [
+        { do: 'Pick the employee and the last working day.', see: 'Gratuity is 21 days of basic pay a year for the first 5 years and 30 days after, with nothing under 1 year.' },
+      ] },
+    ] },
+  { id: 'estimate-to-invoice', area: 'Projects', title: 'Job from estimate to invoice', who: 'Estimator, Project manager, Finance', industries: JOBS,
+    intro: 'Price the job, win it, run it as a project and bill it by hours or by stage.',
+    steps: [
+      { title: 'Estimate (contracting)', screen: 'projects:estimates', clicks: [
+        { do: 'Click New estimate. Add BOQ lines with materials, labour hours, equipment or a subcontractor\'s rate.', see: 'Overheads, contingency and markup are added to give the price.' },
+        { do: 'Use Drawing take-off to count lights and sockets from a DXF plan.' },
+        { do: 'Click Submit. A manager clicks Approve; click Print and send proposal for the customer. When you win the job, click Won.', see: 'The estimate becomes the project budget.' },
+      ] },
+      { title: 'Run the project', screen: 'projects:list', clicks: [
+        { do: 'Open the project to see budget used, cost so far and margin.' },
+        { do: 'Add tasks under Projects › Tasks and move them as work moves.' },
+      ] },
+      { title: 'Log time', screen: 'projects:timesheets', clicks: [
+        { do: 'Click Log time, choose the project and task and type the hours. Click Save.' },
+      ] },
+      { title: 'Bill the customer', screen: 'projects:list', clicks: [
+        { do: 'Open the project and invoice the unbilled hours or the next contract stage.', see: 'A tax invoice is raised for the customer.' },
+      ] },
+    ] },
+  { id: 'service-call', area: 'Projects', title: 'Service call: fault to fixed', who: 'Service desk and technician', industries: ['services', 'contracting'],
+    intro: 'A customer reports a fault. Check the warranty, send a technician and bill the visit if it is not covered.',
+    steps: [
+      { title: 'Log the call', screen: 'projects:service', clicks: [
+        { do: 'Click New service call, choose the customer, type the fault and the serial number if there is one. Click Open call.', see: 'The warranty status shows straight away.' },
+      ] },
+      { title: 'Visit and resolve', screen: 'projects:service', clicks: [
+        { do: 'Click Book visit, then Mark resolved after the work. If it was not under warranty, invoice the visit. Click Close call when done.' },
+      ] },
+    ] },
+  { id: 'subcontract', area: 'Making', title: 'Have an outside workshop make it from your materials', who: 'Production, then Finance', industries: ['manufacturing'], minEdition: 'business',
+    intro: 'Send components to a subcontractor, get the finished goods back, and pay only for their work. The finished goods cost your materials plus their charge.',
+    steps: [
+      { title: 'Order and send', screen: 'manufacturing:subcontracting', clicks: [
+        { do: 'Create a subcontract order for the item and quantity, with their charge per unit.' },
+        { do: 'Click Send materials.', see: 'The components move to the subcontractor\'s warehouse.' },
+      ] },
+      { title: 'Receive', screen: 'manufacturing:subcontracting', clicks: [
+        { do: 'Enter the units received and click Receive finished goods.' },
+      ] },
+      { title: 'Bill and pay', screen: 'manufacturing:subcontracting', clicks: [
+        { do: 'Enter their invoice number and click Book their bill. Pay it from Finance › Supplier Payments.' },
+      ] },
+    ] },
+  { id: 'make', area: 'Making', title: 'Make or assemble items', who: 'Production', industries: ['manufacturing'],
+    intro: 'Use the recipe (BOM) to make items from components in stock.',
+    steps: [
+      { title: 'Set up the recipe', screen: 'manufacturing:boms', clicks: [
+        { do: 'Click New BOM, choose the finished item and add each component with its quantity. Click Save BOM.', see: 'The cost of one unit at today\'s stock prices is shown.' },
+      ] },
+      { title: 'Create a work order', screen: 'manufacturing:work-orders', clicks: [
+        { do: 'Click New work order, choose the item, quantity and date. Click Create work order.', see: 'Missing components are shown in red.' },
+        { do: 'If something is short, click Request missing materials.' },
+      ] },
+      { title: 'Book production', screen: 'manufacturing:work-orders', clicks: [
+        { do: 'When made, fill in Book production with the quantity made and the quality check.', see: 'Components go out of stock and finished items come in.' },
+      ] },
+    ] },
+  { id: 'ai-bill', area: 'Money', title: 'Let the AI read a supplier bill', who: 'Finance',
+    intro: 'Instead of typing a bill, let PROfix Assist read it and prepare a draft for you to check.',
+    steps: [
+      { title: 'Read the document', screen: 'reports:assist', clicks: [
+        { do: 'In Read a document, choose a sample or paste the bill text, then click Read.', see: 'The supplier, date, invoice number, lines and total are filled in for you.' },
+        { do: 'Check every field, then click Book the bill.', see: 'The bill appears under Finance › Purchase Bills.' },
+      ] },
+    ],
+    mistakes: ['Posting without checking. The AI prepares a draft; a person always checks it.'] },
+  { id: 'whatsapp-send', area: 'Selling', title: 'Send an invoice, quotation or statement on WhatsApp', who: 'Owner sets it up once; then Sales and Finance send',
+    intro: 'Customers in the UAE answer WhatsApp faster than email. Set it up once, then every invoice, sent quotation, statement and payment reminder has a WhatsApp button that opens a popup on the same screen.',
+    steps: [
+      { title: 'Set up WhatsApp', screen: 'settings:whatsapp', clicks: [
+        { do: 'Choose Manual (your own WhatsApp) or Meta WhatsApp Cloud API, fill in the number (and the Meta ids and token for the Cloud API) and save.' },
+        { do: 'Send a test message to your own phone.', see: 'It shows under Messages.' },
+      ] },
+      { title: 'Send the invoice', screen: 'sales:invoices', clicks: [
+        { do: 'Open the invoice and click WhatsApp.', see: 'The popup fills in the customer\'s WhatsApp number, the invoice template and the PDF.' },
+        { do: 'Click Send on WhatsApp (or Open in WhatsApp and press Send there).', see: 'The status turns Sent, Delivered and Read. The invoice history shows Sent on WhatsApp.' },
+      ] },
+      { title: 'Send a statement', screen: 'finance:statements', clicks: [{ do: 'Pick the customer and click WhatsApp beside Email.' }] },
+      { title: 'Chase a late payer', screen: 'finance:reminders', clicks: [{ do: 'Click Prepare, choose WhatsApp in Send by and click Send on WhatsApp and record.', see: 'The reminder is sent and recorded in one step.' }] },
+    ],
+    mistakes: ['Using the customer\'s office landline. WhatsApp needs a mobile number.'] },
+]

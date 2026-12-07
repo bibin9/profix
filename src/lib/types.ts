@@ -1,0 +1,451 @@
+export type ModuleId =
+  | 'reports' | 'inventory' | 'procurement' | 'sales'
+  | 'finance' | 'crm' | 'hr' | 'projects' | 'manufacturing' | 'transactions' | 'masters' | 'branches' | 'settings'
+
+export interface Branch { id: string; code: string; name: string; city: string }
+export interface Warehouse { id: string; code: string; name: string; branchId: string
+  /** Our stock held at a subcontractor's premises: the supplier's id. */
+  subcontractor?: string }
+
+/** A unit code from the Units master, such as PCS, BOX, CTN, MTR or KG. */
+export type Uom = string
+/** A bigger unit the item is also bought, sold or counted in: factor = how many stock units it holds. */
+export interface ItemUnit { uom: string; factor: number; barcode?: string; price?: number }
+export interface Item {
+  sku: string; name: string; barcode: string; uom: Uom
+  category: string; group: string; cost: number; price: number; reorderLevel: number
+  /** Lot tracking with shelf life (days, 0 = no expiry), unit serial numbers, and buying/selling units other than the stock unit. */
+  batchTracked?: boolean; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string
+  uoms?: ItemUnit[]
+  /** Units used by default on purchase and sales documents (the stock unit when blank). */
+  buyUom?: string; sellUom?: string
+  /** Item variants: a template (not stocked or sold itself) lists its attributes; each variant names its template and values. */
+  hasVariants?: boolean; attributes?: { name: string; values: { value: string; code: string; priceDelta?: number }[] }[]
+  variantOf?: string; attrs?: Record<string, string>
+  /** Shelf location for picking, such as A-02-1 (aisle, rack, level). Worked out from the category when blank. */
+  bin?: string
+  /** Customs tariff (HS) code and country of origin, printed on invoices and used for import and export paperwork. */
+  hsCode?: string; origin?: string
+  /** Bottom price: the lowest unit price (AED, per stock unit) it may be sold at. 0 or blank = no floor. */
+  minPrice?: number
+  /** Paper or board kept in sheets: GSM and sheet size, so kilos and tonnes convert by formula and reams and pallets are packs. */
+  paper?: import('./paper').PaperSpec
+  /** Reporting attributes (as in Vertics: brand, division, department, item type, colour, finish, size). Width, height and substance come from the paper details when set. */
+  brand?: string; division?: string; department?: string; itemType?: string; color?: string; finish?: string; size?: string
+}
+export type AccountType = 'Asset' | 'Liability' | 'Equity' | 'Income' | 'Expense'
+export interface Account { code: string; name: string; type: AccountType; bank?: boolean; system?: boolean
+  /** The account group it sits under (Tally style). Blank: a default group from its code and type. */
+  groupId?: string }
+
+export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
+export interface Party {
+  id: string; code: string; name: string; contact: string; phone: string
+  email: string; city: string; trn: string; creditDays: number; stage?: LeadStage
+  /** Customers only: AED credit limit (0 or blank = no limit) and the selling price list they buy on. */
+  creditLimit?: number; priceListId?: string
+  /** Default payment terms (instalments) for their invoices or bills. */
+  paymentTermsId?: string
+  /** VAT treatment: standard 5% in the UAE, zero-rated (export customer) or overseas supplier (reverse charge). */
+  vatTreatment?: 'standard' | 'zero' | 'overseas'; country?: string
+  /** A company of the same group (inter-company customer / supplier). */
+  internal?: string
+  /** Billing currency for this party (blank = AED). */
+  currency?: string
+  /** Customers only: put on stop by a final payment reminder; new orders wait for Finance until it is lifted. */
+  onStop?: boolean
+  /** Customers only: the salesperson (employee) who looks after them and earns commission on what they pay. */
+  salesRep?: string
+  /** Customers only: the salesman (Salesmen master) tagged on their orders and invoices by default. */
+  salesmanId?: string
+  /** Customers only: on the Peppol e-invoicing network (yes), not yet (no: e-invoices go to the FTA only, plus a PDF copy), or not checked. */
+  peppol?: 'yes' | 'no'
+  /** Customers only, for reports: category (Printer, Packaging, Signage…), type (Trade, Retail, Export…) and slab (A to D by yearly buying). */
+  category?: string; customerType?: string; slab?: string
+  /** Customers only: the area or locality they are in (Al Quoz, Mussafah…). The region (Dubai, Abu Dhabi, Northern Emirates, GCC export) follows from the city. */
+  area?: string
+}
+
+export type MovementKind = 'OPENING' | 'RECEIPT' | 'ISSUE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'RETURN_OUT' | 'RETURN_IN' | 'ADJUST_IN' | 'ADJUST_OUT'
+export type DocType = 'OPEN' | 'PO' | 'TRF' | 'SO' | 'PRN' | 'SRN' | 'STE' | 'WO' | 'SCO'
+export interface Movement {
+  id: string; seq: number; date: string; sku: string; wh: string; qty: number
+  kind: MovementKind; docType: DocType; docId: string; docNo: string; refNo: string
+  unitCost?: number; party?: string
+  /** Lot number and expiry given on entry (opening stock); otherwise worked out from the document. */
+  batch?: string; expiry?: string
+}
+
+export interface DocLine { sku: string; qty: number }
+/** The unit a line was entered in, for showing it back (3 BOX); mix: entered as mixed units. qty stays in stock units. */
+export interface LineUnit { uom?: string; mix?: boolean }
+export interface PostingEvent { id: string; no: string; date: string; lines: DocLine[]; wh?: string }
+
+export type TransferStatus = 'Draft' | 'In Transit' | 'Partially Received' | 'Received'
+export interface Transfer {
+  id: string; no: string; date: string; fromWh: string; toWh: string; status: TransferStatus
+  lines: ({ sku: string; qty: number; received: number } & LineUnit)[]
+  dispatch?: PostingEvent; receipts: PostingEvent[]; note: string
+}
+
+export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Received'
+export interface PurchaseOrder {
+  id: string; no: string; date: string; expected: string; supplierId: string; wh: string
+  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number } & LineUnit)[]
+  receipts: PostingEvent[]; note: string; approvalId?: string; createdBy?: string
+}
+
+export type SOStatus = 'Confirmed' | 'Partly delivered' | 'Delivered' | 'On credit hold' | 'Cancelled'
+/** One delivery of a sales order and the tax invoice raised for it. */
+export interface SODelivery { event: PostingEvent; invoiceId: string }
+/** A sales line's discount: list = unit price before discount, disc = line discount %. price is always the net unit price
+ *  after the line discount and its share of the document discount, so every total, margin and ledger figure uses it. */
+export interface LineDisc { list?: number; disc?: number }
+export interface SalesOrder {
+  id: string; no: string; date: string; customerId: string; wh: string; status: SOStatus
+  lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]
+  /** Discount on the whole order (AED, before VAT), spread over the lines. */
+  discount?: number
+  /** Salesman tagged on the order; copied to every invoice raised from it. */
+  salesmanId?: string
+  /** First delivery and its invoice (kept for older saved data); every delivery, including the first, is in deliveries. */
+  delivery?: PostingEvent; invoiceId?: string; quoteId?: string
+  deliveries?: SODelivery[]; approvalId?: string; createdBy?: string
+}
+
+/* ---------- Enquiry → quotation → order ---------- */
+export const ENQUIRY_SOURCES = ['Phone', 'Email', 'WhatsApp', 'Walk-in', 'Website', 'Tender', 'Portal'] as const
+export type EnquirySource = typeof ENQUIRY_SOURCES[number]
+export type EnquiryStatus = 'Open' | 'Quoted' | 'Lost'
+export interface Enquiry {
+  id: string; no: string; date: string; customerId: string; source: EnquirySource; subject: string; owner: string; wh: string
+  lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: EnquiryStatus; quoteId?: string; lostReason?: string
+  /** The marketing campaign that brought it in. */
+  campaignId?: string
+}
+export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
+export interface Quotation {
+  id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
+  enquiryId?: string; lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
+}
+export interface Invoice {
+  id: string; no: string; date: string; dueDate: string; customerId: string; branchId: string
+  soId?: string; posShiftId?: string; net: number; vat: number; total: number; paid: number
+  /** Lines invoiced (from the delivery). Older invoices take them from the sales order. */
+  lines?: ({ sku: string; qty: number; price: number } & LineDisc)[]; deliveryNo?: string
+  /** Raised from the sales order before the goods leave (order → invoice → delivery note). deliveryNo is set once the delivery note goes out. */
+  deliverLater?: boolean
+  /** Salesman credited with the sale. */
+  salesmanId?: string
+  /** Credit notes set off against this invoice. */
+  credits?: number
+  /** Payment terms splitting it into instalments. */
+  termsId?: string
+  /** Zero-rated supply (export), and an invoice brought in by the opening balances tool. */
+  zeroRated?: boolean; opening?: boolean
+  /** Created by a recurring profile; customer advance set off against it. */
+  recurringId?: string; advanceApplied?: number
+  /** Foreign-currency invoice: currency and the AED rate on the invoice date (amounts stay in AED). */
+  fx?: { currency: string; rate: number }
+  /** Invoice raised from a project (hours or a contract stage) or a chargeable service call, not from a delivery. */
+  projectId?: string; serviceId?: string; interco?: string; serviceLines?: { description: string; qty: number; price: number }[]
+}
+/** Goods a customer sends back against an invoice, with the credit note that reverses the sale. */
+export interface SalesReturn {
+  id: string; no: string; creditNoteNo: string; date: string; invoiceId: string; soId?: string; customerId: string; wh: string; reason: string; by: string
+  lines: { sku: string; qty: number; price: number; cost: number }[]; net: number; vat: number; total: number
+}
+export interface PriceList { id: string; name: string; note?: string; prices: Record<string, number> }
+
+/* ---------- Buying: material request → RFQ → supplier quotes → PO → returns ---------- */
+export type MRStatus = 'Awaiting approval' | 'Approved' | 'Rejected' | 'Partly fulfilled' | 'Fulfilled'
+export interface MaterialRequest {
+  id: string; no: string; date: string; neededBy: string; wh: string; purpose: string; requestedBy: string
+  lines: { sku: string; qty: number; viaTransfer: number; viaPurchase: number }[]
+  status: MRStatus; approvalId?: string; transferIds: string[]; rfqIds: string[]
+}
+export type RFQStatus = 'Open' | 'Awarded' | 'Cancelled'
+export interface SupplierOffer { supplierId: string; sku: string; price: number; leadDays: number }
+export interface RFQ {
+  id: string; no: string; date: string; dueDate: string; wh: string; mrId?: string; createdBy: string
+  lines: { sku: string; qty: number }[]; supplierIds: string[]; offers: SupplierOffer[]; status: RFQStatus
+  award?: { supplierId: string; reason?: string; by: string; on: string }; poId?: string
+}
+export interface PurchaseReturn {
+  id: string; no: string; date: string; poId: string; supplierId: string; wh: string; reason: string; by: string
+  lines: { sku: string; qty: number; cost: number }[]; net: number; vat: number; total: number
+  /** Debit note sent to the supplier. Set off against billId when the goods were already billed. */
+  debitNoteNo: string; billId?: string; applied: number
+  /** before-bill: taken off the next bill. debit-note: set off against a bill already booked. */
+  mode: 'before-bill' | 'debit-note'
+}
+
+export interface OpeningDoc { id: string; no: string; date: string }
+/** Stock entry: goods taken out for use (material issue), brought in without a purchase (material receipt), or a physical count. */
+export type StockPurpose = 'Material Issue' | 'Material Receipt' | 'Stock Count' | 'Damage'
+export interface StockEntry {
+  id: string; no: string; date: string; purpose: StockPurpose; wh: string; account: string; reason: string; by: string; projectId?: string
+  lines: { sku: string; qty: number; cost?: number; book?: number; counted?: number }[]
+  /** Damage entries: what happened (breakage, expiry, water, theft …). */
+  damageType?: string
+}
+/** Landed cost: freight, duty and clearing added to the cost of the goods on one receipt. */
+export interface LandedCost {
+  id: string; no: string; date: string; poId: string; receiptNo: string; supplierId: string; billId: string; supplierRef: string
+  charges: { label: string; amount: number; vat: boolean }[]; method: 'value' | 'qty'
+  alloc: { movementId: string; sku: string; qty: number; perUnit: number }[]; by: string
+}
+
+export interface Data {
+  version: number; seededOn: string; company: CompanyProfile
+  branches: Branch[]; warehouses: Warehouse[]; items: Item[]; accounts: Account[]
+  /** Your own account groups and sub-groups; the primary groups are fixed in coa.ts. */
+  accountGroups?: import('./coa').AccountGroup[]
+  customers: Party[]; suppliers: Party[]
+  pos: PurchaseOrder[]; transfers: Transfer[]; salesOrders: SalesOrder[]; invoices: Invoice[]
+  enquiries: Enquiry[]; quotations: Quotation[]; approvals: Approval[]; audit: AuditEntry[]
+  materialRequests: MaterialRequest[]; rfqs: RFQ[]; purchaseReturns: PurchaseReturn[]
+  openings: OpeningDoc[]; deals: Deal[]; roles: Role[]; users: AppUser[]
+  movements: Movement[]; counters: Record<string, number>; seq: number
+  employees: Employee[]; leaves: LeaveRequest[]; attendance: Attendance[]; payrolls: PayrollRun[]
+  bills: Bill[]; payments: Payment[]; journals: ManualJournal[]; bankRecs: Record<string, BankRec>
+  /** Reports saved from the report builder, shared by everyone in the company. */
+  customReports?: BuilderSpec[]
+  salesReturns?: SalesReturn[]; priceLists?: PriceList[]
+  pdcs?: PDC[]; vatReturns?: VatReturn[]; ct?: CtSettings; openingBatches?: OpeningBatch[]
+  stockEntries?: StockEntry[]; landedCosts?: LandedCost[]
+  budgets?: Budget[]; assets?: Asset[]; claims?: ExpenseClaim[]
+  projects?: Project[]; tasks?: ProjectTask[]; timesheets?: TimeEntry[]; shiftTypes?: ShiftType[]; shifts?: ShiftAssignment[]; serviceCalls?: ServiceCall[]
+  boms?: BOM[]; workOrders?: WorkOrder[]
+  customFields?: import('./customize').CustomField[]; customValues?: Record<string, Record<string, string | number | boolean>>
+  workflows?: import('./customize').Workflow[]; wfStates?: Record<string, import('./customize').WFState>
+  portalUsers?: import('./portal').PortalUser[]
+  estimates?: import('./estimate').Estimate[]
+  settlements?: import('./eos').Settlement[]
+  bankFeed?: import('./cashai').FeedLine[]
+  reminders?: import('./reminders').Reminder[]
+  units?: import('./units').UnitDef[]; contacts?: import('./crm').Contact[]; campaigns?: import('./crm').Campaign[]
+  leads?: import('./crm').Lead[]; activities?: import('./crm').Activity[]
+  subcontractOrders?: import('./subcontract').SubcontractOrder[]
+  pickLists?: import('./picking').PickList[]
+  checkins?: import('./checkin').Checkin[]
+  musters?: import('./muster').MusterSheet[]; punchDevices?: import('./punch').PunchDevice[]; punchImports?: import('./punch').PunchImport[]
+  recurring?: import('./books').RecurringProfile[]; customerAdvances?: import('./books').CustomerAdvance[]; bankRules?: import('./books').BankRule[]
+  packages?: import('./shipping').Package[]; salesTargets?: import('./crmplus').SalesTarget[]; leadRouting?: import('./crmplus').LeadRouting
+  supplierAdvances?: import('./terms').SupplierAdvance[]; paymentTerms?: import('./terms').PaymentTerms[]
+  jobOpenings?: import('./talent').JobOpening[]; applicants?: import('./talent').Applicant[]
+  appraisalCycles?: import('./talent').AppraisalCycle[]; appraisals?: import('./talent').Appraisal[]
+  commissionPlans?: import('./commissions').CommissionPlan[]; commissionRuns?: import('./commissions').CommissionRun[]
+  posTerminals?: import('./pos').PosTerminal[]; posShifts?: import('./pos').PosShift[]; posSales?: import('./pos').PosSale[]
+  qcTemplates?: import('./quality').QcTemplate[]; inspections?: import('./quality').Inspection[]; ncrs?: import('./quality').NCR[]
+  apiKeys?: import('./api').ApiKey[]; webhooks?: import('./api').Webhook[]
+  lcs?: import('./lc').LetterOfCredit[]; trustReceipts?: import('./lc').TrustReceipt[]; webShop?: import('./woo').WebShop
+  entities?: import('./group').Entity[]; interCos?: import('./group').InterCo[]
+  salesmen?: import('./trade').Salesman[]; salesmanTargets?: import('./salesperf').SalesmanTarget[]; amortizations?: import('./trade').Amortization[]
+  /** UAE e-invoicing: ASP connection, documents sent, supplier e-invoices received and the API log. */
+  einvoice?: import('./einvoice').EInvoiceSettings; eDocs?: import('./einvoice').EDoc[]; eInbox?: import('./einvoice').EInbound[]; eLog?: import('./einvoice').ELog[]
+  /** WhatsApp: the connection (manual or Meta Cloud API), templates, customers' WhatsApp numbers and opt-in, messages sent and the API log. */
+  whatsapp?: import('./whatsapp').WaSettings; waTemplates?: import('./whatsapp').WaTemplate[]; waMessages?: import('./whatsapp').WaMessage[]
+  waContacts?: Record<string, import('./whatsapp').WaContact>; waLog?: import('./whatsapp').WaLog[]
+  fxRates?: FxRate[]; fxRevaluations?: { id: string; date: string; journalId: string; reversalId: string; amount: number; by: string }[]
+}
+export type Op = '=' | '!=' | 'contains' | '>' | '<' | '>=' | '<='
+export interface Cond { field: string; op: Op; value: string }
+export interface BuilderSpec {
+  id: string; name: string; source: string; columns: string[]; conds: Cond[]
+  from?: string; to?: string; groupBy: string; chart: 'none' | 'bar' | 'line' | 'pie'; sort?: { key: string; dir: 'asc' | 'desc' } | null
+  /** More grouping levels under groupBy, each with subtotals, and whether the records show under their group (detailed) or only the totals (summary). */
+  thenBy?: string[]; detail?: boolean
+  /** Which numeric columns get a footer and subtotal sum (blank: all). */
+  sumCols?: string[]
+  /** Second sort key. */
+  sort2?: { key: string; dir: 'asc' | 'desc' } | null
+  /** Month-wise view: one row per value of `by` (blank: one row for all), one column per month, with the change against the month before. */
+  pivot?: { by: string; measure: string; fromYear?: number; toYear?: number; months?: number[]; trend?: boolean } | null
+  /** How each total is worked out: sum (default), average, smallest, largest or count of records. */
+  aggs?: Record<string, Agg>
+  /** Saved for everyone in the company (default) or only for the person who saved it. */
+  visibility?: 'global' | 'private'
+  createdBy?: string; createdAt?: string
+}
+export type Agg = 'sum' | 'avg' | 'min' | 'max' | 'count'
+
+/* ---------- HR and payroll (demo scope) ---------- */
+export type EmpStatus = 'Active' | 'On leave' | 'Left'
+export interface Employee {
+  id: string; no: string; name: string; nationality: string; department: string; designation: string; branchId: string
+  joinDate: string; status: EmpStatus; email: string; phone: string
+  basic: number; housing: number; transport: number; other: number
+  visaExpiry: string; eidExpiry: string; passportExpiry: string; laborCardNo: string
+  bank: string; iban: string; routingCode: string; leaveBalance: number; advance: number
+  /** Visa kind; mission (project) permits run 90 days, renewable once. */
+  eidNo?: string
+  visaType?: 'Employment' | 'Mission' | 'Own visa' | 'National'; missionProjectId?: string; missionStart?: string; missionRenewed?: boolean
+  /** Salary paid to a bank account or a prepaid payroll card through a WPS agent. */
+  payMethod?: 'bank' | 'card'; cardProvider?: import('./eos').CardProvider; cardNo?: string
+  /** User ID the person is enrolled under on the punching machines; defaults to the number part of their employee number. */
+  punchId?: string
+}
+export type LeaveType = 'Annual' | 'Sick' | 'Unpaid'
+export type LeaveStatus = 'Requested' | 'Approved' | 'Rejected'
+export interface LeaveRequest { id: string; no: string; empId: string; type: LeaveType; from: string; to: string; days: number; status: LeaveStatus; note: string; requested: string }
+/** Monthly attendance summary per employee (YYYY-MM). */
+export interface Attendance { id: string; empId: string; month: string; workDays: number; present: number; absent: number; leave: number; late: number; otHours: number }
+export type PayrollStatus = 'Draft' | 'Approved' | 'Paid'
+export interface PayrollLine {
+  empId: string; basic: number; housing: number; transport: number; other: number; overtime: number
+  /** Approved sales commission paid in this run. */
+  commission?: number
+  unpaidDays: number; absenceDeduction: number; advanceDeduction: number; gross: number; net: number; gratuityAccrual: number
+}
+export interface PayrollRun { id: string; no: string; month: string; created: string; status: PayrollStatus; lines: PayrollLine[]; approvedOn?: string; paidOn?: string; bankAccount?: string }
+
+/* ---------- accounts (demo scope) ---------- */
+export interface Bill {
+  id: string; no: string; supplierRef: string; date: string; dueDate: string; supplierId: string; branchId: string
+  poId?: string; interco?: string; receiptIds: string[]; expenseAccount?: string; memo: string; net: number; vat: number; total: number; paid: number
+  /** Debit notes set off against this bill. */
+  credits?: number
+  /** Payment terms splitting it into instalments, and supplier advance set off against it. */
+  termsId?: string; advanceRecovered?: number
+  /** Three-way match: the supplier's own invoice total, and why the bill is held for Finance. */
+  supplierTotal?: number; hold?: string; releasedBy?: string
+  /** Reverse charge: an overseas supplier charged no VAT, so we account for it ourselves (goods imported or services received). */
+  rcm?: 'goods' | 'services'; opening?: boolean
+  /** Created by a recurring profile. */
+  recurringId?: string
+  fx?: { currency: string; rate: number }
+}
+/** Post-dated cheque: received from a customer or issued to a supplier, held until its date. */
+export type PDCStatus = 'In hand' | 'Deposited' | 'Cleared' | 'Bounced' | 'Issued' | 'Cancelled'
+export interface PDC {
+  id: string; no: string; direction: 'in' | 'out'; partyId: string; chequeNo: string; bankName: string
+  chequeDate: string; receivedOn: string; amount: number; bankAccount: string; status: PDCStatus
+  allocations: { docId: string; amount: number }[]
+  depositedOn?: string; clearedOn?: string; bouncedOn?: string; cancelledOn?: string; reason?: string
+  history: { date: string; status: PDCStatus; by: string; note?: string }[]
+}
+/** A filed VAT 201 return. Filing moves the period's VAT to the amount due to the FTA and locks the period. */
+export interface VatReturn { id: string; no: string; period: string; label: string; from: string; to: string; filedOn: string; by: string; outVat: number; inVat: number; payable: number; journalId: string; paidOn?: string; paymentJournalId?: string }
+/** Corporate tax workings the accountant keeps for the year. */
+export interface CtSettings { entertainment: number; fines: number; exemptIncome: number; lossBroughtForward: number; sbr: boolean }
+/** Opening balances posted by the opening balances tool. */
+export interface OpeningBatch { id: string; no: string; date: string; by: string; postedOn: string; journalId: string; invoiceIds: string[]; billIds: string[] }
+export type PaymentKind = 'receipt' | 'supplier' | 'payroll' | 'refund'
+export interface Payment { id: string; no: string; date: string; kind: PaymentKind; partyId: string; bankAccount: string; amount: number; ref: string; allocations: { docId: string; amount: number }[]
+  /** Paid or received in a foreign currency: amount in that currency, the rate on the day, and the realised exchange difference (AED, + = gain). */
+  fx?: { currency: string; rate: number; amount: number; diff: number; journalId?: string } }
+export interface ManualJournal { id: string; no: string; date: string; memo: string; lines: { account: string; debit: number; credit: number; cc?: string }[]; auto?: boolean; costCentre?: string }
+/** Budget for one expense or income account for a fiscal year, for the whole company or one branch (cost centre). */
+/* ---------- projects, timesheets, shifts and service (ERPNext Projects, HR Shift and Support ideas) ---------- */
+export type ProjectStatus = 'Open' | 'On hold' | 'Completed' | 'Cancelled'
+export interface Project {
+  id: string; no: string; name: string; customerId: string; branchId: string; manager: string; start: string; end: string; status: ProjectStatus
+  /** Time and materials bills logged hours at the rate; fixed price bills stages of the contract value. */
+  billing: 'time' | 'fixed'; rate: number; contractValue: number; budgetCost: number
+}
+export type TaskStatus = 'To do' | 'In progress' | 'Done'
+export interface ProjectTask { id: string; no: string; projectId: string; title: string; empId?: string; due: string; estHours: number; status: TaskStatus }
+export interface TimeEntry { id: string; empId: string; projectId: string; taskId?: string; date: string; hours: number; billable: boolean; note: string; invoiceId?: string }
+export interface ShiftType { id: string; name: string; start: string; end: string; color: string }
+/** Who works which shift on which day (a weekly roster). */
+export interface ShiftAssignment { id: string; empId: string; date: string; shiftId: string }
+export type ServicePriority = 'Low' | 'Medium' | 'High' | 'Urgent'
+export type ServiceStatus = 'Open' | 'Scheduled' | 'Resolved' | 'Closed'
+export interface ServiceCall {
+  id: string; no: string; customerId: string; opened: string; issue: string; sku?: string; serial?: string; priority: ServicePriority; status: ServiceStatus
+  empId?: string; visitDate?: string; resolution?: string; resolvedOn?: string; charge?: number; invoiceId?: string; warranty?: boolean
+}
+/* ---------- manufacturing (ERPNext BOM and Work Order ideas) ---------- */
+export interface BOM {
+  id: string; no: string; sku: string; qty: number; lines: { sku: string; qty: number }[]
+  operations: { name: string; minutes: number; ratePerHour: number }[]; isDefault: boolean; active: boolean; createdOn: string
+}
+export type WOStatus = 'Not started' | 'In process' | 'Completed' | 'Cancelled'
+export interface WorkOrder {
+  id: string; no: string; bomId: string; sku: string; qty: number; wh: string; fgWh: string; planned: string; status: WOStatus; projectId?: string; mrIds?: string[]
+  /** Each production run: quantity made, unit cost put on the finished goods, and the operations cost absorbed. */
+  entries: { id: string; no: string; date: string; qty: number; unitCost: number; opsCost: number; inspection?: { passed: boolean; note: string; by: string } }[]
+}
+export interface FxRate { id: string; date: string; currency: string; rate: number }
+export interface Budget { id: string; year: string; account: string; cc: string; amount: number }
+/** Fixed asset with straight-line depreciation. */
+export interface Asset {
+  id: string; no: string; name: string; category: string; account: string; branchId: string; purchaseDate: string; cost: number; salvage: number; lifeMonths: number
+  depreciated: { month: string; amount: number; journalId: string }[]; disposed?: { date: string; proceeds: number; journalId: string; gainLoss: number }
+}
+/** Employee expense claim: petty spends paid personally, approved and reimbursed. */
+export interface ExpenseClaim {
+  id: string; no: string; empId: string; date: string; lines: { account: string; description: string; amount: number; vat: number }[]
+  status: 'Submitted' | 'Approved' | 'Rejected' | 'Paid'; decidedBy?: string; decidedOn?: string; note?: string; paidOn?: string; bankAccount?: string; journalId?: string
+}
+export interface BankRec { statementDate: string; statementBalance: number; cleared: string[] }
+
+export interface NavSection { id: string; label: string; modules: ModuleId[] }
+export type QuickActionId = 'transfer' | 'mr' | 'po' | 'so' | 'item' | 'customer' | 'supplier' | 'warehouse' | 'deal' | 'enquiry'
+export interface Prefs {
+  sections: NavSection[]; sbClosed?: string[]; hiddenPages?: string[]; menuEdit?: boolean; sbOpen?: Record<string, boolean>; hidden: ModuleId[]; pinned: string[]; quickCreate: QuickActionId[]
+  defaultBranch: string; landing: ModuleId; sidebarCollapsed: boolean; presentation: boolean
+  branch: string; warehouse: string; demoGuide: boolean; navLayout: 'sidebar' | 'top'; currentUser: string; v?: number; dark?: boolean
+  lang?: 'en' | 'ar'; density?: 'comfortable' | 'compact'; tourDone?: boolean
+  /** simple (default): only Masters, Transactions, Reports and Settings in the menu, which together reach every screen. full: every module's own menu too. */
+  menu?: 'simple' | 'full'
+  /** Screens starred in the Quick Actions panel (keys like tx:quotation, master:items, page:finance:vat). Unset: a starter set. */
+  quickFav?: string[]
+}
+
+export interface Filters {
+  asOf: string; from: string; to: string; branch: string; warehouse: string
+  category: string; group: string; sku: string; customer: string
+  segment: { key: string; value: string; label: string } | null
+}
+export interface SavedView {
+  id: string; name: string; report: string; filters: Filters
+  columns: string[]; sort: { key: string; dir: 'asc' | 'desc' } | null; groupBy: string
+  createdAt: string
+}
+
+export const DEAL_STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const
+export type DealStage = typeof DEAL_STAGES[number]
+export const STAGE_PROBABILITY: Record<DealStage, number> = { Lead: 0.1, Qualified: 0.25, Proposal: 0.5, Negotiation: 0.75, Won: 1, Lost: 0 }
+export interface Deal {
+  id: string; no: string; title: string; customerId: string; owner: string; stage: DealStage
+  created: string; expectedClose: string; wh: string
+  lines: ({ sku: string; qty: number; price: number } & LineUnit)[]
+  soId?: string; history: { date: string; stage: DealStage }[]
+  /** CRM: an estimated amount when no item lines are known yet, where the deal came from, the lead it was converted from,
+   *  the main contact, the quotation made from it and why it was lost. */
+  amount?: number; source?: string; leadId?: string; contactId?: string; quoteId?: string; lostReason?: string; nextStep?: string
+}
+
+export interface CompanyProfile {
+  name: string; legalName: string; trn: string; address: string; phone: string; email: string
+  currency: string; vatRate: number;
+  /** Country pack: tax, payroll and compliance rules (default UAE). */
+  country?: import('./country').CountryId; fiscalYearStart: string; docFooter: string
+  theme?: string; brandColor?: string
+  approvals?: ApprovalRules
+  /** Industries ticked (ERPNext-style domains) and the modules / screens (`module:page`) switched off for the whole company. */
+  industries?: ('trading' | 'retail' | 'services' | 'manufacturing' | 'contracting')[]; hiddenModules?: ModuleId[]; hiddenPages?: string[]; edition?: 'starter' | 'business' | 'enterprise'
+  /** Stock valuation: moving average (default) or first in, first out. */
+  valuation?: 'average' | 'fifo'
+  /** Books are closed through this date: nothing can be posted on or before it. */
+  lockDate?: string
+  /** Selling and stock controls: bottom price, negative stock, credit limit and credit days. */
+  controls?: import('./trade').TradeControls
+}
+/** Limits above which a document needs a manager's approval. */
+export interface ApprovalRules { discountPct: Record<string, number>; minMarginPct: number; poAbove: number; approverRoles: string[] }
+export type ApprovalKind = 'quote' | 'po' | 'mr' | 'credit'
+export interface Approval {
+  id: string; no: string; kind: ApprovalKind; docId: string; docNo: string; amount: number
+  reasons: string[]; requestedBy: string; requestedOn: string; note?: string
+  status: 'Pending' | 'Approved' | 'Rejected'; decidedBy?: string; decidedOn?: string; decisionNote?: string
+}
+/** Who did what, when: one line per action on a document. */
+export interface AuditEntry { id: string; at: string; userId: string; roleId: string; docId: string; docNo: string; action: string; detail?: string }
+
+export const ACTIONS = ['view', 'create', 'post', 'export'] as const
+export type PermAction = typeof ACTIONS[number]
+export interface Role { id: string; name: string; description: string; locked?: boolean; perms: Partial<Record<ModuleId, PermAction[]>> }
+export interface AppUser { id: string; name: string; email: string; roleId: string; branches: 'all' | string[]; active: boolean }

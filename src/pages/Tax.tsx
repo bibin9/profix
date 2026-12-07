@@ -1,0 +1,294 @@
+import { useMemo, useState } from 'react'
+import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { journalFor, vatSummary, vatPeriods, ACC } from '../lib/accounting'
+import { pdcMaturity, statementOfAccount, statementEmail, fileVatReturn, payVatReturn, vatReturnFor, ftaAuditFile, corporateTax, fiscalYear, bookCorporateTax, ctDefaults, CT_THRESHOLD, SBR_REVENUE, postOpeningBalances, openingCheck, parseOpeningRows, bouncedCount, type OpeningInput } from '../lib/tax'
+import { invoiceBalance } from '../lib/engine'
+import { billBalance } from '../lib/accounting'
+import { DataTable, type Row } from '../components/DataTable'
+import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../components/ui'
+import { Kpi } from '../components/Kpi'
+import { DemoScope } from './Finance'
+import { printStatement } from '../lib/printDoc'
+import { WhatsAppButton } from '../components/WhatsApp'
+import { draftForStatement } from '../lib/whatsapp'
+import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today, round2, cx } from '../lib/util'
+
+/* ---------------- post-dated cheques ---------------- */
+export function ChequesPage() {
+  const { idx, openDrawer } = useApp()
+  const t = today()
+  const [tab, setTab] = useState<'Received' | 'Issued'>('Received')
+  const [status, setStatus] = useState('Live')
+  const m = pdcMaturity(idx.data, t)
+  const all = (idx.data.pdcs ?? []).filter(c => c.direction === (tab === 'Received' ? 'in' : 'out'))
+  const shown = all.filter(c => status === 'All' || (status === 'Live' ? ['In hand', 'Deposited', 'Issued'].includes(c.status) : c.status === status))
+  const rows: Row[] = shown.map(c => ({ _id: c.id, no: c.no, party: tab === 'Received' ? idx.customers.get(c.partyId)?.name : idx.suppliers.get(c.partyId)?.name, chequeNo: c.chequeNo, bank: c.bankName,
+    received: c.receivedOn, chequeDate: c.chequeDate, days: ['In hand', 'Deposited', 'Issued'].includes(c.status) ? daysBetween(t, c.chequeDate) : null, amount: c.amount, status: c.status })).sort((a, b) => String(a.chequeDate).localeCompare(String(b.chequeDate)))
+  const statuses = tab === 'Received' ? ['Live', 'In hand', 'Deposited', 'Cleared', 'Bounced', 'All'] : ['Live', 'Issued', 'Cleared', 'Cancelled', 'All']
+  return (
+    <div>
+      <PageHeader title="Post-Dated Cheques" subtitle={<span className="muted">Cheques dated in the future, from customers and to suppliers. They settle invoices when received and reach the bank on their date.</span>}
+        actions={<><Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'pdc-new', direction: 'in' })} data-testid="pdc-new-in">Receive cheque</Btn>
+          <Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'pdc-new', direction: 'out' })} data-testid="pdc-new-out">Issue cheque</Btn></>} />
+      <div className="kpis kpis-4">
+        <Kpi testid="pdc-in-hand" label="Cheques in hand" value={fmtAEDShort(m.inTotal)} sub={`${m.readyToDeposit} ready to deposit today`} icon={<Wallet size={18} />} onClick={() => { setTab('Received'); setStatus('In hand') }} />
+        <Kpi testid="pdc-week" label="Landing this week" value={fmtAEDShort(m.inDue + m.inWeek)} sub={`${fmtAEDShort(m.inLater)} later`} tone="blue" icon={<CalendarClock size={18} />} onClick={() => { setTab('Received'); setStatus('Live') }} />
+        <Kpi testid="pdc-issued" label="Cheques issued" value={fmtAEDShort(m.outTotal)} sub={`${fmtAEDShort(m.outDue + m.outWeek)} presented within 7 days`} tone="amber" icon={<Landmark size={18} />} onClick={() => { setTab('Issued'); setStatus('Live') }} />
+        <Kpi testid="pdc-bounced" label="Returned unpaid" value={String((idx.data.pdcs ?? []).filter(c => c.status === 'Bounced').length)} sub="Follow up with the customer" tone="red" icon={<AlertTriangle size={18} />} onClick={() => { setTab('Received'); setStatus('Bounced') }} />
+      </div>
+      <div className="toolbar slim">
+        <div className="seg" role="tablist">{(['Received', 'Issued'] as const).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => { setTab(o); setStatus('Live') }} data-testid={`pdc-tab-${o}`}>{o} ({(idx.data.pdcs ?? []).filter(c => c.direction === (o === 'Received' ? 'in' : 'out')).length})</button>)}</div>
+        <div className="seg" role="tablist">{statuses.map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o === 'Live' ? 'Not yet cleared' : o}</button>)}</div>
+      </div>
+      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'pdc', id: r._id })} empty={<EmptyState title="No cheques here">Record a cheque with the button above.</EmptyState>}
+        cols={[{ key: 'no', label: 'PDC' }, { key: 'party', label: tab === 'Received' ? 'Customer' : 'Supplier' }, { key: 'chequeNo', label: 'Cheque no.' }, { key: 'bank', label: 'Bank' }, { key: 'received', label: tab === 'Received' ? 'Received' : 'Issued', type: 'date' },
+          { key: 'chequeDate', label: 'Cheque date', type: 'date' }, { key: 'days', label: 'Days to go', render: r => r.days === null ? '' : Number(r.days) <= 0 ? <b className="ok-text">Due</b> : `${r.days} days` }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+      <DemoScope>Received cheques move from receivables to "Post-Dated Cheques Received" until they clear; issued cheques sit in "Post-Dated Cheques Issued" until the bank pays them. A cheque in hand still counts against the customer's credit limit.</DemoScope>
+    </div>
+  )
+}
+
+/* ---------------- statements of account ---------------- */
+export function StatementsPage() {
+  const { idx, openDrawer, can } = useApp()
+  const t = today()
+  const [kind, setKind] = useState<'customer' | 'supplier'>('customer')
+  const parties = kind === 'customer' ? idx.data.customers : idx.data.suppliers
+  const [pid, setPid] = useState('')
+  const [from, setFrom] = useState(fiscalYear(idx.data, t).from)
+  const [to, setTo] = useState(t)
+  const summary = parties.map(p => {
+    const open = kind === 'customer' ? idx.data.invoices.filter(i => i.customerId === p.id).reduce((s, i) => s + invoiceBalance(i), 0) : idx.data.bills.filter(b => b.supplierId === p.id).reduce((s, b) => s + billBalance(b), 0)
+    const overdue = kind === 'customer' ? idx.data.invoices.filter(i => i.customerId === p.id && i.dueDate < t).reduce((s, i) => s + invoiceBalance(i), 0) : idx.data.bills.filter(b => b.supplierId === p.id && b.dueDate < t).reduce((s, b) => s + billBalance(b), 0)
+    return { p, open: round2(open), overdue: round2(overdue) }
+  }).filter(x => x.open > 0 || x.p.id === pid).sort((a, b) => b.open - a.open)
+  const cur = pid || summary[0]?.p.id || ''
+  const party = parties.find(p => p.id === cur)
+  const s = cur ? statementOfAccount(idx.data, kind, cur, from, to) : null
+  const mail = kind === 'customer' && cur ? statementEmail(idx.data, cur, from, to) : null
+  return (
+    <div>
+      <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
+        actions={s && party ? <><Btn icon={<Printer size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to)} data-testid="soa-print">Print statement</Btn>
+          {mail && <a className={cx('btn btn-primary', !party.email && 'btn-denied')} href={mail.href} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {party.contact}</a>}
+          {kind === 'customer' && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={() => draftForStatement(idx.data, cur, from, to, s.closing)} />}</> : undefined} />
+      <div className="toolbar slim">
+        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
+        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><select value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
+        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+      </div>
+      <div className="soa-layout">
+        <Section title={`Open balances (${summary.length})`} className="soa-list">
+          {summary.map(x => <button key={x.p.id} className={cx('soa-pick', x.p.id === cur && 'on')} onClick={() => setPid(x.p.id)} data-testid={`soa-pick-${x.p.id}`}><span>{x.p.name}{kind === 'customer' && bouncedCount(idx.data, x.p.id) > 0 ? <small className="bad-text"> · returned cheque</small> : null}</span><b>{fmtAED(x.open)}</b>{x.overdue > 0 && <small className="bad-text">{fmtAED(x.overdue)} overdue</small>}</button>)}
+        </Section>
+        {s && party ? <div>
+          <div className="soa-head card">
+            <div><small>Opening {fmtDate(from)}</small><b>{fmtAED(s.opening)}</b></div>
+            <div><small>{kind === 'customer' ? 'Invoiced' : 'Paid and returned'}</small><b>{fmtAED(kind === 'customer' ? s.debits : s.debits)}</b></div>
+            <div><small>{kind === 'customer' ? 'Paid and credited' : 'Billed'}</small><b>{fmtAED(s.credits)}</b></div>
+            <div className="soa-close"><small>Balance {fmtDate(to)}</small><b data-testid="soa-closing">{fmtAED(s.closing)}</b></div>
+            {s.pdcHeld > 0 && <div><small>Post-dated cheques</small><b>{fmtAED(s.pdcHeld)}</b></div>}
+          </div>
+          <div className="aging-strip" data-testid="soa-aging">{([['Not due', s.aging.current], ['1–30 days', s.aging.d30], ['31–60', s.aging.d60], ['61–90', s.aging.d90], ['Over 90', s.aging.over]] as const).map(([k, v]) => <div key={k} className={cx(v > 0 && k !== 'Not due' && 'late')}><small>{k}</small><b>{fmtAED(v)}</b></div>)}</div>
+          <div className="card table-card"><DataTable rows={[{ _id: 'open', date: from, doc: '', ref: '', memo: 'Opening balance', debit: null, credit: null, balance: s.opening }, ...s.lines.map((l, i) => ({ _id: String(i), ...l, debit: l.debit || null, credit: l.credit || null }))]}
+            onRowClick={r => { const l = s.lines[Number(r._id)]; if (l?.open) openDrawer({ kind: l.open.kind, id: l.open.id } as never) }}
+            cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Details' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }]} /></div>
+        </div> : <EmptyState title="Nothing open">Every account is settled.</EmptyState>}
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- VAT 201 ---------------- */
+export function Vat201Page() {
+  const { idx, act, user, busy, toast } = useApp()
+  const t = today()
+  const periods = vatPeriods(t, 4)
+  const [pid, setPid] = useState(periods[0].id)
+  const p = periods.find(x => x.id === pid) ?? periods[0]
+  const v = vatSummary(idx, p.from, p.to)
+  const filed = vatReturnFor(idx.data, p.id)
+  const due = addDays(p.to, 28)
+  const ended = p.to < t
+  const state = filed ? 'Filed' : ended ? (due < t ? 'Due to file' : 'Not filed') : 'Open'
+  const banks = idx.data.accounts.filter(a => a.bank)
+  const [bank, setBank] = useState(banks[0]?.code ?? ACC.bank)
+  const faf = () => { const f = ftaAuditFile(idx, p.from, p.to); downloadText(`FAF_${idx.data.company.trn}_${p.id}.csv`, f.csv); toast('ok', `FTA audit file downloaded: ${f.counts.supplies} supply lines, ${f.counts.purchases} purchase lines, ${f.counts.gl} ledger lines.`) }
+  const row = (box: string, label: string, net: number | null, vat: number | null, testid?: string) => <tr><td>{box}. {label}</td><td className="num">{net === null ? '' : fmtAED(net)}</td><td className="num" data-testid={testid}>{vat === null ? '' : fmtAED(vat)}</td></tr>
+  return (
+    <div>
+      <PageHeader title="VAT Return (VAT 201)" subtitle={<span className="muted">The FTA's VAT 201 boxes, filled from posted invoices, credit notes and bills. File it here to lock the period.</span>}
+        actions={<><Btn icon={<Download size={16} />} onClick={faf} data-testid="vat-faf">FTA audit file</Btn><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
+      <div className="toolbar slim"><label className="tf"><span>Tax period</span><select value={pid} onChange={e => setPid(e.target.value)} data-testid="vat-period">{periods.map(x => <option key={x.id} value={x.id}>{x.label}{vatReturnFor(idx.data, x.id) ? ' · filed' : ''}</option>)}</select></label>
+        <StatusBadge status={state} /><span className="muted small">{filed ? `Filed ${fmtDate(filed.filedOn)} as ${filed.no}${filed.paidOn ? `, paid ${fmtDate(filed.paidOn)}` : ''}` : `Filing and payment due ${fmtDate(due)}${daysBetween(t, due) >= 0 ? ` (in ${daysBetween(t, due)} days)` : ` (${-daysBetween(t, due)} days ago)`}`}</span></div>
+      {filed && <p className="banner small" data-testid="vat-locked"><Lock size={15} aria-hidden /> {p.label} is filed and locked. Invoices, credit notes and bills can no longer be dated inside it.</p>}
+      <div className="two-col">
+        <Section title="VAT on sales and all other outputs">
+          <table className="dt statement"><thead><tr><th>Box</th><th className="num">Amount (AED)</th><th className="num">VAT (AED)</th></tr></thead><tbody>
+            {v.emirates.map((e, i) => <tr key={e.emirate}><td>1{String.fromCharCode(97 + i)}. Standard rated supplies in {e.emirate}</td><td className="num">{fmtAED(e.net)}</td><td className="num">{fmtAED(e.vat)}</td></tr>)}
+            {row('2', 'Tax refunds provided to tourists', 0, 0)}
+            {row('3', 'Supplies subject to the reverse charge', v.box3.net, v.box3.vat, 'vat-box3')}
+            {row('4', 'Zero rated supplies (exports)', v.box4, null, 'vat-box4')}
+            {row('5', 'Exempt supplies', v.box5, null)}
+            {row('6', 'Goods imported into the UAE', v.box6.net, v.box6.vat, 'vat-box6')}
+            {row('7', 'Adjustments to goods imported', 0, 0)}
+            <tr className="st-total"><td>8. Totals</td><td className="num">{fmtAED(v.outNet)}</td><td className="num" data-testid="vat-out">{fmtAED(v.outVat)}</td></tr>
+          </tbody></table>
+        </Section>
+        <Section title="VAT on expenses and all other inputs">
+          <table className="dt statement"><thead><tr><th>Box</th><th className="num">Amount (AED)</th><th className="num">Recoverable VAT</th></tr></thead><tbody>
+            {row('9', 'Standard rated expenses', v.box9.net, v.box9.vat)}
+            {row('10', 'Supplies subject to the reverse charge', v.box10.net, v.box10.vat, 'vat-box10')}
+            <tr className="st-total"><td>11. Totals</td><td className="num">{fmtAED(v.inNet)}</td><td className="num" data-testid="vat-in">{fmtAED(v.inVat)}</td></tr>
+          </tbody></table>
+          <div className="vat-net">
+            <div><span>12. Total value of due tax for the period</span><b>{fmtAED(v.outVat)}</b></div>
+            <div><span>13. Total value of recoverable tax for the period</span><b>{fmtAED(v.inVat)}</b></div>
+            <div className="vat-pay"><span>14. {v.payable >= 0 ? 'Payable tax for the period' : 'Refundable tax for the period'}</span><b data-testid="vat-payable">{fmtAED(Math.abs(v.payable))}</b></div>
+          </div>
+          <div className="vat-actions">
+            {!filed && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !ended} title={!ended ? 'The period has not ended yet' : undefined} icon={<FileText size={16} />} onClick={() => act(d => fileVatReturn(d, p.id, user.id), `${p.label} filed. The period is locked and AED ${fmtAED(v.payable)} moved to VAT due to the FTA.`)} data-testid="vat-file">{ended ? 'Mark as filed with the FTA' : 'File after the period ends'}</Btn>}
+            {filed && !filed.paidOn && filed.payable > 0 && <><select value={bank} onChange={e => setBank(e.target.value)} aria-label="Pay from">{banks.map(b => <option key={b.code} value={b.code}>{b.name}</option>)}</select>
+              <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => payVatReturn(d, filed.id, bank, user.id), `VAT for ${p.label} paid to the FTA.`)} data-testid="vat-pay">Pay {fmtAED(filed.payable)} to the FTA</Btn></>}
+            {filed?.paidOn && <span className="ok-text"><CheckCircle2 size={15} /> Paid {fmtDate(filed.paidOn)}</span>}
+          </div>
+        </Section>
+      </div>
+      <Section title="Filed returns">
+        <table className="dt"><thead><tr><th>Return</th><th>Period</th><th>Filed</th><th className="num">Output VAT</th><th className="num">Input VAT</th><th className="num">Payable</th><th>Paid</th></tr></thead><tbody>
+          {(idx.data.vatReturns ?? []).length === 0 && <tr><td colSpan={7} className="empty-cell">No returns filed yet.</td></tr>}
+          {[...(idx.data.vatReturns ?? [])].reverse().map(r => <tr key={r.id}><td><b>{r.no}</b></td><td>{r.label}</td><td>{fmtDate(r.filedOn)}</td><td className="num">{fmtAED(r.outVat)}</td><td className="num">{fmtAED(r.inVat)}</td><td className="num">{fmtAED(r.payable)}</td><td>{r.paidOn ? fmtDate(r.paidOn) : <StatusBadge status="Unpaid" />}</td></tr>)}
+        </tbody></table>
+      </Section>
+      <DemoScope>Demo scope: standard rated (5%), zero rated exports and reverse charge on imports from overseas suppliers are modelled. Tourist refunds, exempt supplies, profit margin scheme and voluntary disclosures are not. The FTA audit file follows the FAF layout as CSV. Check every figure with your tax agent before filing on EmaraTax.</DemoScope>
+    </div>
+  )
+}
+
+/* ---------------- corporate tax ---------------- */
+export function CorporateTaxPage() {
+  const { idx, act, user, busy, can } = useApp()
+  const entries = useMemo(() => journalFor(idx), [idx])
+  const t = today(), fy = fiscalYear(idx.data, t)
+  const [to, setTo] = useState(t)
+  const s = idx.data.ct ?? ctDefaults()
+  const ct = corporateTax(idx, entries, fy.from, to, s)
+  const set = (patch: Partial<typeof s>) => act(d => { d.ct = { ...(d.ct ?? ctDefaults()), ...patch } })
+  const editable = can('finance', 'post')
+  const num = (k: 'entertainment' | 'fines' | 'exemptIncome' | 'lossBroughtForward', label: string, hint: string) =>
+    <Field label={label} hint={hint}><input type="number" min={0} value={s[k] || ''} placeholder="0" disabled={!editable} onChange={e => set({ [k]: Number(e.target.value) || 0 })} data-testid={`ct-${k}`} /></Field>
+  return (
+    <div>
+      <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for {fy.label}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={fy.from} max={fy.to} onChange={e => setTo(e.target.value)} /></label>
+        <span className="muted small">Tax period {fmtDate(fy.from)} to {fmtDate(fy.to)} · return and payment due {fmtDate(ct.due)}</span></div>
+      <div className="kpis kpis-4">
+        <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(ct.revenue)} sub={ct.revenue <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} onClick={() => {}} />
+        <Kpi testid="ct-profit" label="Accounting profit" value={fmtAEDShort(ct.profit)} sub="Before corporate tax" tone="blue" icon={<Wallet size={18} />} onClick={() => {}} />
+        <Kpi testid="ct-taxable" label="Taxable income" value={fmtAEDShort(ct.taxable)} sub={`${fmtAEDShort(Math.max(0, CT_THRESHOLD - ct.taxable))} left in the 0% band`} tone="navy" icon={<FileText size={18} />} onClick={() => {}} />
+        <Kpi testid="ct-tax" label="Corporate tax" value={fmtAED(ct.tax)} sub={ct.sbr ? 'Small business relief elected' : ct.taxBooked ? `${fmtAED(ct.taxBooked)} already provided` : 'No provision booked yet'} tone={ct.tax > 0 ? 'amber' : 'green'} icon={<CheckCircle2 size={18} />} onClick={() => {}} />
+      </div>
+      <div className="two-col">
+        <Section title="Computation">
+          <table className="dt statement"><tbody>
+            <tr><td>Accounting profit before tax</td><td className="num">{fmtAED(ct.profit)}</td></tr>
+            <tr><td>Add: 50% of client entertainment</td><td className="num">{fmtAED(ct.entertainment)}</td></tr>
+            <tr><td>Add: fines and penalties</td><td className="num">{fmtAED(ct.fines)}</td></tr>
+            <tr><td>Less: exempt income (dividends, qualifying gains)</td><td className="num">({fmtAED(ct.exempt)})</td></tr>
+            <tr className="st-total"><td>Adjusted profit</td><td className="num">{fmtAED(ct.adjusted)}</td></tr>
+            <tr><td>Less: tax losses brought forward (up to 75%)</td><td className="num">({fmtAED(ct.lossUsed)})</td></tr>
+            <tr className="st-total"><td>Taxable income</td><td className="num" data-testid="ct-taxable-amt">{fmtAED(ct.taxable)}</td></tr>
+            <tr><td>At 0% (first AED 375,000)</td><td className="num">{fmtAED(ct.zeroBand)}</td></tr>
+            <tr><td>At 9%</td><td className="num">{fmtAED(ct.ninePct)}</td></tr>
+            <tr className="st-total"><td>Corporate tax {ct.sbr ? '(small business relief: nil)' : ''}</td><td className="num" data-testid="ct-tax-amt">{fmtAED(ct.tax)}</td></tr>
+          </tbody></table>
+          <div className="vat-actions"><Btn perm={['finance', 'post']} variant="primary" disabled={busy || Math.abs(ct.toBook) < 0.01} onClick={() => act(d => bookCorporateTax(d, user.id, to), 'Corporate tax provision booked to the ledger.')} data-testid="ct-book">{Math.abs(ct.toBook) < 0.01 ? 'Provision is up to date' : `Book provision of ${fmtAED(ct.toBook)}`}</Btn></div>
+        </Section>
+        <Section title="Adjustments">
+          <div className="form-grid">
+            {num('entertainment', 'Client entertainment (AED)', 'Taken from account 6800 if higher')}
+            {num('fines', 'Fines and penalties (AED)', 'Not deductible')}
+            {num('exemptIncome', 'Exempt income (AED)', 'Dividends, qualifying participation gains')}
+            {num('lossBroughtForward', 'Tax losses brought forward (AED)', 'Offset up to 75% of taxable income')}
+          </div>
+          <label className={cx('check-row', !ct.sbrEligible && 'muted')}><input type="checkbox" checked={s.sbr} disabled={!editable || !ct.sbrEligible} onChange={e => set({ sbr: e.target.checked })} data-testid="ct-sbr" /> Elect small business relief {ct.sbrEligible ? '(revenue AED 3m or less, periods ending by 31 Dec 2026)' : '(not available: revenue over AED 3m or period ends after 2026)'}</label>
+        </Section>
+      </div>
+      <DemoScope>Estimate only. Transfer pricing, related-party payments, interest limits, free zone qualifying income, groups and withholding tax are not modelled. Check with your tax agent before filing on EmaraTax.</DemoScope>
+    </div>
+  )
+}
+
+/* ---------------- opening balances ---------------- */
+const blank = (): OpeningInput => ({ date: today(), accounts: [], invoices: [], bills: [] })
+export function OpeningBalancesPage() {
+  const { idx, act, user, busy, toast } = useApp()
+  const [p, setP] = useState<OpeningInput>(blank)
+  const [paste, setPaste] = useState<{ kind: 'customer' | 'supplier'; text: string } | null>(null)
+  const accounts = idx.data.accounts.filter(a => ![ACC.ar, ACC.ap, ACC.inventory, ACC.opening, ACC.grni, ACC.transit].includes(a.code as '1200'))
+  const chk = openingCheck(p)
+  const amt = (code: string, side: 'debit' | 'credit') => p.accounts.find(l => l.account === code)?.[side] ?? 0
+  const setAmt = (code: string, side: 'debit' | 'credit', v: number) => setP(x => {
+    const ex = x.accounts.find(l => l.account === code)
+    const line = { account: code, debit: side === 'debit' ? v : 0, credit: side === 'credit' ? v : 0 }
+    return { ...x, accounts: ex ? x.accounts.map(l => l.account === code ? line : l) : [...x.accounts, line] }
+  })
+  const apply = () => {
+    if (!paste) return
+    const rows = parseOpeningRows(idx.data, paste.kind, paste.text)
+    if (!rows.length) { toast('err', 'No rows found. Use one line per document: code or name, number, date, due date, amount.'); return }
+    setP(x => paste.kind === 'customer' ? { ...x, invoices: [...x.invoices, ...rows as OpeningInput['invoices']] } : { ...x, bills: [...x.bills, ...rows as OpeningInput['bills']] })
+    toast('ok', `${rows.length} rows added. Check the ones without a ${paste.kind}.`); setPaste(null)
+  }
+  const docRows = (kind: 'customer' | 'supplier') => {
+    const list = kind === 'customer' ? p.invoices : p.bills
+    const parties = kind === 'customer' ? idx.data.customers : idx.data.suppliers
+    const upd = (i: number, patch: Record<string, unknown>) => setP(x => kind === 'customer' ? { ...x, invoices: x.invoices.map((r, j) => j === i ? { ...r, ...patch } : r) } : { ...x, bills: x.bills.map((r, j) => j === i ? { ...r, ...patch } : r) })
+    return (
+      <table className="dt line-table"><thead><tr><th>{kind === 'customer' ? 'Customer' : 'Supplier'}</th><th>{kind === 'customer' ? 'Invoice no.' : 'Supplier invoice no.'} <span className="muted small">(optional)</span></th><th>Date</th><th>Due</th><th className="num">{kind === 'customer' ? 'Receivable, Dr (AED)' : 'Payable, Cr (AED)'}</th><th aria-label="Remove" /></tr></thead><tbody>
+        {list.length === 0 && <tr><td colSpan={6} className="empty-cell">None yet. Add a row, add every {kind} at once, or paste from a spreadsheet.</td></tr>}
+        {list.map((r, i) => { const pid = 'customerId' in r ? r.customerId : (r as { supplierId: string }).supplierId; return <tr key={i}>
+          <td><select value={pid} onChange={e => upd(i, kind === 'customer' ? { customerId: e.target.value } : { supplierId: e.target.value })} data-testid={`ob-${kind}-party-${i}`} className={cx(!pid && 'bad')}><option value="">Choose…</option>{parties.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
+          <td><input value={r.ref} onChange={e => upd(i, { ref: e.target.value })} data-testid={`ob-${kind}-ref-${i}`} /></td>
+          <td><input type="date" value={r.date} onChange={e => upd(i, { date: e.target.value })} /></td>
+          <td><input type="date" value={r.dueDate} onChange={e => upd(i, { dueDate: e.target.value })} /></td>
+          <td className="num"><input type="number" className="amt" value={r.amount || ''} onChange={e => upd(i, { amount: Number(e.target.value) })} data-testid={`ob-${kind}-amt-${i}`} /></td>
+          <td><button className="link small" aria-label="Remove row" onClick={() => setP(x => kind === 'customer' ? { ...x, invoices: x.invoices.filter((_, j) => j !== i) } : { ...x, bills: x.bills.filter((_, j) => j !== i) })}>Remove</button></td></tr> })}
+      </tbody></table>
+    )
+  }
+  const post = () => { let no = ''; if (act(d => { no = postOpeningBalances(d, p, user.id).no }, () => `${no} posted. Customers and suppliers now show their opening balances.`)) setP(blank()) }
+  return (
+    <div>
+      <PageHeader title="Opening Balances" subtitle={<span className="muted">Moving from another system? Enter balances on your go-live date: bank, assets, loans and equity by account, and what each customer owes you and you owe each supplier (party-wise, or invoice by invoice).</span>}
+        actions={<Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={post} data-testid="ob-post">Post opening balances</Btn>} />
+      <div className="toolbar slim"><label className="tf"><span>Go-live date</span><input type="date" value={p.date} onChange={e => setP(x => ({ ...x, date: e.target.value }))} data-testid="ob-date" /></label>
+        <div className={cx('ob-check', chk.toEquity === 0 ? 'ok' : 'warn')} data-testid="ob-check"><span>Debits {fmtAED(chk.dr)}</span><span>Credits {fmtAED(chk.cr)}</span><b>{chk.toEquity === 0 ? 'Balanced' : `${fmtAED(Math.abs(chk.toEquity))} goes to Opening Balance Equity`}</b></div></div>
+      <div className="two-col">
+        <Section title="Account balances" className="ob-accounts">
+          <table className="dt line-table"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead><tbody>
+            {accounts.map(a => <tr key={a.code}><td>{a.code} {a.name} <small className="muted">{a.type}</small></td>
+              <td className="num"><input type="number" className="amt" value={amt(a.code, 'debit') || ''} onChange={e => setAmt(a.code, 'debit', Number(e.target.value))} aria-label={`Debit ${a.name}`} data-testid={`ob-dr-${a.code}`} /></td>
+              <td className="num"><input type="number" className="amt" value={amt(a.code, 'credit') || ''} onChange={e => setAmt(a.code, 'credit', Number(e.target.value))} aria-label={`Credit ${a.name}`} data-testid={`ob-cr-${a.code}`} /></td></tr>)}
+          </tbody></table>
+          <p className="muted small">Receivables and payables come from the open documents on the right. Stock comes from Opening Stock, so every item has a quantity and cost.</p>
+        </Section>
+        <div>
+          <p className="small muted">Customer and supplier opening balances: enter one line per party with its total, or one line per old invoice or bill so each can be collected or paid on its own. Lines with no number get OB-code. Rows left at zero are skipped. A balance can also be entered when creating the customer or supplier.</p>
+          {(['customer', 'supplier'] as const).map(k => <Section key={k} title={k === 'customer' ? `Customer opening balances (receivable) · ${fmtAED(chk.ar)}` : `Supplier opening balances (payable) · ${fmtAED(chk.ap)}`}
+            actions={<><Btn size="sm" onClick={() => setP(x => k === 'customer' ? { ...x, invoices: [...x.invoices, { customerId: '', ref: '', date: x.date, dueDate: x.date, amount: 0 }] } : { ...x, bills: [...x.bills, { supplierId: '', ref: '', date: x.date, dueDate: x.date, amount: 0 }] })} data-testid={`ob-add-${k}`}>Add row</Btn>
+              <Btn size="sm" onClick={() => setP(x => { const have = new Set(k === 'customer' ? x.invoices.map(r => r.customerId) : x.bills.map(r => r.supplierId)); const all = (k === 'customer' ? idx.data.customers : idx.data.suppliers).filter(c => !c.internal && c.id !== 'c-walkin' && !have.has(c.id))
+                return k === 'customer' ? { ...x, invoices: [...x.invoices, ...all.map(c => ({ customerId: c.id, ref: '', date: x.date, dueDate: x.date, amount: 0 }))] } : { ...x, bills: [...x.bills, ...all.map(c => ({ supplierId: c.id, ref: '', date: x.date, dueDate: x.date, amount: 0 }))] } })} data-testid={`ob-all-${k}`}>Add every {k}</Btn>
+              <Btn size="sm" onClick={() => setPaste({ kind: k, text: '' })} data-testid={`ob-paste-${k}`}>Paste from spreadsheet</Btn></>}>
+            {paste?.kind === k && <div className="ob-paste"><textarea rows={4} value={paste.text} onChange={e => setPaste({ kind: k, text: e.target.value })} placeholder={k === 'customer' ? 'C-001, OLD-1042, 2026-10-12, 2026-11-11, 12500' : 'S-002, CC-88812, 2026-10-20, 2026-12-04, 8400'} data-testid="ob-paste-text" />
+              <Btn size="sm" variant="primary" onClick={apply} data-testid="ob-paste-apply">Add rows</Btn></div>}
+            {docRows(k)}
+          </Section>)}
+        </div>
+      </div>
+      {(idx.data.openingBatches ?? []).length > 0 && <Section title="Posted">{idx.data.openingBatches!.map(b => <div key={b.id} className="wh-row"><span><b>{b.no}</b> · go-live {fmtDate(b.date)} · {b.invoiceIds.length} invoices, {b.billIds.length} bills</span><span>{idx.data.users.find(u => u.id === b.by)?.name}</span></div>)}</Section>}
+    </div>
+  )
+}

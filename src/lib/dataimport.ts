@@ -1,0 +1,602 @@
+/* Bulk import (data migration): bring items, opening stock, customers, suppliers, employees, ledger accounts and opening
+   ledger balances in from Excel or CSV when a company moves from another system or from spreadsheets.
+   Reading the sheet, matching its columns, checking every row and posting the good ones all happen here, with no browser
+   needed, so the same steps run in the tests. A Tally export is turned into the same rows in tally.ts. */
+import type { Data, Employee, EmpStatus, Item, ModuleId, Party, PermAction } from './types'
+import { addItem, addParty, fail, nextNo, updateItem, updateParty } from './engine'
+import { postOpeningStock, type OpeningLine } from './trade'
+import { postOpeningBalances } from './tax'
+import { addAccountUnder, allGroups, updateAccount } from './coa'
+import { audit } from './approvals'
+import { ACC } from './accounting'
+import { CURRENCIES } from './currency'
+import { addUnit, simpleUnits } from './units'
+import { addDays, round2, round4, today, uid } from './util'
+
+export type ImportKind = 'items' | 'opening-stock' | 'customers' | 'suppliers' | 'employees' | 'accounts' | 'ledger-balances'
+export interface ImportCol { key: string; label: string; required?: boolean; hint: string; example: string; aliases?: string[] }
+export interface ImportDef {
+  id: ImportKind; label: string; blurb: string; perm: [ModuleId, PermAction]
+  /** Rows match a record already in the system by this (shown to the user). */
+  matchBy?: string
+  /** Posts figures (opening stock or balances) and so needs the go-live date. */
+  posts: boolean
+  cols: ImportCol[]
+}
+
+const C = (key: string, label: string, hint: string, example: string, more: { required?: boolean; aliases?: string[] } = {}): ImportCol => ({ key, label, hint, example, ...more })
+const R = { required: true }
+
+export const IMPORT_DEFS: ImportDef[] = [
+  { id: 'items', label: 'Items', blurb: 'Products and services with unit, category, cost and price. Add an opening quantity to bring in stock in the same go.', perm: ['inventory', 'create'], matchBy: 'SKU', posts: true, cols: [
+    C('sku', 'SKU', 'Your item code. Existing SKUs are updated.', 'LED-50', { ...R, aliases: ['item code', 'code', 'product code', 'part no', 'part number', 'stock code'] }),
+    C('name', 'Item name', 'Required for a new item.', 'LED Panel 50W', { ...R, aliases: ['name', 'description', 'item', 'product', 'product name', 'item description'] }),
+    C('barcode', 'Barcode', 'Must not repeat.', '6291000000501', { aliases: ['ean', 'upc'] }),
+    C('uom', 'Unit', 'Stock unit, such as PCS, BOX or KG. A unit not yet in Units of Measure is added.', 'PCS', { aliases: ['stock unit', 'uom', 'base unit', 'units'] }),
+    C('category', 'Category', 'Blank: General.', 'Lighting', { aliases: ['stock category', 'item category'] }),
+    C('group', 'Stock group', 'Blank: the category.', 'Indoor Lighting', { aliases: ['group', 'item group', 'sub category'] }),
+    C('cost', 'Standard cost', 'Cost of one, in AED.', '42.50', { aliases: ['cost', 'cost price', 'purchase price', 'standard cost aed', 'buying price'] }),
+    C('price', 'List price', 'Selling price of one, in AED.', '65', { aliases: ['price', 'selling price', 'sale price', 'sales price', 'rate', 'mrp'] }),
+    C('reorderLevel', 'Reorder level', 'Blank: 0.', '20', { aliases: ['reorder', 'min stock', 'minimum stock', 'reorder qty'] }),
+    C('minPrice', 'Bottom price', 'Lowest price it may be sold at.', '55', { aliases: ['minimum price', 'floor price', 'min price'] }),
+    C('brand', 'Brand', '', 'Philips'),
+    C('hsCode', 'HS code', 'Customs tariff code.', '9405.11.00', { aliases: ['hs', 'hsn', 'hsn code', 'tariff code'] }),
+    C('origin', 'Country of origin', 'Two-letter code such as CN or AE.', 'CN', { aliases: ['origin', 'country'] }),
+    C('batchTracked', 'Track batch', 'Yes or No.', 'No', { aliases: ['batch tracked', 'batch', 'batch wise', 'lot tracked'] }),
+    C('shelfLifeDays', 'Shelf life (days)', 'Batch-tracked items only.', '', { aliases: ['shelf life'] }),
+    C('serialTracked', 'Track serial', 'Yes or No.', 'No', { aliases: ['serial tracked', 'serial'] }),
+    C('openingQty', 'Opening qty', 'Stock on hand at go-live. Blank: none.', '120', { aliases: ['opening stock', 'opening quantity', 'qty on hand', 'on hand', 'stock', 'quantity', 'qty'] }),
+    C('openingLocation', 'Opening location', 'Warehouse code or name. Blank: the default location.', 'DXB-MAIN', { aliases: ['location', 'warehouse', 'godown', 'store'] }),
+    C('openingRate', 'Opening rate', 'Cost of one for the opening stock. Blank: the standard cost.', '42.50', { aliases: ['opening cost', 'valuation rate', 'opening value rate'] }),
+  ] },
+  { id: 'opening-stock', label: 'Opening stock', blurb: 'Quantity and cost of each item by location, with batch and expiry where tracked. Posted as one opening stock entry.', perm: ['inventory', 'post'], posts: true, cols: [
+    C('sku', 'SKU', 'Item code or barcode of an item already set up.', 'LED-12', { ...R, aliases: ['item code', 'code', 'item', 'barcode', 'part no'] }),
+    C('location', 'Location', 'Warehouse code or name. Blank: the default location.', 'DXB-MAIN', { aliases: ['warehouse', 'godown', 'store', 'branch'] }),
+    C('qty', 'Quantity', 'In the item’s stock unit.', '40', { ...R, aliases: ['qty', 'opening qty', 'on hand', 'stock', 'closing qty', 'closing stock'] }),
+    C('rate', 'Rate', 'Cost of one, in AED. Or give the value instead.', '12.50', { aliases: ['cost', 'unit cost', 'valuation rate', 'rate aed', 'avg cost', 'average cost'] }),
+    C('value', 'Value', 'Total cost of the line, in AED, if you have no rate.', '', { aliases: ['amount', 'total value', 'stock value', 'closing value'] }),
+    C('batch', 'Batch', 'Required for batch-tracked items.', '', { aliases: ['batch no', 'lot', 'lot no', 'batch number'] }),
+    C('expiry', 'Expiry', 'Date the batch expires.', '', { aliases: ['expiry date', 'exp', 'best before'] }),
+  ] },
+  ...(['customers', 'suppliers'] as const).map((k): ImportDef => {
+    const cust = k === 'customers'
+    return { id: k, label: cust ? 'Customers' : 'Suppliers', blurb: cust ? 'Who you sell to, with credit terms and what each one owed you at go-live. Several rows for one customer bring in several open invoices.' : 'Who you buy from, with terms and what you owed each one at go-live. Several rows for one supplier bring in several open bills.', perm: ['crm', 'create'], matchBy: 'code, then name', posts: true, cols: [
+      C('code', cust ? 'Customer code' : 'Supplier code', 'Used to find one already here. New ones get the next code.', cust ? 'C014' : 'S009', { aliases: ['code', 'account code', 'party code', 'ledger code'] }),
+      C('name', 'Name', 'Company or person.', cust ? 'Gulf Lights Trading LLC' : 'Ningbo Lighting Co.', { ...R, aliases: ['company', 'company name', 'customer name', 'supplier name', 'party', 'party name', 'ledger name', 'account name'] }),
+      C('contact', 'Contact person', '', 'Omar Saleh', { aliases: ['contact', 'contact name'] }),
+      C('phone', 'Phone', '', '+971 4 555 0101', { aliases: ['mobile', 'tel', 'telephone'] }),
+      C('email', 'Email', '', 'accounts@example.ae', { aliases: ['e mail', 'mail'] }),
+      C('city', 'City', 'City or emirate.', 'Dubai', { aliases: ['emirate', 'state', 'location', 'address'] }),
+      C('trn', 'TRN', 'VAT number: 15 digits.', '100123456700003', { aliases: ['vat no', 'vat number', 'tax number', 'trn no', 'tin'] }),
+      C('creditDays', 'Credit days', 'Blank: 30.', '30', { aliases: ['credit period', 'terms', 'payment terms', 'credit terms'] }),
+      ...(cust ? [C('creditLimit', 'Credit limit', 'AED; blank or 0: no limit.', '50000', { aliases: ['limit'] }), C('category', 'Business type', 'What kind of business they are: Contractor, Hospitality, Retail & malls…', 'Contractor', { aliases: ['category', 'segment', 'customer category', 'business', 'industry'] })] : []),
+      C('currency', 'Currency', 'Billing currency. Blank: AED.', 'AED', { aliases: ['ccy'] }),
+      C('openingBalance', 'Opening balance', cust ? 'What they owed you at go-live (AED).' : 'What you owed them at go-live (AED).', '12500', { aliases: ['opening', 'balance', 'outstanding', 'amount due', 'opening amount', 'closing balance'] }),
+      C('openingRef', 'Invoice no.', cust ? 'Old invoice number. Blank: OB-code.' : 'Supplier’s bill number. Blank: OB-code.', cust ? 'INV-2291' : 'NB-7781', { aliases: ['reference', 'ref', 'bill no', 'invoice number', 'document no', 'opening ref'] }),
+      C('openingDate', 'Invoice date', 'Blank: the go-live date.', '2026-11-15', { aliases: ['bill date', 'document date', 'date'] }),
+      C('dueDate', 'Due date', 'Blank: date plus credit days.', '2026-12-15', { aliases: ['due', 'due on'] }),
+    ] }
+  }),
+  { id: 'employees', label: 'Employees', blurb: 'Staff with department, pay, visa, Emirates ID and bank details for WPS.', perm: ['hr', 'create'], matchBy: 'employee no., then name', posts: false, cols: [
+    C('no', 'Employee no.', 'Blank: the next number.', 'EMP-120', { aliases: ['emp no', 'employee id', 'staff no', 'id', 'employee code'] }),
+    C('name', 'Name', 'As on the passport.', 'Ravi Menon', { ...R, aliases: ['employee name', 'full name', 'staff name'] }),
+    C('nationality', 'Nationality', '', 'Indian'),
+    C('department', 'Department', 'Required for a new employee.', 'Warehouse', { ...R, aliases: ['dept'] }),
+    C('designation', 'Job title', 'Required for a new employee.', 'Storekeeper', { ...R, aliases: ['designation', 'position', 'title', 'job'] }),
+    C('branch', 'Branch', 'Branch code or name. Blank: the first branch.', 'DXB', { aliases: ['branch code', 'location', 'site'] }),
+    C('joinDate', 'Joining date', 'Required for a new employee.', '2023-04-01', { ...R, aliases: ['join date', 'doj', 'date of joining', 'joined'] }),
+    C('email', 'Email', '', 'ravi@example.ae'),
+    C('phone', 'Phone', '', '+971 50 555 0102', { aliases: ['mobile'] }),
+    C('basic', 'Basic salary', 'Monthly, AED. Required for a new employee.', '2500', { ...R, aliases: ['basic', 'basic pay'] }),
+    C('housing', 'Housing allowance', 'Monthly, AED.', '1000', { aliases: ['housing', 'hra'] }),
+    C('transport', 'Transport allowance', 'Monthly, AED.', '300', { aliases: ['transport', 'travel allowance'] }),
+    C('other', 'Other allowance', 'Monthly, AED.', '0', { aliases: ['other', 'other allowances'] }),
+    C('eidNo', 'Emirates ID no.', '784-YYYY-NNNNNNN-N', '784-1990-1234567-1', { aliases: ['emirates id', 'eid', 'eid no'] }),
+    C('eidExpiry', 'Emirates ID expiry', '', '2027-03-31', { aliases: ['eid expiry'] }),
+    C('visaExpiry', 'Visa expiry', '', '2027-03-31', { aliases: ['residence expiry', 'visa expiry date'] }),
+    C('passportExpiry', 'Passport expiry', '', '2030-06-30', { aliases: ['passport expiry date'] }),
+    C('laborCardNo', 'Labour card no.', '', '12345678', { aliases: ['labor card no', 'labour card', 'labor card', 'work permit', 'mohre no'] }),
+    C('bank', 'Bank', '', 'Emirates NBD', { aliases: ['bank name'] }),
+    C('iban', 'IBAN', 'UAE IBANs start AE and have 23 characters.', 'AE070331234567890123456', { aliases: ['account no', 'iban no'] }),
+    C('routingCode', 'Routing code', 'WPS routing (agent) code.', '302620122', { aliases: ['routing', 'wps routing code', 'agent code'] }),
+    C('leaveBalance', 'Leave balance', 'Annual leave days owed at go-live.', '12', { aliases: ['leave', 'leave days'] }),
+    C('status', 'Status', 'Active, On leave or Left. Blank: Active.', 'Active'),
+  ] },
+  { id: 'accounts', label: 'Chart of accounts', blurb: 'Ledger accounts and the group each one sits under, such as Bank Accounts or Indirect Expenses.', perm: ['finance', 'create'], matchBy: 'code, then name', posts: false, cols: [
+    C('code', 'Code', 'Blank: the next free code for its type.', '6320', { aliases: ['account code', 'ledger code', 'gl code'] }),
+    C('name', 'Account name', '', 'Generator Rental', { ...R, aliases: ['name', 'ledger', 'ledger name', 'account'] }),
+    C('group', 'Group', 'The group it goes under, as in Chart of Accounts.', 'Indirect Expenses', { ...R, aliases: ['under', 'parent', 'account group', 'group name'] }),
+  ] },
+  { id: 'ledger-balances', label: 'Opening ledger balances', blurb: 'Bank, cash, assets, loans and capital at go-live (a trial balance). Customer and supplier balances go in their own imports, stock through opening stock.', perm: ['finance', 'post'], posts: true, cols: [
+    C('account', 'Account', 'Code or name of a ledger account.', '1110', { ...R, aliases: ['code', 'account code', 'ledger', 'ledger name', 'account name', 'name', 'particulars'] }),
+    C('debit', 'Debit', 'AED. Assets and expenses.', '85000', { aliases: ['dr', 'debit balance', 'debit amount'] }),
+    C('credit', 'Credit', 'AED. Liabilities, capital and income.', '', { aliases: ['cr', 'credit balance', 'credit amount'] }),
+  ] },
+]
+export const importDef = (k: ImportKind) => IMPORT_DEFS.find(x => x.id === k)!
+
+/* ---------------- reading a sheet ---------------- */
+/** CSV, semicolon-separated or tab-separated text (rows copied from Excel paste as tabs). */
+export function parseDelimited(text: string): string[][] {
+  const src = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n')
+  const first = src.split('\n').find(l => l.trim()) ?? ''
+  const count = (ch: string) => first.split(ch).length - 1
+  const sep = count('\t') > 0 ? '\t' : count(';') > count(',') ? ';' : ','
+  const rows: string[][] = []
+  let row: string[] = [], cell = '', q = false
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    if (q) {
+      if (ch === '"' && src[i + 1] === '"') { cell += '"'; i++ }
+      else if (ch === '"') q = false
+      else cell += ch
+    } else if (ch === '"' && cell.trim() === '') { q = true; cell = '' }
+    else if (ch === sep) { row.push(cell); cell = '' }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = '' }
+    else cell += ch
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row) }
+  return rows.map(r => r.map(c => c.trim()))
+}
+
+export const normHead = (s: string) => s.toLowerCase().replace(/\*/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim()
+const blank = (r: string[]) => r.every(c => !String(c ?? '').trim())
+
+export interface ColumnMap { headerRow: number; map: Record<string, number>; unknown: string[]; missing: string[] }
+/** Find the header row (title lines above it are skipped) and which column holds each field. */
+export function mapColumns(def: ImportDef, rows: string[][]): ColumnMap {
+  const names = def.cols.map(c => ({ key: c.key, all: new Set([c.label, c.key, ...(c.aliases ?? [])].map(normHead)) }))
+  let best: ColumnMap = { headerRow: -1, map: {}, unknown: [], missing: def.cols.filter(c => c.required).map(c => c.label) }, bestN = 0
+  for (let r = 0; r < Math.min(rows.length, 20); r++) {
+    const map: Record<string, number> = {}, unknown: string[] = []
+    rows[r].forEach((h, i) => {
+      const n = normHead(String(h ?? '')); if (!n) return
+      // an exact label wins over an alias, so "Opening qty" is not taken for "Quantity"
+      const hit = names.find(x => !(x.key in map) && normHead(def.cols.find(c => c.key === x.key)!.label) === n) ?? names.find(x => !(x.key in map) && x.all.has(n))
+      if (hit) map[hit.key] = i; else unknown.push(String(h).trim())
+    })
+    const n = Object.keys(map).length
+    if (n > bestN) { bestN = n; best = { headerRow: r, map, unknown, missing: def.cols.filter(c => c.required && !(c.key in map) && !(def.id === 'employees' && c.key !== 'name') && !(def.id === 'items' && c.key === 'name')).map(c => c.label) } }
+  }
+  return best
+}
+
+export interface ImportRecord { line: number; values: Record<string, string> }
+/** The rows under the header as field → text, with blank rows dropped. `line` is the row number in the sheet. */
+export function toRecords(rows: string[][], cm: ColumnMap): ImportRecord[] {
+  if (cm.headerRow < 0) return []
+  return rows.slice(cm.headerRow + 1).map((r, i) => ({ line: cm.headerRow + i + 2, r })).filter(x => !blank(x.r))
+    .map(x => ({ line: x.line, values: Object.fromEntries(Object.entries(cm.map).map(([k, i]) => [k, String(x.r[i] ?? '').trim()])) }))
+}
+
+/* ---------------- reading values ---------------- */
+export function parseNum(s: string | undefined): number | undefined | null {
+  if (s == null) return undefined
+  let t = String(s).trim()
+  if (!t || t === '-') return undefined
+  let neg = false
+  if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1) }
+  t = t.replace(/\b(aed|dhs|dh)\b/gi, '').replace(/[\s,]/g, '')
+  if (/(dr|cr)$/i.test(t)) { if (/cr$/i.test(t)) neg = !neg; t = t.slice(0, -2) }
+  const n = Number(t)
+  return Number.isFinite(n) ? (neg ? -n : n) : null
+}
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+/** 2026-03-31, 31/03/2026, 31-03-26, 31-Mar-2026, 20260331 (Tally) or an Excel serial number. Day comes before month. */
+export function parseDate(s: string | undefined): string | undefined | null {
+  const t = String(s ?? '').trim()
+  if (!t) return undefined
+  const ok = (y: number, m: number, d: number) => { if (y < 100) y += 2000; const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; const dt = new Date(iso + 'T00:00:00Z'); return m >= 1 && m <= 12 && !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === iso ? iso : null }
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return ok(+m[1], +m[2], +m[3])
+  m = t.match(/^(\d{4})(\d{2})(\d{2})$/); if (m) return ok(+m[1], +m[2], +m[3])
+  m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/); if (m) return ok(+m[3], +m[2], +m[1])
+  m = t.match(/^(\d{1,2})[\s/-]([A-Za-z]{3})[A-Za-z]*[\s/-](\d{2,4})$/); if (m && MON.includes(m[2].toLowerCase())) return ok(+m[3], MON.indexOf(m[2].toLowerCase()) + 1, +m[1])
+  if (/^\d{5}(\.\d+)?$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(t)) * 86400000).toISOString().slice(0, 10)
+  return null
+}
+const yes = (s?: string) => /^(y|yes|true|1|on)$/i.test(String(s ?? '').trim())
+const no = (s?: string) => /^(n|no|false|0|off)$/i.test(String(s ?? '').trim())
+
+/* ---------------- checking rows ---------------- */
+export type RowStatus = 'new' | 'update' | 'skip' | 'error'
+export interface CheckedRow { line: number; values: Record<string, string>; status: RowStatus; label: string; errors: string[]; notes: string[] }
+export interface ImportOptions {
+  /** upsert: add new records and update ones already here; new-only: leave existing records as they are. */
+  mode: 'upsert' | 'new-only'
+  /** Go-live date for opening stock and balances. */
+  date: string
+  /** Default location for opening stock with no location given. */
+  wh: string
+}
+/** The go-live date suggested: the one already used for opening balances or stock, unless the books are closed through it. */
+export const defaultOptions = (d: Data): ImportOptions => {
+  const used = d.openingBatches?.[0]?.date ?? d.openings[0]?.date
+  return { mode: 'upsert', date: used && !(d.company.lockDate && used <= d.company.lockDate) ? used : today(), wh: d.warehouses[0]?.id ?? '' }
+}
+/** Why figures cannot be posted on this date, if they cannot. */
+export const dateProblem = (d: Data, date: string) => !date ? 'Choose the go-live date.' : d.company.lockDate && date <= d.company.lockDate ? `The books are closed through ${d.company.lockDate}: choose a go-live date after that, or ask Finance to reopen the period.` : ''
+
+const lc = (s: string) => s.trim().toLowerCase()
+const findWh = (d: Data, s: string) => { const k = lc(s); return k ? d.warehouses.find(w => lc(w.id) === k || lc(w.code) === k || lc(w.name) === k || lc(w.id) === `wh-${k}`) : undefined }
+const findBranch = (d: Data, s: string) => { const k = lc(s); return k ? d.branches.find(b => lc(b.id) === k || lc(b.code) === k || lc(b.name) === k || lc(b.city) === k) : undefined }
+const findAccount = (d: Data, s: string) => { const k = lc(s); return k ? d.accounts.find(a => lc(a.code) === k) ?? d.accounts.find(a => lc(a.name) === k) : undefined }
+const findGroup = (d: Data, s: string) => { const k = lc(s); return k ? allGroups(d).find(g => lc(g.name) === k || lc(g.id) === k) : undefined }
+const findParty = (d: Data, kind: 'customers' | 'suppliers', code: string, name: string) => (code ? d[kind].find(p => lc(p.code) === lc(code)) : undefined) ?? (name ? d[kind].find(p => lc(p.name) === lc(name)) : undefined)
+const findEmp = (d: Data, no: string, name: string) => (no ? d.employees.find(e => lc(e.no) === lc(no)) : undefined) ?? (name ? d.employees.find(e => lc(e.name) === lc(name)) : undefined)
+const UNIT_ALIAS: Record<string, string> = { NOS: 'PCS', NO: 'PCS', PC: 'PCS', PCS: 'PCS', PIECE: 'PCS', PIECES: 'PCS', EA: 'PCS', EACH: 'PCS', UNIT: 'PCS', UNITS: 'PCS', KGS: 'KG', KILO: 'KG', MTRS: 'MTR', M: 'MTR', METER: 'MTR', METRE: 'MTR', MTS: 'MTR', LTRS: 'LTR', L: 'LTR', LITRE: 'LTR', BOXES: 'BOX', CTNS: 'CTN', CARTON: 'CTN', DOZ: 'DZN', DOZEN: 'DZN', SETS: 'SET', PKTS: 'PKT', PACKET: 'PKT', ROLLS: 'ROLL', PLTS: 'PLT', PALLET: 'PLT' }
+/** A unit as written in an old system (Nos, Kgs, Mtrs) to a unit code here. */
+export function unitCode(d: Data, s: string) {
+  const u = s.trim().toUpperCase().replace(/[^A-Z0-9.]/g, '')
+  if (!u) return ''
+  if (simpleUnits(d).some(x => x.code === u)) return u
+  return UNIT_ALIAS[u] ?? u
+}
+/** The next free ledger code for an account type: 6xxx for expenses, 1xxx for assets and so on. */
+function nextCode(d: Data, type: string, taken: Set<string>) {
+  const base = { Asset: 1000, Liability: 2000, Equity: 3000, Income: 4000, Expense: 6000 }[type] ?? 9000
+  const used = [...d.accounts.map(a => a.code), ...taken].map(Number).filter(n => n >= base && n < base + 1000)
+  let n = Math.max(base, ...used) + 10
+  n = Math.ceil(n / 10) * 10
+  while (taken.has(String(n)) || d.accounts.some(a => a.code === String(n))) n += 10
+  return String(n)
+}
+
+/** Check every row against the company's data. Nothing is changed. */
+export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: ImportOptions): CheckedRow[] {
+  const out: CheckedRow[] = []
+  const row = (r: ImportRecord, label: string): CheckedRow => { const c: CheckedRow = { line: r.line, values: r.values, status: 'new', label, errors: [], notes: [] }; out.push(c); return c }
+  const num = (c: CheckedRow, key: string, label: string, { min = 0, int = false } = {}) => {
+    const v = parseNum(c.values[key]); if (v === undefined) return undefined
+    if (v === null) { c.errors.push(`${label} “${c.values[key]}” is not a number.`); return undefined }
+    if (v < min) { c.errors.push(`${label} cannot be below ${min}.`); return undefined }
+    if (int && !Number.isInteger(v)) { c.errors.push(`${label} must be a whole number.`); return undefined }
+    return v
+  }
+  const date = (c: CheckedRow, key: string, label: string) => { const v = parseDate(c.values[key]); if (v === null) c.errors.push(`${label} “${c.values[key]}” is not a date. Use 2026-03-31 or 31/03/2026.`); return v ?? undefined }
+  const existing = (c: CheckedRow, found: boolean, what: string) => { if (!found) return; if (o.mode === 'new-only') { c.status = 'skip'; c.notes.push(`${what} is already here: left as it is.`) } else c.status = 'update' }
+
+  if (kind === 'items') {
+    const seen = new Set<string>(), codes = new Set<string>()
+    for (const r of recs) {
+      const v = r.values, sku = (v.sku ?? '').trim().toUpperCase(), c = row(r, sku ? `${sku}${v.name ? ' · ' + v.name : ''}` : v.name || '(no SKU)')
+      if (!sku) { c.errors.push('Enter the SKU.'); continue }
+      if (seen.has(sku)) c.errors.push(`${sku} appears twice in the file.`); seen.add(sku)
+      const it = d.items.find(i => i.sku.toUpperCase() === sku)
+      existing(c, !!it, sku)
+      if (!it && !v.name?.trim()) c.errors.push('Enter the item name.')
+      if (v.barcode) {
+        if (d.items.some(i => i.barcode === v.barcode && i.sku.toUpperCase() !== sku)) c.errors.push(`Barcode ${v.barcode} is already used by another item.`)
+        if (codes.has(v.barcode)) c.errors.push(`Barcode ${v.barcode} appears twice in the file.`); codes.add(v.barcode)
+      }
+      if (v.uom) {
+        const u = unitCode(d, v.uom)
+        if (it && u !== it.uom) c.errors.push(`The stock unit of ${sku} is ${it.uom} and cannot change.`)
+        else if (!simpleUnits(d).some(x => x.code === u)) { if (/^[A-Z0-9.]{1,8}$/.test(u)) c.notes.push(`Unit ${u} will be added to Units of Measure.`); else c.errors.push(`Unit “${v.uom}” is not a unit code. Use a short code such as PCS or BOX.`) }
+      }
+      for (const [k, l] of [['cost', 'Standard cost'], ['price', 'List price'], ['minPrice', 'Bottom price']] as const) num(c, k, l)
+      num(c, 'reorderLevel', 'Reorder level'); num(c, 'shelfLifeDays', 'Shelf life', { int: true })
+      if (v.origin && !/^[A-Za-z]{2}$/.test(v.origin)) c.errors.push('Country of origin must be a two-letter code such as CN.')
+      for (const [k, l] of [['batchTracked', 'Track batch'], ['serialTracked', 'Track serial']] as const) if (v[k] && !yes(v[k]) && !no(v[k])) c.errors.push(`${l} must be Yes or No.`)
+      const q = num(c, 'openingQty', 'Opening qty')
+      if (q) {
+        const wh = v.openingLocation ? findWh(d, v.openingLocation) : d.warehouses.find(w => w.id === o.wh)
+        if (!wh) c.errors.push(v.openingLocation ? `Location “${v.openingLocation}” is not a warehouse here.` : 'Choose the default location for opening stock.')
+        const rate = num(c, 'openingRate', 'Opening rate') ?? num(c, 'cost', 'Standard cost') ?? it?.cost
+        if (!(rate && rate > 0)) c.errors.push('Enter the opening rate or the standard cost, so the stock has a value.')
+        if (yes(v.batchTracked) || (it?.batchTracked && !no(v.batchTracked))) c.errors.push(`${sku} is tracked by batch: bring its stock in with the Opening stock import, which has the batch number.`)
+        if (it?.hasVariants) c.errors.push(`${sku} is a template: enter stock against its variants.`)
+        if (wh && it && d.openings.length && hasOpening(d, it.sku, wh.id)) c.notes.push(`${sku} already has opening stock at ${wh.name}; this adds to it.`)
+        if (!Number.isInteger(q) && simpleUnits(d).find(x => x.code === (it?.uom ?? unitCode(d, v.uom || 'PCS')))?.whole !== false) c.errors.push('Opening qty must be a whole number for this unit.')
+        if (wh) c.notes.push(`Opening stock ${q} at ${wh.name}.`)
+      }
+    }
+  }
+
+  if (kind === 'opening-stock') {
+    const seen = new Set<string>()
+    for (const r of recs) {
+      const v = r.values, code = (v.sku ?? '').trim()
+      const it = d.items.find(i => lc(i.sku) === lc(code)) ?? d.items.find(i => i.barcode && i.barcode === code)
+      const c = row(r, it ? `${it.sku} · ${it.name}` : code || '(no item)')
+      if (!code) { c.errors.push('Enter the SKU.'); continue }
+      if (!it) { c.errors.push(`No item ${code}. Import or add the item first.`); continue }
+      if (it.hasVariants) c.errors.push(`${it.sku} is a template: enter stock against its variants.`)
+      const wh = v.location ? findWh(d, v.location) : d.warehouses.find(w => w.id === o.wh)
+      if (!wh) c.errors.push(v.location ? `Location “${v.location}” is not a warehouse here.` : 'Choose the default location.')
+      const q = num(c, 'qty', 'Quantity')
+      if (!q) c.errors.push('Enter a quantity above zero.')
+      else if (!Number.isInteger(q)) c.errors.push('Quantity must be a whole number.')
+      let rate = num(c, 'rate', 'Rate'); const value = num(c, 'value', 'Value')
+      if (!rate && value && q) rate = round4(value / q)
+      if (!(rate && rate > 0)) c.errors.push('Enter the rate or the value of the line.')
+      const batch = (v.batch ?? '').trim().toUpperCase()
+      if (it.batchTracked && !batch) c.errors.push(`${it.sku} is tracked by batch: enter the batch number.`)
+      if (!it.batchTracked && batch) c.notes.push('Batch ignored: the item is not tracked by batch.')
+      const exp = date(c, 'expiry', 'Expiry')
+      if (exp && it.batchTracked && exp < o.date) c.errors.push(`Batch ${batch} expired on ${exp}: write it off as damage instead.`)
+      const k = `${it.sku}|${wh?.id}|${it.batchTracked ? batch : ''}`
+      if (seen.has(k)) c.errors.push(`${it.sku} appears twice for this location${batch ? ' and batch' : ''}. Combine the rows.`); seen.add(k)
+      if (wh && hasOpening(d, it.sku, wh.id)) c.notes.push(`Already has opening stock at ${wh.name}; this adds to it.`)
+      if (wh && q && rate) c.notes.push(`${q} ${it.uom} at ${wh.name} · AED ${round2(q * rate).toFixed(2)}`)
+    }
+  }
+
+  if (kind === 'customers' || kind === 'suppliers') {
+    const cust = kind === 'customers', firstOf = new Map<string, CheckedRow>(), refs = new Set<string>()
+    for (const r of recs) {
+      const v = r.values, name = (v.name ?? '').trim(), code = (v.code ?? '').trim()
+      const p = findParty(d, kind, code, name), c = row(r, p ? `${p.code} · ${p.name}` : name || code || '(no name)')
+      if (!name && !p) { c.errors.push('Enter the name.'); continue }
+      const key = lc(p?.id ?? name), first = firstOf.get(key)
+      if (first) c.notes.push(`More of ${name || p!.name}: only the opening balance on this row is used.`)
+      else { firstOf.set(key, c); existing(c, !!p, p?.name ?? '') }
+      if (v.trn && !/^\d{15}$/.test(v.trn.replace(/[\s-]/g, ''))) c.errors.push('TRN must be 15 digits.')
+      if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) c.errors.push(`Email “${v.email}” does not look right.`)
+      if (v.currency && v.currency.toUpperCase() !== 'AED' && !CURRENCIES.some(x => x.code === v.currency.toUpperCase())) c.errors.push(`Currency ${v.currency} is not set up.`)
+      num(c, 'creditDays', 'Credit days', { int: true }); if (cust) num(c, 'creditLimit', 'Credit limit')
+      const ob = parseNum(v.openingBalance)
+      if (ob === null) c.errors.push(`Opening balance “${v.openingBalance}” is not a number.`)
+      else if (ob && ob < 0) c.notes.push(`${cust ? 'Credit' : 'Debit'} balance of AED ${(-ob).toFixed(2)} not brought in: record it as an ${cust ? 'advance from the customer' : 'advance to the supplier'} after the import.`)
+      else if (ob && ob > 0) {
+        if (p && (cust ? d.invoices.some(i => i.customerId === p.id && i.opening) : d.bills.some(b => b.supplierId === p.id && b.opening))) c.errors.push(`${p.name} already has an opening balance. Change it in Finance › Opening Balances.`)
+        const ref = (v.openingRef ?? '').trim()
+        if (ref) { const k = `${key}|${lc(ref)}`; if (refs.has(k)) c.errors.push(`${ref} appears twice for this ${cust ? 'customer' : 'supplier'}.`); refs.add(k) }
+        const dt = date(c, 'openingDate', 'Invoice date'), due = date(c, 'dueDate', 'Due date')
+        if (dt && dt > o.date) c.errors.push(`The invoice date ${dt} is after the go-live date ${o.date}.`)
+        if (dt && due && due < dt) c.errors.push('The due date is before the invoice date.')
+        c.notes.push(`Opening ${cust ? 'receivable' : 'payable'} AED ${ob.toFixed(2)}${ref ? ` on ${ref}` : ''}.`)
+      }
+      if (first && c.status !== 'error' && !(ob && ob > 0)) { c.status = 'skip'; c.notes.push('Nothing to bring in on this row.') }
+    }
+  }
+
+  if (kind === 'employees') {
+    const seen = new Set<string>()
+    for (const r of recs) {
+      const v = r.values, name = (v.name ?? '').trim(), eno = (v.no ?? '').trim()
+      const e = findEmp(d, eno, name), c = row(r, e ? `${e.no} · ${e.name}` : `${eno ? eno + ' · ' : ''}${name || '(no name)'}`)
+      if (!name && !e) { c.errors.push('Enter the name.'); continue }
+      const k = lc(eno || name); if (seen.has(k)) c.errors.push(`${eno || name} appears twice in the file.`); seen.add(k)
+      existing(c, !!e, e?.name ?? '')
+      if (!e) for (const [f, l] of [['department', 'department'], ['designation', 'job title'], ['joinDate', 'joining date'], ['basic', 'basic salary']] as const) if (!v[f]?.trim()) c.errors.push(`Enter the ${l}.`)
+      if (v.branch && !findBranch(d, v.branch)) c.errors.push(`Branch “${v.branch}” is not set up.`)
+      for (const [f, l] of [['basic', 'Basic salary'], ['housing', 'Housing allowance'], ['transport', 'Transport allowance'], ['other', 'Other allowance'], ['leaveBalance', 'Leave balance']] as const) num(c, f, l)
+      for (const [f, l] of [['joinDate', 'Joining date'], ['eidExpiry', 'Emirates ID expiry'], ['visaExpiry', 'Visa expiry'], ['passportExpiry', 'Passport expiry']] as const) date(c, f, l)
+      const iban = (v.iban ?? '').replace(/\s/g, '').toUpperCase()
+      if (iban.startsWith('AE') && !/^AE\d{21}$/.test(iban)) c.errors.push('A UAE IBAN is AE followed by 21 digits.')
+      if (v.eidNo && !/^784-?\d{4}-?\d{7}-?\d$/.test(v.eidNo.trim())) c.errors.push('Emirates ID number should look like 784-1990-1234567-1.')
+      if (v.status && !['active', 'on leave', 'left'].includes(lc(v.status))) c.errors.push('Status must be Active, On leave or Left.')
+      const vis = parseDate(v.visaExpiry); if (vis && vis < today()) c.notes.push(`Visa expired on ${vis}: shows in Visas & Documents.`)
+    }
+  }
+
+  if (kind === 'accounts') {
+    const seen = new Set<string>()
+    for (const r of recs) {
+      const v = r.values, code = (v.code ?? '').trim(), name = (v.name ?? '').trim().replace(/\s+/g, ' ')
+      const a = (code ? d.accounts.find(x => x.code === code) : undefined) ?? (name ? d.accounts.find(x => lc(x.name) === lc(name)) : undefined)
+      const c = row(r, `${code || a?.code || 'new'} · ${name || a?.name || ''}`)
+      if (!name) { c.errors.push('Enter the account name.'); continue }
+      if (seen.has(lc(name)) || (code && seen.has(code))) c.errors.push(`${code || name} appears twice in the file.`); seen.add(lc(name)); if (code) seen.add(code)
+      const g = findGroup(d, v.group ?? '')
+      if (!g) c.errors.push(v.group ? `Group “${v.group}” is not in the chart of accounts. Use one such as Bank Accounts, Current Liabilities or Indirect Expenses.` : 'Enter the group it goes under.')
+      existing(c, !!a, a ? `${a.code} ${a.name}` : '')
+      if (a && g && a.type !== g.type) c.errors.push(`${a.name} is a ${a.type.toLowerCase()} account and cannot go under ${g.name}.`)
+      if (a?.system && c.status === 'update') c.notes.push('A system account: only its group is changed.')
+      if (!a && code && !/^\d{3,6}$/.test(code)) c.errors.push('The code should be 3 to 6 digits.')
+      if (!a && allGroups(d).some(x => lc(x.name) === lc(name))) c.errors.push(`“${name}” is a group name. Use a different account name.`)
+      if (!a && !code && g) c.notes.push(`Gets the next free ${g.type.toLowerCase()} code.`)
+    }
+  }
+
+  if (kind === 'ledger-balances') {
+    const seen = new Set<string>()
+    for (const r of recs) {
+      const v = r.values, a = findAccount(d, v.account ?? ''), c = row(r, a ? `${a.code} · ${a.name}` : v.account || '(no account)')
+      if (!a) { c.errors.push(v.account ? `No account “${v.account}”. Import the chart of accounts first.` : 'Enter the account.'); continue }
+      if (seen.has(a.code)) c.errors.push(`${a.code} appears twice. Combine the rows.`); seen.add(a.code)
+      if (a.code === ACC.ar || a.code === ACC.ap) c.errors.push('Bring receivables and payables in with the Customers and Suppliers imports, so each can be collected or paid.')
+      if (a.code === ACC.inventory) c.errors.push('Bring stock in with Opening stock, so each item has a quantity and cost.')
+      if (a.code === ACC.opening) c.errors.push('Opening Balance Equity is worked out: leave it out.')
+      const dr = parseNum(v.debit), cr = parseNum(v.credit)
+      if (dr === null || cr === null) c.errors.push('Debit and credit must be numbers.')
+      else if (!dr && !cr) { c.status = 'skip'; c.notes.push('No balance.') }
+      else if ((dr ?? 0) < 0 || (cr ?? 0) < 0) c.errors.push('Enter amounts without a minus sign: use the other column instead.')
+      else if (dr && cr) c.notes.push(`Net ${dr > cr ? 'debit' : 'credit'} of AED ${Math.abs(dr - cr).toFixed(2)}.`)
+    }
+  }
+
+  // rows that would post stock or balances need an open go-live date
+  const dp = dateProblem(d, o.date)
+  if (dp) for (const c of out) if (c.status !== 'skip' && c.status !== 'error' && (kind === 'opening-stock' || kind === 'ledger-balances' || (kind === 'items' && parseNum(c.values.openingQty)) || ((kind === 'customers' || kind === 'suppliers') && (parseNum(c.values.openingBalance) ?? 0) > 0))) c.errors.push(dp)
+  for (const c of out) if (c.errors.length) c.status = 'error'
+  return out
+}
+const hasOpening = (d: Data, sku: string, wh: string) => { const ids = new Set(d.openings.map(o => o.id)); return d.movements.some(m => m.kind === 'OPENING' && m.sku === sku && m.wh === wh && ids.has(m.docId)) }
+
+/* ---------------- posting ---------------- */
+export interface ImportResult { kind: ImportKind; created: number; updated: number; skipped: number; failed: number; posted: string[]; refs: string[] }
+
+/** Bring in every row that passed the checks. Rows with errors are left out. Throws (and nothing is kept) if a row fails while posting. */
+export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: ImportOptions, by: string): ImportResult {
+  const ok = rows.filter(r => r.status === 'new' || r.status === 'update')
+  const res: ImportResult = { kind, created: 0, updated: 0, skipped: rows.filter(r => r.status === 'skip').length, failed: rows.filter(r => r.status === 'error').length, posted: [], refs: [] }
+  const at = (r: CheckedRow, fn: () => void) => { try { fn() } catch (e) { fail(`Row ${r.line} (${r.label}): ${(e as Error).message}`) } }
+  const n = (s?: string) => { const v = parseNum(s); return v == null ? undefined : v }
+  const set = <T extends object>(obj: T, patch: Partial<T>) => { for (const [k, v] of Object.entries(patch)) if (v !== undefined && v !== '') (obj as Record<string, unknown>)[k] = v; return obj }
+
+  if (kind === 'items') {
+    const open: OpeningLine[] = []
+    for (const r of ok) at(r, () => {
+      const v = r.values, sku = v.sku.trim().toUpperCase()
+      if (v.uom) { const u = unitCode(d, v.uom); if (!simpleUnits(d).some(x => x.code === u)) addUnit(d, { code: u, whole: !['KG', 'MTR', 'LTR'].includes(u) }) }
+      const patch: Partial<Item> = set({} as Partial<Item>, {
+        name: v.name?.trim(), barcode: v.barcode?.trim(), category: v.category?.trim(), group: v.group?.trim(), cost: n(v.cost), price: n(v.price), reorderLevel: n(v.reorderLevel), minPrice: n(v.minPrice),
+        brand: v.brand?.trim(), hsCode: v.hsCode?.trim(), origin: v.origin?.trim().toUpperCase(), shelfLifeDays: n(v.shelfLifeDays),
+        batchTracked: v.batchTracked ? yes(v.batchTracked) : undefined, serialTracked: v.serialTracked ? yes(v.serialTracked) : undefined,
+      })
+      if (r.status === 'update') { updateItem(d, d.items.find(i => i.sku.toUpperCase() === sku)!.sku, patch); res.updated++ }
+      else {
+        const category = patch.category || 'General'
+        addItem(d, { name: sku, barcode: '', cost: 0, price: 0, reorderLevel: 0, ...patch, sku, uom: v.uom ? unitCode(d, v.uom) : 'PCS', category, group: patch.group || category })
+        res.created++
+      }
+      res.refs.push(sku)
+      const q = n(v.openingQty)
+      if (q && q > 0) {
+        const wh = (v.openingLocation ? findWh(d, v.openingLocation) : d.warehouses.find(w => w.id === o.wh))!
+        const it = d.items.find(i => i.sku === sku)!
+        open.push({ sku, wh: wh.id, qty: q, cost: n(v.openingRate) || it.cost })
+      }
+    })
+    if (open.length) res.posted.push(postOpeningStock(d, { date: o.date, lines: open, note: 'Imported with the items' }, by).no)
+  }
+
+  if (kind === 'opening-stock' && ok.length) {
+    const lines: OpeningLine[] = ok.map(r => {
+      const v = r.values, it = d.items.find(i => lc(i.sku) === lc(v.sku)) ?? d.items.find(i => i.barcode === v.sku.trim())!
+      const qty = n(v.qty)!, rate = n(v.rate) || round4((n(v.value) ?? 0) / qty)
+      return { sku: it.sku, wh: (v.location ? findWh(d, v.location) : d.warehouses.find(w => w.id === o.wh))!.id, qty, cost: rate, batch: it.batchTracked ? v.batch?.trim() : undefined, expiry: it.batchTracked ? parseDate(v.expiry) ?? undefined : undefined }
+    })
+    const r = postOpeningStock(d, { date: o.date, lines, note: 'Imported from a file' }, by)
+    res.created = lines.length; res.posted.push(r.no)
+  }
+
+  if (kind === 'customers' || kind === 'suppliers') {
+    const cust = kind === 'customers', idOf = new Map<string, string>()
+    const invoices: { customerId: string; ref: string; date: string; dueDate: string; amount: number }[] = [], bills: { supplierId: string; ref: string; date: string; dueDate: string; amount: number }[] = []
+    for (const r of rows.filter(x => x.status !== 'error')) at(r, () => {
+      const v = r.values, name = (v.name ?? '').trim(), p0 = findParty(d, kind, (v.code ?? '').trim(), name)
+      const key = lc(p0?.id ?? name)
+      let pid = idOf.get(key) ?? idOf.get(lc(name))
+      if (!pid) {
+        const patch: Partial<Party> = set({} as Partial<Party>, { name, contact: v.contact, phone: v.phone, email: v.email, city: v.city, trn: v.trn?.replace(/[\s-]/g, ''), creditDays: n(v.creditDays), currency: v.currency && v.currency.toUpperCase() !== 'AED' ? v.currency.toUpperCase() : undefined, ...(cust ? { creditLimit: n(v.creditLimit), category: v.category } : {}) })
+        if (p0) { if (r.status === 'update') { updateParty(d, kind, p0.id, patch); res.updated++ } pid = p0.id }
+        else if (r.status === 'new') { pid = addParty(d, kind, { name, contact: '', phone: '', email: '', city: '', trn: '', creditDays: 30, ...(cust ? { stage: 'Customer' as const } : {}), ...patch }).id; res.created++ }
+        if (pid) { idOf.set(key, pid); idOf.set(lc(name), pid) }
+      }
+      const ob = n(v.openingBalance)
+      if (pid && ob && ob > 0 && (r.status === 'new' || r.status === 'update' || r.notes.some(x => x.startsWith('More of')))) {
+        const p = d[kind].find(x => x.id === pid)!, dt = parseDate(v.openingDate) || o.date
+        const row = { ref: (v.openingRef ?? '').trim(), date: dt, dueDate: parseDate(v.dueDate) || addDays(dt, p.creditDays ?? 30), amount: round2(ob) }
+        if (cust) invoices.push({ customerId: pid, ...row }); else bills.push({ supplierId: pid, ...row })
+      }
+      if (pid) res.refs.push(d[kind].find(x => x.id === pid)!.code)
+    })
+    if (invoices.length || bills.length) res.posted.push(postOpeningBalances(d, { date: o.date, accounts: [], invoices, bills }, by).no)
+  }
+
+  if (kind === 'employees') {
+    for (const r of ok) at(r, () => {
+      const v = r.values, e0 = findEmp(d, (v.no ?? '').trim(), (v.name ?? '').trim())
+      const br = v.branch ? findBranch(d, v.branch) : undefined
+      const status = v.status ? (({ active: 'Active', 'on leave': 'On leave', left: 'Left' } as Record<string, EmpStatus>)[lc(v.status)]) : undefined
+      const patch: Partial<Employee> = set({} as Partial<Employee>, {
+        name: v.name?.trim(), nationality: v.nationality, department: v.department, designation: v.designation, branchId: br?.id, joinDate: parseDate(v.joinDate) ?? undefined, status,
+        email: v.email, phone: v.phone, basic: n(v.basic), housing: n(v.housing), transport: n(v.transport), other: n(v.other), eidNo: v.eidNo,
+        visaExpiry: parseDate(v.visaExpiry) ?? undefined, eidExpiry: parseDate(v.eidExpiry) ?? undefined, passportExpiry: parseDate(v.passportExpiry) ?? undefined,
+        laborCardNo: v.laborCardNo, bank: v.bank, iban: v.iban?.replace(/\s/g, '').toUpperCase(), routingCode: v.routingCode, leaveBalance: n(v.leaveBalance),
+      })
+      if (e0) { Object.assign(e0, patch); res.updated++; res.refs.push(e0.no); return }
+      const next = Math.max(0, ...d.employees.map(e => Number(e.no.replace(/\D/g, '')) || 0)) + 1
+      const no = v.no?.trim() || `EMP-${String(next).padStart(3, '0')}`
+      if (d.employees.some(e => lc(e.no) === lc(no))) fail(`Employee number ${no} is already used.`)
+      const e: Employee = {
+        id: uid('emp'), no, name: '', nationality: 'Not stated', department: '', designation: '', branchId: d.branches[0]?.id ?? '', joinDate: o.date, status: 'Active', email: '', phone: '',
+        basic: 0, housing: 0, transport: 0, other: 0, visaExpiry: '', eidExpiry: '', passportExpiry: '', laborCardNo: '', bank: '', iban: '', routingCode: '', leaveBalance: 0, advance: 0, ...patch,
+      }
+      d.employees.push(e); res.created++; res.refs.push(no)
+    })
+  }
+
+  if (kind === 'accounts') {
+    const taken = new Set<string>()
+    for (const r of ok) at(r, () => {
+      const v = r.values, name = v.name.trim().replace(/\s+/g, ' '), g = findGroup(d, v.group)!
+      const a = (v.code ? d.accounts.find(x => x.code === v.code.trim()) : undefined) ?? d.accounts.find(x => lc(x.name) === lc(name))
+      if (a) { updateAccount(d, a.code, a.system ? { groupId: g.id } : { name, groupId: g.id }); res.updated++; res.refs.push(a.code); return }
+      const code = v.code?.trim() || nextCode(d, g.type, taken)
+      taken.add(code)
+      addAccountUnder(d, { code, name, groupId: g.id }); res.created++; res.refs.push(code)
+      // a bank or cash ledger is offered for receipts, payments and reconciliation
+      if (['g-bank', 'g-cash'].includes(g.id) || ['g-bank', 'g-cash'].includes(g.parentId ?? '')) d.accounts.find(x => x.code === code)!.bank = true
+    })
+  }
+
+  if (kind === 'ledger-balances' && ok.length) {
+    const accounts = ok.map(r => { const a = findAccount(d, r.values.account)!; const dr = n(r.values.debit) ?? 0, cr = n(r.values.credit) ?? 0; return { account: a.code, debit: dr > cr ? round2(dr - cr) : 0, credit: cr > dr ? round2(cr - dr) : 0 } })
+    res.posted.push(postOpeningBalances(d, { date: o.date, accounts, invoices: [], bills: [] }, by).no)
+    res.created = accounts.length
+  }
+
+  if (res.created || res.updated || res.posted.length) audit(d, by, uid('imp'), nextNo(d, 'IMP'), 'Data imported', `${importDef(kind).label}: ${res.created} new, ${res.updated} updated${res.skipped ? `, ${res.skipped} skipped` : ''}${res.failed ? `, ${res.failed} with errors left out` : ''}${res.posted.length ? ` · posted ${res.posted.join(', ')}` : ''}`)
+  return res
+}
+
+/* ---------------- several imports in one go (a Tally export) ---------------- */
+export interface ImportPart { kind: ImportKind; recs: ImportRecord[] }
+/** The order parts must go in: accounts before their balances, items before their stock. */
+export const IMPORT_ORDER: ImportKind[] = ['accounts', 'customers', 'suppliers', 'items', 'opening-stock', 'employees', 'ledger-balances']
+export interface BundleResult { checks: { kind: ImportKind; rows: CheckedRow[] }[]; results: ImportResult[] }
+/** Check and bring in each part in turn, so later parts see what earlier ones added (a ledger's balance needs the ledger).
+ *  On a copy of the data this is the preview; on the real data it is the import. */
+export function runBundle(d: Data, parts: ImportPart[], o: ImportOptions, by: string): BundleResult {
+  const out: BundleResult = { checks: [], results: [] }
+  for (const k of IMPORT_ORDER) for (const p of parts.filter(x => x.kind === k && x.recs.length)) {
+    const rows = checkRows(d, k, p.recs, o)
+    out.checks.push({ kind: k, rows })
+    out.results.push(applyRows(d, k, rows, o, by))
+  }
+  return out
+}
+/** What a run would do, without changing the company's data. */
+export function previewBundle(d: Data, parts: ImportPart[], o: ImportOptions, by: string): BundleResult & { error?: string } {
+  const copy = structuredClone(d)
+  try { return runBundle(copy, parts, o, by) } catch (e) { return { checks: [], results: [], error: (e as Error).message } }
+}
+
+/* ---------------- templates and current data ---------------- */
+export const templateHeader = (k: ImportKind) => importDef(k).cols.map(c => c.label + (c.required ? ' *' : ''))
+/** The records already here, in the template's columns: download, correct in Excel and import back. */
+export function exportRows(d: Data, k: ImportKind): string[][] {
+  const S = (v: unknown) => (v == null ? '' : String(v))
+  const yn = (b?: boolean) => (b ? 'Yes' : 'No')
+  if (k === 'items') return d.items.filter(i => !i.hasVariants).map(i => [i.sku, i.name, i.barcode, i.uom, i.category, i.group, S(i.cost), S(i.price), S(i.reorderLevel), S(i.minPrice), S(i.brand), S(i.hsCode), S(i.origin), yn(i.batchTracked), S(i.shelfLifeDays || ''), yn(i.serialTracked), '', '', ''])
+  if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? 'AED', '', '', '', ''])
+  if (k === 'employees') return d.employees.map(e => [e.no, e.name, e.nationality, e.department, e.designation, d.branches.find(b => b.id === e.branchId)?.code ?? '', e.joinDate, e.email, e.phone, S(e.basic), S(e.housing), S(e.transport), S(e.other), S(e.eidNo), e.eidExpiry, e.visaExpiry, e.passportExpiry, e.laborCardNo, e.bank, e.iban, e.routingCode, S(e.leaveBalance), e.status])
+  if (k === 'accounts') return d.accounts.map(a => [a.code, a.name, allGroups(d).find(g => g.id === a.groupId)?.name ?? ''])
+  return []
+}
+/** A few made-up rows that pass the checks on the sample company, to try the screen. */
+export function sampleRows(d: Data, k: ImportKind): string[][] {
+  const wh = d.warehouses[0]?.code ?? '', wh2 = d.warehouses[1]?.code ?? wh, it = d.items.find(i => !i.hasVariants && !i.batchTracked), bt = d.items.find(i => i.batchTracked)
+  const nx = (p: string) => { let n = 1; while (d.items.some(i => i.sku === `${p}-${String(n).padStart(3, '0')}`)) n++; return `${p}-${String(n).padStart(3, '0')}` }
+  const s1 = nx('MIG'), s2 = `MIG-${String(Number(s1.slice(4)) + 1).padStart(3, '0')}`
+  switch (k) {
+    case 'items': return [
+      [s1, 'LED Flood Light 100W', '', 'Nos', 'Lighting', 'Outdoor Lighting', '88', '135', '10', '', 'Opple', '9405.40.00', 'CN', 'No', '', 'No', '24', wh, '86.50'],
+      [s2, 'Cable Tray 300mm', '', 'MTR', 'Electrical', 'Cable Management', '21', '34', '50', '', '', '7308.90.00', 'AE', 'No', '', 'No', '', '', ''],
+      ...(it ? [[it.sku, '', '', '', '', '', '', String(round2(it.price * 1.05)), '', '', '', '', '', '', '', '', '', '', '']] : []),
+    ]
+    case 'opening-stock': return [
+      ...(it ? [[it.sku, wh2, '15', String(it.cost), '', '', '']] : []),
+      ...(bt ? [[bt.sku, wh, '30', String(bt.cost), '', 'LOT-MIG-01', addDays(today(), 300)]] : []),
+      ['NO-SUCH-ITEM', wh, '5', '10', '', '', ''],
+    ]
+    case 'customers': return [
+      ['', 'Al Noor Electromechanical LLC', 'Faisal Noor', '+971 4 555 0181', 'ap@alnoor-em.ae', 'Dubai', '100398765400003', '45', '75000', 'Contractor', 'AED', '18400', 'OLD-INV-5512', addDays(today(), -40), ''],
+      ['', 'Al Noor Electromechanical LLC', '', '', '', '', '', '', '', '', '', '6250', 'OLD-INV-5530', addDays(today(), -12), ''],
+      ['', 'Sharjah Fitout Works', 'Hamid Raza', '+971 6 555 0199', 'hamid@sfw.ae', 'Sharjah', '1234', '30', '', 'Fit-out', 'AED', '', '', '', ''],
+    ]
+    case 'suppliers': return [
+      ['', 'Foshan Brightway Lighting Co.', 'Lily Chen', '+86 757 5550 1122', 'sales@brightway.cn', 'Foshan', '', '60', 'USD', '9600', 'BW-24-771', addDays(today(), -25), ''],
+      ['', 'Emirates Cable Factory', 'Suresh Pillai', '+971 6 555 0133', 'orders@ecf.ae', 'Sharjah', '100244466600003', '30', 'AED', '4300', '', '', ''],
+    ]
+    case 'employees': return [
+      ['', 'Joseph Mathew', 'Indian', 'Warehouse', 'Forklift Operator', d.branches[0]?.code ?? '', '2022-09-12', 'joseph.m@example.ae', '+971 55 555 0144', '2200', '900', '300', '0', '784-1991-7654321-2', addDays(today(), 400), addDays(today(), 400), '2031-01-31', '98765432', 'Emirates NBD', 'AE070260001015555012345', '302620122', '9', 'Active'],
+      ['', 'Aisha Rahman', 'Pakistani', 'Accounts', 'Accountant', d.branches[1]?.code ?? '', '01/02/2024', 'aisha.r@example.ae', '+971 50 555 0161', '6500', '2500', '600', '0', '', addDays(today(), 20), addDays(today(), 20), '2029-05-10', '', 'ADCB', 'AE12345', '', '14', ''],
+    ]
+    case 'accounts': return [['', 'Generator Rental', 'Indirect Expenses'], ['', 'RAKBANK Current A/c', 'Bank Accounts'], ['', 'Staff Visa Deposits', 'Deposits (Asset)']]
+    case 'ledger-balances': return [['1110', '42500', ''], ['1120', '3150', ''], ['3000', '', '250000'], ['1200', '1000', '']]
+  }
+}

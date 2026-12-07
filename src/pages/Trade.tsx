@@ -1,0 +1,425 @@
+import { ls } from '../lib/tenants'
+import { useMemo, useState } from 'react'
+import { ArrowRight, Plus, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp } from 'lucide-react'
+import { openImport } from './DataImport'
+import { useApp } from '../lib/store'
+import { TRANSACTIONS, TX_GROUPS, type TxGroup } from '../lib/transactions'
+import { DataTable, type Row } from '../components/DataTable'
+import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field, ScopeBadge } from '../components/ui'
+import { Kpi } from '../components/Kpi'
+import { MasterSelect } from '../components/MasterSelect'
+import { DemoScope } from './Finance'
+import { avgCostAsOf, key } from '../lib/engine'
+import { printHtml } from '../lib/printDoc'
+import {
+  CHEQUE_LAYOUTS, DAMAGE_TYPES, PREPAID_ACC, UNTAGGED, addMonths, amortDue, amortEnd, amortFor, amortLeft, amountInWords, chequeHtml, controlsOf, createAmortization, lastRateTable,
+  monthKey, monthlyAgeing, openingByLocation, postAmortization, postOpeningStock, purchaseHistory, salesHistory, salesmanByMonth, salesmanSummary, salesmenOf, saveSalesman, setControls,
+  type OpeningLine, type Salesman, type TradeControls,
+} from '../lib/trade'
+import { monthName } from '../lib/accounting'
+import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
+
+/* =================== Transactions hub =================== */
+export function TransactionsHub({ group }: { group?: string }) {
+  const { data, pagesOf, navigate, openDrawer, can } = useApp()
+  const [q, setQ] = useState('')
+  const open = TRANSACTIONS.filter(x => pagesOf(x.module).some(p => p.id === x.page))
+  const s = q.trim().toLowerCase()
+  const groups = TX_GROUPS.filter(g => !group || group === 'home' || g.id === group)
+  const hits = (g: TxGroup) => open.filter(x => x.group === g && (!s || x.label.toLowerCase().includes(s) || x.blurb.toLowerCase().includes(s)))
+  const title = group && group !== 'home' ? TX_GROUPS.find(g => g.id === group)?.label ?? 'Transactions' : 'Transactions'
+  return (
+    <div className="ws-page" data-testid="tx-home">
+      <PageHeader title={title === 'Transactions' ? 'All Transactions' : `${title} transactions`} subtitle={<span className="muted">Every entry screen in one place, grouped by area. Each one opens the same screen as its own module's menu, with the same permissions. Click a name to open the list, or New to start one.</span>} />
+      <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a transaction: invoice, cheque, damage, transfer…" aria-label="Find a transaction" data-testid="tx-search" autoFocus /></label>
+        <span className="chips-count">{groups.reduce((n, g) => n + hits(g.id).length, 0)} screens</span></div>
+      {groups.map(g => { const list = hits(g.id); if (!list.length) return null; return (
+        <Section key={g.id} title={g.label}>
+          <div className="ms-grid tx-grid">
+            {list.map(x => <div key={x.id} className="ms-card card" data-testid={`tx-${x.id}`}>
+              <button className="ms-open" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-open-${x.id}`}><b>{x.label}</b>{x.count && <span className="ws-count">{x.count(data)}</span>}<ArrowRight size={14} aria-hidden /></button>
+              <p className="small muted">{x.blurb}</p>
+              {x.create && can(x.create.perm[0], x.create.perm[1]) && <button className="link small" onClick={() => openDrawer(x.create!.spec)} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {x.create.label ?? 'New'}</button>}
+              {!x.create && x.start && can(x.start.perm[0], x.start.perm[1]) && <button className="link small" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {x.start.label}</button>}
+            </div>)}
+          </div>
+        </Section>) })}
+      {s && groups.every(g => !hits(g.id).length) && <EmptyState title="No transaction matches">Try another word, such as invoice, cheque or transfer.</EmptyState>}
+    </div>
+  )
+}
+
+/* =================== Salesmen master =================== */
+const blankSalesman = (): Omit<Salesman, 'id' | 'code'> & { id?: string } => ({ name: '', phone: '', email: '', area: '', target: 0, active: true })
+export function SalesmenPage() {
+  const { idx, act, user, can, navigate } = useApp()
+  const d = idx.data
+  const [f, setF] = useState<(Omit<Salesman, 'id' | 'code'> & { id?: string }) | null>(null)
+  const from = `${monthKey(today())}-01`
+  const sum = useMemo(() => salesmanSummary(idx, from, today()), [idx, from])
+  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? 'All', emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : 'Agent (not on payroll)', customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
+  const save = () => { if (f && act(dd => saveSalesman(dd, f, user.id), f.id ? 'Salesman updated.' : 'Salesman added.')) setF(null) }
+  return (
+    <div>
+      <PageHeader title="Salesmen" subtitle={<span className="muted">Everyone who sells: staff and outside agents. A customer's salesman is tagged on their orders and invoices, and Salesman Reports adds up sales, margin and collections by salesman.</span>}
+        actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => setF(blankSalesman())} data-testid="sm-new">New salesman</Btn></>} />
+      {f && <Section title={f.id ? `Edit ${f.name}` : 'New salesman'} className="card pad">
+        <div className="form-grid">
+          <Field label="Name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="sm-name" /></Field>
+          <Field label="Employee record" hint="Leave blank for an outside agent"><select value={f.empId ?? ''} onChange={e => { const emp = d.employees.find(x => x.id === e.target.value); setF({ ...f, empId: e.target.value || undefined, ...(emp && !f.name ? { name: emp.name, phone: emp.phone, email: emp.email, branchId: emp.branchId } : {}) }) }} data-testid="sm-emp"><option value="">None (agent)</option>{d.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>
+          <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder="Dubai projects, Sharjah counter…" data-testid="sm-area" /></Field>
+          <Field label="Branch"><select value={f.branchId ?? ''} onChange={e => setF({ ...f, branchId: e.target.value || undefined })}><option value="">All branches</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Monthly target (AED, before VAT)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) })} data-testid="sm-target" /></Field>
+          <Field label="Phone"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></Field>
+          <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
+          <label className="check-row"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> Active</label>
+        </div>
+        <div className="inline-form"><Btn variant="primary" onClick={save} data-testid="sm-save">{f.id ? 'Save changes' : 'Add salesman'}</Btn><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
+      </Section>}
+      <div className="card table-card"><DataTable rows={rows} onRowClick={can('sales', 'create') ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) setF({ ...s }) } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
+        cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'branch', label: 'Branch' }, { key: 'emp', label: 'Employee' }, { key: 'customers', label: 'Customers', type: 'num' },
+          { key: 'target', label: 'Monthly target', type: 'aed', total: true }, { key: 'mtd', label: 'Sales this month', type: 'aed', total: true }, { key: 'pct', label: 'Achieved', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} /></div>
+    </div>
+  )
+}
+
+/* =================== Salesman reports =================== */
+type SmTab = 'Summary' | 'By customer' | 'By item' | 'By month' | 'Invoices'
+export function SalesmanReportsPage() {
+  const { idx, prefs, openDrawer } = useApp()
+  const d = idx.data
+  const [from, setFrom] = useState(addDays(today(), -89))
+  const [to, setTo] = useState(today())
+  const [tab, setTab] = useState<SmTab>('Summary')
+  const [sm, setSm] = useState('all')
+  const summary = useMemo(() => salesmanSummary(idx, from, to, prefs.branch), [idx, from, to, prefs.branch])
+  const invs = d.invoices.filter(i => i.date >= from && i.date <= to && (prefs.branch === 'all' || i.branchId === prefs.branch) && !i.interco && (sm === 'all' || (i.salesmanId ?? UNTAGGED) === sm))
+  const name = (id?: string) => salesmenOf(d).find(s => s.id === id)?.name ?? 'Not tagged'
+  const tot = summary.reduce((s, r) => ({ net: s.net + r.net, margin: s.margin + r.margin, overdue: s.overdue + r.overdue }), { net: 0, margin: 0, overdue: 0 })
+  const tagged = summary.filter(r => r.id !== UNTAGGED).reduce((s, r) => s + r.net, 0)
+  let rows: Row[] = [], cols: Parameters<typeof DataTable>[0]['cols'] = []
+  if (tab === 'Summary') {
+    rows = summary.filter(r => sm === 'all' || r.id === sm).map(r => ({ _id: r.id, ...r }))
+    cols = [{ key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true }, { key: 'customers', label: 'Customers', type: 'num' }, { key: 'net', label: 'Net sales', type: 'aed', total: true },
+      { key: 'margin', label: 'Gross margin', type: 'aed', total: true }, { key: 'marginPct', label: 'Margin %', type: 'num', render: r => `${r.marginPct.toFixed(1)}%` }, { key: 'target', label: 'Target (period)', type: 'aed', total: true },
+      { key: 'achieved', label: 'Achieved', render: r => r.achieved == null ? <span className="muted">—</span> : <span className={cx('sm-ach', r.achieved >= 100 ? 'ok' : r.achieved >= 70 ? 'mid' : 'low')}><i style={{ width: `${Math.min(100, r.achieved)}%` }} />{r.achieved.toFixed(0)}%</span>, value: r => r.achieved ?? 0 },
+      { key: 'collected', label: 'Collected', type: 'aed', total: true }, { key: 'outstanding', label: 'Outstanding', type: 'aed', total: true }, { key: 'overdue', label: 'Overdue', type: 'aed', total: true }]
+  } else if (tab === 'By customer') {
+    const m = new Map<string, Row>()
+    for (const i of invs) { const k = `${i.salesmanId ?? UNTAGGED}|${i.customerId}`; const r = m.get(k) ?? { _id: k, salesman: name(i.salesmanId), customer: idx.customers.get(i.customerId)?.name, invoices: 0, net: 0, outstanding: 0 }; r.invoices += 1; r.net += i.net; r.outstanding += i.total - i.paid - (i.credits ?? 0); m.set(k, r) }
+    rows = [...m.values()].sort((a, b) => b.net - a.net)
+    cols = [{ key: 'salesman', label: 'Salesman' }, { key: 'customer', label: 'Customer' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true }, { key: 'net', label: 'Net sales', type: 'aed', total: true }, { key: 'outstanding', label: 'Outstanding', type: 'aed', total: true }]
+  } else if (tab === 'By item') {
+    const m = new Map<string, Row>()
+    for (const i of invs) for (const l of i.lines ?? []) { const k = `${i.salesmanId ?? UNTAGGED}|${l.sku}`; const r = m.get(k) ?? { _id: k, salesman: name(i.salesmanId), sku: l.sku, item: idx.items.get(l.sku)?.name, qty: 0, net: 0, _uom: idx.items.get(l.sku)?.uom }; r.qty += l.qty; r.net += l.qty * l.price; m.set(k, r) }
+    rows = [...m.values()].map(r => ({ ...r, avg: r.qty ? round2(r.net / r.qty) : 0 }) as Row).sort((a, b) => b.net - a.net)
+    cols = [{ key: 'salesman', label: 'Salesman' }, { key: 'sku', label: 'SKU' }, { key: 'item', label: 'Item' }, { key: 'qty', label: 'Qty sold', type: 'qty', total: true }, { key: 'avg', label: 'Avg net price', type: 'aed' }, { key: 'net', label: 'Net sales', type: 'aed', total: true }]
+  } else if (tab === 'By month') {
+    const bm = salesmanByMonth(d, from, to, prefs.branch)
+    const ids = [...new Set(bm.flatMap(r => Object.keys(r).filter(k => k !== 'month')))].filter(k => sm === 'all' || k === sm)
+    rows = bm.map(r => ({ _id: r.month, month: monthName(r.month), ...Object.fromEntries(ids.map(k => [k, (r as Record<string, number | string>)[k] ?? 0])), total: ids.reduce((s, k) => s + Number((r as Record<string, number | string>)[k] ?? 0), 0) }))
+    cols = [{ key: 'month', label: 'Month' }, ...ids.map(k => ({ key: k, label: name(k === UNTAGGED ? undefined : k), type: 'aed' as const, total: true })), { key: 'total', label: 'Total', type: 'aed', total: true }]
+  } else {
+    rows = [...invs].reverse().map(i => ({ _id: i.id, no: i.no, date: i.date, salesman: name(i.salesmanId), customer: idx.customers.get(i.customerId)?.name, net: i.net, total: i.total, balance: round2(i.total - i.paid - (i.credits ?? 0)) }))
+    cols = [{ key: 'no', label: 'Invoice' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'salesman', label: 'Salesman' }, { key: 'customer', label: 'Customer' }, { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }]
+  }
+  const exportCsv = () => {
+    const csv = [cols.map(c => c.label).join(','), ...rows.map(r => cols.map(c => JSON.stringify(c.value ? c.value(r) : r[c.key] ?? '')).join(','))].join('\n')
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `salesman-${tab.toLowerCase().replace(/ /g, '-')}.csv`; a.click()
+  }
+  return (
+    <div>
+      <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
+        actions={<><Btn onClick={exportCsv}>Export CSV</Btn><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
+      <div className="kpis kpis-4">
+        <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtDate(from)} to ${fmtDate(to)}`} icon={<TrendingUp size={18} />} />
+        <Kpi label="Gross margin" value={fmtAEDShort(tot.margin)} sub={tot.net ? `${(tot.margin / tot.net * 100).toFixed(1)}% of sales` : ''} tone="blue" icon={<CircleDollarSign size={18} />} />
+        <Kpi label="Tagged to a salesman" value={tot.net ? `${(tagged / tot.net * 100).toFixed(0)}%` : '—'} sub={`${fmtAEDShort(tot.net - tagged)} not tagged`} tone="navy" icon={<Users size={18} />} />
+        <Kpi label="Overdue on their accounts" value={fmtAEDShort(tot.overdue)} sub="Past due date, still unpaid" tone={tot.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
+      </div>
+      <div className="toolbar slim">
+        <div className="seg" role="tablist">{(['Summary', 'By customer', 'By item', 'By month', 'Invoices'] as SmTab[]).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`smr-tab-${o}`}>{o}</button>)}</div>
+        <label className="tf"><span>Salesman</span><select value={sm} onChange={e => setSm(e.target.value)} data-testid="smr-salesman"><option value="all">All salesmen</option>{salesmenOf(d).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={UNTAGGED}>Not tagged</option></select></label>
+        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+      </div>
+      <div className="card table-card" data-testid="smr-table"><DataTable rows={rows} cols={cols} onRowClick={tab === 'Invoices' ? r => openDrawer({ kind: 'invoice', id: r._id }) : undefined} empty={<EmptyState title="No sales in this period">Widen the dates or choose all salesmen.</EmptyState>} /></div>
+      <DemoScope>Margin is net sales less the cost of the goods delivered (average cost). Targets are monthly, multiplied by the months in the period. Sales are credited to the salesman on the invoice, which comes from the sales order and can be changed on the invoice.</DemoScope>
+    </div>
+  )
+}
+
+/* =================== Last rates =================== */
+export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
+  const { idx, openDrawer } = useApp()
+  const d = idx.data
+  const [party, setParty] = useState('')
+  const [sku, setSku] = useState('')
+  const [q, setQ] = useState('')
+  const parties = kind === 'customer' ? d.customers : d.suppliers
+  const table = useMemo(() => lastRateTable(d, kind), [d, kind])
+  const s = q.trim().toLowerCase()
+  const rows: Row[] = table.filter(r => (!party || r.partyId === party) && (!sku || r.sku === sku)).map(r => {
+    const p = parties.find(x => x.id === r.partyId), it = idx.items.get(r.sku)
+    return { _id: `${r.partyId}|${r.sku}`, party: p?.name ?? r.partyId, sku: r.sku, item: it?.name, date: r.last.date, rate: r.last.price, list: r.last.list, disc: r.last.disc, doc: r.last.doc, docId: r.last.docId, qty: r.last.qty, prev: r.prev?.price, change: r.change, times: r.times,
+      ref: kind === 'customer' ? it?.price : avgCostAsOf(idx, r.sku, today()), _uom: it?.uom }
+  }).filter(r => !s || `${r.party} ${r.sku} ${r.item}`.toLowerCase().includes(s)).sort((a, b) => String(a.party).localeCompare(String(b.party)) || a.sku.localeCompare(b.sku))
+  const history = party && sku ? (kind === 'customer' ? salesHistory(d, party, sku) : purchaseHistory(d, party, sku)) : []
+  return (
+    <div>
+      <PageHeader title={kind === 'customer' ? 'Customer Last Rates' : 'Supplier Last Rates'} subtitle={<span className="muted">{kind === 'customer' ? 'The last price each customer paid for each item (net, after discount), the price before that, and today\'s list price. The same rate shows on a new sales order line.' : 'The last rate each supplier charged for each item, the rate before that, and today\'s average cost. The same rate is filled in on a new purchase order.'}</span>} />
+      <div className="toolbar slim">
+        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><MasterSelect kind={kind} value={party} onChange={setParty} testid="lr-party"><option value="">All</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></label>
+        <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="lr-item"><option value="">All items</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></label>
+        <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter…" aria-label="Filter last rates" /></label>
+        <span className="chips-count">{rows.length} rates</span>
+      </div>
+      <div className="card table-card" data-testid="lr-table"><DataTable rows={rows} onRowClick={r => openDrawer(kind === 'customer' ? { kind: 'invoice', id: r.docId } : { kind: 'po', id: r.docId })}
+        cols={[{ key: 'party', label: kind === 'customer' ? 'Customer' : 'Supplier' }, { key: 'sku', label: 'SKU' }, { key: 'item', label: 'Item' }, { key: 'date', label: 'Last date', type: 'date' }, { key: 'rate', label: 'Last rate', type: 'aed' },
+          ...(kind === 'customer' ? [{ key: 'disc', label: 'Disc %', type: 'num' as const }] : []), { key: 'qty', label: 'Qty', type: 'qty' }, { key: 'doc', label: kind === 'customer' ? 'Invoice' : 'PO' }, { key: 'prev', label: 'Previous rate', type: 'aed' },
+          { key: 'change', label: 'Change', render: r => r.change == null ? <span className="muted">—</span> : <span className={r.change > 0 ? (kind === 'customer' ? 'pos' : 'neg') : r.change < 0 ? (kind === 'customer' ? 'neg' : 'pos') : ''}>{r.change > 0 ? '+' : ''}{r.change.toFixed(1)}%</span>, value: r => r.change ?? 0 },
+          { key: 'ref', label: kind === 'customer' ? 'List price now' : 'Avg cost now', type: 'aed' }, { key: 'times', label: 'Times', type: 'num' }]} /></div>
+      {history.length > 0 && <Section title={`History: ${idx.items.get(sku)?.name} · ${parties.find(p => p.id === party)?.name}`}>
+        <table className="dt" data-testid="lr-history"><thead><tr><th>Date</th><th>{kind === 'customer' ? 'Invoice' : 'PO'}</th><th className="num">Qty</th>{kind === 'customer' && <th className="num">List</th>}{kind === 'customer' && <th className="num">Disc %</th>}<th className="num">Rate</th></tr></thead>
+          <tbody>{history.slice(0, 20).map(h => <tr key={h.doc + h.date} className="clickable" onClick={() => openDrawer(kind === 'customer' ? { kind: 'invoice', id: h.docId } : { kind: 'po', id: h.docId })}><td>{fmtDate(h.date)}</td><td className="link">{h.doc}</td><td className="num">{fmtQty(h.qty)}</td>{kind === 'customer' && <td className="num">{h.list ? fmtAED(h.list) : ''}</td>}{kind === 'customer' && <td className="num">{h.disc ? `${h.disc}%` : ''}</td>}<td className="num"><b>{fmtAED(h.price)}</b></td></tr>)}</tbody></table>
+      </Section>}
+      {!(party && sku) && <p className="muted small">Choose a {kind} and an item to see every rate in order.</p>}
+    </div>
+  )
+}
+
+/* =================== Opening stock =================== */
+interface OLine extends Omit<OpeningLine, 'qty' | 'cost'> { qty: string; cost: string; value?: string }
+export function OpeningStockPage() {
+  const { idx, act, user, busy, openDrawer, navigate, can } = useApp()
+  const d = idx.data
+  const [date, setDate] = useState(today())
+  const [wh, setWh] = useState(d.warehouses[0]?.id ?? '')
+  const [lines, setLines] = useState<OLine[]>([])
+  const [pick, setPick] = useState('')
+  const add = (sku: string) => { const it = idx.items.get(sku); if (!it) return; setLines(ls => [...ls, { sku, wh, qty: '', cost: String(round2(avgCostAsOf(idx, sku, today()) || it.cost)), batch: it.batchTracked ? '' : undefined, expiry: it.batchTracked && it.shelfLifeDays ? addDays(date, it.shelfLifeDays) : undefined }]) }
+  const set = (i: number, p: Partial<OLine>) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
+  const value = round2(lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.cost) || 0), 0))
+  const byWh = d.warehouses.map(w => ({ w, ls: lines.filter(l => l.wh === w.id && Number(l.qty) > 0) })).filter(x => x.ls.length)
+  const posted = openingByLocation(idx)
+  const docs = [...d.openings].reverse()
+  const save = () => act(dd => { const r = postOpeningStock(dd, { date, lines: lines.map(l => ({ ...l, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0 })) }, user.id); return r }, () => 'Opening stock posted: stock is in each location at its valuation, against Opening Balance Equity.') && setLines([])
+  const fill = () => { const skus = d.items.filter(i => !i.hasVariants && !(idx.balance.get(key(i.sku, wh)) ?? 0)); setLines(ls => [...ls, ...skus.slice(0, 12).map(it => ({ sku: it.sku, wh, qty: '', cost: String(it.cost), batch: it.batchTracked ? '' : undefined }))]) }
+  return (
+    <div>
+      <PageHeader title="Opening Stock" subtitle={<span className="muted">Bring in stock on hand when you start: the quantity and value of each item by location (enter the rate or the total value; the other is worked out), with the batch (lot) and expiry for batch-tracked items. Posting debits Inventory and credits Opening Balance Equity.</span>}
+        actions={<>{can('settings', 'view') && <Btn perm={['inventory', 'post']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, 'opening-stock')} data-testid="os-import">Import from Excel</Btn>}
+          <Btn perm={['inventory', 'post']} variant="primary" icon={<PackagePlus size={16} />} disabled={busy || !lines.some(l => Number(l.qty) > 0)} onClick={save} data-testid="os-post">Post opening stock{value ? ` · ${fmtAED(value)}` : ''}</Btn></>} />
+      <div className="toolbar slim">
+        <label className="tf"><span>Opening date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="os-date" /></label>
+        <label className="tf"><span>Default location</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="os-wh">{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label className="tf"><span>Add item</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add"><option value="">Choose item…</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
+        <Btn size="sm" onClick={fill}>Add items with no stock here</Btn>
+      </div>
+      <div className="card table-card"><table className="dt line-table" data-testid="os-lines"><thead><tr><th>Item</th><th>Location</th><th>Batch no.</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label="Remove" /></tr></thead><tbody>
+        {!lines.length && <tr><td colSpan={8} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
+        {lines.map((l, i) => { const it = idx.items.get(l.sku)!; return <tr key={i}>
+          <td><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td>
+          <td><select value={l.wh} onChange={e => set(i, { wh: e.target.value })} aria-label={`Location for ${l.sku}`}>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td>
+          <td>{it.batchTracked ? <input value={l.batch ?? ''} onChange={e => set(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Batch for ${l.sku}`} data-testid={`os-batch-${i}`} /> : <span className="muted">—</span>}</td>
+          <td>{it.batchTracked ? <input type="date" value={l.expiry ?? ''} onChange={e => set(i, { expiry: e.target.value || undefined })} aria-label={`Expiry for ${l.sku}`} /> : <span className="muted">—</span>}</td>
+          <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => set(i, { qty: e.target.value, ...(l.value && Number(e.target.value) > 0 ? { cost: String(Math.round(Number(l.value) / Number(e.target.value) * 10000) / 10000) } : {}) })} aria-label={`Quantity for ${l.sku}`} data-testid={`os-qty-${i}`} /> <span className="muted small">{it.uom}</span></td>
+          <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.cost} onChange={e => set(i, { cost: e.target.value, value: undefined })} aria-label={`Rate for ${l.sku}`} data-testid={`os-cost-${i}`} /></td>
+          <td className="num"><input type="number" min={0} step={0.01} className="amt" disabled={!(Number(l.qty) > 0)} value={l.value ?? (Number(l.qty) > 0 && l.cost !== '' ? String(round2(Number(l.qty) * (Number(l.cost) || 0))) : '')} placeholder={Number(l.qty) > 0 ? '0.00' : 'Qty first'}
+            onChange={e => { const q = Number(l.qty) || 0; if (q > 0) set(i, { value: e.target.value, cost: e.target.value === '' ? '' : String(Math.round(Number(e.target.value) / q * 10000) / 10000) }) }} aria-label={`Value for ${l.sku}`} data-testid={`os-value-${i}`} /></td>
+          <td><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button></td></tr> })}
+      </tbody></table></div>
+      <div className="ms-two">
+        <Section title="Location summary (this entry)">
+          {byWh.length ? <table className="dt compact-table" data-testid="os-summary"><thead><tr><th>Location</th><th className="num">Items</th><th className="num">Batches</th><th className="num">Quantity</th><th className="num">Value</th></tr></thead>
+            <tbody>{byWh.map(x => <tr key={x.w.id}><td>{x.w.name}</td><td className="num">{new Set(x.ls.map(l => l.sku)).size}</td><td className="num">{x.ls.filter(l => l.batch).length}</td><td className="num">{fmtQty(x.ls.reduce((s, l) => s + Number(l.qty), 0))}</td><td className="num">{fmtAED(x.ls.reduce((s, l) => s + Number(l.qty) * Number(l.cost), 0))}</td></tr>)}
+              <tr className="total-row"><td><b>Total</b></td><td /><td /><td className="num"><b>{fmtQty(byWh.reduce((s, x) => s + x.ls.reduce((a, l) => a + Number(l.qty), 0), 0))}</b></td><td className="num"><b>{fmtAED(value)}</b></td></tr></tbody></table>
+            : <p className="muted small">Enter quantities to see the totals by location before posting.</p>}
+        </Section>
+        <Section title="Opening stock already posted, by location">
+          <table className="dt compact-table" data-testid="os-posted"><thead><tr><th>Location</th><th className="num">Items</th><th className="num">Batches</th><th className="num">Quantity</th><th className="num">Value</th></tr></thead>
+            <tbody>{posted.map(x => <tr key={x.wh}><td>{idx.whs.get(x.wh)?.name}</td><td className="num">{x.items}</td><td className="num">{x.batches || ''}</td><td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td></tr>)}</tbody></table>
+          <p className="small">{docs.slice(0, 6).map(o => <button key={o.id} className="link small" style={{ marginRight: 10 }} onClick={() => openDrawer({ kind: 'opening', id: o.id })}>{o.no} · {fmtDate(o.date)}</button>)}</p>
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+/* =================== Damage =================== */
+export function DamagePage() {
+  const { idx, openDrawer } = useApp()
+  const d = idx.data
+  const [type, setType] = useState('All')
+  const list = (d.stockEntries ?? []).filter(e => e.purpose === 'Damage')
+  const val = (id: string) => round2(-idx.sorted.filter(m => m.docId === id).reduce((s, m) => s + m.qty * (idx.movCost.get(m.id) ?? 0), 0))
+  const rows: Row[] = list.filter(e => type === 'All' || e.damageType === type).map(e => ({ _id: e.id, no: e.no, date: e.date, type: e.damageType ?? '', wh: idx.whs.get(e.wh)?.name, items: e.lines.map(l => `${l.sku} × ${l.qty}`).join(', '), reason: e.reason, account: e.account, value: val(e.id), by: d.users.find(u => u.id === e.by)?.name })).reverse()
+  const month = monthKey(today()), year = today().slice(0, 4)
+  const mtd = list.filter(e => e.date.startsWith(month)).reduce((s, e) => s + val(e.id), 0), ytd = list.filter(e => e.date.startsWith(year)).reduce((s, e) => s + val(e.id), 0)
+  return (
+    <div>
+      <PageHeader title="Damage & Write-off" subtitle={<span className="muted">Goods broken, expired, water-damaged or missing come off stock at average cost and are charged to 5150 Stock Damage & Write-off in the profit and loss.</span>}
+        actions={<Btn perm={['inventory', 'post']} variant="primary" icon={<PackageX size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Damage' })} data-testid="dmg-new">New damage entry</Btn>} />
+      <div className="kpis kpis-4">
+        <Kpi label="This month" value={fmtAEDShort(mtd)} sub="Charged to the P&L" tone={mtd ? 'amber' : 'green'} icon={<PackageX size={18} />} />
+        <Kpi label="This year" value={fmtAEDShort(ytd)} sub={`${list.filter(e => e.date.startsWith(year)).length} entries`} tone="navy" icon={<CalendarCheck size={18} />} />
+        <Kpi label="Most common" value={(() => { const c = new Map<string, number>(); list.forEach(e => c.set(e.damageType ?? 'Other', (c.get(e.damageType ?? 'Other') ?? 0) + 1)); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—' })()} sub="Reason" tone="blue" icon={<AlertTriangle size={18} />} />
+        <Kpi label="Stock count losses" value={fmtAEDShort(-(d.stockEntries ?? []).filter(e => e.purpose === 'Stock Count' && e.date.startsWith(year)).reduce((s, e) => s + Math.min(0, -val(e.id)), 0))} sub="Unexplained shortages (5100)" tone="teal" icon={<ShieldCheck size={18} />} />
+      </div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['All', ...DAMAGE_TYPES].map(o => <button key={o} role="tab" aria-selected={type === o} className={type === o ? 'on' : ''} onClick={() => setType(o)}>{o}</button>)}</div></div>
+      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No damage written off">Record broken or expired goods with New damage entry.</EmptyState>}
+        cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'type', label: 'What happened', render: r => <StatusBadge status={r.type} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'items', label: 'Items' }, { key: 'reason', label: 'Details' }, { key: 'account', label: 'Charged to' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>
+    </div>
+  )
+}
+
+/* =================== Monthly ageing =================== */
+export function MonthlyAgeingPage() {
+  const { idx, prefs, openDrawer } = useApp()
+  const [kind, setKind] = useState<'customer' | 'supplier'>('customer')
+  const [asOf, setAsOf] = useState(today())
+  const [months, setMonths] = useState(6)
+  const r = useMemo(() => monthlyAgeing(idx.data, kind, asOf, months, prefs.branch), [idx, kind, asOf, months, prefs.branch])
+  const parties = kind === 'customer' ? idx.customers : idx.suppliers
+  const label = (ym: string) => new Date(ym + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const rows: Row[] = r.rows.map(x => ({ _id: x.partyId, name: parties.get(x.partyId)?.name ?? x.partyId, terms: `${parties.get(x.partyId)?.creditDays ?? ''} days`, ...Object.fromEntries(r.cols.map((c, i) => [c, x.byMonth[i]])), older: x.older, total: x.total, overdue: x.overdue, docs: x.docs }))
+  return (
+    <div>
+      <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span></>}
+        actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <div className="kpis kpis-4">
+        <Kpi label={kind === 'customer' ? 'Receivable' : 'Payable'} value={fmtAEDShort(r.totals.total)} sub={`${r.rows.length} ${kind}s with a balance`} icon={<Wallet size={18} />} />
+        <Kpi label="Overdue" value={fmtAEDShort(r.totals.overdue)} sub={r.totals.total ? `${(r.totals.overdue / r.totals.total * 100).toFixed(0)}% of the balance` : ''} tone={r.totals.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
+        <Kpi label={`From ${label(r.cols[0])}`} value={fmtAEDShort(r.totals.byMonth[0])} sub="This month's documents" tone="blue" icon={<CalendarCheck size={18} />} />
+        <Kpi label={`Older than ${label(r.cols[r.cols.length - 1])}`} value={fmtAEDShort(r.totals.older)} sub="Chase or provide for these" tone={r.totals.older ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />
+      </div>
+      <div className="toolbar slim">
+        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{o === 'customer' ? 'Receivables' : 'Payables'}</button>)}</div>
+        <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
+        <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+      </div>
+      <div className="card table-card" data-testid="ma-table"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: x._id })} empty={<EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
+        cols={[{ key: 'name', label: kind === 'customer' ? 'Customer' : 'Supplier', sticky: true }, { key: 'terms', label: 'Terms' }, ...r.cols.map(c => ({ key: c, label: label(c), type: 'aed' as const, total: true })), { key: 'older', label: 'Older', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'overdue', label: 'Of which overdue', type: 'aed', total: true }]} /></div>
+    </div>
+  )
+}
+
+/* =================== Amortization =================== */
+export function AmortizationPage() {
+  const { idx, act, user, busy } = useApp()
+  const d = idx.data
+  const prev = addMonths(monthKey(today()), -1)
+  const [month, setMonth] = useState(prev)
+  const [f, setF] = useState<{ name: string; expenseAccount: string; amount: string; start: string; months: string; cc: string; paidFrom: string } | null>(null)
+  const list = d.amortizations ?? []
+  const due = amortDue(d, month)
+  const rows: Row[] = list.map(a => ({ _id: a.id, no: a.no, name: a.name, account: `${a.expenseAccount} ${d.accounts.find(x => x.code === a.expenseAccount)?.name ?? ''}`, cc: d.branches.find(b => b.id === a.cc)?.name ?? 'Head office', period: `${a.start} to ${amortEnd(a)}`, amount: a.amount, monthly: round2(a.amount / a.months), done: a.posted.length, months: a.months, left: amortLeft(a), status: amortLeft(a) <= 0 ? 'Completed' : 'Active' })).reverse()
+  const create = () => { if (f && act(dd => createAmortization(dd, { name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), cc: f.cc || undefined, paidFrom: f.paidFrom || undefined }, user.id), f.paidFrom ? 'Schedule created and the payment booked to Prepaid Expenses.' : 'Schedule created.')) setF(null) }
+  const expenses = d.accounts.filter(a => a.type === 'Expense' && !a.system)
+  return (
+    <div>
+      <PageHeader title="Amortization" subtitle={<span className="muted">Costs paid in advance (rent, insurance, licences, annual software) sit in {PREPAID_ACC} Prepaid Expenses and are charged to the P&L month by month.</span>}
+        actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => setF({ name: '', expenseAccount: '6100', amount: '', start: monthKey(today()), months: '12', cc: '', paidFrom: '1110' })} data-testid="amz-new">New schedule</Btn>} />
+      <div className="kpis kpis-4">
+        <Kpi label="Prepaid balance" value={fmtAEDShort(list.reduce((s, a) => s + amortLeft(a), 0))} sub={`In ${PREPAID_ACC} Prepaid Expenses`} icon={<Wallet size={18} />} />
+        <Kpi label="Charged so far" value={fmtAEDShort(list.reduce((s, a) => s + a.amount - amortLeft(a), 0))} sub={`${list.length} schedules`} tone="blue" icon={<TrendingUp size={18} />} />
+        <Kpi label="Monthly charge" value={fmtAEDShort(list.filter(a => amortLeft(a) > 0).reduce((s, a) => s + a.amount / a.months, 0))} sub="Active schedules" tone="navy" icon={<CalendarCheck size={18} />} />
+        <Kpi testid="amz-due" label={`Due for ${month}`} value={String(due.length)} sub={due.length ? fmtAEDShort(due.reduce((s, a) => s + amortFor(a, month), 0)) : 'Posted'} tone={due.length ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
+      </div>
+      {f && <Section title="New amortization schedule" className="card pad">
+        <div className="form-grid">
+          <Field label="What was paid in advance" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Warehouse rent Jan–Dec 2027" data-testid="amz-name" /></Field>
+          <Field label="Amount (AED, before VAT)"><input type="number" min={0} step={100} value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="amz-amount" /></Field>
+          <Field label="Charge each month to"><MasterSelect kind="account" value={f.expenseAccount} onChange={v => setF({ ...f, expenseAccount: v })} testid="amz-account">{expenses.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
+          <Field label="First month"><input type="month" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} data-testid="amz-start" /></Field>
+          <Field label="Months"><input type="number" min={2} max={120} value={f.months} onChange={e => setF({ ...f, months: e.target.value })} data-testid="amz-months" /></Field>
+          <Field label="Cost centre"><select value={f.cc} onChange={e => setF({ ...f, cc: e.target.value })}><option value="">Head office</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><select value={f.paidFrom} onChange={e => setF({ ...f, paidFrom: e.target.value })} data-testid="amz-paid"><option value="">Already booked (from a bill)</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</select></Field>
+        </div>
+        {Number(f.amount) > 0 && Number(f.months) > 1 && <p className="small muted">{fmtAED(Number(f.amount) / Number(f.months))} a month from {f.start} to {addMonths(f.start, Number(f.months) - 1)}: debit {f.expenseAccount}, credit {PREPAID_ACC}, on the last day of each month.</p>}
+        <div className="inline-form"><Btn variant="primary" onClick={create} data-testid="amz-save">Create schedule</Btn><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
+      </Section>}
+      <div className="toolbar slim">
+        <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="amz-month" /></Field>
+        <Btn perm={['finance', 'post']} disabled={busy || !due.length} onClick={() => act(dd => postAmortization(dd, month, user.id), `Amortization for ${month} posted.`)} data-testid="amz-run">Post amortization for {month}</Btn>
+        {due.length > 0 && <span className="muted small">{due.map(a => `${a.no} ${fmtAED(amortFor(a, month))}`).join(' · ')}</span>}
+      </div>
+      <div className="card table-card"><DataTable rows={rows} empty={<EmptyState title="No schedules">Add rent, insurance or a licence paid in advance.</EmptyState>}
+        cols={[{ key: 'no', label: 'Schedule' }, { key: 'name', label: 'Description' }, { key: 'account', label: 'Charged to' }, { key: 'cc', label: 'Cost centre' }, { key: 'period', label: 'Period' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'monthly', label: 'Per month', type: 'aed' },
+          { key: 'done', label: 'Months posted', render: r => `${r.done} of ${r.months}` }, { key: 'left', label: 'Still prepaid', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} /></div>
+      <DemoScope>Each month's charge is an automatic journal (Finance › Journal Entries) dated the last day of the month, split by cost centre. Deferred income (money received in advance) works the same way in reverse and is next.</DemoScope>
+    </div>
+  )
+}
+
+/* =================== Cheque printing =================== */
+export function ChequePrintingPage() {
+  const { idx, openDrawer } = useApp()
+  const d = idx.data
+  const saved = (() => { try { return JSON.parse(ls.get('qanat.cheque') ?? '{}') as { layout?: string; nx?: number; ny?: number } } catch { return {} } })()
+  const [layout, setLayout] = useState(saved.layout ?? CHEQUE_LAYOUTS[0].id)
+  const [nx, setNx] = useState(saved.nx ?? 0), [ny, setNy] = useState(saved.ny ?? 0)
+  const [guide, setGuide] = useState(false)
+  const [f, setF] = useState({ payee: '', amount: '', date: today(), acPayee: true })
+  const remember = (p: { layout?: string; nx?: number; ny?: number }) => { try { ls.set('qanat.cheque', JSON.stringify({ layout, nx, ny, ...p })) } catch { /* ignore */ } }
+  const print = (payee: string, amount: number, date: string, ref?: string, acPayee = true) => printHtml(chequeHtml({ payee, amount, date, layout, acPayee, nudgeX: nx, nudgeY: ny, guide, ref }), 'cheque')
+  const out = (d.pdcs ?? []).filter(c => c.direction === 'out' && c.status !== 'Cancelled').sort((a, b) => b.chequeDate.localeCompare(a.chequeDate))
+  const rows: Row[] = out.map(c => ({ _id: c.id, no: c.no, cheque: c.chequeNo, payee: idx.suppliers.get(c.partyId)?.name, date: c.chequeDate, amount: c.amount, bank: d.accounts.find(a => a.code === c.bankAccount)?.name, status: c.status }))
+  const amt = Number(f.amount) || 0
+  return (
+    <div>
+      <PageHeader title="Cheque Printing" subtitle={<span className="muted">Print the date, payee, amount in words and figures straight onto the bank's cheque leaf, crossed "A/C Payee Only". Choose your bank's layout once; nudge it if your printer is a few millimetres off.</span>} />
+      <div className="ms-two">
+        <Section title="Printer and layout" className="card pad">
+          <div className="form-grid">
+            <Field label="Cheque book (bank layout)"><select value={layout} onChange={e => { setLayout(e.target.value); remember({ layout: e.target.value }) }} data-testid="chq-layout">{CHEQUE_LAYOUTS.map(l => <option key={l.id} value={l.id}>{l.name} · {l.w}×{l.h} mm</option>)}</select></Field>
+            <Field label="Move right (mm)"><input type="number" step={0.5} value={nx} onChange={e => { setNx(Number(e.target.value)); remember({ nx: Number(e.target.value) }) }} /></Field>
+            <Field label="Move down (mm)"><input type="number" step={0.5} value={ny} onChange={e => { setNy(Number(e.target.value)); remember({ ny: Number(e.target.value) }) }} /></Field>
+            <label className="check-row"><input type="checkbox" checked={guide} onChange={e => setGuide(e.target.checked)} data-testid="chq-guide" /> Test on plain paper (print the leaf outline)</label>
+          </div>
+        </Section>
+        <Section title="Write a cheque" className="card pad">
+          <div className="form-grid">
+            <Field label="Pay to" wide><input list="chq-payees" value={f.payee} onChange={e => setF({ ...f, payee: e.target.value })} placeholder="Supplier or payee name" data-testid="chq-payee" /><datalist id="chq-payees">{d.suppliers.map(s => <option key={s.id} value={s.name} />)}</datalist></Field>
+            <Field label="Amount (AED)"><input type="number" min={0} step={0.01} value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="chq-amount" /></Field>
+            <Field label="Cheque date"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
+            <label className="check-row"><input type="checkbox" checked={f.acPayee} onChange={e => setF({ ...f, acPayee: e.target.checked })} /> Cross "A/C Payee Only"</label>
+          </div>
+          {amt > 0 && <p className="chq-words" data-testid="chq-words">{amountInWords(amt)}</p>}
+          <Btn variant="primary" icon={<Printer size={16} />} disabled={!f.payee.trim() || !(amt > 0)} onClick={() => print(f.payee.trim(), amt, f.date, undefined, f.acPayee)} data-testid="chq-print">Print cheque</Btn>
+        </Section>
+      </div>
+      <Section title="Cheques issued to suppliers">
+        <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'pdc', id: r._id })} empty={<EmptyState title="No cheques issued">Issue a post-dated cheque from Finance › Post-Dated Cheques, then print it here.</EmptyState>}
+          rowActions={[{ label: 'Print cheque', icon: <Printer size={15} />, onClick: r => print(String(r.payee), Number(r.amount), String(r.date), String(r.cheque)) }]}
+          cols={[{ key: 'no', label: 'PDC' }, { key: 'cheque', label: 'Cheque no.' }, { key: 'payee', label: 'Payee' }, { key: 'date', label: 'Cheque date', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'bank', label: 'Bank account' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} /></div>
+      </Section>
+      <DemoScope>Layouts are typical positions for UAE cheque books; check one leaf on plain paper first and nudge if needed. Amounts in words follow the UAE style: "UAE Dirhams … and Fils … Only".</DemoScope>
+    </div>
+  )
+}
+
+/* =================== Controls =================== */
+export function ControlsPage() {
+  const { data, act, user, can } = useApp()
+  const c = controlsOf(data)
+  const set = (p: Partial<TradeControls>) => act(d => setControls(d, p, user.id), 'Control saved. It applies to new documents from now on.')
+  const ro = !can('settings', 'create')
+  const opt = <K extends keyof TradeControls>({ k, label, hint, options }: { k: K; label: string; hint: string; options: [TradeControls[K], string][] }) => (
+    <div className="ctl-row" data-testid={`ctl-${String(k)}`}><div><b>{label}</b><p className="small muted">{hint}</p></div>
+      <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={String(v)} className={c[k] === v ? 'on' : ''} disabled={ro} onClick={() => set({ [k]: v } as Partial<TradeControls>)} data-testid={`ctl-${String(k)}-${String(v)}`}>{l}</button>)}</div></div>)
+  return (
+    <div>
+      <PageHeader title="Sales & Stock Controls" subtitle={<span className="muted">Company-wide rules checked on every sales order, delivery and stock entry. Changes apply to new documents; documents already posted keep what they were posted with.</span>} />
+      <div className="card pad ctl-list">
+        {opt({ k: "bottomPrice", label: "Bottom price", hint: "Each item can have a bottom price in the item master. Selling below it (after discounts) is refused, flagged, or not checked.", options: [['block', 'Refuse'], ['warn', 'Warn only'], ['off', 'Off']] })}
+        {opt({ k: "negativeStock", label: "Negative stock", hint: "Deliveries, material issues and damage entries for more than is on hand are refused, or allowed so stock goes below zero until the receipt is posted.", options: [['block', 'Refuse'], ['allow', 'Allow']] })}
+        {opt({ k: "creditLimit", label: "Credit limit", hint: "An order that takes the customer over their credit limit (owed + on order + this order + cheques not cleared) is held for Finance to release, refused, or allowed with a warning.", options: [['hold', 'Hold for approval'], ['block', 'Refuse'], ['warn', 'Warn only']] })}
+        {opt({ k: "creditDays", label: "Credit days", hint: "An order for a customer who has an invoice unpaid beyond their credit days (plus grace days) is held, refused, warned, or not checked.", options: [['hold', 'Hold for approval'], ['block', 'Refuse'], ['warn', 'Warn only'], ['off', 'Off']] })}
+        <div className="ctl-row"><div><b>Grace days</b><p className="small muted">Days after the due date before the credit days control applies.</p></div><input type="number" min={0} max={120} value={c.graceDays} disabled={ro} onChange={e => set({ graceDays: Math.max(0, Number(e.target.value) || 0) })} data-testid="ctl-grace" style={{ width: 90 }} /></div>
+        <div className="ctl-row"><div><b>Highest line discount</b><p className="small muted">The most a salesperson can give on one sales order line, in %. A discount on the whole order is checked against the bottom price.</p></div><input type="number" min={0} max={100} value={c.maxLineDiscount} disabled={ro} onChange={e => set({ maxLineDiscount: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} data-testid="ctl-maxdisc" style={{ width: 90 }} /></div>
+      </div>
+      <DemoScope>User access (who can see, create, post and export in each module, and which branches) is set per role in Settings › Users & Roles; approval limits for discounts, margin and purchase orders are under Settings › Company Profile.</DemoScope>
+    </div>
+  )
+}

@@ -1,0 +1,247 @@
+// Module home pages, after ERPNext's "workspaces": shortcuts with live counts, number cards,
+// one trend chart, and link cards for every screen, report and create action of the module.
+import { crmSummary } from '../lib/crm'
+import { dealValue } from '../lib/engine'
+import { useMemo, type ReactNode } from 'react'
+import { projectSummary, slaDue } from '../lib/projects'
+import { woNeeds, produced } from '../lib/manufacturing'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ArrowRight, BarChart3, FilePlus2, LayoutGrid, Wand2 } from 'lucide-react'
+import { useApp, moduleById, type DrawerSpec } from '../lib/store'
+import type { ModuleId } from '../lib/types'
+import { PageHeader } from '../components/ui'
+import { addDays, fmtAED, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
+import { chartAnim } from '../lib/motion'
+import { invoiceBalance, key, lowStock, stockAsOf, avgCostAsOf, type Index } from '../lib/engine'
+import { billBalance, cashPosition, journalFor, vatPeriods, vatSummary } from '../lib/accounting'
+import { pdcMaturity } from '../lib/tax'
+import { dunning } from '../lib/reminders'
+import { LIBRARY, builderLink, LIST_SOURCE, sourceById } from '../reports/builder'
+
+export const WORKSPACE_MODULES: ModuleId[] = ['sales', 'procurement', 'inventory', 'finance', 'crm', 'hr', 'projects', 'manufacturing']
+interface Card { label: string; value: string; sub?: string; tone?: 'warn' | 'good'; go?: [ModuleId, string] }
+interface Short { page: string; count?: string; tone?: 'warn' }
+interface WS { blurb: string; cards: Card[]; shorts: Short[]; chart: { title: string; aed: boolean; data: { name: string; value: number }[] }; create: { label: string; spec: DrawerSpec; perm: ModuleId }[] }
+
+const months = (n = 6) => { const out: string[] = []; const d = new Date(today() + 'T00:00:00Z'); for (let i = n - 1; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push(x.toISOString().slice(0, 7)) } return out }
+const mLabel = (ym: string) => new Date(ym + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })
+const byMonth = <T,>(list: T[], date: (x: T) => string | undefined, val: (x: T) => number) => months().map(m => ({ name: mLabel(m), value: round2(list.filter(x => date(x)?.startsWith(m)).reduce((s, x) => s + val(x), 0)) }))
+const n = (x: number) => x.toLocaleString('en-US')
+const plural = (x: number, one: string, many = one + 's') => `${n(x)} ${x === 1 ? one : many}`
+
+function build(m: ModuleId, idx: Index): WS {
+  const d = idx.data, t = today(), mtd = t.slice(0, 7)
+  const soVal = (lines: { qty: number; price: number }[]) => lines.reduce((s, l) => s + l.qty * l.price, 0)
+  switch (m) {
+    case 'sales': {
+      const ar = d.invoices.reduce((s, i) => s + invoiceBalance(i), 0)
+      const overdue = d.invoices.filter(i => invoiceBalance(i) > 0 && i.dueDate < t)
+      const openQ = d.quotations.filter(q => q.status === 'Sent' || q.status === 'Awaiting approval')
+      const toDeliver = d.salesOrders.filter(s => s.status === 'Confirmed' || s.status === 'Partly delivered')
+      return {
+        blurb: 'Enquiries, quotations, orders and invoices.',
+        cards: [
+          { label: 'Sales this month', value: fmtAEDShort(d.invoices.filter(i => i.date.startsWith(mtd)).reduce((s, i) => s + i.net, 0)), sub: 'Invoiced, before VAT', go: ['sales', 'invoices'] },
+          { label: 'Open quotations', value: fmtAEDShort(openQ.reduce((s, q) => s + soVal(q.lines), 0)), sub: plural(openQ.length, 'quotation'), go: ['sales', 'quotations'] },
+          { label: 'Orders to deliver', value: n(toDeliver.length), sub: fmtAEDShort(toDeliver.reduce((s, o) => s + soVal(o.lines), 0)), go: ['sales', 'orders'] },
+          { label: 'Overdue invoices', value: fmtAEDShort(overdue.reduce((s, i) => s + invoiceBalance(i), 0)), sub: `${plural(overdue.length, 'invoice')} of ${fmtAEDShort(ar)} owed`, tone: overdue.length ? 'warn' : 'good', go: ['reports', 'receivables-aging'] },
+        ],
+        shorts: [
+          { page: 'enquiries', count: `${d.enquiries.filter(e => e.status === 'Open').length} open` },
+          { page: 'quotations', count: `${d.quotations.filter(q => q.status === 'Awaiting approval').length} awaiting approval`, tone: d.quotations.some(q => q.status === 'Awaiting approval') ? 'warn' : undefined },
+          { page: 'orders', count: `${toDeliver.length} to deliver` },
+          { page: 'invoices', count: `${overdue.length} overdue`, tone: overdue.length ? 'warn' : undefined },
+          { page: 'returns', count: `${(d.salesReturns ?? []).length} credit notes` }, { page: 'price-lists', count: `${(d.priceLists ?? []).length} lists` },
+        ],
+        chart: { title: 'Invoiced sales by month', aed: true, data: byMonth(d.invoices, i => i.date, i => i.net) },
+        create: [{ label: 'Enquiry', spec: { kind: 'enquiry-new' }, perm: 'sales' }, { label: 'Sales order', spec: { kind: 'so-new' }, perm: 'sales' }],
+      }
+    }
+    case 'procurement': {
+      const open = d.pos.filter(p => p.lines.some(l => l.received < l.qty) && p.status !== 'Awaiting approval')
+      const late = open.filter(p => p.expected < t)
+      const mrs = d.materialRequests.filter(x => x.status === 'Awaiting approval' || x.status === 'Approved' || x.status === 'Partly fulfilled')
+      const rfqs = d.rfqs.filter(r => r.status !== 'Awarded' && r.status !== 'Cancelled')
+      return {
+        blurb: 'Material requests, supplier quotes, purchase orders, receipts and returns.',
+        cards: [
+          { label: 'To receive', value: fmtAEDShort(open.reduce((s, p) => s + p.lines.reduce((u, l) => u + (l.qty - l.received) * l.cost, 0), 0)), sub: plural(open.length, 'open order'), go: ['procurement', 'orders'] },
+          { label: 'Late deliveries', value: n(late.length), sub: 'Past the expected date', tone: late.length ? 'warn' : 'good', go: ['reports', 'procurement-status'] },
+          { label: 'Material requests open', value: n(mrs.length), sub: `${d.materialRequests.filter(x => x.status === 'Awaiting approval').length} awaiting approval`, go: ['procurement', 'requests'] },
+          { label: 'Bills on hold', value: n(d.bills.filter(b => b.hold && !b.releasedBy).length), sub: 'Supplier total does not match', tone: d.bills.some(b => b.hold && !b.releasedBy) ? 'warn' : 'good', go: ['finance', 'bills'] },
+        ],
+        shorts: [
+          { page: 'requests', count: `${mrs.length} open` }, { page: 'rfqs', count: `${rfqs.length} open` },
+          { page: 'orders', count: `${late.length} late`, tone: late.length ? 'warn' : undefined }, { page: 'receipts' }, { page: 'returns', count: `${d.purchaseReturns.length} this year` }, { page: 'advances', count: `${(d.supplierAdvances ?? []).filter(a => a.recoveries.reduce((s, r) => s + r.amount, 0) < a.amount - 0.004).length} to recover` },
+        ],
+        chart: { title: 'Ordered by month', aed: true, data: byMonth(d.pos, p => p.date, p => p.lines.reduce((s, l) => s + l.qty * l.cost, 0)) },
+        create: [{ label: 'Material request', spec: { kind: 'mr-new' }, perm: 'procurement' }, { label: 'Supplier quote request', spec: { kind: 'rfq-new' }, perm: 'procurement' }, { label: 'Purchase order', spec: { kind: 'po-new' }, perm: 'procurement' }],
+      }
+    }
+    case 'inventory': {
+      const st = stockAsOf(idx, t)
+      let value = 0; for (const w of d.warehouses) for (const it of d.items) value += (st.get(key(it.sku, w.id)) ?? 0) * avgCostAsOf(idx, it.sku, t)
+      const low = lowStock(idx, new Set(d.warehouses.map(w => w.id)))
+      const transit = d.transfers.filter(x => x.status === 'In Transit' || x.status === 'Partially Received')
+      return {
+        blurb: 'Items, stock by location and transfers between warehouses.',
+        cards: [
+          { label: 'Stock value', value: fmtAEDShort(value), sub: `${d.items.length} items in ${d.warehouses.length} warehouses`, go: ['reports', 'stock-valuation'] },
+          { label: 'Below reorder level', value: n(new Set(low.map(r => r.sku)).size), sub: plural(low.length, 'location'), tone: low.length ? 'warn' : 'good', go: ['reports', 'low-stock'] },
+          { label: 'In transit', value: n(transit.length), sub: 'Transfers dispatched, not yet received', go: ['reports', 'in-transit'] },
+          { label: 'Draft transfers', value: n(d.transfers.filter(x => x.status === 'Draft').length), sub: 'Waiting to be dispatched', go: ['inventory', 'transfers'] },
+        ],
+        shorts: [{ page: 'items', count: `${d.items.length} items` }, { page: 'stock', count: `${low.length} low`, tone: low.length ? 'warn' : undefined }, { page: 'transfers', count: `${transit.length} in transit` }, { page: 'pick-lists', count: `${(d.pickLists ?? []).filter(p => p.status === 'Open' || p.status === 'Picked').length} open` }, { page: 'entries' }, { page: 'count' }, { page: 'batches' }, { page: 'serials' }],
+        chart: { title: 'Goods received by month', aed: true, data: months().map(mm => ({ name: mLabel(mm), value: round2(idx.sorted.filter(x => x.kind === 'RECEIPT' && x.date.startsWith(mm)).reduce((s, x) => s + x.qty * (idx.movCost.get(x.id) ?? 0), 0)) })) },
+        create: [{ label: 'Item', spec: { kind: 'item-new' }, perm: 'inventory' }, { label: 'Stock transfer', spec: { kind: 'transfer-new' }, perm: 'inventory' }],
+      }
+    }
+    case 'finance': {
+      const entries = journalFor(idx)
+      const ar = d.invoices.reduce((s, i) => s + invoiceBalance(i), 0), ap = d.bills.reduce((s, b) => s + billBalance(b), 0)
+      const dueSoon = d.bills.filter(b => billBalance(b) > 0 && b.dueDate <= addDays(t, 7))
+      const pdc = pdcMaturity(d, t), q = vatPeriods(t, 1)[0], vat = vatSummary(idx, q.from, q.to)
+      return {
+        blurb: 'Books, receivables, payables, cheques, bank, VAT and corporate tax.',
+        cards: [
+          { label: 'Cash and bank', value: fmtAEDShort(cashPosition(idx, entries, t)), sub: 'All bank and cash accounts', go: ['finance', 'bank'] },
+          { label: 'Receivables', value: fmtAEDShort(ar), sub: 'Owed by customers', go: ['finance', 'balances'] },
+          { label: 'Payables', value: fmtAEDShort(ap), sub: dueSoon.length ? `${plural(dueSoon.length, 'bill')} due within 7 days` : 'Owed to suppliers', tone: dueSoon.length ? 'warn' : undefined, go: ['finance', 'bills'] },
+          { label: 'Cheques in hand', value: fmtAEDShort(pdc.inTotal), sub: pdc.readyToDeposit ? `${plural(pdc.readyToDeposit, 'cheque')} ready to deposit` : 'None due today', tone: pdc.readyToDeposit ? 'warn' : 'good', go: ['finance', 'cheques'] },
+        ],
+        shorts: [{ page: 'bills', count: `${d.bills.filter(b => billBalance(b) > 0).length} unpaid` }, { page: 'receipts' }, { page: 'cheques', count: `${(d.pdcs ?? []).filter(c => c.status === 'In hand' || c.status === 'Deposited').length} in hand` }, { page: 'statements' }, { page: 'reminders', count: `${dunning(d, t).filter(r => r.due).length} due today`, tone: dunning(d, t).some(r => r.due) ? 'warn' : undefined }, { page: 'payment-terms' }, { page: 'supplier-payments' }, { page: 'bank' }, { page: 'vat', count: `${fmtAEDShort(vat.payable)} this quarter, due ${fmtDate(addDays(q.to, 28))}` }, { page: 'corporate-tax' }, { page: 'opening' }, { page: 'journal' }, { page: 'cost-centres' }, { page: 'budgets' }, { page: 'assets', count: `${(d.assets ?? []).filter(a => !a.disposed).length} in use` }, { page: 'currencies' }, { page: 'fx-revaluation' }, { page: 'period-close', count: d.company.lockDate ? `Closed to ${fmtDate(d.company.lockDate)}` : 'Open' }],
+        chart: { title: 'Sales less purchases by month', aed: true, data: months().map(mm => ({ name: mLabel(mm), value: round2(d.invoices.filter(i => i.date.startsWith(mm)).reduce((s, i) => s + i.net, 0) - d.bills.filter(b => b.date.startsWith(mm)).reduce((s, b) => s + b.net, 0)) })) },
+        create: [{ label: 'Purchase bill', spec: { kind: 'bill-new' }, perm: 'finance' }, { label: 'Supplier payment', spec: { kind: 'supplier-pay' }, perm: 'finance' }, { label: 'Post-dated cheque', spec: { kind: 'pdc-new', direction: 'in' }, perm: 'finance' }, { label: 'Journal entry', spec: { kind: 'journal-new' }, perm: 'finance' }],
+      }
+    }
+    case 'crm': {
+      const open = d.deals.filter(x => x.stage !== 'Won' && x.stage !== 'Lost')
+      const cs = crmSummary(d, t)
+      return {
+        blurb: 'Leads, deals, follow-ups, customers and campaigns.',
+        cards: [
+          { label: 'Open leads', value: n(cs.openLeads), sub: `${cs.hotLeads} hot · ${Math.round(cs.conversionRate * 100)}% convert`, go: ['crm', 'leads'] },
+          { label: 'Open pipeline', value: fmtAEDShort(open.reduce((s, x) => s + dealValue(x), 0)), sub: plural(open.length, 'deal'), go: ['crm', 'pipeline'] },
+          { label: 'Follow-ups overdue', value: n(cs.overdue), sub: `${cs.dueToday} due today`, go: ['crm', 'activities'] },
+          { label: 'Closing this month', value: n(cs.closingThisMonth.length), sub: fmtAEDShort(cs.closingThisMonth.reduce((s, x) => s + dealValue(x), 0)), go: ['crm', 'reports'] },
+        ],
+        shorts: [{ page: 'leads', count: `${cs.openLeads} open` }, { page: 'pipeline', count: `${open.length} open` }, { page: 'activities', count: `${cs.overdue} overdue`, tone: cs.overdue ? 'warn' : undefined }, { page: 'reports' }, { page: 'customers' }, { page: 'contacts', count: `${(d.contacts ?? []).length} people` }, { page: 'campaigns', count: `${(d.campaigns ?? []).filter(c => c.start <= t && c.end >= t).length} running` }, { page: 'suppliers' }],
+        chart: { title: 'New leads by month', aed: false, data: byMonth(d.leads ?? [], l => l.created, () => 1) },
+        create: [{ label: 'Lead', spec: { kind: 'lead-new' }, perm: 'crm' }, { label: 'Deal', spec: { kind: 'deal-new' }, perm: 'crm' }, { label: 'Task, call or meeting', spec: { kind: 'activity-new' }, perm: 'crm' }, { label: 'Customer', spec: { kind: 'party-new', type: 'customers' }, perm: 'crm' }],
+      }
+    }
+    case 'manufacturing': {
+      const wos = d.workOrders ?? []
+      const live = wos.filter(w => w.status === 'Not started' || w.status === 'In process')
+      const short = live.filter(w => woNeeds(d, w).some(x => x.short > 0))
+      const runs = wos.flatMap(w => w.entries.map(e => ({ date: e.date, v: e.qty * e.unitCost })))
+      return {
+        blurb: 'Bills of materials, work orders and the production plan: assemble kits and boards from stock components.',
+        cards: [
+          { label: 'Open work orders', value: n(live.length), sub: `${live.reduce((s, w) => s + w.qty - produced(w), 0)} units to make`, go: ['manufacturing', 'work-orders'] },
+          { label: 'Waiting for materials', value: n(short.length), sub: short.length ? 'Request the shortages' : 'All materials in stock', tone: short.length ? 'warn' : 'good', go: ['manufacturing', 'plan'] },
+          { label: 'Bills of materials', value: n((d.boms ?? []).filter(b => b.active).length), sub: 'Active recipes', go: ['manufacturing', 'boms'] },
+          { label: 'Made, last 30 days', value: fmtAEDShort(runs.filter(r => r.date >= addDays(t, -30)).reduce((s, r) => s + r.v, 0)), sub: 'At cost', go: ['manufacturing', 'work-orders'] },
+        ],
+        shorts: [{ page: 'work-orders', count: `${live.length} open` }, { page: 'boms' }, { page: 'plan', count: short.length ? `${short.length} short` : undefined, tone: short.length ? 'warn' : undefined }, { page: 'subcontracting', count: `${(d.subcontractOrders ?? []).filter(o => o.status !== 'Received' && o.status !== 'Cancelled').length} open` }],
+        chart: { title: 'Production value by month', aed: true, data: byMonth(runs, r => r.date, r => r.v) },
+        create: [{ label: 'Work order', spec: { kind: 'wo-new' }, perm: 'manufacturing' }, { label: 'Bill of materials', spec: { kind: 'bom-new' }, perm: 'manufacturing' }],
+      }
+    }
+    case 'projects': {
+      const open = (d.projects ?? []).filter(p => p.status === 'Open')
+      const sums = open.map(p => projectSummary(idx, p.id))
+      const calls = (d.serviceCalls ?? []).filter(c => c.status === 'Open' || c.status === 'Scheduled')
+      const late = calls.filter(c => slaDue(c) < t)
+      const week = (d.timesheets ?? []).filter(x => x.date >= addDays(t, -7)).reduce((s, x) => s + x.hours, 0)
+      return {
+        blurb: 'Customer projects with tasks and timesheets, billed by the hour or by stage, and service calls with warranty checks.',
+        cards: [
+          { label: 'Open projects', value: n(open.length), sub: `${sums.reduce((s, x) => s + x.tasks - x.done, 0)} tasks to do`, go: ['projects', 'list'] },
+          { label: 'Ready to bill', value: fmtAEDShort(sums.reduce((s, x) => s + (x.pr.billing === 'time' ? x.toBill : 0), 0)), sub: 'Unbilled hours', go: ['projects', 'list'] },
+          { label: 'Hours last 7 days', value: n(Math.round(week)), sub: 'Logged on timesheets', go: ['projects', 'timesheets'] },
+          { label: 'Service calls open', value: n(calls.length), sub: late.length ? `${late.length} past response time` : 'All within response time', tone: late.length ? 'warn' : 'good', go: ['projects', 'service'] },
+        ],
+        shorts: [{ page: 'list', count: `${open.length} open` }, { page: 'tasks' }, { page: 'timesheets' }, { page: 'service', count: `${calls.length} open`, tone: late.length ? 'warn' : undefined }],
+        chart: { title: 'Hours logged by month', aed: false, data: byMonth(d.timesheets ?? [], x => x.date, x => x.hours) },
+        create: [{ label: 'Project', spec: { kind: 'project-new' }, perm: 'projects' }, { label: 'Log time', spec: { kind: 'time-new' }, perm: 'projects' }, { label: 'Service call', spec: { kind: 'service-new' }, perm: 'projects' }],
+      }
+    }
+    default: {
+      const active = d.employees.filter(e => e.status !== 'Left')
+      const soon = addDays(t, 30)
+      const exp = active.filter(e => e.visaExpiry <= soon || e.eidExpiry <= soon || e.passportExpiry <= soon)
+      const last = [...d.payrolls].sort((a, b) => b.month.localeCompare(a.month))[0]
+      return {
+        blurb: 'Employees, documents, attendance, leave, payroll and gratuity.',
+        cards: [
+          { label: 'Headcount', value: n(active.length), sub: `${active.filter(e => e.status === 'On leave').length} on leave today`, go: ['hr', 'employees'] },
+          { label: 'Last payroll, net', value: last ? fmtAEDShort(last.lines.reduce((s, l) => s + l.net, 0)) : '—', sub: last ? `${last.month} · ${last.status}` : 'No run yet', go: ['hr', 'payroll'] },
+          { label: 'Documents expiring', value: n(exp.length), sub: 'Visa, Emirates ID or passport in 30 days', tone: exp.length ? 'warn' : 'good', go: ['hr', 'documents'] },
+          { label: 'Leave requests', value: n(d.leaves.filter(l => l.status === 'Requested').length), sub: 'Waiting for a decision', go: ['hr', 'leave'] },
+        ],
+        shorts: [{ page: 'employees' }, { page: 'documents', count: `${exp.length} expiring`, tone: exp.length ? 'warn' : undefined }, { page: 'attendance' }, { page: 'checkins', count: `${(d.checkins ?? []).filter(c => c.date === t && !c.out).length} in now` }, { page: 'leave' }, { page: 'payroll' }, { page: 'shifts' }, { page: 'claims', count: `${(d.claims ?? []).filter(c => c.status === 'Submitted').length} to approve` }, { page: 'recruitment', count: `${(d.applicants ?? []).filter(a => a.stage !== 'Hired' && a.stage !== 'Rejected').length} in progress` }, { page: 'appraisals', count: `${(d.appraisals ?? []).filter(a => a.status !== 'Completed').length} open` }, { page: 'gratuity' }],
+        chart: { title: 'Net payroll by month', aed: true, data: byMonth(d.payrolls, p => p.month + '-01', p => p.lines.reduce((s, l) => s + l.net, 0)) },
+        create: [{ label: 'Leave request', spec: { kind: 'leave-new' }, perm: 'hr' }],
+      }
+    }
+  }
+}
+
+export function Workspace({ module: m }: { module: ModuleId }) {
+  const { idx, navigate, allPagesOf, openDrawer, can, available } = useApp()
+  const ws = useMemo(() => build(m, idx), [m, idx])
+  const pages = allPagesOf(m).filter(p => p.id !== 'home')
+  const ok = (mod: ModuleId, p: string) => available(mod) && can(mod, 'view') && allPagesOf(mod).some(x => x.id === p)
+  const lib = LIBRARY.filter(a => a.module === m || (m === 'crm' && a.module === 'sales')).flatMap(a => a.reports).filter(r => !('later' in r.target) && !('page' in r.target && !ok(r.target.page[0], r.target.page[1])))
+  const go = (c: Card) => { if (c.go && ok(c.go[0], c.go[1])) navigate({ module: c.go[0], page: c.go[1] }) }
+  const fmt = (v: number) => ws.chart.aed ? fmtAEDShort(v) : String(v)
+  return (
+    <div className="ws-page" data-testid={`ws-${m}`}>
+      <PageHeader title={`${moduleById(m).label} home`} subtitle={<span className="muted">{ws.blurb}</span>} />
+      <div className="ws-shorts" aria-label="Shortcuts">
+        {ws.shorts.filter(s => pages.some(p => p.id === s.page)).map(s => (
+          <button key={s.page} className="ws-short" onClick={() => navigate({ module: m, page: s.page })} data-testid={`ws-short-${s.page}`}>
+            <b>{pages.find(p => p.id === s.page)!.label}</b>{s.count && <span className={s.tone === 'warn' ? 'ws-count warn' : 'ws-count'}>{s.count}</span>}<ArrowRight size={14} aria-hidden />
+          </button>))}
+      </div>
+      <div className="ws-cards">
+        {ws.cards.map(c => {
+          const link = c.go && ok(c.go[0], c.go[1])
+          return (
+            <button key={c.label} className={`ws-card${c.tone ? ' ' + c.tone : ''}`} disabled={!link} onClick={() => go(c)} data-testid={`ws-card-${c.label}`}>
+              <span className="ws-card-label">{c.label}</span><span className="ws-card-value">{c.value}</span>{c.sub && <span className="small muted">{c.sub}</span>}
+            </button>)
+        })}
+      </div>
+      <div className="ws-body">
+        <section className="card chart-card">
+          <div className="card-head"><h3>{ws.chart.title}</h3><span className="small muted">Last 6 months</span></div>
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={ws.chart.data} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}>
+              <CartesianGrid vertical={false} stroke="#e6eaf0" /><XAxis dataKey="name" tick={{ fontSize: 12 }} /><YAxis tickFormatter={fmt} width={70} tick={{ fontSize: 12 }} />
+              <Tooltip formatter={v => ws.chart.aed ? fmtAED(Number(v)) : String(v)} cursor={{ fill: '#f0f4f8' }} />
+              <Bar dataKey="value" fill="var(--teal, #0f766e)" radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={chartAnim()} />
+            </BarChart>
+          </ResponsiveContainer>
+        </section>
+        <div className="ws-links">
+          <LinkCard icon={<LayoutGrid size={15} />} title="Screens">
+            {pages.map(p => <li key={p.id}><button className="link" onClick={() => navigate({ module: m, page: p.id })}>{p.label}</button>
+              {LIST_SOURCE[`${m}:${p.id}`] && <button className="icon-btn" title="Open as report" aria-label={`Open ${p.label} as report`} onClick={() => { const s = sourceById(LIST_SOURCE[`${m}:${p.id}`])!; builderLink({ source: s.id, columns: s.defaults, conds: [], groupBy: '', chart: 'none' }) }}><BarChart3 size={13} /></button>}</li>)}
+          </LinkCard>
+          {ws.create.some(c => can(c.perm, 'create')) && <LinkCard icon={<FilePlus2 size={15} />} title="Create">
+            {ws.create.filter(c => can(c.perm, 'create')).map(c => <li key={c.label}><button className="link" onClick={() => openDrawer(c.spec)} data-testid={`ws-new-${c.label}`}>New {c.label.toLowerCase()}</button></li>)}
+          </LinkCard>}
+          {lib.length > 0 && can('reports', 'view') && <LinkCard icon={<Wand2 size={15} />} title="Reports">
+            {lib.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && builderLink({ ...r.target.preset, name: r.name })}>{r.name}</button></li>)}
+            <li><button className="link small" onClick={() => navigate({ module: 'reports', page: 'library' })}>All reports →</button></li>
+          </LinkCard>}
+        </div>
+      </div>
+    </div>
+  )
+}
+function LinkCard({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return <section className="card ws-linkcard"><h3>{icon} {title}</h3><ul>{children}</ul></section>
+}

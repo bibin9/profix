@@ -1,0 +1,41 @@
+import type { Data, ModuleId } from './types'
+import { TX_GROUPS, isReportGroup, type TxGroup } from './transactions'
+
+/** Master data: the lists every transaction picks from. Each one still lives in its own module (same address, same
+ *  permissions, same industry and edition switches) but the menu shows them together under Masters. */
+export interface MasterDef { id: string; label: string; module: ModuleId; page: string; blurb: string; count: (d: Data) => number; /** The menu group it is listed under, as in Transactions. */ group: TxGroup }
+export const MASTERS: MasterDef[] = [
+  { id: 'items', group: 'inventory', label: 'Items', module: 'inventory', page: 'items', blurb: 'Products and services you buy, stock and sell, with their units, cost and price.', count: d => d.items.length },
+  { id: 'variants', group: 'inventory', label: 'Item Variants', module: 'inventory', page: 'variants', blurb: 'One product in many sizes or colours, each a stock item of its own.', count: d => d.items.filter(i => i.variantOf).length },
+  { id: 'units', group: 'inventory', label: 'Units of Measure', module: 'inventory', page: 'units', blurb: 'PCS, BOX, CTN and the rest, and which items come in packs.', count: d => (d.units ?? []).length },
+  { id: 'paper', group: 'inventory', label: 'Paper & Board', module: 'inventory', page: 'paper', blurb: 'Paper items with GSM and sheet size, and the sheets, reams, kilos and tonnes calculator.', count: d => d.items.filter(i => i.paper).length },
+  { id: 'categories', group: 'inventory', label: 'Item Categories', module: 'inventory', page: 'categories', blurb: 'The categories and groups items are filed and reported under.', count: d => new Set(d.items.map(i => i.group)).size },
+  { id: 'price-lists', group: 'sales', label: 'Price Lists', module: 'sales', page: 'price-lists', blurb: 'Selling prices for trade, wholesale or project customers.', count: d => (d.priceLists ?? []).length },
+  { id: 'salesmen', group: 'sales', label: 'Salesmen', module: 'sales', page: 'salesmen', blurb: 'Who sells: name, area, branch and monthly target. Tagged on every order and invoice.', count: d => (d.salesmen ?? []).filter(s => s.active).length },
+  { id: 'customers', group: 'sales', label: 'Customers', module: 'crm', page: 'customers', blurb: 'Who you sell to: contact details, TRN, credit days and limit.', count: d => d.customers.filter(c => !c.internal).length },
+  { id: 'suppliers', group: 'purchase', label: 'Suppliers', module: 'crm', page: 'suppliers', blurb: 'Who you buy from, including subcontractors and overseas suppliers.', count: d => d.suppliers.filter(s => !s.internal).length },
+  { id: 'contacts', group: 'crm', label: 'Contacts', module: 'crm', page: 'contacts', blurb: 'The people at your customers and suppliers.', count: d => (d.contacts ?? []).length },
+  { id: 'lead-rules', group: 'crm', label: 'Lead Scoring & Assignment', module: 'crm', page: 'lead-rules', blurb: 'Who gets each new lead (by city or in turn), and how leads are scored A to D.', count: d => (d.leadRouting?.owners ?? []).length },
+  { id: 'employees', group: 'hr', label: 'Employees', module: 'hr', page: 'employees', blurb: 'Your staff: pay, visa, bank and joining details.', count: d => d.employees.filter(e => e.status !== 'Left').length },
+  { id: 'devices', group: 'hr', label: 'Punching Machines', module: 'hr', page: 'devices', blurb: 'Attendance devices, staff device IDs and punch log imports.', count: d => (d.punchDevices ?? []).length },
+  { id: 'departments', group: 'hr', label: 'Departments', module: 'hr', page: 'departments', blurb: 'Departments and job titles, with headcount.', count: d => new Set(d.employees.filter(e => e.status !== 'Left').map(e => e.department)).size },
+  { id: 'accounts', group: 'finance', label: 'Chart of Accounts', module: 'finance', page: 'accounts', blurb: 'The ledger accounts every posting goes to.', count: d => d.accounts.length },
+  { id: 'payment-terms', group: 'finance', label: 'Payment Terms', module: 'finance', page: 'payment-terms', blurb: 'Instalment templates for invoices and bills.', count: d => (d.paymentTerms ?? []).length },
+  { id: 'bank-rules', group: 'finance', label: 'Bank Rules', module: 'finance', page: 'bank-rules', blurb: 'Words on a bank statement line and the account they book to: DEWA to utilities, ENOC to fuel.', count: d => (d.bankRules ?? []).length },
+  { id: 'currencies', group: 'finance', label: 'Currencies & Rates', module: 'finance', page: 'currencies', blurb: 'Foreign currencies and their exchange rates.', count: d => new Set((d.fxRates ?? []).map(r => r.currency)).size },
+  { id: 'boms', group: 'production', label: 'Bills of Materials', module: 'manufacturing', page: 'boms', blurb: 'What goes into each item you make.', count: d => (d.boms ?? []).length },
+  { id: 'locations', group: 'inventory', label: 'Branches & Warehouses', module: 'branches', page: 'locations', blurb: 'Where you trade from and hold stock.', count: d => d.warehouses.length },
+]
+export const masterById = (id: string) => MASTERS.find(m => m.id === id)
+/** Masters are grouped like Transactions: Sales, Purchase, Inventory, Finance, HR & Payroll, Production & Projects, CRM. */
+export const MASTER_GROUPS = TX_GROUPS
+export const isMasterGroup = (p: string) => MASTER_GROUPS.some(g => g.id === p)
+export const masterOf = (m: ModuleId, p: string | undefined) => (p ? MASTERS.find(x => x.module === m && x.page === p) : undefined)
+export const isMasterPage = (m: ModuleId, p: string) => m !== 'masters' && !!masterOf(m, p)
+
+/** Screens grouped the way the menu shows them: masters under Masters, everything else in its own module. */
+export function screenGroups(mods: { id: ModuleId; label: string; pages: { id: string; label: string }[] }[]) {
+  return mods.map(m => ({ id: m.id, label: m.label, keys: m.id === 'masters'
+    ? m.pages.map(p => (p.id === 'home' ? 'masters:home' : (x => (x ? `${x.module}:${x.page}` : ''))(masterById(p.id)))).filter(Boolean)
+    : m.pages.filter(p => !isMasterPage(m.id, p.id) && !(m.id === 'reports' && isReportGroup(p.id))).map(p => `${m.id}:${p.id}`) }))
+}

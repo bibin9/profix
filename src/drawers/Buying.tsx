@@ -1,0 +1,232 @@
+import { scorecards } from '../lib/quality'
+import { MasterSelect } from '../components/MasterSelect'
+import { useState } from 'react'
+import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail, Download } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow, Badge } from '../components/ui'
+import { Btn, LineEditor, Actions, Postings, type EditLine } from './common'
+import { PartyBlock } from './Docs'
+import { ApprovalBox, History } from '../components/Approvals'
+import { createMR, mrPlan, mrTransfer, mrToRFQ, mrOutstanding, createRFQ, recordOffer, compareRFQ, awardRFQ, cancelRFQ, returnable, createPurchaseReturn } from '../lib/buying'
+import { userName } from '../lib/approvals'
+import { addDays, fmtAED, fmtDate, today, round2, cx } from '../lib/util'
+import { VAT_RATE } from '../lib/engine'
+import type { RFQ } from '../lib/types'
+
+const csv = (name: string, rows: (string | number)[][]) => {
+  const body = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/csv' })); a.download = name; a.click()
+}
+
+/* =================== MATERIAL REQUEST =================== */
+export function MRNew() {
+  const { idx, act, openDrawer, prefs, user } = useApp()
+  const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-SHJ')
+  const [neededBy, setNeeded] = useState(addDays(today(), 5))
+  const [purpose, setPurpose] = useState('')
+  const [lines, setLines] = useState<EditLine[]>([])
+  const save = () => { let id = ''; if (act(d => { id = createMR(d, { wh, neededBy, purpose, lines }, user.id).id }, 'Material request sent for approval.')) openDrawer({ kind: 'mr', id }, true) }
+  return (
+    <Drawer wide title="New material request" subtitle="Ask for items a branch or site needs. A manager approves, then it is filled from another warehouse or bought."
+      footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save} data-testid="mr-save">Send for approval</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Needed at"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="mr-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Needed by"><input type="date" value={neededBy} min={today()} onChange={e => setNeeded(e.target.value)} /></Field>
+        <Field label="What for?" wide><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
+      </div>
+      <LineEditor side="buy" lines={lines} onChange={setLines} />
+    </Drawer>
+  )
+}
+
+export function MRView({ id }: { id: string }) {
+  const { idx, act, openDrawer, busy, user } = useApp()
+  const mr = idx.data.materialRequests.find(x => x.id === id)
+  const [sups, setSups] = useState<string[]>(idx.data.suppliers.slice(0, 3).map(s => s.id))
+  if (!mr) return <Drawer title="Material request not found"><p>This request no longer exists.</p></Drawer>
+  const plan = mrPlan(idx.data, mr)
+  const actionable = ['Approved', 'Partly fulfilled'].includes(mr.status)
+  const canMove = plan.some(p => p.transfer > 0)
+  const toBuy = plan.reduce((s, p) => s + p.buy, 0)
+  const trfs = idx.data.transfers.filter(t => mr.transferIds.includes(t.id))
+  const rfqs = idx.data.rfqs.filter(r => mr.rfqIds.includes(r.id))
+  return (
+    <Drawer wide title={<>{mr.no} <StatusBadge status={mr.status} /></>} subtitle={<>{mr.purpose} · for {idx.whs.get(mr.wh)?.name} · needed by {fmtDate(mr.neededBy)}</>}
+      head={<DocStepper steps={[
+        { label: 'Requested', sub: `${userName(idx.data, mr.requestedBy)} · ${fmtDate(mr.date)}`, state: 'done' },
+        { label: 'Approved', sub: mr.status === 'Awaiting approval' ? 'Waiting' : mr.status === 'Rejected' ? 'Rejected' : 'Done', state: mr.status === 'Awaiting approval' ? 'current' : mr.status === 'Rejected' ? 'todo' : 'done' },
+        { label: 'Transfer or buy', sub: trfs.length || rfqs.length ? [...trfs.map(t => t.no), ...rfqs.map(r => r.no)].join(', ') : 'Next', state: mr.status === 'Fulfilled' ? 'done' : actionable ? 'current' : 'todo' },
+        { label: 'Fulfilled', sub: mr.status === 'Fulfilled' ? 'All lines covered' : '', state: mr.status === 'Fulfilled' ? 'done' : 'todo' },
+      ]} />}
+      aside={<AsideBlock title="Request"><AsideRow label="Needed at">{idx.whs.get(mr.wh)?.name}</AsideRow><AsideRow label="Needed by">{fmtDate(mr.neededBy)}</AsideRow><AsideRow label="Requested by">{userName(idx.data, mr.requestedBy)}</AsideRow>
+        {trfs.map(t => <AsideRow key={t.id} label="Transfer"><button className="link" onClick={() => openDrawer({ kind: 'transfer', id: t.id })}>{t.no}</button> <StatusBadge status={t.status} /></AsideRow>)}
+        {rfqs.map(r => <AsideRow key={r.id} label="Quotes"><button className="link" onClick={() => openDrawer({ kind: 'rfq', id: r.id })}>{r.no}</button> <StatusBadge status={r.status} /></AsideRow>)}</AsideBlock>}
+      footer={actionable ? <Actions>
+        <Btn perm={['inventory', 'create']} variant={canMove ? 'primary' : 'default'} icon={<ArrowLeftRight size={16} />} disabled={busy || !canMove} onClick={() => act(d => { mrTransfer(d, mr.id, user.id) }, 'Draft transfer raised from the warehouse with spare stock. Dispatch it from Transfers.')} data-testid="mr-transfer">Transfer what's spare</Btn>
+        <Btn perm={['procurement', 'create']} variant={!canMove ? 'primary' : 'default'} icon={<FileSearch size={16} />} disabled={busy || (canMove && toBuy === 0)} onClick={() => { let rid = ''; if (act(d => { rid = mrToRFQ(d, mr.id, sups, user.id).id }, 'Request for quotation sent to the chosen suppliers.')) openDrawer({ kind: 'rfq', id: rid }) }} data-testid="mr-rfq">Request quotes for the rest</Btn>
+      </Actions> : undefined}>
+      {mr.approvalId && <ApprovalBox approvalId={mr.approvalId} />}
+      <Section title="Requested items">
+        <table className="dt"><thead><tr><th>Item</th><th className="num">Requested</th><th className="num">By transfer</th><th className="num">By purchase</th><th className="num">Still open</th>{actionable && <th>Suggestion</th>}</tr></thead>
+          <tbody>{mr.lines.map(l => { const p = plan.find(x => x.sku === l.sku); return <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{l.viaTransfer || ''}</td><td className="num">{l.viaPurchase || ''}</td><td className="num"><b>{mrOutstanding(l)}</b></td>
+            {actionable && <td className="small">{p ? <>{p.transfer > 0 && <span>Move <b>{p.transfer}</b> from {p.fromName}. </span>}{p.buy > 0 && <span>Buy <b>{p.buy}</b>.</span>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
+        {actionable && <p className="muted small">Spare stock is what another warehouse holds above its reorder level after open sales orders. Anything it cannot cover goes to suppliers for quotes.</p>}
+      </Section>
+      {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
+        <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}</div>
+      </Section>}
+      <History docId={mr.id} />
+    </Drawer>
+  )
+}
+
+/* =================== RFQ AND SUPPLIER QUOTE COMPARISON =================== */
+export function RFQNew() {
+  const { idx, act, openDrawer, prefs, user } = useApp()
+  const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN')
+  const [sups, setSups] = useState<string[]>(idx.data.suppliers.slice(0, 3).map(s => s.id))
+  const [due, setDue] = useState(addDays(today(), 3))
+  const [lines, setLines] = useState<EditLine[]>([])
+  const save = () => { let id = ''; if (act(d => { id = createRFQ(d, { wh, supplierIds: sups, dueDate: due, lines }, user.id).id }, 'Request for quotation sent.')) openDrawer({ kind: 'rfq', id }, true) }
+  return (
+    <Drawer wide title="New request for quotation" subtitle="Ask two or more suppliers to price the same items, then compare them side by side."
+      footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save} data-testid="rfq-save">Send to suppliers</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Deliver to"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Quotes due by"><input type="date" value={due} min={today()} onChange={e => setDue(e.target.value)} /></Field>
+        <Field label="Suppliers" wide><div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}</div></Field>
+      </div>
+      <LineEditor side="buy" lines={lines} onChange={setLines} />
+    </Drawer>
+  )
+}
+
+function OfferCell({ rfq, supplierId, sku, low }: { rfq: RFQ; supplierId: string; sku: string; low?: number }) {
+  const { act, user } = useApp()
+  const o = rfq.offers.find(x => x.supplierId === supplierId && x.sku === sku)
+  const [price, setPrice] = useState(o ? String(o.price) : '')
+  const [lead, setLead] = useState(o ? String(o.leadDays) : '7')
+  const [edit, setEdit] = useState(false)
+  if (rfq.status === 'Open' && (edit || !o)) return (
+    <span className="offer-edit">
+      <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price from supplier for ${sku}`} placeholder="Price" data-testid={`offer-${supplierId}-${sku}`} />
+      <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title="Lead time in days" />
+      <Btn size="sm" onClick={() => { if (act(d => recordOffer(d, rfq.id, { supplierId, sku, price: Number(price), leadDays: Number(lead) }, user.id), 'Quote recorded.')) setEdit(false) }} data-testid={`offer-save-${supplierId}-${sku}`}>Save</Btn>
+    </span>)
+  if (!o) return <span className="muted">No quote</span>
+  const best = low !== undefined && o.price <= low + 1e-9
+  return <button className={cx('offer', best && 'best')} disabled={rfq.status !== 'Open'} onClick={() => setEdit(true)} title={rfq.status === 'Open' ? 'Change this quote' : undefined}>
+    <b>{fmtAED(o.price)}</b><span className="small muted">{o.leadDays} days</span>{best && <Badge tone="green">Lowest</Badge>}</button>
+}
+
+export function RFQView({ id }: { id: string }) {
+  const { idx, act, openDrawer, busy, user } = useApp()
+  const rfq = idx.data.rfqs.find(x => x.id === id)
+  const [pick, setPick] = useState('')
+  const [reason, setReason] = useState('')
+  if (!rfq) return <Drawer title="RFQ not found"><p>This request no longer exists.</p></Drawer>
+  const c = compareRFQ(idx.data, rfq)
+  const cards = scorecards(idx.data)
+  const chosen = pick || c.best || ''
+  const notBest = !!chosen && !!c.best && chosen !== c.best
+  const po = idx.data.pos.find(p => p.id === rfq.poId)
+  const mr = idx.data.materialRequests.find(m => m.id === rfq.mrId)
+  const exportCsv = () => csv(`${rfq.no}-comparison.csv`, [
+    ['Item', 'Qty', ...c.suppliers.map(s => s.name)],
+    ...rfq.lines.map(l => [l.sku, l.qty, ...c.suppliers.map(s => c.offer(s.supplierId, l.sku)?.price ?? '')]),
+    ['Total', '', ...c.suppliers.map(s => (s.complete ? s.total : 'incomplete'))],
+    ['Lead days', '', ...c.suppliers.map(s => s.lead)],
+  ])
+  const mail = () => { location.href = `mailto:?subject=${encodeURIComponent(`Request for quotation ${rfq.no}`)}&body=${encodeURIComponent(`Please quote your best price and lead time for delivery to ${idx.whs.get(rfq.wh)?.name} by ${fmtDate(rfq.dueDate)}:\n\n${rfq.lines.map(l => `${l.qty} x ${l.sku} ${idx.items.get(l.sku)?.name}`).join('\n')}\n\nThank you,\n${idx.data.company.name}`)}` }
+  return (
+    <Drawer wide title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
+      head={<DocStepper steps={[
+        ...(mr ? [{ label: 'Material request', sub: mr.no, state: 'done' as const }] : []),
+        { label: 'Quotes requested', sub: fmtDate(rfq.date), state: 'done' },
+        { label: 'Quotes in', sub: `${new Set(rfq.offers.map(o => o.supplierId)).size} of ${rfq.supplierIds.length}`, state: rfq.status === 'Open' ? 'current' : 'done' },
+        { label: 'Awarded', sub: rfq.award ? idx.suppliers.get(rfq.award.supplierId)?.name ?? '' : '', state: rfq.status === 'Awarded' ? 'done' : 'todo' },
+        { label: 'Purchase order', sub: po ? po.no : '', state: po ? 'done' : 'todo' },
+      ]} />}
+      aside={<AsideBlock title="Comparison">
+        {c.best && <AsideRow label="Lowest complete">{idx.suppliers.get(c.best)?.name}</AsideRow>}
+        {c.saving > 0 && <AsideRow label="Saving vs highest">{fmtAED(c.saving)}</AsideRow>}
+        {mr && <AsideRow label="From"><button className="link" onClick={() => openDrawer({ kind: 'mr', id: mr.id })}>{mr.no}</button></AsideRow>}
+        {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button> <StatusBadge status={po.status} /></AsideRow>}
+        {rfq.award?.reason && <AsideRow label="Award reason">{rfq.award.reason}</AsideRow>}
+      </AsideBlock>}
+      footer={<Actions>
+        {rfq.status === 'Open' && <>
+          <select value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{c.suppliers.filter(s => s.complete).length === 0 && <option value="">No complete quote yet</option>}
+            {c.suppliers.filter(s => s.complete).map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(s.total)}</option>)}</select>
+          {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why not the lowest? e.g. faster delivery" aria-label="Award reason" data-testid="rfq-reason" />}
+          <Btn perm={['procurement', 'create']} variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen} onClick={() => { let pid = ''; if (act(d => { pid = awardRFQ(d, rfq.id, chosen, reason, user.id).id }, 'Awarded. Purchase order raised at the quoted prices.')) openDrawer({ kind: 'po', id: pid }) }} data-testid="rfq-award">Award and raise PO</Btn>
+          <Btn variant="ghost" icon={<X size={15} />} onClick={() => act(d => cancelRFQ(d, rfq.id, user.id), `${rfq.no} cancelled.`)}>Cancel RFQ</Btn>
+        </>}
+        <Btn variant="ghost" icon={<Download size={15} />} onClick={exportCsv} data-testid="rfq-csv">Excel (CSV)</Btn>
+        <Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email to suppliers</Btn>
+        <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => window.print()}>Print / PDF</Btn>
+      </Actions>}>
+      <Section title="Supplier quotes side by side">
+        <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
+          <thead><tr><th>Item</th><th className="num">Qty</th>{c.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}>{s.name}</th>)}</tr></thead>
+          <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span><div className="small muted">Last cost {fmtAED(idx.items.get(l.sku)?.cost ?? 0)}</div></td><td className="num">{l.qty}</td>
+            {c.suppliers.map(s => <td key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}><OfferCell rfq={rfq} supplierId={s.supplierId} sku={l.sku} low={c.lowest.get(l.sku)} /></td>)}</tr>)}</tbody>
+          <tfoot><tr><th>Total (net)</th><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num', s.supplierId === c.best && 'best-col')}>{s.complete ? fmtAED(s.total) : <span className="muted small">{s.priced} of {rfq.lines.length} priced</span>}</th>)}</tr>
+            <tr><th>Delivery</th><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')}>{s.priced ? `${s.lead} days` : ''}</th>)}</tr>
+            <tr><th>Scorecard</th><th />{c.suppliers.map(s => { const g = cards.find(x => x.supplierId === s.supplierId); return <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')} data-testid={`rfq-grade-${s.supplierId}`}>{g ? `${g.grade} · ${g.score}/100` : 'New supplier'}</th> })}</tr></tfoot>
+        </table></div>
+        {rfq.status === 'Open' && <p className="muted small">Type each supplier's price and lead time as their quote comes in. The lowest price per item is marked; the highlighted column is the lowest complete offer.</p>}
+      </Section>
+      <History docId={rfq.id} />
+    </Drawer>
+  )
+}
+
+/* =================== PURCHASE RETURN / DEBIT NOTE =================== */
+export function PRNNew({ poId }: { poId: string }) {
+  const { idx, act, openDrawer, user } = useApp()
+  const po = idx.data.pos.find(p => p.id === poId)
+  const [qty, setQty] = useState<Record<string, number>>({})
+  const [reason, setReason] = useState('')
+  if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
+  const rows = returnable(idx.data, po.id)
+  const net = round2(rows.reduce((s, r) => s + (qty[r.sku] ?? 0) * r.cost, 0))
+  const save = () => { let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
+  return (
+    <Drawer wide title={`Return goods on ${po.no}`} subtitle={<>{idx.suppliers.get(po.supplierId)?.name} · from {idx.whs.get(po.wh)?.name}</>}
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="prn-save">Return and raise debit note</Btn></Actions>}>
+      <table className="dt"><thead><tr><th>Item</th><th className="num">Received</th><th className="num">Already returned</th><th className="num">Unit cost</th><th className="num">Return now</th></tr></thead>
+        <tbody>{rows.map(r => <tr key={r.sku}><td><b>{r.sku}</b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
+          <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
+      <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% (demo) {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
+      <p className="muted small">Stock leaves at the purchase price. If the goods are already billed, the debit note is set off against the supplier's bill; if not, it comes off the next bill.</p>
+    </Drawer>
+  )
+}
+
+export function PRNView({ id }: { id: string }) {
+  const { idx, openDrawer } = useApp()
+  const r = idx.data.purchaseReturns.find(x => x.id === id)
+  if (!r) return <Drawer title="Return not found"><p>This return no longer exists.</p></Drawer>
+  const po = idx.data.pos.find(p => p.id === r.poId)
+  const bill = idx.data.bills.find(b => b.id === r.billId)
+  const sup = idx.suppliers.get(r.supplierId)
+  const mail = () => { location.href = `mailto:${sup?.email ?? ''}?subject=${encodeURIComponent(`Debit note ${r.debitNoteNo} against ${po?.no}`)}&body=${encodeURIComponent(`Dear ${sup?.contact ?? 'team'},\n\nWe have returned the following goods (${r.reason}):\n${r.lines.map(l => `${l.qty} x ${l.sku} @ ${l.cost.toFixed(2)}`).join('\n')}\n\nDebit note ${r.debitNoteNo}: AED ${r.total.toFixed(2)} incl. VAT.\n\nRegards,\n${idx.data.company.name}`)}` }
+  return (
+    <Drawer wide title={<>{r.no} <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
+      aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />
+        <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow><AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
+          <AsideRow label="Treatment">{r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'}</AsideRow>
+          {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button></AsideRow>}
+          {bill && <AsideRow label="Bill"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button></AsideRow>}</AsideBlock></>}
+      footer={<Actions><Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email debit note</Btn><Btn variant="ghost" icon={<Printer size={15} />} onClick={() => window.print()}>Print / PDF</Btn></Actions>}>
+      <Section title="Returned items">
+        <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Value</th></tr></thead>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
+      </Section>
+      <Section title="Finance posting"><Postings sourceId={r.poId} /></Section>
+      <History docId={r.id} />
+    </Drawer>
+  )
+}

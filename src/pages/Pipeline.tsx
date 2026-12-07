@@ -1,0 +1,91 @@
+import { useMemo, useState } from 'react'
+import { Plus, ChevronLeft, ChevronRight, CalendarClock, FileText, Search } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { dealValue, moveDeal, convertDeal } from '../lib/engine'
+import { DEAL_STAGES, STAGE_PROBABILITY, type Deal, type DealStage } from '../lib/types'
+import { Btn, PageHeader } from '../components/ui'
+import { cx, daysBetween, fmtAED, fmtAEDShort, shortDate, today } from '../lib/util'
+
+const OPEN: DealStage[] = ['Lead', 'Qualified', 'Proposal', 'Negotiation']
+const initials = (n: string) => n.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase()
+
+export function Pipeline() {
+  const { idx, act, openDrawer } = useApp()
+  const [owner, setOwner] = useState('all')
+  const [q, setQ] = useState('')
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [over, setOver] = useState<DealStage | null>(null)
+  const owners = [...new Set(idx.data.deals.map(d => d.owner))].sort()
+  const deals = useMemo(() => idx.data.deals.filter(d => (owner === 'all' || d.owner === owner) &&
+    (!q.trim() || `${d.no} ${d.title} ${idx.customers.get(d.customerId)?.name}`.toLowerCase().includes(q.trim().toLowerCase()))), [idx, owner, q])
+  const open = deals.filter(d => OPEN.includes(d.stage))
+  const openValue = open.reduce((s, d) => s + dealValue(d), 0)
+  const weighted = open.reduce((s, d) => s + dealValue(d) * STAGE_PROBABILITY[d.stage], 0)
+  const won = deals.filter(d => d.stage === 'Won'), lost = deals.filter(d => d.stage === 'Lost')
+  const winRate = won.length + lost.length ? won.length / (won.length + lost.length) : 0
+  const { can } = useApp()
+  const move = (d: Deal, stage: DealStage) => { if (!can('crm', 'post')) return; if (d.stage !== stage) act(x => moveDeal(x, d.id, stage), `${d.no} moved to ${stage}.`) }
+
+  return (
+    <div>
+      <PageHeader title="Sales Pipeline" subtitle={<span className="muted">Drag deals between stages, or use the arrows. Won deals convert into sales orders.</span>}
+        actions={<Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'deal-new' })} data-testid="new-deal">New deal</Btn>} />
+      <div className="pipe-kpis">
+        <div><span>Open pipeline</span><b data-testid="pipe-open">{fmtAED(openValue)}</b><small>{open.length} open deals</small></div>
+        <div><span>Weighted forecast</span><b>{fmtAED(weighted)}</b><small>Value × stage probability</small></div>
+        <div><span>Won</span><b>{fmtAED(won.reduce((s, d) => s + dealValue(d), 0))}</b><small>{won.length} deals · {won.filter(d => !d.soId).length} awaiting sales order</small></div>
+        <div><span>Win rate</span><b>{Math.round(winRate * 100)}%</b><small>{won.length} won · {lost.length} lost</small></div>
+      </div>
+      <div className="toolbar slim">
+        <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter deals…" aria-label="Filter deals" /></label>
+        <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{owners.map(o => <option key={o}>{o}</option>)}</select></label>
+        <span className="chips-count">Values exclude VAT · probability: Lead 10%, Qualified 25%, Proposal 50%, Negotiation 75%</span>
+      </div>
+      <div className="board" role="list" aria-label="Pipeline stages">
+        {DEAL_STAGES.map(stage => {
+          const col = deals.filter(d => d.stage === stage).sort((a, b) => a.expectedClose.localeCompare(b.expectedClose))
+          const total = col.reduce((s, d) => s + dealValue(d), 0)
+          return (
+            <section key={stage} role="listitem" className={cx('col', `col-${stage.toLowerCase()}`, over === stage && 'col-over')} data-testid={`stage-${stage}`} aria-label={`${stage}: ${col.length} deals`}
+              onDragOver={e => { e.preventDefault(); setOver(stage) }} onDragLeave={() => setOver(o => (o === stage ? null : o))}
+              onDrop={e => { e.preventDefault(); setOver(null); const d = idx.data.deals.find(x => x.id === (dragId ?? e.dataTransfer.getData('text/plain'))); if (d) move(d, stage); setDragId(null) }}>
+              <header className="col-head">
+                <div className="col-title"><b>{stage}</b><span className="col-count">{col.length}</span></div>
+                <div className="col-total" data-testid={`total-${stage}`}>{fmtAEDShort(total)}</div>
+                {OPEN.includes(stage) && <div className="col-sub">{Math.round(STAGE_PROBABILITY[stage] * 100)}% · weighted {fmtAEDShort(total * STAGE_PROBABILITY[stage])}</div>}
+              </header>
+              <div className="col-body">
+                {col.length === 0 && <div className="col-empty">Drop a deal here</div>}
+                {col.map(d => {
+                  const cust = idx.customers.get(d.customerId)
+                  const late = OPEN.includes(d.stage) && d.expectedClose < today()
+                  const si = DEAL_STAGES.indexOf(d.stage)
+                  return (
+                    <article key={d.id} className={cx('deal', dragId === d.id && 'dragging', d.soId && 'closed')} draggable={!d.soId} data-testid={`deal-${d.no}`}
+                      onDragStart={e => { setDragId(d.id); e.dataTransfer.setData('text/plain', d.id); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDragId(null); setOver(null) }}
+                      onClick={() => openDrawer({ kind: 'deal', id: d.id })} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') openDrawer({ kind: 'deal', id: d.id }) }}>
+                      <div className="deal-top"><span className="deal-no">{d.no}</span><span className="avatar" title={d.owner}>{initials(d.owner)}</span></div>
+                      <div className="deal-title">{d.title}</div>
+                      <div className="deal-cust">{cust?.name}{cust?.stage && cust.stage !== 'Customer' ? <span className="muted"> · {cust.stage}</span> : null}</div>
+                      <div className="deal-foot">
+                        <b className="deal-value">{fmtAED(dealValue(d))}</b>
+                        <span className={cx('deal-date', late && 'neg')} title="Expected close"><CalendarClock size={12} /> {shortDate(d.expectedClose)}{late ? ` · ${daysBetween(d.expectedClose, today())}d late` : ''}</span>
+                      </div>
+                      {d.stage === 'Won' && (d.soId
+                        ? <button className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: d.soId! }) }}>{idx.data.salesOrders.find(s => s.id === d.soId)?.no} created</button>
+                        : <Btn perm={['crm', 'post']} size="sm" variant="primary" icon={<FileText size={14} />} data-testid={`convert-${d.no}`} onClick={e => { e.stopPropagation(); let id = ''; if (act(x => { id = convertDeal(x, d.id).id }, `${d.no} converted into a sales order.`)) openDrawer({ kind: 'so', id }) }}>Create sales order</Btn>)}
+                      {!d.soId && <div className="deal-move" onClick={e => e.stopPropagation()}>
+                        <button className="icon-btn" aria-label={`Move ${d.no} back to ${DEAL_STAGES[si - 1] ?? ''}`} disabled={si === 0} onClick={() => move(d, DEAL_STAGES[si - 1])}><ChevronLeft size={15} /></button>
+                        <button className="icon-btn" aria-label={`Move ${d.no} forward to ${DEAL_STAGES[si + 1] ?? ''}`} disabled={si >= DEAL_STAGES.length - 1} onClick={() => move(d, DEAL_STAGES[si + 1])} data-testid={`fwd-${d.no}`}><ChevronRight size={15} /></button>
+                      </div>}
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
