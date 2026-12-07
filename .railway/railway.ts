@@ -15,7 +15,7 @@ export default defineRailway(() => {
     // one origin so the session cookie works. The demo build (GitHub Pages) is a different build and is not touched.
     source: github("bibin9/profix", { branch: "production/foundation" }),
     // --include=dev: NODE_ENV=production is set on the service, and the build needs TypeScript and Vite
-    build: "npm ci --include=dev && npm run build:server && npm ci --include=dev --prefix server",
+    build: "npm install --include=dev && npm run build:server && npm install --include=dev --prefix server",
     start: "npm start --prefix server",
     // Applies new migrations and grants before the new version takes traffic; a failure stops the deploy.
     preDeploy: "npm run migrate --prefix server",
