@@ -1,6 +1,7 @@
 import { createPool, migrate } from './db.js'
 import { existsSync } from 'node:fs'
 import { buildApp } from './app.js'
+import { syncAdmin } from './admin-sync.js'
 
 // The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
 // that runs the build but was not given WEB_DIR still serves the app instead of an empty page).
@@ -20,6 +21,8 @@ if (!process.env.DATABASE_URL && process.env.DATABASE_OWNER_URL && process.env.A
 if (process.env.DATABASE_OWNER_URL) {
   const owner = createPool(process.env.DATABASE_OWNER_URL)
   await migrate(owner)
+  // also at start-up, in case the host skipped the release step: the sample company's admin sign-in is kept working
+  await syncAdmin(owner).catch(e => console.error('admin-sync failed:', e))
   await owner.end()
 }
 const db = createPool()
