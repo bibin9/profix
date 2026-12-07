@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile } from './types'
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry } from './types'
 import { emptyData } from './seed'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
@@ -107,7 +107,7 @@ export const createCompanyOnServer = (b: { name: string; trn?: string; owner: { 
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
-  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co] = await Promise.all([
+  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     safe(all<SItem>('/items?active=all'), []),
     safe(all<SParty>('/customers?active=all'), []),
@@ -121,6 +121,8 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<SPO[]>('GET', '/purchase-orders'), []),
     safe(api<SBill[]>('GET', '/purchase-bills'), []),
     safe(api<SCompany | null>('GET', '/company'), null),
+    safe(api<STransfer[]>('GET', '/transfers'), []),
+    safe(api<SAdj[]>('GET', '/adjustments'), []),
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
@@ -158,10 +160,60 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) })) }))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '' }))
   d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: [], memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid) }))
+  // transfers with their lines (the list has none); a cancelled draft is left out
+  const trFull = await Promise.all(trfs.filter(t => t.status !== 'cancelled').slice(0, 300).map(t => safe(api<STransfer>('GET', `/transfers/${t.id}`), t)))
+  d.transfers = trFull.map(mapTransfer)
+  d.stockEntries = adjs.map(mapAdjustment).filter((e): e is StockEntry => !!e)
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- stock adjustments: material issue and receipt, damage ---------------- */
+export interface SAdj { id: string; docNo: string; date: string; wh: string; reason: string; notes: string; account: string | null; purpose: string | null; damageType: string | null; postedBy: string | null
+  lines: { sku: string; qty: string; unitCost: string }[] }
+const ADJ_PURPOSE: Record<string, StockEntry['purpose']> = { issue: 'Material Issue', receipt: 'Material Receipt', damage: 'Damage', count: 'Stock Count' }
+function mapAdjustment(a: SAdj): StockEntry | null {
+  if (a.reason === 'opening') return null
+  const purpose = ADJ_PURPOSE[a.purpose ?? ''] ?? (a.reason === 'damage' || a.reason === 'write_off' ? 'Damage' : a.reason === 'count' ? 'Stock Count' : a.lines.some(l => n(l.qty) > 0) ? 'Material Receipt' : 'Material Issue')
+  return { id: a.id, no: a.docNo, date: String(a.date).slice(0, 10), purpose, wh: a.wh, account: a.account ?? '5100', reason: a.notes, by: a.postedBy ?? '',
+    lines: a.lines.map(l => ({ sku: l.sku, qty: purpose === 'Stock Count' ? n(l.qty) : Math.abs(n(l.qty)), cost: n(l.unitCost) })), ...(a.damageType ? { damageType: a.damageType } : {}) }
+}
+/** Material issue (goods used), material receipt (goods in without an order) or damage, to the account chosen. */
+export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; wh: string; account: string; reason: string; damageType?: string; lines: { sku: string; qty: number; cost?: number }[] }) {
+  const out = e.purpose !== 'Material Receipt'
+  return api<{ id: string; docNo: string }>('POST', '/adjustments', {
+    wh: e.wh, reason: e.purpose === 'Damage' ? 'damage' : out ? 'other' : 'found', purpose: e.purpose === 'Damage' ? 'damage' : out ? 'issue' : 'receipt',
+    account: e.account, notes: e.reason, ...(e.damageType ? { damageType: e.damageType } : {}),
+    lines: e.lines.map(l => ({ sku: l.sku, qty: dec(out ? -l.qty : l.qty), ...(!out ? { unitCost: dec(l.cost ?? 0) } : {}) })),
+  })
+}
+
+/* ---------------- stock transfers ---------------- */
+export interface STransfer { id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
+  lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string }[] }
+const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received' }
+function mapTransfer(t: STransfer): Transfer {
+  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received) }))
+  const at = (x?: string | null) => (x ? String(x).slice(0, 10) : t.date)
+  return { id: t.id, no: t.docNo, date: String(t.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, status: TR_STATUS[t.status] ?? 'Draft', note: t.notes ?? '', lines, ...(t.actions ? { actions: t.actions } : {}), ...(t.fromName ? { fromName: t.fromName } : {}), ...(t.toName ? { toName: t.toName } : {}),
+    ...(t.status !== 'draft' ? { dispatch: { id: `${t.id}-d`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.map(l => ({ sku: l.sku, qty: l.qty })) } as Transfer['dispatch'] } : {}),
+    receipts: lines.some(l => l.received > 0) ? [{ id: `${t.id}-r`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.filter(l => l.received > 0).map(l => ({ sku: l.sku, qty: l.received })) } as Transfer['receipts'][number]] : [] }
+}
+/** A transfer between warehouses: saved as a draft, and dispatched straight away when asked. */
+export async function transferOnServer(t: { fromWh: string; toWh: string; note: string; lines: { sku: string; qty: number }[] }, dispatch: boolean) {
+  const r = await api<STransfer>('POST', '/transfers', { fromWh: t.fromWh, toWh: t.toWh, notes: t.note, lines: t.lines.map(l => ({ sku: l.sku, qty: dec(l.qty) })) })
+  if (dispatch) await api('POST', `/transfers/${r.id}/dispatch`, {})
+  return r
+}
+export const dispatchTransferOnServer = (id: string) => api<STransfer>('POST', `/transfers/${id}/dispatch`, {})
+/** Receive at the destination: the quantities given per item (a partial receipt leaves the rest in transit). */
+export async function receiveTransferOnServer(id: string, lines: { sku: string; qty: number }[]) {
+  const cur = await api<STransfer>('GET', `/transfers/${id}`)
+  const want = (cur.lines ?? []).map(l => ({ lineNo: l.lineNo, qty: dec(lines.find(x => x.sku === l.sku)?.qty ?? 0) })).filter(l => Number(l.qty) > 0)
+  return api<STransfer>('POST', `/transfers/${id}/receive`, { lines: want })
+}
+export const cancelTransferOnServer = (id: string) => api('POST', `/transfers/${id}/cancel`, {})
 
 /* ---------------- flows moved to the server ---------------- */
 const dec = (x: number, dp = 4) => (Math.round(x * 10 ** dp) / 10 ** dp).toString()

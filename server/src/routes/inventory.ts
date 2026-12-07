@@ -167,6 +167,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'post')
     const b = z.object({
       date: docDate, wh: z.string().min(1), reason: z.enum(['opening', 'count', 'damage', 'write_off', 'found', 'other']), notes: z.string().max(500).default(''),
+      // optional: the account the value goes to instead of Stock Adjustments (an expense for goods used, an income for goods received free)
+      account: z.string().trim().max(20).optional(), purpose: z.enum(['issue', 'receipt', 'damage', 'count']).optional(), damageType: z.string().trim().max(60).optional(),
       lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional() })).min(1).max(1000),
     }).parse(req.body)
     if (b.reason === 'opening' && b.lines.some(l => l.qty.isNeg() || !l.unitCost)) throw badRequest('Opening stock lines need a positive quantity and a unit cost.')
@@ -178,10 +180,18 @@ export async function inventoryRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, b.reason === 'opening' ? 'OPN' : 'ADJ', b.date)
-      await tx.query('INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId])
+      let contraAcc: string | undefined
+      if (b.account && b.reason !== 'opening') {
+        const a = (await tx.query<{ type: string; active: boolean; purpose: string | null }>('SELECT type, active, purpose FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.account])).rows[0]
+        if (!a || !a.active) throw badRequest(`Account ${b.account} does not exist.`)
+        if (!['Expense', 'Income', 'Equity'].includes(a.type) || ['inventory', 'cogs', 'sales'].includes(a.purpose ?? '')) throw badRequest(`Account ${b.account} cannot take a stock adjustment; choose an expense or income account.`)
+        contraAcc = b.account
+      }
+      await tx.query('INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by, account, purpose, damage_type) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+        [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId, contraAcc ?? null, b.purpose ?? null, b.damageType || null])
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: b.reason === 'opening' ? 'OPN' : 'ADJ', docId: id, docNo }
       const contra = b.reason === 'opening' ? 'opening' : 'stock_adjust'
+      const side = (x: PostLine): PostLine => (contraAcc && x.purpose === contra ? { account: contraAcc, debit: x.debit, credit: x.credit } : x)
       const jl: PostLine[] = []
       let n = 0
       for (const l of [...b.lines].sort(bySku)) {
@@ -203,9 +213,24 @@ export async function inventoryRoutes(app: FastifyInstance) {
           [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4)])
       }
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'adjustment', sourceId: id,
-        narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl })
+        narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl.map(side) })
       await audit(tx, p, 'post', 'adjustment', id, null, { docNo, wh: b.wh, reason: b.reason, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
       return { id, docNo, journal: j?.docNo ?? null }
+    })
+  })
+
+  /** Stock adjustments with their lines, newest first (the branches the user has). */
+  app.get('/adjustments', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const branches = p.branches === 'all' ? null : p.branches
+    return withCompany(db, p.companyId, async tx => {
+      const h = (await tx.query(`SELECT a.id, a.doc_no AS "docNo", a.doc_date AS date, a.wh, a.reason, a.notes, a.account, a.purpose, a.damage_type AS "damageType", a.posted_by AS "postedBy"
+          FROM stock_adjustment a JOIN warehouse w ON w.company_id=a.company_id AND w.id=a.wh
+         WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
+      const ids = h.map(x => x.id)
+      const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []
+      return h.map(x => ({ ...x, lines: l.filter(y => y.adjustmentId === x.id).map(({ adjustmentId: _a, ...y }) => y) }))
     })
   })
 

@@ -52,7 +52,7 @@ export function inventory(idx: Index, asOf: string, branch = 'all') {
   const st = stockAsOf(idx, asOf); let value = 0
   for (const w of whInScope(idx, branch, 'all')) for (const it of idx.data.items) { const q = st.get(key(it.sku, w.id)) ?? 0; if (q) value += q * avgCostAsOf(idx, it.sku, asOf) }
   const low = lowStock(idx, new Set(whInScope(idx, branch, 'all').map(w => w.id)))
-  const transit = transitLines(idx, asOf).filter(l => l.outstanding > 0 && (branch === 'all' || idx.whs.get(l.transfer.toWh)!.branchId === branch || idx.whs.get(l.transfer.fromWh)!.branchId === branch))
+  const transit = transitLines(idx, asOf).filter(l => l.outstanding > 0 && (branch === 'all' || idx.whs.get(l.transfer.toWh)?.branchId === branch || idx.whs.get(l.transfer.fromWh)?.branchId === branch))
   return { value: round2(value), low: low.length, lowSkus: new Set(low.map(l => l.sku)).size, transitUnits: transit.reduce((s, l) => s + l.outstanding, 0), transitValue: round2(transit.reduce((s, l) => s + l.outstanding * avgCostAsOf(idx, l.sku, asOf), 0)) }
 }
 export function pipeline(idx: Index, from: string, to: string) {

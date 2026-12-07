@@ -133,7 +133,7 @@ function Transfers() {
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
-    _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name, to: idx.whs.get(t.toWh)?.name, status: t.status, items: t.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
+    _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
     qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
   }))
   return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}

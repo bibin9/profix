@@ -192,3 +192,27 @@ test('posted stock and journals cannot be changed, and an unbalanced journal is 
     await tx.query('DELETE FROM transfer_line WHERE transfer_id=$1', [t.rows[0].transfer_id])
   }), /cannot be removed/)
 })
+
+test('screens: material issue to a chosen expense account, receipt from an income account, damage with its kind; listed with lines; wrong accounts refused', async () => {
+  const office0 = await balance('6700'), other0 = await balance('4100'), adj0 = await balance('5100')
+  const issue = await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'other', purpose: 'issue', account: '6700', notes: 'Showroom display', lines: [{ sku: 'LED-12', qty: -2 }] }, OWN)
+  assert.equal(issue.statusCode, 200, issue.body)
+  assert.ok(await balance('6700') > office0, 'the cost goes to the account chosen')
+  assert.equal(await balance('5100'), adj0, 'not to Stock Adjustments')
+  const rec = await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'found', purpose: 'receipt', account: '4100', notes: 'Free samples', lines: [{ sku: 'LED-12', qty: 3, unitCost: '30' }] }, OWN)
+  assert.equal(rec.statusCode, 200, rec.body)
+  assert.equal(await balance('4100'), other0 - 90)
+  const dmg = await send('POST', '/api/adjustments', { wh: 'WH-SHJ', reason: 'damage', purpose: 'damage', damageType: 'Breakage', notes: 'Dropped from rack', lines: [{ sku: 'LED-12', qty: -1 }] }, WH)
+  assert.equal(dmg.statusCode, 200, dmg.body)
+  // the wrong kind of account, an unknown one, and a role without the right
+  assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'other', account: '1300', lines: [{ sku: 'LED-12', qty: -1 }] }, OWN)).statusCode, 400)
+  assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'other', account: '9999', lines: [{ sku: 'LED-12', qty: -1 }] }, OWN)).statusCode, 400)
+  assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'other', lines: [{ sku: 'LED-12', qty: -1 }] }, SAL)).statusCode, 403)
+  // listed with their lines; the Sharjah storekeeper sees only Sharjah
+  const all = (await get('/api/adjustments', OWN)).json() as (Row & { lines: Row[] })[]
+  const i = all.find(a => a.id === issue.json().id)!
+  assert.equal(i.account, '6700'); assert.equal(i.purpose, 'issue'); assert.equal(Number(i.lines[0]!.qty), -2)
+  assert.equal(all.find(a => a.id === dmg.json().id)!.damageType, 'Breakage')
+  const shj = (await get('/api/adjustments', WH)).json() as Row[]
+  assert.ok(shj.length > 0 && shj.every(a => a.wh === 'WH-SHJ'))
+})

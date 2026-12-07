@@ -135,7 +135,7 @@ const inTransit: ReportDef = {
       (l.outstanding > 0 || (l.lastReceipt && daysBetween(l.lastReceipt, f.asOf) <= 14))).map(l => {
       const it = idx.items.get(l.sku)!
       const avg = avgCostAsOf(idx, l.sku, f.asOf)
-      return { _id: l.transfer.id + l.sku, _uom: it.uom, _tid: l.transfer.id, transfer: l.transfer.no, status: l.outstanding > 0 ? (l.received > 0 ? 'Partially Received' : 'In Transit') : 'Received', from: idx.whs.get(l.transfer.fromWh)!.name, to: idx.whs.get(l.transfer.toWh)!.name,
+      return { _id: l.transfer.id + l.sku, _uom: it.uom, _tid: l.transfer.id, transfer: l.transfer.no, status: l.outstanding > 0 ? (l.received > 0 ? 'Partially Received' : 'In Transit') : 'Received', from: idx.whs.get(l.transfer.fromWh)?.name ?? l.transfer.fromName ?? l.transfer.fromWh, to: idx.whs.get(l.transfer.toWh)?.name ?? l.transfer.toName ?? l.transfer.toWh,
         dispatched_on: l.dispatchDate, days: daysBetween(l.dispatchDate, f.asOf), sku: l.sku, name: it.name, dispatched: l.dispatched, received: l.received, outstanding: l.outstanding, value: round2(l.outstanding * avg), uom: it.uom }
     })
     return {

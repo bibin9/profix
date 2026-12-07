@@ -90,6 +90,10 @@ export interface Transfer {
   id: string; no: string; date: string; fromWh: string; toWh: string; status: TransferStatus
   lines: ({ sku: string; qty: number; received: number } & LineUnit)[]
   dispatch?: PostingEvent; receipts: PostingEvent[]; note: string
+  /** Server mode: the next steps this user may take (from the server, which knows the branch rules). */
+  actions?: string[]
+  /** Server mode: warehouse names, for a branch this user does not have. */
+  fromName?: string; toName?: string
 }
 
 export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Received'

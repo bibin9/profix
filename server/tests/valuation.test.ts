@@ -97,9 +97,9 @@ test('once stock has moved: only from 1 January of a year with no movements yet;
 test('FIFO landed cost: freight on goods still held raises the cost of the newest lots held', async () => {
   const { withCompany } = await import('../src/db.js')
   const { addCostToLayers } = await import('../src/stock.js')
-  const { default: Decimal } = await import('decimal.js')
+  const { D } = await import('../src/money.js')
   // fifo-co holds 5 left of the 20-each lot; 50 of freight on them makes them 30 each
-  const after = await withCompany(owner, 'fifo-co', tx => addCostToLayers(tx, 'fifo-co', 'CBL-25', new Decimal(50), new Decimal(5)))
+  const after = await withCompany(owner, 'fifo-co', tx => addCostToLayers(tx, 'fifo-co', 'CBL-25', D(50), D(5)))
   assert.equal(after.toNumber(), 30)
   assert.equal(await avg('fifo-co'), 30)
 })

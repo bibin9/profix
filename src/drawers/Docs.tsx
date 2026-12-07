@@ -1,5 +1,5 @@
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
-import { directInvoiceOnServer, purchaseOrderOnServer, receivePOOnServer, salesOrderOnServer } from '../lib/server'
+import { cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -189,13 +189,18 @@ export function ItemDrawer({ sku }: { sku: string }) {
 
 /* =================== TRANSFER =================== */
 export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }) {
-  const { idx, prefs, act, openDrawer } = useApp()
+  const { idx, prefs, act, openDrawer, server, serverAct } = useApp()
   const st = useStock()
   const [fromWh, setFrom] = useState(preset?.fromWh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
   const [toWh, setTo] = useState(preset?.toWh ?? '')
   const [note, setNote] = useState(preset?.reason ?? '')
   const [lines, setLines] = useState<EditLine[]>(preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
   const save = (dispatch: boolean) => {
+    if (server) {
+      void serverAct(() => transferOnServer({ fromWh, toWh, note, lines }, dispatch), r => dispatch ? `Transfer ${r.docNo} created and dispatched. Stock is now in transit.` : `Transfer ${r.docNo} saved as draft.`)
+        .then(r => { if (r) openDrawer({ kind: 'transfer', id: r.id }, true) })
+      return
+    }
     let id = ''
     const ok = act(d => { const t = createTransfer(d, { fromWh, toWh, lines, note }); id = t.id; if (dispatch) dispatchTransfer(d, t.id) },
       dispatch ? 'Transfer created and dispatched. Stock is now in transit.' : 'Transfer saved as draft.')
@@ -225,14 +230,17 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
 }
 
 export function TransferView({ id }: { id: string }) {
-  const { idx, act, openDrawer, navigate, setReportState, setPrefs, busy } = useApp()
+  const { idx, act, openDrawer, navigate, setReportState, setPrefs, busy, server, serverAct, closeDrawer } = useApp()
   const st = useStock()
   const t = idx.data.transfers.find(x => x.id === id)
   const nav = useDocNav('Transfer', idx.data.transfers, id, 'transfer')
   const [rec, setRec] = useState<Record<string, number>>({})
   if (!t) return <Drawer title="Transfer not found"><p>This transfer no longer exists.</p></Drawer>
-  const from = idx.whs.get(t.fromWh)!, to = idx.whs.get(t.toWh)!
-  const canReceive = t.status === 'In Transit' || t.status === 'Partially Received'
+  // a warehouse of a branch this user does not have is known only by name (server mode)
+  const from = idx.whs.get(t.fromWh) ?? { id: t.fromWh, code: t.fromWh, name: t.fromName ?? t.fromWh, branchId: '' }, to = idx.whs.get(t.toWh) ?? { id: t.toWh, code: t.toWh, name: t.toName ?? t.toWh, branchId: '' }
+  // server mode: only the steps the server says this user may take (it knows the branch rules)
+  const may = (a: string) => !server || !!t.actions?.includes(a)
+  const canReceive = (t.status === 'In Transit' || t.status === 'Partially Received') && may('receive')
   const units = t.lines.reduce((a, l) => a + l.qty, 0), outUnits = t.dispatch ? t.lines.reduce((a, l) => a + l.qty - l.received, 0) : 0
   const recQty = (sku: string, out: number) => rec[sku] ?? out
   const openLedger = () => {
@@ -268,9 +276,13 @@ export function TransferView({ id }: { id: string }) {
         </AsideBlock>
       </>}
       footer={<Actions>
-        {t.status === 'Draft' && <Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="transfer-dispatch" onClick={() => act(d => dispatchTransfer(d, t.id), `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)}>Dispatch now</Btn>}
+        {t.status === 'Draft' && may('dispatch') && <Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="transfer-dispatch" onClick={() => server
+          ? void serverAct(() => dispatchTransferOnServer(t.id), `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)
+          : act(d => dispatchTransfer(d, t.id), `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)}>Dispatch now</Btn>}
+        {server && t.status === 'Draft' && may('cancel') && <Btn variant="ghost" disabled={busy} data-testid="transfer-cancel" onClick={() => void serverAct(() => cancelTransferOnServer(t.id), `${t.no} cancelled. No stock moved.`).then(r => { if (r) closeDrawer() })}>Cancel draft</Btn>}
         {canReceive && <Btn perm={['inventory', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="transfer-receive" onClick={() => {
           const lines = t.lines.map(l => ({ sku: l.sku, qty: recQty(l.sku, l.qty - l.received) }))
+          if (server) { void serverAct(() => receiveTransferOnServer(t.id, lines), `Received at ${to.name}.`).then(r => { if (r) setRec({}) }); return }
           if (act(d => receiveTransfer(d, t.id, lines), `Received at ${to.name}.`)) setRec({})
         }}>Receive quantities</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="transfer-open-ledger">View in movement ledger</Btn>

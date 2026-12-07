@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
+import { stockEntryOnServer } from '../lib/server'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, LineEditor, Postings, Actions, type EditLine } from './common'
 import { History } from '../components/Approvals'
@@ -35,18 +36,25 @@ export function STEView({ id }: { id: string }) {
 }
 
 export function STENew({ purpose }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage' }) {
-  const { idx, act, user, openDrawer, busy } = useApp()
+  const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   const damage = purpose === 'Damage'
   const issue = purpose === 'Material Issue' || damage
   const [wh, setWh] = useState(idx.data.warehouses[0]?.id ?? '')
   const [lines, setLines] = useState<EditLine[]>([])
   const [reason, setReason] = useState('')
   const [type, setType] = useState('')
-  const accounts = idx.data.accounts.filter(a => issue ? a.type === 'Expense' && !['5000', STOCK_ACC.adjust, '6900'].includes(a.code) : (a.type === 'Income' || a.type === 'Equity') && a.code !== '4000')
-  const [account, setAccount] = useState<string>(damage ? STOCK_ACC.damage : issue ? STOCK_ACC.consumed : STOCK_ACC.received)
+  const accounts = idx.data.accounts.filter(a => issue ? a.type === 'Expense' && !['5000', ...(server ? [] : [STOCK_ACC.adjust]), '6900'].includes(a.code) : (a.type === 'Income' || a.type === 'Equity') && a.code !== '4000')
+  // server mode: the server's chart has Stock Adjustments (5100) and Other Income (4100) as the usual accounts
+  const [account, setAccount] = useState<string>(server ? (issue ? '5100' : '4100') : damage ? STOCK_ACC.damage : issue ? STOCK_ACC.consumed : STOCK_ACC.received)
   const neg = controlsOf(idx.data).negativeStock === 'allow'
   const value = round2(lines.reduce((s, l) => s + l.qty * (idx.avgTimeline.get(l.sku)?.at(-1)?.avg ?? idx.items.get(l.sku)?.cost ?? 0), 0))
   const save = () => {
+    if (server) {
+      void serverAct(() => stockEntryOnServer({ purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}) }),
+        r => damage ? `Damage ${r.docNo} written off. Stock is down and the cost is charged to the P&L.` : issue ? `Goods issued on ${r.docNo}. Stock is down and the cost is booked to the account you chose.` : `Goods received into stock on ${r.docNo}.`)
+        .then(r => { if (r) openDrawer({ kind: 'ste', id: r.id }, true) })
+      return
+    }
     let id = ''
     if (act(d => { id = createStockEntry(d, { purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}) }, user.id).id }, damage ? 'Damage written off. Stock is down and the cost is charged to the P&L.' : issue ? 'Goods issued. Stock is down and the cost is booked to the account you chose.' : 'Goods received into stock.')) openDrawer({ kind: 'ste', id }, true)
   }
