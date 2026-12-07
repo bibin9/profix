@@ -17,6 +17,7 @@ import {
   type OpeningLine, type Salesman, type TradeControls,
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
+import { SERVER, salesmanOnServer } from '../lib/server'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
 
 /* =================== Transactions hub =================== */
@@ -52,21 +53,36 @@ export function TransactionsHub({ group }: { group?: string }) {
 /* =================== Salesmen master =================== */
 const blankSalesman = (): Omit<Salesman, 'id' | 'code'> & { id?: string } => ({ name: '', phone: '', email: '', area: '', target: 0, active: true })
 export function SalesmenPage() {
-  const { idx, act, user, can, navigate } = useApp()
+  const { idx, act, user, can, navigate, serverAct } = useApp()
   const d = idx.data
-  const [f, setF] = useState<(Omit<Salesman, 'id' | 'code'> & { id?: string }) | null>(null)
+  const [f, setF] = useState<(Omit<Salesman, 'id' | 'code'> & { id?: string; code?: string }) | null>(null)
+  // On the server a salesman is a user (invoices credit the user who sold); setting them up is for a sales manager.
+  const [srvNew, setSrvNew] = useState(false)
+  const mayEdit = SERVER ? can('sales', 'create') && can('sales', 'post') : can('sales', 'create')
+  const freeUsers = d.users.filter(u => u.active && !salesmenOf(d).some(s => s.id === u.id && (s.area || s.target || s.branchId)))
   const from = `${monthKey(today())}-01`
   const sum = useMemo(() => salesmanSummary(idx, from, today()), [idx, from])
   const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? 'All', emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : 'Agent (not on payroll)', customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
-  const save = () => { if (f && act(dd => saveSalesman(dd, f, user.id), f.id ? 'Salesman updated.' : 'Salesman added.')) setF(null) }
+  const save = () => {
+    if (!f) return
+    if (SERVER) {
+      if (!f.id) return
+      if (!(f.target >= 0)) return
+      void serverAct(() => salesmanOnServer(f.id!, { code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target, active: f.active }), srvNew ? `${f.name} is set up as a salesman.` : 'Salesman updated.').then(r => { if (r !== undefined) { setF(null); setSrvNew(false) } })
+      return
+    }
+    if (act(dd => saveSalesman(dd, f, user.id), f.id ? 'Salesman updated.' : 'Salesman added.')) setF(null)
+  }
   return (
     <div>
       <PageHeader title="Salesmen" subtitle={<span className="muted">Everyone who sells: staff and outside agents. A customer's salesman is tagged on their orders and invoices, and Salesman Reports adds up sales, margin and collections by salesman.</span>}
-        actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => setF(blankSalesman())} data-testid="sm-new">New salesman</Btn></>} />
+        actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn>{mayEdit && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blankSalesman()); setSrvNew(SERVER) }} data-testid="sm-new">New salesman</Btn>}</>} />
       {f && <Section title={f.id ? `Edit ${f.name}` : 'New salesman'} className="card pad">
         <div className="form-grid">
-          <Field label="Name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="sm-name" /></Field>
-          <Field label="Employee record" hint="Leave blank for an outside agent"><select value={f.empId ?? ''} onChange={e => { const emp = d.employees.find(x => x.id === e.target.value); setF({ ...f, empId: e.target.value || undefined, ...(emp && !f.name ? { name: emp.name, phone: emp.phone, email: emp.email, branchId: emp.branchId } : {}) }) }} data-testid="sm-emp"><option value="">None (agent)</option>{d.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>
+          {SERVER && srvNew ? <Field label="User" hint="Salesmen sign in as users; sales they make are credited to them"><select value={f.id ?? ''} onChange={e => { const u = d.users.find(x => x.id === e.target.value); setF({ ...f, id: u?.id, name: u?.name ?? '', email: u?.email ?? '' }) }} data-testid="sm-user"><option value="">Choose a user…</option>{freeUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}</select></Field>
+            : <Field label="Name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} readOnly={SERVER} data-testid="sm-name" /></Field>}
+          {SERVER && <Field label="Code"><input value={f.code ?? ''} onChange={e => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SM-01" data-testid="sm-code" /></Field>}
+          {!SERVER && <Field label="Employee record" hint="Leave blank for an outside agent"><select value={f.empId ?? ''} onChange={e => { const emp = d.employees.find(x => x.id === e.target.value); setF({ ...f, empId: e.target.value || undefined, ...(emp && !f.name ? { name: emp.name, phone: emp.phone, email: emp.email, branchId: emp.branchId } : {}) }) }} data-testid="sm-emp"><option value="">None (agent)</option>{d.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>}
           <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder="Dubai projects, Sharjah counter…" data-testid="sm-area" /></Field>
           <Field label="Branch"><select value={f.branchId ?? ''} onChange={e => setF({ ...f, branchId: e.target.value || undefined })}><option value="">All branches</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           <Field label="Monthly target (AED, before VAT)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) })} data-testid="sm-target" /></Field>
@@ -76,7 +92,7 @@ export function SalesmenPage() {
         </div>
         <div className="inline-form"><Btn variant="primary" onClick={save} data-testid="sm-save">{f.id ? 'Save changes' : 'Add salesman'}</Btn><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
-      <div className="card table-card"><DataTable rows={rows} onRowClick={can('sales', 'create') ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) setF({ ...s }) } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
+      <div className="card table-card"><DataTable rows={rows} onRowClick={mayEdit ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) { setF({ ...s }); setSrvNew(false) } } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
         cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'branch', label: 'Branch' }, { key: 'emp', label: 'Employee' }, { key: 'customers', label: 'Customers', type: 'num' },
           { key: 'target', label: 'Monthly target', type: 'aed', total: true }, { key: 'mtd', label: 'Sales this month', type: 'aed', total: true }, { key: 'pct', label: 'Achieved', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} /></div>
     </div>

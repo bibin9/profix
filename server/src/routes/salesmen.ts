@@ -1,0 +1,77 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { cq, withCompany } from '../db.js'
+import { can, forbidden, badRequest, notFound, type Principal } from '../access.js'
+import { audit } from '../audit.js'
+import { D } from '../money.js'
+import { me } from '../app.js'
+
+const amount = z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,2})?$/.test(v), 'A target is an amount of zero or more, up to 2 decimals.')
+const month = z.string().regex(/^\d{4}-\d{2}$/, 'Month as YYYY-MM')
+const view = (p: Principal) => { if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) throw forbidden('Your role cannot see sales.') }
+/** Setting salesmen's areas and targets is a manager's job: it needs both creating and posting sales. */
+const manage = (p: Principal) => { if (!can(p, 'sales', 'create') || !can(p, 'sales', 'post')) throw forbidden('Only a sales manager can set salesmen and targets.') }
+
+/** Salesmen (users credited with sales), their area, branch and standing target, and targets by month. */
+export async function salesmenRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  app.get('/salesmen', async req => {
+    const p = me(req)
+    view(p)
+    return (await cq(db, p.companyId,
+      `SELECT u.id, u.name, u.email, u.active AS "userActive", u.role_id AS "roleId",
+              COALESCE(s.code, '') AS code, COALESCE(s.area, '') AS area, s.branch_id AS "branchId", COALESCE(s.phone, '') AS phone,
+              COALESCE(s.target, 0) AS target, COALESCE(s.active, u.active) AS active, s.user_id IS NOT NULL AS profile,
+              EXISTS (SELECT 1 FROM sales_invoice v WHERE v.company_id=u.company_id AND v.salesman_id=u.id) AS sold
+         FROM app_user u LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id
+        WHERE u.company_id=$1 ORDER BY u.name`, [p.companyId])).rows
+  })
+
+  app.put('/salesmen/:id', async req => {
+    const p = me(req)
+    manage(p)
+    const id = (req.params as { id: string }).id
+    const b = z.object({
+      code: z.string().trim().toUpperCase().max(20).default(''), area: z.string().trim().max(80).default(''), branchId: z.string().nullish(),
+      phone: z.string().trim().max(40).default(''), target: amount.default('0'), active: z.boolean().default(true),
+    }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const u = (await tx.query('SELECT id FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+      if (!u) throw notFound('User')
+      if (b.branchId && !(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, b.branchId])).rowCount) throw badRequest('Choose one of the branches.')
+      const before = (await tx.query('SELECT code, area, branch_id, phone, target, active FROM salesman_profile WHERE company_id=$1 AND user_id=$2', [p.companyId, id])).rows[0] ?? null
+      await tx.query(
+        `INSERT INTO salesman_profile (company_id, user_id, code, area, branch_id, phone, target, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (company_id, user_id) DO UPDATE SET code=$3, area=$4, branch_id=$5, phone=$6, target=$7, active=$8, updated_at=now()`,
+        [p.companyId, id, b.code, b.area, b.branchId ?? null, b.phone, D(b.target).toFixed(2), b.active])
+      await audit(tx, p, before ? 'update' : 'create', 'salesman', id, before, b, req.ip)
+      return { ok: true }
+    })
+  })
+
+  app.get('/salesman-targets', async req => {
+    const p = me(req)
+    view(p)
+    const q = z.object({ from: month.optional(), to: month.optional() }).parse(req.query)
+    return (await cq(db, p.companyId,
+      `SELECT user_id AS "salesmanId", month, amount FROM salesman_target WHERE company_id=$1 AND ($2::text IS NULL OR month >= $2) AND ($3::text IS NULL OR month <= $3) ORDER BY month, user_id`,
+      [p.companyId, q.from ?? null, q.to ?? null])).rows
+  })
+
+  app.put('/salesman-targets', async req => {
+    const p = me(req)
+    manage(p)
+    const b = z.object({ salesmanId: z.string().min(1), month, amount }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      if (!(await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, b.salesmanId])).rowCount) throw badRequest('Choose a salesman from the list.')
+      const before = (await tx.query('SELECT amount FROM salesman_target WHERE company_id=$1 AND user_id=$2 AND month=$3', [p.companyId, b.salesmanId, b.month])).rows[0] ?? null
+      await tx.query(
+        `INSERT INTO salesman_target (company_id, user_id, month, amount, set_by) VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (company_id, user_id, month) DO UPDATE SET amount=$4, set_by=$5, set_at=now()`,
+        [p.companyId, b.salesmanId, b.month, D(b.amount).toFixed(2), p.userId])
+      await audit(tx, p, 'update', 'salesman_target', `${b.salesmanId}:${b.month}`, before, { amount: D(b.amount).toFixed(2) }, req.ip)
+      return { ok: true }
+    })
+  })
+}

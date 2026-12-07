@@ -25,6 +25,18 @@ const barcode = z.string().trim().min(4).max(40).regex(/^[A-Za-z0-9-]+$/, 'Barco
 const trn = z.string().trim().regex(/^\d{15}$/, 'TRN must be 15 digits')
 const version = z.number().int().positive()
 
+/** Report attributes are saved only when sent, so a screen that does not show them leaves them as they are. */
+async function itemAttrs(tx: Tx, companyId: string, sku: string, a: { brand?: string; division?: string; department?: string; itemType?: string }) {
+  if ([a.brand, a.division, a.department, a.itemType].every(v => v === undefined)) return
+  await tx.query('UPDATE item SET brand=COALESCE($3,brand), division=COALESCE($4,division), department=COALESCE($5,department), item_type=COALESCE($6,item_type) WHERE company_id=$1 AND sku=$2',
+    [companyId, sku, a.brand ?? null, a.division ?? null, a.department ?? null, a.itemType ?? null])
+}
+async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string }) {
+  if ([a.category, a.customerType, a.slab].every(v => v === undefined)) return
+  await tx.query('UPDATE party SET category=COALESCE($3,category), customer_type=COALESCE($4,customer_type), slab=COALESCE($5,slab) WHERE company_id=$1 AND id=$2',
+    [companyId, id, a.category ?? null, a.customerType ?? null, a.slab ?? null])
+}
+
 const ItemIn = z.object({
   sku: sku.optional(), name: z.string().trim().min(1).max(200), barcode: barcode.nullish(),
   oldCode: z.string().trim().max(40).nullish().transform(v => v || null),
@@ -35,6 +47,8 @@ const ItemIn = z.object({
   stdCost: dec('Cost', 4).default('0'), salePrice: dec('Sale price', 4).default('0'), minPrice: dec('Minimum price', 4).default('0'),
   reorderLevel: dec('Reorder level', 4).default('0'), taxCode: z.string().trim().toUpperCase().default('SR'),
   hsCode: z.string().trim().max(20).nullish(), origin: z.string().trim().max(60).nullish(),
+  // report attributes: left out = unchanged
+  brand: z.string().trim().max(80).optional(), division: z.string().trim().max(80).optional(), department: z.string().trim().max(80).optional(), itemType: z.string().trim().max(80).optional(),
   units: z.array(z.object({ uom: z.string().trim().toUpperCase().min(1), factor: dec('Factor', 6), barcode: barcode.nullish() })).default([]),
 })
 type ItemInT = z.infer<typeof ItemIn>
@@ -50,6 +64,8 @@ const PartyIn = z.object({
   vatTreatment: z.enum(['standard', 'zero', 'overseas']).default('standard'),
   currency: z.string().trim().toUpperCase().length(3).default('AED'),
   stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
+  // customers' report attributes: left out = unchanged
+  category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(),
 })
 
 const AccountIn = z.object({
@@ -100,7 +116,8 @@ function checkItem(it: ItemInT) {
 }
 
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
-  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version`
+  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version,
+  i.brand, i.division, i.department, i.item_type AS "itemType"`
 
 async function readItem(tx: Tx, companyId: string, s: string) {
   const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
@@ -110,7 +127,7 @@ async function readItem(tx: Tx, companyId: string, s: string) {
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
-  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId",
+  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab,
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
@@ -298,6 +315,7 @@ export async function masterRoutes(app: FastifyInstance) {
         `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin, old_code, batch_tracked, has_expiry)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
         [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.oldCode, it.batchTracked, it.hasExpiry])
+      await itemAttrs(tx, p.companyId, it.sku, it)
       for (const u of it.units)
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null])
       await writeBarcodes(tx, p.companyId, it)
@@ -336,6 +354,7 @@ export async function masterRoutes(app: FastifyInstance) {
         [p.companyId, s, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice,
           it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version, it.oldCode, it.batchTracked, it.hasExpiry])
       if (!r.rowCount) throw conflict('Someone else saved this item after you opened it. Reload and try again.')
+      await itemAttrs(tx, p.companyId, s, it)
       await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
       for (const u of it.units)
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null])
@@ -386,6 +405,7 @@ export async function masterRoutes(app: FastifyInstance) {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
           [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null,
             b.address2, b.area, b.state, b.poBox, b.postalCode])
+        if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
         return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
       })
@@ -409,6 +429,7 @@ export async function masterRoutes(app: FastifyInstance) {
           [p.companyId, kind, id, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit,
             b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version, b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
+        if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         // The same company on the other side gets the same name, contacts and address.
         if (before.counterpartId)
           await tx.query(`UPDATE party c SET ${SHARED.map(f => `${f}=s.${f}`).join(', ')}, version=c.version+1

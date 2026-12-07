@@ -487,9 +487,9 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: round2((l.amount ?? 0) * factor * 10000) / 10000, ...(l.disc ? { disc: l.disc } : {}) }))
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
-    if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), riskReason: reason }), r => `Sales invoice ${r.docNo} raised. Stock issued and the sale posted.`)
+    if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), riskReason: reason, salesmanId: salesmanId || undefined }), r => `Sales invoice ${r.docNo} raised. Stock issued and the sale posted.`)
       .then(r => { if (r) openDrawer({ kind: 'invoice', id: r.id }, true) })
-    void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), riskReason: reason, invoice: thenInvoice }),
+    void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined }),
       r => r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
       .then(r => { if (r) openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) })
   }
@@ -684,7 +684,7 @@ export function InvoiceView({ id }: { id: string }) {
       ]} />}
       aside={<><PartyBlock title="Customer" id={inv.customerId} type="customers" />
         {!inv.posShiftId && !inv.interco && <AsideBlock title="Salesman">
-          {can('sales', 'post') ? <select value={inv.salesmanId ?? ''} onChange={e => act(d => retagInvoice(d, inv.id, e.target.value || undefined, user.id), 'Salesman changed on the invoice.')} aria-label="Salesman" data-testid="inv-salesman"><option value="">Not tagged</option>{salesmenOf(idx.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          {!server && can('sales', 'post') ? <select value={inv.salesmanId ?? ''} onChange={e => act(d => retagInvoice(d, inv.id, e.target.value || undefined, user.id), 'Salesman changed on the invoice.')} aria-label="Salesman" data-testid="inv-salesman"><option value="">Not tagged</option>{salesmenOf(idx.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
             : <span data-testid="inv-salesman-view">{salesmanName(idx.data, inv.salesmanId) || 'Not tagged'}</span>}
           <p className="muted small">Credits the sale in Salesman Reports.</p>
         </AsideBlock>}</>} subtitle={<>{idx.customers.get(inv.customerId)?.name} · {idx.branches.get(inv.branchId)?.name}{inv.salesmanId ? ` · ${salesmanName(idx.data, inv.salesmanId)}` : ''}</>}

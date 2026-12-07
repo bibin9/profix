@@ -151,6 +151,8 @@ export interface Invoice {
   deliverLater?: boolean
   /** Salesman credited with the sale. */
   salesmanId?: string
+  /** Server: a cash sale (due the day it is made) or a credit sale. */
+  saleType?: 'cash' | 'credit'
   /** Credit notes set off against this invoice. */
   credits?: number
   /** Payment terms splitting it into instalments. */

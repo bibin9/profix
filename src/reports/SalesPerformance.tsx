@@ -11,7 +11,9 @@ import { Delta, Kpi } from '../components/Kpi'
 import { chart } from '../lib/theme'
 import { chartAnim } from '../lib/motion'
 import { addDays, cx, downloadText, fmtAED, fmtAEDShort, fmtAxis, fmtDate, today } from '../lib/util'
-import { UNTAGGED } from '../lib/trade'
+import { UNTAGGED, salesmenOf } from '../lib/trade'
+import { SERVER, salesTargetOnServer } from '../lib/server'
+import { targetOf } from '../lib/salesperf'
 import { builderLink } from './builder'
 import type { BuilderSpec } from '../lib/types'
 import {
@@ -44,7 +46,7 @@ const Ach = ({ v }: { v: number | null }) => v == null ? <span className="muted"
 const SERIES = () => [chart.accent, chart.dark, chart.light, chart.muted, chart.mid, '#b7791f', '#9b2c2c', '#2b6cb0']
 
 export function SalesPerformancePage() {
-  const { idx, prefs, openDrawer, act, can, toast, user, navigate } = useApp()
+  const { idx, prefs, openDrawer, act, can, toast, user, navigate, serverAct } = useApp()
   const d = idx.data
   const t = today()
   const [tab, setTab] = useState<Tab>('targets')
@@ -58,7 +60,13 @@ export function SalesPerformancePage() {
   const [dim, setDim] = useState<CustomerDim>('category')
   const [mcol, setMcol] = useState<'category' | 'brand' | 'item'>('category')
   const [status, setStatus] = useState<'all' | CustomerStatus>('all')
-  const editable = can('sales', 'create')
+  // on the server, targets are a sales manager's to set (creating and posting sales)
+  const editable = SERVER ? can('sales', 'create') && can('sales', 'post') : can('sales', 'create')
+  const copyOnServer = (m: string, up: number) => {
+    const later = [addMonths(m, 1), addMonths(m, 2), addMonths(m, 3)]
+    const jobs = salesmenOf(idx.data).filter(x => x.active).flatMap(sm => { const base = targetOf(idx.data, sm.id, m); return later.map(mm => [sm.id, mm, Math.round(base * (1 + up / 100) / 1000) * 1000] as const) })
+    return serverAct(async () => { for (const [id, mm, v] of jobs) await salesTargetOnServer(id, mm, v) }, `Copied ${monthLabel(m)} targets to the next three months${up ? `, ${up > 0 ? '+' : ''}${up}%` : ''}.`)
+  }
 
   const months = useMemo(() => Array.from({ length: 7 }, (_, i) => addMonths(t.slice(0, 7), i - 5)), [t])
   const targets = useMemo(() => monthTargets(idx, month, t, branch), [idx, month, t, branch])
@@ -112,8 +120,8 @@ export function SalesPerformancePage() {
           <p className="small muted">Green: target met. Amber: 70% or more. Red: under 70%. The current month, still running, is outlined.</p>
         </div>
       </div>
-      <TargetGrid months={months} history={history} editable={editable} onSet={(id, m, v) => act(dd => setSalesmanTarget(dd, id, m, v, user.id), 'Target saved.', { quiet: true })}
-        onCopy={(m, up) => act(dd => copyTargets(dd, m, [addMonths(m, 1), addMonths(m, 2), addMonths(m, 3)], up, user.id), `Copied ${monthLabel(m)} targets to the next three months${up ? `, ${up > 0 ? '+' : ''}${up}%` : ''}.`)} />
+      <TargetGrid months={months} history={history} editable={editable} onSet={(id, m, v) => SERVER ? void serverAct(() => salesTargetOnServer(id, m, v), 'Target saved.') : act(dd => setSalesmanTarget(dd, id, m, v, user.id), 'Target saved.', { quiet: true })}
+        onCopy={(m, up) => SERVER ? (up < -90 || up > 500 ? toast('err', 'The change must be between -90% and +500%.') : void copyOnServer(m, up)) : act(dd => copyTargets(dd, m, [addMonths(m, 1), addMonths(m, 2), addMonths(m, 3)], up, user.id), `Copied ${monthLabel(m)} targets to the next three months${up ? `, ${up > 0 ? '+' : ''}${up}%` : ''}.`)} />
     </>
   } else if (tab === 'leaders') {
     const s = stars(leaders)

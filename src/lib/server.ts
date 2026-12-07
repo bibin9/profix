@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal } from './types'
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment } from './types'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import { DEFAULT_UNITS } from './units'
@@ -60,11 +60,15 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string }
-interface SParty { id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean }
+interface SItem { sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
+interface SParty { id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean }
+interface SReportInv { id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
+interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
+interface SReceipt { id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
+interface SSupPay { id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
 interface SInv extends SInvList { branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSO { id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { sku: string; qty: string; unitPrice: string }[] }
 interface SPO { id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[] }
@@ -76,10 +80,12 @@ const PO_STATUS: Record<string, PurchaseOrder['status']> = { draft: 'Awaiting ap
 const SO_STATUS: Record<string, SalesOrder['status']> = { draft: 'On credit hold', confirmed: 'Confirmed', partly_invoiced: 'Partly delivered', invoiced: 'Delivered', closed: 'Delivered', cancelled: 'Cancelled' }
 
 export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel),
-  ...(n(i.minPrice) > 0 ? { minPrice: n(i.minPrice) } : {}), ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.batchTracked ? { batchTracked: true } : {}) })
+  ...(n(i.minPrice) > 0 ? { minPrice: n(i.minPrice) } : {}), ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.batchTracked ? { batchTracked: true } : {}),
+  ...(i.brand ? { brand: i.brand } : {}), ...(i.division ? { division: i.division } : {}), ...(i.department ? { department: i.department } : {}), ...(i.itemType ? { itemType: i.itemType } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
-  ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}) })
+  ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
+  ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}) })
 
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
@@ -164,6 +170,26 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.users = us
   d.movements = moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), ...(m.batchNo ? { batch: m.batchNo } : {}) }))
   d.seq = d.movements.length
+  // Report data: every invoice with lines, salesman and cash or credit (no row cap), and receipts and payments with what they settled.
+  const [rdata, rcpts, spays] = await Promise.all([
+    safe(api<SReportInv[]>('GET', '/report-data/sales'), null),
+    safe(api<SReceipt[]>('GET', '/customer-receipts'), []),
+    safe(api<SSupPay[]>('GET', '/supplier-payments'), []),
+  ])
+  d.payments = [
+    ...rcpts.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'receipt', partyId: r.customerId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.invoiceId, amount: n(a.amount) })) })),
+    ...spays.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'supplier', partyId: r.supplierId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.billId, amount: n(a.amount) })) })),
+  ]
+  if (rdata) {
+    d.invoices = rdata.map((i): Invoice => ({ id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
+      ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType,
+      lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })) }))
+    // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
+    const [sms, tgts] = await Promise.all([safe(api<SSalesman[]>('GET', '/salesmen'), []), safe(api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), [])])
+    d.salesmen = sms.filter(u => u.profile || u.sold || u.roleId === 'sales').map(u => ({ id: u.id, code: u.code || u.email.split('@')[0].toUpperCase(), name: u.name, phone: u.phone, email: u.email, area: u.area,
+      target: n(u.target), active: u.active, ...(u.branchId ? { branchId: u.branchId } : {}) }))
+    d.salesmanTargets = tgts.map(t => ({ salesmanId: t.salesmanId, month: t.month, amount: n(t.amount) }))
+  } else {
   // invoices with their lines (the list has none)
   const full = await Promise.all(invs.slice(0, 300).map(i => safe(api<SInv>('GET', `/sales-invoices/${i.id}`), null)))
   d.invoices = invs.map((i, k): Invoice => {
@@ -172,6 +198,7 @@ export async function loadServerData(me: Me): Promise<Data> {
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(f?.soId ? { soId: f.soId } : {}),
       ...(f ? { lines: f.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })) } : {}) }
   })
+  }
   // orders with their warehouse and lines (the lists have neither)
   const [soFull, poFull] = await Promise.all([
     Promise.all(sos.slice(0, 300).map(o => safe(api<SSO>('GET', `/sales-orders/${o.id}`), o))),
@@ -339,11 +366,13 @@ const dec = (x: number, dp = 4) => (Math.round(x * 10 ** dp) / 10 ** dp).toStrin
 
 export function itemBody(i: Item) {
   return { sku: i.sku.trim().toUpperCase(), name: i.name.trim(), barcode: i.barcode?.trim() || undefined, uom: i.uom, category: i.category, group: i.group, stdCost: dec(i.cost), salePrice: dec(i.price), minPrice: dec(i.minPrice ?? 0), reorderLevel: dec(i.reorderLevel),
-    ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !!i.batchTracked }
+    ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !!i.batchTracked,
+    brand: i.brand ?? '', division: i.division ?? '', department: i.department ?? '', itemType: i.itemType ?? '' }
 }
 export function partyBody(p: Omit<Party, 'id' | 'code'>) {
   return { name: p.name.trim(), contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn?.trim() || null, creditDays: p.creditDays,
-    ...(p.creditLimit !== undefined ? { creditLimit: dec(p.creditLimit, 2) } : {}), ...(p.vatTreatment ? { vatTreatment: p.vatTreatment } : {}), ...(p.stage ? { stage: p.stage } : {}) }
+    ...(p.creditLimit !== undefined ? { creditLimit: dec(p.creditLimit, 2) } : {}), ...(p.vatTreatment ? { vatTreatment: p.vatTreatment } : {}), ...(p.stage ? { stage: p.stage } : {}),
+    category: p.category ?? '', customerType: p.customerType ?? '', slab: p.slab ?? '', ...(p.area !== undefined ? { area: p.area } : {}) }
 }
 
 /** New item, or changes to one (the server record is read first so fields the screen does not show are kept). */
@@ -368,20 +397,26 @@ export async function savePartyOnServer(type: 'customers' | 'suppliers', id: str
   return api<{ id: string }>('PUT', `/${type}/${id}`, { ...keep, ...body, version: cur.version })
 }
 
+/** A user as a salesman: code, area or route, branch, phone and standing monthly target (sales managers only). */
+export const salesmanOnServer = (userId: string, p: { code?: string; area: string; branchId?: string; phone: string; target: number; active: boolean }) =>
+  api('PUT', `/salesmen/${encodeURIComponent(userId)}`, { code: p.code ?? '', area: p.area, branchId: p.branchId ?? null, phone: p.phone, target: dec(p.target, 2), active: p.active })
+/** One salesman's target for one month. */
+export const salesTargetOnServer = (salesmanId: string, month: string, amount: number) => api('PUT', '/salesman-targets', { salesmanId, month, amount: dec(amount, 2) })
+
 type SaleLine = { sku: string; qty: number; price: number; disc?: number }
 const saleLines = (ls: SaleLine[]) => ls.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discount: dec(l.disc, 2) } : {}) }))
 /** Bill and deliver in one step: the tax invoice, then its delivery out of the warehouse. */
-export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string }) {
-  const inv = await api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines), ...(p.riskReason ? { riskReason: p.riskReason } : {}) })
+export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string; salesmanId?: string }) {
+  const inv = await api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
   if (inv.actions.includes('deliver')) await api('POST', `/sales-invoices/${inv.id}/deliver`, { date: p.date })
   return inv
 }
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
-export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string; invoice?: boolean }) {
+export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string; invoice?: boolean; salesmanId?: string }) {
   const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines) })
   const c = await api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {})
   let inv: { id: string; docNo: string } | undefined
-  if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date })
+  if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date, ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
   return { so: { ...so, status: c.status }, inv }
 }
 export const receiptOnServer = (p: { customerId: string; date: string; bankAccount: string; amount: number; reference?: string; allocations?: { invoiceId: string; amount: number }[] }) =>
