@@ -159,6 +159,13 @@ receiving warehouse; returns go back into the batch delivered. `/api/stock/batch
 order with days to expiry; `/api/alerts` warns inventory users of batches expired or expiring within the company's
 alert days (default 30), in their branches. Each stock movement records its batch.
 
+## Opening stock on the item
+
+Opening stock is one total on the item (when creating it, `openingStock`, or later `/api/items/:sku/opening-stock`),
+split across stores in a popup when it sits in more than one. The split must add up to the total. A user with one
+store needs no split. Each store gets an opening stock document (Dr Inventory, Cr Opening Balance Equity), with
+batches for batch items.
+
 ## API
 
 | Method | Path | Who |
@@ -200,6 +207,7 @@ alert days (default 30), in their branches. Each stock movement records its batc
 | GET | /api/lists, /api/lists/:list | signed in |
 | POST, PUT | /api/lists/:list, /api/lists/:list/:code | create in the list's module (inventory, crm/sales/procurement, finance) |
 | GET | /api/items/lookup/:code | inventory, sales or procurement: view |
+| POST | /api/items/:sku/opening-stock | inventory: post, in each store's branch |
 | GET | /api/sales/last-prices | sales or finance: view |
 | GET | /api/purchase-bills/:id/landed-cost | finance: view |
 | GET | /api/sales/cash-collection | sales or finance: view (sales sees own) |

@@ -8,6 +8,11 @@ import { nextCode } from '../numbering.js'
 import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
 import { checkListValue } from '../lists.js'
+import { requireBranch, canBranch } from '../access.js'
+import { nextDocNo } from '../numbering.js'
+import { postJournal } from '../ledger.js'
+import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
+import { BatchInZ } from '../batchz.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
 const dec = (field: string, dp: number, max = '999999999999') =>
@@ -24,6 +29,7 @@ const ItemIn = z.object({
   sku: sku.optional(), name: z.string().trim().min(1).max(200), barcode: barcode.nullish(),
   oldCode: z.string().trim().max(40).nullish().transform(v => v || null),
   batchTracked: z.boolean().default(false), hasExpiry: z.boolean().default(false),
+  openingStock: z.lazy(() => OpeningIn).optional(),
   uom: z.string().trim().toUpperCase().min(1), category: z.string().trim().max(80).default(''), group: z.string().trim().max(80).default(''),
   kind: z.enum(['stock', 'service', 'nonstock']).default('stock'),
   stdCost: dec('Cost', 4).default('0'), salePrice: dec('Sale price', 4).default('0'), minPrice: dec('Minimum price', 4).default('0'),
@@ -139,6 +145,58 @@ async function partyLists(tx: Tx, companyId: string, b: { country: string; curre
   if (b.city) b.city = (await checkListValue(tx, companyId, 'city', b.city, before?.city)).code
 }
 
+/**
+ * Opening stock entered on the item: one total, optionally split across stores (the popup on the quantity).
+ * Without a split it all goes to the user's only store; with several stores the split is needed.
+ * Each store gets an opening stock document; Dr Inventory, Cr Opening Balance Equity.
+ */
+const OpeningIn = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), qty: dec('Opening quantity', 4), unitCost: dec('Opening cost', 4),
+  stores: z.array(z.object({ wh: z.string().min(1), qty: dec('Store quantity', 4), batches: z.array(BatchInZ).max(200).optional() })).max(100).optional(),
+  batches: z.array(BatchInZ).max(200).optional(),
+})
+async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<typeof OpeningIn>, ip?: string) {
+  if (!can(p, 'inventory', 'post')) throw forbidden('Your role cannot enter opening stock.')
+  const it = await stockItem(tx, p.companyId, sku)
+  const total = D(o.qty)
+  if (total.lte(0)) throw badRequest('Enter the opening quantity.')
+  checkQty(total, it.decimals, sku)
+  const date = o.date ?? today()
+  if (date > today()) throw badRequest('The date cannot be in the future.')
+  let stores = o.stores?.map(x => ({ wh: x.wh, qty: D(x.qty), batches: x.batches }))
+  if (!stores?.length) {
+    const mine = (await tx.query<{ id: string; branch_id: string }>('SELECT id, branch_id FROM warehouse WHERE company_id=$1 AND active ORDER BY id', [p.companyId])).rows.filter(w => canBranch(p, w.branch_id))
+    if (mine.length !== 1) throw badRequest('Choose the store for the opening stock, or split it across stores.')
+    stores = [{ wh: mine[0]!.id, qty: total, batches: o.batches }]
+  }
+  const seen = new Set<string>()
+  let sum = D(0)
+  for (const st of stores) {
+    if (seen.has(st.wh)) throw badRequest(`${st.wh} is listed twice.`)
+    seen.add(st.wh)
+    if (st.qty.lte(0)) throw badRequest('Each store needs a quantity.')
+    checkQty(st.qty, it.decimals, sku)
+    sum = sum.plus(st.qty)
+  }
+  if (!sum.eq(total)) throw badRequest(`The stores add up to ${sum.toFixed()}, but the opening quantity is ${total.toFixed()}.`)
+  const docs = []
+  for (const st of [...stores].sort((a, b) => a.wh < b.wh ? -1 : 1)) {
+    const w = await warehouse(tx, p.companyId, st.wh)
+    requireBranch(p, w.branchId)
+    const id = randomUUID()
+    const docNo = await nextDocNo(tx, p.companyId, 'OPN', date)
+    await tx.query(`INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by) VALUES ($1,$2,$3,$4,$5,'opening',$6,$7)`,
+      [p.companyId, id, docNo, date, w.id, `Opening stock entered on item ${sku}`, p.userId])
+    const r = await stockIn(tx, { companyId: p.companyId, userId: p.userId, date, docType: 'OPN', docId: id, docNo }, { sku, wh: w.id, qty: st.qty, unitCost: D(o.unitCost), kind: 'opening', newStock: true, batches: st.batches })
+    await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, id, sku, st.qty.toFixed(4), D(o.unitCost).toFixed(4)])
+    await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: w.branchId, sourceType: 'stock_adjustment', sourceId: id,
+      narration: `Opening stock ${docNo}: ${sku} at ${w.name}`, lines: [{ purpose: 'inventory', debit: r.value }, { purpose: 'opening', credit: r.value }] })
+    await audit(tx, p, 'opening', 'item', sku, null, { docNo, wh: w.id, qty: st.qty.toFixed(), unitCost: o.unitCost }, ip)
+    docs.push({ id, docNo, wh: w.id, whName: w.name, qty: st.qty.toFixed(4), value: r.value.toFixed(2) })
+  }
+  return docs
+}
+
 export async function masterRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -240,8 +298,17 @@ export async function masterRoutes(app: FastifyInstance) {
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null])
       await writeBarcodes(tx, p.companyId, it)
       await audit(tx, p, 'create', 'item', it.sku, null, it, req.ip)
-      return readItem(tx, p.companyId, it.sku)
+      const opening = it.openingStock ? await postOpening(tx, p, it.sku, it.openingStock, req.ip) : undefined
+      return { ...(await readItem(tx, p.companyId, it.sku)), ...(opening ? { openingStock: opening } : {}) }
     })
+  })
+
+  /** Opening stock for an existing item: one total, optionally split across stores. */
+  app.post('/items/:sku/opening-stock', async req => {
+    const p = me(req)
+    const sku = (req.params as { sku: string }).sku.toUpperCase()
+    const o = OpeningIn.parse(req.body)
+    return withCompany(db, p.companyId, async tx => ({ sku, stores: await postOpening(tx, p, sku, o, req.ip) }))
   })
 
   /** Edit an item. version must be the one read; a newer save by someone else gives 409. The SKU never changes. */
