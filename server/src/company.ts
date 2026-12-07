@@ -1,0 +1,34 @@
+import { randomUUID } from 'node:crypto'
+import { withTx, type Db } from './db.js'
+import { defaultRoles } from './access.js'
+import { hashPassword, passwordProblem } from './password.js'
+import { audit } from './audit.js'
+
+export interface NewCompany {
+  id: string; name: string; trn?: string
+  owner: { email: string; name: string; password: string }
+  branches?: { code: string; name: string; city: string; warehouses: { code: string; name: string }[] }[]
+}
+
+/** Create a company with the default roles, its first Owner, and optional branches and warehouses. */
+export async function createCompany(db: Db, c: NewCompany): Promise<{ ownerId: string }> {
+  const problem = passwordProblem(c.owner.password)
+  if (problem) throw new Error(problem)
+  const ownerId = randomUUID()
+  await withTx(db, async tx => {
+    await tx.query('INSERT INTO company (id, name, trn) VALUES ($1,$2,$3)', [c.id, c.name, c.trn ?? null])
+    for (const r of defaultRoles())
+      await tx.query('INSERT INTO role (company_id, id, name, description, locked, perms) VALUES ($1,$2,$3,$4,$5,$6)',
+        [c.id, r.id, r.name, r.description, r.locked ?? false, JSON.stringify(r.perms)])
+    await tx.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash) VALUES ($1,$2,$3,$4,'owner',true,$5)`,
+      [c.id, ownerId, c.owner.email.toLowerCase(), c.owner.name, await hashPassword(c.owner.password)])
+    for (const b of c.branches ?? []) {
+      const bid = `BR-${b.code}`
+      await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [c.id, bid, b.code, b.name, b.city])
+      for (const w of b.warehouses)
+        await tx.query('INSERT INTO warehouse (company_id, id, code, name, branch_id) VALUES ($1,$2,$3,$4,$5)', [c.id, `WH-${w.code}`, w.code, w.name, bid])
+    }
+    await audit(tx, { companyId: c.id, userId: null }, 'create', 'company', c.id, null, { name: c.name }, undefined)
+  })
+  return { ownerId }
+}

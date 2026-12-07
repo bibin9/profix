@@ -1,0 +1,101 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import { withTx } from '../db.js'
+import { audit } from '../audit.js'
+import { requirePerm, notFound, badRequest, conflict, MODULES, ACTIONS } from '../access.js'
+import { hashPassword, passwordProblem } from '../password.js'
+import { me } from '../app.js'
+
+const UserIn = z.object({
+  email: z.string().email(), name: z.string().trim().min(1).max(120), roleId: z.string().min(1),
+  branches: z.union([z.literal('all'), z.array(z.string()).min(1)]),
+  password: z.string(),
+})
+const PermsIn = z.partialRecord(z.enum(MODULES), z.array(z.enum(ACTIONS)))
+
+export async function userRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  app.get('/users', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'view')
+    const r = await db.query(
+      `SELECT u.id, u.email, u.name, u.role_id AS "roleId", u.active, u.all_branches AS "allBranches",
+              COALESCE((SELECT array_agg(branch_id ORDER BY branch_id) FROM user_branch b WHERE b.company_id=u.company_id AND b.user_id=u.id), '{}') AS branches
+         FROM app_user u WHERE u.company_id=$1 ORDER BY u.name`, [p.companyId])
+    return r.rows
+  })
+
+  /** Add a user. They must change the starting password at first sign-in. */
+  app.post('/users', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const body = UserIn.parse(req.body)
+    const problem = passwordProblem(body.password)
+    if (problem) throw badRequest(problem)
+    const id = randomUUID()
+    return withTx(db, async tx => {
+      await tx.query(
+        `INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, must_change_pw) VALUES ($1,$2,$3,$4,$5,$6,$7,true)`,
+        [p.companyId, id, body.email.toLowerCase(), body.name, body.roleId, body.branches === 'all', await hashPassword(body.password)])
+      if (body.branches !== 'all')
+        for (const b of body.branches) await tx.query('INSERT INTO user_branch (company_id, user_id, branch_id) VALUES ($1,$2,$3)', [p.companyId, id, b])
+      const { password: _pw, ...logged } = body
+      await audit(tx, p, 'create', 'user', id, null, logged, req.ip)
+      return { id }
+    })
+  })
+
+  /** Change role, branches or active flag. The last active owner cannot be removed or demoted. */
+  app.patch('/users/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const { id } = req.params as { id: string }
+    const body = z.object({ roleId: z.string().optional(), active: z.boolean().optional(), branches: UserIn.shape.branches.optional() }).parse(req.body)
+    return withTx(db, async tx => {
+      // Lock all owners so two admins cannot each remove the other at once.
+      await tx.query(`SELECT id FROM app_user WHERE company_id=$1 AND role_id='owner' FOR UPDATE`, [p.companyId])
+      const cur = (await tx.query<{ role_id: string; active: boolean; all_branches: boolean }>(
+        'SELECT role_id, active, all_branches FROM app_user WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      if (!cur) throw notFound('User')
+      const role = body.roleId ?? cur.role_id
+      const active = body.active ?? cur.active
+      if (cur.role_id === 'owner' && cur.active && (role !== 'owner' || !active)) {
+        const owners = await tx.query(`SELECT count(*)::int AS n FROM app_user WHERE company_id=$1 AND role_id='owner' AND active`, [p.companyId])
+        if (owners.rows[0].n <= 1) throw conflict('The company needs at least one active Owner.')
+      }
+      const allBranches = body.branches ? body.branches === 'all' : cur.all_branches
+      await tx.query('UPDATE app_user SET role_id=$3, active=$4, all_branches=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, role, active, allBranches])
+      if (body.branches) {
+        await tx.query('DELETE FROM user_branch WHERE company_id=$1 AND user_id=$2', [p.companyId, id])
+        if (body.branches !== 'all')
+          for (const b of body.branches) await tx.query('INSERT INTO user_branch (company_id, user_id, branch_id) VALUES ($1,$2,$3)', [p.companyId, id, b])
+      }
+      if (!active) await tx.query('DELETE FROM session WHERE company_id=$1 AND user_id=$2', [p.companyId, id])
+      await audit(tx, p, 'update', 'user', id, cur, { role, active, branches: body.branches }, req.ip)
+      return { ok: true }
+    })
+  })
+
+  app.get('/roles', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'view')
+    return (await db.query('SELECT id, name, description, locked, perms FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
+  })
+
+  app.put('/roles/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const { id } = req.params as { id: string }
+    const body = z.object({ name: z.string().trim().min(1).max(60), description: z.string().max(300).default(''), perms: PermsIn }).parse(req.body)
+    return withTx(db, async tx => {
+      const cur = (await tx.query<{ locked: boolean }>('SELECT name, description, locked, perms FROM role WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      if (cur?.locked) throw conflict('This role is locked and cannot be changed.')
+      if (cur) await tx.query('UPDATE role SET name=$3, description=$4, perms=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms)])
+      else await tx.query('INSERT INTO role (company_id, id, name, description, perms) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms)])
+      await audit(tx, p, cur ? 'update' : 'create', 'role', id, cur ?? null, body, req.ip)
+      return { ok: true }
+    })
+  })
+}

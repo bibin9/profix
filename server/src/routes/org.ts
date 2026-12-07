@@ -1,0 +1,65 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { withTx } from '../db.js'
+import { audit } from '../audit.js'
+import { requirePerm, notFound, canBranch } from '../access.js'
+import { me } from '../app.js'
+
+const code = z.string().trim().min(1).max(20).regex(/^[A-Za-z0-9-]+$/, 'Letters, digits and dashes only')
+const BranchIn = z.object({ code, name: z.string().trim().min(1).max(120), city: z.string().trim().max(80).default('') })
+const WarehouseIn = z.object({ code, name: z.string().trim().min(1).max(120), branchId: z.string().min(1) })
+
+export async function orgRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  /** Branches the user may see, each with its warehouses. */
+  app.get('/branches', async req => {
+    const p = me(req)
+    const b = await db.query<{ id: string; code: string; name: string; city: string; active: boolean }>(
+      'SELECT id, code, name, city, active FROM branch WHERE company_id=$1 ORDER BY code', [p.companyId])
+    const w = await db.query<{ id: string; code: string; name: string; branch_id: string; active: boolean }>(
+      'SELECT id, code, name, branch_id, active FROM warehouse WHERE company_id=$1 ORDER BY code', [p.companyId])
+    return b.rows.filter(x => canBranch(p, x.id)).map(x => ({
+      ...x, warehouses: w.rows.filter(y => y.branch_id === x.id).map(({ branch_id, ...y }) => ({ ...y, branchId: branch_id })),
+    }))
+  })
+
+  app.post('/branches', async req => {
+    const p = me(req)
+    requirePerm(p, 'branches', 'create')
+    const body = BranchIn.parse(req.body)
+    const id = `BR-${body.code.toUpperCase()}`
+    return withTx(db, async tx => {
+      await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.code.toUpperCase(), body.name, body.city])
+      await audit(tx, p, 'create', 'branch', id, null, body, req.ip)
+      return { id }
+    })
+  })
+
+  app.patch('/branches/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'branches', 'create')
+    const { id } = req.params as { id: string }
+    const body = BranchIn.omit({ code: true }).partial().extend({ active: z.boolean().optional() }).parse(req.body)
+    return withTx(db, async tx => {
+      const cur = await tx.query('SELECT name, city, active FROM branch WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
+      if (!cur.rows[0]) throw notFound('Branch')
+      const next = { ...cur.rows[0], ...body }
+      await tx.query('UPDATE branch SET name=$3, city=$4, active=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, next.name, next.city, next.active])
+      await audit(tx, p, 'update', 'branch', id, cur.rows[0], next, req.ip)
+      return { ok: true }
+    })
+  })
+
+  app.post('/warehouses', async req => {
+    const p = me(req)
+    requirePerm(p, 'branches', 'create')
+    const body = WarehouseIn.parse(req.body)
+    const id = `WH-${body.code.toUpperCase()}`
+    return withTx(db, async tx => {
+      await tx.query('INSERT INTO warehouse (company_id, id, code, name, branch_id) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.code.toUpperCase(), body.name, body.branchId])
+      await audit(tx, p, 'create', 'warehouse', id, null, body, req.ip)
+      return { id }
+    })
+  })
+}
