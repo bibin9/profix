@@ -2,7 +2,7 @@ import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { saveCompanyOnServer, setValuationOnServer, ApiError } from '../lib/server'
+import { saveCompanyOnServer, setValuationOnServer, companyFeaturesOnServer, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx } from '../lib/util'
@@ -10,7 +10,7 @@ import { ArrowDown, ArrowUp, RotateCcw, Pin, Eye, EyeOff, Lock } from 'lucide-re
 import { updateCompany } from '../lib/engine'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, defaultPrefs, moduleById } from '../lib/store'
 import { isReportGroup } from '../lib/transactions'
-import type { ModuleId, QuickActionId } from '../lib/types'
+import type { Data, ModuleId, QuickActionId } from '../lib/types'
 import { Btn, Modal, PageHeader, Section, Field } from '../components/ui'
 import { MODULE_ICON } from '../Shell'
 import { DEMO } from '../lib/seed'
@@ -206,7 +206,15 @@ export function CompanySettings() {
 }
 
 function IndustryFeatures() {
-  const { data, act, role } = useApp()
+  const { data, act: localAct, role, server, serverAct } = useApp()
+  // on the server the choice is kept for the company there; in the demo it stays in the browser
+  const act = (fn: (d: Data) => void, msg: string) => {
+    if (!server) return localAct(fn, msg)
+    const draft = structuredClone(data); fn(draft)
+    const c2 = draft.company
+    void serverAct(() => companyFeaturesOnServer(data.company, { industries: c2.industries ?? ['trading'], hiddenPages: c2.hiddenPages ?? [], hiddenModules: c2.hiddenModules ?? [], edition: c2.edition ?? 'business' }), msg)
+    return true
+  }
   const c = data.company
   const cur = industriesOf(c)
   const owner = role.id === 'owner'

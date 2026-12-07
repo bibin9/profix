@@ -17,6 +17,7 @@ export const DEFAULT_TAX_CODES: [code: string, name: string, rate: number, kind:
 export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?: boolean; purpose?: string }[] = [
   { code: '1110', name: 'Bank Current Account', type: 'Asset', bank: true, purpose: 'bank' },
   { code: '1120', name: 'Petty Cash', type: 'Asset', bank: true, purpose: 'cash' },
+  { code: '1130', name: 'Till Cash (POS)', type: 'Asset', bank: true, purpose: 'till' },
   { code: '1200', name: 'Accounts Receivable', type: 'Asset', purpose: 'ar' },
   { code: '1280', name: 'Advances to Suppliers', type: 'Asset', purpose: 'supplier_advance' },
   { code: '1300', name: 'Inventory', type: 'Asset', purpose: 'inventory' },
@@ -44,6 +45,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?
   { code: '5100', name: 'Stock Adjustments', type: 'Expense', purpose: 'stock_adjust' },
   { code: '5300', name: 'Discount Allowed', type: 'Expense', purpose: 'discount_allowed' },
   { code: '6100', name: 'Rent', type: 'Expense' },
+  { code: '6610', name: 'Cash Over / Short', type: 'Expense', purpose: 'cash_over_short' },
   { code: '6200', name: 'Freight & Logistics', type: 'Expense' },
   { code: '6300', name: 'Utilities', type: 'Expense' },
   { code: '6400', name: 'Salaries & Allowances', type: 'Expense' },

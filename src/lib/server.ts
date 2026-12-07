@@ -4,6 +4,7 @@
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
 import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage } from './types'
+import type { PosTerminal, PosShift, PosSale } from './pos'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import { DEFAULT_UNITS } from './units'
@@ -99,7 +100,8 @@ function poReceipts(p: SPO) {
 }
 
 /** The company row on the server: profile, letterhead and its group. */
-export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null }
+export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
+export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: CompanyFeatures | null }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'>) {
@@ -153,7 +155,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
-    d.company = { ...d.company, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation }
+    d.company = { ...d.company, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}) }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
   d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId })))
@@ -175,6 +177,14 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.seq = d.movements.length
   // exchange rates set on the server (AED for 1 unit, from a date)
   d.fxRates = fxr.map((r, i) => ({ id: `fx-${i}`, currency: r.currency, date: String(r.date).slice(0, 10), rate: r.rate }))
+  // point of sale: tills, shifts and till sales
+  const posData = await safe(api<{ terminals: PosTerminal[]; shifts: PosShift[]; sales: PosSale[] }>('GET', '/pos'), null)
+  if (posData) {
+    d.posTerminals = posData.terminals
+    d.posShifts = posData.shifts.map(s => ({ ...s, openedOn: String(s.openedOn).slice(0, 10), ...(s.closedOn ? { closedOn: String(s.closedOn).slice(0, 10) } : {}),
+      ...(s.counted == null ? { counted: undefined, expected: undefined, variance: undefined } : {}), journalNo: s.journalNo ?? undefined }))
+    d.posSales = posData.sales.map(s => ({ ...s, date: String(s.date).slice(0, 10), cardRef: s.cardRef ?? undefined }))
+  }
   // Report data: every invoice with lines, salesman and cash or credit (no row cap), and receipts and payments with what they settled.
   const [rdata, rcpts, spays] = await Promise.all([
     safe(api<SReportInv[]>('GET', '/report-data/sales'), null),
@@ -468,6 +478,17 @@ export const receiptOnServer = (p: { customerId: string; date: string; bankAccou
 export const settleForeignOnServer = (p: { kind: 'invoice' | 'bill'; docId: string; amount: number; rate: number; bankAccount: string; date: string; reference?: string }) =>
   api<{ id: string; docNo: string; diff: string }>('POST', p.kind === 'invoice' ? '/customer-receipts/foreign' : '/supplier-payments/foreign',
     { [p.kind === 'invoice' ? 'invoiceId' : 'billId']: p.docId, amount: dec(p.amount, 2), rate: String(p.rate), bankAccount: p.bankAccount, date: p.date, reference: p.reference ?? '' })
+/* ---------------- point of sale ---------------- */
+export const posTerminalOnServer = (name: string, wh: string) => api<{ id: string }>('POST', '/pos/terminals', { name, wh })
+export const posOpenShiftOnServer = (terminalId: string, float: number) => api<{ id: string; no: string }>('POST', '/pos/shifts', { terminalId, float: String(float) })
+export const posSaleOnServer = (p: { shiftId: string; lines: { sku: string; qty: number; price: number; discPct?: number }[]; cash: number; card: number; cardRef?: string }) =>
+  api<{ id: string; no: string; invoiceNo: string; total: string; change: string }>('POST', '/pos/sales', { ...p, cash: String(p.cash), card: String(p.card), lines: p.lines.map(l => ({ sku: l.sku, qty: String(l.qty), price: String(l.price), discPct: l.discPct ?? 0 })) })
+export const posCloseShiftOnServer = (shiftId: string, counted: string, note: string) => api<{ no: string; variance: string }>('POST', `/pos/shifts/${encodeURIComponent(shiftId)}/close`, { counted, note })
+
+/** Industry and features (industries, screens and modules switched off, edition), kept for the company on the server. */
+export const companyFeaturesOnServer = (c: CompanyProfile, patch: Partial<CompanyFeatures>) =>
+  api<CompanyFeatures>('PUT', '/company/features', { industries: c.industries ?? ['trading'], hiddenPages: c.hiddenPages ?? [], hiddenModules: c.hiddenModules ?? [], edition: c.edition ?? 'business', ...patch })
+
 export const fxRateOnServer = (currency: string, date: string, rate: number) => api('PUT', '/fx-rates', { currency, date, rate: String(rate) })
 export const revalueOnServer = (date: string) => api<{ journal: string | null; reversal: string | null; amount: string; documents: number }>('POST', '/fx/revalue', { date })
 

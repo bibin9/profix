@@ -276,6 +276,69 @@ async function receiveWithInvoice(tx: Tx, p: Principal, f: { date: string; custo
   return { id, docNo }
 }
 
+/** Deliver an invoice's stock lines (all that is left, or the lines given): the delivery note, stock out (the order's reservation first), Dr COGS / Cr Inventory. */
+async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date: string; vehicle: string; lines?: { lineNo: number; qty: Decimal; batches?: { batchNo: string; qty: Decimal }[] }[] }, ip?: string) {
+  const v0 = await readInvoice(tx, p.companyId, id)
+  if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
+  requireBranch(p, v0.branchId)
+  await tx.query('SELECT 1 FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
+  const v = (await readInvoice(tx, p.companyId, id))!
+  const want: { lineNo: number; qty: Decimal; batches?: { batchNo: string; qty: Decimal }[] }[] = b.lines ?? v.lines.filter(l => D(l.toDeliver).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toDeliver) }))
+  if (!want.length) throw conflict('Everything on this invoice has been delivered.')
+  const seen = new Set<number>()
+  const rows = want.map(w => {
+    if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
+    seen.add(w.lineNo)
+    const l = v.lines.find(x => x.lineNo === w.lineNo)
+    if (!l) throw badRequest(`Line ${w.lineNo} is not on this invoice.`)
+    if (!l.stock) throw badRequest(`${l.sku} is not a stock item and needs no delivery.`)
+    if (w.qty.gt(l.toDeliver)) throw conflict(`${l.sku}: only ${D(l.toDeliver).toFixed()} is left to deliver; you entered ${w.qty.toFixed()}.`)
+    return { ...l, take: w.qty, batches: w.batches }
+  }).sort(bySku)
+  const did = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'DN', b.date)
+  await tx.query(`INSERT INTO delivery_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, wh, vehicle, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [p.companyId, did, docNo, b.date, id, v.customerId, v.wh, b.vehicle, p.userId])
+  const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: v.customerId }
+  const w = await warehouse(tx, p.companyId, v.wh)
+  let total = D(0)
+  for (const l of rows) {
+    // Use the order's reservation first, then free stock.
+    let fromRes = D(0)
+    if (v.soId && l.soLineNo) {
+      const res = (await tx.query(`SELECT reserved_qty FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3 FOR UPDATE`, [p.companyId, v.soId, l.soLineNo])).rows[0]
+      fromRes = Decimal.min(l.take, D(res?.reserved_qty ?? 0))
+    }
+    let value = D(0), qty = D(0), unitCost = D(0)
+    if (l.batches?.length) {
+      const sum = l.batches.reduce((s, x) => s.plus(x.qty), D(0))
+      if (!sum.eq(l.take)) throw badRequest(`${l.sku}: the batches add up to ${sum.toFixed()}, but you are delivering ${l.take.toFixed()}.`)
+    }
+    const [resBatches, freeBatches] = splitBatches(l.batches, fromRes)
+    if (fromRes.gt(0)) {
+      const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, whName: w.name, batches: resBatches })
+      await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, v.soId, l.soLineNo, fromRes.toFixed(4)])
+      value = value.plus(out.value); qty = qty.plus(fromRes); unitCost = out.unitCost
+    }
+    const rest = l.take.minus(fromRes)
+    if (rest.gt(0)) {
+      const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: rest, kind: 'issue', leavesCompany: true, whName: w.name, batches: freeBatches })
+      value = value.plus(out.value); qty = qty.plus(rest); unitCost = out.unitCost
+    }
+    await tx.query('INSERT INTO delivery_note_line (company_id, delivery_id, invoice_line_no, sku, qty, unit_cost, value) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [p.companyId, did, l.lineNo, l.sku, qty.toFixed(4), r4(value.div(qty)).toFixed(4), value.toFixed(2)])
+    await tx.query('UPDATE sales_invoice_line SET delivered_qty = delivered_qty + $4, delivered_value = delivered_value + $5 WHERE company_id=$1 AND invoice_id=$2 AND line_no=$3',
+      [p.companyId, id, l.lineNo, qty.toFixed(4), value.toFixed(2)])
+    total = total.plus(value)
+    void unitCost
+  }
+  const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'delivery_note', sourceId: did,
+    narration: `Delivery ${docNo} for invoice ${v.docNo} to ${v.customerName}`, lines: [{ purpose: 'cogs', debit: total }, { purpose: 'inventory', credit: total }] })
+  await audit(tx, p, 'deliver', 'sales_invoice', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
+  const after = (await readInvoice(tx, p.companyId, id))!
+  return { id: did, docNo, journal: j?.docNo ?? null }
+}
+
 export async function salesRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -598,65 +661,9 @@ export async function salesRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     const b = z.object({ date: docDate, vehicle: z.string().max(40).default(''), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), batches: z.array(BatchOutZ).max(200).optional() })).optional() }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
-      const v0 = await readInvoice(tx, p.companyId, id)
-      if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
-      requireBranch(p, v0.branchId)
-      await tx.query('SELECT 1 FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
-      const v = (await readInvoice(tx, p.companyId, id))!
-      const want: { lineNo: number; qty: Decimal; batches?: { batchNo: string; qty: Decimal }[] }[] = b.lines ?? v.lines.filter(l => D(l.toDeliver).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toDeliver) }))
-      if (!want.length) throw conflict('Everything on this invoice has been delivered.')
-      const seen = new Set<number>()
-      const rows = want.map(w => {
-        if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
-        seen.add(w.lineNo)
-        const l = v.lines.find(x => x.lineNo === w.lineNo)
-        if (!l) throw badRequest(`Line ${w.lineNo} is not on this invoice.`)
-        if (!l.stock) throw badRequest(`${l.sku} is not a stock item and needs no delivery.`)
-        if (w.qty.gt(l.toDeliver)) throw conflict(`${l.sku}: only ${D(l.toDeliver).toFixed()} is left to deliver; you entered ${w.qty.toFixed()}.`)
-        return { ...l, take: w.qty, batches: w.batches }
-      }).sort(bySku)
-      const did = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'DN', b.date)
-      await tx.query(`INSERT INTO delivery_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, wh, vehicle, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [p.companyId, did, docNo, b.date, id, v.customerId, v.wh, b.vehicle, p.userId])
-      const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: v.customerId }
-      const w = await warehouse(tx, p.companyId, v.wh)
-      let total = D(0)
-      for (const l of rows) {
-        // Use the order's reservation first, then free stock.
-        let fromRes = D(0)
-        if (v.soId && l.soLineNo) {
-          const res = (await tx.query(`SELECT reserved_qty FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3 FOR UPDATE`, [p.companyId, v.soId, l.soLineNo])).rows[0]
-          fromRes = Decimal.min(l.take, D(res?.reserved_qty ?? 0))
-        }
-        let value = D(0), qty = D(0), unitCost = D(0)
-        if (l.batches?.length) {
-          const sum = l.batches.reduce((s, x) => s.plus(x.qty), D(0))
-          if (!sum.eq(l.take)) throw badRequest(`${l.sku}: the batches add up to ${sum.toFixed()}, but you are delivering ${l.take.toFixed()}.`)
-        }
-        const [resBatches, freeBatches] = splitBatches(l.batches, fromRes)
-        if (fromRes.gt(0)) {
-          const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, whName: w.name, batches: resBatches })
-          await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, v.soId, l.soLineNo, fromRes.toFixed(4)])
-          value = value.plus(out.value); qty = qty.plus(fromRes); unitCost = out.unitCost
-        }
-        const rest = l.take.minus(fromRes)
-        if (rest.gt(0)) {
-          const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: rest, kind: 'issue', leavesCompany: true, whName: w.name, batches: freeBatches })
-          value = value.plus(out.value); qty = qty.plus(rest); unitCost = out.unitCost
-        }
-        await tx.query('INSERT INTO delivery_note_line (company_id, delivery_id, invoice_line_no, sku, qty, unit_cost, value) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-          [p.companyId, did, l.lineNo, l.sku, qty.toFixed(4), r4(value.div(qty)).toFixed(4), value.toFixed(2)])
-        await tx.query('UPDATE sales_invoice_line SET delivered_qty = delivered_qty + $4, delivered_value = delivered_value + $5 WHERE company_id=$1 AND invoice_id=$2 AND line_no=$3',
-          [p.companyId, id, l.lineNo, qty.toFixed(4), value.toFixed(2)])
-        total = total.plus(value)
-        void unitCost
-      }
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'delivery_note', sourceId: did,
-        narration: `Delivery ${docNo} for invoice ${v.docNo} to ${v.customerName}`, lines: [{ purpose: 'cogs', debit: total }, { purpose: 'inventory', credit: total }] })
-      await audit(tx, p, 'deliver', 'sales_invoice', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
+      const dn = await deliverInvoice(tx, p, id, b, req.ip)
       const after = (await readInvoice(tx, p.companyId, id))!
-      return { ...after, actions: invoiceActions(p, after), delivery: { id: did, docNo }, journal: j?.docNo ?? null }
+      return { ...after, actions: invoiceActions(p, after), delivery: { id: dn.id, docNo: dn.docNo }, journal: dn.journal }
     })
   })
 
@@ -1026,5 +1033,167 @@ export async function salesRoutes(app: FastifyInstance) {
         WHERE v.company_id=$1 AND v.paid + v.credited < v.total AND v.doc_date <= $2 AND ($3::text[] IS NULL OR v.branch_id = ANY($3))
         GROUP BY v.customer_id, c.name, c.credit_limit ORDER BY outstanding DESC`, [p.companyId, asOf, branches])
     return { asOf, rows: r.rows }
+  })
+  // ---- Point of sale ---------------------------------------------------------
+  // A till sells from one store. Each sale is a cash tax invoice to the walk-in customer (or a chosen one),
+  // delivered at once; card goes to the bank, cash stays in the till until the shift is counted and banked.
+  const PosLineIn = z.object({ sku: z.string().trim().toUpperCase().min(1), qty: decIn('Quantity', 4, true), price: decIn('Price', 4, false), discPct: z.union([z.string(), z.number()]).default(0).transform((v, ctx) => {
+    const n = Number(v); if (!(n >= 0 && n <= 100)) { ctx.addIssue({ code: 'custom', message: 'Discount must be between 0 and 100%.' }); return z.NEVER } return D(n) }) })
+  const money = (field: string) => z.union([z.string(), z.number()]).default(0).transform((v, ctx) => {
+    try { return parseDec(v === '' ? 0 : v, field, { min: 0, dp: 2, max: '999999999999' }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER } })
+  const POS_MAX_DISC = 15
+  async function acct(tx: Tx, companyId: string, purpose: string) {
+    const r = await tx.query<{ code: string }>('SELECT code FROM account WHERE company_id=$1 AND purpose=$2 AND active ORDER BY code LIMIT 1', [companyId, purpose])
+    if (!r.rows[0]) throw badRequest(`No active account is set up for "${purpose}". Ask Finance to check the chart of accounts.`)
+    return r.rows[0].code
+  }
+  async function walkIn(tx: Tx, companyId: string) {
+    const r = await tx.query<{ id: string }>(`SELECT id FROM party WHERE company_id=$1 AND id='c-walkin'`, [companyId])
+    if (!r.rows[0]) await tx.query(`INSERT INTO party (company_id, id, kind, code, name, city, credit_days) VALUES ($1,'c-walkin','customer','C-WALK','Walk-in customer','',0) ON CONFLICT DO NOTHING`, [companyId])
+    return 'c-walkin'
+  }
+  async function shiftRow(tx: Tx, companyId: string, id: string, lock = false) {
+    const r = await tx.query<{ id: string; doc_no: string; terminal_id: string; float: string; status: string; wh: string; branch_id: string; name: string }>(
+      `SELECT s.id, s.doc_no, s.terminal_id, s.float, s.status, t.wh, w.branch_id, t.name FROM pos_shift s JOIN pos_terminal t ON t.company_id=s.company_id AND t.id=s.terminal_id
+         JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.wh WHERE s.company_id=$1 AND s.id=$2${lock ? ' FOR UPDATE OF s' : ''}`, [companyId, id])
+    if (!r.rows[0]) throw notFound('Shift')
+    return r.rows[0]
+  }
+  async function shiftCash(tx: Tx, companyId: string, shiftId: string) {
+    return D((await tx.query<{ c: string }>('SELECT COALESCE(sum(cash),0) AS c FROM pos_sale WHERE company_id=$1 AND shift_id=$2', [companyId, shiftId])).rows[0]!.c)
+  }
+
+  app.get('/pos', async req => {
+    const p = me(req)
+    requireSalesView(p)
+    const branches = p.branches === 'all' ? null : p.branches
+    return withCompany(db, p.companyId, async tx => {
+      const terminals = (await tx.query(`SELECT t.id, t.name, t.wh FROM pos_terminal t JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.wh
+                                          WHERE t.company_id=$1 AND t.active AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) ORDER BY t.name`, [p.companyId, branches])).rows
+      const ids = terminals.map(t => t.id)
+      const shifts = (await tx.query(`SELECT id, doc_no AS no, terminal_id AS "terminalId", opened_by AS "openedBy", opened_on AS "openedOn", float::float8 AS float, status,
+                                             closed_on AS "closedOn", closed_by AS "closedBy", counted::float8 AS counted, expected::float8 AS expected, variance::float8 AS variance, journal_no AS "journalNo"
+                                        FROM pos_shift WHERE company_id=$1 AND terminal_id = ANY($2) ORDER BY doc_no`, [p.companyId, ids])).rows
+      const shiftIds = shifts.map(s => s.id)
+      const sales = (await tx.query(`SELECT id, doc_no AS no, shift_id AS "shiftId", sale_date AS date, invoice_id AS "invoiceId", customer_id AS "customerId", net::float8 AS net, vat::float8 AS vat,
+                                            total::float8 AS total, cash::float8 AS cash, card::float8 AS card, change::float8 AS change, card_ref AS "cardRef", sold_by AS by,
+                                            COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty::float8, 'price', l.price::float8, 'discPct', l.disc_pct::float8, 'net', l.net::float8) ORDER BY l.line_no)
+                                                        FROM pos_sale_line l WHERE l.company_id=s.company_id AND l.sale_id=s.id), '[]') AS lines
+                                       FROM pos_sale s WHERE company_id=$1 AND shift_id = ANY($2) ORDER BY doc_no`, [p.companyId, shiftIds])).rows
+      return { terminals, shifts, sales }
+    })
+  })
+
+  app.post('/pos/terminals', async req => {
+    const p = me(req)
+    if (!can(p, 'settings', 'create') && !can(p, 'finance', 'post')) throw forbidden('Only the owner or Finance can set up a till.')
+    const b = z.object({ name: z.string().trim().min(1, 'Name the till.').max(80), wh: z.string().min(1, 'Choose the store the till sells from.') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const w = await warehouse(tx, p.companyId, b.wh)
+      requireBranch(p, w.branchId)
+      if ((await tx.query('SELECT 1 FROM pos_terminal WHERE company_id=$1 AND lower(name)=lower($2) AND active', [p.companyId, b.name])).rows[0]) throw conflict(`A till called ${b.name} already exists.`)
+      const id = randomUUID()
+      await tx.query('INSERT INTO pos_terminal (company_id, id, name, wh) VALUES ($1,$2,$3,$4)', [p.companyId, id, b.name, w.id])
+      await audit(tx, p, 'create', 'pos_terminal', id, null, { name: b.name, wh: w.id }, req.ip)
+      return { id, name: b.name, wh: w.id }
+    })
+  })
+
+  app.post('/pos/shifts', async req => {
+    const p = me(req)
+    requireSell(p)
+    const b = z.object({ terminalId: z.string().min(1, 'Choose a till.'), float: money('Opening float'), date: docDate }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const t = (await tx.query<{ id: string; name: string; wh: string; active: boolean }>('SELECT id, name, wh, active FROM pos_terminal WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.terminalId])).rows[0]
+      if (!t || !t.active) throw notFound('Till')
+      const w = await warehouse(tx, p.companyId, t.wh)
+      requireBranch(p, w.branchId)
+      if ((await tx.query(`SELECT 1 FROM pos_shift WHERE company_id=$1 AND terminal_id=$2 AND status='Open'`, [p.companyId, t.id])).rows[0]) throw conflict(`${t.name} already has an open shift. Close it first.`)
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'SHIFT', b.date)
+      await tx.query('INSERT INTO pos_shift (company_id, id, doc_no, terminal_id, opened_by, opened_on, float) VALUES ($1,$2,$3,$4,$5,$6,$7)', [p.companyId, id, docNo, t.id, p.userId, b.date, b.float.toFixed(2)])
+      await audit(tx, p, 'open', 'pos_shift', id, null, { docNo, till: t.name, float: b.float.toFixed(2) }, req.ip)
+      return { id, no: docNo }
+    })
+  })
+
+  app.post('/pos/sales', async req => {
+    const p = me(req)
+    requireSell(p)
+    const b = z.object({ shiftId: z.string().min(1, 'Open a shift first.'), lines: z.array(PosLineIn).min(1, 'Scan or add at least one item.').max(200), cash: money('Cash'), card: money('Card'),
+      cardRef: z.string().trim().max(10).optional(), customerId: z.string().min(1).optional() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const sh = await shiftRow(tx, p.companyId, b.shiftId, true)
+      requireBranch(p, sh.branch_id)
+      if (sh.status !== 'Open') throw conflict(`${sh.doc_no} is closed. Open a new shift.`)
+      for (const l of b.lines) if (l.discPct.gt(POS_MAX_DISC)) throw conflict(`Discount on ${l.sku} is above ${POS_MAX_DISC}%. A manager must give it from Sales Orders.`)
+      const date = today()
+      const c = await customer(tx, p.companyId, b.customerId ?? await walkIn(tx, p.companyId))
+      // The till prices each line at its discounted unit price, as the receipt shows.
+      const units = b.lines.map(l => ({ ...l, unit: r2(l.price.mul(D(100).minus(l.discPct)).div(100)) }))
+      const priced = await priceLines(tx, p, c, units.map(l => ({ sku: l.sku, description: '', qty: l.qty, unitPrice: l.unit, discount: D(0) })))
+      // VAT on the whole bill (as the till shows it) when every line has the same rate; the rounding goes on the last line.
+      const rates = new Set(priced.lines.map(l => l.tax.rate.toString()))
+      if (rates.size === 1 && priced.lines.length > 1) {
+        const want = r2(priced.subtotal.mul(priced.lines[0]!.tax.rate)), diff = want.minus(priced.vat)
+        if (!diff.isZero()) { const last = priced.lines[priced.lines.length - 1]!; last.vat = last.vat.plus(diff); priced.vat = want; priced.total = priced.subtotal.plus(want) }
+      }
+      const total = priced.total
+      if (b.card.gt(total)) throw badRequest('The card amount is more than the bill. Put the rest in cash.')
+      if (b.cash.plus(b.card).lt(total)) throw badRequest(`Short by ${total.minus(b.cash).minus(b.card).toFixed(2)}. Take more cash or card.`)
+      if (b.card.gt(0) && !/^\d{4,6}$/.test(b.cardRef ?? '')) throw badRequest('Enter the card approval code from the terminal slip (4 to 6 digits).')
+      const change = b.cash.plus(b.card).minus(total), cashKept = b.cash.minus(change)
+      const inv = await postInvoice(tx, p, { date, cust: c, wh: sh.wh, branchId: sh.branch_id, customerRef: sh.doc_no, saleType: 'cash', salesmanId: p.userId,
+        lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
+      if (priced.lines.some(l => l.stock)) await deliverInvoice(tx, p, inv.id, { date, vehicle: 'Counter' }, req.ip)
+      if (b.card.gt(0)) await receiveWithInvoice(tx, p, { date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: sh.branch_id,
+        payment: { bankAccount: await acct(tx, p.companyId, 'bank'), amount: b.card, reference: `Card ${b.cardRef}` } })
+      if (cashKept.gt(0)) await receiveWithInvoice(tx, p, { date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total.minus(b.card), branchId: sh.branch_id,
+        payment: { bankAccount: await acct(tx, p.companyId, 'till'), amount: cashKept, reference: sh.doc_no } })
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'POS', date)
+      await tx.query(`INSERT INTO pos_sale (company_id, id, doc_no, shift_id, sale_date, invoice_id, customer_id, net, vat, total, cash, card, change, card_ref, sold_by)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [p.companyId, id, docNo, sh.id, date, inv.id, c.id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), total.toFixed(2), cashKept.toFixed(2), b.card.toFixed(2), change.toFixed(2), b.card.gt(0) ? b.cardRef : null, p.userId])
+      let n = 0
+      for (const l of units) await tx.query('INSERT INTO pos_sale_line (company_id, sale_id, line_no, sku, qty, price, disc_pct, net) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.price.toFixed(4), l.discPct.toFixed(2), priced.lines[n - 1]!.net.toFixed(2)])
+      await audit(tx, p, 'sell', 'pos_sale', id, null, { docNo, invoice: inv.docNo, total: total.toFixed(2), cash: cashKept.toFixed(2), card: b.card.toFixed(2) }, req.ip)
+      return { id, no: docNo, invoiceId: inv.id, invoiceNo: inv.docNo, total: total.toFixed(2), change: change.toFixed(2) }
+    })
+  })
+
+  app.post('/pos/shifts/:id/close', async req => {
+    const p = me(req)
+    requireSell(p)
+    const { id } = req.params as { id: string }
+    const b = z.object({ counted: z.union([z.string(), z.number()]).transform((v, ctx) => {
+      if (v === '' || v == null) { ctx.addIssue({ code: 'custom', message: 'Enter the cash counted in the drawer.' }); return z.NEVER }
+      try { return parseDec(v, 'Cash counted', { min: 0, dp: 2, max: '999999999999' }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER } }),
+      note: z.string().trim().max(300).default('') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const sh = await shiftRow(tx, p.companyId, id, true)
+      requireBranch(p, sh.branch_id)
+      if (sh.status !== 'Open') throw conflict(`${sh.doc_no} is already closed.`)
+      const date = today()
+      const cash = await shiftCash(tx, p.companyId, sh.id)
+      const float = D(sh.float), expected = float.plus(cash), variance = b.counted.minus(expected)
+      if (variance.abs().gt(50) && !b.note) throw badRequest(`The drawer is ${variance.gt(0) ? 'over' : 'short'} by ${variance.abs().toFixed(2)}. Add a note before closing.`)
+      const banked = b.counted.minus(float)
+      let journalNo: string | null = null
+      if (!cash.isZero() || !variance.isZero()) {
+        const lines: PostLine[] = []
+        if (banked.gt(0)) lines.push({ purpose: 'bank', debit: banked }); else if (banked.lt(0)) lines.push({ purpose: 'bank', credit: banked.neg() })
+        if (cash.gt(0)) lines.push({ purpose: 'till', credit: cash })
+        if (variance.lt(0)) lines.push({ purpose: 'cash_over_short', debit: variance.neg() }); else if (variance.gt(0)) lines.push({ purpose: 'cash_over_short', credit: variance })
+        const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: sh.branch_id, sourceType: 'pos_shift', sourceId: sh.id,
+          narration: `${sh.doc_no} till takings banked${variance.isZero() ? '' : `, cash ${variance.gt(0) ? 'over' : 'short'} ${variance.abs().toFixed(2)}`}`, lines })
+        journalNo = j?.docNo ?? null
+      }
+      await tx.query(`UPDATE pos_shift SET status='Closed', closed_on=$3, closed_by=$4, counted=$5, expected=$6, variance=$7, note=$8, journal_no=$9 WHERE company_id=$1 AND id=$2`,
+        [p.companyId, sh.id, date, p.userId, b.counted.toFixed(2), expected.toFixed(2), variance.toFixed(2), b.note || null, journalNo])
+      await audit(tx, p, 'close', 'pos_shift', sh.id, null, { docNo: sh.doc_no, counted: b.counted.toFixed(2), expected: expected.toFixed(2), variance: variance.toFixed(2), note: b.note }, req.ip)
+      return { id: sh.id, no: sh.doc_no, expected: expected.toFixed(2), variance: variance.toFixed(2), journal: journalNo }
+    })
   })
 }

@@ -6,6 +6,7 @@ import { balance } from '../lib/engine'
 import { basket, closeShift, openShift, posSale, shiftSummary, startShift, terminals, type PosLine } from '../lib/pos'
 import { createTemplate, makeVariants, repriceVariants, stockMatrix, templatesOf, variantsOf } from '../lib/variants'
 import { printHtml } from '../lib/printDoc'
+import { posTerminalOnServer, posOpenShiftOnServer, posSaleOnServer, posCloseShiftOnServer } from '../lib/server'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -15,11 +16,15 @@ import type { Item } from '../lib/types'
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 
 export function PosPage() {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, act, user, busy, can, server, serverAct } = useApp()
   const d = idx.data
   const tills = terminals(d)
-  const [till, setTill] = useState(tills[0]?.id ?? '')
+  const [tillPick, setTill] = useState(tills[0]?.id ?? '')
+  // on the server the tills arrive after the page opens: fall back to the first one
+  const till = tills.some(x => x.id === tillPick) ? tillPick : tills[0]?.id ?? ''
   const t = tills.find(x => x.id === till)
+  const [newTill, setNewTill] = useState({ name: '', wh: '' })
+  const canSetUpTill = can('settings', 'create') || can('finance', 'post')
   const sh = t ? openShift(d, t.id) : undefined
   const [float, setFloat] = useState('500')
   const [q, setQ] = useState('')
@@ -50,6 +55,12 @@ export function PosPage() {
   const setLine = (sku: string, patch: Partial<PosLine>) => setCart(c => c.map(l => l.sku === sku ? { ...l, ...patch } : l).filter(l => l.qty > 0))
   const change = Math.max(0, (Number(cash) || 0) + (Number(card) || 0) - b.total)
   const charge = () => {
+    const okMsg = change ? `Paid. Give change of ${fmtAED(change)}.` : 'Paid.'
+    if (server) {
+      if (sh) void serverAct(() => posSaleOnServer({ shiftId: sh.id, lines: cart, cash: Number(cash) || 0, card: Number(card) || 0, cardRef: Number(card) ? cardRef : undefined }), r => Number(r.change) ? `Paid. Give change of ${fmtAED(Number(r.change))}.` : okMsg)
+        .then(r => { if (r) { setCart([]); setCash(''); setCard(''); setCardRef(''); setLast(r.id) } })
+      return
+    }
     let no = ''
     if (sh && act(dd => { no = posSale(dd, { shiftId: sh.id, lines: cart, cash: Number(cash) || 0, card: Number(card) || 0, cardRef: Number(card) ? cardRef : undefined }, user.id).id }, change ? `Paid. Give change of ${fmtAED(change)}.` : 'Paid.')) { setCart([]); setCash(''); setCard(''); setCardRef(''); setLast(no) }
   }
@@ -73,10 +84,18 @@ export function PosPage() {
         <Kpi icon={<Banknote size={18} />} label="Cash in drawer" value={x ? fmtAED(x.expected) : '—'} sub={x ? `card ${fmtAED(x.card)}` : ''} />
       </div>
 
-      {!sh && canSell && <Section title="Open a shift">
+      {server && !tills.length && <Section title="Set up a till">
+        {canSetUpTill ? <div className="inline-form" data-testid="pos-newtill">
+          <Field label="Till name"><input value={newTill.name} onChange={e => setNewTill(v => ({ ...v, name: e.target.value }))} placeholder="e.g. Showroom till" data-testid="pos-till-name" /></Field>
+          <Field label="Sells from"><select value={newTill.wh} onChange={e => setNewTill(v => ({ ...v, wh: e.target.value }))} data-testid="pos-till-wh"><option value="">Choose a store</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+          <Btn variant="primary" icon={<Store size={16} />} disabled={busy || !newTill.name.trim() || !newTill.wh} onClick={() => void serverAct(() => posTerminalOnServer(newTill.name.trim(), newTill.wh), 'Till ready. Open a shift to start selling.').then(r => { if (r) { setNewTill({ name: '', wh: '' }); setTill(r.id) } })} data-testid="pos-till-add">Add till</Btn>
+        </div> : <p className="muted">No till is set up for your branches yet. Ask the owner or Finance to add one.</p>}
+      </Section>}
+
+      {t && !sh && canSell && <Section title="Open a shift">
         <div className="inline-form">
           <Field label="Opening float (cash in the drawer)"><input value={float} onChange={e => setFloat(e.target.value)} inputMode="decimal" data-testid="pos-float" /></Field>
-          <Btn variant="primary" icon={<Unlock size={16} />} disabled={busy} onClick={() => act(dd => startShift(dd, till, Number(float), user.id), 'Shift open. Ready to sell.')} data-testid="pos-open">Open shift</Btn>
+          <Btn variant="primary" icon={<Unlock size={16} />} disabled={busy} onClick={() => server ? void serverAct(() => posOpenShiftOnServer(till, Number(float)), 'Shift open. Ready to sell.') : act(dd => startShift(dd, till, Number(float), user.id), 'Shift open. Ready to sell.')} data-testid="pos-open">Open shift</Btn>
         </div>
       </Section>}
 
@@ -119,7 +138,9 @@ export function PosPage() {
           <span className="small">Expected in the drawer: <b data-testid="pos-expected">{fmtAED(x.expected)}</b> (float {fmtAED(sh.float)} + cash sales {fmtAED(x.cash)})</span>
           <input value={counted} onChange={e => setCounted(e.target.value)} placeholder="Cash counted" inputMode="decimal" aria-label="Cash counted" data-testid="pos-counted" />
           <input value={note} onChange={e => setNote(e.target.value)} placeholder="Note if over or short" aria-label="Note" />
-          <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => closeShift(dd, sh.id, Number(counted), user.id, note), 'Shift closed. Takings banked.')) { setClosing(false); setCounted(''); setNote('') } }} data-testid="pos-close-save">Close shift</Btn>
+          <Btn variant="primary" disabled={busy} onClick={() => { const done = () => { setClosing(false); setCounted(''); setNote('') }
+            if (server) { void serverAct(() => posCloseShiftOnServer(sh.id, counted, note), 'Shift closed. Takings banked.').then(r => { if (r) done() }); return }
+            if (act(dd => closeShift(dd, sh.id, Number(counted), user.id, note), 'Shift closed. Takings banked.')) done() }} data-testid="pos-close-save">Close shift</Btn>
         </div>}
       </Section>}
 

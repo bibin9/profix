@@ -32,10 +32,10 @@ const NewCompanyIn = z.object({
 })
 const slug = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^(\d)/, 'c-$1').slice(0, 28) || 'company'
 
-type Row = { id: string; name: string; legal_name: string | null; trn: string | null; address: string | null; phone: string | null; email: string | null; logo_url: string | null; base_currency: string; country: string; group_id: string; version: number; valuation: 'average' | 'fifo'; valuation_from: Date | string | null }
+type Row = { id: string; name: string; legal_name: string | null; trn: string | null; address: string | null; phone: string | null; email: string | null; logo_url: string | null; base_currency: string; country: string; group_id: string; version: number; valuation: 'average' | 'fifo'; valuation_from: Date | string | null; features?: unknown }
 const out = (r: Row) => ({ id: r.id, name: r.name, legalName: r.legal_name ?? '', trn: r.trn ?? '', address: r.address ?? '', phone: r.phone ?? '', email: r.email ?? '',
   logoUrl: r.logo_url ?? '', baseCurrency: r.base_currency, country: r.country, groupId: r.group_id, version: r.version,
-  valuation: r.valuation, valuationFrom: r.valuation_from ? ymd(r.valuation_from) : null })
+  valuation: r.valuation, valuationFrom: r.valuation_from ? ymd(r.valuation_from) : null, features: r.features ?? null })
 const ymd = (v: Date | string) => (typeof v === 'string' ? v.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(v))
 
 export async function companyRoutes(app: FastifyInstance) {
@@ -65,6 +65,26 @@ export async function companyRoutes(app: FastifyInstance) {
       const short = (x: Row) => ({ ...out(x), logoUrl: x.logo_url ? `${x.logo_url.length} characters` : '' })
       await audit(tx, p, 'update', 'company', p.companyId, short(c), short(r.rows[0]!), req.ip)
       return out(r.rows[0]!)
+    })
+  })
+
+  /** Industry and features: which industries the company works in, the screens and modules switched off, and the edition. Owner (settings) only. */
+  app.put('/company/features', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const key = z.string().regex(/^[a-z-]+(:[a-z0-9-]+)?$/).max(60)
+    const b = z.object({
+      industries: z.array(z.enum(['trading', 'retail', 'services', 'manufacturing', 'contracting'])).min(1, 'Tick at least one industry.').max(5),
+      hiddenPages: z.array(key).max(400).default([]), hiddenModules: z.array(key).max(40).default([]),
+      edition: z.enum(['starter', 'business', 'enterprise']).default('business'),
+    }).parse(req.body)
+    const f = { industries: [...new Set(b.industries)], hiddenPages: [...new Set(b.hiddenPages)], hiddenModules: [...new Set(b.hiddenModules)], edition: b.edition }
+    return withCompany(db, p.companyId, async tx => {
+      const cur = (await tx.query<Row>('SELECT features FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
+      if (!cur) throw notFound('Company')
+      await tx.query('UPDATE company SET features=$2 WHERE id=$1', [p.companyId, JSON.stringify(f)])
+      await audit(tx, p, 'update', 'company_features', p.companyId, cur.features ?? null, f, req.ip)
+      return f
     })
   })
 
