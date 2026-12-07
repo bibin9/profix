@@ -1,5 +1,5 @@
 import { customerRating } from '../lib/ratings'
-import { contraOnServer, linkPartyOnServer, saveItemOnServer, savePartyOnServer, unlinkPartyOnServer } from '../lib/server'
+import { accountOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, savePartyOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -277,7 +277,7 @@ function CustomerCrm({ id }: { id: string }) {
   </>
 }
 export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
-  const { idx, openDrawer, act } = useApp()
+  const { idx, openDrawer, act, server, serverAct } = useApp()
   const p = idx.data[type].find(x => x.id === id)
   if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
   const invs = type === 'customers' ? idx.data.invoices.filter(i => i.customerId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
@@ -294,7 +294,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       <CounterpartSection type={type} id={p.id} />
       {type === 'customers' && <Section title="Lead stage">
-        <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{s}</button>)}</div>
+        <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => server ? void serverAct(() => partyStageOnServer(id, s), `Stage set to ${s}.`) : act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{s}</button>)}</div>
       </Section>}
       {type === 'customers' && <Section title={`Invoices (${invs.length})`}>
         {invs.length ? <table className="dt"><thead><tr><th>Invoice</th><th>Date</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th></tr></thead>
@@ -312,39 +312,40 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
 }
 
 export function WarehouseForm({ pick }: { pick?: string }) {
-  const { idx, act, closeDrawer, prefs, setPicked } = useApp()
+  const { idx, act, closeDrawer, prefs, setPicked, server, serverAct } = useApp()
   const [f, setF] = useState({ code: '', name: '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0].id })
+  const saveOnServer = () => void serverAct(() => warehouseOnServer(f), `Warehouse ${f.name} created.`).then(r => { if (r) { if (pick) setPicked(pick, r.id); closeDrawer() } })
   return (
-    <Drawer quick={!!pick} full={!pick} title="New warehouse" footer={<Actions><Btn variant="primary" onClick={() => { let id = ''; if (act(d => { id = addWarehouse(d, f).id }, `Warehouse ${f.name} created.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create warehouse</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New warehouse" footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="wh-save" onClick={() => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addWarehouse(d, f).id }, `Warehouse ${f.name} created.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create warehouse</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        <Field label="Warehouse code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" /></Field>
-        <Field label="Warehouse name" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Sharjah Industrial Area Store" /></Field>
+        <Field label="Warehouse code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" data-testid="wh-code" /></Field>
+        <Field label="Warehouse name" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Sharjah Industrial Area Store" data-testid="wh-name" /></Field>
       </div>
     </Drawer>
   )
 }
 export function BranchForm() {
-  const { act, closeDrawer } = useApp()
+  const { act, closeDrawer, server, serverAct } = useApp()
   const [f, setF] = useState({ code: '', name: '', city: '' })
   return (
-    <Drawer full title="New branch" footer={<Actions><Btn variant="primary" onClick={() => { if (act(d => addBranch(d, f), `Branch ${f.name} created. Add a warehouse to start holding stock.`)) closeDrawer() }}>Create branch</Btn></Actions>}>
+    <Drawer full title="New branch" footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="br-save" onClick={() => { if (server) { void serverAct(() => branchOnServer(f), `Branch ${f.name} created. Add a warehouse to start holding stock.`).then(r => { if (r) closeDrawer() }); return } if (act(d => addBranch(d, f), `Branch ${f.name} created. Add a warehouse to start holding stock.`)) closeDrawer() }}>Create branch</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Branch code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. RAK" /></Field>
-        <Field label="Branch name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" /></Field>
-        <Field label="City / emirate"><input value={f.city} onChange={e => setF({ ...f, city: e.target.value })} /></Field>
+        <Field label="Branch code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. RAK" data-testid="br-code" /></Field>
+        <Field label="Branch name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" data-testid="br-name" /></Field>
+        <Field label="City / emirate"><input value={f.city} onChange={e => setF({ ...f, city: e.target.value })} data-testid="br-city" /></Field>
       </div>
     </Drawer>
   )
 }
 export function AccountForm({ pick, type, groupId }: { pick?: string; type?: AccountType; groupId?: string }) {
-  const { act, closeDrawer, setPicked, data } = useApp()
+  const { act, closeDrawer, setPicked, data, server, serverAct } = useApp()
   const first = groupId ?? (type === 'Asset' ? 'g-current-assets' : type === 'Liability' ? 'g-current-liab' : type === 'Equity' ? 'g-capital' : type === 'Income' ? 'g-indirect-inc' : 'g-indirect-exp')
   const [f, setF] = useState({ code: '', name: '', groupId: first })
   const opts = groupOptions(data, type)
   const g = groupById(data, f.groupId)
   return (
-    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" onClick={() => { if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={() => { if (server) { const t = groupById(data, f.groupId)?.type; if (!t) return; void serverAct(() => accountOnServer({ code: f.code, name: f.name, type: t }), 'Account created.').then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return } if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Ledger code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. 6300" data-testid="acc-code" /></Field>
         <Field label="Account name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="acc-name" /></Field>
@@ -423,29 +424,31 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
 
 /** An existing ledger account: rename it or move it to another group of the same nature. */
 export function AccountEditForm({ code }: { code: string }) {
-  const { act, closeDrawer, data, navigate, can } = useApp()
+  const { act, closeDrawer, data, navigate, can, server, serverAct } = useApp()
   const a = data.accounts.find(x => x.code === code)
   const [f, setF] = useState({ name: a?.name ?? '', groupId: a ? groupOf(data, a).id : '' })
   if (!a) return <Drawer title="Account not found"><p className="muted">No account {code}.</p></Drawer>
   return (
     <Drawer title={`${a.code} · ${a.name}`} subtitle={`${groupPath(data, groupOf(data, a).id).join(' › ')} · ${a.type}${a.system ? ' · used by automatic postings' : ''}`}
       footer={<Actions><Btn onClick={() => { ss.set('qanat.glAccount', a.code); closeDrawer(); navigate({ module: 'finance', page: 'ledger' }) }} data-testid="acc-ledger">Open ledger</Btn>
-        <Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (act(d => updateAccount(d, a.code, f), 'Account saved.')) closeDrawer() }} data-testid="acc-update">Save</Btn></Actions>}>
+        <Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => renameAccountOnServer(a.code, f.name), 'Account saved.').then(r => { if (r) closeDrawer() }); return } if (act(d => updateAccount(d, a.code, f), 'Account saved.')) closeDrawer() }} data-testid="acc-update">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Account name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} disabled={!can('finance', 'create')} data-testid="acc-edit-name" /></Field>
-        <Field label="Under (group)" hint={`Only ${a.type.toLowerCase()} groups: the account's nature stays ${a.type}.`}><GroupSelect opts={groupOptions(data, a.type)} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-edit-group" /></Field>
+        {server ? <Field label="Nature" hint="On the server an account keeps its nature; the name is what you can change here."><input value={a.type} disabled data-testid="acc-edit-type" /></Field>
+          : <Field label="Under (group)" hint={`Only ${a.type.toLowerCase()} groups: the account's nature stays ${a.type}.`}><GroupSelect opts={groupOptions(data, a.type)} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-edit-group" /></Field>}
       </div>
     </Drawer>
   )
 }
 
 export function UnitForm({ pick, compound }: { pick?: string; compound?: boolean }) {
-  const { idx, act, closeDrawer, setPicked } = useApp()
+  const { idx, act, closeDrawer, setPicked, server, serverAct } = useApp()
   const simple = simpleUnits(idx.data)
   const [type, setType] = useState<'simple' | 'compound'>(compound ? 'compound' : 'simple')
   const [f, setF] = useState({ symbol: '', name: '', whole: true })
   const [c, setC] = useState({ first: '', factor: 0, second: '' })
   const save = () => {
+    if (server && type === 'simple') { void serverAct(() => unitOnServer({ code: f.symbol, name: f.name, whole: f.whole }), r => `Unit ${r.code} added.`).then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return }
     let code = ''
     if (act(d => { code = type === 'simple' ? addUnit(d, { code: f.symbol, name: f.name, whole: f.whole }) : addCompoundUnit(d, c) }, () => `Unit ${code} added.`)) { if (pick && type === 'simple') setPicked(pick, code); closeDrawer() }
   }

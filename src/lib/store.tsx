@@ -14,7 +14,7 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
-import { SERVER, ApiError, loadServerData, serverLogin, serverLogout, serverMe } from './server'
+import { SERVER, ApiError, loadServerData, serverChangePassword, serverLogin, serverLogout, serverMe } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -146,7 +146,8 @@ interface Ctx {
   tour: boolean; setTour: (on: boolean) => void
   /** Server mode: the books live in the PROfix server's database (see lib/server.ts). */
   server: boolean; serverReady: boolean
-  serverSignIn: (email: string, password: string) => Promise<boolean>
+  /** 'change' when the user must set a new password first; then call it again with `next`. */
+  serverSignIn: (email: string, password: string, next?: string) => Promise<boolean | 'change'>
   /** Run an API call for a flow moved to the server, then reload the books. Errors show as a toast. */
   serverAct: <T>(fn: () => Promise<T>, ok?: string | ((r: T) => string)) => Promise<T | undefined>
   reload: () => Promise<void>
@@ -317,9 +318,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!SERVER) return
     reload().then(() => setSignedIn(true), () => setSignedIn(false)).finally(() => setServerReady(true))
   }, [reload])
-  const serverSignIn = useCallback(async (email: string, password: string) => {
+  const serverSignIn = useCallback(async (email: string, password: string, next?: string): Promise<boolean | 'change'> => {
     try {
-      await serverLogin(email, password)
+      const r = await serverLogin(email, password)
+      if (r.mustChangePassword && !next) return 'change'
+      if (r.mustChangePassword && next) await serverChangePassword(password, next)
       await reload()
       setSignedIn(true); setDrawers([])
       const h = '#/reports'; if (location.hash !== h) location.hash = h

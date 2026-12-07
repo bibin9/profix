@@ -1,4 +1,4 @@
-import { billFromPOOnServer, expenseBillOnServer, supplierPaymentOnServer } from '../lib/server'
+import { billFromPOOnServer, expenseBillOnServer, journalOnServer, supplierPaymentOnServer } from '../lib/server'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
@@ -154,19 +154,24 @@ export function JournalView({ id }: { id: string }) {
 }
 
 export function JournalNew() {
-  const { idx, act, openDrawer } = useApp()
+  const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   const [date, setDate] = useState(today())
   const [memo, setMemo] = useState('')
   const [cc, setCc] = useState('')
+  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
   const [lines, setLines] = useState([{ account: '6300', debit: '', credit: '' }, { account: ACC.bank as string, debit: '', credit: '' }])
   const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0)), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0))
   const set = (i: number, k: 'account' | 'debit' | 'credit', v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
-  const save = () => { let id = ''; if (act(d => { id = addJournal(d, { date, memo, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), costCentre: cc || undefined }).id }, 'Journal posted.')) openDrawer({ kind: 'journal', id }, true) }
+  const saveOnServer = () => void serverAct(() => journalOnServer({ date, narration: memo, branchId, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })) }), r => `Journal ${r.docNo} posted.`)
+    .then(r => { if (r) openDrawer({ kind: 'journal', id: r.sourceId }, true) })
+  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addJournal(d, { date, memo, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), costCentre: cc || undefined }).id }, 'Journal posted.')) openDrawer({ kind: 'journal', id }, true) }
   return (
     <Drawer wide title="New journal entry" subtitle="For accruals, corrections and costs without a document. Debits must equal credits."
       footer={<Actions><span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtAED(dr)} · Credits {fmtAED(cr)}{dr !== cr ? ` · difference ${fmtAED(dr - cr)}` : ''}</span><Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">Post journal</Btn></Actions>}>
       <div className="form-grid"><Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field><Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA bill for November" data-testid="jv-memo" /></Field>
-        <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>
+        {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}</div>
       <table className="dt jv-table"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
           <td><select value={l.account} onChange={e => set(i, 'account', e.target.value)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>

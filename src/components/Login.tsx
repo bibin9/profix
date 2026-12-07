@@ -111,7 +111,19 @@ export function ServerLogin() {
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [wait, setWait] = useState(false)
-  const go = async (e: React.FormEvent) => { e.preventDefault(); if (wait) return; setWait(true); await serverSignIn(email.trim(), pw); setWait(false) }
+  // a new user (or one whose password was reset) sets their own password before going in
+  const [change, setChange] = useState<{ next: string; again: string; err: string } | null>(null)
+  const go = async (e: React.FormEvent) => {
+    e.preventDefault(); if (wait) return
+    if (change) {
+      if (change.next !== change.again) { setChange({ ...change, err: ar ? 'كلمتا المرور غير متطابقتين.' : 'The two new passwords do not match.' }); return }
+      if (change.next === pw) { setChange({ ...change, err: ar ? 'اختر كلمة مرور مختلفة عن المؤقتة.' : 'Choose a password different from the starting one.' }); return }
+    }
+    setWait(true)
+    const r = await serverSignIn(email.trim(), pw, change?.next)
+    if (r === 'change') setChange({ next: '', again: '', err: '' })
+    setWait(false)
+  }
   return (
     <div className="login" data-testid="login">
       <section className="login-brand">
@@ -123,10 +135,17 @@ export function ServerLogin() {
       <section className="login-panel">
         <div className="login-top"><span /><button className="btn btn-ghost" onClick={() => setPrefs(p => ({ ...p, lang: ar ? 'en' : 'ar' }))} data-testid="login-lang"><Globe2 size={16} /> {ar ? 'English' : 'العربية'}</button></div>
         <form className="login-box" onSubmit={go} data-testid="server-login">
-          <h2>{ar ? 'تسجيل الدخول' : 'Sign in'}</h2>
+          <h2>{change ? (ar ? 'اختر كلمة مرور جديدة' : 'Choose a new password') : ar ? 'تسجيل الدخول' : 'Sign in'}</h2>
+          {change ? <>
+            <p className="small" data-testid="login-change-note">{ar ? 'هذه أول مرة تدخل فيها. اختر كلمة مرور خاصة بك: 10 أحرف على الأقل، بحروف ورقم.' : 'This is your first sign-in. Choose your own password: at least 10 characters, with letters and a number.'}</p>
+            <label className="field"><span className="field-label">{ar ? 'كلمة المرور الجديدة' : 'New password'}</span><input type="password" autoComplete="new-password" value={change.next} onChange={e => setChange({ ...change, next: e.target.value, err: '' })} required data-testid="login-new-password" /></label>
+            <label className="field"><span className="field-label">{ar ? 'أعد كتابتها' : 'New password again'}</span><input type="password" autoComplete="new-password" value={change.again} onChange={e => setChange({ ...change, again: e.target.value, err: '' })} required data-testid="login-new-password2" /></label>
+            {change.err && <p className="small neg" data-testid="login-change-err">{change.err}</p>}
+          </> : <>
           <label className="field"><span className="field-label">{ar ? 'البريد الإلكتروني' : 'Email'}</span><input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required data-testid="login-email" /></label>
           <label className="field"><span className="field-label">{ar ? 'كلمة المرور' : 'Password'}</span><input type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} required data-testid="login-password" /></label>
-          <button className="btn btn-primary" type="submit" disabled={wait || busy} data-testid="login-submit">{wait ? (ar ? 'جارٍ الدخول…' : 'Signing in…') : (ar ? 'دخول' : 'Sign in')}</button>
+          </>}
+          <button className="btn btn-primary" type="submit" disabled={wait || busy} data-testid="login-submit">{wait ? (ar ? 'جارٍ الدخول…' : 'Signing in…') : change ? (ar ? 'حفظ والدخول' : 'Save and sign in') : (ar ? 'دخول' : 'Sign in')}</button>
           <p className="login-note small muted">{ar ? 'خمس محاولات خاطئة تقفل الحساب 15 دقيقة.' : 'Five wrong passwords in a row lock the account for 15 minutes.'}</p>
         </form>
       </section>

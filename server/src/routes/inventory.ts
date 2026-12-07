@@ -475,13 +475,53 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/journals', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
-    const q = z.object({ sourceId: z.string().optional(), account: z.string().optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query)
+    const q = z.object({ sourceId: z.string().optional(), sourceType: z.string().optional(), account: z.string().optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration,
               l.account, a.name AS "accountName", l.debit, l.credit, l.branch_id AS "branchId"
          FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
-        WHERE j.company_id=$1 AND ($2::text IS NULL OR j.source_id=$2) AND ($3::text IS NULL OR l.account=$3)
-        ORDER BY j.posted_at DESC, j.doc_no, l.id LIMIT $4`, [p.companyId, q.sourceId ?? null, q.account ?? null, q.limit])).rows
+        WHERE j.company_id=$1 AND ($2::text IS NULL OR j.source_id=$2) AND ($3::text IS NULL OR l.account=$3) AND ($5::text IS NULL OR j.source_type=$5)
+        ORDER BY j.posted_at DESC, j.doc_no, l.id LIMIT $4`, [p.companyId, q.sourceId ?? null, q.account ?? null, q.limit, q.sourceType ?? null])).rows
+  })
+
+  /**
+   * A manual journal (accruals, corrections, costs without a document). Debits must equal credits.
+   * Receivable, payable and stock accounts are kept by their own documents, so they cannot be used here.
+   */
+  app.post('/journals', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'post')
+    const money = z.union([z.string(), z.number()]).transform((v, ctx) => {
+      try { return parseDec(v === '' ? 0 : v, 'Amount', { min: 0, dp: 2 }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+    })
+    const b = z.object({
+      date: docDate, branchId: z.string().optional(), narration: z.string().trim().min(1, 'Describe the journal.').max(300),
+      lines: z.array(z.object({ account: z.string().trim().min(1), debit: money.default(D(0)), credit: money.default(D(0)), narration: z.string().max(300).optional() })).min(2, 'A journal needs at least two lines.').max(100),
+    }).parse(req.body)
+    const branchId = b.branchId ?? (p.branches !== 'all' && p.branches.length === 1 ? p.branches[0] : undefined)
+    if (!branchId) throw badRequest('Choose the branch this journal belongs to.')
+    requireBranch(p, branchId)
+    b.lines.forEach((l, i) => {
+      if (l.debit.gt(0) === l.credit.gt(0)) throw badRequest(`Line ${i + 1}: enter a debit or a credit, not both and not neither.`)
+    })
+    const dr = b.lines.reduce((s, l) => s.plus(l.debit), D(0)), cr = b.lines.reduce((s, l) => s.plus(l.credit), D(0))
+    if (!dr.eq(cr)) throw badRequest(`Debits (${dr.toFixed(2)}) must equal credits (${cr.toFixed(2)}).`)
+    return withCompany(db, p.companyId, async tx => {
+      const codes = [...new Set(b.lines.map(l => l.account))]
+      const accs = (await tx.query<{ code: string; name: string; active: boolean; purpose: string | null }>('SELECT code, name, active, purpose FROM account WHERE company_id=$1 AND code = ANY($2)', [p.companyId, codes])).rows
+      for (const c of codes) {
+        const a = accs.find(x => x.code === c)
+        if (!a) throw badRequest(`No account ${c}.`)
+        if (!a.active) throw badRequest(`${a.code} · ${a.name} is inactive.`)
+        if (a.purpose && ['ar', 'ap', 'inventory'].includes(a.purpose))
+          throw badRequest(`${a.code} · ${a.name} is kept by its own documents (${a.purpose === 'inventory' ? 'stock entries' : a.purpose === 'ar' ? 'invoices, receipts and credit notes' : 'bills and payments'}). Use those instead of a journal.`)
+      }
+      const id = randomUUID()
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'manual', sourceId: id, narration: b.narration,
+        lines: b.lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.narration ? { narration: l.narration } : {}) })) })
+      await audit(tx, p, 'post', 'journal', id, null, { docNo: j?.docNo, narration: b.narration, total: dr.toFixed(2) }, req.ip)
+      return { id: j!.id, docNo: j!.docNo, sourceId: id, total: dr.toFixed(2) }
+    })
   })
 
   app.get('/trial-balance', async req => {

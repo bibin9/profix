@@ -3,9 +3,10 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn } from './types'
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal } from './types'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
+import { DEFAULT_UNITS } from './units'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
 export const SERVER = import.meta.env?.VITE_SERVER === '1'
@@ -39,6 +40,8 @@ export async function detectServer(): Promise<boolean> {
 
 export interface Me { user: { id: string; name: string; email: string; roleId: string; branches: 'all' | string[] }; perms: Role['perms']; company: { id: string; name: string; base_currency: string } }
 export const serverMe = () => api<Me>('GET', '/auth/me')
+/** Set a new password (also clears the first sign-in change). */
+export const serverChangePassword = (current: string, next: string) => api<{ ok: true }>('POST', '/auth/change-password', { current, next })
 export const serverLogin = (email: string, password: string) => api<{ ok: true; mustChangePassword: boolean }>('POST', '/auth/login', { email, password })
 export const serverLogout = () => api('POST', '/auth/logout', {})
 
@@ -108,7 +111,7 @@ export const createCompanyOnServer = (b: { name: string; trn?: string; owner: { 
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
-  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs] = await Promise.all([
+  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     safe(all<SItem>('/items?active=all'), []),
     safe(all<SParty>('/customers?active=all'), []),
@@ -127,6 +130,8 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<SQuote[]>('GET', '/quotations'), []),
     safe(api<SCredit[]>('GET', '/credit-notes'), []),
     safe(api<SContra[]>('GET', '/contras'), []),
+    safe(api<{ code: string; name: string; decimals: number; active: boolean }[]>('GET', '/uoms'), []),
+    safe(api<SJournalRow[]>('GET', '/journals?sourceType=manual&limit=500'), []),
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
@@ -177,6 +182,17 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.stockEntries = adjs.map(mapAdjustment).filter((e): e is StockEntry => !!e)
   d.contras = ctrs.map((c): Contra => ({ id: c.id, no: c.docNo, date: String(c.date).slice(0, 10), customerId: c.customerId, supplierId: c.supplierId, amount: n(c.amount), journalId: '', invoices: [], bills: [], by: '',
     ...(c.notes ? { note: c.notes } : {}), ...(c.journalNo ? { journalNo: c.journalNo } : {}) }))
+  // manual journals (documents post their own entries, which the screens work out from the documents)
+  const byJv = new Map<string, ManualJournal>()
+  for (const r of [...mjs].reverse()) {
+    const j = byJv.get(r.docNo) ?? { id: r.sourceId, no: r.docNo, date: String(r.date).slice(0, 10), memo: r.narration, lines: [] }
+    j.lines.push({ account: r.account, debit: n(r.debit), credit: n(r.credit) })
+    byJv.set(r.docNo, j)
+  }
+  d.journals = [...byJv.values()]
+  // units: the standard list, plus any the company added on the server
+  const extra = uoms.filter(u => u.active !== false && !DEFAULT_UNITS.some(x => x.code === u.code))
+  if (extra.length) d.units = [...DEFAULT_UNITS, ...extra.map(u => ({ code: u.code, name: u.name, whole: u.decimals === 0 }))]
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
@@ -192,6 +208,38 @@ export const unlinkPartyOnServer = (type: 'customers' | 'suppliers', id: string)
 /** Set off what they owe us against what we owe them: oldest invoices against oldest bills, Dr Payable, Cr Receivable. */
 export const contraOnServer = (b: { partyId: string; amount: number; date: string; notes: string }) =>
   api<{ docNo: string; amount: string; journal: string | null }>('POST', '/contras', { partyId: b.partyId, amount: dec(b.amount, 2), date: b.date, notes: b.notes })
+
+/* ---------------- manual journals ---------------- */
+interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string }
+/** A manual journal: debits must equal credits; the branch is the one in view, else the user's first. */
+export const journalOnServer = (j: { date: string; narration: string; branchId?: string; lines: { account: string; debit: number; credit: number }[] }) =>
+  api<{ id: string; docNo: string; sourceId: string; total: string }>('POST', '/journals', { date: j.date, narration: j.narration.trim(), ...(j.branchId ? { branchId: j.branchId } : {}),
+    lines: j.lines.filter(l => l.debit || l.credit).map(l => ({ account: l.account, debit: dec(l.debit, 2), credit: dec(l.credit, 2) })) })
+
+/* ---------------- setup: branches, warehouses, accounts, units, users, roles ---------------- */
+/** The modules the server knows for permissions; other screens follow these. */
+export const SERVER_MODULES = ['reports', 'inventory', 'procurement', 'sales', 'finance', 'crm', 'hr', 'projects', 'manufacturing', 'branches', 'settings'] as const
+export const branchOnServer = (b: { code: string; name: string; city: string }) => api<{ id: string }>('POST', '/branches', { code: b.code.trim(), name: b.name.trim(), city: b.city.trim() })
+export const warehouseOnServer = (w: { code: string; name: string; branchId: string }) => api<{ id: string }>('POST', '/warehouses', { code: w.code.trim(), name: w.name.trim(), branchId: w.branchId })
+export const accountOnServer = (a: { code: string; name: string; type: AccountType }) => api<{ code: string }>('POST', '/accounts', { code: a.code.trim(), name: a.name.trim(), type: a.type })
+/** Rename an account; its type, bank flag and active state stay as they are. */
+export async function renameAccountOnServer(code: string, name: string) {
+  const cur = (await api<{ code: string; name: string; type: AccountType; bank: boolean; active: boolean; version: number }[]>('GET', '/accounts')).find(a => a.code === code)
+  if (!cur) throw new ApiError(404, `No account ${code}.`)
+  return api('PUT', `/accounts/${code}`, { name: name.trim(), type: cur.type, bank: cur.bank, active: cur.active, version: cur.version })
+}
+export const unitOnServer = (u: { code: string; name: string; whole: boolean }) => api<{ code: string }>('POST', '/uoms', { code: u.code.trim().toUpperCase(), name: (u.name.trim() || u.code.trim()).slice(0, 40), decimals: u.whole ? 0 : 3 })
+export const userOnServer = (u: { name: string; email: string; roleId: string; branches: 'all' | string[]; password: string }) => api<{ id: string }>('POST', '/users', u)
+export const patchUserOnServer = (id: string, patch: { roleId?: string; active?: boolean; branches?: 'all' | string[] }) => api('PATCH', `/users/${id}`, patch)
+/** Save a role whole (creates it when new); only the modules the server knows are sent. */
+export const roleOnServer = (r: Role) => api('PUT', `/roles/${r.id}`, { name: r.name.trim() || 'Role', description: r.description ?? '',
+  perms: Object.fromEntries(SERVER_MODULES.map(m => [m, r.perms[m as keyof Role['perms']] ?? []])) })
+/** A customer's lead stage. */
+export async function partyStageOnServer(id: string, stage: NonNullable<Party['stage']>) {
+  const cur = await api<Record<string, unknown> & { version: number }>('GET', `/customers/${id}`)
+  const keep = ['name', 'contact', 'phone', 'email', 'address', 'address2', 'area', 'city', 'state', 'poBox', 'postalCode', 'country', 'trn', 'creditDays', 'creditLimit', 'vatTreatment', 'currency', 'active']
+  return api('PUT', `/customers/${id}`, { ...Object.fromEntries(keep.filter(k => cur[k] !== undefined && cur[k] !== null).map(k => [k, cur[k]])), stage, version: cur.version })
+}
 
 /* ---------------- sales returns (credit notes) ---------------- */
 export interface SCredit { id: string; docNo: string; date: string; invoiceId: string; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; postedBy: string | null
