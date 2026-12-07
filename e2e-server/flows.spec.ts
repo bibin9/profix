@@ -778,6 +778,8 @@ test('group of companies with one sign-in: the Owner adds a company they own, sw
   expect((await apiGet<{ total: number }>(page, '/items')).total).toBe(0)
   await page.goto('/#/masters/customers')
   await expect(page.getByRole('row', { name: /Al Majaz Electrical Works/ })).toHaveCount(0)
+  await expect(page.getByTestId('company-select')).toBeVisible()
+  await expect(page.locator('h1').first()).toBeVisible()
   await shot(page, 'srv-32-switched-company')
   // in the new company, give Arjun finance access: he keeps his one password
   await page.goto('/#/settings/users')
