@@ -1,0 +1,9 @@
+{
+  "name": "profix-railway",
+  "private": true,
+  "description": "Railway infrastructure as code for the PROfix server. Kept apart from the demo app's package.json.",
+  "type": "module",
+  "devDependencies": {
+    "railway": "^3.12.0"
+  }
+}

@@ -21,6 +21,28 @@ yousuf@ (Warehouse, Sharjah only), aisha@ (Sales, Dubai and Abu Dhabi), mariam@ 
 `npm run check` type-checks and runs the tests. Tests create and drop their own database, so they need a
 PostgreSQL user that may create databases (`TEST_ADMIN_URL`, default `postgres://profix:profix@localhost:5432/postgres`).
 
+## Deploy on Railway
+
+The production server is meant to run on Railway with PostgreSQL. `.railway/railway.ts` in the repository root
+describes it as Railway infrastructure as code: one `postgres` database and one `profix-api` service built from
+this `server` folder on the `production/foundation` branch. Railway no longer accepts `railway.json` for new
+services, so there is none. The GitHub Pages demo is separate and is not changed by any of this; its workflow only
+runs when started by hand.
+
+Nothing is deployed until the owner approves. Then, once:
+
+```bash
+cd .railway && npm install          # the Railway SDK, kept out of the demo app's package.json
+railway login && railway link       # pick or create the Railway project
+railway config plan                 # shows what would be created; changes nothing
+railway config apply                # creates the database and the service
+```
+
+In the Railway dashboard, set `APP_DB_PASSWORD` on the service as a sealed variable before the first deploy. The
+service gets the database's owner URL as `DATABASE_OWNER_URL`; the server builds the `profix_app` connection from it
+and that password, so row-level security applies to the API. Each deploy runs `npm run migrate` first (a failure
+stops the deploy) and is healthy when `/api/health` answers. `npm run seed` can load the sample company for UAT.
+
 ## Where the code comes from
 
 Built new for PROfix, reusing proven pieces (read only) from two earlier projects:
