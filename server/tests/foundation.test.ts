@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import { setup, login, PW } from './helpers.js'
 import { nextDocNo } from '../src/numbering.js'
-import { withTx, type Db } from '../src/db.js'
+import { withCompany, type Db } from '../src/db.js'
 
-let app: FastifyInstance, db: Db, teardown: () => Promise<void>
+let app: FastifyInstance, db: Db, owner: Db, teardown: () => Promise<void>
 const OWNER = 'layla@marwacoast.example', FIN = 'arjun@marwacoast.example', WH = 'yousuf@marwacoast.example', SALES = 'aisha@marwacoast.example'
-before(async () => ({ app, db, teardown } = await setup()))
+before(async () => ({ app, db, owner, teardown } = await setup()))
 after(async () => teardown?.())
 
 const get = (url: string, cookie?: string) => app.inject({ method: 'GET', url, headers: cookie ? { cookie } : {} })
@@ -126,24 +126,36 @@ test('sign out ends the session', async () => {
 
 test('document numbers are gapless and never repeat under concurrent posting', async () => {
   const nos = await Promise.all(Array.from({ length: 20 }, () =>
-    withTx(db, tx => nextDocNo(tx, 'marwa', 'INV', '2026-12-07'))))
+    withCompany(db, 'marwa', tx => nextDocNo(tx, 'marwa', 'INV', '2026-12-07'))))
   const sorted = [...nos].sort()
   assert.equal(new Set(nos).size, 20)
   assert.equal(sorted[0], 'INV-2026-00001'); assert.equal(sorted[19], 'INV-2026-00020')
   // A rolled-back posting gives its number back.
-  await assert.rejects(withTx(db, async tx => { await nextDocNo(tx, 'marwa', 'INV', '2026-12-07'); throw new Error('fail') }))
-  assert.equal(await withTx(db, tx => nextDocNo(tx, 'marwa', 'INV', '2026-12-07')), 'INV-2026-00021')
-  assert.equal(await withTx(db, tx => nextDocNo(tx, 'marwa', 'INV', '2027-01-02')), 'INV-2027-00001')
+  await assert.rejects(withCompany(db, 'marwa', async tx => { await nextDocNo(tx, 'marwa', 'INV', '2026-12-07'); throw new Error('fail') }))
+  assert.equal(await withCompany(db, 'marwa', tx => nextDocNo(tx, 'marwa', 'INV', '2026-12-07')), 'INV-2026-00021')
+  assert.equal(await withCompany(db, 'marwa', tx => nextDocNo(tx, 'marwa', 'INV', '2027-01-02')), 'INV-2027-00001')
 })
 
-test('the audit log cannot be edited or deleted', async () => {
-  await assert.rejects(db.query('DELETE FROM audit_log'), /append-only/)
-  await assert.rejects(db.query(`UPDATE audit_log SET action='x'`), /append-only/)
+test('the audit log cannot be edited or deleted, even by the table owner', async () => {
+  await assert.rejects(owner.query('DELETE FROM audit_log'), /append-only/)
+  await assert.rejects(owner.query(`UPDATE audit_log SET action='x'`), /append-only/)
+  // The application role has no right to change it at all.
+  await assert.rejects(withCompany(db, 'marwa', tx => tx.query('DELETE FROM audit_log')), /permission denied/)
+})
+
+test('row security: the application role sees nothing without a company, and only that company with one', async () => {
+  assert.equal((await db.query('SELECT count(*)::int n FROM app_user')).rows[0].n, 0)
+  assert.equal((await db.query('SELECT count(*)::int n FROM branch')).rows[0].n, 0)
+  const n = await withCompany(db, 'marwa', tx => tx.query(`SELECT count(DISTINCT company_id)::int n FROM app_user`))
+  assert.equal(n.rows[0].n, 1)
+  // Writing a row for another company is refused by the database.
+  await assert.rejects(withCompany(db, 'marwa', tx => tx.query(`INSERT INTO branch (company_id, id, code, name) VALUES ('other','BR-X','X','X')`)), /row-level security/)
+  await assert.rejects(withCompany(db, 'marwa', tx => tx.query(`INSERT INTO company (id, name) VALUES ('evil','Evil')`)), /permission denied/)
 })
 
 test('one company never sees another company\'s data', async () => {
   const { createCompany } = await import('../src/company.js')
-  await createCompany(db, { id: 'other', name: 'Other Trading', owner: { email: 'boss@other.example', name: 'Boss', password: PW },
+  await createCompany(owner, { id: 'other', name: 'Other Trading', owner: { email: 'boss@other.example', name: 'Boss', password: PW },
     branches: [{ code: 'DXB', name: 'Other Dubai', city: 'Dubai', warehouses: [{ code: 'O-1', name: 'Other WH' }] }] })
   const c = await login(app, 'boss@other.example')
   const br = (await get('/api/branches', c)).json()

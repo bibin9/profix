@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
-import { withTx } from '../db.js'
+import { withCompany, cq } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, notFound, badRequest, conflict, MODULES, ACTIONS } from '../access.js'
 import { hashPassword, passwordProblem } from '../password.js'
@@ -20,7 +20,7 @@ export async function userRoutes(app: FastifyInstance) {
   app.get('/users', async req => {
     const p = me(req)
     requirePerm(p, 'settings', 'view')
-    const r = await db.query(
+    const r = await cq(db, p.companyId, 
       `SELECT u.id, u.email, u.name, u.role_id AS "roleId", u.active, u.all_branches AS "allBranches",
               COALESCE((SELECT array_agg(branch_id ORDER BY branch_id) FROM user_branch b WHERE b.company_id=u.company_id AND b.user_id=u.id), '{}') AS branches
          FROM app_user u WHERE u.company_id=$1 ORDER BY u.name`, [p.companyId])
@@ -35,7 +35,7 @@ export async function userRoutes(app: FastifyInstance) {
     const problem = passwordProblem(body.password)
     if (problem) throw badRequest(problem)
     const id = randomUUID()
-    return withTx(db, async tx => {
+    return withCompany(db, p.companyId, async tx => {
       await tx.query(
         `INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, must_change_pw) VALUES ($1,$2,$3,$4,$5,$6,$7,true)`,
         [p.companyId, id, body.email.toLowerCase(), body.name, body.roleId, body.branches === 'all', await hashPassword(body.password)])
@@ -53,7 +53,7 @@ export async function userRoutes(app: FastifyInstance) {
     requirePerm(p, 'settings', 'create')
     const { id } = req.params as { id: string }
     const body = z.object({ roleId: z.string().optional(), active: z.boolean().optional(), branches: UserIn.shape.branches.optional() }).parse(req.body)
-    return withTx(db, async tx => {
+    return withCompany(db, p.companyId, async tx => {
       // Lock all owners so two admins cannot each remove the other at once.
       await tx.query(`SELECT id FROM app_user WHERE company_id=$1 AND role_id='owner' FOR UPDATE`, [p.companyId])
       const cur = (await tx.query<{ role_id: string; active: boolean; all_branches: boolean }>(
@@ -81,7 +81,7 @@ export async function userRoutes(app: FastifyInstance) {
   app.get('/roles', async req => {
     const p = me(req)
     requirePerm(p, 'settings', 'view')
-    return (await db.query('SELECT id, name, description, locked, perms FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
+    return (await cq(db, p.companyId, 'SELECT id, name, description, locked, perms FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
   })
 
   app.put('/roles/:id', async req => {
@@ -89,7 +89,7 @@ export async function userRoutes(app: FastifyInstance) {
     requirePerm(p, 'settings', 'create')
     const { id } = req.params as { id: string }
     const body = z.object({ name: z.string().trim().min(1).max(60), description: z.string().max(300).default(''), perms: PermsIn }).parse(req.body)
-    return withTx(db, async tx => {
+    return withCompany(db, p.companyId, async tx => {
       const cur = (await tx.query<{ locked: boolean }>('SELECT name, description, locked, perms FROM role WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
       if (cur?.locked) throw conflict('This role is locked and cannot be changed.')
       if (cur) await tx.query('UPDATE role SET name=$3, description=$4, perms=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms)])

@@ -3,19 +3,32 @@ import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
+// NUMERIC stays a string (exact); money and quantities are handled with decimal.js (money.ts).
+// DATE stays a plain YYYY-MM-DD string, never shifted by time zone.
+pg.types.setTypeParser(1082, v => v)
+
 export type Db = pg.Pool
 export type Tx = pg.PoolClient
 
+/**
+ * Two connections:
+ * - DATABASE_URL: the application role (profix_app). It does not own the tables, so row-level
+ *   security keeps each company's rows apart.
+ * - DATABASE_OWNER_URL: the owner, used only for migrations, grants and creating companies.
+ */
 export function createPool(url = process.env.DATABASE_URL): Db {
   if (!url) throw new Error('DATABASE_URL is not set')
-  return new pg.Pool({ connectionString: url, max: 10 })
+  const pool = new pg.Pool({ connectionString: url, max: 10 })
+  // An idle connection dropped by the server (restart, failover) must not crash the process; the pool replaces it.
+  pool.on('error', e => console.error('database connection lost:', e.message))
+  return pool
 }
 
-/** Run fn inside one database transaction; roll back on any error. */
-export async function withTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
+async function run<T>(db: Db, setup: (tx: Tx) => Promise<void>, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const tx = await db.connect()
   try {
     await tx.query('BEGIN')
+    await setup(tx)
     const out = await fn(tx)
     await tx.query('COMMIT')
     return out
@@ -27,22 +40,48 @@ export async function withTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> 
   }
 }
 
-const MIGRATIONS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations')
+/** One transaction with no company set: only sign-in functions are reachable through row security. */
+export function withTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return run(db, async tx => { await tx.query(`SELECT set_config('TimeZone', 'Asia/Dubai', true)`) }, fn)
+}
 
-/** Apply every migrations/*.sql not yet recorded, in name order, each in its own transaction. */
-export async function migrate(db: Db): Promise<string[]> {
-  await db.query(`CREATE TABLE IF NOT EXISTS schema_migration (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
-  const done = new Set((await db.query<{ name: string }>('SELECT name FROM schema_migration')).rows.map(r => r.name))
-  const files = (await readdir(MIGRATIONS)).filter(f => f.endsWith('.sql')).sort()
+/** One transaction scoped to a company: row-level security shows and accepts only its rows. */
+export function withCompany<T>(db: Db, companyId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return run(db, async tx => {
+    await tx.query(`SELECT set_config('app.company_id', $1, true), set_config('TimeZone', 'Asia/Dubai', true)`, [companyId])
+  }, fn)
+}
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+/** Apply every migrations/*.sql not yet recorded, in name order, then re-apply db/grants.sql. Needs the owner connection. */
+export async function migrate(owner: Db): Promise<string[]> {
+  await owner.query(`CREATE TABLE IF NOT EXISTS schema_migration (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
+  const done = new Set((await owner.query<{ name: string }>('SELECT name FROM schema_migration')).rows.map(r => r.name))
+  const files = (await readdir(path.join(ROOT, 'migrations'))).filter(f => f.endsWith('.sql')).sort()
   const applied: string[] = []
   for (const f of files) {
     if (done.has(f)) continue
-    const sql = await readFile(path.join(MIGRATIONS, f), 'utf8')
-    await withTx(db, async tx => {
+    const sql = await readFile(path.join(ROOT, 'migrations', f), 'utf8')
+    await withTx(owner, async tx => {
       await tx.query(sql)
       await tx.query('INSERT INTO schema_migration (name) VALUES ($1)', [f])
     })
     applied.push(f)
   }
+  await ensureAppRole(owner)
+  await owner.query(await readFile(path.join(ROOT, 'db', 'grants.sql'), 'utf8'))
   return applied
+}
+
+/** Create the application role if missing. Its password comes from APP_DB_PASSWORD. */
+export async function ensureAppRole(owner: Db, password = process.env.APP_DB_PASSWORD ?? 'profix_app') {
+  const r = await owner.query(`SELECT 1 FROM pg_roles WHERE rolname='profix_app'`)
+  const pw = password.replace(/'/g, "''")
+  if (!r.rowCount) await owner.query(`CREATE ROLE profix_app LOGIN PASSWORD '${pw}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`)
+}
+
+/** One read in a company-scoped transaction. */
+export function cq<R extends pg.QueryResultRow = any>(db: Db, companyId: string, sql: string, params: unknown[] = []): Promise<pg.QueryResult<R>> {
+  return withCompany(db, companyId, tx => tx.query<R>(sql, params))
 }

@@ -1,0 +1,310 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import { withCompany, cq, type Tx } from '../db.js'
+import { audit } from '../audit.js'
+import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { nextCode } from '../numbering.js'
+import { parseDec, D } from '../money.js'
+import { me } from '../app.js'
+
+/** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
+const dec = (field: string, dp: number, max = '999999999999') =>
+  z.union([z.string(), z.number()]).transform((v, ctx) => {
+    try { return parseDec(v, field, { min: 0, max, dp }).toFixed() } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+  })
+const sku = z.string().trim().toUpperCase().min(1).max(30).regex(/^[A-Z0-9][A-Z0-9._/-]*$/, 'SKU: letters, digits, dot, dash, slash')
+const barcode = z.string().trim().min(4).max(40).regex(/^[A-Za-z0-9-]+$/, 'Barcode: letters, digits and dashes')
+/** UAE Tax Registration Number: 15 digits. */
+const trn = z.string().trim().regex(/^\d{15}$/, 'TRN must be 15 digits')
+const version = z.number().int().positive()
+
+const ItemIn = z.object({
+  sku, name: z.string().trim().min(1).max(200), barcode: barcode.nullish(),
+  uom: z.string().trim().toUpperCase().min(1), category: z.string().trim().max(80).default(''), group: z.string().trim().max(80).default(''),
+  kind: z.enum(['stock', 'service', 'nonstock']).default('stock'),
+  stdCost: dec('Cost', 4).default('0'), salePrice: dec('Sale price', 4).default('0'), minPrice: dec('Minimum price', 4).default('0'),
+  reorderLevel: dec('Reorder level', 4).default('0'), taxCode: z.string().trim().toUpperCase().default('SR'),
+  hsCode: z.string().trim().max(20).nullish(), origin: z.string().trim().max(60).nullish(),
+  units: z.array(z.object({ uom: z.string().trim().toUpperCase().min(1), factor: dec('Factor', 6), barcode: barcode.nullish() })).default([]),
+})
+type ItemInT = z.infer<typeof ItemIn>
+
+const PartyIn = z.object({
+  code: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/).optional(),
+  name: z.string().trim().min(1).max(200), contact: z.string().trim().max(120).default(''),
+  phone: z.string().trim().max(40).default(''), email: z.union([z.literal(''), z.string().trim().email()]).default(''),
+  address: z.string().trim().max(400).default(''), city: z.string().trim().max(80).default(''),
+  country: z.string().trim().toUpperCase().length(2).default('AE'), trn: trn.nullish().or(z.literal('').transform(() => null)),
+  creditDays: z.number().int().min(0).max(365).default(0), creditLimit: dec('Credit limit', 2).default('0'),
+  vatTreatment: z.enum(['standard', 'zero', 'overseas']).default('standard'),
+  currency: z.string().trim().toUpperCase().length(3).default('AED'),
+  stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
+})
+
+const AccountIn = z.object({
+  code: z.string().trim().regex(/^\d{3,8}$/, 'Account code: 3 to 8 digits'), name: z.string().trim().min(1).max(120),
+  type: z.enum(['Asset', 'Liability', 'Equity', 'Income', 'Expense']), bank: z.boolean().default(false),
+})
+
+const ListQ = z.object({
+  q: z.string().trim().max(100).optional(), active: z.enum(['true', 'false', 'all']).default('true'),
+  limit: z.coerce.number().int().min(1).max(500).default(100), offset: z.coerce.number().int().min(0).default(0),
+})
+const activeSql = (a: string, col = 'active') => a === 'all' ? 'true' : `${col} = ${a === 'true'}`
+
+/** Customers are CRM or Sales records; suppliers are CRM or Procurement records. */
+function partyPerm(p: Principal, kind: 'customer' | 'supplier', action: 'view' | 'create') {
+  const ok = can(p, 'crm', action) || can(p, kind === 'customer' ? 'sales' : 'procurement', action)
+  if (!ok) throw forbidden(`Your role cannot ${action} ${kind}s.`)
+}
+
+/** Check the barcodes of an item and its units are unused by any other item, then (re)write the scanner lookup. */
+async function writeBarcodes(tx: Tx, companyId: string, it: ItemInT) {
+  const codes: [string, string][] = []
+  if (it.barcode) codes.push([it.barcode, it.uom])
+  for (const u of it.units) if (u.barcode) codes.push([u.barcode, u.uom])
+  const seen = new Set<string>()
+  for (const [b] of codes) { if (seen.has(b)) throw conflict(`Barcode ${b} is used twice on this item.`); seen.add(b) }
+  if (codes.length) {
+    const r = await tx.query<{ barcode: string; sku: string }>(
+      'SELECT barcode, sku FROM item_barcode WHERE company_id=$1 AND barcode = ANY($2) AND sku <> $3', [companyId, codes.map(c => c[0]), it.sku])
+    if (r.rows[0]) throw conflict(`Barcode ${r.rows[0].barcode} already belongs to ${r.rows[0].sku}.`)
+  }
+  await tx.query('DELETE FROM item_barcode WHERE company_id=$1 AND sku=$2', [companyId, it.sku])
+  for (const [b, u] of codes) await tx.query('INSERT INTO item_barcode (company_id, barcode, sku, uom) VALUES ($1,$2,$3,$4)', [companyId, b, it.sku, u])
+}
+
+function checkItem(it: ItemInT) {
+  if (D(it.minPrice).gt(0) && D(it.salePrice).gt(0) && D(it.minPrice).gt(it.salePrice))
+    throw badRequest('Minimum price cannot be above the sale price.')
+  const seen = new Set([it.uom])
+  for (const u of it.units) {
+    if (seen.has(u.uom)) throw badRequest(`Unit ${u.uom} is listed twice.`)
+    seen.add(u.uom)
+    if (D(u.factor).lte(0)) throw badRequest(`Factor for ${u.uom} must be more than zero.`)
+  }
+  if (it.kind !== 'stock' && D(it.reorderLevel).gt(0)) throw badRequest('Only stock items have a reorder level.')
+}
+
+const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
+  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.active, i.version`
+
+async function readItem(tx: Tx, companyId: string, s: string) {
+  const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
+  if (!r.rows[0]) return null
+  const u = await tx.query('SELECT uom, factor, barcode FROM item_unit WHERE company_id=$1 AND sku=$2 ORDER BY factor', [companyId, s])
+  return { ...r.rows[0], units: u.rows }
+}
+
+const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
+  vat_treatment AS "vatTreatment", currency, stage, active, version`
+
+export async function masterRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  // ---- Units and VAT codes -------------------------------------------------
+  app.get('/uoms', async req => {
+    const p = me(req)
+    return (await cq(db, p.companyId, 'SELECT code, name, decimals, active FROM uom WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
+  })
+  app.post('/uoms', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const b = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,10}$/), name: z.string().trim().min(1).max(40), decimals: z.number().int().min(0).max(4).default(0) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('INSERT INTO uom (company_id, code, name, decimals) VALUES ($1,$2,$3,$4)', [p.companyId, b.code, b.name, b.decimals])
+      await audit(tx, p, 'create', 'uom', b.code, null, b, req.ip)
+      return { code: b.code }
+    })
+  })
+  app.get('/tax-codes', async req => {
+    const p = me(req)
+    return (await cq(db, p.companyId, 'SELECT code, name, rate, kind, active FROM tax_code WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
+  })
+
+  // ---- Items ---------------------------------------------------------------
+  app.get('/items', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const q = ListQ.extend({ category: z.string().optional() }).parse(req.query)
+    const r = await cq(db, p.companyId,
+      `SELECT ${ITEM_COLS}, count(*) OVER() AS total FROM item i
+        WHERE company_id=$1 AND ${activeSql(q.active)}
+          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR i.barcode = $2)
+          AND ($3::text IS NULL OR i.category = $3)
+        ORDER BY i.sku LIMIT $4 OFFSET $5`, [p.companyId, q.q ?? null, q.category ?? null, q.limit, q.offset])
+    return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => x) }
+  })
+
+  app.get('/items/:sku', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const it = await withCompany(db, p.companyId, tx => readItem(tx, p.companyId, (req.params as { sku: string }).sku.toUpperCase()))
+    if (!it) throw notFound('Item')
+    return it
+  })
+
+  /** Scanner lookup: a barcode gives the item and the unit it was scanned in (a carton barcode gives CTN). */
+  app.get('/barcodes/:code', async req => {
+    const p = me(req)
+    if (!can(p, 'inventory', 'view') && !can(p, 'sales', 'view') && !can(p, 'procurement', 'view')) throw forbidden()
+    const r = await cq(db, p.companyId,
+      `SELECT b.sku, b.uom, i.name, i.uom AS "stockUom", COALESCE(u.factor, 1) AS factor
+         FROM item_barcode b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku AND i.active
+         LEFT JOIN item_unit u ON u.company_id=b.company_id AND u.sku=b.sku AND u.uom=b.uom
+        WHERE b.company_id=$1 AND b.barcode=$2`, [p.companyId, (req.params as { code: string }).code.trim()])
+    if (!r.rows[0]) throw notFound('Barcode')
+    return r.rows[0]
+  })
+
+  app.post('/items', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const it = ItemIn.parse(req.body)
+    checkItem(it)
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query(
+        `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null])
+      for (const u of it.units)
+        await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null])
+      await writeBarcodes(tx, p.companyId, it)
+      await audit(tx, p, 'create', 'item', it.sku, null, it, req.ip)
+      return readItem(tx, p.companyId, it.sku)
+    })
+  })
+
+  /** Edit an item. version must be the one read; a newer save by someone else gives 409. The SKU never changes. */
+  app.put('/items/:sku', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const s = (req.params as { sku: string }).sku.toUpperCase()
+    const body = ItemIn.omit({ sku: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body)
+    const it = { ...body, sku: s }
+    checkItem(it)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await readItem(tx, p.companyId, s)
+      if (!before) throw notFound('Item')
+      const r = await tx.query(
+        `UPDATE item SET name=$3, barcode=$4, uom=$5, category=$6, item_group=$7, kind=$8, std_cost=$9, sale_price=$10, min_price=$11,
+                reorder_level=$12, tax_code=$13, hs_code=$14, origin=$15, active=$16, version=version+1
+          WHERE company_id=$1 AND sku=$2 AND version=$17`,
+        [p.companyId, s, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice,
+          it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version])
+      if (!r.rowCount) throw conflict('Someone else saved this item after you opened it. Reload and try again.')
+      await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
+      for (const u of it.units)
+        await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode) VALUES ($1,$2,$3,$4,$5)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null])
+      await writeBarcodes(tx, p.companyId, it)
+      await audit(tx, p, 'update', 'item', s, before, it, req.ip)
+      return readItem(tx, p.companyId, s)
+    })
+  })
+
+  // ---- Customers and suppliers ---------------------------------------------
+  for (const kind of ['customer', 'supplier'] as const) {
+    const path = `/${kind}s`
+    const prefix = kind === 'customer' ? 'C' : 'S'
+
+    app.get(path, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'view')
+      const q = ListQ.parse(req.query)
+      const r = await cq(db, p.companyId,
+        `SELECT ${PARTY_COLS}, count(*) OVER() AS total FROM party
+          WHERE company_id=$1 AND kind=$2 AND ${activeSql(q.active)}
+            AND ($3::text IS NULL OR name ILIKE '%'||$3||'%' OR code ILIKE '%'||$3||'%' OR phone LIKE '%'||$3||'%' OR trn = $3)
+          ORDER BY name LIMIT $4 OFFSET $5`, [p.companyId, kind, q.q ?? null, q.limit, q.offset])
+      return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => x) }
+    })
+
+    app.get(`${path}/:id`, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'view')
+      const r = await cq(db, p.companyId, `SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, (req.params as { id: string }).id])
+      if (!r.rows[0]) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+      return r.rows[0]
+    })
+
+    app.post(path, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'create')
+      const b = PartyIn.parse(req.body)
+      if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
+      if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
+      const id = randomUUID()
+      return withCompany(db, p.companyId, async tx => {
+        const code = b.code || await nextCode(tx, p.companyId, kind.toUpperCase(), prefix)
+        await tx.query(
+          `INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days, credit_limit, vat_treatment, currency, stage)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+          [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null])
+        await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
+        return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+      })
+    })
+
+    app.put(`${path}/:id`, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'create')
+      const id = (req.params as { id: string }).id
+      const b = PartyIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body)
+      if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
+      if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
+      return withCompany(db, p.companyId, async tx => {
+        const before = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, id])).rows[0]
+        if (!before) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+        const r = await tx.query(
+          `UPDATE party SET name=$4, contact=$5, phone=$6, email=$7, address=$8, city=$9, country=$10, trn=$11, credit_days=$12, credit_limit=$13,
+                  vat_treatment=$14, currency=$15, stage=$16, active=$17, version=version+1
+            WHERE company_id=$1 AND kind=$2 AND id=$3 AND version=$18`,
+          [p.companyId, kind, id, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit,
+            b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version])
+        if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
+        await audit(tx, p, 'update', kind, id, before, b, req.ip)
+        return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+      })
+    })
+  }
+
+  // ---- Chart of accounts ---------------------------------------------------
+  app.get('/accounts', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    return (await cq(db, p.companyId, 'SELECT code, name, type, bank, system, purpose, active, version FROM account WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
+  })
+
+  app.post('/accounts', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'create')
+    const b = AccountIn.parse(req.body)
+    if (b.bank && b.type !== 'Asset') throw badRequest('A bank or cash account must be an Asset.')
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('INSERT INTO account (company_id, code, name, type, bank) VALUES ($1,$2,$3,$4,$5)', [p.companyId, b.code, b.name, b.type, b.bank])
+      await audit(tx, p, 'create', 'account', b.code, null, b, req.ip)
+      return { code: b.code }
+    })
+  })
+
+  /** Rename, retype or deactivate. System accounts (used by automatic postings) keep their type and stay active. */
+  app.put('/accounts/:code', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'create')
+    const code = (req.params as { code: string }).code
+    const b = AccountIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body)
+    if (b.bank && b.type !== 'Asset') throw badRequest('A bank or cash account must be an Asset.')
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('SELECT code, name, type, bank, system, active, version FROM account WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
+      if (!before) throw notFound('Account')
+      if (before.system && (b.type !== before.type || !b.active || b.bank !== before.bank))
+        throw conflict('This account is used by automatic postings. You can rename it, but not change its type or deactivate it.')
+      const r = await tx.query('UPDATE account SET name=$3, type=$4, bank=$5, active=$6, version=version+1 WHERE company_id=$1 AND code=$2 AND version=$7',
+        [p.companyId, code, b.name, b.type, b.bank, b.active, b.version])
+      if (!r.rowCount) throw conflict('Someone else saved this account after you opened it. Reload and try again.')
+      await audit(tx, p, 'update', 'account', code, before, b, req.ip)
+      return { ok: true }
+    })
+  })
+}

@@ -1,0 +1,11 @@
+-- Re-applied after every migration run (src/migrate.ts). The application role never owns
+-- tables, so row-level security applies to it, and it can never change append-only records.
+-- Pattern adapted from SuperFixERP (db/grants.sql).
+GRANT USAGE ON SCHEMA public TO profix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO profix_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO profix_app;
+REVOKE ALL ON schema_migration FROM profix_app;
+REVOKE UPDATE, DELETE ON audit_log FROM profix_app;
+-- Companies are created and closed by the platform (owner connection), not by a company's own users.
+REVOKE INSERT, DELETE ON company FROM profix_app;
+GRANT EXECUTE ON FUNCTION auth_find_user(text), auth_session(text), auth_end_session(text), app_company_id() TO profix_app;

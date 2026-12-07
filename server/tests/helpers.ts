@@ -8,18 +8,21 @@ export const PW = 'Profix-test-2026'
 const ADMIN_URL = process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres'
 
 /** A fresh database with the migrations and sample company, and the app on top of it. */
-export async function setup(): Promise<{ app: FastifyInstance; db: Db; teardown: () => Promise<void> }> {
+export async function setup(): Promise<{ app: FastifyInstance; db: Db; owner: Db; teardown: () => Promise<void> }> {
   const name = `profix_test_${process.pid}_${Date.now()}`
   const admin = new pg.Client({ connectionString: ADMIN_URL })
   await admin.connect()
   await admin.query(`CREATE DATABASE ${name}`)
-  const db = createPool(ADMIN_URL.replace(/\/[^/]+$/, `/${name}`))
-  await migrate(db)
-  await seedSample(db, PW)
+  const owner = createPool(ADMIN_URL.replace(/\/[^/]+$/, `/${name}`))
+  await migrate(owner)
+  await seedSample(owner, PW)
+  const appUrl = new URL(ADMIN_URL.replace(/\/[^/]+$/, `/${name}`))
+  appUrl.username = 'profix_app'; appUrl.password = process.env.APP_DB_PASSWORD ?? 'profix_app'
+  const db = createPool(appUrl.toString())
   const app = await buildApp(db)
   return {
-    app, db,
-    teardown: async () => { await app.close(); await db.end(); await admin.query(`DROP DATABASE ${name}`); await admin.end() },
+    app, db, owner,
+    teardown: async () => { await app.close(); await db.end(); await owner.end(); await admin.query(`DROP DATABASE ${name} WITH (FORCE)`); await admin.end() },
   }
 }
 

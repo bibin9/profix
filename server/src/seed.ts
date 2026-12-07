@@ -6,7 +6,7 @@
 import { createPool } from './db.js'
 import { seedSample } from './sample.js'
 
-const db = createPool()
+const db = createPool(process.env.DATABASE_OWNER_URL)
 const pw = process.env.SEED_PASSWORD ?? 'Profix-demo-2026'
 const exists = await db.query(`SELECT 1 FROM company WHERE id='marwa'`)
 if (exists.rowCount) {

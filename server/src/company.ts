@@ -3,6 +3,7 @@ import { withTx, type Db } from './db.js'
 import { defaultRoles } from './access.js'
 import { hashPassword, passwordProblem } from './password.js'
 import { audit } from './audit.js'
+import { DEFAULT_UOMS, DEFAULT_TAX_CODES, DEFAULT_ACCOUNTS } from './defaults.js'
 
 export interface NewCompany {
   id: string; name: string; trn?: string
@@ -22,6 +23,13 @@ export async function createCompany(db: Db, c: NewCompany): Promise<{ ownerId: s
         [c.id, r.id, r.name, r.description, r.locked ?? false, JSON.stringify(r.perms)])
     await tx.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash) VALUES ($1,$2,$3,$4,'owner',true,$5)`,
       [c.id, ownerId, c.owner.email.toLowerCase(), c.owner.name, await hashPassword(c.owner.password)])
+    for (const [code, name, decimals] of DEFAULT_UOMS)
+      await tx.query('INSERT INTO uom (company_id, code, name, decimals) VALUES ($1,$2,$3,$4)', [c.id, code, name, decimals])
+    for (const [code, name, rate, kind] of DEFAULT_TAX_CODES)
+      await tx.query('INSERT INTO tax_code (company_id, code, name, rate, kind) VALUES ($1,$2,$3,$4,$5)', [c.id, code, name, rate, kind])
+    for (const a of DEFAULT_ACCOUNTS)
+      await tx.query('INSERT INTO account (company_id, code, name, type, bank, system, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [c.id, a.code, a.name, a.type, a.bank ?? false, !!a.purpose, a.purpose ?? null])
     for (const b of c.branches ?? []) {
       const bid = `BR-${b.code}`
       await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [c.id, bid, b.code, b.name, b.city])

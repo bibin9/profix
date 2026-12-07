@@ -8,6 +8,7 @@ import { authRoutes } from './routes/auth.js'
 import { orgRoutes } from './routes/org.js'
 import { userRoutes } from './routes/users.js'
 import { auditRoutes } from './routes/audit.js'
+import { masterRoutes } from './routes/masters.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -36,6 +37,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
     if (err instanceof ZodError) return reply.status(400).send({ error: 'bad_request', message: 'Some fields are missing or invalid.', issues: err.issues })
     const pgCode = (err as { code?: string }).code
     if (pgCode === '23505') return reply.status(409).send({ error: 'conflict', message: 'A record with this code already exists.' })
+    if (pgCode === '23514') return reply.status(400).send({ error: 'bad_request', message: 'A value is outside what is allowed.' })
     if (pgCode === '23503') return reply.status(400).send({ error: 'bad_request', message: 'A linked record does not exist.' })
     app.log.error(err)
     const status = (err as { statusCode?: number }).statusCode
@@ -51,5 +53,6 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(orgRoutes, { prefix: '/api' })
   await app.register(userRoutes, { prefix: '/api' })
   await app.register(auditRoutes, { prefix: '/api' })
+  await app.register(masterRoutes, { prefix: '/api' })
   return app
 }

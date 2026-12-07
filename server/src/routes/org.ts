@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { withTx } from '../db.js'
+import { withCompany, cq } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, notFound, canBranch } from '../access.js'
 import { me } from '../app.js'
@@ -15,9 +15,9 @@ export async function orgRoutes(app: FastifyInstance) {
   /** Branches the user may see, each with its warehouses. */
   app.get('/branches', async req => {
     const p = me(req)
-    const b = await db.query<{ id: string; code: string; name: string; city: string; active: boolean }>(
+    const b = await cq<{ id: string; code: string; name: string; city: string; active: boolean }>(db, p.companyId, 
       'SELECT id, code, name, city, active FROM branch WHERE company_id=$1 ORDER BY code', [p.companyId])
-    const w = await db.query<{ id: string; code: string; name: string; branch_id: string; active: boolean }>(
+    const w = await cq<{ id: string; code: string; name: string; branch_id: string; active: boolean }>(db, p.companyId, 
       'SELECT id, code, name, branch_id, active FROM warehouse WHERE company_id=$1 ORDER BY code', [p.companyId])
     return b.rows.filter(x => canBranch(p, x.id)).map(x => ({
       ...x, warehouses: w.rows.filter(y => y.branch_id === x.id).map(({ branch_id, ...y }) => ({ ...y, branchId: branch_id })),
@@ -29,7 +29,7 @@ export async function orgRoutes(app: FastifyInstance) {
     requirePerm(p, 'branches', 'create')
     const body = BranchIn.parse(req.body)
     const id = `BR-${body.code.toUpperCase()}`
-    return withTx(db, async tx => {
+    return withCompany(db, p.companyId, async tx => {
       await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.code.toUpperCase(), body.name, body.city])
       await audit(tx, p, 'create', 'branch', id, null, body, req.ip)
       return { id }
@@ -41,7 +41,7 @@ export async function orgRoutes(app: FastifyInstance) {
     requirePerm(p, 'branches', 'create')
     const { id } = req.params as { id: string }
     const body = BranchIn.omit({ code: true }).partial().extend({ active: z.boolean().optional() }).parse(req.body)
-    return withTx(db, async tx => {
+    return withCompany(db, p.companyId, async tx => {
       const cur = await tx.query('SELECT name, city, active FROM branch WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
       if (!cur.rows[0]) throw notFound('Branch')
       const next = { ...cur.rows[0], ...body }
@@ -56,7 +56,7 @@ export async function orgRoutes(app: FastifyInstance) {
     requirePerm(p, 'branches', 'create')
     const body = WarehouseIn.parse(req.body)
     const id = `WH-${body.code.toUpperCase()}`
-    return withTx(db, async tx => {
+    return withCompany(db, p.companyId, async tx => {
       await tx.query('INSERT INTO warehouse (company_id, id, code, name, branch_id) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.code.toUpperCase(), body.name, body.branchId])
       await audit(tx, p, 'create', 'warehouse', id, null, body, req.ip)
       return { id }

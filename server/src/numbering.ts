@@ -16,3 +16,12 @@ export async function nextDocNo(tx: Tx, companyId: string, docType: string, date
   const row = r.rows[0]!
   return `${row.prefix}-${year}-${String(row.next_no).padStart(5, '0')}`
 }
+
+/** Next master code such as C-012 (one running series per company and kind, no year). */
+export async function nextCode(tx: Tx, companyId: string, series: string, prefix: string): Promise<string> {
+  await tx.query(`INSERT INTO doc_series (company_id, doc_type, year, prefix) VALUES ($1,$2,0,$3) ON CONFLICT DO NOTHING`, [companyId, series, prefix])
+  const r = await tx.query<{ prefix: string; n: number }>(
+    `UPDATE doc_series SET next_no = next_no + 1 WHERE company_id=$1 AND doc_type=$2 AND year=0 RETURNING prefix, next_no - 1 AS n`, [companyId, series])
+  const row = r.rows[0]!
+  return `${row.prefix}-${String(row.n).padStart(3, '0')}`
+}
