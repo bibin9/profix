@@ -347,6 +347,35 @@ export async function masterRoutes(app: FastifyInstance) {
   })
 
   /** Opening stock for an existing item: one total, optionally split across stores. */
+  /** Opening stock for many items at once (Inventory › Opening Stock): all posted together, or none. Lines of one item at one rate share a document per store. */
+  app.post('/opening-stock', async req => {
+    const p = me(req)
+    const b = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), lines: z.array(z.object({
+      sku: z.string().trim().toUpperCase().min(1), wh: z.string().min(1), qty: dec('Quantity', 4), cost: dec('Rate', 4),
+      batch: z.string().trim().toUpperCase().max(40).optional(), mfgDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(), expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+    })).min(1, 'Add at least one line.').max(2000) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const groups = new Map<string, { sku: string; cost: string; stores: Map<string, { qty: ReturnType<typeof D>; batches: { batchNo: string; qty: ReturnType<typeof D>; mfgDate?: string | null; expiryDate?: string | null }[] }> }>()
+      for (const l of b.lines) {
+        if (D(l.qty).lte(0)) continue
+        const k = `${l.sku}|${D(l.cost).toFixed(4)}`
+        const g = groups.get(k) ?? { sku: l.sku, cost: l.cost, stores: new Map() }
+        const st = g.stores.get(l.wh) ?? { qty: D(0), batches: [] }
+        st.qty = st.qty.plus(l.qty)
+        if (l.batch) st.batches.push({ batchNo: l.batch, qty: D(l.qty), mfgDate: l.mfgDate ?? null, expiryDate: l.expiryDate ?? null })
+        g.stores.set(l.wh, st); groups.set(k, g)
+      }
+      if (!groups.size) throw badRequest('Enter a quantity on at least one line.')
+      const docs = []
+      for (const g of groups.values()) {
+        const stores = [...g.stores].map(([wh, st]) => ({ wh, qty: st.qty.toFixed(4), ...(st.batches.length ? { batches: st.batches.map(x => ({ ...x, qty: x.qty.toFixed(4) })) } : {}) }))
+        const total = [...g.stores.values()].reduce((t, st) => t.plus(st.qty), D(0))
+        docs.push(...await postOpening(tx, p, g.sku, OpeningIn.parse({ date: b.date, qty: total.toFixed(4), unitCost: g.cost, stores }), req.ip))
+      }
+      return { docs }
+    })
+  })
+
   app.post('/items/:sku/opening-stock', async req => {
     const p = me(req)
     const sku = (req.params as { sku: string }).sku.toUpperCase()

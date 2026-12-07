@@ -2071,3 +2071,5 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .fx-rate input { width: 86px; }
 .fx-total { font-size: 13px; }
 .fx-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.po-lot { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; align-items: flex-end; }
+.po-lot input { width: 9.5em; max-width: 100%; }

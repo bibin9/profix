@@ -466,6 +466,10 @@ export async function saveItemOnServer(i: Item, isNew: boolean, opening?: { date
   // an item set up earlier but never stocked: its opening stock goes in with the change
   return api<{ sku: string }>('PUT', `/items/${encodeURIComponent(sku)}`, { ...keep, ...rest, version: cur.version, ...(hasOpening ? { openingStock: openingBody(opening!) } : {}) })
 }
+/** Opening stock for many items at once (Inventory › Opening Stock): all posted together, or none. */
+export const openingStockOnServer = (date: string, lines: { sku: string; wh: string; qty: number; cost: number; batch?: string; mfg?: string; expiry?: string }[]) =>
+  api<{ docs: { docNo: string }[] }>('POST', '/opening-stock', { date, lines: lines.filter(l => l.qty > 0).map(l => ({ sku: l.sku, wh: l.wh, qty: dec(l.qty), cost: dec(l.cost),
+    ...(l.batch?.trim() ? { batch: l.batch.trim().toUpperCase(), mfgDate: l.mfg || null, expiryDate: l.expiry || null } : {}) })) })
 /** Company switch: batch and expiry tracking (an administrator turns it on before the first batch-tracked item). */
 export const batchTrackingOnServer = (on: boolean) => api('PUT', '/settings/batches', { batchTracking: on })
 /** A customer's or supplier's opening balance on the go-live date: an open opening invoice or bill. */
@@ -533,8 +537,9 @@ export async function purchaseOrderOnServer(p: { supplierId: string; wh: string;
   return c
 }
 /** Goods received on a purchase order: qty by line, in the order's line order. */
-export async function receivePOOnServer(poId: string, date: string, qtys: number[]) {
-  const lines = qtys.map((q, i) => ({ lineNo: i + 1, qty: dec(q) })).filter(l => Number(l.qty) > 0)
+export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: ({ batch: string; mfg?: string; expiry?: string } | undefined)[]) {
+  // a batch-tracked line carries its batch number with the manufacturing and expiry dates
+  const lines = qtys.map((q, i) => { const b = lots?.[i]; return { lineNo: i + 1, qty: dec(q), ...(b?.batch.trim() ? { batches: [{ batchNo: b.batch.trim().toUpperCase(), qty: dec(q), mfgDate: b.mfg || null, expiryDate: b.expiry || null }] } : {}) } }).filter(l => Number(l.qty) > 0)
   return api<{ docNo: string }>('POST', `/purchase-orders/${poId}/receive`, { date, lines })
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */

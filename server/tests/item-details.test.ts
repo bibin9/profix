@@ -81,3 +81,19 @@ test('customer and supplier: address kept; opening balance posted as an open ope
   const bill = (await ok(req('GET', `/api/purchase-bills?supplierId=${s.id}`, FIN)))[0]
   assert.equal(bill.opening, true); assert.equal(Number(bill.outstanding), 8000); assert.equal(bill.branchId, 'BR-SHJ')
 })
+
+test('opening stock for many items at once: posted together or not at all; batches with dates; rates per line', async () => {
+  const st = async (sku: string, wh: string) => { const r = await ok(req('GET', `/api/stock?sku=${sku}&wh=${wh}`, OWN)); return Number(r[0]?.onHand ?? 0) }
+  await ok(req('POST', '/api/items', OWN, { sku: 'OS-A', name: 'Opening A', uom: 'PCS', stdCost: '5' }))
+  await ok(req('POST', '/api/items', OWN, { sku: 'OS-B', name: 'Opening B', uom: 'PCS', stdCost: '7', batchTracked: true, hasExpiry: true }))
+  const bad = await req('POST', '/api/opening-stock', OWN, { lines: [{ sku: 'OS-A', wh: 'WH-DXB-MAIN', qty: '10', cost: '5' }, { sku: 'NOPE', wh: 'WH-DXB-MAIN', qty: '1', cost: '1' }] })
+  assert.notEqual(bad.statusCode, 200)
+  assert.equal(await st('OS-A', 'WH-DXB-MAIN'), 0, 'nothing posted when one line is wrong')
+  const r = await ok(req('POST', '/api/opening-stock', OWN, { lines: [
+    { sku: 'OS-A', wh: 'WH-DXB-MAIN', qty: '10', cost: '5' }, { sku: 'OS-A', wh: 'WH-SHJ', qty: '4', cost: '5' },
+    { sku: 'OS-B', wh: 'WH-DXB-MAIN', qty: '6', cost: '7', batch: 'b-1', mfgDate: '2026-06-01', expiryDate: '2027-06-01' },
+    { sku: 'OS-B', wh: 'WH-DXB-MAIN', qty: '3', cost: '7', batch: 'B-2', mfgDate: '2026-07-01', expiryDate: '2027-07-01' }] }))
+  assert.equal(r.docs.length, 3)
+  assert.equal(await st('OS-A', 'WH-DXB-MAIN'), 10); assert.equal(await st('OS-A', 'WH-SHJ'), 4); assert.equal(await st('OS-B', 'WH-DXB-MAIN'), 9)
+  assert.equal((await req('POST', '/api/opening-stock', SAL, { lines: [{ sku: 'OS-A', wh: 'WH-DXB-MAIN', qty: '1', cost: '5' }] })).statusCode, 403)
+})
