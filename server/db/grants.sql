@@ -19,3 +19,4 @@ REVOKE DELETE ON party_address FROM profix_app;
 REVOKE DELETE ON item_batch, stock_batch, transfer_batch FROM profix_app;
 REVOKE UPDATE ON item_batch FROM profix_app;
 REVOKE UPDATE, DELETE ON data_import FROM profix_app;
+REVOKE UPDATE, DELETE ON contra, contra_invoice, contra_bill FROM profix_app;

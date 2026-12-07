@@ -836,7 +836,8 @@ export async function salesRoutes(app: FastifyInstance) {
       `WITH settle AS (
          SELECT x.invoice_id, max(x.d) AS last_date FROM (
            SELECT a.invoice_id, r.doc_date AS d FROM customer_receipt_allocation a JOIN customer_receipt r ON r.company_id=a.company_id AND r.id=a.receipt_id WHERE a.company_id=$1
-           UNION ALL SELECT n.invoice_id, n.doc_date FROM credit_note n WHERE n.company_id=$1) x GROUP BY x.invoice_id)
+           UNION ALL SELECT n.invoice_id, n.doc_date FROM credit_note n WHERE n.company_id=$1
+           UNION ALL SELECT a.invoice_id, k.doc_date FROM contra_invoice a JOIN contra k ON k.company_id=a.company_id AND k.id=a.contra_id WHERE a.company_id=$1) x GROUP BY x.invoice_id)
        SELECT v.id AS "invoiceId", v.doc_no AS "docNo", v.doc_date AS date, v.customer_id AS "customerId", c.name AS "customerName",
               v.salesman_id AS "salesmanId", u.name AS "salesmanName", v.branch_id AS "branchId", v.total, v.total - v.paid - v.credited AS outstanding,
               CASE WHEN v.paid + v.credited >= v.total THEN s.last_date END AS "settledOn",

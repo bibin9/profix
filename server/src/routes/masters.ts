@@ -110,7 +110,11 @@ async function readItem(tx: Tx, companyId: string, s: string) {
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
-  vat_treatment AS "vatTreatment", currency, stage, active, version`
+  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId",
+  (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
+
+/** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
+const SHARED = ['name', 'contact', 'phone', 'email', 'address', 'address2', 'area', 'city', 'state', 'po_box', 'postal_code', 'country', 'trn'] as const
 
 /** Batch tracking must be on for the company, and can be switched on or off for an item only while it has no stock. */
 async function batchRules(tx: Tx, companyId: string, it: { sku: string; batchTracked: boolean; hasExpiry: boolean }, before?: { batchTracked: boolean; hasExpiry: boolean }) {
@@ -405,7 +409,66 @@ export async function masterRoutes(app: FastifyInstance) {
           [p.companyId, kind, id, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit,
             b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version, b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
+        // The same company on the other side gets the same name, contacts and address.
+        if (before.counterpartId)
+          await tx.query(`UPDATE party c SET ${SHARED.map(f => `${f}=s.${f}`).join(', ')}, version=c.version+1
+                            FROM party s WHERE s.company_id=$1 AND s.id=$2 AND c.company_id=$1 AND c.id=s.counterpart_id`, [p.companyId, id])
         await audit(tx, p, 'update', kind, id, before, b, req.ip)
+        return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+      })
+    })
+
+    /**
+     * Mark this customer as also a supplier (or this supplier as also a customer). With no body the other
+     * record is created from this one: same name, contacts, address and TRN, its own code and terms. With
+     * `counterpartId` an existing record of the other kind is linked instead (for one entered twice before).
+     */
+    const other = kind === 'customer' ? 'supplier' : 'customer'
+    app.post(`${path}/:id/link`, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'create'); partyPerm(p, other, 'create')
+      const id = (req.params as { id: string }).id
+      const b = z.object({ counterpartId: z.string().min(1).optional() }).parse(req.body ?? {})
+      return withCompany(db, p.companyId, async tx => {
+        const me0 = (await tx.query(`SELECT * FROM party WHERE company_id=$1 AND kind=$2 AND id=$3 FOR UPDATE`, [p.companyId, kind, id])).rows[0]
+        if (!me0) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+        if (me0.counterpart_id) throw conflict(`${me0.name} is already linked as a ${other}.`)
+        let cid = b.counterpartId
+        if (cid) {
+          const o = (await tx.query(`SELECT name, counterpart_id FROM party WHERE company_id=$1 AND kind=$2 AND id=$3 FOR UPDATE`, [p.companyId, other, cid])).rows[0]
+          if (!o) throw badRequest(`Choose an existing ${other} to link.`)
+          if (o.counterpart_id) throw conflict(`${o.name} is already linked to another ${kind}.`)
+        } else {
+          cid = randomUUID()
+          const code = await nextCode(tx, p.companyId, other.toUpperCase(), other === 'customer' ? 'C' : 'S')
+          // An export customer is an overseas supplier, and the other way round; local VAT stays standard.
+          const vat = me0.vat_treatment === 'standard' ? 'standard' : other === 'supplier' ? 'overseas' : 'zero'
+          await tx.query(
+            `INSERT INTO party (company_id, id, kind, code, ${SHARED.join(', ')}, vat_treatment, currency, stage, counterpart_id)
+             SELECT company_id, $2, $3, $4, ${SHARED.join(', ')}, $5, currency, $6, id FROM party WHERE company_id=$1 AND id=$7`,
+            [p.companyId, cid, other, code, vat, other === 'customer' ? 'Customer' : null, id])
+          await audit(tx, p, 'create', other, cid, null, { code, from: id }, req.ip)
+        }
+        await tx.query('UPDATE party SET counterpart_id=$3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, cid])
+        await tx.query('UPDATE party SET counterpart_id=$3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, cid, id])
+        await audit(tx, p, 'link', kind, id, null, { counterpartId: cid }, req.ip)
+        const rows = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id = ANY($2)`, [p.companyId, [id, cid]])).rows
+        return { [kind]: rows.find(r => r.id === id), [other]: rows.find(r => r.id === cid) }
+      })
+    })
+    /** Undo the link, while nothing has been set off between the two. Both records stay. */
+    app.post(`${path}/:id/unlink`, async req => {
+      const p = me(req)
+      partyPerm(p, kind, 'create'); partyPerm(p, other, 'create')
+      const id = (req.params as { id: string }).id
+      return withCompany(db, p.companyId, async tx => {
+        const me0 = (await tx.query(`SELECT name, counterpart_id FROM party WHERE company_id=$1 AND kind=$2 AND id=$3 FOR UPDATE`, [p.companyId, kind, id])).rows[0]
+        if (!me0) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+        if (!me0.counterpart_id) throw conflict(`${me0.name} is not linked to a ${other}.`)
+        if ((await tx.query('SELECT 1 FROM contra WHERE company_id=$1 AND ($2 IN (customer_id, supplier_id))', [p.companyId, id])).rowCount)
+          throw conflict('Balances have been set off between these two, so the link stays for the record.')
+        await tx.query('UPDATE party SET counterpart_id=NULL, version=version+1 WHERE company_id=$1 AND id = ANY($2)', [p.companyId, [id, me0.counterpart_id]])
+        await audit(tx, p, 'unlink', kind, id, { counterpartId: me0.counterpart_id }, null, req.ip)
         return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
       })
     })

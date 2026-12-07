@@ -21,6 +21,22 @@ yousuf@ (Warehouse, Sharjah only), aisha@ (Sales, Dubai and Abu Dhabi), mariam@ 
 `npm run check` type-checks and runs the tests. Tests create and drop their own database, so they need a
 PostgreSQL user that may create databases (`TEST_ADMIN_URL`, default `postgres://profix:profix@localhost:5432/postgres`).
 
+## A company that is both customer and supplier
+
+Customers and suppliers stay separate records on separate screens, like Tally's Sundry Debtors and Sundry
+Creditors. When a company is both, `POST /api/customers/:id/link` (or `/api/suppliers/:id/link`) creates the other
+side from this one: same name, contact, phone, email, address and TRN, its own code, credit terms and VAT treatment
+(an export customer becomes an overseas supplier). With `{ counterpartId }` it links a record that already exists
+instead, for a company entered twice before. Each record shows `counterpartId` and `counterpartCode`. From then on,
+editing the name, contacts or address on either side updates the other; terms stay per side. `/unlink` undoes it
+while nothing has been set off between them.
+
+`GET /api/parties/:id/balance` (finance) shows, from either side, what they owe us on open invoices, what we owe them
+on open bills, the net and who owes whom, with `contra` as the next action when both sides are open.
+`POST /api/contras` sets the two off: by default the smaller balance, taken from the oldest invoices and bills
+first, or as allocated by hand (the allocations must add up to the amount). It posts Dr Payables, Cr Receivables for
+the two parties; settled invoices count as paid for the customer's rating and cash collection.
+
 ## Deploy on Railway
 
 The production server is meant to run on Railway with PostgreSQL. `.railway/railway.ts` in the repository root
@@ -295,6 +311,9 @@ A cash sale paid in full is never stopped. A customer rated C goes through with 
 | GET | /api/customers/:id/rating, /api/insights/customers | sales, finance or crm: view |
 | GET | /api/suppliers/:id/rating, /api/insights/suppliers, /api/items/:sku/supplier-options | procurement or finance: view |
 | GET, PUT | /api/settings/ratings | signed in / settings: create |
+| POST | /api/customers/:id/link, /api/suppliers/:id/link, .../unlink | create customers and suppliers (crm, sales or procurement) |
+| GET | /api/parties/:id/balance, /api/contras, /api/contras/:id | finance: view |
+| POST | /api/contras | finance: post |
 
 ## Next
 

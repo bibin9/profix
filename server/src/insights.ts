@@ -34,10 +34,14 @@ export async function customerRatings(tx: Tx, companyId: string, asOf: string, c
        SELECT v.* FROM sales_invoice v
         WHERE v.company_id=$1 AND ($3::text IS NULL OR v.customer_id=$3)
           AND (v.doc_date >= $2::date - 365 OR v.total - v.paid - v.credited > 0)),
+     -- Settled by a receipt or by a contra against our bills.
      settle AS (
-       SELECT a.invoice_id, max(r.doc_date) AS last_pay FROM customer_receipt_allocation a
-         JOIN customer_receipt r ON r.company_id=a.company_id AND r.id=a.receipt_id
-        WHERE a.company_id=$1 GROUP BY a.invoice_id),
+       SELECT x.invoice_id, max(x.d) AS last_pay FROM (
+         SELECT a.invoice_id, r.doc_date AS d FROM customer_receipt_allocation a
+           JOIN customer_receipt r ON r.company_id=a.company_id AND r.id=a.receipt_id WHERE a.company_id=$1
+         UNION ALL SELECT a.invoice_id, k.doc_date FROM contra_invoice a
+           JOIN contra k ON k.company_id=a.company_id AND k.id=a.contra_id WHERE a.company_id=$1) x
+        GROUP BY x.invoice_id),
      pay AS (
        SELECT i.customer_id, i.total, i.doc_date, i.due_date, s.last_pay
          FROM inv i JOIN settle s ON s.invoice_id=i.id
