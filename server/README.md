@@ -37,6 +37,22 @@ on open bills, the net and who owes whom, with `contra` as the next action when 
 first, or as allocated by hand (the allocations must add up to the amount). It posts Dr Payables, Cr Receivables for
 the two parties; settled invoices count as paid for the customer's rating and cash collection.
 
+## Financial statements and the VAT return
+
+All from posted documents and the ledger; finance only. A user limited to some branches picks one of them.
+
+- `GET /api/reports/profit-loss?from&to&branch`: revenue (sales accounts 4000-4099), cost of sales (5000s: cost of
+  goods, price differences, stock adjustments, discount allowed), gross profit and margin, other income, expenses
+  (6000 and up), net profit or loss. The period defaults to the year to date.
+- `GET /api/reports/balance-sheet?asOf&branch`: assets, liabilities, equity. Profit not yet closed to retained
+  earnings shows inside equity (this year, and earlier years), so the sheet balances; `balanced` and `difference`
+  say so.
+- `GET /api/reports/vat-return?from&to`: UAE form VAT 201. Box 1 standard-rated sales by emirate (from the selling
+  branch's city), less credit notes; box 3 and box 10 reverse-charge purchases (overseas suppliers); box 4 zero-rated
+  and box 5 exempt sales; box 9 standard-rated purchases and expenses; boxes 8, 11, 12 to 14 the totals and the net
+  payable or refundable. Imported opening balances are left out. The return is checked against the movement on the
+  VAT Output and VAT Input accounts, and any difference is listed as a warning. It needs access to every branch.
+
 ## Deploy on Railway
 
 The production server is meant to run on Railway with PostgreSQL. `.railway/railway.ts` in the repository root
@@ -314,6 +330,7 @@ A cash sale paid in full is never stopped. A customer rated C goes through with 
 | POST | /api/customers/:id/link, /api/suppliers/:id/link, .../unlink | create customers and suppliers (crm, sales or procurement) |
 | GET | /api/parties/:id/balance, /api/contras, /api/contras/:id | finance: view |
 | POST | /api/contras | finance: post |
+| GET | /api/reports/profit-loss, /api/reports/balance-sheet, /api/reports/vat-return | finance: view (VAT return: all branches) |
 
 ## Next
 

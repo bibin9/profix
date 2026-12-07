@@ -16,6 +16,7 @@ import { listRoutes } from './routes/lists.js'
 import { importRoutes } from './routes/imports.js'
 import { insightRoutes } from './routes/insights.js'
 import { contraRoutes } from './routes/contra.js'
+import { reportRoutes } from './routes/reports.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -68,5 +69,6 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(importRoutes, { prefix: '/api' })
   await app.register(insightRoutes, { prefix: '/api' })
   await app.register(contraRoutes, { prefix: '/api' })
+  await app.register(reportRoutes, { prefix: '/api' })
   return app
 }
