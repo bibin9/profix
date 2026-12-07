@@ -227,6 +227,12 @@ test('credit note with a return puts the panels back at the cost they left at; o
   assert.equal(tooMany.statusCode, 409); assert.match(tooMany.json().message, /only 10 can still be credited/)
   const backTooMany = await send('POST', `/api/sales-invoices/${inv1}/credit-note`, { reason: 'Again', lines: [{ lineNo: 1, qty: 2, returnQty: 3 }] }, FIN)
   assert.equal(backTooMany.statusCode, 400)
+  // the credit notes list, with lines, for the screens; HR (no sales or finance view) cannot read it
+  const list = (await get('/api/credit-notes', FIN)).json() as { docNo: string; invoiceId: string; reason: string; total: string; lines: { lineNo: number; qty: string; returnedQty: string }[] }[]
+  const cn = list.find(x => x.docNo === r.json().creditNote.docNo)!
+  assert.equal(cn.invoiceId, inv1); assert.equal(cn.reason, 'Damaged in transit'); assert.equal(cn.total, '399.00')
+  assert.equal(Number(cn.lines[0]!.returnedQty), 10)
+  assert.equal((await get('/api/credit-notes', HR)).statusCode, 403)
 })
 
 test('credit without a return on goods not yet delivered cancels them, and Deliver disappears', async () => {

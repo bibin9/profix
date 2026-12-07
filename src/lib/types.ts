@@ -135,6 +135,8 @@ export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Sent' | 'Accepted' | 
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
   enquiryId?: string; lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
+  /** Server mode: the next steps this user may take. */
+  actions?: string[]
 }
 export interface Invoice {
   id: string; no: string; date: string; dueDate: string; customerId: string; branchId: string

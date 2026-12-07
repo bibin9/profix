@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry } from './types'
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn } from './types'
 import { emptyData } from './seed'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
@@ -107,7 +107,7 @@ export const createCompanyOnServer = (b: { name: string; trn?: string; owner: { 
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
-  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs] = await Promise.all([
+  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     safe(all<SItem>('/items?active=all'), []),
     safe(all<SParty>('/customers?active=all'), []),
@@ -123,6 +123,8 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<SCompany | null>('GET', '/company'), null),
     safe(api<STransfer[]>('GET', '/transfers'), []),
     safe(api<SAdj[]>('GET', '/adjustments'), []),
+    safe(api<SQuote[]>('GET', '/quotations'), []),
+    safe(api<SCredit[]>('GET', '/credit-notes'), []),
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
@@ -163,11 +165,44 @@ export async function loadServerData(me: Me): Promise<Data> {
   // transfers with their lines (the list has none); a cancelled draft is left out
   const trFull = await Promise.all(trfs.filter(t => t.status !== 'cancelled').slice(0, 300).map(t => safe(api<STransfer>('GET', `/transfers/${t.id}`), t)))
   d.transfers = trFull.map(mapTransfer)
+  const qFull = await Promise.all(qts.slice(0, 300).map(q => safe(api<SQuote>('GET', `/quotations/${q.id}`), q)))
+  d.quotations = qFull.map(q => mapQuote(q, d.warehouses.find(w => w.branchId === q.branchId)?.id ?? wh0))
+  d.salesReturns = cns.map((c): SalesReturn => {
+    const back = d.movements.filter(m => m.docId === c.id)
+    return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId, customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
+      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0 })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total) }
+  })
   d.stockEntries = adjs.map(mapAdjustment).filter((e): e is StockEntry => !!e)
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- sales returns (credit notes) ---------------- */
+export interface SCredit { id: string; docNo: string; date: string; invoiceId: string; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; postedBy: string | null
+  lines: { lineNo: number; sku: string; qty: string; returnedQty: string; net: string; vat: string }[] }
+/** Goods back from the customer and a credit note against the invoice; the goods come back into stock where they were delivered from. */
+export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string) {
+  const inv = await api<SInv>('GET', `/sales-invoices/${invoiceId}`)
+  const want = inv.lines.map((l, i) => ({ lineNo: (l as { lineNo?: number }).lineNo ?? i + 1, q: lines.find(x => x.sku === l.sku)?.qty ?? 0 })).filter(l => l.q > 0)
+  return api<{ creditNote: { id: string; docNo: string; total: string } }>('POST', `/sales-invoices/${invoiceId}/credit-note`, { reason, lines: want.map(l => ({ lineNo: l.lineNo, qty: dec(l.q), returnQty: dec(l.q) })) })
+}
+
+/* ---------------- quotations ---------------- */
+export interface SQuote { id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
+  lines?: { sku: string; qty: string; unitPrice: string; discount: string }[] }
+// on the server a quotation is issued as soon as it is saved: it waits for the customer ('Sent') until converted or lost
+const Q_STATUS: Record<string, QuoteStatus> = { draft: 'Sent', accepted: 'Accepted', lost: 'Declined' }
+function mapQuote(q: SQuote, wh: string): Quotation {
+  return { id: q.id, no: q.docNo, date: String(q.date).slice(0, 10), validUntil: String(q.validUntil).slice(0, 10), customerId: q.customerId ?? '', wh, owner: '', status: Q_STATUS[q.status] ?? 'Sent',
+    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}) }
+}
+/** A quotation to a customer, from the branch of the warehouse chosen. */
+export const quotationOnServer = (q: { customerId: string; branchId: string; lines: { sku: string; qty: number; price?: number }[] }) =>
+  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, lines: q.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), ...(l.price != null ? { unitPrice: dec(l.price) } : {}) })) })
+/** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
+export const convertQuoteOnServer = (id: string, wh: string) => api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { wh })
+export const lostQuoteOnServer = (id: string, reason: string) => api('POST', `/quotations/${id}/lost`, { reason })
 
 /* ---------------- stock adjustments: material issue and receipt, damage ---------------- */
 export interface SAdj { id: string; docNo: string; date: string; wh: string; reason: string; notes: string; account: string | null; purpose: string | null; damageType: string | null; postedBy: string | null

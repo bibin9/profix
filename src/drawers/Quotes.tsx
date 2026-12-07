@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { convertQuoteOnServer, lostQuoteOnServer, quotationOnServer } from '../lib/server'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
 import { priceFor } from '../lib/engine'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
@@ -94,14 +95,21 @@ export function EnquiryNew() {
 
 /** New quotation: start from an open enquiry, or quote straight away (an enquiry is recorded behind it so the sales funnel stays whole). */
 export function QuoteNew() {
-  const { idx, act, openDrawer, prefs, user } = useApp()
-  const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
+  const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
+  // server mode: enquiries are not on the server yet, so a quotation starts direct
+  const open = server ? [] : [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
   const [mode, setMode] = useState<'enquiry' | 'direct'>(open.length ? 'enquiry' : 'direct')
   const [enq, setEnq] = useState(open[0]?.id ?? '')
   const [f, setF] = useState({ customerId: '', source: 'Email' as EnquirySource, wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>([])
   const owner = user.name.split(' ')[0]
   const save = () => {
+    if (server) {
+      const branchId = idx.whs.get(f.wh)?.branchId ?? ''
+      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount })) }),
+        r => `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
+      return
+    }
     let qid = ''
     const ok = act(d => {
       const e = mode === 'enquiry' ? d.enquiries.find(x => x.id === enq) ?? fail('Choose an enquiry.')
@@ -138,14 +146,18 @@ export function QuoteNew() {
 }
 
 export function QuoteView({ id }: { id: string }) {
-  const { idx, act, openDrawer, busy, user } = useApp()
+  const { idx, act, openDrawer, busy, user, server, serverAct } = useApp()
   const [note, setNote] = useState('')
   const q = idx.data.quotations.find(x => x.id === id)
   if (!q) return <Drawer title="Quotation not found"><p>This quotation no longer exists.</p></Drawer>
   const st = quoteStatus(q)
   const e = idx.data.enquiries.find(x => x.id === q.enquiryId)
   const so = idx.data.salesOrders.find(x => x.id === q.soId)
-  const accept = () => { let soId = ''; if (act(d => { const so = acceptQuote(d, q.id); soId = so.id; audit(d, user.id, q.id, q.no, 'Accepted by customer', so.no); audit(d, user.id, so.id, so.no, 'Created from ' + q.no) }, `${q.no} accepted. Sales order created with the quoted lines.`)) openDrawer({ kind: 'so', id: soId }, true) }
+  // server mode: only the steps the server offers this user
+  const may = (a: string) => !server || !!q.actions?.includes(a)
+  const accept = () => {
+    if (server) { void serverAct(() => convertQuoteOnServer(q.id, q.wh), r => `${q.no} accepted. Sales order ${r.docNo} created with the quoted lines.`).then(r => { if (r) openDrawer({ kind: 'so', id: r.id }, true) }); return }
+    let soId = ''; if (act(d => { const so = acceptQuote(d, q.id); soId = so.id; audit(d, user.id, q.id, q.no, 'Accepted by customer', so.no); audit(d, user.id, so.id, so.no, 'Created from ' + q.no) }, `${q.no} accepted. Sales order created with the quoted lines.`)) openDrawer({ kind: 'so', id: soId }, true) }
   const checks = quoteChecks(idx.data, q, q.createdBy ?? user.id)
   const mine = quoteChecks(idx.data, q, user.id)
   const send = () => { let needed = false; if (act(d => { needed = !!sendQuote(d, q.id, user.id, note) }, mine.reasons.length ? `${q.no} sent for approval.` : `${q.no} sent to the customer.`)) setNote(''); void needed }
@@ -162,8 +174,10 @@ export function QuoteView({ id }: { id: string }) {
       footer={<Actions>
         {st === 'Draft' && <><input className="inline-reason" value={note} onChange={ev => setNote(ev.target.value)} placeholder={mine.reasons.length ? 'Why this price? (for the approver)' : 'Note (optional)'} aria-label="Note" />
           <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={send} data-testid="quote-send">{mine.reasons.length ? 'Send for approval' : 'Send to customer'}</Btn></>}
-        {st === 'Sent' && <Btn perm={['sales', 'create']} variant="primary" icon={<CheckCircle2 size={16} />} disabled={busy} onClick={accept} data-testid="quote-accept">Accept and create sales order</Btn>}
-        {st === 'Sent' && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}
+        {st === 'Sent' && may('convert') && <Btn perm={['sales', 'create']} variant="primary" icon={<CheckCircle2 size={16} />} disabled={busy} onClick={accept} data-testid="quote-accept">Accept and create sales order</Btn>}
+        {st === 'Sent' && may('lost') && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server
+          ? void serverAct(() => lostQuoteOnServer(q.id, note.trim() || 'Customer declined'), `${q.no} marked as declined.`)
+          : act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}
         {st === 'Sent' && <Btn variant="ghost" icon={<Send size={15} />} onClick={() => window.print()}>Print / PDF</Btn>}
         {st === 'Sent' && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, round2(net * (1 + VAT_RATE)))} />}
         {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>Open {so.no}</Btn>}

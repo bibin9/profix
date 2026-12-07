@@ -648,7 +648,7 @@ export function SOView({ id }: { id: string }) {
 
 /* =================== INVOICE / OPENING =================== */
 export function InvoiceView({ id }: { id: string }) {
-  const { idx, act, openDrawer, user, can, navigate } = useApp()
+  const { idx, act, openDrawer, user, can, navigate, server } = useApp()
   const inv = idx.data.invoices.find(i => i.id === id)
   const nav = useDocNav('Invoice', idx.data.invoices, id, 'invoice')
   const [amt, setAmt] = useState('')
@@ -657,7 +657,8 @@ export function InvoiceView({ id }: { id: string }) {
   const late = Math.max(0, Math.round((Date.parse(today()) - Date.parse(inv.dueDate)) / 86400000))
   const lines = invoiceLines(idx.data, inv)
   const returns = (idx.data.salesReturns ?? []).filter(r => r.invoiceId === inv.id)
-  const canReturn = returnableOnInvoice(idx.data, inv.id).some(l => l.left > 0) && !!inv.soId && !awaitingDelivery(inv)
+  // server mode: any delivered invoice can take a return (a direct invoice has no sales order there)
+  const canReturn = returnableOnInvoice(idx.data, inv.id).some(l => l.left > 0) && (server || !!inv.soId) && !awaitingDelivery(inv)
   const so = idx.data.salesOrders.find(s => s.id === inv.soId)
   const invDisc = (lines as ({ price: number } & import('../lib/types').LineDisc)[]).some(l => l.disc || (l.list != null && l.list !== l.price))
   const waiting = awaitingDelivery(inv)
@@ -684,7 +685,7 @@ export function InvoiceView({ id }: { id: string }) {
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="inv-print">Print tax invoice</Btn>
         {!inv.opening && <WhatsAppButton perm={['sales', 'view']} testid="inv-wa" draft={() => draftForInvoice(idx.data, inv.id)} />}
         {inv.deliverLater && dlEvent && <Btn icon={<Printer size={16} />} onClick={printDn} data-testid="inv-print-dn">Print delivery note</Btn>}
-        {canReturn && can('sales', 'post') && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-return">Return goods</Btn>}
+        {canReturn && (server ? can('finance', 'create') : can('sales', 'post')) && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-return">Return goods</Btn>}
       </Actions>}>
       {so && !inv.posShiftId && <FlowStrip steps={[{ label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }) },
         { label: 'Tax invoice', doc: inv.no, done: true },

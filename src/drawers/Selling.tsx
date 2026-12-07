@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Printer, Undo2 } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { creditNoteOnServer } from '../lib/server'
 import { Drawer, Field, KV, Section, StatusBadge } from '../components/ui'
 import { Actions, Btn, Postings } from './common'
 import { History } from '../components/Approvals'
@@ -11,17 +12,23 @@ import { VAT_RATE } from '../lib/engine'
 import { EInvoicePanel } from '../pages/EInvoicing'
 
 export function SRNNew({ invoiceId }: { invoiceId: string }) {
-  const { idx, act, openDrawer, user } = useApp()
+  const { idx, act, openDrawer, user, server, serverAct } = useApp()
   const inv = idx.data.invoices.find(i => i.id === invoiceId)
   const can = inv ? returnableOnInvoice(idx.data, inv.id) : []
   const [qty, setQty] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
   if (!inv) return <Drawer title="Invoice not found"><p>This invoice no longer exists.</p></Drawer>
   const net = can.reduce((s, l) => s + (Number(qty[l.sku]) || 0) * l.price, 0)
-  const save = () => { let id = ''; if (act(d => { id = createSalesReturn(d, { invoiceId: inv.id, lines: can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason }, user.id).id }, () => 'Goods received back. Credit note issued and set off against the invoice.')) openDrawer({ kind: 'srn', id }, true) }
+  const save = () => {
+    if (server) {
+      void serverAct(() => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim()), r => `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
+        .then(r => { if (r) openDrawer({ kind: 'srn', id: r.creditNote.id }, true) })
+      return
+    }
+    let id = ''; if (act(d => { id = createSalesReturn(d, { invoiceId: inv.id, lines: can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason }, user.id).id }, () => 'Goods received back. Credit note issued and set off against the invoice.')) openDrawer({ kind: 'srn', id }, true) }
   return (
     <Drawer wide title={`Return goods on ${inv.no}`} subtitle={<>{idx.customers.get(inv.customerId)?.name} · the stock goes back into the warehouse and a credit note reverses the sale and its VAT</>}
-      footer={<Actions><Btn perm={['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">Receive return and issue credit note</Btn></Actions>}>
+      footer={<Actions><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">Receive return and issue credit note</Btn></Actions>}>
       <Section title="What came back">
         <table className="dt"><thead><tr><th>Item</th><th className="num">Invoiced</th><th className="num">Already returned</th><th className="num">Unit price</th><th className="num">Return now</th></tr></thead>
           <tbody>{can.map(l => <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.invoiced)}</td><td className="num">{fmtQty(l.returned)}</td><td className="num">{fmtAED(l.price)}</td>

@@ -657,6 +657,23 @@ export async function salesRoutes(app: FastifyInstance) {
    * at the cost they left at. Dr Sales and VAT output; Cr Accounts Receivable for what is still owed on
    * the invoice, and Advances from Customers for any part already paid. Returned goods: Dr Inventory, Cr COGS.
    */
+  /** Credit notes (sales returns) with their lines, newest first, for the branches the user has. */
+  app.get('/credit-notes', async req => {
+    const p = me(req)
+    requireSalesView(p)
+    const branches = p.branches === 'all' ? null : p.branches
+    return withCompany(db, p.companyId, async tx => {
+      const h = (await tx.query(`SELECT n.id, n.doc_no AS "docNo", n.doc_date AS date, n.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", n.customer_id AS "customerId",
+              n.reason, n.return_wh AS "returnWh", v.wh, n.subtotal, n.vat, n.total, n.applied, n.posted_by AS "postedBy"
+          FROM credit_note n JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=n.invoice_id
+         WHERE n.company_id=$1 AND ($2::text[] IS NULL OR v.branch_id = ANY($2)) ORDER BY n.doc_date DESC, n.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
+      const ids = h.map(x => x.id)
+      const l = ids.length ? (await tx.query(`SELECT credit_id AS "creditId", invoice_line_no AS "lineNo", sku, qty, returned_qty AS "returnedQty", net, vat FROM credit_note_line
+          WHERE company_id=$1 AND credit_id = ANY($2) ORDER BY invoice_line_no`, [p.companyId, ids])).rows : []
+      return h.map(x => ({ ...x, lines: l.filter(y => y.creditId === x.id).map(({ creditId: _c, ...y }) => y) }))
+    })
+  })
+
   app.post('/sales-invoices/:id/credit-note', async req => {
     const p = me(req)
     if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
