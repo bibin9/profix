@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable } from '../components/DataTable'
-import { Badge, Btn, Field, Modal, PageHeader, Section } from '../components/ui'
+import { Actions } from '../drawers/common'
+import { Badge, Btn, Drawer, Field, Modal, PageHeader, Section } from '../components/ui'
 import { ListSelect, listDef, listName } from '../components/ListSelect'
 import { bankAccountOnServer, bankAccountUpdateOnServer, costCentreReportOnServer, listDefOnServer, listDefUpdateOnServer, listValueOnServer, listValueUpdateOnServer, type BankIn, type CostCentreRow } from '../lib/server'
 import type { BankAccountRec, ListValue } from '../lib/types'
@@ -202,24 +203,52 @@ export function BankAccountsPage() {
       </Section>
       {form && <Modal title={form.cur ? `Edit ${form.cur.bankName}` : 'New bank account'} onClose={() => setForm(null)} actions={<><Btn onClick={() => setForm(null)}>Cancel</Btn>
         <Btn variant="primary" disabled={!form.f.bankName.trim()} onClick={save} data-testid="bank-save">{form.cur ? 'Save changes' : 'Add bank account'}</Btn></>}>
-        <div className="form-grid" data-testid="bank-form">
-          <Field label="Bank"><input autoFocus value={form.f.bankName} onChange={set('bankName')} placeholder="e.g. Emirates NBD" data-testid="bank-name" /></Field>
-          <Field label="Bank branch"><input value={form.f.bankBranch} onChange={set('bankBranch')} placeholder="e.g. Deira" data-testid="bank-branch" /></Field>
-          <Field label="Account name"><input value={form.f.accountName} onChange={set('accountName')} placeholder="As the bank has it" data-testid="bank-acc-name" /></Field>
-          <Field label="Account number"><input value={form.f.accountNo} onChange={set('accountNo')} data-testid="bank-acc-no" /></Field>
-          <Field label="IBAN" hint="UAE: AE and 21 more characters"><input value={form.f.iban} onChange={set('iban')} placeholder="AE07 0331 2345 6789 0123 456" data-testid="bank-iban" /></Field>
-          <Field label="SWIFT (BIC)"><input value={form.f.swift} onChange={set('swift')} placeholder="e.g. EBILAEAD" data-testid="bank-swift" /></Field>
-          <Field label="Currency"><ListSelect list="currency" blank={false} value={form.f.currency} onChange={v => setForm(x => x && ({ ...x, f: { ...x.f, currency: v } }))} testid="bank-currency" /></Field>
-          <Field label="Branch"><select value={form.f.branchId} onChange={set('branchId')} data-testid="bank-br"><option value="">Any branch</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-          <Field label="Cost centre"><ListSelect list="cost_centre" value={form.f.costCentre} onChange={v => setForm(x => x && ({ ...x, f: { ...x.f, costCentre: v } }))} testid="bank-cc" /></Field>
-          {!form.cur && <Field label="Ledger account" hint="Blank: a new one is made"><select value={form.f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">New ledger account</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
-          {!form.cur && can('finance', 'post') && <>
-            <Field label="Opening balance" hint="Overdrawn: enter it as minus"><input type="number" step={0.01} value={form.f.openingBalance} onChange={set('openingBalance')} data-testid="bank-ob" /></Field>
-            {Number(form.f.openingBalance) !== 0 && <Field label="As on"><input type="date" value={form.f.openingDate} max={today()} onChange={set('openingDate')} data-testid="bank-ob-date" /></Field>}
-          </>}
-          {form.cur && <label className="check-row"><input type="checkbox" checked={!form.active} onChange={e => setForm(x => x && ({ ...x, active: !e.target.checked }))} data-testid="bank-closed" /> Account closed</label>}
-        </div>
+        <BankFields f={form.f} set={set} setF={p => setForm(x => x && ({ ...x, f: { ...x.f, ...p } }))} isNew={!form.cur} unlinked={unlinked} closed={!form.active} setClosed={c => setForm(x => x && ({ ...x, active: !c }))} />
       </Modal>}
     </div>
+  )
+}
+
+type BankForm = ReturnType<typeof blankBank>
+/** The bank account fields, shared by the master screen's popup and the "+ New bank account" panel on payment screens. */
+function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed }: { f: BankForm; set: (k: keyof BankForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void; setF: (p: Partial<BankForm>) => void
+  isNew: boolean; unlinked: { code: string; name: string }[]; closed?: boolean; setClosed?: (c: boolean) => void }) {
+  const { idx, can } = useApp()
+  const d = idx.data
+  return (
+    <div className="form-grid" data-testid="bank-form">
+      <Field label="Bank"><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder="e.g. Emirates NBD" data-testid="bank-name" /></Field>
+      <Field label="Bank branch"><input value={f.bankBranch} onChange={set('bankBranch')} placeholder="e.g. Deira" data-testid="bank-branch" /></Field>
+      <Field label="Account name"><input value={f.accountName} onChange={set('accountName')} placeholder="As the bank has it" data-testid="bank-acc-name" /></Field>
+      <Field label="Account number"><input value={f.accountNo} onChange={set('accountNo')} data-testid="bank-acc-no" /></Field>
+      <Field label="IBAN" hint="UAE: AE and 21 more characters"><input value={f.iban} onChange={set('iban')} placeholder="AE07 0331 2345 6789 0123 456" data-testid="bank-iban" /></Field>
+      <Field label="SWIFT (BIC)"><input value={f.swift} onChange={set('swift')} placeholder="e.g. EBILAEAD" data-testid="bank-swift" /></Field>
+      <Field label="Currency"><ListSelect list="currency" blank={false} value={f.currency} onChange={v => setF({ currency: v })} testid="bank-currency" /></Field>
+      <Field label="Branch"><select value={f.branchId} onChange={set('branchId')} data-testid="bank-br"><option value="">Any branch</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+      <Field label="Cost centre"><ListSelect list="cost_centre" value={f.costCentre} onChange={v => setF({ costCentre: v })} testid="bank-cc" /></Field>
+      {isNew && <Field label="Ledger account" hint="Blank: a new one is made"><select value={f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">New ledger account</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
+      {isNew && can('finance', 'post') && <>
+        <Field label="Opening balance" hint="Overdrawn: enter it as minus"><input type="number" step={0.01} value={f.openingBalance} onChange={set('openingBalance')} data-testid="bank-ob" /></Field>
+        {Number(f.openingBalance) !== 0 && <Field label="As on"><input type="date" value={f.openingDate} max={today()} onChange={set('openingDate')} data-testid="bank-ob-date" /></Field>}
+      </>}
+      {!isNew && <label className="check-row"><input type="checkbox" checked={closed} onChange={e => setClosed?.(e.target.checked)} data-testid="bank-closed" /> Account closed</label>}
+    </div>
+  )
+}
+
+/** "+ New bank account" from a payment or receipt screen: the bank is added and picked, without leaving the screen. */
+export function BankDrawer({ pick }: { pick?: string }) {
+  const { serverAct, closeDrawer, setPicked } = useApp()
+  const [f, setFf] = useState(blankBank())
+  const set = (k: keyof BankForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFf(x => ({ ...x, [k]: e.target.value }))
+  const save = () => {
+    const { account, openingBalance, openingDate, ...b } = f
+    void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate }), r => `Bank account added as ledger ${r.account}.`)
+      .then(r => { if (r) { if (pick) setPicked(pick, r.account); closeDrawer() } })
+  }
+  return (
+    <Drawer quick title="New bank account" subtitle="Its ledger account is made with it" footer={<Actions><Btn variant="primary" perm={['finance', 'create']} disabled={!f.bankName.trim()} onClick={save} data-testid="bank-save">Add bank account</Btn></Actions>}>
+      <BankFields f={f} set={set} setF={p => setFf(x => ({ ...x, ...p }))} isNew unlinked={[]} />
+    </Drawer>
   )
 }

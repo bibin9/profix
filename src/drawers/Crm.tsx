@@ -1,4 +1,5 @@
 /* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
+import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { CheckCircle2, Phone, Users, UserCheck, ListTodo, XCircle, Pencil, Ban, RotateCcw } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -70,7 +71,7 @@ export function LeadView({ id }: { id: string }) {
         <p className="small muted">Converting makes {l.company ? <b>{l.company}</b> : 'the lead'} a customer, adds <b>{l.name}</b> as its contact and, if you tick it, opens a deal in the pipeline. Open tasks and calls move with it.</p>
         <div className="form-grid" data-testid="lead-convert-form">
           <Field label="Customer"><select value={conv.mode} onChange={e => setConv({ ...conv, mode: e.target.value as 'new' | 'existing' })} data-testid="conv-mode"><option value="new">Create a new customer: {l.company || l.name}</option><option value="existing">Add to an existing customer</option></select></Field>
-          {conv.mode === 'existing' && <Field label="Existing customer"><select value={conv.customerId} onChange={e => setConv({ ...conv, customerId: e.target.value })} data-testid="conv-customer"><option value="">Choose…</option>{d.customers.filter(c => !c.internal).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+          {conv.mode === 'existing' && <Field label="Existing customer"><MasterSelect kind="customer" newOnServer value={conv.customerId} onChange={v => setConv({ ...conv, customerId: v })} testid="conv-customer"><option value="">Choose…</option>{d.customers.filter(c => !c.internal).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>}
           <Field label="Deal" wide><label className="check"><input type="checkbox" checked={conv.deal} onChange={e => setConv({ ...conv, deal: e.target.checked })} data-testid="conv-deal" /> Also create a deal in the pipeline</label></Field>
           {conv.deal && <>
             <Field label="Deal title" wide><input value={conv.title} onChange={e => setConv({ ...conv, title: e.target.value })} data-testid="conv-title" /></Field>

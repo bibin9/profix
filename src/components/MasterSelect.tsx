@@ -3,7 +3,7 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
 
-export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit'
+export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank'
 const NEW = '__new__'
 const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
   customer: { label: 'customer', perm: ['crm', 'create'], make: pick => ({ kind: 'party-new', type: 'customers', pick }), open: id => ({ kind: 'party', type: 'customers', id }) },
@@ -12,14 +12,20 @@ const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; m
   warehouse: { label: 'warehouse', perm: ['branches', 'create'], make: pick => ({ kind: 'warehouse-new', pick }) },
   unit: { label: 'unit', perm: ['inventory', 'create'], make: pick => ({ kind: 'unit-new', pick }) },
   account: { label: 'account', perm: ['finance', 'create'], make: (pick, type) => ({ kind: 'account-new', pick, type }) },
+  // server only: a bank account with its details makes its own bank ledger account
+  bank: { label: 'bank account', perm: ['finance', 'create'], make: pick => ({ kind: 'bank-new', pick }) },
 }
 
 /** A list that picks master data in a document. "+ New …" at the bottom adds a record without leaving the document
  *  (it opens on top, and is selected once saved); Open shows the chosen record's full details. */
-export function MasterSelect({ kind, value, onChange, children, testid, accountType, noOpen, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+export function MasterSelect({ kind, value, onChange, children, testid, accountType, noOpen, newOnServer, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
   kind: MasterKind; value: string; onChange: (v: string) => void; testid?: string; accountType?: AccountType; noOpen?: boolean
+  /** "+ New" and Open only in the server build; the demo keeps the plain list it always had. */
+  newOnServer?: boolean
 }) {
-  const { can, openDrawer, picked } = useApp()
+  const { can: canFn, openDrawer, picked, server } = useApp()
+  const plain = (newOnServer || kind === 'bank') && !server
+  const can = (m: ModuleId, a: PermAction) => !plain && canFn(m, a)
   const [token, setToken] = useState<string | null>(null)
   const k = KINDS[kind]
   const got = token ? picked[token] : undefined
@@ -36,7 +42,7 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
         {children}
         {can(k.perm[0], k.perm[1]) && <option value={NEW}>+ New {k.label}…</option>}
       </select>
-      {value && k.open && !noOpen && <button type="button" className="link small" onClick={e => { e.preventDefault(); openDrawer({ ...k.open!(value), keep: true }) }} title={`Open this ${k.label}'s record`} data-testid={testid ? `${testid}-open` : undefined}>Open</button>}
+      {value && k.open && !noOpen && !plain && <button type="button" className="link small" onClick={e => { e.preventDefault(); openDrawer({ ...k.open!(value), keep: true }) }} title={`Open this ${k.label}'s record`} data-testid={testid ? `${testid}-open` : undefined}>Open</button>}
     </span>
   )
 }

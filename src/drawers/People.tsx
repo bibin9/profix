@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { CustomFieldsSection } from '../components/Customize'
 import { Download, Printer, CheckCircle2, Send, RefreshCw } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -76,7 +77,7 @@ export function PayrollView({ id }: { id: string }) {
       footer={<Actions>
         {r.status === 'Draft' && <Btn perm={['hr', 'create']} icon={<RefreshCw size={15} />} onClick={() => act(d => recalcPayroll(d, r.id), 'Payroll recalculated from attendance and leave.')}>Recalculate</Btn>}
         {r.status === 'Draft' && <Btn perm={['finance', 'post']} variant="primary" icon={<CheckCircle2 size={16} />} onClick={() => act(d => approvePayroll(d, r.id), 'Payroll approved and the payroll journal posted.')} data-testid="payroll-approve">Approve and post journal</Btn>}
-        {r.status === 'Approved' && <><select value={bank} onChange={e => setBank(e.target.value)} aria-label="Pay from">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+        {r.status === 'Approved' && <><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} aria-label="Pay from">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
           <Btn perm={['finance', 'post']} variant="primary" icon={<Send size={15} />} onClick={() => act(d => payPayroll(d, r.id, bank), 'Salaries paid. WPS transfer recorded.')} data-testid="payroll-pay">Pay salaries</Btn></>}
         <Btn icon={<Download size={15} />} perm={['hr', 'export']} onClick={() => downloadText(`WPS-${r.month}-${r.no}.sif`, sifFile(idx.data, r), 'text/plain;charset=utf-8')} data-testid="payroll-sif">WPS SIF file</Btn>
         {!can('finance', 'post') && r.status === 'Draft' && <span className="muted small">Waiting for Finance to approve.</span>}

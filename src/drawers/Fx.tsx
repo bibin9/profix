@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { Globe2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Section, Field } from '../components/ui'
@@ -39,7 +40,7 @@ export function ForeignPanel({ kind, id }: { kind: 'bill' | 'invoice'; id: strin
         <div className="form-grid">
           <Field label={`Amount (${fx.currency})`}><input type="number" min={0} step={0.01} value={amount} placeholder={fBal.toFixed(2)} onChange={e => setAmount(e.target.value)} data-testid="fx-amount" /></Field>
           <Field label="Rate on the day"><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRate(e.target.value)} data-testid="fx-rate" /></Field>
-          <Field label={kind === 'bill' ? 'Pay from' : 'Received into'}><select value={bank} onChange={e => setBank(e.target.value)}>{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</select></Field>
+          <Field label={kind === 'bill' ? 'Pay from' : 'Received into'}><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)}>{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>
         </div>
         <p className="small" data-testid="fx-preview">{kind === 'bill' ? 'Bank pays' : 'Bank receives'} <b>{fmtAED(cash)}</b>; the {kind} clears <b>{fmtAED(settle)}</b> at its own rate.{' '}
           <span className={cx(diff < 0 ? 'neg' : diff > 0 ? 'pos' : 'muted')}>{diff === 0 ? 'No exchange difference.' : `Realised exchange ${diff > 0 ? 'gain' : 'loss'} of ${fmtAED(Math.abs(diff))} (4300).`}</span></p>

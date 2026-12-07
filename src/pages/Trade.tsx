@@ -231,7 +231,7 @@ export function OpeningStockPage() {
           <Btn perm={['inventory', 'post']} variant="primary" icon={<PackagePlus size={16} />} disabled={busy || !lines.some(l => Number(l.qty) > 0)} onClick={save} data-testid="os-post">Post opening stock{value ? ` · ${fmtAED(value)}` : ''}</Btn></>} />
       <div className="toolbar slim">
         <label className="tf"><span>Opening date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="os-date" /></label>
-        <label className="tf"><span>Default location</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="os-wh">{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label className="tf"><span>Default location</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => setWh(v)} testid="os-wh">{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
         <label className="tf"><span>Add item</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add"><option value="">Choose item…</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
         <Btn size="sm" onClick={fill}>Add items with no stock here</Btn>
       </div>
@@ -239,7 +239,7 @@ export function OpeningStockPage() {
         {!lines.length && <tr><td colSpan={9} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
         {lines.map((l, i) => { const it = idx.items.get(l.sku)!; return <tr key={i}>
           <td><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td>
-          <td><select value={l.wh} onChange={e => set(i, { wh: e.target.value })} aria-label={`Location for ${l.sku}`}>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td>
+          <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => set(i, { wh: v })} aria-label={`Location for ${l.sku}`}>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
           <td>{it.batchTracked ? <input value={l.batch ?? ''} onChange={e => set(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Batch for ${l.sku}`} data-testid={`os-batch-${i}`} /> : <span className="muted">—</span>}</td>
           <td>{it.batchTracked ? <input type="date" value={l.mfg ?? ''} onChange={e => set(i, { mfg: e.target.value || undefined })} aria-label={`Manufacturing date for ${l.sku}`} data-testid={`os-mfg-${i}`} /> : <span className="muted">—</span>}</td>
           <td>{it.batchTracked ? <input type="date" value={l.expiry ?? ''} onChange={e => set(i, { expiry: e.target.value || undefined })} aria-label={`Expiry for ${l.sku}`} data-testid={`os-exp-${i}`} /> : <span className="muted">—</span>}</td>
@@ -354,7 +354,7 @@ export function AmortizationPage() {
           <Field label="First month"><input type="month" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} data-testid="amz-start" /></Field>
           <Field label="Months"><input type="number" min={2} max={120} value={f.months} onChange={e => setF({ ...f, months: e.target.value })} data-testid="amz-months" /></Field>
           <Field label="Cost centre"><select value={f.cc} onChange={e => setF({ ...f, cc: e.target.value })}><option value="">Head office</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-          <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><select value={f.paidFrom} onChange={e => setF({ ...f, paidFrom: e.target.value })} data-testid="amz-paid"><option value="">Already booked (from a bill)</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</select></Field>
+          <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><MasterSelect kind="bank" newOnServer value={f.paidFrom} onChange={v => setF({ ...f, paidFrom: v })} testid="amz-paid"><option value="">Already booked (from a bill)</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
         </div>
         {Number(f.amount) > 0 && Number(f.months) > 1 && <p className="small muted">{fmtAED(Number(f.amount) / Number(f.months))} a month from {f.start} to {addMonths(f.start, Number(f.months) - 1)}: debit {f.expenseAccount}, credit {PREPAID_ACC}, on the last day of each month.</p>}
         <div className="inline-form"><Btn variant="primary" onClick={create} data-testid="amz-save">Create schedule</Btn><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>

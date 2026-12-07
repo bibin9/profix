@@ -1,5 +1,6 @@
 /* "+ New" for screens whose documents are made from another document: a customer receipt over several invoices,
    and pickers that open the purchase order to receive against, the invoice to return goods on, or the order to return to a supplier. */
+import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { useApp } from '../lib/store'
 import { ForeignPanel } from './Fx'
@@ -40,7 +41,7 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0)} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setAmt('') }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-        <Field label="Received into"><select value={bank} onChange={e => setBank(e.target.value)} data-testid="rcpt-bank">{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+        <Field label="Received into"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="rcpt-bank">{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
         <Field label="Amount (AED)" hint={cust ? `Owes ${fmtAED(owing)}` : undefined}><input type="number" min={0} step={0.01} value={amt} placeholder={String(ticked.length ? selDue : owing)} onChange={e => setAmt(e.target.value)} data-testid="rcpt-amount" /></Field>
         <Field label="Reference" hint="Transfer reference or cheque number"><input value={ref} onChange={e => setRef(e.target.value)} /></Field>

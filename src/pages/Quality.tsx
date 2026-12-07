@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { ClipboardCheck, AlertTriangle, CheckCircle2, Clock, Award, Truck, ShieldCheck, Tag } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DISPOSITIONS, awaitingInspection, closeNcr, disposeNcr, recordInspection, sampleSize, scorecards, templateFor, templates, SCORE_WEIGHTS, type Disposition, type InspectionType } from '../lib/quality'
@@ -55,7 +56,7 @@ export function QualityPage() {
           <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option>Incoming</option><option>Outgoing</option><option>In-process</option></select></Field>
           {type === 'Incoming'
             ? <Field label="Goods receipt"><select value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt"><option value="">Choose a receipt…</option>{wait.map(x => <option key={x.key} value={x.key}>{x.receiptNo} · {x.sku} × {x.qty} · {sup(d, x.supplierId)}</option>)}</select></Field>
-            : <><Field label="Item"><select value={out.sku} onChange={e => { setOut({ ...out, sku: e.target.value }); setVals({}) }}>{d.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></Field>
+            : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}>{d.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</MasterSelect></Field>
               <Field label="Lot quantity"><input value={out.qty} onChange={e => setOut({ ...out, qty: e.target.value })} inputMode="numeric" /></Field>
               <Field label="Reference"><input value={out.ref} onChange={e => setOut({ ...out, ref: e.target.value })} placeholder={type === 'Outgoing' ? 'e.g. SO or delivery no.' : 'e.g. work order no.'} /></Field></>}
         </div>

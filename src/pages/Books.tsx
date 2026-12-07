@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
@@ -103,9 +104,9 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
           <Field label="Repeats"><select value={f.frequency} onChange={e => set('frequency', e.target.value)} data-testid="rec-freq">{FREQUENCIES.map(x => <option key={x}>{x}</option>)}</select></Field>
           <Field label="First date"><input type="date" value={f.start} onChange={e => set('start', e.target.value)} data-testid="rec-start" /></Field>
           <Field label="End date (optional)" hint="Leave empty to repeat until you stop it"><input type="date" value={f.end} onChange={e => set('end', e.target.value)} data-testid="rec-end" /></Field>
-          {kind === 'invoice' && <Field label="Customer"><select value={f.customerId} onChange={e => set('customerId', e.target.value)} data-testid="rec-customer">{d.customers.filter(c => !c.internal && c.id !== 'c-walkin').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+          {kind === 'invoice' && <Field label="Customer"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={v => set('customerId', v)} testid="rec-customer">{d.customers.filter(c => !c.internal && c.id !== 'c-walkin').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>}
           {kind === 'bill' && <>
-            <Field label="Supplier"><select value={f.supplierId} onChange={e => set('supplierId', e.target.value)} data-testid="rec-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+            <Field label="Supplier"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => set('supplierId', v)} testid="rec-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
             <Field label="Expense account"><select value={f.account} onChange={e => set('account', e.target.value)} data-testid="rec-account">{accs.filter(a => a.type === 'Expense' || a.type === 'Asset').map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
             <Field label="Amount before VAT (AED)" hint="5% VAT is added, unless the supplier is overseas"><input inputMode="decimal" value={f.net} onChange={e => set('net', e.target.value)} data-testid="rec-net" /></Field>
             <Field label="Supplier reference" hint="The month is added: RENT-AQZ/2026-12"><input value={f.supplierRef} onChange={e => set('supplierRef', e.target.value)} placeholder="e.g. RENT-AQZ" data-testid="rec-ref" /></Field>
@@ -124,7 +125,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
         </tbody></table>}
         {kind === 'journal' && <table className="dt line-table" data-testid="rec-journal"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead><tbody>
           {jl.map((l, i) => <tr key={i}>
-            <td><select value={l.account} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, account: e.target.value } : x))} aria-label={`Account ${i + 1}`}>{d.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
+            <td><MasterSelect kind="account" newOnServer value={l.account} onChange={v => setJl(ls => ls.map((x, j) => j === i ? { ...x, account: v } : x))} aria-label={`Account ${i + 1}`}>{d.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.debit || ''} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, debit: Number(e.target.value) } : x))} aria-label={`Debit ${i + 1}`} data-testid={`rec-dr-${i}`} /></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.credit || ''} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, credit: Number(e.target.value) } : x))} aria-label={`Credit ${i + 1}`} data-testid={`rec-cr-${i}`} /></td>
           </tr>)}
@@ -168,7 +169,7 @@ export function CustomerAdvancesPage() {
           <Field label="Customer"><select value={f.customerId} onChange={e => setF({ ...f, customerId: e.target.value, soId: '' })} data-testid="cadv-customer">{custs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
           <Field label="For order (optional)"><select value={f.soId} onChange={e => setF({ ...f, soId: e.target.value })} data-testid="cadv-so"><option value="">General advance</option>{sos.map(s => <option key={s.id} value={s.id}>{s.no} · {s.status}</option>)}</select></Field>
           <Field label="Amount received (AED)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="cadv-amount" /></Field>
-          <Field label="Received into"><select value={f.bankAccount} onChange={e => setF({ ...f, bankAccount: e.target.value })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></Field>
+          <Field label="Received into"><MasterSelect kind="bank" newOnServer value={f.bankAccount} onChange={v => setF({ ...f, bankAccount: v })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</MasterSelect></Field>
           <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder="e.g. TT 88412 or cheque number" data-testid="cadv-ref" /></Field>
           <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. 30% deposit on the hotel order" /></Field>
         </div>
@@ -234,7 +235,7 @@ export function BankRulesPage() {
           <Field label="Rule name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. DEWA bills" data-testid="br-name" /></Field>
           <Field label="Narrative contains" hint="Separate words with commas: all must appear (e.g. SALIK, TOP UP)"><input value={form.contains} onChange={e => setForm({ ...form, contains: e.target.value })} placeholder="e.g. DEWA" data-testid="br-contains" /></Field>
           <Field label="Applies to"><select value={form.direction} onChange={e => setForm({ ...form, direction: e.target.value as RuleDirection })} data-testid="br-dir">{(['Money out', 'Money in', 'Either'] as RuleDirection[]).map(x => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Book to account"><select value={form.account} onChange={e => setForm({ ...form, account: e.target.value })} data-testid="br-account">{d.accounts.filter(a => !a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+          <Field label="Book to account"><MasterSelect kind="account" newOnServer value={form.account} onChange={v => setForm({ ...form, account: v })} testid="br-account">{d.accounts.filter(a => !a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
           <Field label="VAT"><label className="check"><input type="checkbox" checked={form.vat} onChange={e => setForm({ ...form, vat: e.target.checked })} data-testid="br-vat" /> The amount includes 5% VAT: split it out</label></Field>
           <Field label="Description on the entry"><input value={form.memo} onChange={e => setForm({ ...form, memo: e.target.value })} placeholder="e.g. DEWA bill" /></Field>
         </div>

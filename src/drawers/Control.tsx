@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
@@ -90,7 +91,7 @@ export function ClaimView({ id }: { id: string }) {
       <div className="dt-wrap"><table className="dt"><thead><tr><th>Expense</th><th>Account</th><th className="num">Amount</th><th className="num">VAT</th></tr></thead>
         <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{fmtAED(l.amount)}</td><td className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
       {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Receipt missing, not a business expense…" data-testid="claim-note" /></Field>}
-      {c.status === 'Approved' && <Field label="Pay from"><select value={bank} onChange={e => setBank(e.target.value)} data-testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</select></Field>}
+      {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
       {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>See the expense journal</button></p>}
       <KV items={[['Employee', emp?.name ?? ''], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} />
       <History docId={c.id} />

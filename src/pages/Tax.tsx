@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { journalFor, vatSummary, vatPeriods, ACC } from '../lib/accounting'
@@ -150,7 +151,7 @@ export function Vat201Page() {
           </div>
           <div className="vat-actions">
             {!filed && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !ended} title={!ended ? 'The period has not ended yet' : undefined} icon={<FileText size={16} />} onClick={() => act(d => fileVatReturn(d, p.id, user.id), `${p.label} filed. The period is locked and AED ${fmtAED(v.payable)} moved to VAT due to the FTA.`)} data-testid="vat-file">{ended ? 'Mark as filed with the FTA' : 'File after the period ends'}</Btn>}
-            {filed && !filed.paidOn && filed.payable > 0 && <><select value={bank} onChange={e => setBank(e.target.value)} aria-label="Pay from">{banks.map(b => <option key={b.code} value={b.code}>{b.name}</option>)}</select>
+            {filed && !filed.paidOn && filed.payable > 0 && <><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} aria-label="Pay from">{banks.map(b => <option key={b.code} value={b.code}>{b.name}</option>)}</MasterSelect>
               <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => payVatReturn(d, filed.id, bank, user.id), `VAT for ${p.label} paid to the FTA.`)} data-testid="vat-pay">Pay {fmtAED(filed.payable)} to the FTA</Btn></>}
             {filed?.paidOn && <span className="ok-text"><CheckCircle2 size={15} /> Paid {fmtDate(filed.paidOn)}</span>}
           </div>

@@ -97,7 +97,7 @@ export function BillNew({ poId }: { poId?: string }) {
           <div className="field-wide">
             <table className="dt jv-table" data-testid="bill-items"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price (before VAT)</th><th className="num">Amount</th><th /></tr></thead>
               <tbody>{glines.map((l, i) => <tr key={i}>
-                <td><select value={l.sku} onChange={e => gset(i, 'sku', e.target.value)} aria-label={`Item line ${i + 1}`} data-testid={`bill-item-${i}`}><option value="">Choose…</option>{idx.data.items.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</select></td>
+                <td><MasterSelect kind="item" newOnServer value={l.sku} onChange={v => gset(i, 'sku', v)} aria-label={`Item line ${i + 1}`} testid={`bill-item-${i}`}><option value="">Choose…</option>{idx.data.items.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</MasterSelect></td>
                 <td className="num"><input type="number" min={0} step="any" className="amt" value={l.qty} onChange={e => gset(i, 'qty', e.target.value)} aria-label={`Quantity line ${i + 1}`} data-testid={`bill-qty-${i}`} /></td>
                 <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.price} onChange={e => gset(i, 'price', e.target.value)} aria-label={`Price line ${i + 1}`} data-testid={`bill-price-${i}`} /></td>
                 <td className="num">{fmtAED(round2(Number(l.qty || 0) * Number(l.price || 0)))}</td>
@@ -145,7 +145,7 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
     <Drawer title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!due} data-testid="pay-save">Record payment of {fmtAED(Number(amt || due))}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" wide><select value={sup} onChange={e => setSup(e.target.value)} disabled={!!billId} data-testid="pay-supplier">{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-        <Field label="Pay from"><select value={bank} onChange={e => setBank(e.target.value)}>{banks(idx.data.accounts).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
+        <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)}>{banks(idx.data.accounts).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Payment date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
         <Field label="Amount" hint={`Open: ${fmtAED(due)}`}><input type="number" min={0} step="0.01" value={amt} placeholder={due.toFixed(2)} onChange={e => setAmt(e.target.value)} data-testid="pay-amount" /></Field>
       </div>
@@ -214,7 +214,7 @@ export function JournalNew() {
         <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>
       <table className="dt jv-table"><thead><tr><th>Account</th><th className="num">Debit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th className="num">Credit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
-          <td><select value={l.account} onChange={e => set(i, 'account', e.target.value)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
+          <td><MasterSelect kind="account" newOnServer value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
           <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.debit} onChange={e => set(i, 'debit', e.target.value)} aria-label={`Debit line ${i + 1}`} data-testid={`jv-dr-${i}`} /></td>
           <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={`Credit line ${i + 1}`} data-testid={`jv-cr-${i}`} /></td>
           <td>{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>

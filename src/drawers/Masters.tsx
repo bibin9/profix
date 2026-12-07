@@ -170,7 +170,7 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
         </Modal>}
         <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>Location</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">Rate (AED)</th>{f.batchTracked && <><th>Batch no.</th><th>Made on</th><th>Expiry</th></>}<th className="num">Value</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
-            <td><select value={l.wh} onChange={e => setOsLine(i, { wh: e.target.value })} aria-label={`Opening location ${i + 1}`} data-testid={`item-os-wh-${i}`}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td>
+            <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
             <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
             <td className="num"><input type="number" min={0} step={0.01} value={l.rate} placeholder={f.cost ? String(f.cost) : ''} onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
             {f.batchTracked && <><td><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>

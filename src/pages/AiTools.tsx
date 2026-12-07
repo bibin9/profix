@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { FileScan, Upload, CheckCircle2, AlertTriangle, Ruler, Landmark, LineChart } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { classify, readBill, readDelivery, readEid, samples, postBillDraft, postDeliveryDraft, addEmployeeFromEid, type BillDraft, type DeliveryDraft, type EidDraft } from '../lib/docread'
@@ -57,14 +58,14 @@ export function DocReader() {
           {text && !draft && <Btn variant="primary" onClick={() => read(text)} data-testid="doc-read">Read</Btn>}
           {note && <p className="small muted" data-testid="doc-note">{note}</p>}
           {draft?.kind === 'bill' && <div className="form-grid" data-testid="doc-draft-bill">
-            <Field label="Supplier"><select className={sureCls(draft.supplierId.sure)} value={draft.supplierId.value} onChange={e => set<BillDraft>({ supplierId: { value: e.target.value, sure: true } })} data-testid="docb-supplier"><option value="">Choose…</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+            <Field label="Supplier"><MasterSelect kind="supplier" newOnServer className={sureCls(draft.supplierId.sure)} value={draft.supplierId.value} onChange={v => set<BillDraft>({ supplierId: { value: v, sure: true } })} testid="docb-supplier"><option value="">Choose…</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
             <Field label="Supplier invoice no."><input className={sureCls(draft.supplierRef.sure)} value={draft.supplierRef.value} onChange={e => set<BillDraft>({ supplierRef: { value: e.target.value, sure: true } })} data-testid="docb-ref" /></Field>
             <Field label="Invoice date"><input type="date" className={sureCls(draft.date.sure)} value={draft.date.value} onChange={e => set<BillDraft>({ date: { value: e.target.value, sure: true } })} /></Field>
             <Field label="Net"><input className={sureCls(draft.net.sure)} value={String(draft.net.value)} onChange={e => set<BillDraft>({ net: { value: Number(e.target.value) || 0, sure: true } })} inputMode="decimal" data-testid="docb-net" /></Field>
             <Field label="VAT"><input className={sureCls(draft.vat.sure)} value={String(draft.vat.value)} readOnly /></Field>
             <Field label="Total"><input className={sureCls(draft.total.sure)} value={String(draft.total.value)} readOnly data-testid="docb-total" /></Field>
             {draft.poId.value ? <Field label="Purchase order"><input value={d.pos.find(p => p.id === draft.poId.value)?.no ?? ''} readOnly /></Field>
-              : <Field label="Expense account"><select className={sureCls(draft.account.sure)} value={draft.account.value} onChange={e => set<BillDraft>({ account: { value: e.target.value, sure: true } })} data-testid="docb-account">{d.accounts.filter(a => a.type === 'Expense' && !a.system).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
+              : <Field label="Expense account"><MasterSelect kind="account" newOnServer className={sureCls(draft.account.sure)} value={draft.account.value} onChange={v => set<BillDraft>({ account: { value: v, sure: true } })} testid="docb-account">{d.accounts.filter(a => a.type === 'Expense' && !a.system).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>}
             <Field label="Description" wide><input value={draft.memo} onChange={e => set<BillDraft>({ memo: e.target.value })} /></Field>
           </div>}
           {draft?.kind === 'delivery' && <div data-testid="doc-draft-delivery">

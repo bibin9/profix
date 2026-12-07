@@ -1,4 +1,5 @@
 import { SRNNew, SRNView } from './Selling'
+import { BankDrawer } from '../pages/ServerMasters'
 import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
 import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
@@ -92,6 +93,7 @@ function one(d: DrawerSpec, k: string) {
     case 'unit-new': return <UnitForm key={k} pick={d.pick} compound={d.compound} />
     case 'branch-new': return <BranchForm key={k} />
     case 'account-new': return <AccountForm key={k} pick={d.pick} type={d.type} groupId={d.groupId} />
+    case 'bank-new': return <BankDrawer key={k} pick={d.pick} />
     case 'account': return <AccountEditForm key={k} code={d.code} />
     case 'group': return <GroupForm key={k} id={d.id} parentId={d.parentId} />
     case 'bill': return <BillView key={k} id={d.id} />

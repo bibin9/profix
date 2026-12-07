@@ -1596,3 +1596,23 @@ test('masters on the server: stock categories and groups, your own list on items
   await expect(d3.getByTestId('party-cc').locator('option[value="PRJ"]')).toHaveCount(1)
   await shot(page, 'srv-82-sales-customer-no-new-cost-centre')
 })
+
+test('"+ New" on payment screens: finance adds a bank account from the receipt form and it is picked straight away', async ({ page }) => {
+  await signInMarwa(page, 'arjun')
+  await page.goto('/#/finance/receipts')
+  await page.getByTestId('rcpt-new').click()
+  const dr = page.locator('.drawer').last()
+  await dr.getByTestId('rcpt-bank').selectOption('__new__')
+  const nb = page.locator('.drawer').last()
+  await expect(nb).toContainText('New bank account')
+  await nb.getByTestId('bank-name').fill('Mashreq Bank')
+  await nb.getByTestId('bank-acc-no').fill('019100223344')
+  await nb.getByTestId('bank-swift').fill('BOMLAEAD')
+  await shot(page, 'srv-83-new-bank-from-receipt')
+  await nb.getByTestId('bank-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Bank account added as ledger 11\d\d/)
+  const banks = await apiGet<{ bankName: string; account: string }[]>(page, '/bank-accounts')
+  const m = banks.find(b => b.bankName === 'Mashreq Bank')!
+  await expect(page.locator('.drawer').last().getByTestId('rcpt-bank')).toHaveValue(m.account)
+  await shot(page, 'srv-84-receipt-with-new-bank')
+})

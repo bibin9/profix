@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { factorOf, findByCode, unitPrice } from '../lib/units'
 import { ScanLine, Minus, Plus, Trash2, Banknote, CreditCard, Lock, Unlock, Receipt, Store, Printer, Layers } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -87,7 +88,7 @@ export function PosPage() {
       {server && !tills.length && <Section title="Set up a till">
         {canSetUpTill ? <div className="inline-form" data-testid="pos-newtill">
           <Field label="Till name"><input value={newTill.name} onChange={e => setNewTill(v => ({ ...v, name: e.target.value }))} placeholder="e.g. Showroom till" data-testid="pos-till-name" /></Field>
-          <Field label="Sells from"><select value={newTill.wh} onChange={e => setNewTill(v => ({ ...v, wh: e.target.value }))} data-testid="pos-till-wh"><option value="">Choose a store</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+          <Field label="Sells from"><MasterSelect kind="warehouse" newOnServer value={newTill.wh} onChange={x => setNewTill(v => ({ ...v, wh: x }))} testid="pos-till-wh"><option value="">Choose a store</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Btn variant="primary" icon={<Store size={16} />} disabled={busy || !newTill.name.trim() || !newTill.wh} onClick={() => void serverAct(() => posTerminalOnServer(newTill.name.trim(), newTill.wh), 'Till ready. Open a shift to start selling.').then(r => { if (r) { setNewTill({ name: '', wh: '' }); setTill(r.id) } })} data-testid="pos-till-add">Add till</Btn>
         </div> : <p className="muted">No till is set up for your branches yet. Ask the owner or Finance to add one.</p>}
       </Section>}

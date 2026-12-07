@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Landmark, FileCheck2, Wallet, AlarmClock, Ship } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { lcs, trs, openLc, docsReceived, settleLc, repayTr, cancelLc, lcSummary, trInterest, type LetterOfCredit } from '../lib/lc'
@@ -46,7 +47,7 @@ export function LcPage() {
 
       {f && <Section title="Open a letter of credit">
         <div className="form-grid" data-testid="lc-form">
-          <Field label="Supplier (beneficiary)"><select value={f.supplierId} onChange={set('supplierId')} data-testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Supplier (beneficiary)"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => setF(x => x && ({ ...x, supplierId: v }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
           <Field label="Purchase order" hint="Optional"><select value={f.poId} onChange={set('poId')}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account"><select value={f.bankAccount} onChange={set('bankAccount')} data-testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>

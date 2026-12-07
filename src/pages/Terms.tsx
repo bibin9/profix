@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { CalendarClock, HandCoins, Receipt, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { advances, advLeft, advRecovered, applyTermsTo, assignTerms, openInstalments, payAdvance, recoverAdvance, recoverableBills, saveTerms, schedule, suggestedRecovery, termsList, type TermLine } from '../lib/terms'
@@ -42,7 +43,7 @@ export function SupplierAdvancesPage() {
           <Field label="Against order (optional)"><select value={f.poId} onChange={e => setF({ ...f, poId: e.target.value })} data-testid="adv-po"><option value="">No order: a contract or mobilisation advance</option>{pos.map(p => <option key={p.id} value={p.id}>{p.no} · {fmtAED(p.lines.reduce((s, l) => s + l.qty * l.cost, 0))}</option>)}</select></Field>
           <Field label="Amount (AED)"><input value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} inputMode="decimal" data-testid="adv-amount" /></Field>
           <Field label="Recover from each bill" hint="100% recovers it from the next bill; 20% holds back a fifth of each progress bill"><select value={f.recoveryPct} onChange={e => setF({ ...f, recoveryPct: e.target.value })} data-testid="adv-pct">{[100, 50, 25, 20, 10].map(n => <option key={n} value={n}>{n}%</option>)}</select></Field>
-          <Field label="Paid from"><select value={f.bankAccount} onChange={e => setF({ ...f, bankAccount: e.target.value })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></Field>
+          <Field label="Paid from"><MasterSelect kind="bank" newOnServer value={f.bankAccount} onChange={v => setF({ ...f, bankAccount: v })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</MasterSelect></Field>
           <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. Mobilisation advance, 10% of subcontract" /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = payAdvance(dd, { supplierId: f.supplierId, poId: f.poId, amount: Number(f.amount), recoveryPct: Number(f.recoveryPct), bankAccount: f.bankAccount, note: f.note }, user.id).id }, 'Advance paid. It sits in Advances to Suppliers until it is recovered.')) { setAdd(false); setSel(id); setF({ ...f, amount: '', note: '' }) } }} data-testid="adv-save">Pay advance</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
