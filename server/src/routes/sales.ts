@@ -162,7 +162,8 @@ async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc 
     `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", c.name AS "customerName", c.trn AS "customerTrn",
             json_build_object('address', c.address, 'address2', c.address2, 'area', c.area, 'city', c.city, 'state', c.state, 'country', c.country, 'poBox', c.po_box, 'postalCode', c.postal_code) AS "customerAddress",
             v.so_id AS "soId", o.doc_no AS "soNo", v.wh, w.name AS "whName", v.branch_id AS "branchId", v.subtotal, v.vat, v.total, v.paid, v.credited,
-            v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef"
+            v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef", v.sale_type AS "saleType", v.salesman_id AS "salesmanId",
+            (SELECT name FROM app_user u WHERE u.company_id=v.company_id AND u.id=v.salesman_id) AS "salesmanName"
        FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id JOIN warehouse w ON w.company_id=v.company_id AND w.id=v.wh
        LEFT JOIN sales_order o ON o.company_id=v.company_id AND o.id=v.so_id
       WHERE v.company_id=$1 AND v.id=$2`, [companyId, id])
@@ -191,15 +192,17 @@ function invoiceActions(p: Principal, v: IDoc) {
 }
 
 /** Post a tax invoice. Dr Accounts Receivable, Cr Sales and VAT output. Stock stays reserved until delivery. */
-async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string;
+async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string;
   lines: { soLineNo?: number; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal }[] }) {
   const subtotal = f.lines.reduce((s, l) => s.plus(l.net), D(0)), vat = f.lines.reduce((s, l) => s.plus(l.vat), D(0)), total = subtotal.plus(vat)
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'INV', f.date)
-  const due = addDays(f.date, f.cust.credit_days)
-  await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by)
-                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-    [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId])
+  // A cash sale is due the day it is made; a credit sale after the customer's credit days.
+  const saleType = f.saleType ?? 'credit'
+  const due = saleType === 'cash' ? f.date : addDays(f.date, f.cust.credit_days)
+  await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, sale_type, salesman_id)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+    [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId ?? p.userId])
   let n = 0
   for (const l of f.lines)
     await tx.query(`INSERT INTO sales_invoice_line (company_id, invoice_id, line_no, so_line_no, sku, description, stock, qty, unit_price, discount, tax_code, vat_rate, net, vat)
@@ -215,6 +218,35 @@ async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: 
 
 const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500) })
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500) })
+
+const SaleIn = {
+  saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).optional(),
+  // Cash taken at the counter with the sale, into a cash or bank account.
+  payment: z.object({ bankAccount: z.string().min(1), amount: decIn('Amount received', 2, true), reference: z.string().max(60).default('') }).optional(),
+}
+async function salesman(tx: Tx, companyId: string, id: string) {
+  const u = (await tx.query<{ id: string; active: boolean }>('SELECT id, active FROM app_user WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
+  if (!u || !u.active) throw badRequest('Choose an active salesman.')
+  return u.id
+}
+/** Money received with the invoice: a receipt allocated to it (Dr cash or bank, Cr Accounts Receivable). */
+async function receiveWithInvoice(tx: Tx, p: Principal, f: { date: string; customer: { id: string; name: string }; invoiceId: string; invoiceNo: string; total: Decimal; branchId: string;
+  payment: { bankAccount: string; amount: Decimal; reference: string } }) {
+  const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, f.payment.bankAccount])).rows[0]
+  if (!bank || !bank.active || !bank.bank) throw badRequest('Receive into a bank or cash account.')
+  if (f.payment.amount.gt(f.total)) throw badRequest(`The amount received (${f.payment.amount.toFixed(2)}) is more than the invoice (${f.total.toFixed(2)}). Record any extra as a separate receipt.`)
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'RCT', f.date)
+  await tx.query(`INSERT INTO customer_receipt (company_id, id, doc_no, doc_date, customer_id, bank_account, amount, advance, reference, branch_id, posted_by)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10)`,
+    [p.companyId, id, docNo, f.date, f.customer.id, f.payment.bankAccount, f.payment.amount.toFixed(2), f.payment.reference, f.branchId, p.userId])
+  await tx.query('INSERT INTO customer_receipt_allocation (company_id, receipt_id, invoice_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, f.invoiceId, f.payment.amount.toFixed(2)])
+  await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, f.invoiceId, f.payment.amount.toFixed(2)])
+  await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'customer_receipt', sourceId: id,
+    narration: `Receipt ${docNo} from ${f.customer.name} with invoice ${f.invoiceNo}`,
+    lines: [{ account: f.payment.bankAccount, debit: f.payment.amount }, { purpose: 'ar', credit: f.payment.amount, partyId: f.customer.id }] })
+  return { id, docNo }
+}
 
 export async function salesRoutes(app: FastifyInstance) {
   const db = app.db
@@ -432,7 +464,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     requireSell(p)
     const id = (req.params as { id: string }).id
-    const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true) })).optional() }).parse(req.body ?? {})
+    const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true) })).optional(), ...SaleIn }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
       const o0 = await readSO(tx, p.companyId, id)
       if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Sales order')
@@ -461,7 +493,10 @@ export async function salesRoutes(app: FastifyInstance) {
         lines.push({ soLineNo: l.lineNo, sku: l.sku, description: l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice: D(l.unitPrice), discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat })
         await tx.query(`UPDATE sales_line SET invoiced_qty = invoiced_qty + $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, w.qty.toFixed(4)])
       }
-      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines })
+      const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]?.created_by
+      const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : (soBy ?? p.userId)
+      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm })
+      if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: o.branchId, payment: b.payment })
       const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])).rows[0].left
       await tx.query(`UPDATE sales_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'invoiced' : 'partly_invoiced'])
       await audit(tx, p, 'invoice', 'sales_order', id, { status: st }, { invoice: inv.docNo, total: inv.total.toFixed(2) }, req.ip)
@@ -475,15 +510,19 @@ export async function salesRoutes(app: FastifyInstance) {
   app.post('/sales-invoices', async req => {
     const p = me(req)
     requireSell(p)
-    const b = SOIn.parse(req.body)
+    const b = SOIn.extend(SaleIn).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
       const priced = await priceLines(tx, p, c, b.lines)
-      await checkCredit(tx, p.companyId, c, priced.total)
-      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef,
+      // A cash sale paid in full at the counter owes nothing; anything left unpaid counts against the credit limit.
+      const unpaid = priced.total.minus(b.payment?.amount ?? 0)
+      if (unpaid.gt(0)) await checkCredit(tx, p.companyId, c, unpaid)
+      const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : p.userId
+      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
+      if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
       const v = (await readInvoice(tx, p.companyId, inv.id))!
       return { ...v, actions: invoiceActions(p, v), journal: inv.journal }
@@ -729,6 +768,92 @@ export async function salesRoutes(app: FastifyInstance) {
         WHERE l.company_id=$1 AND v.customer_id=$2 AND l.sku=$3 AND ($4::text[] IS NULL OR v.branch_id = ANY($4))
         ORDER BY v.doc_date DESC, v.doc_no DESC LIMIT $5`, [p.companyId, q.customerId, q.sku, branches, q.limit])
     return { customerId: q.customerId, sku: q.sku, last: r.rows[0] ?? null, history: r.rows }
+  })
+
+  // ---- Cash sale collection ------------------------------------------------
+  /**
+   * When each cash sale's money actually came in. A cash sale is settled on the date of the receipt or credit
+   * note that cleared it; days to collect = settled date − invoice date. Late = more than the company's
+   * allowed days. Management (finance view) sees every salesman; a salesperson sees their own sales.
+   */
+  const cashRows = async (p: Principal, f: { from?: string; to?: string; salesmanId?: string; asOf: string }) => {
+    const mineOnly = !can(p, 'finance', 'view')
+    const branches = p.branches === 'all' ? null : p.branches
+    const r = await cq(db, p.companyId,
+      `WITH settle AS (
+         SELECT x.invoice_id, max(x.d) AS last_date FROM (
+           SELECT a.invoice_id, r.doc_date AS d FROM customer_receipt_allocation a JOIN customer_receipt r ON r.company_id=a.company_id AND r.id=a.receipt_id WHERE a.company_id=$1
+           UNION ALL SELECT n.invoice_id, n.doc_date FROM credit_note n WHERE n.company_id=$1) x GROUP BY x.invoice_id)
+       SELECT v.id AS "invoiceId", v.doc_no AS "docNo", v.doc_date AS date, v.customer_id AS "customerId", c.name AS "customerName",
+              v.salesman_id AS "salesmanId", u.name AS "salesmanName", v.branch_id AS "branchId", v.total, v.total - v.paid - v.credited AS outstanding,
+              CASE WHEN v.paid + v.credited >= v.total THEN s.last_date END AS "settledOn",
+              CASE WHEN v.paid + v.credited >= v.total THEN s.last_date - v.doc_date END AS "daysToCollect",
+              CASE WHEN v.paid + v.credited < v.total THEN $2::date - v.doc_date END AS "daysOpen",
+              co.cash_collect_days AS "allowedDays"
+         FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
+         JOIN company co ON co.id=v.company_id
+         LEFT JOIN app_user u ON u.company_id=v.company_id AND u.id=v.salesman_id
+         LEFT JOIN settle s ON s.invoice_id=v.id
+        WHERE v.company_id=$1 AND v.sale_type='cash' AND v.doc_date <= $2
+          AND ($3::date IS NULL OR v.doc_date >= $3) AND ($4::date IS NULL OR v.doc_date <= $4)
+          AND ($5::text IS NULL OR v.salesman_id = $5) AND ($6::text[] IS NULL OR v.branch_id = ANY($6))
+        ORDER BY v.doc_date DESC, v.doc_no DESC`,
+      [p.companyId, f.asOf, f.from ?? null, f.to ?? null, mineOnly ? p.userId : (f.salesmanId ?? null), branches])
+    return r.rows.map(x => {
+      const allowed = Number(x.allowedDays)
+      const status = x.settledOn ? (Number(x.daysToCollect) <= allowed ? 'collected' : 'collected_late') : (Number(x.daysOpen) > allowed ? 'overdue' : 'open')
+      return { ...x, status }
+    })
+  }
+
+  app.get('/sales/cash-collection', async req => {
+    const p = me(req)
+    requireSalesView(p)
+    const q = z.object({ from: dateStr.optional(), to: dateStr.optional(), salesmanId: z.string().optional(), asOf: dateStr.optional() }).parse(req.query)
+    const rows = await cashRows(p, { ...q, asOf: q.asOf ?? today() })
+    const by = new Map<string, { salesmanId: string; salesmanName: string; cashSales: number; amount: Decimal; collected: number; collectedLate: number; overdue: number; overdueAmount: Decimal; days: number; settled: number }>()
+    for (const r of rows) {
+      const k = r.salesmanId ?? ''
+      const g = by.get(k) ?? { salesmanId: k, salesmanName: r.salesmanName ?? '', cashSales: 0, amount: D(0), collected: 0, collectedLate: 0, overdue: 0, overdueAmount: D(0), days: 0, settled: 0 }
+      g.cashSales++; g.amount = g.amount.plus(r.total)
+      if (r.status === 'collected') g.collected++
+      if (r.status === 'collected_late') g.collectedLate++
+      if (r.status === 'overdue') { g.overdue++; g.overdueAmount = g.overdueAmount.plus(r.outstanding) }
+      if (r.settledOn) { g.days += Number(r.daysToCollect); g.settled++ }
+      by.set(k, g)
+    }
+    const salesmen = [...by.values()].map(g => ({ salesmanId: g.salesmanId, salesmanName: g.salesmanName, cashSales: g.cashSales, amount: g.amount.toFixed(2),
+      collectedOnTime: g.collected, collectedLate: g.collectedLate, overdue: g.overdue, overdueAmount: g.overdueAmount.toFixed(2),
+      avgDaysToCollect: g.settled ? (g.days / g.settled).toFixed(1) : null })).sort((a, b) => b.overdue - a.overdue || b.collectedLate - a.collectedLate)
+    return { allowedDays: rows[0]?.allowedDays ?? (await cq(db, p.companyId, 'SELECT cash_collect_days FROM company WHERE id=$1', [p.companyId])).rows[0].cash_collect_days, salesmen, rows }
+  })
+
+  /** Alerts for the signed-in user: cash sales not collected within the allowed days (all for management, own for a salesperson). */
+  app.get('/alerts', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) return []
+    const rows = (await cashRows(p, { asOf: today() })).filter(r => r.status === 'overdue')
+    return rows.map(r => ({
+      type: 'cash_sale_uncollected', severity: Number(r.daysOpen) > Number(r.allowedDays) + 7 ? 'high' : 'medium',
+      invoiceId: r.invoiceId, docNo: r.docNo, customerName: r.customerName, salesmanName: r.salesmanName, amount: r.outstanding, daysOpen: Number(r.daysOpen),
+      message: `Cash sale ${r.docNo} to ${r.customerName} by ${r.salesmanName ?? 'unknown'}: AED ${D(r.outstanding).toFixed(2)} not collected after ${r.daysOpen} days.`,
+    }))
+  })
+
+  app.get('/settings/cash-collection', async req => {
+    const p = me(req)
+    return (await cq(db, p.companyId, 'SELECT cash_collect_days AS "cashCollectDays" FROM company WHERE id=$1', [p.companyId])).rows[0]
+  })
+  app.put('/settings/cash-collection', async req => {
+    const p = me(req)
+    if (!can(p, 'settings', 'create')) throw forbidden('Only an administrator can change this setting.')
+    const b = z.object({ cashCollectDays: z.number().int().min(0).max(30) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('SELECT cash_collect_days FROM company WHERE id=$1', [p.companyId])).rows[0]
+      await tx.query('UPDATE company SET cash_collect_days=$2 WHERE id=$1', [p.companyId, b.cashCollectDays])
+      await audit(tx, p, 'update', 'company_setting', 'cash_collect_days', before, b, req.ip)
+      return b
+    })
   })
 
   /** Receivables by customer, aged by days past due (invoice date plus the customer's credit days). */

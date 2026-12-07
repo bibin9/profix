@@ -137,6 +137,17 @@ Each customer and supplier has a full main address (address lines, area, city, e
 postal code), and any number of extra addresses such as delivery sites, one of them the default for delivery.
 Invoices return the customer's address for printing.
 
+## Cash sales and credit sales
+
+Every invoice is a cash sale or a credit sale and carries the salesman (the order's creator or the user, or one
+chosen). A credit sale is due after the customer's credit days. A cash sale is due the day it is made, and money
+taken at the counter can be recorded with the invoice into a cash or bank account. A cash sale left unpaid still
+counts against the credit limit, so booking credit as "cash" does not get round it. The company sets how many days a
+cash sale may stay uncollected. `/api/sales/cash-collection` shows each cash sale's days to collect and status
+(collected, collected late, open, overdue) with a summary per salesman; management sees all, a salesperson their own.
+`/api/alerts` flags cash sales not collected in time to management and to the salesperson. Sale type and salesman
+cannot be changed after posting.
+
 ## API
 
 | Method | Path | Who |
@@ -180,6 +191,9 @@ Invoices return the customer's address for printing.
 | GET | /api/items/lookup/:code | inventory, sales or procurement: view |
 | GET | /api/sales/last-prices | sales or finance: view |
 | GET | /api/purchase-bills/:id/landed-cost | finance: view |
+| GET | /api/sales/cash-collection | sales or finance: view (sales sees own) |
+| GET | /api/alerts | signed in |
+| GET, PUT | /api/settings/cash-collection | signed in / settings: create |
 | GET, POST, PUT | /api/customers/:id/addresses, /api/suppliers/:id/addresses(/:addressId) | crm, sales or procurement: view / create |
 
 ## Next
