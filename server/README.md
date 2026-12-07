@@ -87,6 +87,27 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 - Each order returns the actions this user can take next (edit, confirm, receive, close, cancel, bill).
 - Foreign currency suppliers are held back until multi-currency is added.
 
+## Sales
+
+- **Quotation:** draft for a branch, valid for a number of days, convert to a sales order once (not after it expires), or mark lost with a reason.
+- **Sales order:** draft, confirm, invoice in full or in part, close (stop waiting for the rest) or cancel (only before
+  any invoice). Confirming checks the customer's credit limit (open invoices plus confirmed orders) and reserves what
+  the warehouse has available; anything short is reported, not refused.
+- **Tax invoice:** from an order or directly. Prices are checked against the item's minimum price after discount. An
+  export customer is zero rated; reverse charge is refused on sales. Dr Accounts Receivable / Cr Sales and VAT Output.
+  A lead or qualified prospect becomes a customer with their first invoice. Due date follows the customer's credit days.
+- **Delivery note:** by the warehouse of the invoice's branch, in full or in part. It uses the order's reservation
+  first, then free stock, and never takes stock below zero. Service lines need no delivery. Dr Cost of Goods Sold / Cr Inventory at average cost.
+- **Credit note:** by finance, by line and quantity. Goods taken back return to stock at the cost they left at
+  (Dr Inventory / Cr Cost of Goods Sold). A credit without a return first cancels what is still undelivered and
+  releases its reservation; beyond that it is a price allowance. The part of a credit beyond what is still owed is
+  held for the customer as an advance (refund due).
+- **Customer receipt:** into a bank or cash account, settling one or more invoices; any remainder is an advance.
+- **Receivables:** aged by days past due, limited to the branches the user can see.
+- Each document returns the actions this user can take next (edit, confirm, convert, lost, invoice, close, cancel,
+  deliver, receive payment, credit note), so a button shows only when it is the valid next step.
+- Posted invoices, deliveries, receipts and credit notes cannot be changed or deleted, even directly in the database.
+
 ## API
 
 | Method | Path | Who |
@@ -115,8 +136,17 @@ Built new for PROfix, reusing proven pieces (read only) from two earlier project
 | GET, POST | /api/purchase-bills | finance: view / create |
 | POST | /api/supplier-payments | finance: post |
 | GET | /api/payables | finance: view |
+| GET, POST | /api/quotations, /api/quotations/:id | sales: view / create, in the quotation's branch |
+| POST | /api/quotations/:id/convert, /lost | sales: create |
+| GET, POST, PUT | /api/sales-orders, /api/sales-orders/:id | sales: view / create |
+| POST | /api/sales-orders/:id/confirm, /cancel, /close | sales: create |
+| POST | /api/sales-orders/:id/invoice, /api/sales-invoices | sales or finance: create |
+| GET | /api/sales-invoices, /api/sales-invoices/:id | sales or finance: view |
+| POST | /api/sales-invoices/:id/deliver | sales: post, in the invoice's branch |
+| POST | /api/sales-invoices/:id/credit-note | finance: create |
+| POST | /api/customer-receipts | finance: post |
+| GET | /api/receivables | sales or finance: view |
 
 ## Next
 
-Sales (quotation, order, invoice, delivery note, receipt,
-credit note) postings with double-entry accounting, moving the prototype's posting rules (`src/lib/engine.ts`) to the server.
+Connect the PROfix screens to this server, then run every business flow end to end for each role with screenshots.
