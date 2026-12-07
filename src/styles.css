@@ -55,6 +55,12 @@ h3 { font-size: 1em; margin: 0; font-weight: 600; }
 .sb-subitem { display: block; width: 100%; text-align: start; background: none; border: 0; color: #a9b8cc; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: .93em; }
 .sb-subitem:hover { color: #fff; background: var(--navy-2); }
 .sb-subitem.active { color: #fff; background: rgba(45, 212, 191, .14); font-weight: 600; }
+.msub-head { display: flex !important; align-items: center; gap: 6px; font-weight: 600; }
+.msub-chev { transition: transform .15s; flex: none; } .msub-chev.open { transform: rotate(90deg); }
+.sb-sub .msub-item { padding-inline-start: 29px; }
+.tn-menu .msub-head { padding-inline-start: 37px; } .tn-menu .msub-item { padding-inline-start: 56px; display: block; width: 100%; }
+.tn-menu .msub-head.here, .sb-sub .msub-head.here { color: var(--teal-2); }
+.sb-sub .msub-head.here { color: #fff; }
 .sb-subhead { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #8296b0; padding: 10px 10px 4px; display: flex; gap: 6px; align-items: center; }
 .sb-collapse { display: flex; align-items: center; gap: 8px; background: none; border: 0; border-top: 1px solid var(--navy-3); color: #9fb0c6; padding: 14px 18px; cursor: pointer; }
 .sb-collapse:hover:not(:disabled) { color: #fff; }

@@ -1184,7 +1184,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ] },
 }
 
-/* Masters and Reports are grouped like Transactions: one help page per group. */
+/* Reports are grouped like Transactions: one help page per group. */
 const GROUPS: [string, string, string, string][] = [
   ['sales', 'Sales', 'price lists, salesmen and customers', 'Sales Reports (every sales report from the old ERP), salesman reports, customer last rates and sales analytics'],
   ['purchase', 'Purchase', 'suppliers', 'supplier last rates, scorecards, purchase analytics and open purchase orders'],
@@ -1194,13 +1194,22 @@ const GROUPS: [string, string, string, string][] = [
   ['production', 'Production & Projects', 'bills of materials', 'BOM, work order, production planning, project and timesheet reports'],
   ['crm', 'CRM', 'contacts and lead scoring', 'CRM reports, forecast against target, lost opportunities and the pipeline'],
 ]
-for (const [id, label, masters, reports] of GROUPS) {
-  SCREEN_HELP[`masters:${id}`] = { purpose: `${label} masters in one place: ${masters}. Grouped the same way as Transactions.`, steps: [
+/* Masters come in four groups, each opening in place in the menu. */
+const MASTER_HELP: [string, string, string][] = [
+  ['finance', 'Accounts', 'the chart of accounts, payment terms, bank rules and currencies'],
+  ['inventory', 'Inventory', 'items, variants, units, paper, categories, price lists, bills of materials, and branches and warehouses'],
+  ['hr', 'HR & Payroll', 'employees, departments and punching machines'],
+  ['crm', 'CRM', 'customers, suppliers, contacts, salesmen and lead scoring'],
+]
+for (const [id, label, masters] of MASTER_HELP) {
+  SCREEN_HELP[`masters:${id}`] = { purpose: `${label} masters in one place: ${masters}. In the menu, click ${label} under Masters to open the list in place.`, steps: [
     { title: 'Set up a list', clicks: [
       { do: 'Click a card to open the full list.', see: 'The list opens with its own search, filters and export.' },
       { do: 'Or click New on the card to add one record straight away.' },
     ] },
   ] }
+}
+for (const [id, label, , reports] of GROUPS) {
   SCREEN_HELP[`reports:${id}`] = { purpose: `${label} reports: ${reports}.`, steps: [
     { title: 'Open a report', clicks: [
       { do: 'The six main reports show first. Click More reports to see the rest of the group.' },

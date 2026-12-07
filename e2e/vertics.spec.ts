@@ -41,13 +41,20 @@ test('Report builder: two group levels, footer sums and month-wise pivot', async
   await expect(page.getByTestId('rb-table').locator('thead')).toContainText('Monthly average')
 })
 
-test('Masters and Reports are grouped by area like Transactions, with the main reports first and More for the rest', async ({ page }, info) => {
+test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening in place; Reports have the main reports first and More for the rest', async ({ page }, info) => {
   await page.goto('/#/masters')
   await page.getByTestId('topnav-masters').click()
   const menu = page.locator('.tn-menu')
-  for (const g of ['Sales', 'Purchase', 'Inventory', 'Finance', 'HR & Payroll']) await expect(menu.getByRole('menuitem', { name: g, exact: true })).toBeVisible()
+  for (const g of ['Accounts', 'Inventory', 'HR & Payroll', 'CRM']) await expect(menu.getByRole('menuitem', { name: g, exact: true })).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: 'Customers', exact: true })).toHaveCount(0)
+  // a group opens in place, in the menu, without leaving the page
   await menu.getByRole('menuitem', { name: 'Inventory', exact: true }).click()
+  await expect(menu.getByRole('menuitem', { name: 'Items', exact: true })).toBeVisible()
+  await expect(page.getByTestId('masters-home')).toBeVisible()
+  await menu.getByRole('menuitem', { name: 'Items', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Items', level: 1 })).toBeVisible()
+  // the group page is still there from All Masters
+  await page.goto('/#/masters/inventory')
   await expect(page.getByRole('heading', { name: 'Inventory masters', level: 1 })).toBeVisible()
   await expect(page.getByTestId('ms-items')).toBeVisible()
   await expect(page.getByTestId('ms-customers')).toHaveCount(0)

@@ -7,7 +7,7 @@ import { companyHidesPage, isAdvanced } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
 import { cx } from './lib/util'
-import { masterById, masterOf, isMasterPage, isMasterGroup } from './lib/masters'
+import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
 import { REPORT_PAGE_GROUP } from './reports/builder'
 import { TRANSACTIONS, REPORT_GROUPS } from './lib/transactions'
 import type { Route } from './lib/store'
@@ -44,6 +44,38 @@ function curIn(route: Route, defaultPage: (m: ModuleId) => string, id: ModuleId)
   if (id === 'reports' && route.module === 'reports') return REPORT_PAGE_GROUP[rp] && !REPORT_MAIN.slice(0, 6).includes(rp) ? REPORT_PAGE_GROUP[rp] : rp
   return route.module === id && !x ? rp : null
 }
+/**
+ * Masters in the menu: All Masters, then Accounts, Inventory, HR & Payroll and CRM. Each group opens in place to
+ * list its master screens, so a master is two clicks away without leaving the menu. The group the current screen
+ * belongs to starts open.
+ */
+function MasterSubmenu({ variant, here, onGo }: { variant: 'sb' | 'tn'; here: string | null; onGo: (r: Route) => void }) {
+  const app = useApp()
+  const pages = app.pagesOf('masters')
+  const masters = pages.map(p => masterById(p.id)).filter(x => !!x)
+  const groups = MASTER_GROUPS.filter(g => masters.some(m => m.group === g.id))
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const isOpen = (g: string) => open[g] ?? here === g
+  const cur = (m: { module: ModuleId; page: string }) => app.route.module === m.module && (app.route.page ?? app.defaultPage(m.module)) === m.page
+  const item = variant === 'sb' ? 'sb-subitem' : 'tn-page', role = variant === 'tn' ? 'menuitem' : undefined
+  return <>
+    <div className={variant === 'sb' ? 'sb-subrow' : 'tn-row'}>
+      <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'masters', page: 'home' })} data-testid="mnav-home">{t('All Masters')}</button>
+    </div>
+    {groups.map(g => {
+      const o = isOpen(g.id)
+      return <div key={g.id} className={cx('msub', o && 'open')} data-testid={`mgroup-${g.id}`}>
+        <button role={role} className={cx(item, 'msub-head', here === g.id && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [g.id]: !o }))} data-testid={`mnav-${g.id}`}>
+          <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden />{t(g.label)}</button>
+        {o && <div className="msub-list" role={variant === 'tn' ? 'group' : undefined} aria-label={g.label}>
+          {masters.filter(m => m.group === g.id).map(m => <button key={m.id} role={role} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
+            onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-item-${m.id}`}>{t(m.label)}</button>)}
+        </div>}
+      </div>
+    })}
+  </>
+}
+
 export function Logo({ small }: { small?: boolean }) {
   const { data } = useApp()
   return (
@@ -105,7 +137,7 @@ export function Sidebar({ mobile, onNavigate }: { mobile?: boolean; onNavigate?:
                     </button>
                     {open && !collapsed && (
                       <div className="sb-sub">
-                        {(() => { const f = editing ? null : fold(id, kids, here, false); const list = f ? [...f.main, ...(f.shown ? f.more : [])] : kids; return <>{list.map((p, pi) => {
+                        {id === 'masters' && !editing ? <MasterSubmenu variant="sb" here={here} onGo={r => { navigate(r); onNavigate?.() }} /> : (() => { const f = editing ? null : fold(id, kids, here, false); const list = f ? [...f.main, ...(f.shown ? f.more : [])] : kids; return <>{list.map((p, pi) => {
                           const cur = here === p.id
                           const hd = reportHead(id, p.id, list[pi - 1]?.id)
                           const off = editing && me.pageHidden(id, p.id)
@@ -414,7 +446,8 @@ export function TopNav() {
                       <div key={id} className={cx('tn-col', modOff && 'menu-off')}>
                         <div className="tn-row"><button role="menuitem" className={cx('tn-mod', curIn(route, app.defaultPage, id) !== null && 'active')} onClick={() => go({ module: id })}>{MODULE_ICON[id]}{t(m.label)}</button>
                           {me.editing && m.optional && <Eye_ hidden={modOff} label={m.label} onClick={() => me.toggleMod(id)} testid={`eye-${id}`} />}</div>
-                        {!modOff && (() => { const all = menuPages(id, me.pages(id)); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
+                        {!modOff && id === 'masters' && !me.editing && <MasterSubmenu variant="tn" here={curIn(route, app.defaultPage, id)} onGo={go} />}
+                        {!modOff && !(id === 'masters' && !me.editing) && (() => { const all = menuPages(id, me.pages(id)); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                           <button role="menuitem" className={cx('tn-page', here === p.id && 'active')} onClick={() => go(pageRoute(id, p.id))}>{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</button>
                           {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}</div></Fragment> })}
                           {f && f.more.length > 0 && <div className="tn-row"><button className="tn-page menu-more" onClick={f.toggle} aria-expanded={f.shown} data-testid={`more-${id}`}>{f.shown ? t('Fewer') : `${t('More')} (${f.more.length})`}</button></div>}</> })()}

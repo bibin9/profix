@@ -2255,9 +2255,8 @@ test('masters: one menu for master data; add a customer and an item from inside 
   // the menu lists them once, under Masters, and each opens at its usual address
   await page.getByTestId('topnav-masters').click()
   await expect(page.getByRole('menuitem', { name: 'Customers', exact: true })).toHaveCount(0)
-  await page.getByRole('menuitem', { name: 'Sales', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Sales masters', level: 1 })).toBeVisible()
-  await page.getByTestId('ms-open-customers').click()
+  await page.getByRole('menuitem', { name: 'CRM', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Customers', exact: true }).click()
   await expect(page).toHaveURL(/#\/crm\/customers/)
   await expect(page.getByTestId('breadcrumbs')).toContainText('Masters')
   await page.getByTestId('topnav-money').click()
@@ -2377,7 +2376,7 @@ test('four menus by default: Masters, Transactions, Reports and Settings reach e
   await expect(page).toHaveURL(/#\/finance/)
   // branches and warehouses are master data
   await menu(page, 'Masters', 'Inventory')
-  await page.getByTestId('ms-open-locations').click()
+  await page.getByTestId('mnav-item-locations').click()
   await expect(page).toHaveURL(/#\/branches/)
   // every module menu back on, then off again from Edit menu
   await page.goto('/#/settings/navigation')
@@ -2637,4 +2636,37 @@ test('sign-in: the big PROfix logo and the tagline lead the sign-in screen, in E
   await expect(page.getByTestId('login-tagline')).toHaveText('Your business, professionally fixed.')
   await page.getByTestId('login-lang').click()
   await expect(page.getByTestId('login-tagline')).toHaveText('أعمالك، مُنجزة باحتراف.')
+})
+
+test('masters menu: Accounts, Inventory, HR & Payroll and CRM open in place in the top and the left menu; each role sees only what it may open', async ({ page }, info) => {
+  await page.goto('/#/inventory/items')
+  await page.getByTestId('topnav-masters').click()
+  // the group of the screen you are on starts open
+  await expect(page.getByTestId('mnav-inventory')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('mnav-item-items')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('mnav-crm')).toHaveAttribute('aria-expanded', 'false')
+  await page.getByTestId('mnav-crm').click()
+  for (const m of ['customers', 'suppliers', 'contacts', 'salesmen']) await expect(page.getByTestId(`mnav-item-${m}`)).toBeVisible()
+  await page.getByTestId('mnav-crm').click()
+  await expect(page.getByTestId('mnav-item-customers')).toHaveCount(0)
+  await page.getByTestId('mnav-finance').click()
+  await expect(page.getByTestId('mgroup-finance')).toContainText('Chart of Accounts')
+  await page.getByTestId('mnav-item-accounts').click()
+  await expect(page.getByRole('heading', { name: 'Chart of Accounts', level: 1 })).toBeVisible()
+  await shot(page, `240-masters-top-menu-${info.project.name}`)
+  // the left menu works the same way
+  await page.getByTestId('layout-toggle').click()
+  await expect(page.getByTestId('mnav-finance')).toHaveAttribute('aria-expanded', 'true')
+  await page.getByTestId('mnav-hr').click()
+  await page.getByTestId('mnav-item-employees').click()
+  await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible()
+  await shot(page, `241-masters-left-menu-${info.project.name}`)
+  // HR sees only its own group
+  await page.goto('/#/reports'); await page.getByTestId('user-menu').click(); await page.getByTestId('as-hr').click()
+  await page.getByTestId('nav-masters').click()
+  await expect(page.getByTestId('mnav-hr')).toBeVisible()
+  for (const g of ['finance', 'crm']) await expect(page.getByTestId(`mnav-${g}`)).toHaveCount(0)
+  // HR can see the branch list, so Inventory holds only Branches & Warehouses for them
+  await page.getByTestId('mnav-inventory').click()
+  await expect(page.getByTestId('mnav-item-items')).toHaveCount(0)
 })
