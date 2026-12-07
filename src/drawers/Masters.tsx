@@ -1,4 +1,5 @@
 import { customerRating } from '../lib/ratings'
+import { saveItemOnServer, savePartyOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -25,7 +26,7 @@ import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, grou
 
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string }
 export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
-  const { idx, act, openDrawer, closeDrawer, setPicked, user, can, prefs } = useApp()
+  const { idx, act, openDrawer, closeDrawer, setPicked, user, can, prefs, server, serverAct } = useApp()
   const existing = sku ? idx.items.get(sku) : undefined
   // opening stock can be entered here while the item has no stock movement yet (a new item, or one set up but never stocked)
   const stocked = !!existing && idx.data.movements.some(m => m.sku === existing.sku)
@@ -47,6 +48,13 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
   const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || f.cost || 0), 0)
   const save = () => {
+    if (server) {
+      const code = (existing?.sku ?? f.sku).trim().toUpperCase()
+      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || f.cost })) } : undefined),
+        existing ? 'Item updated.' : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}`)
+        .then(r => { if (!r) return; if (pick) { setPicked(pick, code); closeDrawer() } else openDrawer({ kind: 'item', sku: code }, true) })
+      return
+    }
     const { uoms, buyUom, sellUom, ...base } = f
     const opening = (d: Data, sku: string) => { if (osLines.length) postOpeningStock(d, { date: osDate, note: 'Entered on the item', lines: osLines.map(l => ({ sku, wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || base.cost, batch: base.batchTracked ? l.batch : undefined, expiry: base.batchTracked ? l.expiry || undefined : undefined })) }, user.id) }
     const withOs = osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted (${fmtAED(osValue)}).` : ''
@@ -177,7 +185,7 @@ function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; o
 
 const STAGES: LeadStage[] = ['Lead', 'Qualified', 'Customer', 'Inactive']
 export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers'; id?: string; pick?: string }) {
-  const { idx, act, openDrawer, closeDrawer, setPicked, user, can } = useApp()
+  const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct } = useApp()
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
   const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(existing ?? { name: '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? 'Lead' : undefined })
   const s = (k: keyof Party) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: k === 'creditDays' || k === 'creditLimit' ? Number(e.target.value) : k === 'priceListId' ? (e.target.value || undefined) : e.target.value }))
@@ -191,6 +199,11 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
     postOpeningBalances(d, { date: ob.date, accounts: [], invoices: type === 'customers' ? [{ customerId: pid, ...row }] : [], bills: type === 'suppliers' ? [{ supplierId: pid, ...row }] : [] }, user.id)
   }
   const save = () => {
+    if (server) {
+      void serverAct(() => savePartyOnServer(type, existing?.id, f), existing ? 'Saved.' : `New ${label} created.`)
+        .then(r => { if (!r) return; if (pick) { setPicked(pick, r.id); closeDrawer() } else openDrawer({ kind: 'party', type, id: r.id }, true) })
+      return
+    }
     let newId = id ?? ''
     const ok = existing ? act(d => { updateParty(d, type, existing.id, f); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, 'Saved.') : act(d => { newId = addParty(d, type, f).id; postOb(d, newId) }, ob.amount > 0 ? `New ${label} created with an opening balance of ${fmtAED(ob.amount)}.` : `New ${label} created.`)
     if (ok && pick) { setPicked(pick, newId); closeDrawer() }
@@ -232,7 +245,7 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
         })}
         {type === 'customers' && <Field label="Lead stage"><select value={f.stage} onChange={s('stage')}>{STAGES.map(x => <option key={x}>{x}</option>)}</select></Field>}
       </div>
-      {!hasOpening && can('finance', 'post') && <>
+      {!hasOpening && !server && can('finance', 'post') && <>
         <h3 className="form-sub">Opening balance</h3>
         <p className="small muted">{type === 'customers' ? 'What this customer owed you on your go-live date (a debit balance).' : 'What you owed this supplier on your go-live date (a credit balance).'} It is posted as an open {type === 'customers' ? 'invoice they can pay against' : 'bill you can pay'}, against Opening Balance Equity. Leave blank if none. Several old invoices can be entered one by one in Finance › Opening Balances.</p>
         <div className="form-grid">

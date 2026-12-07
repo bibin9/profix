@@ -53,11 +53,31 @@ All from posted documents and the ledger; finance only. A user limited to some b
   payable or refundable. Imported opening balances are left out. The return is checked against the movement on the
   VAT Output and VAT Input accounts, and any difference is listed as a warning. It needs access to every branch.
 
+## The screens on the server (server mode)
+
+`npm run build:server` in the repository root builds the PROfix screens with `VITE_SERVER=1` into `dist-server`.
+Started with `WEB_DIR=../dist-server`, the server serves them on the same origin as `/api`, so the session cookie
+works. In that build:
+- Sign-in is by email and password against `/api/auth/login`. The demo's user switch and company switcher are hidden.
+- The books are read from the API: branches and warehouses, items, customers, suppliers, accounts, users and roles,
+  stock movements, sales invoices and orders, purchase orders and bills.
+- These flows save through the API and then reload: items (with opening stock split across stores), customers and
+  suppliers; direct sales invoice (invoice then delivery), sales order (confirm, and invoice), customer receipt;
+  purchase order (confirm), goods receipt, purchase bill (from a PO or an expense) and supplier payment.
+- Any other step that would change the books refuses with "This step is not connected to the server yet", so
+  nothing is ever kept in one browser only. More flows move over one by one.
+
+The GitHub Pages demo is the normal build (`npm run build`), keeps its books in the browser and is not affected.
+
+End-to-end tests in server mode run the real API on a fresh PostgreSQL database:
+`npx playwright test -c playwright.server.config.ts` (needs the local `profix` PostgreSQL superuser).
+
 ## Deploy on Railway
 
 The production server is meant to run on Railway with PostgreSQL. `.railway/railway.ts` in the repository root
 describes it as Railway infrastructure as code: one `postgres` database and one `profix-api` service built from
-this `server` folder on the `production/foundation` branch. Railway no longer accepts `railway.json` for new
+the repository root on the `production/foundation` branch (the server build of the screens, then the API, which
+serves both). Railway no longer accepts `railway.json` for new
 services, so there is none. The GitHub Pages demo is separate and is not changed by any of this; its workflow only
 runs when started by hand.
 

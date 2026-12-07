@@ -9,9 +9,10 @@ import { invoiceBalance } from '../lib/engine'
 import { returnable } from '../lib/buying'
 import { returnableOnInvoice } from '../lib/selling'
 import { fmtAED, fmtDate, round2, today } from '../lib/util'
+import { receiptOnServer } from '../lib/server'
 
 export function ReceiptNew({ customerId }: { customerId?: string }) {
-  const { idx, act, openDrawer, busy } = useApp()
+  const { idx, act, openDrawer, closeDrawer, busy, server, serverAct } = useApp()
   const d = idx.data
   const [cust, setCust] = useState(customerId ?? '')
   const [bank, setBank] = useState<string>(ACC.bank)
@@ -24,7 +25,13 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
   const selDue = round2(open.filter(i => ticked.includes(i.id)).reduce((s, i) => s + invoiceBalance(i), 0))
   const amount = Number(amt || (ticked.length ? selDue : owing))
   const withDue = d.customers.filter(c => d.invoices.some(i => i.customerId === c.id && !i.fx && invoiceBalance(i) > 0.005))
-  const save = () => { let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
+  const saveOnServer = () => {
+    // allocate to the ticked invoices (or all open ones), oldest first, as far as the amount goes
+    let left = round2(amount); const allocations: { invoiceId: string; amount: number }[] = []
+    for (const i of open.filter(i => !ticked.length || ticked.includes(i.id))) { if (left <= 0.005) break; const a = round2(Math.min(left, invoiceBalance(i))); allocations.push({ invoiceId: i.id, amount: a }); left = round2(left - a) }
+    void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(r => { if (r) closeDrawer() })
+  }
+  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (
     <Drawer wide title="New customer receipt" subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>

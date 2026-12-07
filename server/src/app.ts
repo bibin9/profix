@@ -1,3 +1,5 @@
+import path from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import { ZodError } from 'zod'
@@ -29,7 +31,7 @@ export function me(req: FastifyRequest): Principal {
   return req.principal
 }
 
-export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
+export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 2 * 1024 * 1024 })
   app.decorate('db', db)
   await app.register(cookie)
@@ -70,5 +72,24 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(insightRoutes, { prefix: '/api' })
   await app.register(contraRoutes, { prefix: '/api' })
   await app.register(reportRoutes, { prefix: '/api' })
+  if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)
   return app
+}
+
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' }
+/** The screens (the server build of the frontend, npm run build:server) on the same origin as the API, so the session cookie works. */
+function serveWeb(app: FastifyInstance, dir: string) {
+  const root = path.resolve(dir)
+  app.get('/*', async (req, reply) => {
+    const url = decodeURIComponent((req.url.split('?')[0] || '/'))
+    if (url.startsWith('/api/')) return reply.status(404).send({ error: 'not_found', message: 'No such API route.' })
+    let file = path.resolve(root, '.' + (url === '/' ? '/index.html' : url))
+    if (!file.startsWith(root + path.sep)) return reply.status(404).send()
+    try { if (!(await stat(file)).isFile()) file = path.join(root, 'index.html') } catch { file = path.join(root, 'index.html') }
+    const ext = path.extname(file)
+    reply.header('content-type', TYPES[ext] ?? 'application/octet-stream')
+    reply.header('cache-control', ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable')
+    reply.header('x-content-type-options', 'nosniff')
+    return reply.send(await readFile(file))
+  })
 }

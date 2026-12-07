@@ -65,6 +65,11 @@ export function StatusChip({ t }: { t: Tenant }) {
 
 /* ---------- the company switcher in the top bar (like Zoho's organization switcher) ---------- */
 export function OrgSwitcher({ compact }: { compact?: boolean }) {
+  const { server } = useApp()
+  // the server signs in to one company; switching companies is the demo's multi-company preview
+  return server ? null : <OrgSwitcherDemo compact={compact} />
+}
+function OrgSwitcherDemo({ compact }: { compact?: boolean }) {
   const { tenant, switchTo } = useTenant()
   const { navigate, can } = useApp()
   const [open, setOpen] = useState(false)

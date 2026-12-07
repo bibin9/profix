@@ -1,3 +1,4 @@
+import { billFromPOOnServer, expenseBillOnServer, supplierPaymentOnServer } from '../lib/server'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
@@ -44,7 +45,7 @@ export function BillView({ id }: { id: string }) {
 }
 
 export function BillNew({ poId }: { poId?: string }) {
-  const { idx, act, openDrawer } = useApp()
+  const { idx, act, openDrawer, closeDrawer, server, serverAct } = useApp()
   const billable = idx.data.pos.filter(p => unbilledReceipts(idx.data, p.id).length)
   const [mode, setMode] = useState<'po' | 'expense'>(poId || billable.length ? 'po' : 'expense')
   const [po, setPo] = useState(poId ?? billable[0]?.id ?? '')
@@ -60,6 +61,11 @@ export function BillNew({ poId }: { poId?: string }) {
   const returnedOff = round2(idx.data.purchaseReturns.filter(r => r.poId === po && r.mode === 'before-bill' && !r.billId).reduce((s, r) => s + r.net, 0))
   const poNet = round2(open.reduce((s, r) => s + r.lines.reduce((t, l) => t + l.qty * (poDoc?.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0), 0))
   const save = () => {
+    if (server) {
+      void serverAct(() => mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: Number(net), date, memo }), r => `Bill ${r.docNo} recorded.`)
+        .then(r => { if (r) closeDrawer() })
+      return
+    }
     let id = '', held = false
     const ok = mode === 'po' ? act(d => { const b = createBillFromPO(d, po, { supplierRef: ref, date, supplierTotal: supTotal ? Number(supTotal) : undefined }); id = b.id; held = !!b.hold }, () => held ? "Bill recorded but put on hold: the supplier's total does not match the PO and goods received." : 'Bill recorded and matched against the PO and goods receipts.')
       : act(d => { id = createExpenseBill(d, { supplierId: sup, supplierRef: ref, account, net: Number(net), date, memo }).id }, 'Expense bill recorded.')
@@ -87,7 +93,7 @@ export function BillNew({ poId }: { poId?: string }) {
 }
 
 export function SupplierPay({ supplierId, billId }: { supplierId?: string; billId?: string }) {
-  const { idx, act, openDrawer } = useApp()
+  const { idx, act, openDrawer, closeDrawer, server, serverAct } = useApp()
   const withOpen = idx.data.suppliers.filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0))
   const [sup, setSup] = useState(supplierId ?? withOpen[0]?.id ?? '')
   const open = idx.data.bills.filter(b => b.supplierId === sup && billBalance(b) > 0 && (!billId || b.id === billId)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
@@ -95,7 +101,12 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   const [amt, setAmt] = useState('')
   const [bank, setBank] = useState<string>(ACC.bank)
   const [date, setDate] = useState(today())
-  const save = () => { let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(amt || due), bankAccount: bank, date, billIds: billId ? [billId] : undefined }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
+  const saveOnServer = () => {
+    let left = round2(Number(amt || due)); const allocations: { billId: string; amount: number }[] = []
+    for (const b of open) { if (left <= 0.005) break; const a = round2(Math.min(left, billBalance(b))); allocations.push({ billId: b.id, amount: a }); left = round2(left - a) }
+    void serverAct(() => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(amt || due), allocations }), r => `Supplier payment ${r.docNo} recorded.`).then(r => { if (r) closeDrawer() })
+  }
+  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(amt || due), bankAccount: bank, date, billIds: billId ? [billId] : undefined }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
     <Drawer title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!due} data-testid="pay-save">Record payment of {fmtAED(Number(amt || due))}</Btn></Actions>}>
       <div className="form-grid">

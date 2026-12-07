@@ -356,7 +356,7 @@ export const billBalance = (b: Bill) => round2(b.total - b.paid - (b.credits ?? 
 export function unbilledReceipts(d: Data, poId: string) {
   const po = d.pos.find(p => p.id === poId); if (!po) return []
   const billed = new Set(d.bills.flatMap(b => b.receiptIds))
-  return po.receipts.filter(r => !billed.has(r.id))
+  return po.receipts.filter(r => !billed.has(r.id) && !r.billed)
 }
 export function createBillFromPO(d: Data, poId: string, p: { supplierRef: string; date?: string; receiptIds?: string[]; supplierTotal?: number }): Bill {
   const po = d.pos.find(x => x.id === poId) ?? fail('Purchase order not found.')

@@ -1,4 +1,5 @@
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
+import { directInvoiceOnServer, purchaseOrderOnServer, receivePOOnServer, salesOrderOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -300,7 +301,7 @@ export function TransferView({ id }: { id: string }) {
 
 /* =================== PURCHASE ORDER =================== */
 export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: number } }) {
-  const { idx, prefs, act, openDrawer, user } = useApp()
+  const { idx, prefs, act, openDrawer, user, server, serverAct } = useApp()
   const st = useStock()
   const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId ?? idx.data.suppliers[0]?.id
   const [supplierId, setSup] = useState(supFor(preset?.sku) ?? '')
@@ -310,6 +311,11 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
   const [lines, setLines] = useState<EditLine[]>(preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
   const net = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0)
   const save = () => {
+    if (server) {
+      void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) }), r => r.status === 'open' ? `Purchase order ${r.docNo} issued.` : `Purchase order ${r.docNo} saved and waiting for approval.`)
+        .then(r => { if (r) openDrawer({ kind: 'po', id: r.id }, true) })
+      return
+    }
     let id = ''
     let waiting = false
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })) }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
@@ -328,7 +334,7 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
 }
 
 export function POView({ id }: { id: string }) {
-  const { idx, act, openDrawer, busy, user } = useApp()
+  const { idx, act, openDrawer, busy, user, server, serverAct } = useApp()
   const po = idx.data.pos.find(x => x.id === id)
   const nav = useDocNav('Purchase order', idx.data.pos, id, 'po')
   const [rec, setRec] = useState<Record<string, number>>({})
@@ -359,7 +365,7 @@ export function POView({ id }: { id: string }) {
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
       </>} subtitle={<>{idx.suppliers.get(po.supplierId)?.name} · deliver to {idx.whs.get(po.wh)?.name} · ordered {fmtDate(po.date)} · expected {fmtDate(po.expected)}</>}
-      footer={canReceive || rcv > 0 ? <Actions>{canReceive && <Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
+      footer={canReceive || rcv > 0 ? <Actions>{canReceive && <Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { void serverAct(() => receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received))), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).`).then(r => { if (r) setRec({}) }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
         {rcv > 0 && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
       <WorkflowBar doctype="po" id={po.id} />
       {po.approvalId && <ApprovalBox approvalId={po.approvalId} />}
@@ -411,7 +417,7 @@ function FlowStrip({ steps, hint }: { steps: { label: string; doc: string; done:
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
 export function SONew({ direct, customerId: preCust }: { direct?: boolean; customerId?: string } = {}) {
-  const { idx, prefs, act, openDrawer, user, can } = useApp()
+  const { idx, prefs, act, openDrawer, user, can, server, serverAct } = useApp()
   const st = useStock()
   const d = idx.data
   const ctl = controlsOf(d)
@@ -459,7 +465,17 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   }
   const owes = customerId ? d.invoices.filter(i => i.customerId === customerId).reduce((s, i) => s + invoiceBalance(i), 0) : 0
   const nextDoc = (p: string) => `${p}-${String((d.counters[p] ?? 0) + 1).padStart(4, '0')}`
+  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: round2((l.amount ?? 0) * factor * 10000) / 10000, ...(l.disc ? { disc: l.disc } : {}) }))
+  const saveOnServer = (thenInvoice: boolean) => {
+    const reason = riskReason.trim() || undefined
+    if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), riskReason: reason }), r => `Sales invoice ${r.docNo} raised. Stock issued and the sale posted.`)
+      .then(r => { if (r) openDrawer({ kind: 'invoice', id: r.id }, true) })
+    void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), riskReason: reason, invoice: thenInvoice }),
+      r => r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
+      .then(r => { if (r) openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) })
+  }
   const save2 = (thenInvoice: boolean) => {
+    if (server) return saveOnServer(thenInvoice)
     if (!thenInvoice) return save()
     let id = '', invId = '', held = false
     const ok = act(dd => {

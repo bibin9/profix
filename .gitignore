@@ -12,3 +12,4 @@ playwright-report
 !.env.example
 *.log
 coverage
+dist-server

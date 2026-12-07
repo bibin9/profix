@@ -2,7 +2,7 @@ import { HelpPage } from './components/Help'
 import { AppProvider, useApp } from './lib/store'
 import { useEffect, useState } from 'react'
 import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia } from './Shell'
-import { Login } from './components/Login'
+import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
@@ -37,7 +37,11 @@ import { companyHidesPage, editionHidesPage, editionName, industryLabel } from '
 import { WhatsAppPage } from './pages/WhatsApp'
 
 function Gate() {
-  const { signedIn } = useApp()
+  const { signedIn, server, serverReady } = useApp()
+  if (server) return !serverReady ? <div className="login" data-testid="server-wait" /> : signedIn ? <Main /> : <><ServerLogin /><Toasts /></>
+  return <DemoGate signedIn={signedIn} />
+}
+function DemoGate({ signedIn }: { signedIn: boolean }) {
   const { tenant } = useTenant()
   const admin = useAdminRoute()
   const [picked, setPicked] = useState(industryPicked)

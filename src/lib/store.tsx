@@ -14,6 +14,7 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
+import { SERVER, ApiError, loadServerData, serverLogin, serverLogout, serverMe } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -143,6 +144,12 @@ interface Ctx {
   available: (m: ModuleId) => boolean; allPagesOf: (m: ModuleId) => { id: string; label: string }[]
   signedIn: boolean; signIn: (userId: string, o?: { noTour?: boolean }) => void; signOut: () => void
   tour: boolean; setTour: (on: boolean) => void
+  /** Server mode: the books live in the PROfix server's database (see lib/server.ts). */
+  server: boolean; serverReady: boolean
+  serverSignIn: (email: string, password: string) => Promise<boolean>
+  /** Run an API call for a flow moved to the server, then reload the books. Errors show as a toast. */
+  serverAct: <T>(fn: () => Promise<T>, ok?: string | ((r: T) => string)) => Promise<T | undefined>
+  reload: () => Promise<void>
 }
 const C = createContext<Ctx | null>(null)
 export const useApp = () => useContext(C)!
@@ -155,7 +162,7 @@ function parseHash(landing: ModuleId): Route {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<Data>(() => load(LS.data, seedData, v => v.version === DATA_VERSION))
+  const [data, setData] = useState<Data>(() => (SERVER ? emptyData() : load(LS.data, seedData, v => v.version === DATA_VERSION)))
   const dataRef = useRef(data)
   const [prefs, setPrefsState] = useState<Prefs>(() => {
     const saved = load<Prefs>(LS.prefs, defaultPrefs, v => Array.isArray(v.sections))
@@ -187,11 +194,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setPicked = useCallback((token: string, id: string) => setPickedState(p => ({ ...p, [token]: id })), [])
   const [toasts, setToasts] = useState<Toast[]>([])
   const [busy, setBusy] = useState(false)
-  const [signedIn, setSignedIn] = useState(() => { return !!ss.get('qanat.auth') })
+  const [signedIn, setSignedIn] = useState(() => { return !SERVER && !!ss.get('qanat.auth') })
+  const [serverReady, setServerReady] = useState(!SERVER)
   const [tour, setTour] = useState(false)
   const [demoProgress, setDemoProgress] = useState<Record<string, boolean>>(() => load('qanat.demo', () => ({}), () => true, ss))
 
-  useEffect(() => { save(ls, LS.data, data, true); syncTenantFromData(currentTenantId(), data) }, [data])
+  useEffect(() => { if (SERVER) return; save(ls, LS.data, data, true); syncTenantFromData(currentTenantId(), data) }, [data])
   useEffect(() => { save(ls, LS.prefs, prefs) }, [prefs])
   useEffect(() => { save(ls, LS.views, views) }, [views])
   useEffect(() => { save(ss, LS.reports, reportState) }, [reportState])
@@ -223,6 +231,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
   const userRef = useRef(prefs.currentUser); userRef.current = prefs.currentUser
   const act = useCallback((fn: (d: Data) => unknown, ok?: string | (() => string), opts?: { quiet?: boolean }) => {
+    // server mode: only flows moved to the server may change the books, so nothing is kept in one browser alone
+    if (SERVER) { toast('err', 'This step is not connected to the server yet, so it was not saved.'); return false }
     const draft = structuredClone(dataRef.current)
     try {
       fn(draft)
@@ -251,6 +261,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return { ...all, [id]: fn(cur) }
   }), [])
   const resetDemo = useCallback((resetPrefs: boolean) => {
+    if (SERVER) { toast('err', 'Sample data is only for the demo; the server keeps your real books.'); return }
     const tn = tenantById(currentTenantId())
     const fresh = tn && tn.id !== 'marwa' ? buildBooks(tn, bookMakers()) : seedData()
     dataRef.current = fresh; setData(fresh); setViewsState([]); setRS({}); setDrawers([]); setDemoProgress({})
@@ -294,12 +305,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRoute({ module: 'reports' })
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, prefs.tourDone])
-  const signOut = useCallback(() => { ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  const signOut = useCallback(() => { if (SERVER) void serverLogout().catch(() => {}); ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  // ---- server mode ----
+  const reload = useCallback(async () => {
+    const me = await serverMe()
+    const d = await loadServerData(me)
+    dataRef.current = d; setData(d)
+    setPrefsState(p => ({ ...p, currentUser: me.user.id, tourDone: true, demoGuide: false, ...(me.user.branches !== 'all' && !me.user.branches.includes(p.branch) ? { branch: me.user.branches[0] ?? 'all', warehouse: 'all' } : {}) }))
+  }, [])
+  useEffect(() => {
+    if (!SERVER) return
+    reload().then(() => setSignedIn(true), () => setSignedIn(false)).finally(() => setServerReady(true))
+  }, [reload])
+  const serverSignIn = useCallback(async (email: string, password: string) => {
+    try {
+      await serverLogin(email, password)
+      await reload()
+      setSignedIn(true); setDrawers([])
+      const h = '#/reports'; if (location.hash !== h) location.hash = h
+      setRoute({ module: 'reports' })
+      return true
+    } catch (e) { toast('err', e instanceof ApiError ? e.message : `Could not reach the server: ${(e as Error).message}`); return false }
+  }, [reload, toast])
+  const serverAct = useCallback(async <T,>(fn: () => Promise<T>, ok?: string | ((r: T) => string)) => {
+    setBusy(true)
+    try {
+      const r = await fn()
+      await reload()
+      if (ok) toast('ok', typeof ok === 'function' ? ok(r) : ok)
+      return r
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { setSignedIn(false); toast('err', 'Your session ended. Sign in again.') }
+      else toast('err', e instanceof ApiError ? e.message : `Something went wrong: ${(e as Error).message}`)
+      return undefined
+    } finally { setTimeout(() => setBusy(false), 300) }
+  }, [reload, toast])
   const value: Ctx = {
     data, idx, prefs, views, route, navigate, drawers,
     openDrawer, closeDrawer, closeAllDrawers,
     picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf,
     signedIn, signIn, signOut, tour, setTour,
+    server: SERVER, serverReady, serverSignIn, serverAct, reload,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

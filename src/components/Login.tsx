@@ -103,3 +103,33 @@ export function Login({ onChangeIndustry }: { onChangeIndustry?: () => void } = 
     </div>
   )
 }
+
+/** Server mode: sign in with email and password against the PROfix server. */
+export function ServerLogin() {
+  const { serverSignIn, prefs, setPrefs, busy } = useApp()
+  const ar = prefs.lang === 'ar'
+  const [email, setEmail] = useState('')
+  const [pw, setPw] = useState('')
+  const [wait, setWait] = useState(false)
+  const go = async (e: React.FormEvent) => { e.preventDefault(); if (wait) return; setWait(true); await serverSignIn(email.trim(), pw); setWait(false) }
+  return (
+    <div className="login" data-testid="login">
+      <section className="login-brand">
+        <div className="login-logo login-logo-lg" data-testid="login-logo"><LogoMark size={72} /><span><b>PRO</b>fix</span></div>
+        <p className="login-tagline" data-testid="login-tagline">{ar ? 'أعمالك، مُنجزة باحتراف.' : 'Your business, professionally fixed.'}</p>
+        <h1>{ar ? 'كل أعمالك في مكان واحد' : 'Your whole business, in one place.'}</h1>
+        <div className="login-art"><Art name="warehouse" size={210} /></div>
+      </section>
+      <section className="login-panel">
+        <div className="login-top"><span /><button className="btn btn-ghost" onClick={() => setPrefs(p => ({ ...p, lang: ar ? 'en' : 'ar' }))} data-testid="login-lang"><Globe2 size={16} /> {ar ? 'English' : 'العربية'}</button></div>
+        <form className="login-box" onSubmit={go} data-testid="server-login">
+          <h2>{ar ? 'تسجيل الدخول' : 'Sign in'}</h2>
+          <label className="field"><span className="field-label">{ar ? 'البريد الإلكتروني' : 'Email'}</span><input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required data-testid="login-email" /></label>
+          <label className="field"><span className="field-label">{ar ? 'كلمة المرور' : 'Password'}</span><input type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} required data-testid="login-password" /></label>
+          <button className="btn btn-primary" type="submit" disabled={wait || busy} data-testid="login-submit">{wait ? (ar ? 'جارٍ الدخول…' : 'Signing in…') : (ar ? 'دخول' : 'Sign in')}</button>
+          <p className="login-note small muted">{ar ? 'خمس محاولات خاطئة تقفل الحساب 15 دقيقة.' : 'Five wrong passwords in a row lock the account for 15 minutes.'}</p>
+        </form>
+      </section>
+    </div>
+  )
+}

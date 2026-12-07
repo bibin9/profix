@@ -81,7 +81,9 @@ export interface Movement {
 export interface DocLine { sku: string; qty: number }
 /** The unit a line was entered in, for showing it back (3 BOX); mix: entered as mixed units. qty stays in stock units. */
 export interface LineUnit { uom?: string; mix?: boolean }
-export interface PostingEvent { id: string; no: string; date: string; lines: DocLine[]; wh?: string }
+export interface PostingEvent { id: string; no: string; date: string; lines: DocLine[]; wh?: string
+  /** Server mode: goods already billed on the server. */
+  billed?: boolean }
 
 export type TransferStatus = 'Draft' | 'In Transit' | 'Partially Received' | 'Received'
 export interface Transfer {

@@ -11,14 +11,19 @@ export default defineRailway(() => {
   const db = postgres("postgres");
 
   const api = service("profix-api", {
-    source: github("bibin9/profix", { branch: "production/foundation", rootDirectory: "server" }),
-    start: "npm start",
+    // Built from the repository root: the server build of the screens (dist-server) and the API, served together on
+    // one origin so the session cookie works. The demo build (GitHub Pages) is a different build and is not touched.
+    source: github("bibin9/profix", { branch: "production/foundation" }),
+    build: "npm ci && npm run build:server && npm ci --prefix server",
+    start: "npm start --prefix server",
     // Applies new migrations and grants before the new version takes traffic; a failure stops the deploy.
-    preDeploy: "npm run migrate",
+    preDeploy: "npm run migrate --prefix server",
     healthcheck: "/api/health",
     healthcheckTimeout: 60,
     env: {
       NODE_ENV: "production",
+      // The screens, relative to the server folder (npm runs the server's scripts there).
+      WEB_DIR: "../dist-server",
       // The owner connection: migrations, grants and creating companies.
       DATABASE_OWNER_URL: db.env.DATABASE_URL,
       // Password for the profix_app role the API connects as (row-level security applies to it).

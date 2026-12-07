@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --open",
     "build": "tsc -b && vite build",
+    "build:server": "tsc -b && VITE_SERVER=1 vite build --outDir dist-server",
     "lint": "oxlint",
     "preview": "vite preview",
     "test:unit": "tsx --test tests/engine.test.ts tests/help.test.ts tests/trade.test.ts tests/menu.test.ts tests/coa.test.ts tests/crm.test.ts tests/books.test.ts tests/tenants.test.ts tests/silverstar.test.ts tests/einvoice.test.ts tests/vertics.test.ts tests/dataimport.test.ts tests/attendance-site.test.ts tests/salesperf.test.ts tests/share.test.ts tests/whatsapp.test.ts tests/ratings.test.ts",

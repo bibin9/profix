@@ -1,0 +1,218 @@
+/* Server mode. When the page is served next to the PROfix server (its /api answers), the screens read and write the
+   company's PostgreSQL database through the API instead of keeping the books in this browser. The GitHub Pages demo
+   has no /api, so it keeps running on the browser data exactly as before.
+   Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
+   in server mode (see store.act), so nothing is ever kept only in one browser. */
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill } from './types'
+import { emptyData } from './seed'
+
+/** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
+export const SERVER = import.meta.env?.VITE_SERVER === '1'
+
+export class ApiError extends Error {
+  status: number; code?: string
+  constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code }
+}
+
+export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch('/api' + path, { method, credentials: 'same-origin', headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+  const text = await r.text()
+  let j: unknown = undefined
+  try { j = text ? JSON.parse(text) : undefined } catch { /* not JSON */ }
+  if (!r.ok) {
+    const e = j as { message?: string; code?: string; issues?: { message: string }[] } | undefined
+    throw new ApiError(r.status, e?.issues?.[0]?.message ?? e?.message ?? `The server answered ${r.status}.`, e?.code)
+  }
+  return j as T
+}
+
+/** True when the PROfix server answers next to this page. */
+export async function detectServer(): Promise<boolean> {
+  try {
+    const r = await fetch('/api/health', { credentials: 'same-origin' })
+    if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) return false
+    const j = await r.json() as { ok?: boolean }
+    return j.ok === true
+  } catch { return false }
+}
+
+export interface Me { user: { id: string; name: string; email: string; roleId: string; branches: 'all' | string[] }; perms: Role['perms']; company: { id: string; name: string; base_currency: string } }
+export const serverMe = () => api<Me>('GET', '/auth/me')
+export const serverLogin = (email: string, password: string) => api<{ ok: true; mustChangePassword: boolean }>('POST', '/auth/login', { email, password })
+export const serverLogout = () => api('POST', '/auth/logout', {})
+
+const n = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? 0 : Number(v))
+type Rows<T> = { total: number; rows: T[] }
+async function all<T>(path: string): Promise<T[]> {
+  const out: T[] = []
+  for (let off = 0; off < 20000; off += 500) {
+    const sep = path.includes('?') ? '&' : '?'
+    const r = await api<Rows<T> | T[]>('GET', `${path}${sep}limit=500&offset=${off}`)
+    const rows = Array.isArray(r) ? r : r.rows
+    out.push(...rows)
+    if (Array.isArray(r) || rows.length < 500) break
+  }
+  return out
+}
+const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
+
+interface SItem { sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string }
+interface SParty { id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean }
+interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
+interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
+interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean }
+interface SInv extends SInvList { branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
+interface SSO { id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { sku: string; qty: string; unitPrice: string }[] }
+interface SPO { id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[] }
+interface SBill { id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
+
+const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
+const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
+const PO_STATUS: Record<string, PurchaseOrder['status']> = { draft: 'Awaiting approval', open: 'Open', partly_received: 'Partially Received', received: 'Received', closed: 'Received' }
+const SO_STATUS: Record<string, SalesOrder['status']> = { draft: 'On credit hold', confirmed: 'Confirmed', partly_invoiced: 'Partly delivered', invoiced: 'Delivered', closed: 'Delivered', cancelled: 'Cancelled' }
+
+export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel),
+  ...(n(i.minPrice) > 0 ? { minPrice: n(i.minPrice) } : {}), ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.batchTracked ? { batchTracked: true } : {}) })
+export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
+  ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
+  ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}) })
+
+/** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
+function poReceipts(p: SPO) {
+  const ls = p.lines ?? [], out: { id: string; no: string; date: string; lines: { sku: string; qty: number }[]; wh: string; billed?: boolean }[] = []
+  const billed = ls.filter(l => n(l.billed) > 0).map(l => ({ sku: l.sku, qty: n(l.billed) })), toBill = ls.filter(l => n(l.toBill) > 0).map(l => ({ sku: l.sku, qty: n(l.toBill) }))
+  if (billed.length) out.push({ id: `${p.id}-billed`, no: `${p.docNo} received`, date: p.date, lines: billed, wh: p.wh, billed: true })
+  if (toBill.length) out.push({ id: `${p.id}-tobill`, no: `${p.docNo} received`, date: p.date, lines: toBill, wh: p.wh })
+  return out
+}
+
+/** The company's books from the server, in the shape the screens use. */
+export async function loadServerData(me: Me): Promise<Data> {
+  const d = emptyData()
+  const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills] = await Promise.all([
+    api<SBranch[]>('GET', '/branches'),
+    safe(all<SItem>('/items?active=all'), []),
+    safe(all<SParty>('/customers?active=all'), []),
+    safe(all<SParty>('/suppliers?active=all'), []),
+    safe(api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean }[]>('GET', '/accounts'), []),
+    safe(api<{ id: string; email: string; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
+    safe(api<Role[]>('GET', '/roles'), []),
+    safe(api<{ rows: SMove[] }>('GET', '/stock-moves').then(r => r.rows), []),
+    safe(api<SInvList[]>('GET', '/sales-invoices'), []),
+    safe(api<SSO[]>('GET', '/sales-orders'), []),
+    safe(api<SPO[]>('GET', '/purchase-orders'), []),
+    safe(api<SBill[]>('GET', '/purchase-bills'), []),
+  ])
+  d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
+  d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
+  d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId })))
+  d.items = items.filter(i => i.active).map(mapItem)
+  d.customers = customers.filter(c => c.active).map(mapParty)
+  d.suppliers = suppliers.filter(c => c.active).map(mapParty)
+  if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}) }))
+  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms }))
+  else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, perms: me.perms } : r))
+  const us: AppUser[] = users.length ? users.map(u => ({ id: u.id, name: u.name, email: u.email, roleId: u.roleId, branches: u.allBranches ? 'all' : u.branches, active: u.active }))
+    : [{ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true }]
+  if (!us.some(u => u.id === me.user.id)) us.push({ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true })
+  d.users = us
+  d.movements = moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), ...(m.batchNo ? { batch: m.batchNo } : {}) }))
+  d.seq = d.movements.length
+  // invoices with their lines (the list has none)
+  const full = await Promise.all(invs.slice(0, 300).map(i => safe(api<SInv>('GET', `/sales-invoices/${i.id}`), null)))
+  d.invoices = invs.map((i, k): Invoice => {
+    const f = full[k]
+    return { id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: f?.branchId ?? d.branches[0]?.id ?? '', net: n(f?.subtotal ?? i.total), vat: n(f?.vat), total: n(i.total), paid: n(i.paid),
+      ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(f?.soId ? { soId: f.soId } : {}),
+      ...(f ? { lines: f.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })) } : {}) }
+  })
+  // orders with their warehouse and lines (the lists have neither)
+  const [soFull, poFull] = await Promise.all([
+    Promise.all(sos.slice(0, 300).map(o => safe(api<SSO>('GET', `/sales-orders/${o.id}`), o))),
+    Promise.all(pos.slice(0, 300).map(o => safe(api<SPO>('GET', `/purchase-orders/${o.id}`), o))),
+  ])
+  sos.splice(0, soFull.length, ...soFull); pos.splice(0, poFull.length, ...poFull)
+  const wh0 = d.warehouses[0]?.id ?? ''
+  d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) })) }))
+  d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '' }))
+  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: [], memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid) }))
+  d.counters = {}
+  d.seededOn = new Date().toISOString().slice(0, 10)
+  return d
+}
+
+/* ---------------- flows moved to the server ---------------- */
+const dec = (x: number, dp = 4) => (Math.round(x * 10 ** dp) / 10 ** dp).toString()
+
+export function itemBody(i: Item) {
+  return { sku: i.sku.trim().toUpperCase(), name: i.name.trim(), barcode: i.barcode?.trim() || undefined, uom: i.uom, category: i.category, group: i.group, stdCost: dec(i.cost), salePrice: dec(i.price), minPrice: dec(i.minPrice ?? 0), reorderLevel: dec(i.reorderLevel),
+    ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !!i.batchTracked }
+}
+export function partyBody(p: Omit<Party, 'id' | 'code'>) {
+  return { name: p.name.trim(), contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn?.trim() || null, creditDays: p.creditDays,
+    ...(p.creditLimit !== undefined ? { creditLimit: dec(p.creditLimit, 2) } : {}), ...(p.vatTreatment ? { vatTreatment: p.vatTreatment } : {}), ...(p.stage ? { stage: p.stage } : {}) }
+}
+
+/** New item, or changes to one (the server record is read first so fields the screen does not show are kept). */
+export async function saveItemOnServer(i: Item, isNew: boolean, opening?: { date: string; lines: { wh: string; qty: number; cost: number }[] }) {
+  const body = itemBody(i)
+  if (isNew) {
+    const qty = opening?.lines.reduce((t, l) => t + l.qty, 0) ?? 0
+    const value = opening?.lines.reduce((t, l) => t + l.qty * l.cost, 0) ?? 0
+    return api<{ sku: string }>('POST', '/items', { ...body, ...(opening && qty > 0 ? { openingStock: { date: opening.date, qty: dec(qty), unitCost: dec(value / qty), stores: opening.lines.map(l => ({ wh: l.wh, qty: dec(l.qty) })) } } : {}) })
+  }
+  const cur = await api<Record<string, unknown> & { version: number }>('GET', `/items/${encodeURIComponent(body.sku)}`)
+  const { sku, ...rest } = body
+  const keep = Object.fromEntries(['oldCode', 'hasExpiry', 'kind', 'taxCode', 'units', 'active'].filter(k => cur[k] !== undefined && cur[k] !== null).map(k => [k, cur[k]]))
+  return api<{ sku: string }>('PUT', `/items/${encodeURIComponent(sku)}`, { ...keep, ...rest, version: cur.version })
+}
+export async function savePartyOnServer(type: 'customers' | 'suppliers', id: string | undefined, p: Omit<Party, 'id' | 'code'>) {
+  const body = partyBody(p)
+  if (type === 'suppliers') delete (body as { stage?: string }).stage
+  if (!id) return api<{ id: string }>('POST', `/${type}`, body)
+  const cur = await api<Record<string, unknown> & { version: number }>('GET', `/${type}/${id}`)
+  const keep = Object.fromEntries(['address', 'address2', 'area', 'state', 'poBox', 'postalCode', 'country', 'currency', 'vatTreatment', 'active'].filter(k => cur[k] !== undefined && cur[k] !== null).map(k => [k, cur[k]]))
+  return api<{ id: string }>('PUT', `/${type}/${id}`, { ...keep, ...body, version: cur.version })
+}
+
+type SaleLine = { sku: string; qty: number; price: number; disc?: number }
+const saleLines = (ls: SaleLine[]) => ls.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discount: dec(l.disc, 2) } : {}) }))
+/** Bill and deliver in one step: the tax invoice, then its delivery out of the warehouse. */
+export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string }) {
+  const inv = await api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines), ...(p.riskReason ? { riskReason: p.riskReason } : {}) })
+  if (inv.actions.includes('deliver')) await api('POST', `/sales-invoices/${inv.id}/deliver`, { date: p.date })
+  return inv
+}
+/** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
+export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string; invoice?: boolean }) {
+  const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines) })
+  const c = await api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {})
+  let inv: { id: string; docNo: string } | undefined
+  if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date })
+  return { so: { ...so, status: c.status }, inv }
+}
+export const receiptOnServer = (p: { customerId: string; date: string; bankAccount: string; amount: number; reference?: string; allocations?: { invoiceId: string; amount: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/customer-receipts', { customerId: p.customerId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', allocations: (p.allocations ?? []).map(a => ({ invoiceId: a.invoiceId, amount: dec(a.amount, 2) })) })
+
+/* ---------------- buying ---------------- */
+export async function purchaseOrderOnServer(p: { supplierId: string; wh: string; date: string; expected: string; lines: { sku: string; qty: number; cost: number }[] }) {
+  const po = await api<{ id: string; docNo: string }>('POST', '/purchase-orders', { supplierId: p.supplierId, wh: p.wh, date: p.date, expectedDate: p.expected, lines: p.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.cost) })) })
+  const c = await api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${po.id}/confirm`, {})
+  return c
+}
+/** Goods received on a purchase order: qty by line, in the order's line order. */
+export async function receivePOOnServer(poId: string, date: string, qtys: number[]) {
+  const lines = qtys.map((q, i) => ({ lineNo: i + 1, qty: dec(q) })).filter(l => Number(l.qty) > 0)
+  return api<{ docNo: string }>('POST', `/purchase-orders/${poId}/receive`, { date, lines })
+}
+/** The supplier's invoice for everything received and not yet billed on a purchase order. */
+export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string }) {
+  const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
+  const lines = po.lines.filter(l => n(l.toBill) > 0).map(l => ({ poLineNo: l.lineNo, qty: dec(n(l.toBill)) }))
+  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines })
+}
+export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string }) {
+  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
+}
+export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; allocations: { billId: string; amount: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })

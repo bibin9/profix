@@ -298,7 +298,7 @@ function QuickCreate() {
 }
 
 function UserMenu() {
-  const { data, prefs, setPrefs, user, role, navigate, can, toast, setTour, signOut } = useApp()
+  const { data, prefs, setPrefs, user, role, navigate, can, toast, setTour, signOut, server } = useApp()
   const [open, setOpen] = useState(false)
   return (
     <div className="popover-anchor">
@@ -310,9 +310,9 @@ function UserMenu() {
         <div className="click-away" onClick={() => setOpen(false)} />
         <div className="popover menu right user-pop" role="menu">
           <button role="menuitem" className="um-signout" onClick={() => { setOpen(false); signOut() }} data-testid="sign-out-top"><span><LogOut size={15} /> {t('Sign out')}</span><span className="muted small">{t('Back to the start screen')}</span></button>
-          <div className="menu-sep" />
-          <div className="popover-title small muted">{t('Switch user (demo)')}</div>
-          {data.users.filter(u => u.active).map(u => {
+          {!server && <><div className="menu-sep" />
+          <div className="popover-title small muted">{t('Switch user (demo)')}</div></>}
+          {!server && data.users.filter(u => u.active).map(u => {
             const r = data.roles.find(x => x.id === u.roleId)
             return <button key={u.id} role="menuitemradio" aria-checked={u.id === user.id} className={u.id === user.id ? 'on' : ''} data-testid={`as-${u.roleId}`}
               onClick={() => { setOpen(false); setPrefs(p => ({ ...p, currentUser: u.id, branch: u.branches === 'all' ? p.branch : u.branches[0], warehouse: 'all' })); navigate({ module: 'reports' }); toast('info', `Signed in as ${u.name} (${r?.name}).`) }}>
