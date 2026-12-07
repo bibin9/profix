@@ -1,5 +1,6 @@
 import { CurrencyPicker, FxLine, FxTotal, fxPick, pickRate, type FxPick } from './Fx'
 import { useState } from 'react'
+import { VAT_LABEL } from '../lib/server'
 import { Attachments } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText } from 'lucide-react'
@@ -30,7 +31,7 @@ function Lines({ lines }: { lines: ({ sku: string; qty: number; price: number } 
   return <>
     <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price</th><th className="num">Line total</th></tr></thead>
       <tbody>{lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
-    <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% (demo) {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+    <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
   </>
 }
 
@@ -206,7 +207,7 @@ export function QuoteView({ id }: { id: string }) {
           <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
             <td className="num">{st === 'Draft' ? <InlineNumber value={l.price} money label={`Unit price for ${l.sku}`} testid={`qprice-${l.sku}`} onSave={v => act(d => setQuotePrice(d, q.id, l.sku, v, user.id))} /> : fmtAED(l.price)}</td>
             <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
-        <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% (demo) {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+        <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
         {st === 'Draft' && <p className="small muted">Your discount limit is {(mine.limit * 100).toFixed(0)}%. {mine.reasons.length ? <b>{mine.reasons.join('. ')}. Sending will ask for approval.</b> : 'Within your limits: it goes straight to the customer.'}</p>}
       </Section> : <Section title="Quoted lines"><Lines lines={q.lines} /></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />

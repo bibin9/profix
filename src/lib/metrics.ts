@@ -2,6 +2,8 @@ import { avgCostAsOf, dealValue, deliveredLines, invoiceBalance, key, lowStock, 
 import { STAGE_PROBABILITY } from './types'
 import { addDays, daysBetween, round2 } from './util'
 
+const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1'
+
 /** Company-level figures shared by Insights and the role dashboards. Everything comes from the posted records. */
 export function salesBetween(idx: Index, from: string, to: string, branch = 'all') {
   const whs = new Set(whInScope(idx, branch, 'all').map(w => w.id))
@@ -19,6 +21,16 @@ export function salesBetween(idx: Index, from: string, to: string, branch = 'all
     const ls = deliveredLines(so).filter(l => l.date >= from && l.date <= to)
     if (ls.length) orders++
     for (const l of ls) add(l.sku, l.qty * l.price, l.qty * (cost.get(l.no + '|' + l.sku) ?? 0))
+  }
+  // On the server a sale is the tax invoice (a direct invoice has no sales order), and its cost is what the delivery
+  // took out of stock. The demo keeps reading its sales orders as before.
+  if (ON_SERVER) {
+    for (const inv of idx.data.invoices) {
+      if (inv.opening || inv.date < from || inv.date > to || (branch !== 'all' && inv.branchId !== branch) || !inv.lines?.length) continue
+      orders++
+      for (const l of inv.lines) add(l.sku, l.qty * l.price, 0)
+    }
+    for (const m of idx.sorted) if (m.kind === 'ISSUE' && m.docType === 'SO' && m.date >= from && m.date <= to && whs.has(m.wh)) add(m.sku, 0, -m.qty * (m.unitCost || idx.movCost.get(m.id) || 0))
   }
   // returns reverse revenue and cost of goods in the period they come back
   for (const r of idx.data.salesReturns ?? []) {

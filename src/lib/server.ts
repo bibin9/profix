@@ -12,6 +12,8 @@ import type { JournalEntry, SourceKind } from './accounting'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
 export const SERVER = import.meta.env?.VITE_SERVER === '1'
+/** The VAT label on documents: the demo says it is a demo rate; the server build posts real VAT. */
+export const VAT_LABEL = SERVER ? 'VAT 5%' : 'VAT 5% (demo)'
 
 export class ApiError extends Error {
   status: number; code?: string
@@ -24,8 +26,9 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   let j: unknown = undefined
   try { j = text ? JSON.parse(text) : undefined } catch { /* not JSON */ }
   if (!r.ok) {
-    const e = j as { message?: string; code?: string; issues?: { message: string }[] } | undefined
-    throw new ApiError(r.status, e?.issues?.[0]?.message ?? e?.message ?? `The server answered ${r.status}.`, e?.code)
+    const e = j as { message?: string; code?: string; error?: string; issues?: { message: string }[] } | undefined
+    // the server names the error in `error` (such as credit_limit); `code` is kept for older answers
+    throw new ApiError(r.status, e?.issues?.[0]?.message ?? e?.message ?? `The server answered ${r.status}.`, e?.code ?? e?.error)
   }
   return j as T
 }
@@ -67,7 +70,7 @@ interface SItem { costCentre?: string | null; attrs?: Record<string, string> | n
 interface SParty { costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
-interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean }
+interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean }
 interface SReportInv { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
 interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string }[] }
@@ -92,6 +95,7 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.buyUom ? { buyUom: i.buyUom } : {}), ...(i.sellUom ? { sellUom: i.sellUom } : {}), ...(i.bin ? { bin: i.bin } : {}),
   ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}), ...(i.size ? { size: i.size } : {}),
   ...(i.costCentre ? { costCentre: i.costCentre } : {}), ...(i.attrs && Object.keys(i.attrs).length ? { fields: i.attrs } : {}),
+  ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
@@ -217,8 +221,11 @@ export async function loadServerData(me: Me): Promise<Data> {
     ...rcpts.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'receipt', partyId: r.customerId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.invoiceId, amount: n(a.amount) })), ...payFx(r) })),
     ...spays.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'supplier', partyId: r.supplierId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.billId, amount: n(a.amount) })), ...payFx(r) })),
   ]
+  // invoices whose goods have not gone out yet (raised with goods to follow): the delivery note is their next step
+  const toFollow = new Set(invs.filter(i => i.delivered === false && !i.opening).map(i => i.id))
+  const later = (id: string) => (toFollow.has(id) ? { deliverLater: true } : {})
   if (rdata) {
-    d.invoices = rdata.map((i): Invoice => ({ id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
+    d.invoices = rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i),
       lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })) }))
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
@@ -231,7 +238,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   const full = await Promise.all(invs.slice(0, 300).map(i => safe(api<SInv>('GET', `/sales-invoices/${i.id}`), null)))
   d.invoices = invs.map((i, k): Invoice => {
     const f = full[k]
-    return { id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: f?.branchId ?? d.branches[0]?.id ?? '', net: n(f?.subtotal ?? i.total), vat: n(f?.vat), total: n(i.total), paid: n(i.paid),
+    return { ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: f?.branchId ?? d.branches[0]?.id ?? '', net: n(f?.subtotal ?? i.total), vat: n(f?.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(f?.soId ? { soId: f.soId } : {}), ...(f ? fxOf(f) : {}),
       ...(f ? { lines: f.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })) } : {}) }
   })
@@ -460,8 +467,8 @@ export const cancelTransferOnServer = (id: string) => api('POST', `/transfers/${
 const dec = (x: number, dp = 4) => (Math.round(x * 10 ** dp) / 10 ** dp).toString()
 
 export function itemBody(i: Item) {
-  return { sku: i.sku.trim().toUpperCase(), name: i.name.trim(), barcode: i.barcode?.trim() || undefined, uom: i.uom, category: i.category, group: i.group, stdCost: dec(i.cost), salePrice: dec(i.price), minPrice: dec(i.minPrice ?? 0), reorderLevel: dec(i.reorderLevel),
-    ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !!i.batchTracked,
+  return { sku: i.sku.trim().toUpperCase(), name: i.name.trim(), barcode: i.barcode?.trim() || undefined, uom: i.uom, category: i.category, group: i.group, stdCost: dec(i.cost), salePrice: dec(i.price), minPrice: dec(i.minPrice ?? 0), reorderLevel: i.kind ? '0.00' : dec(i.reorderLevel),
+    ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !i.kind && !!i.batchTracked, kind: i.kind ?? 'stock',
     brand: i.brand ?? '', division: i.division ?? '', department: i.department ?? '', itemType: i.itemType ?? '',
     ...(i.oldCode !== undefined ? { oldCode: i.oldCode.trim() || null } : {}), partNumber: i.partNumber?.trim() ?? '', description: i.description?.trim() ?? '', shelfLifeDays: i.batchTracked ? Math.max(0, Math.floor(i.shelfLifeDays ?? 0)) : 0,
     serialTracked: !!i.serialTracked, serialPrefix: i.serialTracked ? (i.serialPrefix ?? '').trim().toUpperCase() : '', bin: i.bin?.trim() ?? '',
@@ -536,17 +543,26 @@ const fxBody = (fx: DFx) => (fx && fx.currency !== 'AED' && fx.rate > 0 ? { fx: 
 const saleLines = (ls: SaleLine[]) => ls.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discount: dec(l.disc, 2) } : {}) }))
 /** Bill and deliver in one step: the tax invoice, then its delivery out of the warehouse. */
 export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string; salesmanId?: string; fx?: DFx }) {
-  const inv = await api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines), ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
-  if (inv.actions.includes('deliver')) await api('POST', `/sales-invoices/${inv.id}/deliver`, { date: p.date })
-  return inv
+  // one call: the invoice and its delivery together, so short stock refuses both and nothing is left half done
+  return api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
 }
+/** Finance or the Owner releases an order on credit hold; the reason goes in the audit trail. */
+export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ status: string; docNo: string }>('POST', `/sales-orders/${id}/confirm`, { release: reason.trim() })
+/** The delivery note for an invoice raised with goods to follow: the stock leaves the warehouse now. */
+export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
 export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx }) {
   const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines), ...fxBody(p.fx) })
-  const c = await api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {})
+  let c: { status: string }
+  try { c = await api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}) }
+  catch (e) {
+    // over the credit limit: the order is kept on credit hold for Finance or the Owner to release
+    if (e instanceof ApiError && e.code === 'credit_limit') return { so: { ...so, status: 'draft' }, inv: undefined, held: e.message }
+    throw e
+  }
   let inv: { id: string; docNo: string } | undefined
   if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date, ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
-  return { so: { ...so, status: c.status }, inv }
+  return { so: { ...so, status: c.status }, inv, held: undefined as string | undefined }
 }
 export const receiptOnServer = (p: { customerId: string; date: string; bankAccount: string; amount: number; reference?: string; allocations?: { invoiceId: string; amount: number }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/customer-receipts', { customerId: p.customerId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', allocations: (p.allocations ?? []).map(a => ({ invoiceId: a.invoiceId, amount: dec(a.amount, 2) })) })
@@ -625,3 +641,8 @@ export const intercoOnServer = () => api<{ companies: IntercoPeer[]; charges: In
 export const intercoChargeOnServer = (b: { toCompanyId: string; date?: string; memo: string; net: string; vat: boolean; incomeAccount?: string }) =>
   api<{ docNo: string; total: string; message: string }>('POST', '/interco/charges', b)
 export const intercoNetOnServer = (b: { companyId: string; date?: string; amount?: string }) => api<{ docNo: string; amount: string; message: string }>('POST', '/interco/net', b)
+
+/** The VAT 201 return from the server's posted invoices, credit notes and bills, with the ledger check. */
+export interface SVatReturn { box1: { emirate: string; name: string; amount: string; vat: string }[]; box3: { amount: string; vat: string }; box4: { amount: string }; box5: { amount: string }; box6: { amount: string; vat: string }
+  box8: { amount: string; vat: string }; box9: { amount: string; vat: string }; box10: { amount: string; vat: string }; box11: { amount: string; vat: string }; box14: string; ledger: { agrees: boolean }; warnings: string[] }
+export const vatReturnOnServer = (from: string, to: string) => api<SVatReturn>('GET', `/reports/vat-return?from=${from}&to=${to}`)

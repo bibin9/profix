@@ -1,5 +1,6 @@
 import { FxLine } from './Fx'
 import { scorecards } from '../lib/quality'
+import { VAT_LABEL } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail, Download } from 'lucide-react'
@@ -199,7 +200,7 @@ export function PRNNew({ poId }: { poId: string }) {
       <table className="dt"><thead><tr><th>Item</th><th className="num">Received</th><th className="num">Already returned</th><th className="num">Unit cost</th><th className="num">Return now</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.sku}><td><b>{r.sku}</b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
-      <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% (demo) {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
       <p className="muted small">Stock leaves at the purchase price. If the goods are already billed, the debit note is set off against the supplier's bill; if not, it comes off the next bill.</p>
     </Drawer>

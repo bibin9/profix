@@ -12,6 +12,8 @@ export type Uom = string
 /** A bigger unit the item is also bought, sold or counted in: factor = how many stock units it holds. */
 export interface ItemUnit { uom: string; factor: number; barcode?: string; price?: number }
 export interface Item {
+  /** Server only: a service (labour, installation) or a non-stock item (bought and sold, never counted). Blank: a stock item. */
+  kind?: 'service' | 'nonstock'
   sku: string; name: string; barcode: string; uom: Uom
   /** Server: the cost centre its postings default to, and the company's own list fields ({ u_warranty: '1 year' }). */
   costCentre?: string; fields?: Record<string, string>

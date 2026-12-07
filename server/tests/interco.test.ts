@@ -43,6 +43,11 @@ test('the Owner raises a charge on a sister company: income and a receivable her
   assert.equal(docs.rows.length, 2)
   assert.deepEqual(docs.rows.map(x => x.direction).sort(), ['in', 'out'])
   assert.equal(new Set(docs.rows.map(x => x.doc_no)).size, 1)
+  // the VAT return of each company carries the charge, and agrees with its VAT accounts
+  const d = (await owner.query(`SELECT doc_date::text AS d FROM interco_charge LIMIT 1`)).rows[0].d as string
+  const vr = (await get(`/api/reports/vat-return?from=${d}&to=${d}`, om)).json()
+  assert.equal(vr.ledger.agrees, true, JSON.stringify(vr.warnings))
+  assert.equal(vr.box8.vat, '500.00')
 })
 
 test('the sister charges back; netting clears the smaller side in both books and only the difference stays owed', async () => {

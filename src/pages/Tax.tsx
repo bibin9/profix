@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { vatReturnOnServer, type SVatReturn } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -104,12 +105,23 @@ export function StatementsPage() {
 
 /* ---------------- VAT 201 ---------------- */
 export function Vat201Page() {
-  const { idx, act, user, busy, toast } = useApp()
+  const { idx, act, user, busy, toast, server } = useApp()
   const t = today()
   const periods = vatPeriods(t, 4)
   const [pid, setPid] = useState(periods[0].id)
   const p = periods.find(x => x.id === pid) ?? periods[0]
-  const v = vatSummary(idx, p.from, p.to)
+  // On the server the boxes come from the server's posted documents (reverse charge from the bill's own VAT code);
+  // the demo works them out from its own records as before.
+  const [sv, setSv] = useState<{ id: string; r?: SVatReturn; err?: string } | null>(null)
+  useEffect(() => { if (server) vatReturnOnServer(p.from, p.to).then(r => setSv({ id: p.id, r }), e => setSv({ id: p.id, err: (e as Error).message })) }, [server, p.id, p.from, p.to, idx.data])
+  const srv = server && sv?.id === p.id ? sv.r : undefined
+  const N = (x: string | undefined) => Number(x ?? 0)
+  const v = srv ? {
+    emirates: srv.box1.map(e => ({ emirate: e.name, net: N(e.amount), vat: N(e.vat) })),
+    box3: { net: N(srv.box3.amount), vat: N(srv.box3.vat) }, box4: N(srv.box4.amount), box5: N(srv.box5.amount), box6: { net: N(srv.box6.amount), vat: N(srv.box6.vat) },
+    box9: { net: N(srv.box9.amount), vat: N(srv.box9.vat) }, box10: { net: N(srv.box10.amount), vat: N(srv.box10.vat) },
+    outNet: N(srv.box8.amount), outVat: N(srv.box8.vat), inNet: N(srv.box11.amount), inVat: N(srv.box11.vat), payable: N(srv.box14),
+  } : vatSummary(idx, p.from, p.to)
   const filed = vatReturnFor(idx.data, p.id)
   const due = addDays(p.to, 28)
   const ended = p.to < t
@@ -124,6 +136,8 @@ export function Vat201Page() {
         actions={<><Btn icon={<Download size={16} />} onClick={faf} data-testid="vat-faf">FTA audit file</Btn><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
       <div className="toolbar slim"><label className="tf"><span>Tax period</span><select value={pid} onChange={e => setPid(e.target.value)} data-testid="vat-period">{periods.map(x => <option key={x.id} value={x.id}>{x.label}{vatReturnFor(idx.data, x.id) ? ' · filed' : ''}</option>)}</select></label>
         <StatusBadge status={state} /><span className="muted small">{filed ? `Filed ${fmtDate(filed.filedOn)} as ${filed.no}${filed.paidOn ? `, paid ${fmtDate(filed.paidOn)}` : ''}` : `Filing and payment due ${fmtDate(due)}${daysBetween(t, due) >= 0 ? ` (in ${daysBetween(t, due)} days)` : ` (${-daysBetween(t, due)} days ago)`}`}</span></div>
+      {server && sv?.id === p.id && sv.err && <p className="banner warn small" data-testid="vat-server-err">{sv.err}</p>}
+      {srv && <p className={cx('banner small', srv.ledger.agrees ? '' : 'warn')} data-testid="vat-ledger">{srv.ledger.agrees ? 'From the posted documents on the server; the VAT accounts in the ledger agree.' : 'From the posted documents on the server.'}{srv.warnings.map(w => <span key={w}> {w}</span>)}</p>}
       {filed && <p className="banner small" data-testid="vat-locked"><Lock size={15} aria-hidden /> {p.label} is filed and locked. Invoices, credit notes and bills can no longer be dated inside it.</p>}
       <div className="two-col">
         <Section title="VAT on sales and all other outputs">

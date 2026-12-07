@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
+import { VAT_LABEL } from '../lib/server'
 import { FileText, Trophy, FileSignature, Pencil, ThumbsDown } from 'lucide-react'
 import { ActivityPanel } from './Crm'
 import { LEAD_SOURCES, LOST_REASONS, contacts, loseDeal, quoteDeal, updateDeal, CRM_OWNERS } from '../lib/crm'
@@ -70,7 +71,7 @@ export function DealView({ id }: { id: string }) {
       {d.lines.length > 0 ? <Section title="Quoted lines">
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price</th><th className="num">Line total</th></tr></thead>
           <tbody>{d.lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
-        <div className="totals"><span>Net {fmtAED(value)}</span><span>VAT 5% (demo) {fmtAED(value * VAT_RATE)}</span><b>Total {fmtAED(value * (1 + VAT_RATE))}</b></div>
+        <div className="totals"><span>Net {fmtAED(value)}</span><span>{VAT_LABEL} {fmtAED(value * VAT_RATE)}</span><b>Total {fmtAED(value * (1 + VAT_RATE))}</b></div>
       </Section> : <Section title="Items"><p className="muted small">No item lines yet: the value is an estimate. Add the items when you prepare the quotation (Sales › Quotations › New quotation for this customer).</p></Section>}
       <Section title="Stage history">
         <ul className="plain">{[...d.history].reverse().map((h, i) => <li key={i}>{fmtDate(h.date)} · {h.stage}</li>)}</ul>

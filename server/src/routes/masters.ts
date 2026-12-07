@@ -442,6 +442,10 @@ export async function masterRoutes(app: FastifyInstance) {
       await itemLists(tx, p.companyId, it, before)
       await oldCodeFree(tx, p.companyId, it.oldCode, s)
       await batchRules(tx, p.companyId, it, before)
+      if ((before as { kind?: string }).kind && (before as { kind: string }).kind !== it.kind) {
+        const q = (await tx.query<{ qty: string }>('SELECT qty FROM item_cost WHERE company_id=$1 AND sku=$2', [p.companyId, s])).rows[0]?.qty
+        if (q && D(q).gt(0)) throw conflict(`${s} has stock. It can change between a stock item, a service and a non-stock item only when it has none.`)
+      }
       const r = await tx.query(
         `UPDATE item SET name=$3, barcode=$4, uom=$5, category=$6, item_group=$7, kind=$8, std_cost=$9, sale_price=$10, min_price=$11,
                 reorder_level=$12, tax_code=$13, hs_code=$14, origin=$15, active=$16, old_code=$18, batch_tracked=$19, has_expiry=$20, version=version+1

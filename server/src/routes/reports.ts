@@ -102,7 +102,7 @@ export async function reportRoutes(app: FastifyInstance) {
   })
 
   /**
-   * UAE VAT return (form VAT 201) for a tax period, from invoices, credit notes and bills dated in it.
+   * UAE VAT return (form VAT 201) for a tax period, from invoices, credit notes, bills and inter-company charges with VAT dated in it.
    * Box 1 is split by emirate from the selling branch's city. Reverse-charge purchases appear in box 3
    * (VAT due) and box 10 (VAT recoverable). Opening balances imported from another system are left out.
    * The ledger check compares the return with the movement on the VAT accounts.
@@ -122,13 +122,20 @@ export async function reportRoutes(app: FastifyInstance) {
            SELECT v.branch_id, il.tax_code, -cl.net, -cl.vat FROM credit_note n JOIN credit_note_line cl ON cl.company_id=n.company_id AND cl.credit_id=n.id
              JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=n.invoice_id
              JOIN sales_invoice_line il ON il.company_id=n.company_id AND il.invoice_id=n.invoice_id AND il.line_no=cl.invoice_line_no
-            WHERE n.company_id=$1 AND n.doc_date BETWEEN $2 AND $3) x
+            WHERE n.company_id=$1 AND n.doc_date BETWEEN $2 AND $3
+           UNION ALL
+           -- inter-company charges with VAT (sister companies with their own TRNs) are standard-rated supplies
+           SELECT c.branch_id, 'SR', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='out' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
            JOIN branch b ON b.company_id=$1 AND b.id=x.branch_id JOIN tax_code t ON t.company_id=$1 AND t.code=x.tax_code
          GROUP BY b.city, t.kind`, [p.companyId, q.from, q.to])).rows
       const buys = (await tx.query<{ kind: string; net: string; vat: string }>(
-        `SELECT t.kind, sum(l.net) AS net, sum(l.vat) AS vat FROM purchase_bill b JOIN purchase_bill_line l ON l.company_id=b.company_id AND l.bill_id=b.id
-           JOIN tax_code t ON t.company_id=b.company_id AND t.code=l.tax_code
-          WHERE b.company_id=$1 AND b.doc_date BETWEEN $2 AND $3 AND NOT b.opening GROUP BY t.kind`, [p.companyId, q.from, q.to])).rows
+        `SELECT kind, sum(net) AS net, sum(vat) AS vat FROM (
+           SELECT t.kind, l.net, l.vat FROM purchase_bill b JOIN purchase_bill_line l ON l.company_id=b.company_id AND l.bill_id=b.id
+             JOIN tax_code t ON t.company_id=b.company_id AND t.code=l.tax_code
+            WHERE b.company_id=$1 AND b.doc_date BETWEEN $2 AND $3 AND NOT b.opening
+           UNION ALL
+           SELECT 'standard', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
+          GROUP BY kind`, [p.companyId, q.from, q.to])).rows
       const box = () => ({ amount: D(0), vat: D(0) })
       const em = new Map(EMIRATES.map(([code, name]) => [code, { code, name, ...box() }]))
       const unknown = { code: '', name: 'Emirate not known', ...box() }

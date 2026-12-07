@@ -177,7 +177,7 @@ async function checkCredit(tx: Tx, companyId: string, cust: { id: string; name: 
   if (D(cust.credit_limit).isZero()) return
   const owed = await exposure(tx, companyId, cust.id, excludeSo)
   if (owed.plus(adding).gt(cust.credit_limit))
-    throw conflict(`${cust.name} would be over their credit limit of AED ${D(cust.credit_limit).toFixed(2)}: AED ${owed.toFixed(2)} is already open and this adds AED ${adding.toFixed(2)}.`)
+    throw new HttpError(409, `${cust.name} would be over their credit limit of AED ${D(cust.credit_limit).toFixed(2)}: AED ${owed.toFixed(2)} is already open and this adds AED ${adding.toFixed(2)}.`, 'credit_limit')
 }
 
 interface ILine { lineNo: number; soLineNo: number | null; sku: string; name: string; description: string; stock: boolean; qty: string; unitPrice: string; discount: string; taxCode: string; net: string; vat: string; delivered: string; credited: string; returned: string; deliveredValue: string; toDeliver: string; toCredit: string }
@@ -506,16 +506,19 @@ export async function salesRoutes(app: FastifyInstance) {
    */
   app.post('/sales-orders/:id/confirm', async req => {
     const p = me(req)
-    if (!can(p, 'sales', 'create')) throw forbidden()
     const id = (req.params as { id: string }).id
-    const body = z.object({ riskReason: RiskZ.optional() }).parse(req.body ?? {})
+    // release: Finance or the Owner lets an order on credit hold through the credit limit, with the reason kept in the audit trail
+    const body = z.object({ riskReason: RiskZ.optional(), release: z.string().trim().min(5, 'Say why the credit hold is released (at least 5 characters).').max(300).optional() }).parse(req.body ?? {})
+    if (body.release && !can(p, 'finance', 'post')) throw forbidden('Only Finance or the Owner can release a credit hold.')
+    if (!body.release && !can(p, 'sales', 'create')) throw forbidden()
     return withCompany(db, p.companyId, async tx => {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
       const claim = await tx.query(`UPDATE sales_order SET status='confirmed', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
       const c = await customer(tx, p.companyId, o.customerId)
-      await checkCredit(tx, p.companyId, c, D(o.total), id)
+      if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, req.ip)
+      else await checkCredit(tx, p.companyId, c, D(o.total), id)
       const risk = await checkRisk(tx, p, c, D(o.total), `sales order ${o.docNo}`, body.riskReason, req.ip)
       const short: string[] = []
       for (const l of [...o.lines].sort(bySku)) {
@@ -608,7 +611,9 @@ export async function salesRoutes(app: FastifyInstance) {
   app.post('/sales-invoices', async req => {
     const p = me(req)
     requireSell(p)
-    const b = SOIn.extend(SaleIn).parse(req.body)
+    // deliver: bill and deliver in one go (the counter invoice screen). Short stock refuses the whole sale, so an
+    // invoice is never left posted when its goods could not go out with it.
+    const b = SOIn.extend(SaleIn).extend({ deliver: z.boolean().default(false) }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
       const w = await warehouse(tx, p.companyId, b.wh)
@@ -623,8 +628,13 @@ export async function salesRoutes(app: FastifyInstance) {
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
+      let delivery: { id: string; docNo: string } | undefined
+      if (b.deliver && can(p, 'sales', 'post') && priced.lines.some(l => l.stock)) {
+        const dn = await deliverInvoice(tx, p, inv.id, { date: b.date, vehicle: '' }, req.ip)
+        delivery = { id: dn.id, docNo: dn.docNo }
+      }
       const v = (await readInvoice(tx, p.companyId, inv.id))!
-      return { ...v, actions: invoiceActions(p, v), journal: inv.journal, ...(risk ? { riskWarning: risk } : {}) }
+      return { ...v, actions: invoiceActions(p, v), journal: inv.journal, ...(delivery ? { delivery } : {}), ...(risk ? { riskWarning: risk } : {}) }
     })
   })
 
