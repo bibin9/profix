@@ -5,6 +5,7 @@
  */
 import { createPool } from './db.js'
 import { seedSample, seedOpeningStock } from './sample.js'
+import { hashPassword } from './password.js'
 
 const db = createPool(process.env.DATABASE_OWNER_URL)
 const pw = process.env.SEED_PASSWORD ?? 'Profix-demo-2026'
@@ -15,6 +16,13 @@ if (exists.rowCount) {
   await seedSample(db, pw)
   await seedOpeningStock(db)
   console.log('Created Marwa Coast Trading LLC. Sign in as layla@marwacoast.example')
+}
+// An admin sign-in with the Owner's rights, added once (also to a sample company loaded before it existed).
+// It must set its own password at first sign-in.
+const admin = await db.query(`SELECT 1 FROM app_user WHERE company_id='marwa' AND lower(email)='admin@marwacoast.example'`)
+if (!admin.rowCount) {
+  await db.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, must_change_pw) VALUES ('marwa','u-admin','admin@marwacoast.example','Admin','owner',true,$1,true)`, [await hashPassword(pw)])
+  console.log('Added admin@marwacoast.example (Owner rights; sets a new password at first sign-in).')
 }
 await db.end()
 
