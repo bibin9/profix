@@ -21,8 +21,11 @@ if (exists.rowCount) {
 // It must set its own password at first sign-in.
 const admin = await db.query(`SELECT 1 FROM app_user WHERE company_id='marwa' AND lower(email)='admin@marwacoast.example'`)
 if (!admin.rowCount) {
-  await db.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, must_change_pw) VALUES ('marwa','u-admin','admin@marwacoast.example','Admin','owner',true,$1,true)`, [await hashPassword(pw)])
+  await db.query(`INSERT INTO app_user (company_id, id, email, username, name, role_id, all_branches, password_hash, must_change_pw) VALUES ('marwa','u-admin','admin@marwacoast.example','admin','Admin','owner',true,$1,true)`, [await hashPassword(pw)])
   console.log('Added admin@marwacoast.example (Owner rights; sets a new password at first sign-in).')
 }
+// The admin signs in with the username "admin" (no email needed).
+await db.query(`UPDATE app_user SET username='admin' WHERE company_id='marwa' AND id='u-admin' AND username IS NULL
+  AND NOT EXISTS (SELECT 1 FROM app_user WHERE lower(username)='admin')`)
 await db.end()
 

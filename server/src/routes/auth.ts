@@ -15,7 +15,7 @@ export async function authRoutes(app: FastifyInstance) {
   const cookieOpts = { path: '/', httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', maxAge: SESSION_HOURS * 3600 }
 
   app.post('/login', async (req, reply) => {
-    const body = z.object({ email: z.string().email(), password: z.string().min(1) }).parse(req.body)
+    const body = z.object({ email: z.string().trim().min(1).max(200), password: z.string().min(1) }).parse(req.body) // email: an email or a username
     const bad = new HttpError(401, 'Email or password is wrong.', 'bad_credentials')
     const r = await withTx(db, tx => tx.query<{ company_id: string; user_id: string; password_hash: string; locked_until: Date | null; active: boolean; must_change_pw: boolean }>(
       'SELECT * FROM auth_find_user($1)', [body.email]))

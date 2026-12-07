@@ -1,6 +1,6 @@
 import { ss } from '../lib/tenants'
 import { AiBadge } from './AiBadge'
-import { ArrowRight, Boxes, Globe2, IdCard, Landmark, ShieldCheck, Users } from 'lucide-react'
+import { ArrowRight, Boxes, Eye, EyeOff, Globe2, IdCard, Landmark, Lock, ShieldCheck, UserRound, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
 import { Art, LogoMark } from './Art'
@@ -111,6 +111,7 @@ export function ServerLogin() {
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [wait, setWait] = useState(false)
+  const [show, setShow] = useState(false)
   // a new user (or one whose password was reset) sets their own password before going in
   const [change, setChange] = useState<{ next: string; again: string; err: string } | null>(null)
   const go = async (e: React.FormEvent) => {
@@ -125,29 +126,41 @@ export function ServerLogin() {
     setWait(false)
   }
   return (
-    <div className="login" data-testid="login">
+    <div className="login login-srv" data-testid="login">
       <section className="login-brand">
         <div className="login-logo login-logo-lg" data-testid="login-logo"><LogoMark size={72} /><span><b>PRO</b>fix</span></div>
-        <p className="login-tagline" data-testid="login-tagline">{ar ? 'أعمالك، مُنجزة باحتراف.' : 'Your business, professionally fixed.'}</p>
+        <p className="login-tagline" data-testid="login-tagline">{ar ? <>أعمالك، <em>مُنجزة باحتراف.</em></> : <>Your business, <em>professionally fixed.</em></>}</p>
         <h1>{ar ? 'كل أعمالك في مكان واحد' : 'Your whole business, in one place.'}</h1>
-        <div className="login-art"><Art name="warehouse" size={210} /></div>
+        <ul className="login-chips-srv" aria-hidden>{(ar ? ['المخزون', 'المبيعات', 'المشتريات', 'المالية وضريبة القيمة المضافة'] : ['Inventory', 'Sales', 'Purchasing', 'Finance & VAT']).map(x => <li key={x}>{x}</li>)}</ul>
+        <ul className="login-feats" aria-label={ar ? 'ما يقدمه PROfix' : 'What PROfix does'}>
+          {([[Boxes, ar ? 'مخزون لكل فرع ومستودع' : 'Stock for every branch and store', ar ? 'استلام وصرف وتحويل لحظي' : 'Receive, issue and transfer in real time'],
+            [Landmark, ar ? 'فواتير جاهزة لضريبة القيمة المضافة' : 'VAT-ready invoicing', ar ? 'المبيعات والمقبوضات والحسابات معًا' : 'Sales, receipts and accounts together'],
+            [ShieldCheck, ar ? 'صلاحيات حسب الدور' : 'Role-based access', ar ? 'كل مستخدم يرى ما يخصه فقط' : 'Everyone sees only what is theirs']] as const).map(([I, t, d]) =>
+            <li key={t}><span className="login-feat-ico"><I size={18} /></span><span><b>{t}</b><small>{d}</small></span></li>)}
+        </ul>
+        <p className="login-foot">© {new Date().getFullYear()} PROfix · {ar ? 'اتصال آمن ومشفّر' : 'Secure, encrypted connection'}</p>
+        <span className="login-glow g1" aria-hidden /><span className="login-glow g2" aria-hidden />
       </section>
       <section className="login-panel">
         <div className="login-top"><span /><button className="btn btn-ghost" onClick={() => setPrefs(p => ({ ...p, lang: ar ? 'en' : 'ar' }))} data-testid="login-lang"><Globe2 size={16} /> {ar ? 'English' : 'العربية'}</button></div>
         <form className="login-box" onSubmit={go} data-testid="server-login">
-          <h2>{change ? (ar ? 'اختر كلمة مرور جديدة' : 'Choose a new password') : ar ? 'تسجيل الدخول' : 'Sign in'}</h2>
+          <div className="login-head"><span className="login-mark"><LogoMark size={40} /></span>
+            <div><h2>{change ? (ar ? 'اختر كلمة مرور جديدة' : 'Choose a new password') : ar ? 'تسجيل الدخول' : 'Sign in'}</h2>
+              {!change && <p className="small muted">{ar ? 'مرحبًا بعودتك. أدخل بياناتك للمتابعة.' : 'Welcome back. Enter your details to continue.'}</p>}</div></div>
           {change ? <>
             <p className="small" data-testid="login-change-note">{ar ? 'هذه أول مرة تدخل فيها. اختر كلمة مرور خاصة بك: 10 أحرف على الأقل، بحروف ورقم.' : 'This is your first sign-in. Choose your own password: at least 10 characters, with letters and a number.'}</p>
             <label className="field"><span className="field-label">{ar ? 'كلمة المرور الجديدة' : 'New password'}</span><input type="password" autoComplete="new-password" value={change.next} onChange={e => setChange({ ...change, next: e.target.value, err: '' })} required data-testid="login-new-password" /></label>
             <label className="field"><span className="field-label">{ar ? 'أعد كتابتها' : 'New password again'}</span><input type="password" autoComplete="new-password" value={change.again} onChange={e => setChange({ ...change, again: e.target.value, err: '' })} required data-testid="login-new-password2" /></label>
             {change.err && <p className="small neg" data-testid="login-change-err">{change.err}</p>}
           </> : <>
-          <label className="field"><span className="field-label">{ar ? 'البريد الإلكتروني' : 'Email'}</span><input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required data-testid="login-email" /></label>
-          <label className="field"><span className="field-label">{ar ? 'كلمة المرور' : 'Password'}</span><input type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} required data-testid="login-password" /></label>
+          <label className="field"><span className="field-label">{ar ? 'اسم المستخدم أو البريد الإلكتروني' : 'Username or email'}</span><span className="login-input"><UserRound size={17} aria-hidden /><input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} onChange={e => setEmail(e.target.value)} required placeholder={ar ? 'مثال: admin' : 'e.g. admin'} data-testid="login-email" /></span></label>
+          <label className="field"><span className="field-label">{ar ? 'كلمة المرور' : 'Password'}</span><span className="login-input"><Lock size={17} aria-hidden /><input type={show ? 'text' : 'password'} autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} required data-testid="login-password" />
+            <button type="button" className="login-eye" onClick={() => setShow(v => !v)} aria-label={show ? (ar ? 'إخفاء كلمة المرور' : 'Hide password') : (ar ? 'إظهار كلمة المرور' : 'Show password')} data-testid="login-show">{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
           </>}
           <button className="btn btn-primary" type="submit" disabled={wait || busy} data-testid="login-submit">{wait ? (ar ? 'جارٍ الدخول…' : 'Signing in…') : change ? (ar ? 'حفظ والدخول' : 'Save and sign in') : (ar ? 'دخول' : 'Sign in')}</button>
-          <p className="login-note small muted">{ar ? 'خمس محاولات خاطئة تقفل الحساب 15 دقيقة.' : 'Five wrong passwords in a row lock the account for 15 minutes.'}</p>
+          <p className="login-note small muted"><ShieldCheck size={15} aria-hidden /> {ar ? 'خمس محاولات خاطئة تقفل الحساب 15 دقيقة.' : 'Five wrong passwords in a row lock the account for 15 minutes.'}</p>
         </form>
+        <p className="login-help small muted">{ar ? 'تحتاج إلى حساب؟ اطلب من مسؤول النظام في شركتك.' : 'Need an account? Ask your company administrator.'}</p>
       </section>
     </div>
   )
