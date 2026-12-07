@@ -666,6 +666,8 @@ html[dir="rtl"] .drawer { animation-name: slide-rtl; box-shadow: 12px 0 32px rgb
 .login-brand::after { content: ''; position: absolute; inset: auto -20% -40% auto; width: 520px; height: 520px; border-radius: 50%; border: 60px solid rgba(255, 255, 255, .03); }
 .login-logo { display: flex; align-items: center; gap: 12px; font-size: 22px; }
 .login-logo b { font-weight: 700; }
+.login-logo-lg { gap: 16px; font-size: 40px; letter-spacing: -.01em; animation: fade-up .45s both; }
+.login-brand .login-tagline { font-size: 19px; font-weight: 500; letter-spacing: .01em; color: #fff; opacity: .92; margin: 10px 0 0; }
 .login-brand h1 { font-size: 34px; line-height: 1.15; max-width: 480px; margin-top: 28px; animation: fade-up .5s both; }
 .login-brand p { color: var(--navy-text); font-size: 16px; margin: 0; max-width: 460px; animation: fade-up .5s .08s both; }
 .login-art { margin: 10px 0 0; animation: fade-up .6s .14s both; }
@@ -693,7 +695,7 @@ html[dir="rtl"] .drawer { animation-name: slide-rtl; box-shadow: 12px 0 32px rgb
 html[dir="rtl"] .login-go { transform: scaleX(-1); }
 html[dir="rtl"] .login-user:hover .login-go { transform: scaleX(-1) translateX(3px); }
 .login-note { margin-top: 18px; }
-@media (max-width: 900px) { .login { grid-template-columns: 1fr; } .login-brand { padding: 28px 24px; } .login-art, .login-points { display: none; } .login-brand h1 { font-size: 26px; margin-top: 12px; } }
+@media (max-width: 900px) { .login { grid-template-columns: 1fr; } .login-brand { padding: 28px 24px; } .login-art, .login-points { display: none; } .login-brand h1 { font-size: 26px; margin-top: 12px; } .login-logo-lg { font-size: 30px; } .login-logo-lg svg { width: 52px; height: 52px; } }
 
 /* ---------- tour ---------- */
 .tour { position: fixed; inset: 0; z-index: 90; }

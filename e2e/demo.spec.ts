@@ -2629,3 +2629,12 @@ test('sales flow: sales order, then the tax invoice from the order, then the del
   await expect(page.getByTestId('inv-deliver')).toHaveCount(0)
   await shot(page, `225-invoice-delivered-${info.project.name}`)
 })
+
+test('sign-in: the big PROfix logo and the tagline lead the sign-in screen, in English and Arabic', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('login-logo')).toBeVisible()
+  expect((await page.getByTestId('login-logo').locator('svg').boundingBox())!.height).toBeGreaterThanOrEqual(60)
+  await expect(page.getByTestId('login-tagline')).toHaveText('Your business, professionally fixed.')
+  await page.getByTestId('login-lang').click()
+  await expect(page.getByTestId('login-tagline')).toHaveText('أعمالك، مُنجزة باحتراف.')
+})

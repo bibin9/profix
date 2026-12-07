@@ -3,7 +3,11 @@ import { test, expect, type Page } from '@playwright/test'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
 // each company opens on the industry screen first; go straight on with what is picked
-test.beforeEach(async ({ page }) => { await page.addLocatorHandler(page.getByTestId('industry-pick'), async () => { await page.getByTestId('industry-continue').click() }) })
+test.beforeEach(async ({ page }) => {
+  await page.addLocatorHandler(page.getByTestId('industry-pick'), async () => { await page.getByTestId('industry-continue').click() })
+  // the welcome tour opens a moment after the first sign-in; close it whenever it gets in the way
+  await page.addLocatorHandler(page.getByTestId('tour'), async () => { await page.getByRole('button', { name: 'Skip tour' }).click() })
+})
 
 test('start screen promotes multi-company and signs up a new company with empty books', async ({ page }, info) => {
   await page.goto('/')

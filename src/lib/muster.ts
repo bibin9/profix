@@ -217,9 +217,17 @@ export function seedMusters(d: Data, T: string) {
       if (people.length) startMuster(d, { projectId: fit.id, date: T, crew: people }, 'u5')
     }
   }
+  // A sheet waiting approval: the last working day, or the working day before it when that crew already has hours booked then.
+  const crewOn = (day: string) => {
+    const busy = new Set(checkins(d).filter(c => c.date === day).map(c => c.empId))
+    return d.employees.filter(e => e.status !== 'Left' && e.branchId === maint!.branchId && (e.department === 'Warehouse' || e.department === 'Logistics') && e.joinDate <= day && !busy.has(e.id) && !usedDays(e.id).has(day)).map(e => e.id)
+  }
+  let crew: string[] = []
+  for (let k = 0, day = yday; maint && k < 5 && !locked(d, day) && day >= maint.start; k++) {
+    if ((crew = crewOn(day)).length) { yday = day; break }
+    day = addDays(day, -1); while (!wd(day)) day = addDays(day, -1)
+  }
   if (maint && !locked(d, yday) && yday >= maint.start) {
-    const busy = new Set(checkins(d).filter(c => c.date === yday).map(c => c.empId))
-    const crew = d.employees.filter(e => e.status !== 'Left' && e.branchId === maint.branchId && (e.department === 'Warehouse' || e.department === 'Logistics') && e.joinDate <= yday && !busy.has(e.id) && !usedDays(e.id).has(yday)).map(e => e.id)
     if (crew.length) {
       const s = startMuster(d, { projectId: maint.id, date: yday, crew }, 'u5')
       if (s.lines[0]) s.lines[0].ot = 1.5
