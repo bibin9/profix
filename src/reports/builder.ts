@@ -32,10 +32,14 @@ export function salesCtx(idx: Index) {
   const cash = new Set(d.accounts.filter(a => a.bank && /cash|till/i.test(a.name)).map(a => a.code))
   const paidCash = new Map<string, number>()
   for (const p of d.payments) if (p.kind === 'receipt' && cash.has(p.bankAccount)) for (const a of p.allocations) { const inv = d.invoices.find(i => i.id === a.docId); if (inv && p.date === inv.date) paidCash.set(a.docId, (paidCash.get(a.docId) ?? 0) + a.amount) }
+  // server invoices: paid on the day into a card account (card terminal, card settlements) is a card sale
+  const card = new Set(d.accounts.filter(a => a.bank && /card|terminal|network/i.test(a.name)).map(a => a.code))
+  const paidCard = new Map<string, number>()
+  if (card.size) for (const p of d.payments) if (p.kind === 'receipt' && card.has(p.bankAccount)) for (const a of p.allocations) { const inv = d.invoices.find(i => i.id === a.docId); if (inv?.saleType && p.date === inv.date) paidCard.set(a.docId, (paidCard.get(a.docId) ?? 0) + a.amount) }
   const sm = new Map((d.salesmen ?? []).map(s => [s.id, s]))
   const head = (inv: Invoice) => {
     const p = pos.get(inv.id); const c = idx.customers.get(inv.customerId); const br = idx.branches.get(inv.branchId)
-    const mode = p ? (p.card + p.cash < p.total - 0.005 ? 'Credit' : p.card > 0 && p.cash > p.change ? 'Cash + card' : p.card > 0 ? 'Credit card' : 'Cash') : inv.saleType === 'cash' || (paidCash.get(inv.id) ?? 0) >= inv.total - 0.005 ? 'Cash' : 'Credit'
+    const mode = p ? (p.card + p.cash < p.total - 0.005 ? 'Credit' : p.card > 0 && p.cash > p.change ? 'Cash + card' : p.card > 0 ? 'Credit card' : 'Cash') : (paidCard.get(inv.id) ?? 0) >= inv.total - 0.005 ? 'Credit card' : inv.saleType === 'cash' || (paidCash.get(inv.id) ?? 0) >= inv.total - 0.005 ? 'Cash' : 'Credit'
     return { transactionCode: p || inv.posShiftId ? 'POS' : 'SI', transactionMode: mode, customer: c?.name ?? (p || inv.posShiftId ? 'Walk-in customer' : ''), customerCode: c?.code ?? '', customerCity: c?.city ?? '', customerCategory: c?.category ?? '', customerType: c?.customerType ?? '', customerSlab: c?.slab ?? '',
       region: regionOf(c), customerArea: areaOf(c), salesman: sm.get(inv.salesmanId ?? '')?.name ?? '', salesmanArea: sm.get(inv.salesmanId ?? '')?.area ?? '', branchCode: br?.code ?? '', branch: br?.name }
   }

@@ -3,7 +3,7 @@ import { Attachments } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { convertQuoteOnServer, lostQuoteOnServer, quotationOnServer } from '../lib/server'
+import { convertQuoteOnServer, lostQuoteOnServer, quotationOnServer, enquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
 import { priceFor } from '../lib/engine'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
@@ -49,12 +49,15 @@ function FlowSteps({ enquiryId, quoteId, soId }: { enquiryId?: string; quoteId?:
 }
 
 export function EnquiryView({ id }: { id: string }) {
-  const { idx, act, openDrawer, busy, user } = useApp()
+  const { idx, act, openDrawer, busy, user, server, serverAct } = useApp()
   const e = idx.data.enquiries.find(x => x.id === id)
   const [reason, setReason] = useState('')
   if (!e) return <Drawer title="Enquiry not found"><p>This enquiry no longer exists.</p></Drawer>
   const q = idx.data.quotations.find(x => x.id === e.quoteId)
-  const quote = () => { let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
+  const quote = () => {
+    if (server) return void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', lines: e.lines }),
+      r => `Draft quotation ${r.docNo} prepared from ${e.no}. Check the prices, then send it.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
+    let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
     <Drawer wide title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · {idx.customers.get(e.customerId)?.name} · via {e.source}</>}
       head={<FlowSteps enquiryId={e.id} />}
@@ -64,7 +67,7 @@ export function EnquiryView({ id }: { id: string }) {
       footer={<Actions>
         {e.status === 'Open' && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy} onClick={quote} data-testid="enq-quote">Prepare quotation</Btn>}
         {e.status === 'Open' && <><input className="inline-reason" value={reason} onChange={ev => setReason(ev.target.value)} placeholder="Reason, e.g. bought elsewhere" aria-label="Lost reason" />
-          <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => act(d => { loseEnquiry(d, e.id, reason); audit(d, user.id, e.id, e.no, 'Closed as lost', reason) }, `${e.no} closed as lost.`)} data-testid="enq-lost">Mark lost</Btn></>}
+          <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server ? void serverAct(() => loseEnquiryOnServer(e.id, reason), `${e.no} closed as lost.`) : act(d => { loseEnquiry(d, e.id, reason); audit(d, user.id, e.id, e.no, 'Closed as lost', reason) }, `${e.no} closed as lost.`)} data-testid="enq-lost">Mark lost</Btn></>}
         {q && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote', id: q.id })}>Open quotation {q.no}</Btn>}
       </Actions>}>
       <Section title="Requested items (list prices)"><Lines lines={e.lines} /></Section>
@@ -74,11 +77,14 @@ export function EnquiryView({ id }: { id: string }) {
 }
 
 export function EnquiryNew() {
-  const { idx, act, openDrawer, prefs, user } = useApp()
+  const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort()
   const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>({ customerId: '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>([])
-  const save = () => { let id = ''; if (act(d => { const e = createEnquiry(d, { ...f, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
+  const save = () => {
+    if (server) return void serverAct(() => enquiryOnServer({ customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 })) }), r => `Enquiry ${r.docNo} recorded.`)
+      .then(r => { if (r) openDrawer({ kind: 'enquiry', id: r.id }, true) })
+    let id = ''; if (act(d => { const e = createEnquiry(d, { ...f, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
   return (
     <Drawer wide title="New enquiry" subtitle="Record what the customer asked for. Prepare the quotation from it in one click." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="enq-save">Save enquiry</Btn></Actions>}>
       <div className="form-grid">

@@ -4,6 +4,7 @@ import { FileText, Trophy, FileSignature, Pencil, ThumbsDown } from 'lucide-reac
 import { ActivityPanel } from './Crm'
 import { LEAD_SOURCES, LOST_REASONS, contacts, loseDeal, quoteDeal, updateDeal, CRM_OWNERS } from '../lib/crm'
 import { useApp } from '../lib/store'
+import { convertDealOnServer, dealOnServer, dealStageOnServer } from '../lib/server'
 import { createDeal, moveDeal, convertDeal, dealValue, VAT_RATE } from '../lib/engine'
 import { priceFor } from '../lib/engine'
 import { DEAL_STAGES, STAGE_PROBABILITY, type DealStage } from '../lib/types'
@@ -12,7 +13,7 @@ import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './c
 import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
 
 export function DealView({ id }: { id: string }) {
-  const { idx, act, openDrawer, busy, user } = useApp()
+  const { idx, act, openDrawer, busy, user, server, serverAct } = useApp()
   const d = idx.data.deals.find(x => x.id === id)
   const [lose, setLose] = useState<string | null>(null)
   const [edit, setEdit] = useState<null | { title: string; owner: string; expectedClose: string; amount: number; nextStep: string; contactId: string }>(null)
@@ -24,6 +25,8 @@ export function DealView({ id }: { id: string }) {
   const value = dealValue(d)
   const so = d.soId ? idx.data.salesOrders.find(s => s.id === d.soId) : undefined
   const convert = (markWon: boolean) => {
+    if (server) return void serverAct(() => convertDealOnServer({ id: d.id, customerId: d.customerId, wh: d.wh, lines: d.lines }), r => `${d.no} won and converted into sales order ${r.docNo}.`)
+      .then(r => { if (r) openDrawer({ kind: 'so', id: r.id }, true) })
     let soId = ''
     if (act(x => { if (markWon) moveDeal(x, d.id, 'Won'); soId = convertDeal(x, d.id).id }, `${d.no} won and converted into a sales order.`)) openDrawer({ kind: 'so', id: soId }, true)
   }
@@ -31,9 +34,9 @@ export function DealView({ id }: { id: string }) {
     <Drawer wide title={<>{d.no} · {d.title} <Badge tone={d.stage === 'Won' ? 'green' : d.stage === 'Lost' ? 'red' : 'blue'}>{d.stage}</Badge></>}
       subtitle={<>{cust?.name} · owner {d.owner} · ships from {idx.whs.get(d.wh)?.name}</>}
       footer={<Actions>
-        {!d.soId && d.stage !== 'Lost' && !quote && d.lines.length > 0 && <Btn perm={['sales', 'create']} icon={<FileSignature size={16} />} disabled={busy} data-testid="deal-quote" onClick={() => { let qid = ''; if (act(x => { qid = quoteDeal(x, d.id, user.id).id }, 'Draft quotation prepared from the deal.')) openDrawer({ kind: 'quote', id: qid }) }}>Create quotation</Btn>}
+        {!server && !d.soId && d.stage !== 'Lost' && !quote && d.lines.length > 0 && <Btn perm={['sales', 'create']} icon={<FileSignature size={16} />} disabled={busy} data-testid="deal-quote" onClick={() => { let qid = ''; if (act(x => { qid = quoteDeal(x, d.id, user.id).id }, 'Draft quotation prepared from the deal.')) openDrawer({ kind: 'quote', id: qid }) }}>Create quotation</Btn>}
         {quote && <Btn icon={<FileSignature size={16} />} onClick={() => openDrawer({ kind: 'quote', id: quote.id })}>Open {quote.no}</Btn>}
-        {!d.soId && <Btn perm={['crm', 'create']} variant="ghost" icon={<Pencil size={16} />} onClick={() => setEdit({ title: d.title, owner: d.owner, expectedClose: d.expectedClose, amount: d.amount ?? value, nextStep: d.nextStep ?? '', contactId: d.contactId ?? '' })} data-testid="deal-edit">Edit</Btn>}
+        {!server && !d.soId && <Btn perm={['crm', 'create']} variant="ghost" icon={<Pencil size={16} />} onClick={() => setEdit({ title: d.title, owner: d.owner, expectedClose: d.expectedClose, amount: d.amount ?? value, nextStep: d.nextStep ?? '', contactId: d.contactId ?? '' })} data-testid="deal-edit">Edit</Btn>}
         {!d.soId && d.stage !== 'Lost' && d.stage !== 'Won' && <Btn perm={['crm', 'post']} variant="ghost" icon={<ThumbsDown size={16} />} onClick={() => setLose(LOST_REASONS[0])} data-testid="deal-lose">Mark lost</Btn>}
         {!d.soId && d.stage !== 'Lost' && d.lines.length > 0 && <Btn perm={['crm', 'post']} variant="primary" disabled={busy} icon={d.stage === 'Won' ? <FileText size={16} /> : <Trophy size={16} />} data-testid="deal-convert" onClick={() => convert(d.stage !== 'Won')}>{d.stage === 'Won' ? 'Create sales order' : 'Mark won and create sales order'}</Btn>}
         {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>Open {so.no}</Btn>}
@@ -43,7 +46,7 @@ export function DealView({ id }: { id: string }) {
         ['Source', d.source ?? '—'], ['Contact', contact ? `${contact.name}${contact.role ? `, ${contact.role}` : ''}` : '—'], ['Next step', d.nextStep ?? '—'], ...(d.lostReason ? [['Lost because', d.lostReason] as [string, string]] : []), ...(quote ? [['Quotation', `${quote.no} · ${quote.status}`] as [string, string]] : [])]} />
       {lose !== null && <Section title="Why was the deal lost?">
         <div className="inline-form"><select value={lose} onChange={e => setLose(e.target.value)} data-testid="deal-lose-reason">{LOST_REASONS.map(r => <option key={r}>{r}</option>)}</select>
-          <Btn variant="danger" disabled={busy} onClick={() => { if (act(x => loseDeal(x, d.id, lose, user.id), `${d.no} marked lost.`)) setLose(null) }} data-testid="deal-lose-save">Mark lost</Btn><Btn variant="ghost" onClick={() => setLose(null)}>Cancel</Btn></div>
+          <Btn variant="danger" disabled={busy} onClick={() => { if (server) { void serverAct(() => dealStageOnServer(d.id, 'Lost', lose), `${d.no} marked lost.`).then(r => { if (r !== undefined) setLose(null) }); return } if (act(x => loseDeal(x, d.id, lose, user.id), `${d.no} marked lost.`)) setLose(null) }} data-testid="deal-lose-save">Mark lost</Btn><Btn variant="ghost" onClick={() => setLose(null)}>Cancel</Btn></div>
       </Section>}
       {edit && <Section title="Edit deal" className="card pad">
         <div className="form-grid">
@@ -59,7 +62,7 @@ export function DealView({ id }: { id: string }) {
       <Section title="Stage">
         <div className="stepper" role="group" aria-label="Deal stage">
           {DEAL_STAGES.map(s => <button key={s} disabled={!!d.soId || busy} className={cx(d.stage === s && 'on', s === 'Lost' && 'lost')} aria-pressed={d.stage === s}
-            onClick={() => act(x => moveDeal(x, d.id, s as DealStage), `${d.no} moved to ${s}.`)}>{s}</button>)}
+            onClick={() => server ? void serverAct(() => dealStageOnServer(d.id, s), `${d.no} moved to ${s}.`) : act(x => moveDeal(x, d.id, s as DealStage), `${d.no} moved to ${s}.`)}>{s}</button>)}
         </div>
         {d.soId && <p className="small">Converted into <b>{so?.no}</b>. The deal is closed; deliver the order from Sales.</p>}
       </Section>
@@ -77,14 +80,17 @@ export function DealView({ id }: { id: string }) {
 }
 
 export function DealNew({ preset }: { preset?: { stage?: string; customerId?: string } }) {
-  const { idx, act, openDrawer, prefs } = useApp()
+  const { idx, act, openDrawer, prefs, server, serverAct } = useApp()
   const owners = CRM_OWNERS(idx.data)
   const [f, setF] = useState({ title: '', customerId: preset?.customerId ?? '', owner: owners[0] ?? '', stage: (preset?.stage ?? 'Lead') as DealStage, expectedClose: addDays(today(), 30), wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN', source: 'Referral', nextStep: '', contactId: '' })
   const [mode, setMode] = useState<'items' | 'amount'>('items')
   const [amount, setAmount] = useState(0)
   const [lines, setLines] = useState<EditLine[]>([])
   const value = mode === 'amount' ? amount : lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0)
-  const save = () => { let id = ''; if (act(d => { id = createDeal(d, { ...f, contactId: f.contactId || undefined, amount: mode === 'amount' ? amount : undefined, lines: mode === 'amount' ? [] : lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }).id }, 'Deal added to the pipeline.')) openDrawer({ kind: 'deal', id }, true) }
+  const save = () => {
+    if (server) return void serverAct(() => dealOnServer({ ...f, amount: mode === 'amount' ? amount : undefined, lines: mode === 'amount' ? [] : lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 })) }), r => `Deal ${r.docNo} added to the pipeline.`)
+      .then(r => { if (r) openDrawer({ kind: 'deal', id: r.id }, true) })
+    let id = ''; if (act(d => { id = createDeal(d, { ...f, contactId: f.contactId || undefined, amount: mode === 'amount' ? amount : undefined, lines: mode === 'amount' ? [] : lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }).id }, 'Deal added to the pipeline.')) openDrawer({ kind: 'deal', id }, true) }
   const people = contacts(idx.data).filter(c => c.partyType === 'customer' && c.partyId === f.customerId)
   return (
     <Drawer wide title="New pipeline deal" footer={<Actions><Btn perm={['crm', 'create']} variant="primary" onClick={save} data-testid="deal-save">Add to pipeline</Btn></Actions>}>

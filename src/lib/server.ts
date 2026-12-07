@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment } from './types'
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage } from './types'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import { DEFAULT_UNITS } from './units'
@@ -67,6 +67,8 @@ interface SMove { id: string; date: string; sku: string; wh: string; kind: strin
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean }
 interface SReportInv { id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
+interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string }[] }
+interface SDeal { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
 interface SInv extends SInvList { branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
@@ -214,6 +216,15 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.transfers = trFull.map(mapTransfer)
   const qFull = await Promise.all(qts.slice(0, 300).map(q => safe(api<SQuote>('GET', `/quotations/${q.id}`), q)))
   d.quotations = qFull.map(q => mapQuote(q, d.warehouses.find(w => w.branchId === q.branchId)?.id ?? wh0))
+  // CRM: enquiries and pipeline deals
+  const [enqs, dls] = await Promise.all([safe(api<SEnquiry[]>('GET', '/enquiries'), []), safe(api<SDeal[]>('GET', '/deals'), [])])
+  const ln = (ls: { sku: string; qty: string; unitPrice: string }[]) => ls.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) }))
+  d.enquiries = enqs.map((e): Enquiry => ({ id: e.id, no: e.docNo, date: e.date, customerId: e.customerId, source: e.source as Enquiry['source'], subject: e.subject, owner: e.owner, wh: e.wh ?? wh0,
+    lines: ln(e.lines), status: e.status, ...(e.quoteId ? { quoteId: e.quoteId } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}) }))
+  for (const e of d.enquiries) if (e.quoteId) { const q = d.quotations.find(x => x.id === e.quoteId); if (q) q.enquiryId = e.id }
+  d.deals = dls.map((x): Deal => ({ id: x.id, no: x.docNo, title: x.title, customerId: x.customerId, owner: x.owner, stage: x.stage, created: x.created, expectedClose: x.expectedClose, wh: x.wh ?? wh0,
+    lines: ln(x.lines), history: x.history, ...(x.soId ? { soId: x.soId } : {}), ...(x.amount != null && !x.lines.length ? { amount: n(x.amount) } : {}), ...(x.source ? { source: x.source } : {}),
+    ...(x.lostReason ? { lostReason: x.lostReason } : {}), ...(x.nextStep ? { nextStep: x.nextStep } : {}) }))
   d.salesReturns = cns.map((c): SalesReturn => {
     const back = d.movements.filter(m => m.docId === c.id)
     return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId, customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
@@ -312,6 +323,27 @@ function mapQuote(q: SQuote, wh: string): Quotation {
 export const quotationOnServer = (q: { customerId: string; branchId: string; lines: { sku: string; qty: number; price?: number }[] }) =>
   api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, lines: q.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), ...(l.price != null ? { unitPrice: dec(l.price) } : {}) })) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
+/** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
+export const enquiryOnServer = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/enquiries', { customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0) })) })
+export const loseEnquiryOnServer = (id: string, reason: string) => api('POST', `/enquiries/${id}/lose`, { reason })
+/** Quote an enquiry: the quotation with its lines, then the enquiry marked quoted. */
+export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; lines: { sku: string; qty: number; price: number }[] }) {
+  const q = await quotationOnServer({ customerId: e.customerId, branchId: e.branchId, lines: e.lines })
+  await api('POST', `/enquiries/${e.id}/quoted`, { quoteId: q.id })
+  return q
+}
+/** CRM: a pipeline deal, with item lines or an estimated amount. */
+export const dealOnServer = (x: { title: string; customerId: string; owner: string; stage: string; expectedClose: string; wh?: string; amount?: number; source?: string; nextStep?: string; lines: { sku: string; qty: number; price: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/deals', { title: x.title, customerId: x.customerId, owner: x.owner, stage: x.stage, expectedClose: x.expectedClose, ...(x.wh ? { wh: x.wh } : {}),
+    ...(x.amount ? { amount: dec(x.amount, 2) } : {}), source: x.source ?? '', nextStep: x.nextStep ?? '', lines: x.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })) })
+export const dealStageOnServer = (id: string, stage: string, reason = '') => api('POST', `/deals/${id}/stage`, { stage, reason })
+/** A won deal becomes a sales order with its lines; the deal is then closed. */
+export async function convertDealOnServer(x: { id: string; customerId: string; wh: string; lines: { sku: string; qty: number; price: number }[] }) {
+  const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: x.customerId, wh: x.wh, lines: saleLines(x.lines) })
+  await api('POST', `/deals/${x.id}/stage`, { stage: 'Won', soId: so.id })
+  return so
+}
 export const convertQuoteOnServer = (id: string, wh: string) => api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { wh })
 export const lostQuoteOnServer = (id: string, reason: string) => api('POST', `/quotations/${id}/lost`, { reason })
 

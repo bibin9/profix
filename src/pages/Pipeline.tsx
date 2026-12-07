@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Plus, ChevronLeft, ChevronRight, CalendarClock, FileText, Search } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { dealValue, moveDeal, convertDeal } from '../lib/engine'
+import { convertDealOnServer, dealStageOnServer } from '../lib/server'
 import { DEAL_STAGES, STAGE_PROBABILITY, type Deal, type DealStage } from '../lib/types'
 import { Btn, PageHeader } from '../components/ui'
 import { cx, daysBetween, fmtAED, fmtAEDShort, shortDate, today } from '../lib/util'
@@ -23,8 +24,8 @@ export function Pipeline() {
   const weighted = open.reduce((s, d) => s + dealValue(d) * STAGE_PROBABILITY[d.stage], 0)
   const won = deals.filter(d => d.stage === 'Won'), lost = deals.filter(d => d.stage === 'Lost')
   const winRate = won.length + lost.length ? won.length / (won.length + lost.length) : 0
-  const { can } = useApp()
-  const move = (d: Deal, stage: DealStage) => { if (!can('crm', 'post')) return; if (d.stage !== stage) act(x => moveDeal(x, d.id, stage), `${d.no} moved to ${stage}.`) }
+  const { can, server, serverAct } = useApp()
+  const move = (d: Deal, stage: DealStage) => { if (!can('crm', 'post')) return; if (d.stage !== stage) { if (server) { if (!d.soId) void serverAct(() => dealStageOnServer(d.id, stage), `${d.no} moved to ${stage}.`) } else act(x => moveDeal(x, d.id, stage), `${d.no} moved to ${stage}.`) } }
 
   return (
     <div>
@@ -73,7 +74,7 @@ export function Pipeline() {
                       </div>
                       {d.stage === 'Won' && (d.soId
                         ? <button className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: d.soId! }) }}>{idx.data.salesOrders.find(s => s.id === d.soId)?.no} created</button>
-                        : <Btn perm={['crm', 'post']} size="sm" variant="primary" icon={<FileText size={14} />} data-testid={`convert-${d.no}`} onClick={e => { e.stopPropagation(); let id = ''; if (act(x => { id = convertDeal(x, d.id).id }, `${d.no} converted into a sales order.`)) openDrawer({ kind: 'so', id }) }}>Create sales order</Btn>)}
+                        : <Btn perm={['crm', 'post']} size="sm" variant="primary" icon={<FileText size={14} />} data-testid={`convert-${d.no}`} onClick={e => { e.stopPropagation(); if (server) { void serverAct(() => convertDealOnServer({ id: d.id, customerId: d.customerId, wh: d.wh, lines: d.lines }), r => `${d.no} converted into sales order ${r.docNo}.`).then(r => { if (r) openDrawer({ kind: 'so', id: r.id }) }); return } let id = ''; if (act(x => { id = convertDeal(x, d.id).id }, `${d.no} converted into a sales order.`)) openDrawer({ kind: 'so', id }) }}>Create sales order</Btn>)}
                       {!d.soId && <div className="deal-move" onClick={e => e.stopPropagation()}>
                         <button className="icon-btn" aria-label={`Move ${d.no} back to ${DEAL_STAGES[si - 1] ?? ''}`} disabled={si === 0} onClick={() => move(d, DEAL_STAGES[si - 1])}><ChevronLeft size={15} /></button>
                         <button className="icon-btn" aria-label={`Move ${d.no} forward to ${DEAL_STAGES[si + 1] ?? ''}`} disabled={si >= DEAL_STAGES.length - 1} onClick={() => move(d, DEAL_STAGES[si + 1])} data-testid={`fwd-${d.no}`}><ChevronRight size={15} /></button>

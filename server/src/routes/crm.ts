@@ -1,0 +1,183 @@
+import type { FastifyInstance } from 'fastify'
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { cq, withCompany, type Tx } from '../db.js'
+import { can, forbidden, badRequest, notFound, conflict, requireBranch, type Principal } from '../access.js'
+import { audit } from '../audit.js'
+import { D } from '../money.js'
+import { nextDocNo } from '../numbering.js'
+import { today } from '../stock.js'
+import { me } from '../app.js'
+
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
+const num = (label: string) => z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,4})?$/.test(v), `${label}: a number of zero or more`)
+const Line = z.object({ sku: z.string().trim().toUpperCase().min(1), qty: num('Quantity'), unitPrice: num('Price').default('0') })
+export const SOURCES = ['Phone', 'Email', 'WhatsApp', 'Walk-in', 'Website', 'Tender', 'Portal'] as const
+export const STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const
+
+const salesView = (p: Principal) => { if (!can(p, 'sales', 'view') && !can(p, 'crm', 'view')) throw forbidden('Your role cannot see enquiries.') }
+const crmView = (p: Principal) => { if (!can(p, 'crm', 'view') && !can(p, 'sales', 'view')) throw forbidden('Your role cannot see the pipeline.') }
+
+/** A customer or lead to record an enquiry or deal for. */
+async function partyFor(tx: Tx, companyId: string, id: string) {
+  const c = (await tx.query<{ id: string; active: boolean; stage: string | null }>(`SELECT id, active, stage FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])).rows[0]
+  if (!c || !c.active) throw badRequest('Choose a customer or lead.')
+  return c
+}
+async function storeFor(tx: Tx, p: Principal, wh: string | null | undefined) {
+  if (!wh) return null
+  const w = (await tx.query<{ id: string; branch_id: string }>('SELECT id, branch_id FROM warehouse WHERE company_id=$1 AND id=$2', [p.companyId, wh])).rows[0]
+  if (!w) throw badRequest('Choose one of the stores.')
+  requireBranch(p, w.branch_id)
+  return w.id
+}
+async function cleanLines(tx: Tx, companyId: string, lines: z.infer<typeof Line>[], needPrice: boolean) {
+  const out: { sku: string; qty: string; price: string }[] = []
+  for (const l of lines) {
+    if (D(l.qty).lte(0)) continue
+    const it = (await tx.query<{ sku: string; active: boolean; sale_price: string }>('SELECT sku, active, sale_price FROM item WHERE company_id=$1 AND sku=$2', [companyId, l.sku])).rows[0]
+    if (!it || !it.active) throw badRequest(`Item ${l.sku} is not on the item list.`)
+    const price = D(l.unitPrice).gt(0) ? D(l.unitPrice) : D(it.sale_price)
+    if (needPrice && !price.gt(0)) throw badRequest(`Enter a price for ${l.sku}.`)
+    out.push({ sku: it.sku, qty: D(l.qty).toFixed(4), price: price.toFixed(4) })
+  }
+  return out
+}
+
+/** Enquiries (sales) and pipeline deals (CRM), as the demo keeps them: recorded, quoted or lost; moved through stages, won or lost. */
+export async function crmRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  app.get('/enquiries', async req => {
+    const p = me(req)
+    salesView(p)
+    return (await cq(db, p.companyId,
+      `SELECT e.id, e.doc_no AS "docNo", e.doc_date AS date, e.customer_id AS "customerId", e.source, e.subject, e.owner, e.wh, e.status, e.quote_id AS "quoteId", e.lost_reason AS "lostReason",
+              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price) ORDER BY l.line_no) FROM enquiry_line l WHERE l.company_id=e.company_id AND l.enquiry_id=e.id), '[]'::json) AS lines
+         FROM enquiry e WHERE e.company_id=$1 ORDER BY e.doc_date DESC, e.doc_no DESC`, [p.companyId])).rows
+  })
+
+  app.post('/enquiries', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot record enquiries.')
+    const b = z.object({ customerId: z.string().min(1), source: z.enum(SOURCES).default('Phone'), subject: z.string().trim().max(200), owner: z.string().trim().max(80).default(''),
+      wh: z.string().nullish(), date: dateStr.optional(), lines: z.array(Line).max(200).default([]) }).parse(req.body)
+    if (!b.subject) throw badRequest('Say briefly what the customer is asking for.')
+    return withCompany(db, p.companyId, async tx => {
+      await partyFor(tx, p.companyId, b.customerId)
+      const wh = await storeFor(tx, p, b.wh)
+      const lines = await cleanLines(tx, p.companyId, b.lines, false)
+      const date = b.date ?? today()
+      const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'ENQ', date)
+      await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, b.owner || 'Unassigned', wh, p.userId])
+      let n = 0
+      for (const l of lines) await tx.query('INSERT INTO enquiry_line VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty, l.price])
+      await audit(tx, p, 'create', 'enquiry', id, null, { docNo, ...b }, req.ip)
+      return { id, docNo }
+    })
+  })
+
+  const enquiry = async (tx: Tx, companyId: string, id: string) => {
+    const e = (await tx.query<{ id: string; doc_no: string; status: string; quote_id: string | null; customer_id: string }>('SELECT id, doc_no, status, quote_id, customer_id FROM enquiry WHERE company_id=$1 AND id=$2 FOR UPDATE', [companyId, id])).rows[0]
+    if (!e) throw notFound('Enquiry')
+    return e
+  }
+
+  app.post('/enquiries/:id/lose', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot close enquiries.')
+    const b = z.object({ reason: z.string().trim().max(200).default('') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
+      if (e.quote_id) throw conflict(`${e.doc_no} has been quoted. Decline the quotation instead.`)
+      if (e.status !== 'Open') throw conflict(`${e.doc_no} is already ${e.status.toLowerCase()}.`)
+      await tx.query(`UPDATE enquiry SET status='Lost', lost_reason=$3 WHERE company_id=$1 AND id=$2`, [p.companyId, e.id, b.reason || 'No reason given'])
+      await audit(tx, p, 'lose', 'enquiry', e.id, { status: e.status }, { status: 'Lost', reason: b.reason }, req.ip)
+      return { ok: true }
+    })
+  })
+
+  /** The quotation made from an enquiry: the enquiry is then quoted, and cannot be quoted twice. */
+  app.post('/enquiries/:id/quoted', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot quote.')
+    const b = z.object({ quoteId: z.string().min(1) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
+      if (e.quote_id) throw conflict(`${e.doc_no} already has a quotation. A duplicate quotation was blocked.`)
+      if (e.status === 'Lost') throw conflict(`${e.doc_no} is closed as lost.`)
+      const q = (await tx.query<{ customer_id: string }>('SELECT customer_id FROM quotation WHERE company_id=$1 AND id=$2', [p.companyId, b.quoteId])).rows[0]
+      if (!q || q.customer_id !== e.customer_id) throw badRequest('That quotation is not for this enquiry\'s customer.')
+      await tx.query(`UPDATE enquiry SET status='Quoted', quote_id=$3 WHERE company_id=$1 AND id=$2`, [p.companyId, e.id, b.quoteId])
+      await audit(tx, p, 'quote', 'enquiry', e.id, null, { quoteId: b.quoteId }, req.ip)
+      return { ok: true }
+    })
+  })
+
+  app.get('/deals', async req => {
+    const p = me(req)
+    crmView(p)
+    return (await cq(db, p.companyId,
+      `SELECT d.id, d.doc_no AS "docNo", d.title, d.customer_id AS "customerId", d.owner, d.stage, d.created, d.expected_close AS "expectedClose", d.wh, d.amount, d.source,
+              d.lost_reason AS "lostReason", d.next_step AS "nextStep", d.so_id AS "soId",
+              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=d.company_id AND l.deal_id=d.id), '[]'::json) AS lines,
+              COALESCE((SELECT json_agg(json_build_object('date', h.at_date, 'stage', h.stage) ORDER BY h.seq) FROM deal_stage_log h WHERE h.company_id=d.company_id AND h.deal_id=d.id), '[]'::json) AS history
+         FROM deal d WHERE d.company_id=$1 ORDER BY d.created DESC, d.doc_no DESC`, [p.companyId])).rows
+  })
+
+  app.post('/deals', async req => {
+    const p = me(req)
+    if (!can(p, 'crm', 'create')) throw forbidden('Your role cannot add deals.')
+    const b = z.object({ title: z.string().trim().max(200), customerId: z.string().min(1), owner: z.string().trim().max(80).default(''), stage: z.enum(STAGES).default('Lead'),
+      expectedClose: dateStr, wh: z.string().nullish(), amount: num('Estimated amount').optional(), source: z.string().trim().max(60).default(''), nextStep: z.string().trim().max(200).default(''),
+      date: dateStr.optional(), lines: z.array(Line).max(200).default([]) }).parse(req.body)
+    if (!b.title) throw badRequest('Give the deal a short title.')
+    if (b.stage === 'Won' || b.stage === 'Lost') throw badRequest('A new deal starts open.')
+    return withCompany(db, p.companyId, async tx => {
+      const c = await partyFor(tx, p.companyId, b.customerId)
+      const wh = await storeFor(tx, p, b.wh)
+      const lines = await cleanLines(tx, p.companyId, b.lines, true)
+      const amount = b.amount && D(b.amount).gt(0) ? D(b.amount).toFixed(2) : null
+      if (!lines.length && !amount) throw badRequest('Add item lines or an estimated amount.')
+      const date = b.date ?? today()
+      const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'DEAL', date)
+      await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [p.companyId, id, docNo, b.title, b.customerId, b.owner || 'Unassigned', b.stage, date, b.expectedClose, wh, lines.length ? null : amount, b.source, b.nextStep, p.userId])
+      let n = 0
+      for (const l of lines) await tx.query('INSERT INTO deal_line VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty, l.price])
+      await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, id, date, b.stage, p.userId])
+      if (c.stage === 'Lead' && b.stage !== 'Lead') await tx.query(`UPDATE party SET stage='Qualified' WHERE company_id=$1 AND id=$2`, [p.companyId, c.id])
+      await audit(tx, p, 'create', 'deal', id, null, { docNo, ...b }, req.ip)
+      return { id, docNo }
+    })
+  })
+
+  /** Move a deal to another stage; Won with a sales order made from it closes it (the customer becomes a customer). */
+  app.post('/deals/:id/stage', async req => {
+    const p = me(req)
+    if (!can(p, 'crm', 'post')) throw forbidden('Your role cannot move deals.')
+    const b = z.object({ stage: z.enum(STAGES), reason: z.string().trim().max(200).default(''), soId: z.string().optional() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const d = (await tx.query<{ id: string; doc_no: string; stage: string; so_id: string | null; customer_id: string }>('SELECT id, doc_no, stage, so_id, customer_id FROM deal WHERE company_id=$1 AND id=$2 FOR UPDATE',
+        [p.companyId, (req.params as { id: string }).id])).rows[0]
+      if (!d) throw notFound('Deal')
+      if (d.so_id) throw conflict(`${d.doc_no} is already converted to a sales order and is closed.`)
+      if (b.soId) {
+        if (b.stage !== 'Won') throw badRequest('Only a won deal becomes a sales order.')
+        const so = (await tx.query<{ customer_id: string }>('SELECT customer_id FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, b.soId])).rows[0]
+        if (!so || so.customer_id !== d.customer_id) throw badRequest('That sales order is not for this deal\'s customer.')
+      }
+      if (d.stage === b.stage && !b.soId) return { ok: true }
+      const seq = Number((await tx.query<{ n: string }>('SELECT COALESCE(max(seq),0)+1 AS n FROM deal_stage_log WHERE company_id=$1 AND deal_id=$2', [p.companyId, d.id])).rows[0]!.n)
+      if (d.stage !== b.stage) await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, d.id, seq, today(), b.stage, p.userId])
+      await tx.query('UPDATE deal SET stage=$3, lost_reason=$4, so_id=COALESCE($5, so_id) WHERE company_id=$1 AND id=$2',
+        [p.companyId, d.id, b.stage, b.stage === 'Lost' ? (b.reason || 'No reason given') : null, b.soId ?? null])
+      if (b.soId) await tx.query(`UPDATE party SET stage='Customer' WHERE company_id=$1 AND id=$2`, [p.companyId, d.customer_id])
+      else if (b.stage !== 'Lost' && b.stage !== 'Lead') await tx.query(`UPDATE party SET stage='Qualified' WHERE company_id=$1 AND id=$2 AND stage='Lead'`, [p.companyId, d.customer_id])
+      await audit(tx, p, 'stage', 'deal', d.id, { stage: d.stage }, { stage: b.stage, soId: b.soId, reason: b.reason }, req.ip)
+      return { ok: true }
+    })
+  })
+}
