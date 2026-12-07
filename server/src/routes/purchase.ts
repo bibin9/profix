@@ -7,7 +7,7 @@ import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, confl
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
-import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
+import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers } from '../stock.js'
 import { me } from '../app.js'
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
@@ -151,6 +151,7 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
     await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, charge_type, description, qty, unit_price, tax_code, net, vat) VALUES ($1,$2,1,$3,$4,1,$5,$6,$7,$8)`,
       [p.companyId, id, type, c.description || `${type} for bill ${f.billNo}`, net.toFixed(4), tax.code, net.toFixed(2), vat.toFixed(2)])
     const jl: PostLine[] = []
+    const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
     let left = net
     for (const [k, it] of f.items.entries()) {
       const share = k === f.items.length - 1 ? left : r2(net.mul(basis[k]!).div(base))
@@ -161,8 +162,9 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
       const held = Decimal.min(D(cost.qty), it.qty)
       const toStock = held.gt(0) ? r2(share.mul(held).div(it.qty)) : D(0)
       const toCogs = share.minus(toStock)
-      const avgAfter = D(cost.qty).gt(0) ? D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4) : D(cost.avg_cost)
-      if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, avgAfter.toFixed(4)])
+      let avgAfter = D(cost.qty).gt(0) ? D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4) : D(cost.avg_cost)
+      if (toStock.gt(0) && fifo) avgAfter = await addCostToLayers(tx, p.companyId, it.sku, toStock, held)
+      else if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, avgAfter.toFixed(4)])
       await tx.query(`INSERT INTO landed_cost_alloc (company_id, bill_id, charge_bill_id, bill_line_no, sku, qty, amount, to_stock, to_cogs, avg_before, avg_after)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, f.billId, id, it.lineNo, it.sku, it.qty.toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])

@@ -7,6 +7,7 @@ import { me } from '../app.js'
 import { createGroupCompany } from '../company.js'
 import { passwordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
+import { today, valuationName } from '../stock.js'
 
 /** A logo is a data URI of an image, or an https URL; anything else is refused, because a printed document
  *  goes outside the business and a src the browser fetches must be one the company chose. About 400 KB at most. */
@@ -29,9 +30,11 @@ const NewCompanyIn = z.object({
 })
 const slug = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^(\d)/, 'c-$1').slice(0, 28) || 'company'
 
-type Row = { id: string; name: string; legal_name: string | null; trn: string | null; address: string | null; phone: string | null; email: string | null; logo_url: string | null; base_currency: string; country: string; group_id: string; version: number }
+type Row = { id: string; name: string; legal_name: string | null; trn: string | null; address: string | null; phone: string | null; email: string | null; logo_url: string | null; base_currency: string; country: string; group_id: string; version: number; valuation: 'average' | 'fifo'; valuation_from: Date | string | null }
 const out = (r: Row) => ({ id: r.id, name: r.name, legalName: r.legal_name ?? '', trn: r.trn ?? '', address: r.address ?? '', phone: r.phone ?? '', email: r.email ?? '',
-  logoUrl: r.logo_url ?? '', baseCurrency: r.base_currency, country: r.country, groupId: r.group_id, version: r.version })
+  logoUrl: r.logo_url ?? '', baseCurrency: r.base_currency, country: r.country, groupId: r.group_id, version: r.version,
+  valuation: r.valuation, valuationFrom: r.valuation_from ? ymd(r.valuation_from) : null })
+const ymd = (v: Date | string) => (typeof v === 'string' ? v.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(v))
 
 export async function companyRoutes(app: FastifyInstance) {
   const db = app.db
@@ -59,6 +62,43 @@ export async function companyRoutes(app: FastifyInstance) {
         WHERE id=$1 RETURNING *`, [p.companyId, b.name, n(b.legalName), n(b.trn), n(b.address), n(b.phone), n(b.email), n(b.logoUrl)])
       const short = (x: Row) => ({ ...out(x), logoUrl: x.logo_url ? `${x.logo_url.length} characters` : '' })
       await audit(tx, p, 'update', 'company', p.companyId, short(c), short(r.rows[0]!), req.ip)
+      return out(r.rows[0]!)
+    })
+  })
+
+  /** Stock valuation: weighted average (default) or FIFO. Before any stock has moved it can change freely. After that,
+   *  only from the start of a financial year (1 January) on which no stock has moved yet; movements dated before that
+   *  are then closed, so costs already worked out never change. */
+  app.put('/company/valuation', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const b = z.object({ method: z.enum(['average', 'fifo']), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const cur = (await tx.query<Row>('SELECT * FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
+      if (!cur) throw notFound('Company')
+      if (cur.valuation === b.method) throw badRequest(`Stock is already valued by ${valuationName(b.method)}.`)
+      const moved = (await tx.query<{ n: string; last: string | null }>(`SELECT count(*) AS n, to_char(max(move_date), 'YYYY-MM-DD') AS last FROM stock_move WHERE company_id=$1`, [p.companyId])).rows[0]!
+      let from: string | null = null
+      if (Number(moved.n) > 0) {
+        if (!b.from) throw conflict(`Stock has already moved, so the method can only change from the start of a financial year. Choose 1 January of the year to change from.`)
+        if (!b.from.endsWith('-01-01')) throw badRequest('The method can only change from the start of a financial year (1 January).')
+        if (b.from > today()) throw badRequest('Choose the start of the current financial year or an earlier one, not a future date.')
+        if (moved.last && moved.last >= b.from) throw conflict(`Stock has moved on or after ${b.from} (last on ${moved.last}), so the method cannot change from that date. Change it before the first movement of a new year.`)
+        const prev = cur.valuation_from ? ymd(cur.valuation_from) : null
+        if (prev && b.from <= prev) throw conflict(`The method last changed from ${prev}; choose a later year.`)
+        from = b.from
+      }
+      if (b.method === 'fifo') {
+        // what is in stock now becomes the first lot, at today's average
+        await tx.query(`INSERT INTO cost_layer (company_id, sku, in_date, qty_in, qty_left, unit_cost, source)
+                        SELECT company_id, sku, $2::date, qty, qty, avg_cost, 'Stock held when FIFO started' FROM item_cost WHERE company_id=$1 AND qty > 0`,
+          [p.companyId, from ?? today()])
+      } else {
+        // the average carries on from what the open lots are worth (already kept as the average)
+        await tx.query('UPDATE cost_layer SET qty_left = 0 WHERE company_id=$1 AND qty_left > 0', [p.companyId])
+      }
+      const r = await tx.query<Row>('UPDATE company SET valuation=$2, valuation_from=$3, version=version+1 WHERE id=$1 RETURNING *', [p.companyId, b.method, from])
+      await audit(tx, p, 'update', 'company', p.companyId, { valuation: cur.valuation }, { valuation: b.method, from }, req.ip)
       return out(r.rows[0]!)
     })
   })

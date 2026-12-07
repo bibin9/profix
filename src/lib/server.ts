@@ -87,7 +87,7 @@ function poReceipts(p: SPO) {
 }
 
 /** The company row on the server: profile, letterhead and its group. */
-export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; groupId: string; version: number }
+export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'>) {
@@ -95,6 +95,8 @@ export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'lega
   const r = await api<SCompany>('PUT', '/company', { version: cur.version, name: c.name, legalName: c.legalName ?? '', trn: c.trn ?? '', address: c.address ?? '', phone: c.phone ?? '', email: c.email ?? '', logoUrl: c.logo ?? '' })
   return r
 }
+/** Change the stock valuation method (the Owner). Once stock has moved, only from 1 January of a year with no movements yet. */
+export const setValuationOnServer = (method: 'average' | 'fifo', from?: string) => api<SCompany>('PUT', '/company/valuation', { method, ...(from ? { from } : {}) })
 export interface SGroupCompany { id: string; name: string; logoUrl: string; active: boolean; createdAt: string; current: boolean }
 /** The companies in this group. */
 export const groupCompaniesOnServer = () => api<SGroupCompany[]>('GET', '/companies')
@@ -122,7 +124,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
-    d.company = { ...d.company, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}) }
+    d.company = { ...d.company, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
   d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId })))

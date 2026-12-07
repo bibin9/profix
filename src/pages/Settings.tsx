@@ -2,7 +2,7 @@ import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { saveCompanyOnServer } from '../lib/server'
+import { saveCompanyOnServer, setValuationOnServer, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx } from '../lib/util'
@@ -177,8 +177,8 @@ export function CompanySettings() {
             <Field label="Phone"><input value={f.phone} onChange={s('phone')} /></Field>
             <Field label="Email"><input type="email" value={f.email} onChange={s('email')} /></Field>
             <Field label="Fiscal year starts (DD-MM)"><input value={f.fiscalYearStart} onChange={s('fiscalYearStart')} /></Field>
-            <Field label="Stock valuation" hint="Changes every cost from the first movement on; the books follow."><select value={data.company.valuation ?? 'average'} onChange={e => act(d => { d.company.valuation = e.target.value as 'average' | 'fifo' }, e.target.value === 'fifo' ? 'Stock is now valued first in, first out.' : 'Stock is now valued at moving average cost.')} data-testid="company-valuation">
-              <option value="average">Moving average</option><option value="fifo">First in, first out (FIFO)</option></select></Field>
+{server ? <ServerValuation /> :             <Field label="Stock valuation" hint="Changes every cost from the first movement on; the books follow."><select value={data.company.valuation ?? 'average'} onChange={e => act(d => { d.company.valuation = e.target.value as 'average' | 'fifo' }, e.target.value === 'fifo' ? 'Stock is now valued first in, first out.' : 'Stock is now valued at moving average cost.')} data-testid="company-valuation">
+              <option value="average">Moving average</option><option value="fifo">First in, first out (FIFO)</option></select></Field>}
             <Field label="Address" wide><input value={f.address} onChange={s('address')} /></Field>
             <Field label="Document footer" wide><input value={f.docFooter} onChange={s('docFooter')} /></Field>
           </div>
@@ -290,4 +290,27 @@ function ThemePicker() {
       </div>
     </Section>
   )
+}
+
+/** Server mode: the valuation method. Before any stock moves it changes straight away; after that only from
+ *  1 January of a year with no movements yet, after a warning, and the earlier dates are closed for stock. */
+function ServerValuation() {
+  const { data, serverAct, reload, toast } = useApp()
+  const [ask, setAsk] = useState<'average' | 'fifo' | null>(null)
+  const year = new Date().getFullYear()
+  const cur = data.company.valuation ?? 'average'
+  const change = async (m: 'average' | 'fifo') => {
+    try { await setValuationOnServer(m); await reload(); toast('ok', m === 'fifo' ? 'Stock is now valued first in, first out.' : 'Stock is now valued at weighted average cost.') }
+    catch (e) { if (e instanceof ApiError && /start of a financial year/.test(e.message)) setAsk(m); else toast('err', e instanceof Error ? e.message : String(e)) }
+  }
+  return <>
+    <Field label="Stock valuation" hint="Set before the first stock movement. After that it can change only from 1 January of a new year."><select value={cur} onChange={e => void change(e.target.value as 'average' | 'fifo')} data-testid="company-valuation">
+      <option value="average">Weighted average</option><option value="fifo">First in, first out (FIFO)</option></select></Field>
+    {ask && <Modal title="Change the valuation method?" onClose={() => setAsk(null)}
+      actions={<><Btn variant="ghost" onClick={() => setAsk(null)}>Keep {cur === 'fifo' ? 'FIFO' : 'weighted average'}</Btn><Btn variant="primary" data-testid="valuation-confirm"
+        onClick={() => { const m = ask; setAsk(null); void serverAct(() => setValuationOnServer(m, `${year}-01-01`), m === 'fifo' ? `Stock is valued first in, first out from 1 January ${year}.` : `Stock is valued at weighted average cost from 1 January ${year}.`) }}>Change from 1 January {year}</Btn></>}>
+      <p data-testid="valuation-warning">Stock has already moved, so the method can change only from the start of a financial year. It takes effect from <b>1 January {year}</b>, and stock entries dated before then are closed, so costs already worked out never change.</p>
+      <p className="muted small">This works only while nothing has moved in stock since 1 January {year}. If something has, the change waits for the next year.</p>
+    </Modal>}
+  </>
 }

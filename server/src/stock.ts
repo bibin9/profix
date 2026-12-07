@@ -42,6 +42,57 @@ async function lockBalance(tx: Tx, companyId: string, sku: string, wh: string) {
   return (await tx.query<{ on_hand: string; reserved: string }>('SELECT on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [companyId, sku, wh])).rows[0]!
 }
 
+/** The company's valuation method, and the date it took effect. */
+export interface Valuation { method: 'average' | 'fifo'; from: string | null }
+export async function valuationOf(tx: Tx, companyId: string): Promise<Valuation> {
+  const r = await tx.query<{ valuation: 'average' | 'fifo'; valuation_from: string | null }>(
+    `SELECT valuation, to_char(valuation_from, 'YYYY-MM-DD') AS valuation_from FROM company WHERE id=$1`, [companyId])
+  return { method: r.rows[0]?.valuation ?? 'average', from: r.rows[0]?.valuation_from ?? null }
+}
+export const valuationName = (m: Valuation['method']) => (m === 'fifo' ? 'first in, first out (FIFO)' : 'weighted average')
+/** Movements dated before the method changed are refused: costs worked out under the old method never move. */
+function guardDate(v: Valuation, date: string) {
+  if (v.from && date < v.from) throw conflict(`Stock movements dated before ${v.from} are closed: the valuation method changed to ${valuationName(v.method)} from that date.`)
+}
+/** FIFO: the item's cost is what its open layers are worth; the average kept for reports is that value over the quantity. */
+export async function refreshFifoAverage(tx: Tx, companyId: string, sku: string) {
+  await tx.query(`UPDATE item_cost c SET avg_cost = COALESCE((SELECT round(sum(l.qty_left * l.unit_cost) / NULLIF(sum(l.qty_left), 0), 4)
+                    FROM cost_layer l WHERE l.company_id=c.company_id AND l.sku=c.sku AND l.qty_left > 0), c.avg_cost)
+                  WHERE c.company_id=$1 AND c.sku=$2`, [companyId, sku])
+}
+/** FIFO: take qty from the oldest open layers; returns their cost. Stock with no layer left is costed at the current average. */
+async function consumeLayers(tx: Tx, companyId: string, sku: string, qty: Decimal, fallback: Decimal): Promise<Decimal> {
+  const rows = (await tx.query<{ id: string; qty_left: string; unit_cost: string }>(
+    'SELECT id, qty_left, unit_cost FROM cost_layer WHERE company_id=$1 AND sku=$2 AND qty_left > 0 ORDER BY in_date, id FOR UPDATE', [companyId, sku])).rows
+  let need = qty, total = D(0)
+  for (const r of rows) {
+    if (need.lte(0)) break
+    const take = Decimal.min(need, D(r.qty_left))
+    total = total.plus(take.mul(r.unit_cost))
+    need = need.minus(take)
+    await tx.query('UPDATE cost_layer SET qty_left = qty_left - $3 WHERE company_id=$1 AND id=$2', [companyId, r.id, take.toFixed(4)])
+  }
+  return need.gt(0) ? total.plus(need.mul(fallback)) : total
+}
+
+/** FIFO: a landed cost (freight, duty) raises the cost of the lots it belongs to: the newest open lots, up to the
+ *  quantity still held. Returns the item's new average. */
+export async function addCostToLayers(tx: Tx, companyId: string, sku: string, amount: Decimal, held: Decimal): Promise<Decimal> {
+  const rows = (await tx.query<{ id: string; qty_left: string }>(
+    'SELECT id, qty_left FROM cost_layer WHERE company_id=$1 AND sku=$2 AND qty_left > 0 ORDER BY in_date DESC, id DESC FOR UPDATE', [companyId, sku])).rows
+  let need = held
+  for (const r of rows) {
+    if (need.lte(0)) break
+    const take = Decimal.min(need, D(r.qty_left))
+    // the layer's unit cost rises by its share of the charge, spread over what is left of it
+    const share = amount.mul(take).div(held)
+    await tx.query('UPDATE cost_layer SET unit_cost = unit_cost + $3 WHERE company_id=$1 AND id=$2', [companyId, r.id, share.div(r.qty_left).toFixed(6)])
+    need = need.minus(take)
+  }
+  await refreshFifoAverage(tx, companyId, sku)
+  return D((await tx.query<{ avg_cost: string }>('SELECT avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2', [companyId, sku])).rows[0]!.avg_cost)
+}
+
 /** Current average cost (the standard cost until the first receipt). */
 export async function currentCost(tx: Tx, companyId: string, sku: string): Promise<Decimal> {
   const c = await lockCost(tx, companyId, sku)
@@ -111,8 +162,15 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
   if (bi.tracked && !f.batches?.length) throw badRequest(`${f.sku} is tracked by batch: enter the batch number${bi.hasExpiry ? ' and expiry date' : ''}.`)
   if (!bi.tracked && f.batches?.length) throw badRequest(`${f.sku} is not tracked by batch.`)
   if (f.batches?.length) checkBatchSum(f.sku, f.qty, f.batches)
+  const v = await valuationOf(tx, d.companyId)
+  guardDate(v, d.date)
   const cost = await lockCost(tx, d.companyId, f.sku)
-  if (f.newStock) {
+  if (f.newStock && v.method === 'fifo') {
+    await tx.query('INSERT INTO cost_layer (company_id, sku, in_date, qty_in, qty_left, unit_cost, source) VALUES ($1,$2,$3,$4,$4,$5,$6)',
+      [d.companyId, f.sku, d.date, f.qty.toFixed(4), f.unitCost.toFixed(6), `${d.docType} ${d.docNo}`])
+    await tx.query('UPDATE item_cost SET qty = qty + $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4)])
+    await refreshFifoAverage(tx, d.companyId, f.sku)
+  } else if (f.newStock) {
     const q0 = D(cost.qty), a0 = D(cost.avg_cost), q1 = q0.plus(f.qty)
     const avg = q0.lte(0) ? r4(f.unitCost) : r4(q0.mul(a0).plus(f.qty.mul(f.unitCost)).div(q1))
     await tx.query('UPDATE item_cost SET qty=$3, avg_cost=$4 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, q1.toFixed(4), avg.toFixed(4)])
@@ -150,8 +208,10 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
   const bi = await batchInfo(tx, d.companyId, f.sku)
   if (!bi.tracked && f.batches?.length) throw badRequest(`${f.sku} is not tracked by batch.`)
   if (f.batches?.length) checkBatchSum(f.sku, f.qty, f.batches)
+  const v = await valuationOf(tx, d.companyId)
+  guardDate(v, d.date)
   const cost = await lockCost(tx, d.companyId, f.sku)
-  const unit = D(cost.qty).gt(0) || D(cost.avg_cost).gt(0) ? D(cost.avg_cost) : await currentCost(tx, d.companyId, f.sku)
+  let unit = D(cost.qty).gt(0) || D(cost.avg_cost).gt(0) ? D(cost.avg_cost) : await currentCost(tx, d.companyId, f.sku)
   const bal = await lockBalance(tx, d.companyId, f.sku, f.wh)
   const available = f.fromReserved ? D(bal.reserved) : D(bal.on_hand).minus(bal.reserved)
   if (available.lt(f.qty))
@@ -187,12 +247,19 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
       }
     }
   }
+  // FIFO: stock leaving the company takes the cost of the oldest lots still held
+  let fifoTotal: Decimal | null = null
+  if (f.leavesCompany && v.method === 'fifo') {
+    fifoTotal = await consumeLayers(tx, d.companyId, f.sku, f.qty, unit)
+    unit = r4(fifoTotal.div(f.qty))
+  }
   if (f.leavesCompany)
     await tx.query('UPDATE item_cost SET qty = qty - $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4)])
+  if (fifoTotal) await refreshFifoAverage(tx, d.companyId, f.sku)
   const onHand = D(bal.on_hand).minus(f.qty)
   await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3',
     [d.companyId, f.sku, f.wh, onHand.toFixed(4), f.fromReserved ? f.qty.toFixed(4) : '0'])
-  const value = r2(f.qty.mul(unit))
+  const value = fifoTotal ? r2(fifoTotal) : r2(f.qty.mul(unit))
   if (!picked.length) {
     await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: f.qty, unitCost: unit, value, balance: onHand })
     return { value, unitCost: unit, batches: [] as { batchNo: string; qty: Decimal; expiryDate: string | null }[] }
