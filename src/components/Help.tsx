@@ -1,3 +1,4 @@
+import { TALLY_KEYS } from './TallyKeys'
 import { ss } from '../lib/tenants'
 import { BRAND_HTML, logoSvg } from '../lib/brand'
 import { useEffect, useMemo, useState } from 'react'
@@ -74,6 +75,8 @@ export function HelpButton() {
           {flows.length > 0 && <div className="help-block"><h4>Where this screen fits</h4>
             {flows.map(w => <div key={w.id} className="help-flow-mini"><b>{w.title}</b><FlowChain w={w} onGo={go} />
               <button className="link small" onClick={() => manual('flow-' + w.id)} data-testid={`help-flow-${w.id}`}>Full steps for this workflow</button></div>)}</div>}
+          <div className="help-block" data-testid="help-keys"><h4>Keyboard shortcuts (as in Tally)</h4>
+            <ul className="plain small">{TALLY_KEYS.map(k => <li key={k.key}><kbd>{k.key}</kbd> {k.label}</li>)}</ul></div>
         </div>
         <div className="drawer-foot"><button className="btn" onClick={() => manual('screen-' + key)} data-testid="help-manual"><BookOpen size={16} /> Open the full user manual</button></div>
       </aside>

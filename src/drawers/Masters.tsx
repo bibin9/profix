@@ -46,8 +46,21 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
     if (ok && pick) { setPicked(pick, f.sku.trim().toUpperCase()); closeDrawer() }
     else if (ok) openDrawer({ kind: 'item', sku: existing?.sku ?? f.sku.trim().toUpperCase() }, true)
   }
+  const [more, setMore] = useState(false)
+  const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={save}>{existing ? 'Save changes' : 'Create item'}</Btn>
+  if (pick && !existing && !more) return (
+    <Drawer quick title="New item" subtitle="Key details now. The rest can be added later from Masters › Items." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
+      <div className="form-grid flat" data-testid="quick-item">
+        <Field label="SKU"><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
+        <Field label="Stock unit"><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
+        <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+      </div>
+    </Drawer>
+  )
   return (
-    <Drawer title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions><Btn perm={['inventory', 'create']} variant="primary" onClick={save}>{existing ? 'Save changes' : 'Create item'}</Btn></Actions>}>
+    <Drawer full={!pick} wide={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions>{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="SKU"><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Barcode" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" /></Field>
@@ -161,8 +174,23 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
     if (ok && pick) { setPicked(pick, newId); closeDrawer() }
     else if (ok) openDrawer({ kind: 'party', type, id: newId }, true)
   }
+  const [more, setMore] = useState(false)
+  const createBtn = <Btn variant="primary" onClick={save}>{existing ? 'Save changes' : `Create ${label}`}</Btn>
+  if (pick && !existing && !more) return (
+    <Drawer quick title={`New ${label}`} subtitle={`Key details now. The rest can be added later from Masters › ${type === 'customers' ? 'Customers' : 'Suppliers'}.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
+      <div className="form-grid flat" data-testid="quick-party">
+        <Field label="Company name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
+        <Field label="Phone"><input value={f.phone} onChange={s('phone')} /></Field>
+        <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>
+        <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
+        <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
+        {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
+      </div>
+    </Drawer>
+  )
   return (
-    <Drawer title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions><Btn variant="primary" onClick={save}>{existing ? 'Save changes' : `Create ${label}`}</Btn></Actions>}>
+    <Drawer full={!pick} wide={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions>{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="Company name" wide><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
@@ -250,7 +278,7 @@ export function WarehouseForm({ pick }: { pick?: string }) {
   const { idx, act, closeDrawer, prefs, setPicked } = useApp()
   const [f, setF] = useState({ code: '', name: '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0].id })
   return (
-    <Drawer title="New warehouse" footer={<Actions><Btn variant="primary" onClick={() => { let id = ''; if (act(d => { id = addWarehouse(d, f).id }, `Warehouse ${f.name} created.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create warehouse</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New warehouse" footer={<Actions><Btn variant="primary" onClick={() => { let id = ''; if (act(d => { id = addWarehouse(d, f).id }, `Warehouse ${f.name} created.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create warehouse</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Warehouse code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" /></Field>
@@ -263,7 +291,7 @@ export function BranchForm() {
   const { act, closeDrawer } = useApp()
   const [f, setF] = useState({ code: '', name: '', city: '' })
   return (
-    <Drawer title="New branch" footer={<Actions><Btn variant="primary" onClick={() => { if (act(d => addBranch(d, f), `Branch ${f.name} created. Add a warehouse to start holding stock.`)) closeDrawer() }}>Create branch</Btn></Actions>}>
+    <Drawer full title="New branch" footer={<Actions><Btn variant="primary" onClick={() => { if (act(d => addBranch(d, f), `Branch ${f.name} created. Add a warehouse to start holding stock.`)) closeDrawer() }}>Create branch</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Branch code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. RAK" /></Field>
         <Field label="Branch name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" /></Field>
@@ -279,7 +307,7 @@ export function AccountForm({ pick, type, groupId }: { pick?: string; type?: Acc
   const opts = groupOptions(data, type)
   const g = groupById(data, f.groupId)
   return (
-    <Drawer title="New ledger account" footer={<Actions><Btn variant="primary" onClick={() => { if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" onClick={() => { if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Ledger code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. 6300" data-testid="acc-code" /></Field>
         <Field label="Account name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="acc-name" /></Field>
@@ -309,7 +337,7 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
     <Drawer title="New account group" subtitle="A group or sub-group to file ledger accounts under, as in Tally"
       footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={() => { let made = ''; if (act(d => { made = createGroup(d, f).id }, `Group ${f.name.trim()} created.`)) openDrawer({ kind: 'group', id: made }) }} data-testid="grp-save">Create group</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Group name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Dubai Debtors" data-testid="grp-name" autoFocus /></Field>
+        <Field label="Group name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Dubai Debtors" data-testid="grp-name" /></Field>
         <Field label="Under" hint={parent ? `${groupPath(data, parent.id).join(' › ')}. Accounts in it will be ${parent.type.toLowerCase()} accounts.` : undefined}>
           <GroupSelect opts={groupOptions(data)} value={f.parentId} onChange={v => setF({ ...f, parentId: v })} testid="grp-parent" /></Field>
       </div>
@@ -386,13 +414,13 @@ export function UnitForm({ pick, compound }: { pick?: string; compound?: boolean
   }
   const preview = c.first && c.second && c.factor > 1 ? compoundName(c) : ''
   return (
-    <Drawer title="New unit" subtitle="A simple unit is one you count in, such as PCS, BOX or KG. A compound unit is made of two of them, such as BOX of 12 PCS." footer={<Actions><Btn variant="primary" onClick={save} data-testid="unit-save">Create unit</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New unit" subtitle="A simple unit is one you count in, such as PCS, BOX or KG. A compound unit is made of two of them, such as BOX of 12 PCS." footer={<Actions><Btn variant="primary" onClick={save} data-testid="unit-save">Create unit</Btn></Actions>}>
       <div className="seg" role="radiogroup" aria-label="Unit type">
         <button role="radio" aria-checked={type === 'simple'} className={`seg-btn${type === 'simple' ? ' on' : ''}`} onClick={() => setType('simple')} data-testid="unit-type-simple">Simple unit</button>
         <button role="radio" aria-checked={type === 'compound'} className={`seg-btn${type === 'compound' ? ' on' : ''}`} onClick={() => setType('compound')} data-testid="unit-type-compound">Compound unit</button>
       </div>
       {type === 'simple' ? <div className="form-grid">
-        <Field label="Unit" hint="As printed on documents: BOX, CTN, KG, SQM"><input value={f.symbol} onChange={e => setF({ ...f, symbol: e.target.value.toUpperCase().replace(/\s+/g, '') })} placeholder="e.g. PLT" data-testid="unit-symbol" autoFocus /></Field>
+        <Field label="Unit" hint="As printed on documents: BOX, CTN, KG, SQM"><input value={f.symbol} onChange={e => setF({ ...f, symbol: e.target.value.toUpperCase().replace(/\s+/g, '') })} placeholder="e.g. PLT" data-testid="unit-symbol" /></Field>
         <Field label="Description (optional)"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Pallet" data-testid="unit-name" /></Field>
         <label className="check-row"><input type="checkbox" checked={f.whole} onChange={e => setF({ ...f, whole: e.target.checked })} /> Whole units only (no 2.5 of it)</label>
       </div> : <>

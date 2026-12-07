@@ -57,11 +57,13 @@ export function PageHeader({ title, subtitle, actions, crumbs }: { title: string
 export interface DocNav { pos: number; total: number; label: string; prev?: () => void; next?: () => void }
 /** False for a drawer kept open underneath another one (for example a document under a "+ New customer" form): it keeps what was typed. */
 export const DrawerTop = createContext(true)
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode }) {
+/** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
+ *  dropdown opens, with only the key fields. */
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean }) {
   const { drawers, closeDrawer, closeAllDrawers } = useApp()
   const top = useContext(DrawerTop)
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (top) ref.current?.focus() }, [title, top])
+  useEffect(() => { if (!top) return; const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select') : null; (first ?? ref.current)?.focus() }, [title, top, quick])
   useEffect(() => {
     if (!top) return
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) closeDrawer() }
@@ -70,7 +72,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   return (
     <div className="drawer-wrap" role="presentation">
       <div className="drawer-backdrop" onClick={closeAllDrawers} />
-      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref}
+      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref}
 >
         <header className="drawer-head">
           {drawers.length > 1 && <button className="icon-btn" onClick={closeDrawer} aria-label="Back"><ChevronLeft size={20} /></button>}

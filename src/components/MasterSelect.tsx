@@ -26,7 +26,10 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   useEffect(() => { if (got) { setToken(null); onChange(got) } }, [got, onChange])
   return (
     <span className="ms-pick">
-      <select {...rest} value={value} data-testid={testid} onChange={e => {
+      <select title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} onKeyDown={e => {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); openDrawer({ ...k.make(t, accountType), keep: true }) }
+        rest.onKeyDown?.(e)
+      }} onChange={e => {
         if (e.target.value !== NEW) { onChange(e.target.value); return }
         const t = uid('pick'); setToken(t); openDrawer({ ...k.make(t, accountType), keep: true })
       }}>

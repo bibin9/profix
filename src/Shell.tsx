@@ -1,3 +1,4 @@
+import { TallyKeys } from './components/TallyKeys'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -369,6 +370,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void } = {}) {
         <button className="btn btn-ghost layout-toggle" onClick={() => setPrefs(p => ({ ...p, dark: !p.dark }))} aria-pressed={!!prefs.dark} data-testid="dark-toggle"
           title={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'}>{prefs.dark ? <Sun size={18} /> : <Moon size={18} />}</button>
         <QuickActions />
+        <TallyKeys />
         <QuickCreate />
         <OrgSwitcher compact={!!onMenu} />
         <UserMenu />
