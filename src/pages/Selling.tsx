@@ -32,25 +32,27 @@ export function PriceLists() {
       <PageHeader title="Price Lists" subtitle={<span className="muted">Standard selling is the item's list price. Give a customer their own list (wholesale, contractor, VIP) and their quotations and orders start from it. Discount approvals are measured against the customer's list.</span>}
         actions={edit && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)} data-testid="pl-new">New price list</Btn>} />
       <Section title="Prices by list">
-        <div className="table-wrap"><table className="dt pl-grid" data-testid="pl-grid">
-          <thead><tr><th>Item</th><th className="num">Cost</th><th className="num">Standard</th>{lists.map(l => <th key={l.id} className="num">{l.name}</th>)}</tr></thead>
-          <tbody>{idx.data.items.map(it => (
-            <tr key={it.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: it.sku })}>{it.sku}</button> <span className="muted small">{it.name}</span></td>
-              <td className="num muted">{fmtAED(it.cost)}</td><td className="num">{fmtAED(it.price)}</td>
-              {lists.map(l => { const p = l.prices[it.sku] ?? it.price; const m = p ? (p - it.cost) / p : 0; return (
-                <td key={l.id} className="num">{edit ? <input key={p} type="number" min={0} step={0.01} defaultValue={p} className="pl-input" aria-label={`${l.name} price for ${it.sku}`} data-testid={`pl-${l.name}-${it.sku}`}
-                  onBlur={e => save(l.id, it.sku, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} /> : fmtAED(p)}
-                  <span className={`small ${m < 0.12 ? 'neg' : 'muted'}`}> {(m * 100).toFixed(0)}%</span></td>) })}
-            </tr>))}</tbody>
-        </table></div>
+        {/* search and sort like every other grid (8 Dec): by item, cost, standard price or any list's price */}
+        <div data-testid="pl-grid" className="pl-grid"><DataTable tools caption="Prices by list" rows={idx.data.items.map(it => ({ _id: it.sku, sku: it.sku, name: it.name, cost: it.cost, price: it.price, ...Object.fromEntries(lists.map(l => [`pl_${l.id}`, l.prices[it.sku] ?? it.price])) }))}
+          cols={[
+            { key: 'sku', label: 'Item', render: r => <><button className="link" onClick={() => openDrawer({ kind: 'item', sku: String(r.sku) })}>{r.sku}</button> <span className="muted small">{r.name}</span></>, value: r => `${r.sku} ${r.name}` },
+            { key: 'cost', label: 'Cost', type: 'aed' },
+            { key: 'price', label: 'Standard', type: 'aed' },
+            ...lists.map(l => ({ key: `pl_${l.id}`, label: l.name, type: 'aed' as const, render: (r: Row) => { const sku = String(r.sku), p = Number(r[`pl_${l.id}`]), cost = Number(r.cost), m = p ? (p - cost) / p : 0; return <>
+              {edit ? <input key={p} type="number" min={0} step={0.01} defaultValue={p} className="pl-input" aria-label={`${l.name} price for ${sku}`} data-testid={`pl-${l.name}-${sku}`}
+                onBlur={e => save(l.id, sku, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} /> : fmtAED(p)}
+              <span className={`small ${m < 0.12 ? 'neg' : 'muted'}`}> {(m * 100).toFixed(0)}%</span></> } })),
+          ]} /></div>
         <p className="small muted">The percentage is the gross margin at that price. Under 12% shows in red, because quotations below the minimum margin need approval.</p>
       </Section>
       <Section title="Who buys on which list">
-        <div className="table-wrap"><table className="dt"><thead><tr><th>Customer</th><th>Price list</th><th className="num">Credit limit</th></tr></thead>
-          <tbody>{idx.data.customers.map(c => <tr key={c.id}><td><button className="link" onClick={() => openDrawer({ kind: 'party', type: 'customers', id: c.id })}>{c.name}</button></td>
-            <td>{edit ? <select value={c.priceListId ?? ''} onChange={e => { const v = e.target.value, msg = `${c.name} now buys on ${lists.find(l => l.id === v)?.name ?? 'Standard selling'}.`; if (server) void serverAct(() => customerPriceListOnServer(c.id, v || undefined), msg); else act(d => assignPriceList(d, c.id, v || undefined), msg) }} data-testid={`pl-assign-${c.id}`}>
-              <option value="">Standard selling</option>{lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select> : lists.find(l => l.id === c.priceListId)?.name ?? 'Standard selling'}</td>
-            <td className="num">{c.creditLimit ? fmtAED(c.creditLimit) : <span className="muted">No limit</span>}</td></tr>)}</tbody></table></div>
+        <div data-testid="pl-customers"><DataTable tools caption="Who buys on which list" rows={idx.data.customers.map(c => ({ _id: c.id, id: c.id, customerName: c.name, list: lists.find(l => l.id === c.priceListId)?.name ?? 'Standard selling', priceListId: c.priceListId ?? '', creditLimit: c.creditLimit || null }))}
+          cols={[
+            { key: 'customerName', label: 'Customer', noProfile: true, render: r => <button className="link" onClick={() => openDrawer({ kind: 'party', type: 'customers', id: String(r.id) })}>{r.customerName}</button> },
+            { key: 'list', label: 'Price list', render: r => edit ? <select value={String(r.priceListId)} onChange={e => { const v = e.target.value, id = String(r.id), msg = `${r.customerName} now buys on ${lists.find(l => l.id === v)?.name ?? 'Standard selling'}.`; if (server) void serverAct(() => customerPriceListOnServer(id, v || undefined), msg); else act(d => assignPriceList(d, id, v || undefined), msg) }} data-testid={`pl-assign-${r.id}`}>
+              <option value="">Standard selling</option>{lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select> : String(r.list) },
+            { key: 'creditLimit', label: 'Credit limit', type: 'aed', render: r => r.creditLimit ? fmtAED(Number(r.creditLimit)) : <span className="muted">No limit</span> },
+          ]} /></div>
       </Section>
       {adding && <NewList onClose={() => setAdding(false)} />}
     </div>

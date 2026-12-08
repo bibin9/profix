@@ -50,11 +50,17 @@ test('price lists: Sales makes a list from Contractor, sets one price (never bel
   // a proper price is saved on the server
   const want = (Number(pl.prices['LED-12']) - 0.5).toFixed(2)
   await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  // the price grid searches and sorts like every other grid (8 Dec): find LED-12, then sort by the new list's price
+  await page.getByTestId('pl-grid').getByTestId('dt-search').fill('LED-12')
+  await expect(page.getByTestId('pl-grid').locator('tbody tr')).toHaveCount(1)
   await page.getByTestId(`pl-${listName}-LED-12`).fill(want)
   await page.getByTestId(`pl-${listName}-LED-12`).press('Enter')
   await okToast(page, 'LED-12 price updated')
   await expect.poll(async () => (await apiGet<PL[]>(page, '/price-lists')).find(l => l.id === pl.id)!.prices['LED-12']).toBe(want)
-  // the customer buys on the new list
+  // the customer buys on the new list (found with the search above the customers table)
+  await page.getByTestId('pl-customers').getByTestId('dt-search').fill(cust)
+  await expect(page.getByTestId('pl-customers').locator('tbody tr')).toHaveCount(1)
+  await shot(page, '406-price-lists-search')
   await page.getByTestId(`pl-assign-${c.id}`).selectOption({ label: listName })
   await okToast(page, `${cust} now buys on ${listName}`)
   await expect.poll(async () => (await apiGet<{ priceListId: string | null }>(page, `/customers/${c.id}`)).priceListId).toBe(pl.id)
