@@ -23,8 +23,14 @@ test('demo: Finance meets the order the owner raised, and the stock other wareho
   await expect(page.getByRole('dialog').locator('h2').first()).toContainText('PO-')
   const firstNo = ((await page.getByRole('dialog').locator('h2').first().textContent()) ?? '').match(/PO-[\d-]+/)![0]
   // a fresh page as Finance, in the same browser storage
+  // Finance signs in from the sign-in screen in a second tab (the same browser data, so the owner's order is there)
   const fin = await page.context().newPage()
-  await as(fin, 'u2')
+  await fin.goto('/')
+  const card = fin.getByTestId('login-finance')
+  if (!await card.isVisible()) await fin.getByRole('button', { name: /Continue/ }).first().click()
+  await card.click()
+  await expect(fin.getByRole('heading', { name: 'Finance Dashboard' })).toBeVisible()
+  if (await fin.getByRole('dialog', { name: /tour/i }).count()) await fin.keyboard.press('Escape')
   await newPO(fin, 'WH-SHJ', 'MCB-32', '25')
   const warn = fin.getByTestId('buy-warn-po-MCB-32')
   await expect(warn).toContainText(firstNo)

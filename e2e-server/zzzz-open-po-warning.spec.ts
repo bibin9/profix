@@ -40,11 +40,9 @@ const newPO = async (page: Page, wh: string, sku: string, qty: string) => {
 }
 const poCount = async (page: Page) => (await apiGet<Row[]>(page, '/purchase-orders')).length
 
-let first: { id: string; docNo: string }
-
 test('Finance raises a second order for an item Layla already ordered: the warning names her order, asks before issuing; Go back issues nothing, Issue anyway issues it', async ({ page }) => {
   await signIn(page, 'layla')
-  first = await raisePO(page, 'WH-SHJ', 'MCB-32', 40)
+  const first = await raisePO(page, 'WH-SHJ', 'MCB-32', 40)
   await signIn(page, 'arjun')
   const dr = await newPO(page, 'WH-SHJ', 'MCB-32', '25')
   const warn = page.getByTestId('buy-warn-po-MCB-32')
@@ -71,13 +69,15 @@ test('Finance raises a second order for an item Layla already ordered: the warni
   await shot(page, '702-po-issued-anyway')
 })
 
-test('Owner buying for Sharjah while Dubai Main holds the item: stock elsewhere is listed, and Transfer instead opens the transfer filled in', async ({ page }) => {
+test('Owner buying for Sharjah while another warehouse holds the item: stock elsewhere is listed, and Transfer instead opens the transfer filled in', async ({ page }) => {
   await signIn(page, 'layla')
-  await newPO(page, 'WH-SHJ', 'LED-12', '30')
-  const stock = page.getByTestId('buy-warn-stock-LED-12')
+  // the item with the most free stock outside Sharjah, whatever earlier tests left
+  const best = (await apiGet<Row[]>(page, '/stock')).filter(r => r.wh !== 'WH-SHJ' && Number(r.available) > 0).sort((a, b) => Number(b.available) - Number(a.available))[0]!
+  await newPO(page, 'WH-SHJ', best.sku, '30')
+  const stock = page.getByTestId(`buy-warn-stock-${best.sku}`)
   await expect(stock).toContainText('Available in other warehouses')
-  await expect(stock).toContainText(/Dubai Main.*available/)
-  const t = page.getByTestId('buy-warn-transfer-LED-12')
+  await expect(stock).toContainText(String(best.whName).replace(/ Warehouse$/, ''))
+  const t = page.getByTestId(`buy-warn-transfer-${best.sku}`)
   await expect(t).toBeVisible()
   await shot(page, '703-po-warning-stock-elsewhere-owner')
   await t.click()
@@ -123,24 +123,27 @@ test('a new item nobody holds or has ordered: no warning, and the order is issue
 
 test('Low Stock report and alerts show what is on order for each low location', async ({ page }) => {
   await signIn(page, 'layla')
-  await page.goto('/#/reports/low-stock')
-  const firstSku = page.locator('.table-card tbody tr').first().getByRole('button').first()
-  await expect(firstSku).toBeVisible()
-  const sku = (await firstSku.innerText()).trim()
-  const wh = (await apiGet<Row[]>(page, `/stock?sku=${sku}`)).filter(r => Number(r.available) < Number(r.reorderLevel)).map(r => r.wh)[0]
-  const o = await raisePO(page, wh, sku, 20)
+  // a new item stocked in Sharjah below its reorder level, with more on order
+  await post(page, '/items', { sku: 'LOW-FAN', name: 'Exhaust fan 6in', uom: 'PCS', salePrice: '45', reorderLevel: '50' })
+  const got = await raisePO(page, 'WH-SHJ', 'LOW-FAN', 5)
+  await post(page, `/purchase-orders/${got.id}/receive`, {})
+  const o = await raisePO(page, 'WH-SHJ', 'LOW-FAN', 20)
   await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
   await page.goto('/#/reports/low-stock')
-  const cell = page.getByTestId(`low-on-order-${sku}-${wh}`)
+  const cell = page.getByTestId('low-on-order-LOW-FAN-WH-SHJ')
+  await expect(cell).toContainText('20')
   await expect(cell).toContainText(o.docNo)
+  await cell.scrollIntoViewIfNeeded()
   await shot(page, '709-low-stock-on-order-column')
   await page.getByRole('button', { name: /Notifications|Alerts/ }).first().click()
-  await expect(page.getByText(new RegExp(`${sku} low at`)).first()).toBeVisible()
-  await expect(page.getByText(/on order/).first()).toBeVisible()
+  await expect(page.getByText('LOW-FAN low at Sharjah Branch').first()).toBeVisible()
+  await expect(page.getByText('5 available, reorder level 50, 20 on order').first()).toBeVisible()
   await shot(page, '710-low-stock-alert-on-order')
 })
 
 test('material request: the Sharjah storekeeper sees what is already on order beside the plan after approval', async ({ page }) => {
+  await signIn(page, 'layla')
+  const shj = await raisePO(page, 'WH-SHJ', 'MCB-32', 15)
   await signIn(page, 'yousuf')
   const mr = await post(page, '/material-requests', { wh: 'WH-SHJ', neededBy: day(5), purpose: 'Panel board refit', lines: [{ sku: 'MCB-32', qty: 30 }] })
   await signIn(page, 'arjun')
@@ -150,12 +153,13 @@ test('material request: the Sharjah storekeeper sees what is already on order be
   await page.getByTestId('mr-list').locator('tr', { hasText: mr.docNo }).click()
   const plan = page.getByTestId('mr-on-order-MCB-32')
   await expect(plan).toContainText('Already on order for Sharjah')
-  await expect(plan).toContainText(first.docNo)
+  await expect(plan).toContainText(shj.docNo)
   await shot(page, '711-mr-plan-on-order-storekeeper')
 })
 
 test('Finance limited to Dubai: a Sharjah order for the item is named but not linked, and the Sharjah warehouse is not offered', async ({ page }) => {
   await signIn(page, 'layla')
+  const shj = await raisePO(page, 'WH-SHJ', 'MCB-32', 8)
   const tag = String(Date.now() % 100000)
   const email = `fin${tag}@marwacoast.example`
   await post(page, '/users', { email, name: `Rashid Hamdan ${tag}`, roleId: 'finance', branches: ['BR-DXB'], password: 'Temp-pass-2026' })
@@ -166,8 +170,8 @@ test('Finance limited to Dubai: a Sharjah order for the item is named but not li
   await expect(page.getByTestId('user-menu')).toBeVisible()
   await newPO(page, 'WH-DXB-MAIN', 'MCB-32', '10')
   const warn = page.getByTestId('buy-warn-po-MCB-32')
-  await expect(warn).toContainText(first.docNo)
-  await expect(page.getByTestId(`buy-warn-open-${first.docNo}`)).toHaveCount(0) // named, not a link
+  await expect(warn).toContainText(shj.docNo)
+  await expect(page.getByTestId(`buy-warn-open-${shj.docNo}`)).toHaveCount(0) // named, not a link
   await shot(page, '712-po-warning-branch-limited-finance')
   expect((await page.request.get(`/api/purchase-orders/buy-check?wh=WH-SHJ&skus=MCB-32`)).status()).toBe(403)
 })
