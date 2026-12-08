@@ -81,8 +81,13 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
         <Field label="Stock unit" required={server}><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         {server && <Field label="Stock category" required><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>}
+        {server ? <Field label="Stock group" hint={f.category ? undefined : 'Choose the category first'}><ListSelect list="item_group" noun="stock group" parent={f.category} value={f.group} onChange={v => setF(x => ({ ...x, group: v }))} testid="item-group" /></Field>
+          : <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>}
+        <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
+        <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+        <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder="Type or scan" data-testid="item-barcode" /></Field>
       </div>
-      <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Cost, price, barcode, packs and the rest are under More details, or later in Masters › Items.</p>
+      <p className="small muted quick-note" data-testid="quick-hint">Fields marked * are required. Packs, part number, brand, opening stock and the rest are under More details, or later in Masters › Items.</p>
     </Drawer>
   )
   return (
@@ -260,8 +265,13 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
+        <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
+        <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>
+        <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
+        <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
+        {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
       </div>
-      <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Contact person, TRN, credit terms{type === 'customers' ? ', credit limit' : ''} and the rest are under More details, or later in Masters › {type === 'customers' ? 'Customers' : 'Suppliers'}.</p>
+      <p className="small muted quick-note" data-testid="quick-hint">Fields marked * are required. Address, currency, price list{type === 'customers' ? ', salesman' : ''}, opening balance and the rest are under More details, or later in Masters › {type === 'customers' ? 'Customers' : 'Suppliers'}.</p>
     </Drawer>
   )
   return (
@@ -384,12 +394,12 @@ export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }
     </Drawer>
   )
 }
-export function BranchForm() {
-  const { act, closeDrawer, server, serverAct, toast } = useApp()
-  const [f, setF] = useState({ code: '', name: '', city: '' })
+export function BranchForm({ pick, typed }: { pick?: string; typed?: string } = {}) {
+  const { act, closeDrawer, server, serverAct, toast, setPicked } = useApp()
+  const [f, setF] = useState({ code: '', name: typed?.trim() ?? '', city: '' })
   const brMiss = () => { const miss = missingFields([['Branch code', f.code], ['Branch name', f.name], ['City / emirate', f.city]]); if (miss.length) toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return miss.length > 0 }
   return (
-    <Drawer full title="New branch" footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="br-save" onClick={() => { if (server) { if (brMiss()) return; void serverAct(() => branchOnServer(f), `Branch ${f.name} created. Add a warehouse to start holding stock.`).then(r => { if (r) closeDrawer() }); return } if (act(d => addBranch(d, f), `Branch ${f.name} created. Add a warehouse to start holding stock.`)) closeDrawer() }}>Create branch</Btn></Actions>}>
+    <Drawer full={!pick} quick={!!pick} title="New branch" subtitle={pick ? 'Fill in the required fields; the branch is picked on your document as soon as it is created.' : undefined} footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="br-save" onClick={() => { if (server) { if (brMiss()) return; void serverAct(() => branchOnServer(f), `Branch ${f.name} created. Add a warehouse to start holding stock.`).then(r => { if (r) { if (pick) setPicked(pick, r.id); closeDrawer() } }); return } let id = ''; if (act(d => { id = addBranch(d, f).id }, `Branch ${f.name} created. Add a warehouse to start holding stock.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create branch</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Branch code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. RAK" data-testid="br-code" /></Field>
         <Field label="Branch name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" data-testid="br-name" /></Field>

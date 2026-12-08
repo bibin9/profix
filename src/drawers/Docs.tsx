@@ -862,7 +862,7 @@ function InvoicePayOnServer({ inv, bal }: { inv: import('../lib/types').Invoice;
   const pay = () => void serverAct(() => receiptOnServer({ customerId: inv.customerId, date: today(), bankAccount: bank, amount, reference: ref.trim(), allocations: [{ invoiceId: inv.id, amount: Math.min(amount, bal) }] }),
     r => `Receipt ${r.docNo} of ${fmtAED(amount)} recorded against ${inv.no}.${amount > bal + 0.005 ? ` ${fmtAED(round2(amount - bal))} is kept on the customer's account as an advance.` : ''}`).then(r => { if (r) { setAmt(''); setRef('') } })
   return <div className="inline-form" data-testid="inv-pay">
-    <select value={bank} onChange={e => setBank(e.target.value)} aria-label="Received into" data-testid="inv-pay-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+    <MasterSelect kind="bank" newOnServer noOpen value={bank} onChange={setBank} aria-label="Received into" testid="inv-pay-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
     <input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" data-testid="inv-pay-amount" />
     <input value={ref} onChange={e => setRef(e.target.value)} placeholder="Reference" aria-label="Payment reference" data-testid="inv-pay-ref" />
     <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !bank || !(amount > 0)} onClick={pay} data-testid="inv-pay-save">Record payment</Btn>

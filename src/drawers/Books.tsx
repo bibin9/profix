@@ -119,7 +119,7 @@ export function BillNew({ poId }: { poId?: string }) {
       <div className="form-grid">
         {mode === 'items' ? <>
           <Field label="Supplier" required={server}><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)}>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
-          <Field label="Goods arrive in" required={server} hint="The bill receives them into stock: no PO or goods receipt needed"><select value={wh} onChange={e => setWh(e.target.value)} data-testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+          <Field label="Goods arrive in" required={server} hint="The bill receives them into stock: no PO or goods receipt needed"><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <div className="field-wide">
             <table className="dt jv-table" data-testid="bill-items"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price (before VAT)</th><th className="num">Amount</th><th /></tr></thead>
               <tbody>{glines.map((l, i) => <tr key={i}>
@@ -162,7 +162,7 @@ export function BillNew({ poId }: { poId?: string }) {
           <CurrencyPicker value={fxp} onChange={setFxp} date={date} partyCurrency={idx.data.suppliers.find(s => s.id === sup)?.currency} testid="bill" />
           <Field required={server} label={fxp.currency === 'AED' ? 'Amount before VAT' : `Amount before VAT (${fxp.currency})`} hint={fxp.currency !== 'AED' && Number(net) > 0 ? <FxTotal fx={fxp} aed={round2(Number(net) * fr)} label="" testid="bill-fx-net" /> : undefined}><input type="number" min={0} step="0.01" value={net} onChange={e => setNet(e.target.value)} data-testid="bill-net" /></Field>
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA October" /></Field>
-          {server && myBranches.length > 1 && <Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="bill-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
+          {server && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" value={branchId} onChange={setBranchId} testid="bill-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
         </>}
         {server && mode !== 'po' && <Field label="Cost centre" hint="Blank: the item's, the supplier's, then the branch's"><ListSelect list="cost_centre" value={billCc} onChange={setBillCc} blank="Default" testid="bill-cc" /></Field>}
         <Field label="Supplier invoice no." required={server}><input value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
@@ -272,7 +272,7 @@ export function JournalNew() {
         : <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtFx(dr, fxp.currency)} · Credits {fmtFx(cr, fxp.currency)}{dr !== cr ? ` · difference ${fmtFx(round2(dr - cr), fxp.currency)}` : ''}{jfr ? <span className="muted"> · = {fmtAED(round2(dr * jfr))}</span> : null}</span>}<Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">Post journal</Btn></Actions>}>
       <div className="form-grid"><Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field><Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA bill for November" data-testid="jv-memo" /></Field>
         {server && <Field label="Cost centre" hint="Every line goes to it; blank: none"><ListSelect list="cost_centre" value={cc} onChange={setCc} blank="None" testid="jv-cc" /></Field>}
-        {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><MasterSelect kind="branch" value={branchId} onChange={setBranchId} testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>
       <table className="dt jv-table line-cards"><thead><tr><th>Account</th><th className="num">Debit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th className="num">Credit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th /></tr></thead>

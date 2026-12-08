@@ -78,7 +78,14 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const fullCtx = useContext(DrawerFull)
   full = full || fullCtx
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (!top) return; const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select') : null; (first ?? ref.current)?.focus() }, [title, top, quick])
+  // the field last in use here: when a "+ New …" popup on top closes, the cursor goes back to it, not to the top (8 Dec)
+  const lastField = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!top) return
+    const back = lastField.current
+    if (back && back.isConnected && ref.current?.contains(back)) { back.focus(); return }
+    const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select') : null; (first ?? ref.current)?.focus()
+  }, [title, top, quick])
   // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
   useLayoutEffect(() => {
     if (!top) return
@@ -88,7 +95,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   return (
     <div className="drawer-wrap" role="presentation">
       <div className="drawer-backdrop" onClick={closeAllDrawers} />
-      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref}
+      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >
         <header className="drawer-head">
           {drawers.length > 1 && <button className="icon-btn" onClick={closeDrawer} aria-label="Back"><ChevronLeft size={20} /></button>}

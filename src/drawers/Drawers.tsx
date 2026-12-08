@@ -96,7 +96,7 @@ function one(d: DrawerSpec, k: string) {
     case 'party-edit': return <PartyForm key={k} type={d.type} id={d.id} />
     case 'warehouse-new': return <WarehouseForm key={k} pick={d.pick} typed={d.typed} />
     case 'unit-new': return <UnitForm key={k} pick={d.pick} compound={d.compound} typed={d.typed} />
-    case 'branch-new': return <BranchForm key={k} />
+    case 'branch-new': return <BranchForm key={k} pick={d.pick} typed={d.typed} />
     case 'account-new': return <AccountForm key={k} pick={d.pick} type={d.type} groupId={d.groupId} typed={d.typed} />
     case 'bank-new': return <BankDrawer key={k} pick={d.pick} typed={d.typed} />
     case 'account': return <AccountEditForm key={k} code={d.code} />
