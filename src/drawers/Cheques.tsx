@@ -57,7 +57,7 @@ export function PDCView({ id }: { id: string }) {
         <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('cancel', d => cancelPDC(d, c.id, reason, t, user.id), `${c.no} cancelled. The bills are open again.`, { reason })} data-testid="pdc-cancel">Cancel cheque</Btn>
       </Section>}
       <Section title="Finance posting"><Postings sourceId={c.id} /></Section>
-      <History docId={c.id} />
+      <History docId={c.id} kind="pdc" />
     </Drawer>
   )
 }

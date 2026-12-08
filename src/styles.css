@@ -981,6 +981,9 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .history { list-style: none; margin: 0; padding: 0; }
 .history li { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line-2); font-size: .92em; }
 .history .h-when { color: var(--muted); font-variant-numeric: tabular-nums; } .history .h-who { text-align: end; }
+.history .h-changes { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; font-size: .92em; overflow-wrap: anywhere; }
+.doc-history .history li { grid-template-columns: 150px minmax(0, 1fr) auto; }
+@media (max-width: 640px) { .doc-history .history li { grid-template-columns: minmax(0, 1fr); gap: 2px; } .doc-history .history .h-who { text-align: start; } }
 .q-disc { font-size: .8em; } .q-disc.over { color: var(--red); font-weight: 600; }
 .inline-reason { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 200px; }
 

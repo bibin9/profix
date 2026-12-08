@@ -317,6 +317,7 @@ export function TransferView({ id }: { id: string }) {
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
       <Section title="Finance posting (illustrative)"><Postings sourceId={t.id} /></Section>
+      <History docId={t.id} kind="transfer" />
     </Drawer>
   )
 }
@@ -435,7 +436,7 @@ export function POView({ id }: { id: string }) {
       <Section title="Finance posting (illustrative)"><Postings sourceId={po.id} /></Section>
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
       <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
-      <History docId={po.id} />
+      <History docId={po.id} kind="purchase_order" />
     </Drawer>
   )
 }
@@ -686,7 +687,7 @@ export function SOView({ id }: { id: string }) {
       <Section title="Finance posting (illustrative)"><Postings sourceId={so.id} /></Section>
       <CustomFieldsSection doctype="so" id={so.id} perm={['sales', 'create']} />
       <Attachments docType="sales_order" docId={so.id} canAdd={can('sales', 'create')} />
-      <History docId={so.id} />
+      <History docId={so.id} kind="sales_order" />
     </Drawer>
   )
 }
@@ -770,7 +771,7 @@ export function InvoiceView({ id }: { id: string }) {
       {!inv.opening && !inv.posShiftId && <EInvoicePanel kind="invoice" docId={inv.id} date={inv.date} />}
       <CustomFieldsSection doctype="invoice" id={inv.id} perm={['sales', 'create']} />
       <Attachments docType="sales_invoice" docId={inv.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
-      <History docId={inv.id} />
+      <History docId={inv.id} kind="sales_invoice" />
     </Drawer>
   )
 }

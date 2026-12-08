@@ -74,7 +74,7 @@ export function EnquiryView({ id }: { id: string }) {
         {q && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote', id: q.id })}>Open quotation {q.no}</Btn>}
       </Actions>}>
       <Section title="Requested items (list prices)"><Lines lines={e.lines} /></Section>
-      <History docId={e.id} />
+      <History docId={e.id} kind="enquiry" />
     </Drawer>
   )
 }
@@ -214,7 +214,7 @@ export function QuoteView({ id }: { id: string }) {
         {st === 'Draft' && <p className="small muted">Your discount limit is {(mine.limit * 100).toFixed(0)}%. {mine.reasons.length ? <b>{mine.reasons.join('. ')}. Sending will ask for approval.</b> : 'Within your limits: it goes straight to the customer.'}</p>}
       </Section> : <Section title="Quoted lines"><Lines lines={q.lines} /></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
-      <History docId={q.id} />
+      <History docId={q.id} kind="quotation" />
       {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">This quotation has passed its validity date.</p>}
     </Drawer>
   )

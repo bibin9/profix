@@ -3,6 +3,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { VAT_LABEL } from '../lib/server'
 import { FileText, Trophy, FileSignature, Pencil, ThumbsDown } from 'lucide-react'
 import { ActivityPanel } from './Crm'
+import { History } from '../components/Approvals'
 import { LEAD_SOURCES, LOST_REASONS, contacts, loseDeal, quoteDeal, updateDeal, CRM_OWNERS } from '../lib/crm'
 import { useApp } from '../lib/store'
 import { convertDealOnServer, dealOnServer, dealStageOnServer } from '../lib/server'
@@ -76,6 +77,7 @@ export function DealView({ id }: { id: string }) {
       <Section title="Stage history">
         <ul className="plain">{[...d.history].reverse().map((h, i) => <li key={i}>{fmtDate(h.date)} · {h.stage}</li>)}</ul>
       </Section>
+      <History docId={d.id} kind="deal" />
     </Drawer>
   )
 }

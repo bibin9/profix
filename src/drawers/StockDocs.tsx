@@ -33,7 +33,7 @@ export function STEView({ id }: { id: string }) {
             <td className="small">{lots || (units?.length ? units.slice(0, 3).join(', ') + (units.length > 3 ? ` +${units.length - 3}` : '') : '')}</td></tr> })}</tbody></table>
       <Section title="Finance posting"><Postings sourceId={e.id} /></Section>
       <Attachments docType="adjustment" docId={e.id} canAdd={can('inventory', 'create')} />
-      <History docId={e.id} />
+      <History docId={e.id} kind="adjustment" />
     </Drawer>
   )
 }

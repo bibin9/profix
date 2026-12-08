@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, X, ShieldCheck, History as HistoryIcon } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { canDecide, decide, historyOf, rulesOf, userName } from '../lib/approvals'
 import { Btn, Section, StatusBadge } from './ui'
 import { fmtAED, fmtDate } from '../lib/util'
+import { historyOnServer, type HistoryKind, type SHistory } from '../lib/server'
+import type { DrawerSpec } from '../lib/store'
 
 /** The approval request on a document, with Approve / Reject for someone allowed to decide. */
 export function ApprovalBox({ approvalId }: { approvalId?: string }) {
@@ -28,15 +30,78 @@ export function ApprovalBox({ approvalId }: { approvalId?: string }) {
   )
 }
 
-/** Who did what, when, on one document. */
-export function History({ docId }: { docId: string }) {
-  const { idx } = useApp()
+/** Who did what, when, on one document. On the server, `kind` names the document so its audit trail is read. */
+export function History({ docId, kind }: { docId: string; kind?: HistoryKind }) {
+  const { idx, server } = useApp()
+  if (server && kind) return <ServerHistory kind={kind} docId={docId} />
   const rows = historyOf(idx.data, docId)
   if (!rows.length) return null
   return (
     <Section title={<><HistoryIcon size={15} aria-hidden /> History</>}>
       <ul className="history" data-testid="history">{rows.map(r => <li key={r.id}><span className="h-when">{new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
         <span><b>{r.action}</b>{r.detail ? <span className="muted"> · {r.detail}</span> : null}</span><span className="h-who">{userName(idx.data, r.userId)} <span className="muted">({idx.data.roles.find(x => x.id === r.roleId)?.name})</span></span></li>)}</ul>
+    </Section>
+  )
+}
+
+const ACTION: Record<string, string> = {
+  create: 'Created', post: 'Posted', update: 'Changed', confirm: 'Confirmed', invoice: 'Invoiced', deliver: 'Delivered', credit: 'Credit note raised',
+  convert: 'Converted to a sales order', lost: 'Marked lost', lose: 'Marked lost', cancel: 'Cancelled', close: 'Closed', reopen: 'Reopened', approve: 'Approved', reject: 'Rejected',
+  pay: 'Paid', receive: 'Received', dispatch: 'Dispatched', attach: 'Supporting document added', detach: 'Supporting document removed',
+  apply_advance: 'Advance applied', credit_release: 'Released from credit hold', risk_override: 'Sold despite the credit risk', award: 'Awarded', quote: 'Quoted', open: 'Opened',
+  settle: 'Settled', docs: 'Documents received', stage: 'Stage changed', transfer: 'Transfer raised', recalc: 'Recalculated', export_sif: 'WPS salary file exported',
+  discard: 'Discarded', decide: 'Decided', return: 'Returned', hold: 'Put on hold', release: 'Released',
+}
+const DOC_LABEL: Record<HistoryKind, string> = {
+  sales_invoice: 'invoice', sales_order: 'sales order', quotation: 'quotation', credit_note: 'credit note', customer_receipt: 'receipt', enquiry: 'enquiry', deal: 'deal',
+  purchase_order: 'purchase order', purchase_bill: 'bill', supplier_payment: 'payment', purchase_return: 'purchase return', transfer: 'transfer', adjustment: 'stock entry',
+  journal: 'journal', contra: 'set-off', pdc: 'cheque', material_request: 'material request', rfq: 'request for quotation', letter_of_credit: 'letter of credit', payroll_run: 'payroll',
+}
+const DRAWER: Partial<Record<HistoryKind, (id: string) => DrawerSpec>> = {
+  sales_invoice: id => ({ kind: 'invoice', id }), sales_order: id => ({ kind: 'so', id }), quotation: id => ({ kind: 'quote', id }), credit_note: id => ({ kind: 'srn', id }),
+  customer_receipt: id => ({ kind: 'payment', id }), supplier_payment: id => ({ kind: 'payment', id }), enquiry: id => ({ kind: 'enquiry', id }), deal: id => ({ kind: 'deal', id }),
+  purchase_order: id => ({ kind: 'po', id }), purchase_bill: id => ({ kind: 'bill', id }), purchase_return: id => ({ kind: 'prn', id }), transfer: id => ({ kind: 'transfer', id }),
+  adjustment: id => ({ kind: 'ste', id }), journal: id => ({ kind: 'journal', id }), pdc: id => ({ kind: 'pdc', id }), material_request: id => ({ kind: 'mr', id }), rfq: id => ({ kind: 'rfq', id }),
+  payroll_run: id => ({ kind: 'payroll', id }),
+}
+const actionLabel = (a: string) => ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+const words = (k: string) => k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, c => c.toUpperCase())
+const show = (v: unknown): string => v == null || v === '' || (Array.isArray(v) && !v.length) ? '—' : Array.isArray(v) ? (v.length && typeof v[0] === 'object' ? `${v.length} line${v.length === 1 ? '' : 's'}` : v.map(show).join(', '))
+  : typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${words(k)} ${show(x)}`).join(', ') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v)
+/** What changed: old → new for a value in both, the value for one only in after. Internal ids are left out. */
+function changesOf(before: unknown, after: unknown, name: (k: string, v: unknown) => unknown = (_k, v) => v): { key: string; from?: string; to: string }[] {
+  const b = before && typeof before === 'object' && !Array.isArray(before) ? before as Record<string, unknown> : {}
+  const a = after && typeof after === 'object' && !Array.isArray(after) ? after as Record<string, unknown> : {}
+  const out: { key: string; from?: string; to: string }[] = []
+  // a value only in before has no recorded new value: left out rather than shown as cleared; the document number is
+  // already on the screen or on the link
+  for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
+    if (/(^id$|Id$|_id$|^version$|^docNo$)/.test(k) || !(k in a)) continue
+    const from = k in b ? show(name(k, b[k])) : undefined, to = show(name(k, a[k]))
+    if ((from !== undefined && from === to) || (from === undefined && to === '—')) continue
+    out.push({ key: words(k), ...(from !== undefined ? { from } : {}), to })
+  }
+  return out.slice(0, 8)
+}
+
+function ServerHistory({ kind, docId }: { kind: HistoryKind; docId: string }) {
+  const { idx, openDrawer } = useApp()
+  const [rows, setRows] = useState<SHistory[] | null>(null)
+  const [err, setErr] = useState('')
+  // read again whenever the books reload (after any step on this or another document)
+  useEffect(() => { let live = true; historyOnServer(kind, docId).then(r => { if (live) { setRows(r); setErr('') } }, e => { if (live) { setRows([]); setErr((e as Error).message) } }); return () => { live = false } }, [kind, docId, idx.data])
+  const list = rows ? [...rows].reverse() : null
+  return (
+    <Section title={<><HistoryIcon size={15} aria-hidden /> History · who did what{list ? <span className="muted small"> ({list.length})</span> : null}</>} className="doc-history">
+      {!list ? <p className="small muted">Loading…</p> : err ? <p className="small muted" data-testid="history-error">{err}</p> : !list.length ? <p className="small muted" data-testid="history-empty">Nothing recorded yet.</p>
+        : <ul className="history" data-testid="history">{list.map((r, i) => {
+          const ch = changesOf(r.before, r.after, (k, v) => (/^(wh|fromWh|toWh|returnWh)$/.test(k) && typeof v === 'string' ? idx.whs.get(v)?.name ?? v : v)), open = r.fromDoc && DRAWER[r.fromDoc.kind]
+          return <li key={i} data-testid="history-row" data-action={r.action}>
+            <span className="h-when">{r.dateOnly ? fmtDate(r.at.slice(0, 10)) : new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+            <span><b>{actionLabel(r.action)}</b>{r.fromDoc ? <span className="muted"> · {DOC_LABEL[r.fromDoc.kind]} {open ? <button className="link" onClick={() => openDrawer(open(r.fromDoc!.id))} data-testid="history-doc">{r.fromDoc.docNo}</button> : r.fromDoc.docNo}</span> : null}
+              {ch.length > 0 && <span className="h-changes">{ch.map(c => <span key={c.key}><span className="muted">{c.key}:</span> {c.from !== undefined ? <><s className="muted">{c.from}</s> → </> : null}<b>{c.to}</b></span>)}</span>}</span>
+            <span className="h-who">{r.userName ?? 'System'}{r.roleName ? <span className="muted"> ({r.roleName})</span> : null}</span></li>
+        })}</ul>}
     </Section>
   )
 }

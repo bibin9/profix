@@ -81,7 +81,7 @@ export function MRView({ id }: { id: string }) {
       {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
         <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}</div>
       </Section>}
-      <History docId={mr.id} />
+      <History docId={mr.id} kind="material_request" />
     </Drawer>
   )
 }
@@ -183,7 +183,7 @@ export function RFQView({ id }: { id: string }) {
         </table></div>
         {rfq.status === 'Open' && <p className="muted small">Type each supplier's price and lead time as their quote comes in. The lowest price per item is marked; the highlighted column is the lowest complete offer.</p>}
       </Section>
-      <History docId={rfq.id} />
+      <History docId={rfq.id} kind="rfq" />
     </Drawer>
   )
 }
@@ -237,7 +237,7 @@ export function PRNView({ id }: { id: string }) {
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title="Finance posting"><Postings sourceId={SERVER ? r.id : r.poId} /></Section>
-      <History docId={r.id} />
+      <History docId={r.id} kind="purchase_return" />
     </Drawer>
   )
 }

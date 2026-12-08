@@ -77,6 +77,11 @@ export async function detectServer(): Promise<boolean> {
 }
 
 export interface Me { user: { id: string; name: string; email: string; roleId: string; branches: 'all' | string[] }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
+/** One document's history (its audit trail and the documents linked to it), oldest first. */
+export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
+  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run'
+export interface SHistory { at: string; action: string; entity: string; userName: string | null; roleName: string | null; before: unknown; after: unknown; fromDoc?: { kind: HistoryKind; id: string; docNo: string }; stamp?: true; dateOnly?: true }
+export const historyOnServer = (kind: HistoryKind, id: string) => api<SHistory[]>('GET', `/history/${kind}/${encodeURIComponent(id)}`)
 export const serverMe = () => api<Me>('GET', '/auth/me')
 /** Set a new password (also clears the first sign-in change). */
 export const serverChangePassword = (current: string, next: string) => api<{ ok: true }>('POST', '/auth/change-password', { current, next })

@@ -52,7 +52,7 @@ export function BillView({ id }: { id: string }) {
       {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><b>{p.no}</b> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
       <Section title="Finance posting"><Postings sourceId={b.id} /></Section>
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
-      <History docId={b.id} />
+      <History docId={b.id} kind="purchase_bill" />
     </Drawer>
   )
 }
@@ -234,6 +234,7 @@ export function PaymentView({ id }: { id: string }) {
       {p.kind === 'payroll' && <p><button className="link" onClick={() => openDrawer({ kind: 'payroll', id: p.partyId })}>Open payroll run</button></p>}
       <Section title="Finance posting"><Postings sourceId={p.id} /></Section>
       {(p.kind === 'receipt' || p.kind === 'supplier') && <Attachments docType={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} docId={p.id} canAdd={can('finance', 'create')} />}
+      {(p.kind === 'receipt' || p.kind === 'supplier') && <History docId={p.id} kind={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} />}
     </Drawer>
   )
 }
@@ -246,7 +247,8 @@ export function JournalView({ id }: { id: string }) {
     {j.fx && <><FxLine fx={j.fx} total={round2(j.lines.reduce((s, l) => s + l.debit, 0))} what="journal" />
       <table className="dt compact-table" data-testid="jv-fx-lines"><thead><tr><th>Account</th><th className="num">Debit ({j.fx.currency})</th><th className="num">Credit ({j.fx.currency})</th><th className="num">Debit (AED)</th><th className="num">Credit (AED)</th></tr></thead>
         <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.account} {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{j.fx!.lines[i]?.debit ? fmtFx(j.fx!.lines[i].debit, j.fx!.currency) : ''}</td><td className="num">{j.fx!.lines[i]?.credit ? fmtFx(j.fx!.lines[i].credit, j.fx!.currency) : ''}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody></table></>}
-    <Postings sourceId={j.id} /></Drawer>
+    <Postings sourceId={j.id} />
+    <History docId={j.id} kind="journal" /></Drawer>
 }
 
 export function JournalNew() {

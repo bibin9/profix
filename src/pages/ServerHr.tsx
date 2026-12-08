@@ -10,6 +10,7 @@ import {
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge } from '../components/ui'
+import { History } from '../components/Approvals'
 import { cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 
 /* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
@@ -360,6 +361,7 @@ export function ServerPayrollPage() {
             {run.actions.includes('sif') && <Btn icon={<Download size={15} />} disabled={busy} onClick={() => { downloadSif(run.id).then(name => toast('ok', `Salary file ${name} downloaded.`), (e: Error) => toast('err', e.message)) }} data-testid="pr-sif">Download WPS salary file</Btn>}
           </div>}
           {run.status === 'Draft' && !run.actions.includes('approve') && run.actions.length > 0 && <p className="small muted" data-testid="pr-waiting">Finance checks and approves this payroll.</p>}
+          <History docId={run.id} kind="payroll_run" />
         </div>
       </Section>}
       <div className="card table-card" data-testid="pr-list"><DataTable tools rows={(d?.rows ?? []).map(r => ({ _id: r.id, no: r.docNo, month: monthLabel(r.month), employees: r.employees, gross: n(r.gross), net: n(r.net), status: r.status, by: r.createdByName ?? '', ap: r.approvedByName ?? '' }))}

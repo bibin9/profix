@@ -61,7 +61,7 @@ export function SRNView({ id }: { id: string }) {
       <Section title="Finance posting (illustrative)"><Postings sourceId={r.id} /></Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
-      <History docId={r.id} />
+      <History docId={r.id} kind="credit_note" />
     </Drawer>
   )
 }
