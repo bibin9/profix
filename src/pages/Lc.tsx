@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Landmark, FileCheck2, Wallet, AlarmClock, Ship } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerLcPage } from './ServerProcurement'
 import { lcs, trs, openLc, docsReceived, settleLc, repayTr, cancelLc, lcSummary, trInterest, type LetterOfCredit } from '../lib/lc'
 import { billBalance } from '../lib/accounting'
 import { CURRENCIES, rateOn, fmtFx } from '../lib/currency'
@@ -14,7 +15,8 @@ type Form = { supplierId: string; poId: string; bankAccount: string; bankRef: st
 const tone = (s: LetterOfCredit['status']) => (s === 'Open' ? 'blue' : s === 'Documents received' ? 'amber' : s === 'Settled' ? 'green' : 'neutral') as 'blue' | 'amber' | 'green' | 'neutral'
 
 /** Letters of credit for imports, and the trust receipt loans that pay for them. */
-export function LcPage() {
+export function LcPage() { const { server } = useApp(); return server ? <ServerLcPage /> : <DemoLcPage /> }
+function DemoLcPage() {
   const { idx, act, user, busy, can, openDrawer } = useApp()
   const d = idx.data
   const t = today()

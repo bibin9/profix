@@ -194,6 +194,24 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
   return { charges, lines }
 }
 
+/** A draft purchase order. Used by the order screen and by awarding a request for quotation. */
+export const PurchaseOrderIn = POIn
+export async function createPO(tx: Tx, p: Principal, b: z.infer<typeof POIn>, ip?: string) {
+  const s = await supplier(tx, p.companyId, b.supplierId)
+  const w = await warehouse(tx, p.companyId, b.wh)
+  requireBranch(p, w.branchId)
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'PO', b.date)
+  await tx.query(`INSERT INTO purchase_order (company_id, id, doc_no, doc_date, supplier_id, wh, branch_id, expected_date, supplier_ref, notes, created_by)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [p.companyId, id, docNo, b.date, s.id, w.id, w.branchId, b.expectedDate ?? null, b.supplierRef, b.notes, p.userId])
+  await writePOLines(tx, p, id, b, s.vat_treatment)
+  await tagFx(tx, 'purchase_order', p.companyId, id, await fxCols(tx, p.companyId, b.fx))
+  await audit(tx, p, 'create', 'purchase_order', id, null, { docNo, supplierId: s.id, wh: w.id, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() })) }, ip)
+  const o = (await readPO(tx, p.companyId, id))!
+  return { ...o, actions: poActions(p, o) }
+}
+
 export async function purchaseRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -231,21 +249,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'procurement', 'create')
     const b = POIn.parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
-      const s = await supplier(tx, p.companyId, b.supplierId)
-      const w = await warehouse(tx, p.companyId, b.wh)
-      requireBranch(p, w.branchId)
-      const id = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'PO', b.date)
-      await tx.query(`INSERT INTO purchase_order (company_id, id, doc_no, doc_date, supplier_id, wh, branch_id, expected_date, supplier_ref, notes, created_by)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [p.companyId, id, docNo, b.date, s.id, w.id, w.branchId, b.expectedDate ?? null, b.supplierRef, b.notes, p.userId])
-      await writePOLines(tx, p, id, b, s.vat_treatment)
-      await tagFx(tx, 'purchase_order', p.companyId, id, await fxCols(tx, p.companyId, b.fx))
-      await audit(tx, p, 'create', 'purchase_order', id, null, { docNo, supplierId: s.id, wh: w.id, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() })) }, req.ip)
-      const o = (await readPO(tx, p.companyId, id))!
-      return { ...o, actions: poActions(p, o) }
-    })
+    return withCompany(db, p.companyId, tx => createPO(tx, p, b, req.ip))
   })
 
   app.put('/purchase-orders/:id', async req => {

@@ -852,3 +852,43 @@ export interface SPeriodClose { closedThrough: string | null; through: string; c
 export const periodCloseOnServer = (through: string) => api<SPeriodClose>('GET', `/period-close?through=${through}`)
 export const closeBooksOnServer = (through: string) => api<{ closedThrough: string }>('POST', '/period-close', { through })
 export const reopenBooksOnServer = (reason: string) => api<{ closedThrough: string }>('POST', '/period-close/reopen', { reason })
+
+/* ---- functionality list item 5: material requests, RFQs, scorecards, letters of credit ---- */
+export interface SMrLine { lineNo: number; sku: string; name: string; qty: string; viaTransfer: string; viaPurchase: string; open: string }
+export interface SMaterialRequest {
+  id: string; docNo: string; date: string; neededBy: string; wh: string; whName: string; branchId: string; purpose: string; status: string; requestedBy: string | null; requestedByName: string | null
+  decidedByName: string | null; decideNote: string; lines: SMrLine[]; transfers: { id: string; docNo: string; status: string }[]; rfqs: { id: string; docNo: string; status: string }[]
+  plan: { sku: string; need: string; fromWh: string; fromName: string; transfer: string; buy: string }[]; actions: string[]
+}
+export interface SRfq {
+  id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; status: string; supplierIds: string[]
+  awardSupplier: string | null; awardReason: string | null; awardedOn: string | null; poId: string | null; poNo: string | null
+  lines: { sku: string; name: string; qty: string; lastCost: string }[]; offers: { supplierId: string; sku: string; price: string; leadDays: number }[]
+  suppliers: { supplierId: string; name: string; complete: boolean; priced: number; total: string; lead: number }[]; lowest: Record<string, string>; best: string | null; saving: string; actions: string[]
+}
+export interface SScorecard { supplierId: string; name: string; pos: number; receipts: number; onTime: number; quality: number | null; fill: number; priceVar: number; returns: number; ncrs: number; openNcrs: number; score: number; grade: 'A' | 'B' | 'C' | 'D'; spend: number }
+export interface SLc {
+  id: string; docNo: string; date: string; branchId: string; bankAccount: string; supplierId: string; supplierName: string; poId: string | null; bankRef: string; currency: string; amountFx: string; rate: string; amount: string
+  marginPct: string; margin: string; charges: string; terms: 'sight' | 'usance'; usanceDays: number | null; lastShipment: string; expiry: string; incoterm: string; port: string; status: 'Open' | 'Documents received' | 'Settled' | 'Cancelled'
+  docsOn: string | null; settledOn: string | null; billId: string | null; billNo: string | null; marginUsed: string | null; paidCash: string | null; trId: string | null; cancelReason: string | null; actions: string[]
+}
+export interface STrustReceipt { id: string; docNo: string; date: string; lcId: string | null; lcNo: string | null; supplierName: string; billNo: string; amount: string; ratePct: string; days: number; dueDate: string; repaidOn: string | null; interest: string | null; accrued: string; actions: string[] }
+export interface SLcBill { id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; open: string }
+type QtyLine = { sku: string; qty: number }
+export const materialRequestsOnServer = () => api<{ rows: SMaterialRequest[]; canCreate: boolean }>('GET', '/material-requests')
+export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[] }) => api<SMaterialRequest>('POST', '/material-requests', b)
+export const decideMrOnServer = (id: string, decision: 'approve' | 'reject', note: string) => api<SMaterialRequest>('POST', `/material-requests/${id}/${decision}`, { note })
+export const mrTransferOnServer = (id: string) => api<SMaterialRequest & { made: string[] }>('POST', `/material-requests/${id}/transfer`, {})
+export const mrRfqOnServer = (id: string, supplierIds: string[]) => api<{ mr: SMaterialRequest; rfq: SRfq }>('POST', `/material-requests/${id}/rfq`, { supplierIds })
+export const rfqsOnServer = () => api<{ rows: SRfq[]; canCreate: boolean }>('GET', '/rfqs')
+export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[] }) => api<SRfq>('POST', '/rfqs', b)
+export const rfqOfferOnServer = (id: string, b: { supplierId: string; sku: string; price: string; leadDays: number }) => api<SRfq>('POST', `/rfqs/${id}/offers`, b)
+export const awardRfqOnServer = (id: string, supplierId: string, reason: string) => api<{ rfq: SRfq; po: { id: string; docNo: string } }>('POST', `/rfqs/${id}/award`, { supplierId, reason })
+export const cancelRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/cancel`, {})
+export const scorecardsOnServer = (days: number) => api<{ from: string; to: string; weights: Record<string, number>; rows: SScorecard[] }>('GET', `/scorecards?days=${days}`)
+export const lcsOnServer = () => api<{ lcs: SLc[]; trs: STrustReceipt[]; bills: SLcBill[]; canOpen: boolean }>('GET', '/lcs')
+export const openLcOnServer = (b: object) => api<SLc>('POST', '/lcs', b)
+export const lcDocsOnServer = (id: string) => api<SLc>('POST', `/lcs/${id}/docs`, {})
+export const settleLcOnServer = (id: string, b: { billId: string; mode: 'cash' | 'tr'; trDays?: number; trRatePct?: string }) => api<SLc & { trNo: string | null; pay: string }>('POST', `/lcs/${id}/settle`, b)
+export const cancelLcOnServer = (id: string, reason: string) => api<SLc>('POST', `/lcs/${id}/cancel`, { reason })
+export const repayTrOnServer = (id: string) => api<{ docNo: string; interest: string; days: number }>('POST', `/trust-receipts/${id}/repay`, {})

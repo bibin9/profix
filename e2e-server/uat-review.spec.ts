@@ -123,18 +123,20 @@ test('F05 and F06: a bill matched to a Sharjah PO shows the PO as its source and
   await expect(page.locator('.toast').last()).toContainText(/Purchase order PO-\S+ issued/)
   const po = (await apiGet<{ id: string; docNo: string }[]>(page, '/purchase-orders'))[0]!
   // receive 2 of 4 through the API (the receive screen is covered by the buying flow), then bill from the screen
-  const full = await apiGet<{ lines: { lineNo: number }[] }>(page, `/purchase-orders/${po.id}`)
+  const full = await apiGet<{ lines: { lineNo: number; unitPrice: string }[] }>(page, `/purchase-orders/${po.id}`)
   expect((await page.request.post(`/api/purchase-orders/${po.id}/receive`, { data: { lines: [{ lineNo: full.lines[0]!.lineNo, qty: '2' }] } })).status()).toBe(200)
   await page.reload()
   await expect(page.getByTestId('user-menu')).toBeVisible()
-  await page.keyboard.press('F9')
+  // the shortcut works once the books have loaded after the reload: press again until the bill form opens
+  await expect(async () => { if (!(await page.getByTestId('bill-po').count())) await page.keyboard.press('F9'); await expect(page.getByTestId('bill-po')).toBeVisible({ timeout: 2000 }) }).toPass({ timeout: 20000 })
   await page.getByTestId('bill-po').selectOption(po.id)
   const ref = `QA-PO01-${Date.now() % 100000}`
   await page.getByTestId('bill-ref').fill(ref)
   await page.getByTestId('bill-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
   const bill = (await apiGet<{ id: string; supplierInvoiceNo: string; total: string; branchId: string; poId: string }[]>(page, '/purchase-bills')).find(b => b.supplierInvoiceNo === ref)!
-  expect(bill).toMatchObject({ branchId: 'BR-SHJ', poId: po.id, total: '46.20' })
+  // 2 received at the order's price (the supplier's last rate, which other tests may have changed) plus 5% VAT
+  expect(bill).toMatchObject({ branchId: 'BR-SHJ', poId: po.id, total: (Math.round(2 * Number(full.lines[0]!.unitPrice) * 1.05 * 100) / 100).toFixed(2) })
   await closeAll(page)
   await page.goto('/#/finance/bills')
   await page.getByRole('row', { name: new RegExp(ref) }).first().click()
@@ -161,7 +163,8 @@ test('F08: a customer pays from the invoice itself, and from Finance > Customer 
   await expect(page.getByTestId('user-menu')).toBeVisible()
   // 1. from the invoice: the shortcut is connected to the server
   await page.goto('/#/sales/invoices')
-  await page.getByRole('row', { name: new RegExp(a.docNo) }).first().click()
+  // click the invoice number: the customer's name in the row opens the customer's profile instead
+  await page.getByRole('row', { name: new RegExp(a.docNo) }).first().getByText(a.docNo, { exact: true }).click()
   await expect(page.getByTestId('inv-pay')).toBeVisible()
   await page.getByTestId('inv-pay-amount').fill('71.82')
   await page.getByTestId('inv-pay-ref').fill('QA TEST shortcut')

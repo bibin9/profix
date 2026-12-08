@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ClipboardCheck, AlertTriangle, CheckCircle2, Clock, Award, Truck, ShieldCheck, Tag } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerScorecardsPage } from './ServerProcurement'
 import { DISPOSITIONS, awaitingInspection, closeNcr, disposeNcr, recordInspection, sampleSize, scorecards, templateFor, templates, SCORE_WEIGHTS, type Disposition, type InspectionType } from '../lib/quality'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, Badge } from '../components/ui'
@@ -114,7 +115,8 @@ function DemoQualityPage() {
   )
 }
 
-export function ScorecardsPage() {
+export function ScorecardsPage() { const { server } = useApp(); return server ? <ServerScorecardsPage /> : <DemoScorecardsPage /> }
+function DemoScorecardsPage() {
   const { idx } = useApp()
   const d = idx.data
   const [days, setDays] = useState(365)

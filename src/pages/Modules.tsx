@@ -32,6 +32,7 @@ import { ContactsPage, CampaignsPage, LeadsPage, ActivitiesPage, CrmReportsPage 
 import { RecurringPage, CustomerAdvancesPage, BankRulesPage } from './Books'
 import { PackagesPage } from './Shipping'
 import { LcPage } from './Lc'
+import { ServerMaterialRequestsPage, ServerSupplierQuotesPage } from './ServerProcurement'
 import { PaperPage } from './Paper'
 import { ForecastPage, LeadRulesPage } from './CrmPlus'
 import { RecruitmentPage, AppraisalsPage } from './Talent'
@@ -175,7 +176,8 @@ function GoodsReceipts() {
     cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
 }
 
-function MaterialRequests() {
+function MaterialRequests() { const { server } = useApp(); return server ? <ServerMaterialRequestsPage /> : <DemoMaterialRequests /> }
+function DemoMaterialRequests() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('Open')
@@ -189,7 +191,8 @@ function MaterialRequests() {
     cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lines', label: 'Items' }, { key: 'by', label: 'Requested by' },
       { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
-function SupplierQuotes() {
+function SupplierQuotes() { const { server } = useApp(); return server ? <ServerSupplierQuotesPage /> : <DemoSupplierQuotes /> }
+function DemoSupplierQuotes() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('Open')

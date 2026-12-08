@@ -19,6 +19,7 @@ import { inventoryRoutes } from './routes/inventory.js'
 import { pickingRoutes } from './routes/picking.js'
 import { qualityRoutes } from './routes/quality.js'
 import { closingRoutes } from './routes/closing.js'
+import { procurementRoutes } from './routes/procurement.js'
 import { purchaseRoutes } from './routes/purchase.js'
 import { salesRoutes } from './routes/sales.js'
 import { listRoutes } from './routes/lists.js'
@@ -169,6 +170,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(pickingRoutes, { prefix: '/api' })
   await app.register(qualityRoutes, { prefix: '/api' })
   await app.register(closingRoutes, { prefix: '/api' })
+  await app.register(procurementRoutes, { prefix: '/api' })
   await app.register(purchaseRoutes, { prefix: '/api' })
   await app.register(salesRoutes, { prefix: '/api' })
   await app.register(listRoutes, { prefix: '/api' })
