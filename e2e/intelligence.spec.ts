@@ -29,7 +29,9 @@ test('customer rating: a slow payer is rated D; the salesman is warned, Refuse s
   await page.getByTestId('so-customer').selectOption({ label: '+ New customer…' })
   const q = page.locator('.drawer-quick')
   await q.getByLabel('Company name').fill('Slow Payer Trading LLC')
-  await q.getByLabel('Credit terms (days)').fill('0')
+  // credit terms are under More details: the popup asks for the required fields only (8 Dec)
+  await page.getByTestId('quick-more').click()
+  await page.locator('.drawer-quick').getByLabel('Credit terms (days)').fill('0')
   await page.getByRole('button', { name: 'Create customer' }).click()
   await closeAll(page)
   for (const n of [66, 64]) { await invoice(page, 'Slow Payer Trading LLC', ago(n)); await page.getByTestId('inv-save').click(); await expect(page.getByRole('dialog').locator('h2').first()).toContainText('INV-'); await closeAll(page) }
