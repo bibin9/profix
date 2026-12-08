@@ -76,7 +76,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
           <option value="">Add item…</option>{idx.data.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}
         </MasterSelect>
       </div>
-      <table className="dt line-table">
+      <table className="dt line-table line-cards">
         <thead><tr><th>Item</th><th className="num">Quantity</th>{amountLabel && <th className="num">{amountLabel} ({cur})</th>}{withDisc && <th className="num">Disc %</th>}{withDisc && <th className="num">Net ({cur})</th>}{info && <th>{withDisc ? 'Stock, last rate and checks' : 'Availability'}</th>}<th aria-label="Remove" /></tr></thead>
         <tbody>
           {lines.length === 0 && <tr><td colSpan={withDisc ? 7 : 5} className="empty-cell">No lines yet. Scan a barcode or pick an item above.</td></tr>}
@@ -87,8 +87,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
             const hint = l.mix ? (l.qty ? `= ${l.qty} ${it?.uom}` : '') : f > 1 ? `= ${l.qty} ${it?.uom}` : compoundHint(it, l.qty) ? `= ${compoundHint(it, l.qty)}` : ''
             return (
               <tr key={l.sku}>
-                <td><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
-                <td className="num"><span className="qty-in">
+                <td className="lc-item"><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
+                <td className="num" data-label="Quantity"><span className="qty-in">
                   {l.mix && it
                     ? <input className="qty-mix" value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
                       onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, { qty: parseQty(it, v) }) } catch { /* still typing */ } }}
@@ -104,13 +104,13 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
                     <option value={MIX}>Mixed units…</option></select> : <span className="muted">{it?.uom}</span>}
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}</span></td>
-                {amountLabel && <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
+                {amountLabel && <td className="num" data-label={`${amountLabel} (${cur})`}><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
                   onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">per {l.mix ? it?.uom : l.uom}</small>}</td>}
-                {withDisc && <td className="num"><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
+                {withDisc && <td className="num" data-label="Disc %"><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
-                {withDisc && <td className="num" data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
-                {info && <td className="small">{info(l.sku, l.qty)}</td>}
-                <td><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button></td>
+                {withDisc && <td className="num" data-label={`Net (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
+                {info && <td className="small lc-info">{info(l.sku, l.qty)}</td>}
+                <td className="lc-remove"><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button></td>
               </tr>
             )
           })}

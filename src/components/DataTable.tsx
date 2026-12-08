@@ -112,7 +112,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
           </tr>
         </thead>
         <tbody>
-          {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0)} className="empty-cell">{empty ?? 'No records match these filters.'}</td></tr>}
+          {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0)} className="empty-cell">{typeof empty === 'string' ? t(empty) : empty ?? t('No records match these filters.')}</td></tr>}
           {groups ? groups.map(([g, rs]) => (
             <Fragment key={g}>
               <tr className="group-row">

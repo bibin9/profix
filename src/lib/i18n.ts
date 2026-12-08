@@ -67,6 +67,13 @@ export const AR: Record<string, string> = {
   'Sign in': 'تسجيل الدخول', 'Welcome back': 'مرحباً بعودتك', 'Choose a demo account to continue': 'اختر حساباً تجريبياً للمتابعة',
   'Trading, stock and finance for UAE distributors': 'التجارة والمخزون والمالية للموزعين في الإمارات',
   Next: 'التالي', Back: 'السابق', 'Skip tour': 'تخطي الجولة', Done: 'تم', 'Start the tour': 'ابدأ الجولة',
+  // finance screens and shared controls (UAT review F16)
+  Transactions: 'المعاملات', 'Done editing menu': 'إنهاء تعديل القائمة', hidden: 'مخفية',
+  'Every posting to one account with a running balance (debit positive).': 'كل القيود على حساب واحد مع الرصيد الجاري (المدين موجب).',
+  Account: 'الحساب', Period: 'الفترة', 'This month': 'هذا الشهر', 'Last month': 'الشهر الماضي', 'Quarter to date': 'الربع حتى تاريخه', 'Last 12 months': 'آخر 12 شهراً', Custom: 'مخصص',
+  Opening: 'الرصيد الافتتاحي', Debits: 'المدين', Credits: 'الدائن', Closing: 'الرصيد الختامي', Debit: 'مدين', Credit: 'دائن', Balance: 'الرصيد', Document: 'المستند', Reference: 'المرجع', Description: 'البيان',
+  Asset: 'أصول', Liability: 'خصوم', Equity: 'حقوق الملكية', Income: 'إيرادات', Expense: 'مصروفات', 'As of': 'كما في',
+  'No postings to this account in the period.': 'لا توجد قيود على هذا الحساب في هذه الفترة.', 'No records match these filters.': 'لا توجد سجلات تطابق عوامل التصفية.',
 }
 
 export function t(s: string): string {

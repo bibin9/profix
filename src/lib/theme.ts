@@ -1,6 +1,8 @@
 /** Brand themes. Colours are applied as CSS variables; charts read `chart` (kept in sync by applyTheme). */
 export interface Theme { id: string; name: string; navy: string; navy2: string; navy3: string; navyText: string; accent: string; dark: string; muted: string }
 export const THEMES: Theme[] = [
+  // the default: navy sidebar #14213D, one teal accent #0F766E for primary actions (white on teal 5.5:1, white on navy 16:1)
+  { id: 'teal', name: 'Navy & Teal', navy: '#14213d', navy2: '#1b2b4d', navy3: '#273a63', navyText: '#c7d2e0', accent: '#0f766e', dark: '#1e3a5f', muted: '#8aa1bd' },
   { id: 'qanat', name: 'Navy & Blue', navy: '#101f3d', navy2: '#172c50', navy3: '#263f69', navyText: '#d3def0', accent: '#245cc7', dark: '#24427a', muted: '#869cc0' },
   { id: 'gold', name: 'Midnight & Brass', navy: '#1c1d24', navy2: '#25262e', navy3: '#393743', navyText: '#ddd7cb', accent: '#866021', dark: '#353542', muted: '#a79b85' },
   { id: 'blue', name: 'Slate & Cobalt', navy: '#172039', navy2: '#222e48', navy3: '#293f68', navyText: '#d2dcec', accent: '#315ac4', dark: '#30436b', muted: '#889cbc' },

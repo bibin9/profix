@@ -164,7 +164,18 @@ function parseHash(landing: ModuleId): Route {
   return { module: landing }
 }
 
+/** On the server, a shared link (#/finance/bills, or /finance/bills) is kept through sign-in (UAT review F14). */
+function askedRoute(): string | null {
+  if (!SERVER) return null
+  const path = location.pathname.replace(/^\/+|\/+$/g, '')
+  if (!location.hash && path && MODULES.some(x => x.id === path.split('/')[0])) history.replaceState(null, '', `/#/${path}${location.search}`)
+  const h = location.hash.replace(/^#\/?/, '')
+  return h && MODULES.some(x => x.id === h.split('/')[0]) ? `#/${h}` : null
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
+  const [asked0] = useState(askedRoute)
+  const asked = useRef<string | null>(asked0)
   const [data, setData] = useState<Data>(() => (SERVER ? emptyData() : load(LS.data, seedData, v => v.version === DATA_VERSION)))
   const dataRef = useRef(data)
   const [prefs, setPrefsState] = useState<Prefs>(() => {
@@ -329,8 +340,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (r.mustChangePassword && next) await serverChangePassword(password, next)
       await reload()
       setSignedIn(true); setDrawers([])
-      const h = '#/reports'; if (location.hash !== h) location.hash = h
-      setRoute({ module: 'reports' })
+      // back to the page the link asked for, else Reports
+      const h = asked.current ?? '#/reports'; asked.current = null
+      if (location.hash !== h) location.hash = h
+      setRoute(parseHash('reports'))
       return true
     } catch (e) { toast('err', e instanceof ApiError ? e.message : `Could not reach the server: ${(e as Error).message}`); return false }
   }, [reload, toast])

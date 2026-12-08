@@ -272,7 +272,7 @@ function IndustryFeatures() {
 
 function ThemePicker() {
   const { data, act } = useApp()
-  const cur = data.company.theme ?? 'qanat'
+  const cur = data.company.theme ?? THEMES[0].id
   const [brand, setBrand] = useState(data.company.brandColor ?? '#0f766e')
   const apply = (patch: { theme: string; brandColor?: string }, name: string) => act(d => updateCompany(d, patch), `Theme changed to ${name}.`)
   const valid = isHex(brand)

@@ -103,7 +103,12 @@ function serveWeb(app: FastifyInstance, dir: string) {
     if (url.startsWith('/api/')) return reply.status(404).send({ error: 'not_found', message: 'No such API route.' })
     let file = path.resolve(root, '.' + (url === '/' ? '/index.html' : url))
     if (!file.startsWith(root + path.sep)) return reply.status(404).send()
-    try { if (!(await stat(file)).isFile()) file = path.join(root, 'index.html') } catch { file = path.join(root, 'index.html') }
+    let found = false
+    try { found = (await stat(file)).isFile() } catch { /* not a file */ }
+    // a screen's address shared as a path (/finance/bills): the screens use #/ routes and relative assets,
+    // so send the browser to /#/finance/bills, which also survives sign-in (UAT review F14)
+    if (!found && /^\/[a-z][a-z0-9-]*(\/[a-z0-9-]+)*\/?$/.test(url)) return reply.redirect(`/#${url.replace(/\/$/, '')}`, 302)
+    if (!found) file = path.join(root, 'index.html')
     const ext = path.extname(file)
     reply.header('content-type', TYPES[ext] ?? 'application/octet-stream')
     reply.header('cache-control', ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable')

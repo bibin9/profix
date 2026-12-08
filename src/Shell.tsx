@@ -204,7 +204,7 @@ export function Sidebar({ mobile, onNavigate }: { mobile?: boolean; onNavigate?:
       </div>
       {mobile && <button className="menu-edit-btn sb-signout" onClick={() => { onNavigate?.(); app.signOut() }} data-testid="sb-sign-out"><LogOut size={15} /><span>{t('Sign out')}</span></button>}
       {!collapsed && <button className={cx('menu-edit-btn', editing && 'on')} onClick={() => me.setEditing(!editing)} data-testid="menu-edit">
-        <PencilLine size={15} /><span>{editing ? 'Done editing menu' : me.hiddenCount ? `Edit menu · ${me.hiddenCount} hidden` : 'Edit menu'}</span></button>}
+        <PencilLine size={15} /><span>{editing ? t('Done editing menu') : me.hiddenCount ? `${t('Edit menu')} · ${me.hiddenCount} ${t('hidden')}` : t('Edit menu')}</span></button>}
       {!mobile && <DemoGuide collapsed={collapsed} />}
       {!mobile && <button className="sb-collapse" onClick={() => setPrefs(p => ({ ...p, sidebarCollapsed: !p.sidebarCollapsed }))} disabled={prefs.presentation} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}>
         {collapsed ? <ChevronsRight size={18} /> : <><ChevronsLeft size={18} /><span>Collapse menu</span></>}
@@ -519,7 +519,7 @@ export function TopNav() {
         {me.editing && <button className="menu-edit-btn tn-edit" onClick={() => app.setPrefs(p => ({ ...p, menu: p.menu === 'full' ? 'simple' : 'full' }))} data-testid="menu-mode" aria-label={prefs.menu === 'full' ? 'Show only the four main menus' : 'Show every module menu'} title={prefs.menu === 'full' ? 'Show only Masters, Transactions, Reports and Settings' : 'Show every module menu too'}>
           <LayoutGrid size={15} aria-hidden /><span>{prefs.menu === 'full' ? '4 menus' : 'All menus'}</span></button>}
         <button className={cx('menu-edit-btn tn-edit', me.editing && 'on')} onClick={() => me.setEditing(!me.editing)} data-testid="menu-edit" title="Hide modules and screens you don't use">
-          <PencilLine size={15} /><span>{me.editing ? 'Done' : me.hiddenCount ? `Edit menu · ${me.hiddenCount} hidden` : 'Edit menu'}</span></button>
+          <PencilLine size={15} /><span>{me.editing ? t('Done') : me.hiddenCount ? `${t('Edit menu')} · ${me.hiddenCount} ${t('hidden')}` : t('Edit menu')}</span></button>
 </div>
     </nav>
   )

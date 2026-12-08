@@ -1,4 +1,5 @@
 import { ls, ss } from '../lib/tenants'
+import { t as tr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BankMatch } from './AiTools'
 import { takeFocus } from '../components/AiBadge'
@@ -99,11 +100,11 @@ function usePeriod(initial: Preset = 'ytd') {
   const choose = (p: Preset) => { setPreset(p); if (p !== 'custom') setRange(presetRange(p, t)) }
   const bar = (
     <div className="toolbar slim period-bar" role="search" aria-label="Period">
-      <label className="tf"><span>Period</span><select value={preset} onChange={e => choose(e.target.value as Preset)} data-testid="fin-period">
-        <option value="month">This month</option><option value="last-month">Last month</option><option value="qtd">Quarter to date</option><option value="ytd">Year to date</option><option value="12m">Last 12 months</option><option value="custom">Custom</option>
+      <label className="tf"><span>{tr('Period')}</span><select value={preset} onChange={e => choose(e.target.value as Preset)} data-testid="fin-period">
+        <option value="month">{tr('This month')}</option><option value="last-month">{tr('Last month')}</option><option value="qtd">{tr('Quarter to date')}</option><option value="ytd">{tr('Year to date')}</option><option value="12m">{tr('Last 12 months')}</option><option value="custom">{tr('Custom')}</option>
       </select></label>
-      <label className="tf"><span>From</span><input type="date" value={range[0]} onChange={e => { setPreset('custom'); setRange([e.target.value, range[1]]) }} /></label>
-      <label className="tf"><span>To</span><input type="date" value={range[1]} onChange={e => { setPreset('custom'); setRange([range[0], e.target.value]) }} /></label>
+      <label className="tf"><span>{tr('From')}</span><input type="date" value={range[0]} onChange={e => { setPreset('custom'); setRange([e.target.value, range[1]]) }} /></label>
+      <label className="tf"><span>{tr('To')}</span><input type="date" value={range[1]} onChange={e => { setPreset('custom'); setRange([range[0], e.target.value]) }} /></label>
     </div>
   )
   return { from: range[0], to: range[1], bar }
@@ -132,7 +133,8 @@ function FragmentRows({ s, onAccount }: { s: { title: string; rows: { code: stri
     </>
   )
 }
-const printBtn = <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
+const PrintBtn = () => <Btn icon={<Printer size={16} />} onClick={() => window.print()}>{tr('Print')}</Btn>
+const printBtn = <PrintBtn />
 
 /* ---------------- statements ---------------- */
 export function ProfitLoss() {
@@ -251,13 +253,13 @@ export function GeneralLedger() {
   const rows: Row[] = g.lines.map(l => ({ _id: l.id, _src: l.source, date: l.date, doc: l.docNo, ref: l.ref, memo: l.memo, debit: l.debit || null, credit: l.credit || null, balance: l.balance }))
   return (
     <div>
-      <PageHeader title="General Ledger" subtitle={<span className="muted">Every posting to one account with a running balance (debit positive).</span>} actions={printBtn} />
+      <PageHeader title="General Ledger" subtitle={<span className="muted">{tr('Every posting to one account with a running balance (debit positive).')}</span>} actions={printBtn} />
       <div className="toolbar slim">
-        <label className="tf"><span>Account</span><select value={account} onChange={e => { setAccount(e.target.value); ss.set('qanat.glAccount', e.target.value) }} data-testid="gl-account">
+        <label className="tf"><span>{tr('Account')}</span><select value={account} onChange={e => { setAccount(e.target.value); ss.set('qanat.glAccount', e.target.value) }} data-testid="gl-account">
           {idx.data.accounts.map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}</select></label>
       </div>
       {bar}
-      <div className="gl-summary"><span>Opening <b>{fmtAED(g.opening)}</b></span><span>Debits <b>{fmtAED(rows.reduce((s, r) => s + (r.debit ?? 0), 0))}</b></span><span>Credits <b>{fmtAED(rows.reduce((s, r) => s + (r.credit ?? 0), 0))}</b></span><span>Closing <b data-testid="gl-closing">{fmtAED(g.closing)}</b></span><span className="muted">{a?.type}</span></div>
+      <div className="gl-summary"><span>{tr('Opening')} <b>{fmtAED(g.opening)}</b></span><span>{tr('Debits')} <b>{fmtAED(rows.reduce((s, r) => s + (r.debit ?? 0), 0))}</b></span><span>{tr('Credits')} <b>{fmtAED(rows.reduce((s, r) => s + (r.credit ?? 0), 0))}</b></span><span>{tr('Closing')} <b data-testid="gl-closing">{fmtAED(g.closing)}</b></span><span className="muted">{a?.type ? tr(a.type) : null}</span></div>
       <div className="card table-card"><DataTable cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' },
         { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }]} rows={rows}
         onRowClick={r => openSource(openDrawer, r._src)} empty="No postings to this account in the period." /></div>

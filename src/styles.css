@@ -1,10 +1,10 @@
 :root {
-  --navy: #0f1b2d; --navy-2: #16263d; --navy-3: #22375a; --navy-text: #c7d2e0;
+  --navy: #14213d; --navy-2: #1b2b4d; --navy-3: #273a63; --navy-text: #c7d2e0;
   --teal: #0f766e; --teal-2: #115e59; --teal-soft: #e6f4f2; --teal-line: #9fd5ce; --teal-light: #5eb8ad; --teal-hover: #f3f9f8; --accent-bright: #2dd4bf;
-  --bg: #f4f6fa; --surface-2: #f6f8fb; --surface-3: #eef1f5; --line-strong: #cfd7e1; --card: #ffffff; --line: #dde3ea; --line-2: #eaeef3;
-  --text: #17202e; --text-2: #4a5568; --muted: #5f6b7a;
+  --bg: #f5f7fb; --surface-2: #f6f8fb; --surface-3: #eef1f5; --line-strong: #cbd5e1; --card: #ffffff; --line: #dde3ea; --line-2: #eaeef3;
+  --text: #1e293b; --text-2: #4a5568; --muted: #5f6b7a;
   --red: #b42318; --red-soft: #fdecea; --amber: #a15c07; --amber-soft: #fdf3e1; --blue: #1d4ed8; --blue-soft: #e8efff; --green: #0f7a3d; --green-soft: #e5f5ec;
-  --radius: 12px; --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 14px rgba(16, 24, 40, .05);
+  --radius: 12px; --shadow: 0 1px 2px rgba(16, 24, 40, .03), 0 2px 8px rgba(16, 24, 40, .04); --field-line: #8a96a8;
   --fs: 14px; --sb-w: 244px; --top-h: 60px;
   font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); background: var(--bg);
   font-size: var(--fs); line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1;
@@ -138,7 +138,7 @@ section.card > :last-child { margin-bottom: 14px; }
 .tf { display: flex; flex-direction: column; gap: 3px; font-size: .78em; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .tf > span { display: inline-flex; gap: 4px; align-items: center; }
 .tf.inline { flex-direction: row; align-items: center; gap: 8px; }
-.tf input, .tf select, .field input, .field select, .inline-form input, .scan-row select, .lines input { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 400; color: var(--text); border: 1px solid var(--line-strong); border-radius: 7px; padding: 6px 8px; background: var(--card); min-height: 34px; }
+.tf input, .tf select, .field input, .field select, .inline-form input, .scan-row select, .lines input { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 400; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); min-height: 34px; }
 html.presentation .tf input, html.presentation .tf select { font-size: 16px; min-height: 40px; padding: 7px 10px; }
 .tf select { max-width: 180px; }
 .tf input[type=date] { width: 148px; }
@@ -2081,3 +2081,25 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .server-wait .spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pfx-spin .8s linear infinite; }
 @keyframes pfx-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .server-wait .spinner { animation: none; } }
+
+/* ---------- phones (UAT review F15): 44px touch targets, a compact panel header, entry lines as cards ---------- */
+@media (max-width: 760px) {
+  .drawer input:not([type=checkbox]):not([type=radio]), .drawer select, .drawer textarea, .drawer .btn, .modal .btn { min-height: 44px; font-size: 16px; }
+  .drawer .icon-btn, .drawer-head .icon-btn { min-width: 44px; min-height: 44px; }
+  .drawer input[type=checkbox], .drawer input[type=radio] { width: 22px; height: 22px; }
+  .drawer-head { padding: 8px 10px 8px 14px; align-items: center; }
+  .drawer-head h2 { font-size: 1.05em; flex-wrap: nowrap; min-width: 0; }
+  .drawer-head h2, .drawer-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .drawer-sub { font-size: .85em; margin-top: 2px; }
+  .drawer-foot { position: sticky; bottom: 0; padding: 10px 12px; }
+  .drawer-foot .btn-primary { flex: 1; }
+  .line-cards thead { display: none; }
+  .line-cards, .line-cards tbody { display: block; }
+  .line-cards tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); position: relative; }
+  .line-cards td { display: block; padding: 0; border: 0; text-align: start; }
+  .line-cards td.lc-item { grid-column: 1 / -1; padding-inline-end: 48px; }
+  .line-cards td.lc-info, .line-cards td.empty-cell { grid-column: 1 / -1; }
+  .line-cards td.lc-remove { position: absolute; top: 4px; inset-inline-end: 4px; }
+  .line-cards td[data-label]::before { content: attr(data-label); display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
+  .line-cards td input, .line-cards .qty-in input { width: 100%; max-width: none; }
+}

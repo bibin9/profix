@@ -303,3 +303,61 @@ test('F12 and F13: on a phone the menu closes when a form opens; Escape on a fil
   await expect(page.getByTestId('discard-keep')).toHaveCount(0)
   await expect(page.locator('.drawer')).toHaveCount(0)
 })
+
+test('F14: a link opened while signed out (#/finance/bills or /finance/bills) is where sign-in lands', async ({ page }) => {
+  for (const link of ['/#/finance/bills', '/finance/bills']) {
+    await page.context().clearCookies()
+    await page.goto(link)
+    await page.getByTestId('login-email').fill('arjun@marwacoast.example')
+    await page.getByTestId('login-password').fill(PW)
+    await page.getByTestId('login-submit').click()
+    await expect(page.getByTestId('user-menu')).toBeVisible()
+    await expect(page).toHaveURL(/#\/finance\/bills$/)
+    await expect(page.locator('main h1').first()).toContainText(/Bills/i)
+  }
+  await shot(page, 'uat-f14-lands-on-bills')
+  // a plain sign-in still opens Reports
+  await page.context().clearCookies()
+  await page.goto('/')
+  await page.getByTestId('login-email').fill('arjun@marwacoast.example')
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page).toHaveURL(/#\/reports$/)
+})
+
+test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, 'layla')
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
+  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  const dr = page.locator('.drawer').last()
+  const h = async (sel: string) => (await dr.locator(sel).first().boundingBox())!.height
+  for (const sel of ['[data-testid=so-wh]', '[data-testid=so-salesman]', '[data-testid=qty-LED-12]', '[aria-label="Remove LED-12"]', '[data-testid=inv-save]']) expect(await h(sel), sel).toBeGreaterThanOrEqual(44)
+  // the line is a card: no column headings, the line fits the screen without sideways scrolling
+  await expect(dr.locator('.line-cards thead')).toBeHidden()
+  const row = (await dr.locator('.line-cards tbody tr').first().boundingBox())!
+  expect(row.x + row.width).toBeLessThanOrEqual(390)
+  // the header is one line
+  expect((await dr.locator('.drawer-head h2').boundingBox())!.height).toBeLessThan(34)
+  await shot(page, 'uat-f15-phone-invoice')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('discard-yes').click()
+})
+
+test('F16: in Arabic the General Ledger shows its controls, headings and empty state in Arabic', async ({ page }) => {
+  await signIn(page, 'arjun')
+  await page.goto('/#/finance/ledger')
+  await page.getByTestId('lang-toggle').click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  const main = page.locator('main')
+  await expect(main.locator('h1')).toHaveText('دفتر الأستاذ العام')
+  for (const ar of ['الحساب', 'الفترة', 'منذ بداية السنة', 'الرصيد الافتتاحي', 'المستند', 'البيان', 'مدين', 'دائن', 'الرصيد']) await expect(main).toContainText(ar)
+  for (const en of ['Every posting', 'Period', 'Opening AED', 'Description', 'Year to date']) await expect(main).not.toContainText(en)
+  await expect(page.getByText('المعاملات').first()).toBeVisible()
+  await shot(page, 'uat-f16-general-ledger-arabic')
+  await page.getByTestId('lang-toggle').click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+})
