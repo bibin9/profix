@@ -25,7 +25,7 @@ export function UsersRoles() {
   const [roleName, setRoleName] = useState<{ id: string; name: string } | null>(null)
   // a new starting password for someone who forgot theirs (server only): offered only on rows you may change, never your own
   const [resetting, setResetting] = useState<{ user: AppUser; password: string } | null>(null)
-  const mayReset = (u: AppUser) => server && rowEditable(u) && u.id !== user.id && u.active
+  const mayReset = (u: AppUser) => { const r = data.roles.find(x => x.id === u.roleId); return server && rowEditable(u) && u.id !== user.id && u.active && !!r && within(r) }
   const setUser = (id: string, patch: Partial<AppUser>) => server ? void serverAct(() => patchUserOnServer(id, { ...(patch.roleId ? { roleId: patch.roleId } : {}), ...(patch.active !== undefined ? { active: patch.active } : {}), ...(patch.branches ? { branches: patch.branches } : {}) }), 'User saved.') : act(d => {
     const u = d.users.find(x => x.id === id)!
     const next = { ...u, ...patch }
