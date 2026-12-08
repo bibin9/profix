@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ProfileLink } from '../components/ProfileLink'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -21,7 +22,7 @@ export function BOMView({ id }: { id: string }) {
         <Btn perm={['manufacturing', 'create']} variant="primary" onClick={() => openDrawer({ kind: 'wo-new', bomId: b.id })} data-testid="bom-make">Make this</Btn></Actions>}>
       <Section title="Components">
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Cost per unit made</th></tr></thead>
-          <tbody>{c.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.unit)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
+          <tbody>{c.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.unit)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title={`Operations (${opsMinutes(b)} minutes)`}>
         <table className="dt"><thead><tr><th>Step</th><th className="num">Minutes</th><th className="num">Rate per hour</th><th className="num">Cost</th></tr></thead>

@@ -1,4 +1,5 @@
 import { returnable } from '../lib/buying'
+import { ProfileLink } from '../components/ProfileLink'
 import { ApplyAdvancePanel } from './Advance'
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
 import { Attachments, usePendingFiles } from '../components/Attachments'
@@ -179,13 +180,13 @@ export function ItemDrawer({ sku }: { sku: string }) {
         {tab === 'sales' && <table className="dt">
           <thead><tr><th>Date</th><th>Order</th><th>Customer</th><th className="num">Qty</th><th className="num">Price</th><th>Status</th></tr></thead>
           <tbody>{sales.length ? sales.map(so => { const l = so.lines.find(x => x.sku === sku)!; return (
-            <tr key={so.id} className="clickable" onClick={() => openDrawer({ kind: 'so', id: so.id })}><td>{fmtDate(so.date)}</td><td><span className="link">{so.no}</span></td><td>{idx.customers.get(so.customerId)?.name}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td><StatusBadge status={so.status} /></td></tr>) })
+            <tr key={so.id} className="clickable" onClick={() => openDrawer({ kind: 'so', id: so.id })}><td>{fmtDate(so.date)}</td><td><span className="link">{so.no}</span></td><td><ProfileLink type="customers" id={so.customerId} /></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td><StatusBadge status={so.status} /></td></tr>) })
             : <tr><td colSpan={6} className="empty-cell">No sales orders for this item yet.</td></tr>}</tbody>
         </table>}
         {tab === 'buys' && <table className="dt">
           <thead><tr><th>Date</th><th>Order</th><th>Supplier</th><th className="num">Ordered</th><th className="num">Received</th><th className="num">Cost</th><th>Status</th></tr></thead>
           <tbody>{buys.length ? buys.map(po => { const l = po.lines.find(x => x.sku === sku)!; return (
-            <tr key={po.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: po.id })}><td>{fmtDate(po.date)}</td><td><span className="link">{po.no}</span></td><td>{idx.suppliers.get(po.supplierId)?.name}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtQty(l.received)}</td><td className="num">{fmtAED(l.cost)}</td><td><StatusBadge status={po.status} /></td></tr>) })
+            <tr key={po.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: po.id })}><td>{fmtDate(po.date)}</td><td><span className="link">{po.no}</span></td><td><ProfileLink type="suppliers" id={po.supplierId} /></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtQty(l.received)}</td><td className="num">{fmtAED(l.cost)}</td><td><StatusBadge status={po.status} /></td></tr>) })
             : <tr><td colSpan={7} className="empty-cell">No purchase orders for this item yet.</td></tr>}</tbody>
         </table>}
       </Section>
@@ -393,7 +394,7 @@ export function POView({ id }: { id: string }) {
           <AsideRow label="Total">{fmtAED(net * (1 + VAT_RATE))}</AsideRow>
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
-      </>} subtitle={<>{idx.suppliers.get(po.supplierId)?.name} · deliver to {idx.whs.get(po.wh)?.name} · ordered {fmtDate(po.date)} · expected {fmtDate(po.expected)}</>}
+      </>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · deliver to {idx.whs.get(po.wh)?.name} · ordered {fmtDate(po.date)} · expected {fmtDate(po.expected)}</>}
       footer={canReceive || canReturn ? <Actions>{canReceive && <Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { void serverAct(() => receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received)), po.lines.map(l => lots[l.sku])), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).`).then(r => { if (r) setRec({}) }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
         {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
       <WorkflowBar doctype="po" id={po.id} />
@@ -643,7 +644,7 @@ export function SOView({ id }: { id: string }) {
           {invs.map(inv => <AsideRow key={inv.id} label="Invoice"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{inv.no}</button></AsideRow>)}
           {invs.length > 0 && <AsideRow label="Balance due">{fmtAED(bal)}</AsideRow>}
         </AsideBlock>
-      </>} subtitle={<>{idx.customers.get(so.customerId)?.name} · ship from {idx.whs.get(so.wh)?.name} · ordered {fmtDate(so.date)}</>}
+      </>} subtitle={<><ProfileLink type="customers" id={so.customerId} /> · ship from {idx.whs.get(so.wh)?.name} · ordered {fmtDate(so.date)}</>}
       footer={<Actions>
         {pendingDn.map(i => <Btn key={i.id} perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy} data-testid={`so-send-dn-${i.no}`} onClick={() => sendDn(i.id)}>Send delivery note for {i.no}</Btn>)}
         {canInvoice && <Btn perm={['sales', 'post']} variant={pendingDn.length ? undefined : 'primary'} icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice" onClick={() => raise()}>{invs.length ? 'Invoice the rest' : 'Create invoice'}</Btn>}
@@ -720,7 +721,7 @@ export function InvoiceView({ id }: { id: string }) {
           {!server && can('sales', 'post') ? <select value={inv.salesmanId ?? ''} onChange={e => act(d => retagInvoice(d, inv.id, e.target.value || undefined, user.id), 'Salesman changed on the invoice.')} aria-label="Salesman" data-testid="inv-salesman"><option value="">Not tagged</option>{salesmenOf(idx.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
             : <span data-testid="inv-salesman-view">{salesmanName(idx.data, inv.salesmanId) || 'Not tagged'}</span>}
           <p className="muted small">Credits the sale in Salesman Reports.</p>
-        </AsideBlock>}</>} subtitle={<>{idx.customers.get(inv.customerId)?.name} · {idx.branches.get(inv.branchId)?.name}{inv.salesmanId ? ` · ${salesmanName(idx.data, inv.salesmanId)}` : ''}</>}
+        </AsideBlock>}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · {idx.branches.get(inv.branchId)?.name}{inv.salesmanId ? ` · ${salesmanName(idx.data, inv.salesmanId)}` : ''}</>}
       footer={<Actions>
         {waiting && <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} onClick={sendDn} data-testid="inv-deliver">Create delivery note</Btn>}
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="inv-print">Print tax invoice</Btn>
@@ -743,7 +744,7 @@ export function InvoiceView({ id }: { id: string }) {
       </Section>}
       {lines.length > 0 && <Section title="Lines">
         <table className="dt"><thead><tr><th>Item</th><th>HS code · origin</th><th className="num">Qty</th>{invDisc && <th className="num">List price</th>}{invDisc && <th className="num">Disc %</th>}<th className="num">{invDisc ? 'Net price' : 'Unit price'}</th><th className="num">Net</th></tr></thead>
-          <tbody>{(lines as ({ sku: string; qty: number; price: number } & import('../lib/types').LineDisc)[]).map(l => <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="small muted">{[idx.items.get(l.sku)?.hsCode, idx.items.get(l.sku)?.origin].filter(Boolean).join(' · ')}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={so?.lines.find(x => x.sku === l.sku)?.uom} mix={so?.lines.find(x => x.sku === l.sku)?.mix} /></td>{invDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{invDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
+          <tbody>{(lines as ({ sku: string; qty: number; price: number } & import('../lib/types').LineDisc)[]).map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="small muted">{[idx.items.get(l.sku)?.hsCode, idx.items.get(l.sku)?.origin].filter(Boolean).join(' · ')}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={so?.lines.find(x => x.sku === l.sku)?.uom} mix={so?.lines.find(x => x.sku === l.sku)?.mix} /></td>{invDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{invDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
         {invDisc && (() => { const x = discountSummary(lines as ({ qty: number; price: number } & import('../lib/types').LineDisc)[]); return <div className="totals" data-testid="inv-discounts"><span>Gross {fmtAED(x.gross)}</span><span>Discount −{fmtAED(round2(x.gross - x.net))}</span><span>Net {fmtAED(x.net)}</span></div> })()}
       </Section>}
       {returns.length > 0 && <Section title="Returns and credit notes">

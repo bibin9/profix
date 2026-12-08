@@ -1,4 +1,5 @@
 import { ApplyAdvancePanel } from './Advance'
+import { ProfileLink } from '../components/ProfileLink'
 import { billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState } from 'react'
@@ -30,7 +31,7 @@ export function BillView({ id }: { id: string }) {
   const po = b.poId ? idx.data.pos.find(p => p.id === b.poId) : undefined
   const pays = idx.data.payments.filter(p => p.allocations.some(a => a.docId === b.id))
   return (
-    <Drawer wide title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : bal <= 0 ? 'Paid' : late ? 'Overdue' : 'Open'} /></>} subtitle={<>{idx.suppliers.get(b.supplierId)?.name} · supplier invoice {b.supplierRef}</>}
+    <Drawer wide title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : bal <= 0 ? 'Paid' : late ? 'Overdue' : 'Open'} /></>} subtitle={<><ProfileLink type="suppliers" id={b.supplierId} /> · supplier invoice {b.supplierRef}</>}
       head={<DocStepper steps={[{ label: 'Goods received', sub: po ? po.no : 'Expense bill', state: 'done' }, { label: 'Billed', sub: fmtDate(b.date), state: 'done' }, { label: 'Due', sub: fmtDate(b.dueDate), state: bal <= 0 || late ? 'done' : 'current' }, { label: 'Paid', sub: bal <= 0 ? 'Settled' : `${fmtAED(bal)} open`, state: bal <= 0 ? 'done' : 'todo' }]} />}
       aside={<AsideBlock title="Amounts"><AsideRow label="Net">{fmtAED(b.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(b.vat)}</AsideRow><AsideRow label="Total">{fmtAED(b.total)}</AsideRow><AsideRow label="Paid">{fmtAED(b.paid)}</AsideRow>{b.credits ? <AsideRow label="Debit notes">{fmtAED(b.credits)}</AsideRow> : null}{b.supplierTotal ? <AsideRow label="Supplier's invoice">{fmtAED(b.supplierTotal)}</AsideRow> : null}<AsideRow label="Balance">{fmtAED(bal)}</AsideRow></AsideBlock>}
       footer={bal > 0 && !b.hold ? <Actions><Btn perm={['finance', 'post']} variant="primary" onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: b.supplierId, billId: b.id })} data-testid="bill-pay">Pay this bill</Btn></Actions> : undefined}>

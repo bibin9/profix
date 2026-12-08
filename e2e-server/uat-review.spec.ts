@@ -659,3 +659,50 @@ test('8 Dec design polish: statuses carry an icon as well as colour, cards 12px 
   await page.goto('/#/reports')
   await shot(page, 'req-design-polish-home')
 })
+
+test('8 Dec request: customer, supplier and item names link to their profile pages in lists, documents and reports', async ({ page }) => {
+  await signIn(page, 'layla')
+  const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c2', wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku: 'LED-12', qty: '1', unitPrice: '38' }] } })).json() as { id: string; docNo: string }
+  const ref = `QA-LINK-${Date.now() % 100000}`
+  expect((await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Date().toISOString().slice(0, 10), lines: [{ account: '6200', description: 'QA TEST', qty: '1', unitPrice: '20.00' }] } })).status()).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  const profile = page.getByTestId('profile')
+  // a list: the customer on an invoice row opens the customer's profile, not the invoice
+  await page.goto('/#/sales/invoices')
+  const row = page.getByRole('row', { name: new RegExp(inv.docNo) }).first()
+  await row.getByTestId('profile-link-customers').click()
+  await expect(profile).toContainText('Balance due')
+  await expect(page.locator('.drawer')).toHaveCount(1)
+  await shot(page, 'req-link-list-to-customer-profile')
+  await closeAll(page)
+  // a document: the customer in the invoice header and the SKU on its line
+  await row.locator('td').first().click()
+  const dv = page.locator('.drawer').last()
+  await expect(dv).toContainText(inv.docNo)
+  await dv.getByTestId('profile-link-customers').first().click()
+  await expect(profile).toBeVisible(); await expect(page.locator('.drawer').last()).toContainText('Desert Rose Interiors')
+  await page.keyboard.press('Escape')
+  await page.locator('.drawer').last().getByTestId('profile-link-items').first().click()
+  await expect(page.locator('.drawer').last()).toContainText('LED-12')
+  await expect(profile).toContainText('On hand')
+  await shot(page, 'req-link-invoice-line-to-item-profile')
+  await closeAll(page)
+  // bills: the supplier
+  await page.goto('/#/finance/bills')
+  await page.getByRole('row', { name: new RegExp(ref) }).first().getByTestId('profile-link-suppliers').click()
+  await expect(profile).toContainText('Payable')
+  await closeAll(page)
+  // masters: the customer's name in the customer list
+  await page.goto('/#/masters/customers')
+  await page.getByRole('row', { name: /Desert Rose Interiors/ }).first().getByTestId('profile-link-customers').click()
+  await expect(profile).toBeVisible(); await expect(page.locator('.drawer').last()).toContainText('Desert Rose Interiors')
+  await closeAll(page)
+  // a report: the SKU in stock on hand
+  await page.goto('/#/reports/stock-valuation')
+  // reports already link the SKU to the item panel (the low-stock transfer starts there); its Profile button is one click on
+  await page.locator('.table-card').getByRole('button', { name: 'LED-12', exact: true }).first().click()
+  await page.getByTestId('item-profile').click()
+  await expect(profile).toContainText('On hand')
+  await shot(page, 'req-link-report-to-item-profile')
+})

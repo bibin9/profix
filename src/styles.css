@@ -2173,3 +2173,7 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .rank-bar span, .bar-inline span { background: var(--teal); }
 .ai-badge { background: #6d28d9; }
 .ai-highlights { background: color-mix(in srgb, #7c3aed 6%, var(--surface, #fff)); }
+/* customer, supplier and item names open their profile */
+.profile-link { background: none; border: 0; padding: 0; font: inherit; color: var(--teal-2, #0f766e); text-align: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.profile-link:hover { text-decoration-color: currentColor; }
+b > .profile-link { font-weight: inherit; }

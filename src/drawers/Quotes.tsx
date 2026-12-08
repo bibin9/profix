@@ -1,4 +1,5 @@
 import { CurrencyPicker, FxLine, FxTotal, fxPick, pickRate, type FxPick } from './Fx'
+import { ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
 import { VAT_LABEL } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
@@ -61,7 +62,7 @@ export function EnquiryView({ id }: { id: string }) {
       r => `Draft quotation ${r.docNo} prepared from ${e.no}. Check the prices, then send it.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
-    <Drawer wide title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · {idx.customers.get(e.customerId)?.name} · via {e.source}</>}
+    <Drawer wide title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · via {e.source}</>}
       head={<FlowSteps enquiryId={e.id} />}
       aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
         <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{e.source}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
@@ -182,7 +183,7 @@ export function QuoteView({ id }: { id: string }) {
   const send = () => { let needed = false; if (act(d => { needed = !!sendQuote(d, q.id, user.id, note) }, mine.reasons.length ? `${q.no} sent for approval.` : `${q.no} sent to the customer.`)) setNote(''); void needed }
   const net = docValue(q.lines)
   return (
-    <Drawer wide title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<>{idx.customers.get(q.customerId)?.name} · valid until {fmtDate(q.validUntil)} · {q.owner}</>}
+    <Drawer wide title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · valid until {fmtDate(q.validUntil)} · {q.owner}</>}
       head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} />}
       aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
         <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Valid until">{fmtDate(q.validUntil)}</AsideRow>
@@ -206,7 +207,7 @@ export function QuoteView({ id }: { id: string }) {
       <FxLine fx={q.fx} total={round2(net * (1 + VAT_RATE))} what="quotation" />
       {st === 'Draft' || st === 'Awaiting approval' ? <Section title="Quoted lines">
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">List</th><th className="num">Unit price</th><th className="num">Discount</th><th className="num">Margin</th><th className="num">Line total</th></tr></thead>
-          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
+          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
             <td className="num">{st === 'Draft' ? <InlineNumber value={l.price} money label={`Unit price for ${l.sku}`} testid={`qprice-${l.sku}`} onSave={v => act(d => setQuotePrice(d, q.id, l.sku, v, user.id))} /> : fmtAED(l.price)}</td>
             <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
         <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>

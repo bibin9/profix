@@ -22,7 +22,7 @@ test('paper trader: sample paper, converter by GSM, weight on the item card', as
   await expect(page.getByTestId('pc-kg')).toContainText('840')
   await shot(page, `180-paper-calculator-${info.project.name}`)
   // the item card shows the paper spec and the stock weight
-  await page.getByRole('cell', { name: 'PAP-ART300' }).click()
+  await page.getByRole('cell', { name: 'PAP-ART300' }).click({ position: { x: 2, y: 2 } })
   await expect(page.getByTestId('item-paper-flag')).toContainText('300 gsm')
   await expect(page.getByTestId('item-weight')).toContainText('kg')
 })

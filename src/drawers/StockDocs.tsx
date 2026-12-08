@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { ProfileLink } from '../components/ProfileLink'
 import { Attachments } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
@@ -83,7 +84,7 @@ export function LCVView({ id }: { id: string }) {
   const po = idx.data.pos.find(p => p.id === l.poId)
   const total = round2(l.charges.reduce((s, c) => s + c.amount, 0))
   return (
-    <Drawer wide title={<>{l.no} · Landed cost</>} subtitle={<>{l.receiptNo} on {po?.no} · {idx.suppliers.get(po?.supplierId ?? '')?.name}</>}
+    <Drawer wide title={<>{l.no} · Landed cost</>} subtitle={<>{l.receiptNo} on {po?.no} · <ProfileLink type="suppliers" id={po?.supplierId ?? ''} /></>}
       aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow><AsideRow label="Billed by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</AsideRow></AsideBlock>}>
       <KV items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], ['Forwarder invoice', l.supplierRef]]} />
       <p><button className="link" onClick={() => po && openDrawer({ kind: 'po', id: po.id })}>Open {po?.no}</button> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })}>Open the charges bill</button></p>

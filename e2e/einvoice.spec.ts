@@ -30,7 +30,7 @@ test('UAE e-invoicing: send to the demo ASP, fix a rejection, receive a supplier
   await page.getByTestId('einv-filter-all').click()
 
   // a document's PINT AE XML
-  await page.locator('table tbody tr').first().click()
+  await page.locator('table tbody tr').first().locator('td').first().click()
   await page.getByTestId('einv-xml-toggle').click()
   await expect(page.getByTestId('einv-xml')).toContainText('urn:peppol:pint:billing-1@ae-1')
 
@@ -49,7 +49,7 @@ test('UAE e-invoicing: send to the demo ASP, fix a rejection, receive a supplier
   await page.getByTestId('einv-filter-reported').click()
   const no = (await page.locator('table tbody tr td').first().innerText()).trim()
   await page.goto('/#/sales/invoices')
-  await page.locator('table tbody tr', { hasText: no }).first().click()
+  await page.locator('table tbody tr', { hasText: no }).first().locator('td').first().click()
   await expect(page.getByTestId('einv-events')).toContainText('Tax data reported to the FTA')
   await shot(page, `183-invoice-einvoice-${info.project.name}`)
 })

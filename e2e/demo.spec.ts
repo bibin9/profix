@@ -976,7 +976,8 @@ test('buying: return goods with a debit note, and a mismatched supplier bill is 
   await page.goto('/#/procurement/orders')
   await page.getByTestId('layout-toggle').click()
   await page.locator('.tabs button, [role=tab]', { hasText: /^Open$/ }).first().click()
-  await page.locator('tbody tr').filter({ hasNotText: 'Awaiting' }).first().click()
+  // the supplier's name is a link to its profile (8 Dec request): open the order from its number
+  await page.locator('tbody tr').filter({ hasNotText: 'Awaiting' }).first().locator('td').first().click()
   await page.getByTestId('po-receive').click()
   await page.getByTestId('po-return').click()
   const qty = page.locator('input[data-testid^="prn-qty-"]').first()
@@ -990,7 +991,7 @@ test('buying: return goods with a debit note, and a mismatched supplier bill is 
   await page.goto('/#/procurement/returns'); await page.reload()
   await expect(page.locator('tbody')).toContainText('Damaged carton')
   // bill the PO with a supplier total that does not match
-  await page.locator('tbody tr', { hasText: 'Damaged carton' }).first().click()
+  await page.locator('tbody tr', { hasText: 'Damaged carton' }).first().locator('td').first().click()
   await page.locator('.drawer').getByRole('button', { name: /^PO-/ }).first().click()
   await page.getByTestId('po-bill').click()
   await page.getByTestId('bill-ref').fill('SUP-INV-7781')
@@ -1431,7 +1432,8 @@ test('customisation: add a custom field and fill it, workflow builder, big sales
 
   await page.goto('/#/crm/customers')
   await expect(page.getByRole('columnheader', { name: 'Payment terms' })).toBeVisible()
-  await page.getByRole('cell', { name: 'Gulf Spark Contracting LLC' }).first().click()
+  // the name itself links to the profile (8 Dec request); the row's edge opens the customer panel as before
+  await page.getByRole('cell', { name: 'Gulf Spark Contracting LLC' }).first().click({ position: { x: 2, y: 2 } })
   await page.getByTestId('cf-edit').click()
   await page.getByTestId('cf-Payment terms').selectOption('30 days')
   await page.getByTestId('cf-save').click()

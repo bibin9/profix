@@ -1,4 +1,5 @@
 import { FxLine } from './Fx'
+import { ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
 import { Attachments } from '../components/Attachments'
 import { Printer, Undo2 } from 'lucide-react'
@@ -29,11 +30,11 @@ export function SRNNew({ invoiceId }: { invoiceId: string }) {
     }
     let id = ''; if (act(d => { id = createSalesReturn(d, { invoiceId: inv.id, lines: can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason }, user.id).id }, () => 'Goods received back. Credit note issued and set off against the invoice.')) openDrawer({ kind: 'srn', id }, true) }
   return (
-    <Drawer wide title={`Return goods on ${inv.no}`} subtitle={<>{idx.customers.get(inv.customerId)?.name} · the stock goes back into the warehouse and a credit note reverses the sale and its VAT</>}
+    <Drawer wide title={`Return goods on ${inv.no}`} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · the stock goes back into the warehouse and a credit note reverses the sale and its VAT</>}
       footer={<Actions><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">Receive return and issue credit note</Btn></Actions>}>
       <Section title="What came back">
         <table className="dt"><thead><tr><th>Item</th><th className="num">Invoiced</th><th className="num">Already returned</th><th className="num">Unit price</th><th className="num">Return now</th></tr></thead>
-          <tbody>{can.map(l => <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.invoiced)}</td><td className="num">{fmtQty(l.returned)}</td><td className="num">{fmtAED(l.price)}</td>
+          <tbody>{can.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.invoiced)}</td><td className="num">{fmtQty(l.returned)}</td><td className="num">{fmtAED(l.price)}</td>
             <td className="num"><input type="number" min={0} max={l.left} value={qty[l.sku] ?? ''} placeholder="0" style={{ width: 80 }} disabled={!l.left} onChange={e => setQty({ ...qty, [l.sku]: e.target.value })} data-testid={`srn-qty-${l.sku}`} aria-label={`Return quantity for ${l.sku}`} /></td></tr>)}</tbody></table>
         <div className="totals"><span>Net {fmtAED(net)}</span><span>VAT 5% {fmtAED(net * VAT_RATE)}</span><b>Credit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
@@ -49,7 +50,7 @@ export function SRNView({ id }: { id: string }) {
   const inv = idx.data.invoices.find(i => i.id === r.invoiceId)
   const print = () => printDocument(idx.data, { kind: 'credit-note', no: r.creditNoteNo, date: r.date, customerId: r.customerId, lines: r.lines, meta: [['Against invoice', inv?.no ?? ''], ['Invoice date', inv ? fmtDate(inv.date) : ''], ['Return note', r.no]], note: `Reason: ${r.reason}. This credit note reduces the amount due on ${inv?.no}.`, rate: inv?.zeroRated ? 0 : undefined, ...(inv?.fx ? { fx: inv.fx } : {}) })
   return (
-    <Drawer wide title={<>{r.creditNoteNo} <StatusBadge status="Credited" /></>} subtitle={<>{r.no} · {idx.customers.get(r.customerId)?.name} · received into {idx.whs.get(r.wh)?.name} on {fmtDate(r.date)}</>}
+    <Drawer wide title={<>{r.creditNoteNo} <StatusBadge status="Credited" /></>} subtitle={<>{r.no} · <ProfileLink type="customers" id={r.customerId} /> · received into {idx.whs.get(r.wh)?.name} on {fmtDate(r.date)}</>}
       footer={<Actions><Btn icon={<Printer size={16} />} onClick={print} data-testid="srn-print">Print credit note</Btn>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>Open invoice {inv.no}</Btn>}</Actions>}>
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
       <KV items={[['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? '']]} />

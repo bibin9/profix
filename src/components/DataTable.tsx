@@ -3,12 +3,16 @@ import { t } from '../lib/i18n'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { cx, csvEscape, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
+import { useApp } from '../lib/store'
+import { ProfileLink } from './ProfileLink'
 
 export type Row = Record<string, any> & { _id: string }
 export interface Col {
   key: string; label: string; type?: 'text' | 'qty' | 'aed' | 'date' | 'pct' | 'num'
   total?: boolean; totalFn?: (rows: Row[]) => number; defaultHidden?: boolean; locked?: boolean
   render?: (r: Row) => ReactNode; value?: (r: Row) => string | number; noSort?: boolean; noCsv?: boolean; title?: string; sticky?: boolean
+  /** A customer, supplier or SKU column links to the profile by default; true leaves it as plain text. */
+  noProfile?: boolean
 }
 export type Sort = { key: string; dir: 'asc' | 'desc' } | null
 const isNum = (c: Col) => c.type === 'qty' || c.type === 'aed' || c.type === 'pct' || c.type === 'num'
@@ -68,6 +72,23 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   totalsOf?: Row[]
 }) {
   const sorted = useMemo(() => sortRows(rows, cols, sort ?? null), [rows, cols, sort])
+  // customer, supplier and item columns open the profile page (8 Dec request): by the row's id, or else by the name shown
+  const { idx } = useApp()
+  const byName = useMemo(() => ({ customers: new Map(idx.data.customers.map(c => [c.name, c.id])), suppliers: new Map(idx.data.suppliers.map(c => [c.name, c.id])) }), [idx])
+  const profileOf = (c: Col, r: Row): { type: 'customers' | 'suppliers' | 'items'; id: string } | null => {
+    if (c.render || c.noProfile) return null
+    const v = cellValue(c, r)
+    if (v == null || v === '') return null
+    if (c.key === 'sku' && typeof v === 'string' && idx.items.has(v)) return { type: 'items', id: v }
+    if (c.key === 'customer' || c.key === 'customerName') { const id = r.customerId ?? byName.customers.get(String(v)); return id && idx.customers.has(id) ? { type: 'customers', id } : null }
+    if (c.key === 'supplier' || c.key === 'supplierName') { const id = r.supplierId ?? byName.suppliers.get(String(v)); return id && idx.suppliers.has(id) ? { type: 'suppliers', id } : null }
+    if (c.key === 'party') {
+      const id = r.partyId ?? byName.customers.get(String(v)) ?? byName.suppliers.get(String(v))
+      return id ? (idx.customers.has(id) ? { type: 'customers', id } : idx.suppliers.has(id) ? { type: 'suppliers', id } : null) : null
+    }
+    return null
+  }
+  const cell = (c: Col, r: Row) => { if (c.render) return c.render(r); const pf = profileOf(c, r); const shown = fmtCell(c, cellValue(c, r)); return pf ? <ProfileLink type={pf.type} id={pf.id}>{shown}</ProfileLink> : shown }
   const groups = useMemo(() => {
     if (!groupBy) return null
     const gc = cols.find(c => c.key === groupBy)
@@ -85,7 +106,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const renderRow = (r: Row) => (
     <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl')} onClick={onRowClick ? () => onRowClick(r) : undefined}
       tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter') onRowClick(r) } : undefined}>
-      {cols.map(c => <td key={c.key} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r')}>{c.render ? c.render(r) : fmtCell(c, cellValue(c, r))}</td>)}
+      {cols.map(c => <td key={c.key} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r')}>{cell(c, r)}</td>)}
       {rowActions && <td className="acts-cell"><span className="row-acts">{rowActions.filter(a => !a.show || a.show(r)).map(a => (
         <button key={a.label} type="button" className="row-act" title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
       ))}</span></td>}
