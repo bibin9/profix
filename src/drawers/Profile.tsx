@@ -30,12 +30,15 @@ export function ProfileView({ of }: { of: ProfileOf }) {
 
   let title = '', sub = '', tiles: [string, string, string?][] = [], facts: [string, string][] = [], rows: TxRow[] = [], actions: React.ReactNode = null, edit: DrawerSpec | null = null
   let att: React.ReactNode = null
+  let bank: [string, string][] = []
   if (of.type === 'customers' || of.type === 'suppliers') {
     const p = d[of.type].find(x => x.id === of.id)
     if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
     title = p.name; sub = [p.code, p.city, p.trn ? `TRN ${p.trn}` : ''].filter(Boolean).join(' · ')
     edit = { kind: 'party-edit', type: of.type, id: p.id }
     facts = [['Contact', p.contact || '—'], ['Phone', p.phone || '—'], ['Email', p.email || '—'], ['Address', [p.address, p.city].filter(Boolean).join(', ') || '—'], ['Credit terms', `${p.creditDays} days`]]
+    // bank details, when any are on file (UAT 8 Dec)
+    if (p.bankName || p.bankAccountNo || p.iban) bank = [['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]
     if (of.type === 'customers') {
       const invs = d.invoices.filter(i => i.customerId === p.id)
       const due = invs.reduce((s, i) => s + invoiceBalance(i), 0)
@@ -121,6 +124,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
         <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
         <div className="profile-grid">
           <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>
+          {bank.length > 0 && <Section title="Bank details"><dl className="profile-facts" data-testid="party-bank-view">{bank.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>}
           <Section title={`Transactions (${rows.length})`} actions={<select value={filter} onChange={e => { setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}</select>}>
             <table className="dt" data-testid="profile-tx"><thead><tr><th>Date</th><th>Type</th><th>Document</th>{isItem ? <><th>Warehouse</th><th className="num">Qty</th></> : <><th className="num">Amount</th><th className="num">Balance</th><th>Status</th></>}</tr></thead>
               <tbody>{pageRows.length ? pageRows.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>

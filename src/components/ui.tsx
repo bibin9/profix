@@ -165,15 +165,18 @@ export function KV({ items }: { items: [string, ReactNode][] }) {
   return <dl className="kv">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 }
 
-export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current' | 'todo' }
+export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current' | 'todo'
+  /** Opens the step's document (a link); here: the document on screen. */
+  onClick?: () => void; here?: boolean; testid?: string }
 /** Horizontal status tracker for documents. */
 export function DocStepper({ steps }: { steps: Step[] }) {
   return (
     <ol className="doc-steps" aria-label="Document progress" data-testid="doc-steps">
       {steps.map((s, i) => (
-        <li key={s.label} className={`ds-${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined}>
+        <li key={s.label} className={`ds-${s.state}${s.here ? ' ds-here' : ''}`} aria-current={s.state === 'current' ? 'step' : undefined} data-testid={s.testid}>
           <span className="ds-dot" aria-hidden>{s.state === 'done' ? '✓' : i + 1}</span>
-          <span className="ds-text"><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</span>
+          {s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={`Open the ${s.label.toLowerCase()}`}><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</button>
+            : <span className="ds-text"><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</span>}
         </li>
       ))}
     </ol>

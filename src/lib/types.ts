@@ -58,6 +58,8 @@ export interface Party {
   email: string; city: string; trn: string; creditDays: number; stage?: LeadStage
   /** Postal address (server mode keeps these with the party). */
   address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string
+  /** Bank details: where we pay a supplier, or a customer's bank for refunds (UAT 8 Dec). */
+  bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string
   /** Customers only: AED credit limit (0 or blank = no limit) and the selling price list they buy on. */
   creditLimit?: number; priceListId?: string
   /** Default payment terms (instalments) for their invoices or bills. */

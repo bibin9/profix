@@ -19,7 +19,7 @@ import {
   type OpeningLine, type Salesman, type TradeControls,
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
-import { SERVER, salesmanOnServer, openingStockOnServer } from '../lib/server'
+import { SERVER, salesmanOnServer, salesmanNewOnServer, openingStockOnServer } from '../lib/server'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
 
 /* =================== Transactions hub =================== */
@@ -55,11 +55,13 @@ export function TransactionsHub({ group }: { group?: string }) {
 /* =================== Salesmen master =================== */
 const blankSalesman = (): Omit<Salesman, 'id' | 'code'> & { id?: string } => ({ name: '', phone: '', email: '', area: '', target: 0, active: true })
 export function SalesmenPage() {
-  const { idx, act, user, can, navigate, serverAct } = useApp()
+  const { idx, act, user, can, navigate, serverAct, toast } = useApp()
   const d = idx.data
   const [f, setF] = useState<(Omit<Salesman, 'id' | 'code'> & { id?: string; code?: string }) | null>(null)
   // On the server a salesman is a user (invoices credit the user who sold); setting them up is for a sales manager.
   const [srvNew, setSrvNew] = useState(false)
+  // a new salesman on the server: a new person by name, who does not sign in (default), or a user who does (UAT 8 Dec)
+  const [who, setWho] = useState<'person' | 'user'>('person')
   const mayEdit = SERVER ? can('sales', 'create') && can('sales', 'post') : can('sales', 'create')
   const freeUsers = d.users.filter(u => u.active && !salesmenOf(d).some(s => s.id === u.id && (s.area || s.target || s.branchId)))
   const from = `${monthKey(today())}-01`
@@ -68,7 +70,12 @@ export function SalesmenPage() {
   const save = () => {
     if (!f) return
     if (SERVER) {
-      if (!f.id) return
+      if (srvNew && who === 'person') {
+        if (!f.name.trim()) { toast('err', 'Fill in the required fields: Name.'); return }
+        void serverAct(() => salesmanNewOnServer({ name: f.name, code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target }), r => `Salesman ${r.name} (${r.code}) added.`).then(r => { if (r) { setF(blankSalesman()); setSrvNew(true) } })
+        return
+      }
+      if (!f.id) { toast('err', 'Choose the user to set up as a salesman.'); return }
       if (!(f.target >= 0)) return
       void serverAct(() => salesmanOnServer(f.id!, { code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target, active: f.active }), srvNew ? `${f.name} is set up as a salesman.` : 'Salesman updated.').then(r => { if (r !== undefined) { setF(null); setSrvNew(false) } })
       return
@@ -78,21 +85,24 @@ export function SalesmenPage() {
   return (
     <div>
       <PageHeader title="Salesmen" subtitle={<span className="muted">Everyone who sells: staff and outside agents. A customer's salesman is tagged on their orders and invoices, and Salesman Reports adds up sales, margin and collections by salesman.</span>}
-        actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn>{mayEdit && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blankSalesman()); setSrvNew(SERVER) }} data-testid="sm-new">New salesman</Btn>}</>} />
+        actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn>{mayEdit && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blankSalesman()); setSrvNew(SERVER); setWho('person') }} data-testid="sm-new">New salesman</Btn>}</>} />
       {f && <Section title={f.id ? `Edit ${f.name}` : 'New salesman'} className="card pad">
         <div className="form-grid">
-          {SERVER && srvNew ? <Field label="User" hint="Salesmen sign in as users; sales they make are credited to them"><select value={f.id ?? ''} onChange={e => { const u = d.users.find(x => x.id === e.target.value); setF({ ...f, id: u?.id, name: u?.name ?? '', email: u?.email ?? '' }) }} data-testid="sm-user"><option value="">Choose a user…</option>{freeUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}</select></Field>
-            : <Field label="Name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} readOnly={SERVER} data-testid="sm-name" /></Field>}
+          {SERVER && srvNew && <div className="field" role="radiogroup" aria-label="Who"><span className="field-label">Who</span>
+            <label className="check-row"><input type="radio" name="sm-who" checked={who === 'person'} onChange={() => { setWho('person'); setF({ ...f, id: undefined, name: '', email: '' }) }} data-testid="sm-who-person" /> A new person (no login)</label>
+            <label className="check-row"><input type="radio" name="sm-who" checked={who === 'user'} onChange={() => { setWho('user'); setF({ ...f, name: '' }) }} data-testid="sm-who-user" /> A user who signs in</label></div>}
+          {SERVER && srvNew && who === 'user' ? <Field label="User" hint="Salesmen sign in as users; sales they make are credited to them"><select value={f.id ?? ''} onChange={e => { const u = d.users.find(x => x.id === e.target.value); setF({ ...f, id: u?.id, name: u?.name ?? '', email: u?.email ?? '' }) }} data-testid="sm-user"><option value="">Choose a user…</option>{freeUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}</select></Field>
+            : <Field label="Name" required={SERVER && srvNew}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} readOnly={SERVER && !(srvNew && who === 'person')} data-testid="sm-name" /></Field>}
           {SERVER && <Field label="Code"><input value={f.code ?? ''} onChange={e => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SM-01" data-testid="sm-code" /></Field>}
           {!SERVER && <Field label="Employee record" hint="Leave blank for an outside agent"><select value={f.empId ?? ''} onChange={e => { const emp = d.employees.find(x => x.id === e.target.value); setF({ ...f, empId: e.target.value || undefined, ...(emp && !f.name ? { name: emp.name, phone: emp.phone, email: emp.email, branchId: emp.branchId } : {}) }) }} data-testid="sm-emp"><option value="">None (agent)</option>{d.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>}
           <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder="Dubai projects, Sharjah counter…" data-testid="sm-area" /></Field>
           <Field label="Branch"><select value={f.branchId ?? ''} onChange={e => setF({ ...f, branchId: e.target.value || undefined })}><option value="">All branches</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           <Field label="Monthly target (AED, before VAT)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) })} data-testid="sm-target" /></Field>
           <Field label="Phone"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></Field>
-          <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
+          {!(SERVER && srvNew && who === 'person') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}
           <label className="check-row"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> Active</label>
         </div>
-        <div className="inline-form"><Btn variant="primary" onClick={save} data-testid="sm-save">{f.id ? 'Save changes' : 'Add salesman'}</Btn><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" onClick={save} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
       <div className="card table-card"><DataTable rows={rows} onRowClick={mayEdit ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) { setF({ ...s }); setSrvNew(false) } } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
         cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'branch', label: 'Branch' }, { key: 'emp', label: 'Employee' }, { key: 'customers', label: 'Customers', type: 'num' },
@@ -210,23 +220,29 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
 /* =================== Opening stock =================== */
 interface OLine extends Omit<OpeningLine, 'qty' | 'cost'> { qty: string; cost: string; value?: string; mfg?: string }
 export function OpeningStockPage() {
-  const { idx, act, user, busy, openDrawer, navigate, can, server, serverAct } = useApp()
+  const { idx, act, user, busy, openDrawer, navigate, can, server, serverAct, prefs, toast } = useApp()
   const d = idx.data
   const [date, setDate] = useState(today())
-  const [wh, setWh] = useState(d.warehouses[0]?.id ?? '')
+  // the stores this user may stock: their own branches (UAT 8 Dec: location allocation); the default is the store picked in the top bar
+  const myStores = d.warehouses.filter(w => !w.subcontractor && (user.branches === 'all' || user.branches.includes(w.branchId)))
+  const [wh, setWhRaw] = useState(prefs.warehouse !== 'all' && myStores.some(w => w.id === prefs.warehouse) ? prefs.warehouse : myStores[0]?.id ?? d.warehouses[0]?.id ?? '')
+  // changing the default location moves the lines still on the old default along with it
+  const setWh = (v: string) => { setLines(ls => ls.map(l => (l.wh === wh ? { ...l, wh: v } : l))); setWhRaw(v) }
   const [lines, setLines] = useState<OLine[]>([])
   const [pick, setPick] = useState('')
-  const add = (sku: string) => { const it = idx.items.get(sku); if (!it) return; setLines(ls => [...ls, { sku, wh, qty: '', cost: String(round2(avgCostAsOf(idx, sku, today()) || it.cost)), batch: it.batchTracked ? '' : undefined, expiry: it.batchTracked && it.shelfLifeDays ? addDays(date, it.shelfLifeDays) : undefined }]) }
+  const add = (sku: string) => { const it = idx.items.get(sku); if (!it) return; setLines(ls => [...ls, { sku, wh, qty: '', cost: '', batch: it.batchTracked ? '' : undefined, expiry: it.batchTracked && it.shelfLifeDays ? addDays(date, it.shelfLifeDays) : undefined }]) }
   const set = (i: number, p: Partial<OLine>) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
   const value = round2(lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.cost) || 0), 0))
   const byWh = d.warehouses.map(w => ({ w, ls: lines.filter(l => l.wh === w.id && Number(l.qty) > 0) })).filter(x => x.ls.length)
   const posted = openingByLocation(idx)
   const docs = [...d.openings].reverse()
-  const save = () => server
+  // every line with a quantity needs its rate typed in: it is not filled from the standard cost (UAT 8 Dec)
+  const noRate = lines.filter(l => Number(l.qty) > 0 && l.cost.trim() === '')
+  const save = () => noRate.length ? toast('err', `Enter the rate for ${noRate.map(l => l.sku).join(', ')}.`) : server
     ? void serverAct(() => openingStockOnServer(date, lines.map(l => ({ sku: l.sku, wh: l.wh, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0, batch: l.batch, mfg: l.mfg, expiry: l.expiry }))),
       r => `Opening stock posted (${r.docs.map(x => x.docNo).join(', ')}): stock is in each location at its valuation, against Opening Balance Equity.`).then(r => { if (r) setLines([]) })
     : act(dd => { const r = postOpeningStock(dd, { date, lines: lines.map(l => ({ ...l, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0 })) }, user.id); return r }, () => 'Opening stock posted: stock is in each location at its valuation, against Opening Balance Equity.') && setLines([])
-  const fill = () => { const skus = d.items.filter(i => !i.hasVariants && !(idx.balance.get(key(i.sku, wh)) ?? 0)); setLines(ls => [...ls, ...skus.slice(0, 12).map(it => ({ sku: it.sku, wh, qty: '', cost: String(it.cost), batch: it.batchTracked ? '' : undefined }))]) }
+  const fill = () => { const skus = d.items.filter(i => !i.hasVariants && !i.kind && !(idx.balance.get(key(i.sku, wh)) ?? 0)); setLines(ls => [...ls, ...skus.slice(0, 12).map(it => ({ sku: it.sku, wh, qty: '', cost: '', batch: it.batchTracked ? '' : undefined }))]) }
   return (
     <div>
       <PageHeader title="Opening Stock" subtitle={<span className="muted">Bring in stock on hand when you start: the quantity and value of each item by location (enter the rate or the total value; the other is worked out), with the batch (lot) and expiry for batch-tracked items. Posting debits Inventory and credits Opening Balance Equity.</span>}
@@ -234,7 +250,7 @@ export function OpeningStockPage() {
           <Btn perm={['inventory', 'post']} variant="primary" icon={<PackagePlus size={16} />} disabled={busy || !lines.some(l => Number(l.qty) > 0)} onClick={save} data-testid="os-post">Post opening stock{value ? ` · ${fmtAED(value)}` : ''}</Btn></>} />
       <div className="toolbar slim">
         <label className="tf"><span>Opening date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="os-date" /></label>
-        <label className="tf"><span>Default location</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => setWh(v)} testid="os-wh">{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
+        <label className="tf"><span>Default location</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => setWh(v)} testid="os-wh">{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
         <label className="tf"><span>Add item</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add"><option value="">Choose item…</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
         <Btn size="sm" onClick={fill}>Add items with no stock here</Btn>
       </div>
@@ -242,12 +258,12 @@ export function OpeningStockPage() {
         {!lines.length && <tr><td colSpan={9} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
         {lines.map((l, i) => { const it = idx.items.get(l.sku)!; return <tr key={i}>
           <td><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td>
-          <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => set(i, { wh: v })} aria-label={`Location for ${l.sku}`}>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
+          <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => set(i, { wh: v })} aria-label={`Location for ${l.sku}`} testid={`os-wh-${i}`}>{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
           <td>{it.batchTracked ? <input value={l.batch ?? ''} onChange={e => set(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Batch for ${l.sku}`} data-testid={`os-batch-${i}`} /> : <span className="muted">—</span>}</td>
           <td>{it.batchTracked ? <input type="date" value={l.mfg ?? ''} onChange={e => set(i, { mfg: e.target.value || undefined })} aria-label={`Manufacturing date for ${l.sku}`} data-testid={`os-mfg-${i}`} /> : <span className="muted">—</span>}</td>
           <td>{it.batchTracked ? <input type="date" value={l.expiry ?? ''} onChange={e => set(i, { expiry: e.target.value || undefined })} aria-label={`Expiry for ${l.sku}`} data-testid={`os-exp-${i}`} /> : <span className="muted">—</span>}</td>
           <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => set(i, { qty: e.target.value, ...(l.value && Number(e.target.value) > 0 ? { cost: String(Math.round(Number(l.value) / Number(e.target.value) * 10000) / 10000) } : {}) })} aria-label={`Quantity for ${l.sku}`} data-testid={`os-qty-${i}`} /> <span className="muted small">{it.uom}</span></td>
-          <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.cost} onChange={e => set(i, { cost: e.target.value, value: undefined })} aria-label={`Rate for ${l.sku}`} data-testid={`os-cost-${i}`} /></td>
+          <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.cost} placeholder="Rate" onChange={e => set(i, { cost: e.target.value, value: undefined })} aria-label={`Rate for ${l.sku}`} data-testid={`os-cost-${i}`} /></td>
           <td className="num"><input type="number" min={0} step={0.01} className="amt" disabled={!(Number(l.qty) > 0)} value={l.value ?? (Number(l.qty) > 0 && l.cost !== '' ? String(round2(Number(l.qty) * (Number(l.cost) || 0))) : '')} placeholder={Number(l.qty) > 0 ? '0.00' : 'Qty first'}
             onChange={e => { const q = Number(l.qty) || 0; if (q > 0) set(i, { value: e.target.value, cost: e.target.value === '' ? '' : String(Math.round(Number(e.target.value) / q * 10000) / 10000) }) }} aria-label={`Value for ${l.sku}`} data-testid={`os-value-${i}`} /></td>
           <td><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button></td></tr> })}

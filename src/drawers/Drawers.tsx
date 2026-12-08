@@ -16,7 +16,7 @@ import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew } from './Books'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
-import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm } from './Masters'
+import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
 
 /** Entry screens with item or amount lines: full screen like a Tally voucher. Views, previews and small forms stay side panels. */
 const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'enquiry-new', 'po-new', 'bill-new', 'receipt-new', 'supplier-pay', 'journal-new', 'transfer-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new'])
@@ -99,6 +99,7 @@ function one(d: DrawerSpec, k: string) {
     case 'branch-new': return <BranchForm key={k} />
     case 'account-new': return <AccountForm key={k} pick={d.pick} type={d.type} groupId={d.groupId} typed={d.typed} />
     case 'bank-new': return <BankDrawer key={k} pick={d.pick} typed={d.typed} />
+    case 'salesman-new': return <SalesmanForm key={k} pick={d.pick} typed={d.typed} />
     case 'account': return <AccountEditForm key={k} code={d.code} />
     case 'group': return <GroupForm key={k} id={d.id} parentId={d.parentId} />
     case 'bill': return <BillView key={k} id={d.id} />

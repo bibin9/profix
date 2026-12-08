@@ -18,5 +18,8 @@ import '@fontsource/ibm-plex-sans/600-italic.css'
 import './styles.css'
 import App from './App'
 import { SelectSearch } from './components/SelectSearch'
+import { installNumberInputs } from './lib/numberInputs'
+
+installNumberInputs()
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /><SelectSearch /></StrictMode>)

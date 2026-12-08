@@ -1,3 +1,4 @@
+import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
 import { billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
@@ -118,7 +119,7 @@ export function BillNew({ poId }: { poId?: string }) {
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}><button className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>Match a purchase order</button><button className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>Expense (no PO)</button>{server && <button className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">Items (no PO)</button>}</div>
       <div className="form-grid">
         {mode === 'items' ? <>
-          <Field label="Supplier" required={server}><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)}>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+          <Field label="Supplier" required={server}><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)}>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
           <Field label="Goods arrive in" required={server} hint="The bill receives them into stock: no PO or goods receipt needed"><select value={wh} onChange={e => setWh(e.target.value)} data-testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
           <div className="field-wide">
             <table className="dt jv-table" data-testid="bill-items"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price (before VAT)</th><th className="num">Amount</th><th /></tr></thead>
@@ -157,7 +158,7 @@ export function BillNew({ poId }: { poId?: string }) {
             <button className="link small" onClick={() => setCharges(cs => [...cs, { supplierId: '', supplierRef: '', chargeType: 'Freight', amount: '', taxCode: 'SR' }])} data-testid="bill-charge-add"><Plus size={13} /> Add a charge from another supplier</button>
           </div>}
         </> : <>
-          <Field label="Supplier" required={server}><MasterSelect kind="supplier" value={sup} onChange={pickSup} testid="bill-supplier">{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+          <Field label="Supplier" required={server}><MasterSelect kind="supplier" value={sup} onChange={pickSup} testid="bill-supplier">{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
           <Field label="Expense account" required={server}><MasterSelect kind="account" accountType="Expense" value={account} onChange={v => setAccount(v)}>{idx.data.accounts.filter(a => a.type === 'Expense' && !a.system || ['1500', '1510'].includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={date} partyCurrency={idx.data.suppliers.find(s => s.id === sup)?.currency} testid="bill" />
           <Field required={server} label={fxp.currency === 'AED' ? 'Amount before VAT' : `Amount before VAT (${fxp.currency})`} hint={fxp.currency !== 'AED' && Number(net) > 0 ? <FxTotal fx={fxp} aed={round2(Number(net) * fr)} label="" testid="bill-fx-net" /> : undefined}><input type="number" min={0} step="0.01" value={net} onChange={e => setNet(e.target.value)} data-testid="bill-net" /></Field>

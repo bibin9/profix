@@ -2289,3 +2289,15 @@ input.auto-code { background: var(--surface-2); color: var(--text-2); cursor: de
 .ss-sheet .ss-input { font-size: 16px; min-height: 44px; margin: 10px 12px; }
 .ss-sheet .ss-opt { padding: 12px 14px; white-space: normal; min-height: 44px; display: flex; align-items: center; }
 html.dark .ss-opt.hl { background: var(--teal-2); }
+
+/* UAT 8 Dec: a party's balance where they are picked on a document */
+.party-bal { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--bg); color: var(--text-2); }
+.party-bal b { color: var(--text); font-weight: 600; }
+.party-bal .warn-text b { color: inherit; }
+.enq-items { display: inline-block; max-width: 340px; white-space: normal; line-height: 1.35; }
+/* UAT 8 Dec: each stage from enquiry to invoice opens its document */
+.doc-steps .ds-link { background: none; border: 0; padding: 0; text-align: inherit; font: inherit; color: inherit; cursor: pointer; }
+.doc-steps .ds-link b { color: var(--accent, #0f766e); text-decoration: underline; text-underline-offset: 2px; }
+.doc-steps .ds-here .ds-text b::after { content: ' · this one'; font-weight: 500; color: var(--text-2); }
+.journey { margin: 0 0 14px; }
+.journey-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }

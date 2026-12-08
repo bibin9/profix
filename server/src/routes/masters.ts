@@ -132,6 +132,10 @@ const PartyIn = z.object({
   // customers' report attributes: left out = unchanged
   category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(),
   salesmanId: z.string().trim().max(60).nullish(),
+  // bank details (UAT 8 Dec): left out = unchanged
+  bankName: z.string().trim().max(120).optional(), bankAccountName: z.string().trim().max(200).optional(), bankAccountNo: z.string().trim().max(40).optional(),
+  iban: z.string().trim().toUpperCase().transform(v => v.replace(/\s+/g, '')).refine(v => v === '' || /^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(v), 'An IBAN is two letters, two digits and up to 30 letters or digits, such as AE07 0331 2345 6789 0123 456.').optional(),
+  swift: z.string().trim().toUpperCase().refine(v => v === '' || /^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(v), 'A SWIFT code has 8 or 11 letters and digits, such as EBILAEAD.').optional(),
   ...ExtrasIn,
 })
 
@@ -196,8 +200,17 @@ async function readItem(tx: Tx, companyId: string, s: string) {
   return { ...r.rows[0], units: u.rows }
 }
 
+/** A party's bank details; a field left out of the request keeps what is stored. */
+async function partyBank(tx: Tx, companyId: string, id: string, b: { bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }) {
+  if ([b.bankName, b.bankAccountName, b.bankAccountNo, b.iban, b.swift].every(v => v === undefined)) return
+  await tx.query(`UPDATE party SET bank_name=COALESCE($3, bank_name), bank_account_name=COALESCE($4, bank_account_name), bank_account_no=COALESCE($5, bank_account_no),
+                    iban=COALESCE($6, iban), swift=COALESCE($7, swift) WHERE company_id=$1 AND id=$2`,
+    [companyId, id, b.bankName ?? null, b.bankAccountName ?? null, b.bankAccountNo ?? null, b.iban ?? null, b.swift ?? null])
+}
+
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
   vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", payment_terms_id AS "paymentTermsId",
+  bank_name AS "bankName", bank_account_name AS "bankAccountName", bank_account_no AS "bankAccountNo", iban, swift,
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
@@ -243,7 +256,8 @@ async function partyLists(tx: Tx, companyId: string, b: { country: string; curre
  */
 const OpeningIn = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), qty: dec('Opening quantity', 4), unitCost: dec('Opening cost', 4),
-  stores: z.array(z.object({ wh: z.string().min(1), qty: dec('Store quantity', 4), batches: z.array(BatchInZ).max(200).optional() })).max(100).optional(),
+  // each store may carry its own rate (UAT 8 Dec: stores at different rates were averaged into one); left out = unitCost
+  stores: z.array(z.object({ wh: z.string().min(1), qty: dec('Store quantity', 4), unitCost: dec('Store rate', 4).optional(), batches: z.array(BatchInZ).max(200).optional() })).max(100).optional(),
   batches: z.array(BatchInZ).max(200).optional(),
 })
 async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<typeof OpeningIn>, ip?: string) {
@@ -254,7 +268,7 @@ async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<typeof 
   checkQty(total, it.decimals, sku)
   const date = o.date ?? today()
   if (date > today()) throw badRequest('The date cannot be in the future.')
-  let stores = o.stores?.map(x => ({ wh: x.wh, qty: D(x.qty), batches: x.batches }))
+  let stores: { wh: string; qty: ReturnType<typeof D>; unitCost?: string; batches?: typeof o.batches }[] | undefined = o.stores?.map(x => ({ wh: x.wh, qty: D(x.qty), unitCost: x.unitCost, batches: x.batches }))
   if (!stores?.length) {
     const mine = (await tx.query<{ id: string; branch_id: string }>('SELECT id, branch_id FROM warehouse WHERE company_id=$1 AND active ORDER BY id', [p.companyId])).rows.filter(w => canBranch(p, w.branch_id))
     if (mine.length !== 1) throw badRequest('Choose the store for the opening stock, or split it across stores.')
@@ -278,11 +292,12 @@ async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<typeof 
     const docNo = await nextDocNo(tx, p.companyId, 'OPN', date)
     await tx.query(`INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by) VALUES ($1,$2,$3,$4,$5,'opening',$6,$7)`,
       [p.companyId, id, docNo, date, w.id, `Opening stock entered on item ${sku}`, p.userId])
-    const r = await stockIn(tx, { companyId: p.companyId, userId: p.userId, date, docType: 'OPN', docId: id, docNo }, { sku, wh: w.id, qty: st.qty, unitCost: D(o.unitCost), kind: 'opening', newStock: true, batches: st.batches })
-    await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, id, sku, st.qty.toFixed(4), D(o.unitCost).toFixed(4)])
+    const rate = D(st.unitCost ?? o.unitCost)
+    const r = await stockIn(tx, { companyId: p.companyId, userId: p.userId, date, docType: 'OPN', docId: id, docNo }, { sku, wh: w.id, qty: st.qty, unitCost: rate, kind: 'opening', newStock: true, batches: st.batches })
+    await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, id, sku, st.qty.toFixed(4), rate.toFixed(4)])
     await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: w.branchId, sourceType: 'stock_adjustment', sourceId: id,
       narration: `Opening stock ${docNo}: ${sku} at ${w.name}`, lines: [{ purpose: 'inventory', debit: r.value }, { purpose: 'opening', credit: r.value }] })
-    await audit(tx, p, 'opening', 'item', sku, null, { docNo, wh: w.id, qty: st.qty.toFixed(), unitCost: o.unitCost }, ip)
+    await audit(tx, p, 'opening', 'item', sku, null, { docNo, wh: w.id, qty: st.qty.toFixed(), unitCost: rate.toFixed(4) }, ip)
     docs.push({ id, docNo, wh: w.id, whName: w.name, qty: st.qty.toFixed(4), value: r.value.toFixed(2) })
   }
   return docs
@@ -558,6 +573,7 @@ export async function masterRoutes(app: FastifyInstance) {
           [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null,
             b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
+        await partyBank(tx, p.companyId, id, b)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
         await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
         return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
@@ -583,6 +599,7 @@ export async function masterRoutes(app: FastifyInstance) {
             b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version, b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
+        await partyBank(tx, p.companyId, id, b)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
         // The same company on the other side gets the same name, contacts and address.
         if (before.counterpartId)

@@ -297,9 +297,12 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
       for (const g of remote.groups) for (const h of g.hits) { const to = SEARCH_OPEN[g.type]; if (to) out.push({ group: g.label, label: h.title, sub: [h.sub, h.date ? fmtDate(h.date) : ''].filter(Boolean).join(' · '), open: go(to(h)) }) }
       return out
     }
-    for (const i of idx.data.items) if (i.sku.toLowerCase().includes(s) || i.name.toLowerCase().includes(s) || i.barcode.includes(s)) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${i.category}`, open: go({ kind: 'item', sku: i.sku }) })
-    for (const c of idx.data.customers) if (c.name.toLowerCase().includes(s) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, sub: `${c.code} · ${c.city} · ${c.stage}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
-    for (const c of idx.data.suppliers) if (c.name.toLowerCase().includes(s) || c.code.toLowerCase().includes(s)) out.push({ group: 'Suppliers', label: c.name, sub: `${c.code} · ${c.city}`, open: go({ kind: 'party', type: 'suppliers', id: c.id }) })
+    // several words match anywhere, in any order: "panel led" finds LED Panel 12W (UAT 8 Dec: "searching in between")
+    const words = s.split(/\s+/).filter(Boolean)
+    const hit = (...t: string[]) => { const x = t.join(' ').toLowerCase(); return x.includes(s) || (words.length > 1 && words.every(w => x.includes(w))) }
+    for (const i of idx.data.items) if (hit(i.sku, i.name) || i.barcode.includes(s)) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${i.category}`, open: go({ kind: 'item', sku: i.sku }) })
+    for (const c of idx.data.customers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, sub: `${c.code} · ${c.city} · ${c.stage}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
+    for (const c of idx.data.suppliers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Suppliers', label: c.name, sub: `${c.code} · ${c.city}`, open: go({ kind: 'party', type: 'suppliers', id: c.id }) })
     for (const p of [...idx.data.pos].reverse()) if (p.no.toLowerCase().includes(s) || (idx.suppliers.get(p.supplierId)?.name.toLowerCase().includes(s) && s.length > 3)) out.push({ group: 'Purchase orders', label: p.no, sub: `${idx.suppliers.get(p.supplierId)?.name} · ${p.status}`, open: go({ kind: 'po', id: p.id }) })
     for (const t of [...idx.data.transfers].reverse()) if (t.no.toLowerCase().includes(s) || t.dispatch?.no.toLowerCase() === s || t.receipts.some(r => r.no.toLowerCase() === s)) out.push({ group: 'Transfers', label: t.no, sub: `${idx.whs.get(t.fromWh)?.name} → ${idx.whs.get(t.toWh)?.name} · ${t.status}`, open: go({ kind: 'transfer', id: t.id }) })
     for (const dl of [...idx.data.deals].reverse()) if (dl.no.toLowerCase().includes(s) || dl.title.toLowerCase().includes(s)) out.push({ group: 'Pipeline deals', label: `${dl.no} · ${dl.title}`, sub: `${idx.customers.get(dl.customerId)?.name} · ${dl.stage}`, open: go({ kind: 'deal', id: dl.id }) })

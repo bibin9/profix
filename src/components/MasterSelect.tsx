@@ -3,9 +3,9 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
 
-export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank'
+export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'salesman'
 const NEW = '__new__'
-const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
+const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; also?: [ModuleId, PermAction]; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
   customer: { label: 'customer', perm: ['crm', 'create'], make: pick => ({ kind: 'party-new', type: 'customers', pick }), open: id => ({ kind: 'party', type: 'customers', id }) },
   supplier: { label: 'supplier', perm: ['crm', 'create'], make: pick => ({ kind: 'party-new', type: 'suppliers', pick }), open: id => ({ kind: 'party', type: 'suppliers', id }) },
   item: { label: 'item', perm: ['inventory', 'create'], make: pick => ({ kind: 'item-new', pick }), open: sku => ({ kind: 'item', sku }) },
@@ -14,6 +14,8 @@ const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; m
   account: { label: 'account', perm: ['finance', 'create'], make: (pick, type) => ({ kind: 'account-new', pick, type }) },
   // server only: a bank account with its details makes its own bank ledger account
   bank: { label: 'bank account', perm: ['finance', 'create'], make: pick => ({ kind: 'bank-new', pick }) },
+  // a salesman is set up by a sales manager: someone who may both create and post sales (UAT 8 Dec: "add salesman and new salesman")
+  salesman: { label: 'salesman', perm: ['sales', 'post'], also: ['sales', 'create'], make: pick => ({ kind: 'salesman-new', pick }) },
 }
 
 /** A list that picks master data in a document. "+ New …" at the bottom adds a record without leaving the document
@@ -25,9 +27,9 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
 }) {
   const { can: canFn, openDrawer, picked, server } = useApp()
   const plain = (newOnServer || kind === 'bank') && !server
-  const can = (m: ModuleId, a: PermAction) => !plain && canFn(m, a)
   const [token, setToken] = useState<string | null>(null)
   const k = KINDS[kind]
+  const can = (m: ModuleId, a: PermAction) => !plain && canFn(m, a) && (!k.also || canFn(k.also[0], k.also[1]))
   const got = token ? picked[token] : undefined
   useEffect(() => { if (got) { setToken(null); onChange(got) } }, [got, onChange])
   return (

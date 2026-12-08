@@ -40,7 +40,7 @@ export async function userRoutes(app: FastifyInstance) {
     const r = await cq(db, p.companyId, 
       `SELECT u.id, u.email, u.name, u.role_id AS "roleId", u.active, u.all_branches AS "allBranches",
               COALESCE((SELECT array_agg(branch_id ORDER BY branch_id) FROM user_branch b WHERE b.company_id=u.company_id AND b.user_id=u.id), '{}') AS branches
-         FROM app_user u WHERE u.company_id=$1 ORDER BY u.name`, [p.companyId])
+         FROM app_user u WHERE u.company_id=$1 AND NOT u.agent ORDER BY u.name`, [p.companyId])
     return r.rows
   })
 

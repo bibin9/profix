@@ -1,7 +1,7 @@
 import { customerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
+import { salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -22,7 +22,7 @@ import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
 import { Btn, Actions } from './common'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
-import { ORIGINS, postOpeningStock, salesmenOf } from '../lib/trade'
+import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trade'
 import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
 import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
@@ -34,7 +34,9 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
   // opening stock can be entered here while the item has no stock movement yet (a new item, or one set up but never stocked)
   const stocked = !!existing && idx.data.movements.some(m => m.sku === existing.sku)
   const [osDate, setOsDate] = useState(today())
-  const blankOs = (): OsLine => ({ wh: prefs.warehouse && prefs.warehouse !== 'all' ? prefs.warehouse : idx.data.warehouses[0]?.id ?? '', qty: '', rate: '', batch: '', expiry: '' })
+  // the stores this user may put stock in: their branches only, never a subcontractor's (UAT 8 Dec: location allocation)
+  const myStores = idx.data.warehouses.filter(w => !w.subcontractor && (user.branches === 'all' || user.branches.includes(w.branchId)))
+  const blankOs = (): OsLine => ({ wh: prefs.warehouse && prefs.warehouse !== 'all' && myStores.some(w => w.id === prefs.warehouse) ? prefs.warehouse : myStores[0]?.id ?? idx.data.warehouses[0]?.id ?? '', qty: '', rate: '', batch: '', expiry: '' })
   const [os, setOs] = useState<OsLine[]>(() => [blankOs()])
   const setOsLine = (i: number, p: Partial<OsLine>) => setOs(ls => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
   // opening stock by total: type the total, press Enter, and split it across stores in a small popup
@@ -42,7 +44,8 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
   const [split, setSplit] = useState<Record<string, string> | null>(null)
   const splitLeft = split ? Number(osTotal) - Object.values(split).reduce((t, v) => t + (Number(v) || 0), 0) : 0
   const openSplit = () => { const first = blankOs().wh; setSplit(Object.fromEntries(os.filter(l => Number(l.qty) > 0).map(l => [l.wh, l.qty]).concat(os.some(l => Number(l.qty) > 0) ? [] : [[first, osTotal]]))) }
-  const applySplit = () => { if (!split || splitLeft !== 0) return; const rate = os.find(l => l.rate)?.rate ?? ''; const ls = Object.entries(split).filter(([, q]) => Number(q) > 0).map(([wh, qty]) => ({ ...blankOs(), wh, qty, rate })); setOs(ls.length ? ls : [blankOs()]); setSplit(null) }
+  // each store keeps the rate already typed for it; a new store starts with the rate of the first line, which can then be changed
+  const applySplit = () => { if (!split || splitLeft !== 0) return; const first = os.find(l => l.rate)?.rate ?? ''; const ls = Object.entries(split).filter(([, q]) => Number(q) > 0).map(([wh, qty]) => ({ ...blankOs(), wh, qty, rate: os.find(l => l.wh === wh && l.rate)?.rate ?? first })); setOs(ls.length ? ls : [blankOs()]); setSplit(null) }
   const [f, setF] = useState<Item>(existing ?? { sku: '', name: typed?.trim() ?? '', barcode: '', uom: 'PCS', cost: 0, price: 0, reorderLevel: 10,
     // the demo's usual class; on the server only when the company has it on its lists
     ...(!server || listValues(idx.data, 'item_group', 'Lighting').some(g => g.code === 'Indoor Lighting') ? { category: 'Lighting', group: 'Indoor Lighting' } : { category: '', group: '' }) })
@@ -51,29 +54,40 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
   const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
   const showOs = !stocked && !f.hasVariants && !f.kind && can('inventory', 'post')
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
-  const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || f.cost || 0), 0)
+  const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || 0), 0)
+  // the opening rate is typed for each location, never taken from the standard cost unseen (UAT 8 Dec)
+  const osNoRate = osLines.filter(l => l.rate.trim() === '')
   const save = () => {
+    if (osNoRate.length) { toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
     if (server) {
       // required on the server build: a code, a name, the stock unit and its stock category
       const miss = missingFields([['SKU', existing?.sku ?? f.sku], ['Item name', f.name], ['Stock unit', f.uom], ['Stock category', f.category]])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
-      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || f.cost, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined),
-        existing ? `Item updated.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}` : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}`)
-        .then(r => { if (!r) return; if (pick) { setPicked(pick, code); closeDrawer() } else openDrawer({ kind: 'item', sku: code }, true) })
+      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined),
+        existing ? `Item updated.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}` : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}${pick ? '' : ' Enter the next item.'}`)
+        .then(r => { if (!r) return; if (pick) { setPicked(pick, code); closeDrawer() } else if (existing) openDrawer({ kind: 'item', sku: code }, true); else next() })
       return
     }
     const { uoms, buyUom, sellUom, ...base } = f
-    const opening = (d: Data, sku: string) => { if (osLines.length) postOpeningStock(d, { date: osDate, note: 'Entered on the item', lines: osLines.map(l => ({ sku, wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || base.cost, batch: base.batchTracked ? l.batch : undefined, expiry: base.batchTracked ? l.expiry || undefined : undefined })) }, user.id) }
+    const opening = (d: Data, sku: string) => { if (osLines.length) postOpeningStock(d, { date: osDate, note: 'Entered on the item', lines: osLines.map(l => ({ sku, wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, batch: base.batchTracked ? l.batch : undefined, expiry: base.batchTracked ? l.expiry || undefined : undefined })) }, user.id) }
     const withOs = osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted (${fmtAED(osValue)}).` : ''
     const units = () => (d: Data, sku: string) => saveItemUnits(d, sku, (uoms ?? []).filter(u => u.uom || u.factor), buyUom, sellUom)
     const paper = (d: Data, sku: string) => { if (base.paper || existing?.paper) setPaper(d, sku, base.paper, user.id) }
-    const ok = existing ? act(d => { updateItem(d, existing.sku, base); units()(d, existing.sku); paper(d, existing.sku); opening(d, existing.sku) }, `Item updated.${withOs}`) : act(d => { addItem(d, base); units()(d, f.sku.trim().toUpperCase()); paper(d, f.sku.trim().toUpperCase()); opening(d, f.sku.trim().toUpperCase()) }, `Item ${f.sku.toUpperCase()} created.${withOs}`)
+    const ok = existing ? act(d => { updateItem(d, existing.sku, base); units()(d, existing.sku); paper(d, existing.sku); opening(d, existing.sku) }, `Item updated.${withOs}`) : act(d => { addItem(d, base); units()(d, f.sku.trim().toUpperCase()); paper(d, f.sku.trim().toUpperCase()); opening(d, f.sku.trim().toUpperCase()) }, `Item ${f.sku.toUpperCase()} created.${withOs}${pick ? '' : ' Enter the next item.'}`)
     if (ok && pick) { setPicked(pick, f.sku.trim().toUpperCase()); closeDrawer() }
-    else if (ok) openDrawer({ kind: 'item', sku: existing?.sku ?? f.sku.trim().toUpperCase() }, true)
+    else if (ok && existing) openDrawer({ kind: 'item', sku: existing.sku }, true)
+    else if (ok) next()
+  }
+  /** After saving a new item from Masters the form stays open, blank, for the next one (UAT 8 Dec). Unit, category and
+   *  group stay as they were, since items are usually entered a category at a time. */
+  const next = () => {
+    setF(x => ({ sku: '', name: '', barcode: '', uom: x.uom, cost: 0, price: 0, reorderLevel: x.kind ? 0 : 10, category: x.category, group: x.group, ...(x.kind ? { kind: x.kind } : {}), ...(x.costCentre ? { costCentre: x.costCentre } : {}) }))
+    setOs([blankOs()]); setOsTotal(''); setSplit(null)
+    setTimeout(() => (document.querySelector('.drawer:last-of-type [data-testid="item-sku"]') as HTMLInputElement | null)?.focus(), 0)
   }
   const [more, setMore] = useState(false)
-  const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={save}>{existing ? 'Save changes' : 'Create item'}</Btn>
+  const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={save} data-testid="item-save">{existing ? 'Save changes' : 'Save'}</Btn>
   if (pick && !existing && !more) return (
     <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-item">
@@ -88,7 +102,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
   return (
     <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
       <div className="form-grid">
-        <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
+        <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
         <Field label="Old code" hint="Its code in the old system (e.g. Tally); search still finds it"><input value={f.oldCode ?? ''} onChange={e => setF(x => ({ ...x, oldCode: e.target.value }))} data-testid="item-old-code" /></Field>
         <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
@@ -161,7 +175,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
       </div>
       {showOs && <>
         <h3 className="form-sub">Opening stock</h3>
-        <p className="small muted">Stock of this item you already hold on your go-live date, by location. It is valued at the rate you enter (blank: the standard cost) and posted against Opening Balance Equity when you save. Leave it blank if you hold none. For many items at once use Inventory › Opening Stock or Settings › Data Import.</p>
+        <p className="small muted">Stock of this item you already hold on your go-live date, by location. It is valued at the rate you enter for each location and posted against Opening Balance Equity when you save. Leave it blank if you hold none. For many items at once use Inventory › Opening Stock or Settings › Data Import.</p>
         <div className="form-grid"><Field label="Opening date" hint="Your go-live date"><input type="date" value={osDate} onChange={e => setOsDate(e.target.value)} data-testid="item-os-date" /></Field>
           <Field label={`Total quantity (${f.uom || 'units'})`} hint="Type the total and press Enter to split it across your stores"><input type="number" min={0} step={1} value={osTotal} onChange={e => setOsTotal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && Number(osTotal) > 0) { e.preventDefault(); openSplit() } }} data-testid="item-os-total" /></Field></div>
         {split && <Modal title={`Split ${osTotal} ${f.uom} across stores`} onClose={() => setSplit(null)} actions={<>
@@ -169,7 +183,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
           <Btn variant="primary" disabled={splitLeft !== 0} onClick={applySplit} data-testid="os-split-ok">Use this split</Btn></>}>
           <div data-testid="os-split">
             <table className="dt compact-table"><thead><tr><th>Store</th><th className="num">Quantity</th></tr></thead>
-              <tbody>{idx.data.warehouses.filter(w => !w.subcontractor).map((w, i) => <tr key={w.id}><td>{w.name}</td><td className="num"><input type="number" min={0} step={1} value={split[w.id] ?? ''} autoFocus={i === 0}
+              <tbody>{myStores.map((w, i) => <tr key={w.id}><td>{w.name}</td><td className="num"><input type="number" min={0} step={1} value={split[w.id] ?? ''} autoFocus={i === 0}
                 onChange={e => setSplit(x => ({ ...x, [w.id]: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (splitLeft === 0) applySplit(); else (e.currentTarget.closest('tr')?.nextElementSibling?.querySelector('input') as HTMLInputElement | null)?.focus() } }}
                 aria-label={`Quantity at ${w.name}`} data-testid={`os-split-${w.id}`} /></td></tr>)}</tbody></table>
             <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
@@ -177,13 +191,13 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
         </Modal>}
         <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>Location</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">Rate (AED)</th>{f.batchTracked && <><th>Batch no.</th><th>Made on</th><th>Expiry</th></>}<th className="num">Value</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
-            <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
+            <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
             <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
-            <td className="num"><input type="number" min={0} step={0.01} value={l.rate} placeholder={f.cost ? String(f.cost) : ''} onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
+            <td className="num"><input type="number" min={0} step={0.01} value={l.rate} placeholder="Rate" onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
             {f.batchTracked && <><td><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
               <td><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
               <td><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
-            <td className="num">{Number(l.qty) > 0 ? fmtAED(Number(l.qty) * (Number(l.rate) || f.cost || 0)) : ''}</td>
+            <td className="num">{Number(l.qty) > 0 && l.rate !== '' ? fmtAED(Number(l.qty) * (Number(l.rate) || 0)) : ''}</td>
             <td>{os.length > 1 && <button className="icon-btn" aria-label={`Remove opening line ${i + 1}`} onClick={() => setOs(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button>}</td>
           </tr>)}</tbody></table>
         <div className="inline-form"><button className="link small" onClick={() => setOs(ls => [...ls, blankOs()])} data-testid="item-os-add">{f.batchTracked ? 'Add another location or batch' : 'Add another location'}</button>{osLines.length > 0 && <span className="small muted"> · Total {fmtAED(osValue)}</span>}</div>
@@ -242,32 +256,43 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         // the opening balance goes in right after the party is saved, from the same form
         const o = withOb ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
         return { ...r, ob: o?.docNo }
-      }, r => `${existing ? 'Saved.' : `New ${label} created.`}${r.ob ? ` Opening balance posted (${r.ob}).` : ''}`)
-        .then(r => { if (!r) return; if (pick) { setPicked(pick, r.id); closeDrawer() } else openDrawer({ kind: 'party', type, id: r.id }, true) })
+      }, r => `${existing ? 'Saved.' : `New ${label} ${f.name.trim()} created.`}${r.ob ? ` Opening balance posted (${r.ob}).` : ''}${existing || pick ? '' : ` Enter the next ${label}.`}`)
+        .then(r => { if (!r) return; if (pick) { setPicked(pick, r.id); closeDrawer() } else if (existing) openDrawer({ kind: 'party', type, id: r.id }, true); else next() })
       return
     }
     let newId = id ?? ''
     const ok = existing ? act(d => { updateParty(d, type, existing.id, f); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, 'Saved.') : act(d => { newId = addParty(d, type, f).id; postOb(d, newId) }, ob.amount > 0 ? `New ${label} created with an opening balance of ${fmtAED(ob.amount)}.` : `New ${label} created.`)
     if (ok && pick) { setPicked(pick, newId); closeDrawer() }
-    else if (ok) openDrawer({ kind: 'party', type, id: newId }, true)
+    else if (ok && existing) openDrawer({ kind: 'party', type, id: newId }, true)
+    else if (ok) next()
   }
+  /** A new customer or supplier saved from Masters: the form stays open and blank for the next one (UAT 8 Dec). */
+  const next = () => {
+    setF(x => ({ name: '', contact: '', phone: '', email: '', city: x.city, trn: '', creditDays: x.creditDays, stage: x.stage, ...(x.country ? { country: x.country } : {}) }))
+    setOb(o => ({ ...o, amount: 0, ref: '' }))
+    setTimeout(() => (document.querySelector('[data-testid="party-name"]') as HTMLInputElement | null)?.focus(), 0)
+  }
+  // a customer or supplier already on file under the same name: said beside the name, and it goes once the name differs
+  const twin = f.name.trim() ? idx.data[type].find(x => x.id !== existing?.id && x.name.trim().toLowerCase() === f.name.trim().toLowerCase()) : undefined
+  const twinNote = twin && <p className="small warn-text" data-testid="party-twin">There is already a {label} called {twin.name} ({twin.code}). Save only if this is a different company.</p>
   const [more, setMore] = useState(false)
-  const createBtn = <Btn variant="primary" onClick={save}>{existing ? 'Save changes' : `Create ${label}`}</Btn>
+  const createBtn = <Btn variant="primary" onClick={save} data-testid="party-save">{existing ? 'Save changes' : 'Save'}</Btn>
   if (pick && !existing && !more) return (
     <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
-        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
       </div>
+      {twinNote}
       <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Contact person, TRN, credit terms{type === 'customers' ? ', credit limit' : ''} and the rest are under More details, or later in Masters › {type === 'customers' ? 'Customers' : 'Suppliers'}.</p>
     </Drawer>
   )
   return (
     <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
       <div className="form-grid">
-        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={s('email')} /></Field>
@@ -278,7 +303,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><select value={f.currency ?? ''} onChange={e => setF(x => ({ ...x, currency: e.target.value || undefined }))} data-testid="party-currency"><option value="">AED</option>{CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
         {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
         {type === 'customers' && (idx.data.commissionPlans ?? []).length > 0 && <Field label="Salesperson"><select value={f.salesRep ?? ''} onChange={e => setF(x => ({ ...x, salesRep: e.target.value || undefined }))} data-testid="party-sales-rep"><option value="">None</option>{(idx.data.commissionPlans ?? []).map(p => <option key={p.empId} value={p.empId}>{idx.data.employees.find(e => e.id === p.empId)?.name}</option>)}</select></Field>}
-        {type === 'customers' && <Field label="Salesman" hint="Tagged on their orders and invoices"><select value={f.salesmanId ?? ''} onChange={e => setF(x => ({ ...x, salesmanId: e.target.value || undefined }))} data-testid="party-salesman"><option value="">From the salesperson, or none</option>{salesmenOf(idx.data).filter(m => m.active).map(m => <option key={m.id} value={m.id}>{m.name} · {m.area}</option>)}</select></Field>}
+        {type === 'customers' && <Field label="Salesman" hint="Tagged on their orders and invoices"><MasterSelect kind="salesman" noOpen value={f.salesmanId ?? ''} onChange={v => setF(x => ({ ...x, salesmanId: v || undefined }))} testid="party-salesman"><option value="">From the salesperson, or none</option>{salesmenOf(idx.data).filter(m => m.active || m.id === f.salesmanId).map(m => <option key={m.id} value={m.id}>{m.name}{m.area ? ` · ${m.area}` : ''}</option>)}</MasterSelect></Field>}
         {type === 'customers' && <Field label="Price list"><select value={f.priceListId ?? ''} onChange={s('priceListId')} data-testid="party-price-list"><option value="">Standard selling</option>{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
         {type === 'customers' && ([['category', 'Business type', 'Choose or type, e.g. Contractor'], ['customerType', 'Customer type', 'e.g. Key account'], ['area', 'Area', 'e.g. Al Quoz'], ['slab', 'Customer slab', 'e.g. A']] as const).map(([k, label, ph]) => {
           const opts = [...new Set([...(k === 'category' ? BUSINESS_TYPES : []), ...idx.data.customers.map(c => c[k]).filter(Boolean)])] as string[]
@@ -289,6 +314,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes(type === 'customers' ? 'customer' : 'supplier')).map(l =>
           <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
       </div>
+      {twinNote}
       <h3 className="form-sub">Address</h3>
       <div className="form-grid">
         <Field label="Address line 1" wide><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
@@ -298,6 +324,15 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} /></Field>
         {server ? <Field label="Country"><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={v => setF(x => ({ ...x, country: v, city: x.city && listValues(idx.data, 'city', v, '').some(c => c.code === x.city) ? x.city : '' }))} testid="party-country" /></Field>
           : <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => setF(x => ({ ...x, country: e.target.value }))} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>}
+      </div>
+      <h3 className="form-sub">Bank details</h3>
+      <p className="small muted">{type === 'customers' ? 'Their bank, for refunds and to match their transfers to you.' : 'Where you pay them: printed on payment vouchers and used for bank transfers.'}</p>
+      <div className="form-grid" data-testid="party-bank">
+        <Field label="Bank name"><input value={f.bankName ?? ''} onChange={e => setF(x => ({ ...x, bankName: e.target.value }))} placeholder="e.g. Emirates NBD" data-testid="party-bank-name" /></Field>
+        <Field label="Account name"><input value={f.bankAccountName ?? ''} onChange={e => setF(x => ({ ...x, bankAccountName: e.target.value }))} data-testid="party-bank-acname" /></Field>
+        <Field label="Account number"><input value={f.bankAccountNo ?? ''} onChange={e => setF(x => ({ ...x, bankAccountNo: e.target.value }))} data-testid="party-bank-acno" /></Field>
+        <Field label="IBAN" hint="AE followed by 21 digits for a UAE account"><input value={f.iban ?? ''} onChange={e => setF(x => ({ ...x, iban: e.target.value.toUpperCase().replace(/\s+/g, '') }))} placeholder="AE07 0331 2345 6789 0123 456" data-testid="party-iban" /></Field>
+        <Field label="SWIFT / BIC"><input value={f.swift ?? ''} onChange={e => setF(x => ({ ...x, swift: e.target.value.toUpperCase().trim() }))} placeholder="e.g. EBILAEAD" data-testid="party-swift" /></Field>
       </div>
       {!hasOpening && can('finance', 'post') && <>
         <h3 className="form-sub">Opening balance</h3>
@@ -348,6 +383,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new' })}>New bill</Btn>}
         <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
       <KV items={[['Contact', p.contact], ['Phone', p.phone], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', `${p.creditDays} days`], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
+      {(p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       <CounterpartSection type={type} id={p.id} />
       {type === 'customers' && <Section title="Lead stage">
@@ -410,15 +446,17 @@ export function AccountForm({ pick, type, groupId, typed }: { pick?: string; typ
     if (server) {
       const miss = missingFields([['Account name', f.name], ['Under (group)', f.groupId]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       const t = groupById(data, f.groupId)?.type; if (!t) return
-      void serverAct(() => accountOnServer({ name: f.name, type: t, groupId: f.groupId }), r => `Account ${r.code} created.`).then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } })
+      void serverAct(() => accountOnServer({ name: f.name, type: t, groupId: f.groupId }), r => `Account ${r.code} ${f.name.trim()} created.${pick ? '' : ' Enter the next account.'}`).then(r => { if (r) { if (pick) { setPicked(pick, r.code); closeDrawer() } else next() } })
       return
     }
     const code = suggestLedgerCode(data, f.groupId)?.code
     if (!code) { toast('err', 'No free ledger code is left for this group.'); return }
-    if (act(d => addAccountUnder(d, { ...f, code }), `Account ${code} created.`)) { if (pick) setPicked(pick, code); closeDrawer() }
+    if (act(d => addAccountUnder(d, { ...f, code }), `Account ${code} ${f.name.trim()} created.${pick ? '' : ' Enter the next account.'}`)) { if (pick) { setPicked(pick, code); closeDrawer() } else next() }
   }
+  /** From Masters the form stays open for the next account under the same group (UAT 8 Dec: "new account, save"). */
+  const next = () => { setF(x => ({ ...x, name: '' })); setTimeout(() => (document.querySelector('[data-testid="acc-name"]') as HTMLInputElement | null)?.focus(), 0) }
   return (
-    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={save} data-testid="acc-save">Create account</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={save} data-testid="acc-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Ledger code" hint={sug ? `Automatic from the group: ${sug.basis}` : 'Automatic from the group'}><input value={sug?.code ?? ''} readOnly tabIndex={-1} className="auto-code" data-testid="acc-code" /></Field>
         <Field label="Account name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoFocus data-testid="acc-name" /></Field>
@@ -627,4 +665,37 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
       <Field label="Note"><input value={setOff.note} onChange={e => setSetOff({ ...setOff, note: e.target.value })} placeholder="e.g. Agreed with their accounts team" /></Field>
     </Modal>}
   </Section>
+}
+
+/** A new salesman by name, from a salesman dropdown ("+ New salesman") or Masters › Salesmen (UAT 8 Dec). On the server
+ *  they do not sign in: sales are credited to them all the same. Someone who should sign in is added as a user first. */
+export function SalesmanForm({ pick, typed }: { pick?: string; typed?: string }) {
+  const { idx, act, closeDrawer, setPicked, user, server, serverAct, toast } = useApp()
+  const [f, setF] = useState({ name: typed?.trim() ?? '', phone: '', area: '', branchId: '', target: 0 })
+  const twin = f.name.trim() ? salesmenOf(idx.data).find(m => m.active && m.name.trim().toLowerCase() === f.name.trim().toLowerCase()) : undefined
+  const save = () => {
+    if (!f.name.trim()) { toast('err', 'Fill in the required fields: Name.'); return }
+    if (server) {
+      void serverAct(() => salesmanNewOnServer({ ...f, branchId: f.branchId || undefined }), r => `Salesman ${r.name} (${r.code}) added.${pick ? '' : ' Enter the next salesman.'}`)
+        .then(r => { if (!r) return; if (pick) { setPicked(pick, r.id); closeDrawer() } else setF({ name: '', phone: '', area: '', branchId: f.branchId, target: 0 }) })
+      return
+    }
+    let id = ''
+    if (act(d => { id = saveSalesman(d, { name: f.name, phone: f.phone, email: '', area: f.area, target: f.target, active: true, ...(f.branchId ? { branchId: f.branchId } : {}) }, user.id).id }, `Salesman ${f.name.trim()} added.`)) {
+      if (pick) { setPicked(pick, id); closeDrawer() } else setF({ name: '', phone: '', area: '', branchId: f.branchId, target: 0 })
+    }
+  }
+  return (
+    <Drawer quick={!!pick} title="New salesman" subtitle="Who sells: staff or an outside agent. Sales are credited to them on orders and invoices." footer={<Actions><Btn variant="primary" onClick={save} data-testid="smn-save">Save</Btn></Actions>}>
+      <div className="form-grid flat" data-testid="smn-form">
+        <Field label="Name" required wide><input autoFocus value={f.name} onChange={e => setF({ ...f, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') save() }} data-testid="smn-name" /></Field>
+        <Field label="Phone"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} data-testid="smn-phone" /></Field>
+        <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder="e.g. Dubai projects" data-testid="smn-area" /></Field>
+        <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })} data-testid="smn-branch"><option value="">All branches</option>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="Monthly target (AED)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) || 0 })} data-testid="smn-target" /></Field>
+      </div>
+      {twin && <p className="small warn-text" data-testid="smn-twin">There is already a salesman called {twin.name}.</p>}
+      {server && <p className="small muted">They do not sign in. To let a salesman sign in, add them in Settings › Users & Roles and set them up in Masters › Salesmen.</p>}
+    </Drawer>
+  )
 }

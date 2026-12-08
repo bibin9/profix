@@ -239,11 +239,16 @@ function Enquiries() {
   const [tab, setTab] = useState('Open')
   const rows: Row[] = [...idx.data.enquiries].reverse().filter(e => scope.has(e.wh) && (tab === 'All' || e.status === tab)).map(e => ({
     _id: e.id, no: e.no, date: e.date, customer: idx.customers.get(e.customerId)?.name, subject: e.subject, source: e.source, owner: e.owner, value: docValue(e.lines), status: e.status,
+    // what was asked for, item by item with the quantity (UAT 8 Dec: "enquiry item list with qty")
+    items: e.lines.map(l => `${idx.items.get(l.sku)?.name ?? l.sku} × ${fmtQty(l.qty)} ${idx.items.get(l.sku)?.uom ?? ''}`.trim()).join(', '),
+    qty: e.lines.reduce((t, l) => t + l.qty, 0),
     quote: idx.data.quotations.find(q => q.id === e.quoteId)?.no ?? '' }))
   return <ListPage title="Enquiries" sub="Customer requests by phone, email, WhatsApp or walk-in. Prepare a quotation from any open enquiry." rows={rows} onRow={r => openDrawer({ kind: 'enquiry', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['Open', 'Quoted', 'Lost', 'All'] }}
     actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-new">New enquiry</Btn>}
-    cols={[{ key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'subject', label: 'Request' }, { key: 'source', label: 'Via' }, { key: 'owner', label: 'Owner' },
+    cols={[{ key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'subject', label: 'Request' },
+      { key: 'items', label: 'Items asked for', render: r => <span className="enq-items" data-testid={`enq-items-${r.no}`}>{String(r.items || '—')}</span> }, { key: 'qty', label: 'Qty', type: 'num', total: true },
+      { key: 'source', label: 'Via' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 function Quotations() {

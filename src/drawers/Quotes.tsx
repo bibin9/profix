@@ -4,15 +4,16 @@ import { useState } from 'react'
 import { VAT_LABEL } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
-import { FileText, Send, X, CheckCircle2, MessageSquareText } from 'lucide-react'
+import { FileText, Send, X, CheckCircle2, MessageSquareText, Printer } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { convertQuoteOnServer, lostQuoteOnServer, quotationOnServer, enquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
-import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
+import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE, deliveriesOf } from '../lib/engine'
+import { printEnquiry, printQuote } from '../lib/salesPrint'
 import { priceFor } from '../lib/engine'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
-import { PartyBlock } from './Docs'
+import { PartyBlock, PartyBalance } from './Docs'
 import { ApprovalBox, History } from '../components/Approvals'
 import { InlineNumber } from '../components/TableBits'
 import { audit, quoteChecks, sendQuote, setQuotePrice, rulesOf } from '../lib/approvals'
@@ -36,19 +37,39 @@ function Lines({ lines }: { lines: ({ sku: string; qty: number; price: number } 
   </>
 }
 
-function FlowSteps({ enquiryId, quoteId, soId }: { enquiryId?: string; quoteId?: string; soId?: string }) {
-  const { idx } = useApp()
-  const e = idx.data.enquiries.find(x => x.id === enquiryId)
-  const q = idx.data.quotations.find(x => x.id === (quoteId ?? e?.quoteId))
-  const so = idx.data.salesOrders.find(x => x.id === (soId ?? q?.soId))
-  const inv = so?.invoiceId ? idx.data.invoices.find(i => i.id === so.invoiceId) : undefined
+/**
+ * The sale from enquiry to invoice, as one line of steps on each of its documents (UAT 8 Dec: "enquiry to invoice
+ * stages not clear"): Enquiry, Quotation, Sales order, Delivery, Invoice. Each step that has a document names it and
+ * opens it; the document on screen is marked. Works from any of them: an invoice finds its order, the order its
+ * quotation, the quotation its enquiry.
+ */
+export function SalesJourney({ enquiryId, quoteId, soId, invoiceId, here }: { enquiryId?: string; quoteId?: string; soId?: string; invoiceId?: string; here: 'enquiry' | 'quote' | 'so' | 'invoice' }) {
+  const { idx, openDrawer, server } = useApp()
+  const d = idx.data
+  const inv0 = invoiceId ? d.invoices.find(i => i.id === invoiceId) : undefined
+  const so = d.salesOrders.find(x => x.id === (soId ?? inv0?.soId)) ?? (quoteId ? d.salesOrders.find(x => x.quoteId === quoteId) : undefined)
+  const q = d.quotations.find(x => x.id === (quoteId ?? so?.quoteId)) ?? (so ? d.quotations.find(x => x.soId === so.id) : undefined)
+    ?? (enquiryId ? d.quotations.find(x => x.id === d.enquiries.find(e => e.id === enquiryId)?.quoteId || (x.enquiryId === enquiryId)) : undefined)
+  const e = d.enquiries.find(x => x.id === (enquiryId ?? q?.enquiryId))
+  const so2 = so ?? (q?.soId ? d.salesOrders.find(x => x.id === q.soId) : undefined)
+  const invs = so2 ? d.invoices.filter(i => i.soId === so2.id || i.id === so2.invoiceId) : inv0 ? [inv0] : []
+  const dels = so2 ? deliveriesOf(so2) : []
+  const delNo = dels.length ? dels.map(x => x.event.no).join(', ') : inv0?.deliveryNo ?? ''
   const lost = e?.status === 'Lost' || (q && ['Declined', 'Expired'].includes(quoteStatus(q)))
+  const open = (spec: Parameters<typeof openDrawer>[0]) => () => openDrawer({ ...spec, keep: true } as Parameters<typeof openDrawer>[0])
+  const delivered = so2?.status === 'Delivered' || (!!inv0 && !inv0.deliverLater) || (!!invs.length && invs.every(i => !i.deliverLater))
+  // the steps in the order this company works them: on the server the tax invoice comes first and the delivery note follows from it
+  const del = { label: 'Delivery', sub: delNo || (invs.length || so2 ? 'To send' : '—'), state: delivered ? 'done' as const : (server ? invs.length : so2 || inv0) ? 'current' as const : 'todo' as const, testid: 'journey-delivery' }
+  const invStep = { label: 'Invoice', sub: invs.length ? invs.map(i => i.no).join(', ') : so2 ? 'Next step' : '—', state: invs.length ? 'done' as const : so2 ? 'current' as const : 'todo' as const, here: here === 'invoice', testid: 'journey-invoice', ...(invs.length ? { onClick: open({ kind: 'invoice', id: (inv0 ?? invs[0]).id }) } : {}) }
   return <DocStepper steps={[
-    { label: 'Enquiry', sub: e ? `${e.no} · ${fmtDate(e.date)}` : 'Direct', state: 'done' },
-    { label: 'Quotation', sub: q ? `${q.no} · ${quoteStatus(q)}` : e?.status === 'Lost' ? 'Lost' : 'To prepare', state: q && q.status === 'Accepted' ? 'done' : lost ? 'todo' : 'current' },
-    { label: 'Sales order', sub: so ? so.no : lost ? '—' : 'On acceptance', state: so ? 'done' : 'todo' },
-    { label: 'Invoice', sub: inv ? inv.no : 'On delivery', state: inv ? 'done' : so ? 'current' : 'todo' },
+    { label: 'Enquiry', sub: e ? e.no : 'Direct', state: 'done', here: here === 'enquiry', testid: 'journey-enquiry', ...(e ? { onClick: open({ kind: 'enquiry', id: e.id }) } : {}) },
+    { label: 'Quotation', sub: q ? (quoteStatus(q) === 'Accepted' ? q.no : `${q.no} · ${quoteStatus(q)}`) : e?.status === 'Lost' ? 'Lost' : so2 || inv0 ? 'Direct' : 'To prepare', state: (q && q.status === 'Accepted') || (!q && (so2 || inv0)) ? 'done' : lost ? 'todo' : 'current', here: here === 'quote', testid: 'journey-quote', ...(q ? { onClick: open({ kind: 'quote', id: q.id }) } : {}) },
+    { label: 'Sales order', sub: so2 ? so2.no : inv0 ? 'Direct invoice' : lost ? '—' : 'On acceptance', state: so2 || inv0 ? 'done' : q?.status === 'Accepted' ? 'current' : 'todo', here: here === 'so', testid: 'journey-so', ...(so2 ? { onClick: open({ kind: 'so', id: so2.id }) } : {}) },
+    ...(server ? [invStep, del] : [del, invStep]),
   ]} />
+}
+function FlowSteps({ enquiryId, quoteId, soId, here }: { enquiryId?: string; quoteId?: string; soId?: string; here: 'enquiry' | 'quote' }) {
+  return <SalesJourney enquiryId={enquiryId} quoteId={quoteId} soId={soId} here={here} />
 }
 
 export function EnquiryView({ id }: { id: string }) {
@@ -63,7 +84,7 @@ export function EnquiryView({ id }: { id: string }) {
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
     <Drawer wide title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · via {e.source}</>}
-      head={<FlowSteps enquiryId={e.id} />}
+      head={<FlowSteps enquiryId={e.id} here="enquiry" />}
       aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
         <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{e.source}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
           {e.lostReason && <AsideRow label="Lost reason">{e.lostReason}</AsideRow>}</AsideBlock></>}
@@ -72,6 +93,7 @@ export function EnquiryView({ id }: { id: string }) {
         {e.status === 'Open' && <><input className="inline-reason" value={reason} onChange={ev => setReason(ev.target.value)} placeholder="Reason, e.g. bought elsewhere" aria-label="Lost reason" />
           <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server ? void serverAct(() => loseEnquiryOnServer(e.id, reason), `${e.no} closed as lost.`) : act(d => { loseEnquiry(d, e.id, reason); audit(d, user.id, e.id, e.no, 'Closed as lost', reason) }, `${e.no} closed as lost.`)} data-testid="enq-lost">Mark lost</Btn></>}
         {q && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote', id: q.id })}>Open quotation {q.no}</Btn>}
+        <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Print enquiry</Btn>
       </Actions>}>
       <Section title="Requested items (list prices)"><Lines lines={e.lines} /></Section>
       <History docId={e.id} kind="enquiry" />
@@ -91,7 +113,7 @@ export function EnquiryNew() {
   return (
     <Drawer wide title="New enquiry" subtitle="Record what the customer asked for. Prepare the quotation from it in one click." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="enq-save">Save enquiry</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer or lead"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.stage !== 'Customer' ? ` (${c.stage})` : ''}</option>)}</MasterSelect></Field>
+        <Field label="Customer or lead"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.stage !== 'Customer' ? ` (${c.stage})` : ''}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
         <Field label="Received via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
         <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="e.g. LED panels for a new office floor" data-testid="enq-subject" /></Field>
         {(idx.data.campaigns ?? []).some(c => c.start <= today()) && <Field label="From campaign"><select value={f.campaignId ?? ''} onChange={e => setF({ ...f, campaignId: e.target.value || undefined })} data-testid="enq-campaign"><option value="">None</option>{(idx.data.campaigns ?? []).filter(c => c.start <= today()).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
@@ -107,9 +129,9 @@ export function EnquiryNew() {
 export function QuoteNew() {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   const att = usePendingFiles()
-  // server mode: enquiries are not on the server yet, so a quotation starts direct
-  const open = server ? [] : [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
-  const [mode, setMode] = useState<'enquiry' | 'direct'>(open.length ? 'enquiry' : 'direct')
+  // open enquiries can be quoted from here too, on the server as well (UAT 8 Dec); there a quotation still starts direct
+  const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
+  const [mode, setMode] = useState<'enquiry' | 'direct'>(open.length && !server ? 'enquiry' : 'direct')
   const [enq, setEnq] = useState(open[0]?.id ?? '')
   const [f, setF] = useState({ customerId: '', source: 'Email' as EnquirySource, wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>([])
@@ -119,6 +141,13 @@ export function QuoteNew() {
   const resetFx = (custId?: string) => setFxp(fxPick(idx.data, idx.data.customers.find(c => c.id === custId)?.currency, today()))
   const lineFx = fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   const save = () => {
+    if (server && mode === 'enquiry') {
+      const e = open.find(x => x.id === enq)
+      if (!e) return
+      void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}), lines: e.lines }),
+        r => `Draft quotation ${r.docNo} prepared from ${e.no}. Check the prices, then send it.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
+      return
+    }
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
       void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}) })), fx: lineFx }),
@@ -152,7 +181,7 @@ export function QuoteNew() {
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
       </> : <>
         <div className="form-grid" style={{ marginTop: 12 }}>
-          <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+          <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
           <Field label="Asked via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
@@ -184,7 +213,7 @@ export function QuoteView({ id }: { id: string }) {
   const net = docValue(q.lines)
   return (
     <Drawer wide title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · valid until {fmtDate(q.validUntil)} · {q.owner}</>}
-      head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} />}
+      head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} here="quote" />}
       aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
         <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Valid until">{fmtDate(q.validUntil)}</AsideRow>
           <AsideRow label="Total incl. VAT">{fmtAED(net * (1 + VAT_RATE))}</AsideRow>
@@ -198,9 +227,10 @@ export function QuoteView({ id }: { id: string }) {
         {st === 'Sent' && may('lost') && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server
           ? void serverAct(() => lostQuoteOnServer(q.id, note.trim() || 'Customer declined'), `${q.no} marked as declined.`)
           : act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}
-        {st === 'Sent' && <Btn variant="ghost" icon={<Send size={15} />} onClick={() => window.print()}>Print / PDF</Btn>}
+        {st === 'Sent' && <Btn variant="ghost" icon={<Send size={15} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print / PDF</Btn>}
         {st === 'Sent' && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, round2(net * (1 + VAT_RATE)))} />}
         {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>Open {so.no}</Btn>}
+        {st !== 'Sent' && <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print quotation</Btn>}
         {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> Expired on {fmtDate(q.validUntil)}. Record a new enquiry to quote again.</span>}
       </Actions>}>
       {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}

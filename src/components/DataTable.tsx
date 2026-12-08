@@ -88,7 +88,12 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     return rows.filter(r => {
       if (range && dateCol) { const v = String(r[dateCol] ?? '').slice(0, 10); if (!v || v < range.from || v > range.to) return false }
       if (!s) return true
-      return Object.values(r).some(v => (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s)) || cols.some(c => { const v = cellValue(c, r); return (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s) })
+      if (Object.values(r).some(v => (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s)) || cols.some(c => { const v = cellValue(c, r); return (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s) })) return true
+      // several words: each one found anywhere in the row, in any order ("majaz works" finds Al Majaz Electrical Works; UAT 8 Dec)
+      const words = s.split(/\s+/).filter(Boolean)
+      if (words.length < 2) return false
+      const text = [...Object.values(r), ...cols.map(c => cellValue(c, r))].filter(v => typeof v === 'string' || typeof v === 'number').map(v => String(v).toLowerCase()).join(' \u0001 ')
+      return words.every(w => text.includes(w))
     })
   }, [rows, cols, tools, q, preset, dateCol])
   const sorted = useMemo(() => sortRows(filtered, cols, effSort), [filtered, cols, effSort])

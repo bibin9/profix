@@ -107,7 +107,8 @@ export async function searchRoutes(app: FastifyInstance) {
     const p = me(req)
     const q = z.object({ q: z.string().trim().max(80).default(''), limit: z.coerce.number().int().min(1).max(20).default(6) }).parse(req.query)
     if (q.q.length < 2 && !/^\d+$/.test(q.q)) return { q: q.q, groups: [] as SearchGroup[] }
-    const like = `%${q.q.replace(/[\\%_]/g, c => `\\${c}`)}%`
+    // words in between are skipped: "majaz works" finds Al Majaz Electrical Works (UAT 8 Dec: "searching in between")
+    const like = `%${q.q.split(/\s+/).filter(Boolean).map(w => w.replace(/[\\%_]/g, c => `\\${c}`)).join('%')}%`
     const branches = p.branches === 'all' ? null : p.branches
     const groups = await withCompany(db, p.companyId, async tx => {
       const out: SearchGroup[] = []

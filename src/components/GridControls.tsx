@@ -31,7 +31,12 @@ export function useGridControls(rows: Row[], cols: Col[], o: { title: string; se
       if (!s) return true
       // the row's own text, and each column as shown (a supplier's name, a formatted number)
       if (Object.values(r).some(v => text(v).toLowerCase().includes(s))) return true
-      return cols.some(c => text(cellValue(c, r)).toLowerCase().includes(s))
+      if (cols.some(c => text(cellValue(c, r)).toLowerCase().includes(s))) return true
+      // several words: each one found anywhere in the row, in any order ("majaz works" finds Al Majaz Electrical Works; UAT 8 Dec)
+      const words = s.split(/\s+/).filter(Boolean)
+      if (words.length < 2) return false
+      const all = [...Object.values(r), ...cols.map(c => cellValue(c, r))].map(v => text(v).toLowerCase()).join(' \u0001 ')
+      return words.every(w => all.includes(w))
     })
   }, [rows, cols, q, range?.from, range?.to, dateCol]) // eslint-disable-line react-hooks/exhaustive-deps
   const sorted = useMemo(() => {

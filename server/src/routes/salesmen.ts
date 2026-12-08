@@ -5,6 +5,7 @@ import { can, forbidden, badRequest, notFound, type Principal } from '../access.
 import { audit } from '../audit.js'
 import { D } from '../money.js'
 import { me } from '../app.js'
+import { randomUUID } from 'node:crypto'
 
 const amount = z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,2})?$/.test(v), 'A target is an amount of zero or more, up to 2 decimals.')
 const month = z.string().regex(/^\d{4}-\d{2}$/, 'Month as YYYY-MM')
@@ -22,10 +23,43 @@ export async function salesmenRoutes(app: FastifyInstance) {
     return (await cq(db, p.companyId,
       `SELECT u.id, u.name, u.email, u.active AS "userActive", u.role_id AS "roleId",
               COALESCE(s.code, '') AS code, COALESCE(s.area, '') AS area, s.branch_id AS "branchId", COALESCE(s.phone, '') AS phone,
-              COALESCE(s.target, 0) AS target, COALESCE(s.active, u.active) AS active, s.user_id IS NOT NULL AS profile,
+              COALESCE(s.target, 0) AS target, COALESCE(s.active, u.active) AS active, s.user_id IS NOT NULL AS profile, u.agent,
               EXISTS (SELECT 1 FROM sales_invoice v WHERE v.company_id=u.company_id AND v.salesman_id=u.id) AS sold
          FROM app_user u LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id
         WHERE u.company_id=$1 ORDER BY u.name`, [p.companyId])).rows
+  })
+
+  /**
+   * A new salesman by name (UAT 8 Dec: "salesman creation not happening", "add salesman and new salesman"): an outside
+   * agent, or staff who do not use the system. Sales can be credited to them like any salesman. They get a user row,
+   * marked as an agent, that can never sign in (no password, no known email) and is not listed under Users & Roles.
+   * Someone who should sign in is added as a user first and then set up as a salesman with PUT.
+   */
+  app.post('/salesmen', async req => {
+    const p = me(req)
+    manage(p)
+    const b = z.object({
+      name: z.string().trim().min(1, 'Enter the salesman\'s name.').max(120), code: z.string().trim().toUpperCase().max(20).default(''),
+      area: z.string().trim().max(80).default(''), branchId: z.string().nullish(), phone: z.string().trim().max(40).default(''), target: amount.default('0'),
+    }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      if (b.branchId && !(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, b.branchId])).rowCount) throw badRequest('Choose one of the branches.')
+      if ((await tx.query(`SELECT 1 FROM app_user u JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id WHERE u.company_id=$1 AND lower(u.name)=lower($2) AND s.active`, [p.companyId, b.name])).rowCount)
+        throw badRequest(`There is already a salesman called ${b.name}.`)
+      // the role decides nothing for an agent (it cannot sign in); the Sales role when the company has it
+      const role = (await tx.query<{ id: string }>(`SELECT id FROM role WHERE company_id=$1 ORDER BY (id='sales') DESC, id LIMIT 1`, [p.companyId])).rows[0]
+      if (!role) throw badRequest('Set up a role first.')
+      const id = randomUUID()
+      const n = Number((await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM salesman_profile WHERE company_id=$1`, [p.companyId])).rows[0]?.n ?? 0) + 1
+      const code = b.code || `SM-${String(n).padStart(3, '0')}`
+      // "!" is not a password hash, so no password ever matches; the email is on a reserved domain nobody can receive at
+      await tx.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, active, agent) VALUES ($1,$2,$3,$4,$5,false,'!',true,true)`,
+        [p.companyId, id, `agent-${id}@agents.invalid`, b.name, role.id])
+      await tx.query(`INSERT INTO salesman_profile (company_id, user_id, code, area, branch_id, phone, target, active) VALUES ($1,$2,$3,$4,$5,$6,$7,true)`,
+        [p.companyId, id, code, b.area, b.branchId ?? null, b.phone, D(b.target).toFixed(2)])
+      await audit(tx, p, 'create', 'salesman', id, null, { ...b, code, agent: true }, req.ip)
+      return { id, code, name: b.name }
+    })
   })
 
   app.put('/salesmen/:id', async req => {

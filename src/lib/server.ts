@@ -105,7 +105,7 @@ const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return
 
 interface SItem { costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
+interface SParty { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean }
@@ -147,7 +147,8 @@ export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p
   ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
   ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}),
   ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...(p.attrs && Object.keys(p.attrs).length ? { fields: p.attrs } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}),
-  ...(p.priceListId ? { priceListId: p.priceListId } : {}), ...(p.paymentTermsId ? { paymentTermsId: p.paymentTermsId } : {}) })
+  ...(p.priceListId ? { priceListId: p.priceListId } : {}), ...(p.paymentTermsId ? { paymentTermsId: p.paymentTermsId } : {}),
+  ...Object.fromEntries((['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const).filter(k => p[k]).map(k => [k, p[k]])) })
 
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
@@ -571,7 +572,9 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
     ...(p.costCentre !== undefined ? { costCentre: p.costCentre } : {}), ...(p.fields ? { attrs: p.fields } : {}),
     // the customer's own salesman (UAT review F07): blank clears it
     ...('salesmanId' in p ? { salesmanId: p.salesmanId || null } : {}),
-    ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])) }
+    ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])),
+    // bank details (UAT 8 Dec): sent when the form has them, so a cleared field is saved as blank
+    ...Object.fromEntries((['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const).filter(k => p[k] !== undefined).map(k => [k, (p[k] ?? '').trim()])) }
 }
 
 /** New item, or changes to one (the server record is read first so fields the screen does not show are kept). */
@@ -580,14 +583,14 @@ export interface OpeningLine { wh: string; qty: number; cost: number; batch?: st
 function openingBody(opening: { date: string; lines: OpeningLine[] }) {
   const qty = opening.lines.reduce((t, l) => t + l.qty, 0)
   const value = opening.lines.reduce((t, l) => t + l.qty * l.cost, 0)
-  const stores = new Map<string, { wh: string; qty: number; batches: { batchNo: string; qty: string; mfgDate?: string; expiryDate?: string }[] }>()
+  const stores = new Map<string, { wh: string; qty: number; value: number; batches: { batchNo: string; qty: string; mfgDate?: string; expiryDate?: string }[] }>()
   for (const l of opening.lines) {
-    const st = stores.get(l.wh) ?? { wh: l.wh, qty: 0, batches: [] }
-    st.qty += l.qty
+    const st = stores.get(l.wh) ?? { wh: l.wh, qty: 0, value: 0, batches: [] }
+    st.qty += l.qty; st.value += l.qty * l.cost
     if (l.batch?.trim()) st.batches.push({ batchNo: l.batch.trim().toUpperCase(), qty: dec(l.qty), ...(l.mfg ? { mfgDate: l.mfg } : {}), ...(l.expiry ? { expiryDate: l.expiry } : {}) })
     stores.set(l.wh, st)
   }
-  return { date: opening.date, qty: dec(qty), unitCost: dec(qty ? value / qty : 0), stores: [...stores.values()].map(s => ({ wh: s.wh, qty: dec(s.qty), ...(s.batches.length ? { batches: s.batches } : {}) })) }
+  return { date: opening.date, qty: dec(qty), unitCost: dec(qty ? value / qty : 0), stores: [...stores.values()].map(s => ({ wh: s.wh, qty: dec(s.qty), unitCost: dec(s.qty ? s.value / s.qty : 0), ...(s.batches.length ? { batches: s.batches } : {}) })) }
 }
 export async function saveItemOnServer(i: Item, isNew: boolean, opening?: { date: string; lines: OpeningLine[] }) {
   const body = itemBody(i)
@@ -617,6 +620,9 @@ export async function savePartyOnServer(type: 'customers' | 'suppliers', id: str
   return api<{ id: string }>('PUT', `/${type}/${id}`, { ...keep, ...body, version: cur.version })
 }
 
+/** A new salesman by name, who does not sign in (an outside agent, or staff with no login): sales managers only. */
+export const salesmanNewOnServer = (p: { name: string; code?: string; area: string; branchId?: string; phone: string; target: number }) =>
+  api<{ id: string; code: string; name: string }>('POST', '/salesmen', { name: p.name.trim(), code: p.code ?? '', area: p.area, branchId: p.branchId || null, phone: p.phone, target: dec(p.target, 2) })
 /** A user as a salesman: code, area or route, branch, phone and standing monthly target (sales managers only). */
 export const salesmanOnServer = (userId: string, p: { code?: string; area: string; branchId?: string; phone: string; target: number; active: boolean }) =>
   api('PUT', `/salesmen/${encodeURIComponent(userId)}`, { code: p.code ?? '', area: p.area, branchId: p.branchId ?? null, phone: p.phone, target: dec(p.target, 2), active: p.active })

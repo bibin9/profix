@@ -103,7 +103,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'so'; id: string } | { kind: 'so-new' } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }
   | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new' } | { kind: 'quote-new' } | { kind: 'quote'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
-  | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new' } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
+  | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new' } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'salesman-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
   | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string }
   | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage' } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
   | { kind: 'wo'; id: string } | { kind: 'wo-new'; bomId?: string } | { kind: 'bom'; id: string } | { kind: 'bom-new' }
@@ -114,7 +114,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'invoice-new'; customerId?: string } | { kind: 'receipt-new'; customerId?: string } | { kind: 'doc-pick'; for: 'grn' | 'srn' | 'prn' })
 
 export interface ReportState { filters: Omit<Filters, 'branch' | 'warehouse'>; columns: string[] | null; sort: SavedView['sort']; groupBy: string; viewId: string | null }
-export interface Toast { id: string; kind: 'ok' | 'err' | 'info'; text: string }
+export interface Toast { id: string; kind: 'ok' | 'err' | 'info'; text: string; /** when it was shown, ms */ at?: number }
 
 const LS = { data: 'qanat.data', prefs: 'qanat.prefs', views: 'qanat.views', reports: 'qanat.reportState' }
 type Scoped = { get: (k: string) => string | null; set: (k: string, v: string) => void }
@@ -249,11 +249,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const idx = useMemo(() => buildIndex(data), [data])
   const toast = useCallback((kind: Toast['kind'], text: string) => {
     const id = uid('t')
-    setToasts(t => [...t.slice(-1), { id, kind, text }])
+    // a success clears any error still showing: the problem it named is solved (UAT 8 Dec: "error is not vanishing")
+    setToasts(t => [...(kind === 'ok' ? t.filter(x => x.kind !== 'err') : t).slice(-1), { id, kind, text, at: Date.now() }])
     // on the server an error stays long enough to read and act on, and can be dismissed (UAT review F10)
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), kind === 'err' ? (SERVER ? 20000 : 6000) : 3800)
   }, [])
   const dismissToast = useCallback((id: string) => setToasts(t => t.filter(x => x.id !== id)), [])
+  // an error also goes once the user starts correcting the form: typing or picking a value clears it
+  useEffect(() => {
+    // only an error shown before this keystroke or pick is cleared, after the form has taken the value (clearing first would re-render the field before React reads it)
+    const clear = (e: Event) => { if ((e.target as HTMLElement | null)?.closest?.('.toasts')) return; const now = Date.now(); setTimeout(() => setToasts(t => t.some(x => x.kind === 'err' && (x.at ?? 0) < now) ? t.filter(x => !(x.kind === 'err' && (x.at ?? 0) < now)) : t)) }
+    document.addEventListener('input', clear, true); document.addEventListener('change', clear, true)
+    return () => { document.removeEventListener('input', clear, true); document.removeEventListener('change', clear, true) }
+  }, [])
   const userRef = useRef(prefs.currentUser); userRef.current = prefs.currentUser
   const act = useCallback((fn: (d: Data) => unknown, ok?: string | (() => string), opts?: { quiet?: boolean }) => {
     // server mode: only flows moved to the server may change the books, so nothing is kept in one browser alone

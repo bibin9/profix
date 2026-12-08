@@ -6,10 +6,12 @@ import type { Data, Item } from './types'
 import { VAT_RATE } from './engine'
 import { statementOfAccount } from './tax'
 
-export type DocKind = 'tax-invoice' | 'proforma' | 'credit-note' | 'delivery-note'
+export type DocKind = 'tax-invoice' | 'proforma' | 'credit-note' | 'delivery-note' | 'enquiry' | 'quotation' | 'sales-order'
 const TITLE: Record<DocKind, [string, string]> = {
   'tax-invoice': ['Tax Invoice', 'فاتورة ضريبية'], proforma: ['Proforma Invoice', 'فاتورة مبدئية'],
   'credit-note': ['Tax Credit Note', 'إشعار دائن ضريبي'], 'delivery-note': ['Delivery Note', 'إذن تسليم'],
+  // each stage from enquiry to invoice can be printed (UAT 8 Dec)
+  enquiry: ['Customer Enquiry', 'استفسار العميل'], quotation: ['Quotation', 'عرض سعر'], 'sales-order': ['Sales Order', 'أمر بيع'],
 }
 /** Arabic beside each English label, as UAE tax invoices are usually printed. */
 const AR: Record<string, string> = {
@@ -17,7 +19,7 @@ const AR: Record<string, string> = {
   'Taxable amount': 'المبلغ الخاضع للضريبة', 'VAT rate': 'نسبة الضريبة', VAT: 'الضريبة', Total: 'الإجمالي', 'Total excluding VAT': 'الإجمالي بدون الضريبة',
   'Total including VAT': 'الإجمالي شامل الضريبة', 'Prepared by': 'أعدّه', 'Authorised signatory': 'المفوض بالتوقيع', 'Received by (name, signature, date)': 'استلمه (الاسم والتوقيع والتاريخ)',
   'Statement of Account': 'كشف حساب', 'Opening balance': 'الرصيد الافتتاحي', 'Closing balance': 'الرصيد الختامي', Debit: 'مدين', Credit: 'دائن', Balance: 'الرصيد', Details: 'التفاصيل',
-  'Not due': 'غير مستحق', 'Over 90': 'أكثر من 90', 'Amount due': 'المبلغ المستحق', 'Zero rated (export)': 'خاضع لنسبة الصفر (تصدير)',
+  Customer: 'العميل', 'Not due': 'غير مستحق', 'Over 90': 'أكثر من 90', 'Amount due': 'المبلغ المستحق', 'Zero rated (export)': 'خاضع لنسبة الصفر (تصدير)',
 }
 const bi = (en: string) => `${esc(en)}${AR[en] ? `<span class="ar" dir="rtl">${AR[en]}</span>` : ''}`
 export interface PrintSpec {
@@ -88,7 +90,7 @@ export function docHtml(d: Data, p: PrintSpec): string {
     ? `<div class="qr" data-qr="${esc(invoiceQrPayload(c.legalName, c.trn, p.date, net + vat, vat))}">${qrSvg(invoiceQrPayload(c.legalName, c.trn, p.date, net + vat, vat))}<br>Scan: seller, TRN, date, total, VAT</div>` : '<div></div>'
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(TITLE[p.kind][0])} ${esc(p.no)}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body>
   ${header(d, TITLE[p.kind])}
-  <div class="grid"><div class="box"><h3>${bi(p.kind === 'delivery-note' ? 'Deliver to' : 'Bill to')}</h3><b>${esc(cust?.name)}</b><br>${esc(cust?.contact)} · ${esc(cust?.phone)}<br>${esc(cust?.city)}${cust?.trn ? `<br>TRN ${esc(cust.trn)}` : ''}${!rate && priced ? `<br><b>${bi('Zero rated (export)')}</b>` : ''}</div>
+  <div class="grid"><div class="box"><h3>${bi(p.kind === 'delivery-note' ? 'Deliver to' : p.kind === 'enquiry' || p.kind === 'quotation' ? 'Customer' : 'Bill to')}</h3><b>${esc(cust?.name)}</b><br>${esc(cust?.contact)} · ${esc(cust?.phone)}<br>${esc(cust?.city)}${cust?.trn ? `<br>TRN ${esc(cust.trn)}` : ''}${!rate && priced ? `<br><b>${bi('Zero rated (export)')}</b>` : ''}</div>
   <div class="box"><h3>${bi('Document')}</h3><table>${[['Number', p.no], ['Date', dmy(p.date)], ...p.meta].map(([k, v]) => `<tr><td class="m" style="border:0;padding:1px 0">${esc(k)}${AR[k] ? ` <span dir="rtl">${AR[k]}</span>` : ''}</td><td style="border:0;padding:1px 0"><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
   <table><thead><tr><th>#</th><th>${bi('Item')}</th><th class="n">${bi('Qty')}</th>${priced ? `<th class="n">${bi('Unit price')}</th><th class="n">${bi('Taxable amount')}</th><th class="n">${bi('VAT rate')}</th><th class="n">${bi('VAT')}</th><th class="n">${bi('Total')} (AED)</th>` : ''}</tr></thead><tbody>${rows}</tbody></table>
   ${priced ? `<div class="end">${qr}<table class="tot"><tr><td>${bi('Total excluding VAT')}</td><td class="n">${sign}AED ${aed(net)}</td></tr><tr><td>${bi('VAT')} ${rate ? Math.round(rate * 100) : 0}%</td><td class="n">${sign}AED ${aed(vat)}</td></tr><tr><td>${bi('Total including VAT')}</td><td class="n">${sign}AED ${aed(net + vat)}</td></tr></table></div>${p.fx ? `<div class="fxp" data-fx="${esc(p.fx.currency)}" style="text-align:right;margin-top:4px">Total in ${esc(p.fx.currency)}: <b>${sign}${esc(p.fx.currency)} ${aed(Math.round((net + vat) / p.fx.rate * 100) / 100)}</b> <span class="m">· 1 ${esc(p.fx.currency)} = AED ${p.fx.rate}</span></div>` : ''}` : ''}

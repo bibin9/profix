@@ -1,3 +1,4 @@
+import { printSalesOrder } from '../lib/salesPrint'
 import { returnable } from '../lib/buying'
 import { ProfileLink } from '../components/ProfileLink'
 import { ApplyAdvancePanel } from './Advance'
@@ -60,8 +61,30 @@ export function PartyBlock({ title, id, type }: { title: string; id: string; typ
       <AsideRow label="Phone">{p.phone}</AsideRow>
       <AsideRow label="Credit terms">{p.creditDays} days</AsideRow>
       {p.trn && <AsideRow label="TRN">{p.trn}</AsideRow>}
+      <PartyBalance type={type} id={id} />
     </AsideBlock>
   )
+}
+/** A customer's or supplier's balance beside where they are picked on a document: what is open, how much is overdue,
+ *  and the credit limit (UAT 8 Dec: "party balance"). */
+export function PartyBalance({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
+  const { idx } = useApp()
+  const d = idx.data
+  const p = (type === 'customers' ? idx.customers : idx.suppliers).get(id)
+  if (!p) return null
+  const now = today()
+  const open = type === 'customers'
+    ? d.invoices.filter(i => i.customerId === id).map(i => ({ bal: invoiceBalance(i), due: i.dueDate }))
+    : d.bills.filter(b => b.supplierId === id).map(b => ({ bal: billBalance(b), due: b.dueDate }))
+  const bal = round2(open.reduce((t, x) => t + x.bal, 0))
+  const overdue = round2(open.filter(x => x.bal > 0.005 && x.due && x.due < now).reduce((t, x) => t + x.bal, 0))
+  const limit = type === 'customers' ? p.creditLimit ?? 0 : 0
+  return <div className="party-bal small" data-testid={`party-balance-${type}`}>
+    <span>{type === 'customers' ? (bal < 0 ? 'In credit' : 'Owes you') : (bal < 0 ? 'Owes you' : 'You owe')} <b data-testid="party-balance-amt">{fmtAED(Math.abs(bal))}</b></span>
+    {overdue > 0 && <span className="warn-text">Overdue <b>{fmtAED(overdue)}</b></span>}
+    {limit > 0 && <span>Credit limit <b>{fmtAED(limit)}</b></span>}
+    <span className="muted">{p.creditDays} days credit</span>
+  </div>
 }
 function ScopeLine() { const s = useScope(); return <span className="muted small">Working in <b>{s.branch}</b> · {s.warehouse}</span> }
 const WhSelect = ({ value, onChange, label, exclude, testid }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string }) => {
@@ -349,7 +372,7 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
   return (
     <Drawer wide dirty={server && lines.length > 0} title="New purchase order" subtitle={<ScopeLine />} footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save}>Issue purchase order</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier"><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier"><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
         <WhSelect label="Deliver to" value={wh} onChange={setWh} />
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />
@@ -449,15 +472,29 @@ export function POView({ id }: { id: string }) {
 
 /* =================== SALES ORDER =================== */
 /** Order → invoice → delivery note, as a strip of three linked papers, so the salesperson always sees where the sale is and what comes next. */
-function FlowStrip({ steps, hint }: { steps: { label: string; doc: string; done: boolean; onOpen?: () => void }[]; hint?: string }) {
+type FlowStep = { label: string; doc: string; done: boolean; onOpen?: () => void; testid?: string }
+function FlowStrip({ steps, hint }: { steps: FlowStep[]; hint?: string }) {
   const cur = steps.findIndex(x => !x.done)
   return <div className="flow-strip" data-testid="flow-strip">
-    <ol>{steps.map((x, i) => <li key={x.label} className={cx(x.done && 'done', i === cur && 'now')}>
+    <ol style={steps.length !== 3 ? { gridTemplateColumns: `repeat(${steps.length}, 1fr)` } : undefined}>{steps.map((x, i) => <li key={x.label} className={cx(x.done && 'done', i === cur && 'now')} data-testid={x.testid}>
       <span className="fs-dot" aria-hidden>{x.done ? '✓' : i + 1}</span>
-      <span className="fs-txt"><b>{x.label}</b>{x.onOpen && x.doc ? <button className="link small" onClick={x.onOpen}>{x.doc}</button> : <span className="small muted">{x.doc || (i === cur ? 'Next' : 'Not yet')}</span>}</span>
+      <span className="fs-txt"><b>{x.label}</b>{x.onOpen && x.doc ? <button className="link small" onClick={x.onOpen}>{x.doc}</button> : <span className="small muted">{x.doc || (x.done ? 'Done' : i === cur ? 'Next' : 'Not yet')}</span>}</span>
     </li>)}</ol>
     {hint && <p className="fs-hint small">{hint}</p>}
   </div>
+}
+/** The enquiry and quotation an order came from, as the first papers of the same strip, so the whole way from enquiry to invoice reads in one line (UAT 8 Dec). */
+function useUpstream(soId?: string): FlowStep[] {
+  const { idx, openDrawer } = useApp()
+  const d = idx.data
+  const so = soId ? d.salesOrders.find(x => x.id === soId) : undefined
+  if (!so) return []
+  const q = d.quotations.find(x => x.id === so.quoteId) ?? d.quotations.find(x => x.soId === so.id)
+  const e = q?.enquiryId ? d.enquiries.find(x => x.id === q.enquiryId) : d.enquiries.find(x => x.quoteId && x.quoteId === q?.id)
+  return [
+    ...(e ? [{ label: 'Enquiry', doc: e.no, done: true, onOpen: () => openDrawer({ kind: 'enquiry', id: e.id }), testid: 'journey-enquiry' }] : []),
+    ...(q ? [{ label: 'Quotation', doc: q.no, done: true, onOpen: () => openDrawer({ kind: 'quote', id: q.id }), testid: 'journey-quote' }] : []),
+  ]
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
 export function SONew({ direct, customerId: preCust }: { direct?: boolean; customerId?: string } = {}) {
@@ -565,7 +602,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
               {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
               <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from"><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect></dd>
               <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} testid="so" /></dd>
-              <dt>Salesman</dt><dd><select value={salesmanId} onChange={e => setSalesman(e.target.value)} data-testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">Not tagged</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name} · {s.area}</option>)}</select></dd>
+              <dt>Salesman</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">Not tagged</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
               {direct && <><dt>Sale type</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label="Sale type" title="Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days."><option value="credit">Credit sale{cust ? ` (${cust.creditDays} days)` : ''}</option><option value="cash">Cash sale (due today)</option></select></dd></>}
             </dl>
           </div>
@@ -608,6 +645,7 @@ export function SOView({ id }: { id: string }) {
   const so = idx.data.salesOrders.find(x => x.id === id)
   const nav = useDocNav('Sales order', idx.data.salesOrders, id, 'so')
   const [part, setPart] = useState<Record<string, string>>({})
+  const upstream = useUpstream(id)
   if (!so) return <Drawer title="Sales order not found"><p>This order no longer exists.</p></Drawer>
   const dels = so.serverDeliveries ?? deliveriesOf(so)
   const shipped = (sku: string) => dels.reduce((s, x) => s + x.event.lines.filter(l => l.sku === sku).reduce((a, l) => a + l.qty, 0), 0)
@@ -673,14 +711,15 @@ export function SOView({ id }: { id: string }) {
         {canInvoice && <Btn perm={pp(['sales', 'post'])} variant={pendingDn.length ? undefined : 'primary'} icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice" onClick={() => raise()}>{invs.length ? 'Invoice the rest' : 'Create invoice'}</Btn>}
         {canDeliver && <Btn perm={pp(['sales', 'post'])} icon={<Truck size={16} />} disabled={busy} data-testid="so-deliver" onClick={() => deliver()}>{dels.length ? 'Deliver and invoice the rest' : 'Deliver and invoice together'}</Btn>}
         {out.length > 0 && so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={proforma} data-testid="so-proforma">Proforma invoice</Btn>}
+        {so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Print order</Btn>}
         {invs.length === 1 && !canInvoice && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'invoice', id: invs[0].id })}>Open invoice {invs[0].no}</Btn>}
       </Actions>}>
       <WorkflowBar doctype="so" id={so.id} />
       <FxLine fx={so.fx} total={round2(net * (1 + VAT_RATE))} what="sales order" />
-      {!hold && so.status !== 'Cancelled' && <FlowStrip steps={[{ label: 'Sales order', doc: so.no, done: true },
-        { label: 'Tax invoice', doc: invs.map(i => i.no).join(', '), done: invs.length > 0 && !toInv.length, onOpen: invs.length === 1 ? () => openDrawer({ kind: 'invoice', id: invs[0].id }) : undefined },
-        { label: 'Delivery note', doc: dels.map(x => x.event.no).join(', '), done: so.status === 'Delivered' }]}
-        hint={pendingDn.length ? `Invoice ${pendingDn.map(i => i.no).join(', ')} is raised. Send the delivery note when the goods leave ${idx.whs.get(so.wh)?.name}.` : canInvoice && !invs.length ? 'Next: create the tax invoice from this order. The delivery note follows from the invoice.' : canInvoice ? 'Part of the order is invoiced. Invoice the rest when ready.' : ''} />}
+      {!hold && so.status !== 'Cancelled' && <div data-testid="so-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, testid: 'journey-so' },
+        { label: 'Tax invoice', doc: invs.map(i => i.no).join(', '), done: invs.length > 0 && !toInv.length, onOpen: invs.length === 1 ? () => openDrawer({ kind: 'invoice', id: invs[0].id }) : undefined, testid: 'journey-invoice' },
+        { label: 'Delivery note', doc: dels.map(x => x.event.no).join(', '), done: so.status === 'Delivered', testid: 'journey-delivery' }]}
+        hint={pendingDn.length ? `Invoice ${pendingDn.map(i => i.no).join(', ')} is raised. Send the delivery note when the goods leave ${idx.whs.get(so.wh)?.name}.` : canInvoice && !invs.length ? 'Next: create the tax invoice from this order. The delivery note follows from the invoice.' : canInvoice ? 'Part of the order is invoiced. Invoice the rest when ready.' : ''} /></div>}
       {hold && <div className="banner warn" data-testid="so-hold"><b>On credit hold.</b> This order takes the customer over their credit limit. The Owner or Finance Manager can release it below; until then it cannot be delivered.</div>}
       {hold && !server && <ApprovalBox approvalId={so.approvalId} />}
       {hold && server && (can('finance', 'post') ? <div className="inline-form" data-testid="so-release-box">
@@ -717,6 +756,7 @@ export function InvoiceView({ id }: { id: string }) {
   const inv = idx.data.invoices.find(i => i.id === id)
   const nav = useDocNav('Invoice', idx.data.invoices, id, 'invoice')
   const [amt, setAmt] = useState('')
+  const upstream = useUpstream(inv?.soId)
   if (!inv) return <Drawer title="Invoice not found"><p>This invoice no longer exists.</p></Drawer>
   const bal = invoiceBalance(inv)
   const late = Math.max(0, Math.round((Date.parse(today()) - Date.parse(inv.dueDate)) / 86400000))
@@ -753,10 +793,10 @@ export function InvoiceView({ id }: { id: string }) {
         {inv.deliverLater && dlEvent && <Btn icon={<Printer size={16} />} onClick={printDn} data-testid="inv-print-dn">Print delivery note</Btn>}
         {canReturn && (server ? can('finance', 'create') : can('sales', 'post')) && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-return">Return goods</Btn>}
       </Actions>}>
-      {so && !inv.posShiftId && <FlowStrip steps={[{ label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }) },
-        { label: 'Tax invoice', doc: inv.no, done: true },
-        { label: 'Delivery note', doc: inv.deliveryNo ?? '', done: !waiting }]}
-        hint={waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : ''} />}
+      {so && !inv.posShiftId && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },
+        { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' },
+        { label: 'Delivery note', doc: inv.deliveryNo ?? '', done: !waiting, testid: 'journey-delivery' }]}
+        hint={waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : ''} /></div>}
       <KV items={[['Invoice date', fmtDate(inv.date)], ['Due date', `${fmtDate(inv.dueDate)}${late && bal > 0 ? ` (${late} days overdue)` : ''}`], ['Net', fmtAED(inv.net)], [VAT_LABEL, fmtAED(inv.vat)], ['Total', fmtAED(inv.total)], ['Paid', fmtAED(inv.paid)],
         ...(inv.credits ? [['Credit notes', fmtAED(inv.credits)] as [string, React.ReactNode]] : []), [bal < 0 ? 'Credit due to customer' : 'Balance due', <b key="b" data-testid="inv-balance">{fmtAED(Math.abs(bal))}</b>]]} />
       {inv.serviceLines && <Section title="Lines">
