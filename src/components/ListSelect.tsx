@@ -37,10 +37,14 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
     <span className="ms-pick">
       <select {...rest} value={value} data-testid={testid} title={def?.canCreate ? `Alt+C: add to ${label}` : undefined}
         onKeyDown={e => { if (e.altKey && e.code === 'KeyC' && def?.canCreate) { e.preventDefault(); setAdding({ name: '', code: '' }) } rest.onKeyDown?.(e) }}
-        onChange={e => { if (e.target.value === NEW) setAdding({ name: '', code: '' }); else onChange(e.target.value) }}>
+        onChange={e => { if (e.target.value === NEW) setAdding({ name: e.target.dataset.typed?.trim() ?? '', code: '' }); else onChange(e.target.value) }}>
         {blank !== false && <option value="">{blank}</option>}
-        {opts.map(v => <option key={v.code} value={v.code}>{v.name}{v.code !== v.name ? ` (${v.code})` : ''}{v.active ? '' : ' (inactive)'}</option>)}
-        {def?.canCreate && <option value={NEW}>+ New {one}…</option>}
+        {/* "+ New …" at the top, under the blank line (or the first value, where there is no blank), so a long list never buries it (8 Dec) */}
+        {(() => {
+          const rows = opts.map(v => <option key={v.code} value={v.code}>{v.name}{v.code !== v.name ? ` (${v.code})` : ''}{v.active ? '' : ' (inactive)'}</option>)
+          if (def?.canCreate) rows.splice(blank === false ? Math.min(1, rows.length) : 0, 0, <option key={NEW} value={NEW}>+ New {one}…</option>)
+          return rows
+        })()}
       </select>
       {adding && <Modal title={`New ${one}`} onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn>

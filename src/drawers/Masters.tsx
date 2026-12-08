@@ -28,7 +28,7 @@ import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
 import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
 
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
-export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
+export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; typed?: string }) {
   const { idx, act, openDrawer, closeDrawer, setPicked, user, can, prefs, server, serverAct, toast } = useApp()
   const existing = sku ? idx.items.get(sku) : undefined
   // opening stock can be entered here while the item has no stock movement yet (a new item, or one set up but never stocked)
@@ -43,7 +43,7 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const splitLeft = split ? Number(osTotal) - Object.values(split).reduce((t, v) => t + (Number(v) || 0), 0) : 0
   const openSplit = () => { const first = blankOs().wh; setSplit(Object.fromEntries(os.filter(l => Number(l.qty) > 0).map(l => [l.wh, l.qty]).concat(os.some(l => Number(l.qty) > 0) ? [] : [[first, osTotal]]))) }
   const applySplit = () => { if (!split || splitLeft !== 0) return; const rate = os.find(l => l.rate)?.rate ?? ''; const ls = Object.entries(split).filter(([, q]) => Number(q) > 0).map(([wh, qty]) => ({ ...blankOs(), wh, qty, rate })); setOs(ls.length ? ls : [blankOs()]); setSplit(null) }
-  const [f, setF] = useState<Item>(existing ?? { sku: '', name: '', barcode: '', uom: 'PCS', cost: 0, price: 0, reorderLevel: 10,
+  const [f, setF] = useState<Item>(existing ?? { sku: '', name: typed?.trim() ?? '', barcode: '', uom: 'PCS', cost: 0, price: 0, reorderLevel: 10,
     // the demo's usual class; on the server only when the company has it on its lists
     ...(!server || listValues(idx.data, 'item_group', 'Lighting').some(g => g.code === 'Indoor Lighting') ? { category: 'Lighting', group: 'Indoor Lighting' } : { category: '', group: '' }) })
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
@@ -75,19 +75,18 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const [more, setMore] = useState(false)
   const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={save}>{existing ? 'Save changes' : 'Create item'}</Btn>
   if (pick && !existing && !more) return (
-    <Drawer quick title="New item" subtitle="Key details now. The rest can be added later from Masters › Items." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
+    <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-item">
         <Field label="SKU" required={server}><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Stock unit" required={server}><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         {server && <Field label="Stock category" required><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>}
-        <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
-        <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
       </div>
+      <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Cost, price, barcode, packs and the rest are under More details, or later in Masters › Items.</p>
     </Drawer>
   )
   return (
-    <Drawer full={!pick} wide={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions>{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
@@ -216,10 +215,10 @@ function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; o
 }
 
 const STAGES: LeadStage[] = ['Lead', 'Qualified', 'Customer', 'Inactive']
-export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers'; id?: string; pick?: string }) {
+export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'suppliers'; id?: string; pick?: string; typed?: string }) {
   const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct, toast } = useApp()
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
-  const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(existing ?? { name: '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? 'Lead' : undefined })
+  const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(existing ?? { name: typed?.trim() ?? '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? 'Lead' : undefined })
   const s = (k: keyof Party) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: k === 'creditDays' || k === 'creditLimit' ? Number(e.target.value) : k === 'priceListId' ? (e.target.value || undefined) : e.target.value }))
   const label = type === 'customers' ? 'customer' : 'supplier'
   const hasOpening = !!existing && (type === 'customers' ? idx.data.invoices.some(i => i.customerId === existing.id && i.opening) : idx.data.bills.some(b => b.supplierId === existing.id && b.opening))
@@ -255,21 +254,18 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
   const [more, setMore] = useState(false)
   const createBtn = <Btn variant="primary" onClick={save}>{existing ? 'Save changes' : `Create ${label}`}</Btn>
   if (pick && !existing && !more) return (
-    <Drawer quick title={`New ${label}`} subtitle={`Key details now. The rest can be added later from Masters › ${type === 'customers' ? 'Customers' : 'Suppliers'}.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
+    <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
-        <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
-        <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
-        <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-        {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
       </div>
+      <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Contact person, TRN, credit terms{type === 'customers' ? ', credit limit' : ''} and the rest are under More details, or later in Masters › {type === 'customers' ? 'Customers' : 'Suppliers'}.</p>
     </Drawer>
   )
   return (
-    <Drawer full={!pick} wide={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions>{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
@@ -373,9 +369,9 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
   )
 }
 
-export function WarehouseForm({ pick }: { pick?: string }) {
+export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }) {
   const { idx, act, closeDrawer, prefs, setPicked, server, serverAct, toast } = useApp()
-  const [f, setF] = useState({ code: '', name: '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0].id })
+  const [f, setF] = useState({ code: '', name: typed?.trim() ?? '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0].id })
   const saveOnServer = () => { const miss = missingFields([['Branch', f.branchId], ['Warehouse code', f.code], ['Warehouse name', f.name]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return } return saveWh() }
   const saveWh = () => void serverAct(() => warehouseOnServer(f), `Warehouse ${f.name} created.`).then(r => { if (r) { if (pick) setPicked(pick, r.id); closeDrawer() } })
   return (
@@ -402,10 +398,10 @@ export function BranchForm() {
     </Drawer>
   )
 }
-export function AccountForm({ pick, type, groupId }: { pick?: string; type?: AccountType; groupId?: string }) {
+export function AccountForm({ pick, type, groupId, typed }: { pick?: string; type?: AccountType; groupId?: string; typed?: string }) {
   const { act, closeDrawer, setPicked, data, server, serverAct, toast } = useApp()
   const first = groupId ?? (type === 'Asset' ? 'g-current-assets' : type === 'Liability' ? 'g-current-liab' : type === 'Equity' ? 'g-capital' : type === 'Income' ? 'g-indirect-inc' : 'g-indirect-exp')
-  const [f, setF] = useState({ name: '', groupId: first })
+  const [f, setF] = useState({ name: typed?.trim() ?? '', groupId: first })
   const opts = groupOptions(data, type)
   const g = groupById(data, f.groupId)
   // the ledger code comes from the group (and sub-group) chosen: nobody types it in
@@ -524,11 +520,11 @@ export function AccountEditForm({ code }: { code: string }) {
   )
 }
 
-export function UnitForm({ pick, compound }: { pick?: string; compound?: boolean }) {
+export function UnitForm({ pick, compound, typed }: { pick?: string; compound?: boolean; typed?: string }) {
   const { idx, act, closeDrawer, setPicked, server, serverAct } = useApp()
   const simple = simpleUnits(idx.data)
   const [type, setType] = useState<'simple' | 'compound'>(compound ? 'compound' : 'simple')
-  const [f, setF] = useState({ symbol: '', name: '', whole: true })
+  const [f, setF] = useState({ symbol: (typed ?? '').toUpperCase().replace(/\s+/g, ''), name: '', whole: true })
   const [c, setC] = useState({ first: '', factor: 0, second: '' })
   const save = () => {
     if (server && type === 'compound') { void serverAct(() => compoundUnitOnServer(c), r => `Unit ${r.code} added.`).then(r => { if (r) closeDrawer() }); return }

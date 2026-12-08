@@ -281,6 +281,12 @@ html.presentation .dt { font-size: 1em; }
 .drawer.drawer-quick { inset: 0; margin: auto; width: min(480px, 94vw); height: fit-content; max-height: 88vh; border-radius: 12px; overflow: hidden; animation: quick-pop .14s ease-out; box-shadow: 0 18px 48px rgba(15, 27, 45, .3); }
 .drawer-quick .form-grid { grid-template-columns: 1fr 1fr; }
 .drawer-quick .quick-note { margin: 0 0 10px; }
+/* the full form of a record opened from a document (More details): still a popup over the document, just bigger */
+.drawer.drawer-quick.drawer-quick-big { width: min(900px, 96vw); height: 88vh; display: flex; flex-direction: column; }
+.drawer-quick-big .drawer-body { flex: 1; overflow: auto; }
+.drawer-quick-big .form-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.drawer-quick .form-grid > * { min-width: 0; }
+@media (max-width: 560px) { .drawer-quick .form-grid, .drawer-quick-big .form-grid { grid-template-columns: minmax(0, 1fr); } }
 @keyframes quick-pop { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes slide { from { transform: translateX(24px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
