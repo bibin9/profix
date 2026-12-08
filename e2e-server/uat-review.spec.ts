@@ -577,3 +577,62 @@ test('8 Dec request: global search on the home page and in the top bar finds mas
   await expect(page.locator('.topbar .search-empty')).toContainText('No matches')
   await shot(page, 'req-search-sales-role-branch')
 })
+
+test('8 Dec request: list pages search, filter by date range, sort by column and page through 50 at a time, keeping their own filters', async ({ page }) => {
+  await signIn(page, 'layla')
+  // 55 invoices today for one customer, so the list runs past one page
+  for (let i = 0; i < 55; i++) expect((await page.request.post('/api/sales-invoices', { data: { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '1', unitPrice: String(30 + i) }] } })).status()).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.goto('/#/sales/invoices')
+  const rows = page.locator('.table-card table.dt tbody tr')
+  await expect(page.getByTestId('grid-pager')).toBeVisible()
+  await expect(rows).toHaveCount(50)
+  const count = Number((await page.locator('.chips-count').first().innerText()).match(/\d+/)![0])
+  expect(count).toBeGreaterThanOrEqual(55)
+  await expect(page.getByTestId('grid-page')).toHaveText(`1 / ${Math.ceil(count / 50)}`)
+  await shot(page, 'req-grid-page-1')
+  await page.getByTestId('grid-next').click()
+  await expect(rows).toHaveCount(count - 50)
+  await page.getByTestId('grid-prev').click()
+  await expect(rows).toHaveCount(50)
+  // newest first: the last invoice saved is at the top of page 1
+  const todayTxt = await rows.first().locator('td').nth(1).innerText()
+  // date range: Today keeps only today's invoices (55 or more); Last month none of them; a custom range of today, the same as Today
+  const n = async () => Number((await page.locator('.chips-count').first().innerText()).match(/\d+/)![0])
+  await page.getByTestId('grid-date').selectOption('Today')
+  await expect.poll(n).toBeGreaterThanOrEqual(55)
+  const todayN = await n()
+  for (const t of await rows.locator('td:nth-child(2)').allInnerTexts()) expect(t).toBe(todayTxt)
+  await page.getByTestId('grid-date').selectOption('Last month')
+  await expect.poll(n).toBeLessThan(todayN)
+  for (const t of await rows.locator('td:nth-child(2)').allInnerTexts()) expect(t).not.toBe(todayTxt)
+  await page.getByTestId('grid-date').selectOption('Custom')
+  const d = new Date().toISOString().slice(0, 10)
+  await page.getByTestId('grid-from').fill(d)
+  await page.getByTestId('grid-to').fill(d)
+  await expect.poll(n).toBe(todayN)
+  await shot(page, 'req-grid-custom-range')
+  await page.getByTestId('grid-date').selectOption('All dates')
+  // search: the customer's name narrows the list
+  const c3 = (await apiGet<{ name: string }>(page, '/customers/c3')).name
+  await page.getByTestId('grid-search').fill(c3)
+  await expect(rows.first()).toContainText(c3)
+  for (const t of await rows.allInnerTexts()) expect(t).toContain(c3)
+  // sort by a column header: invoice number ascending then descending
+  await page.getByTestId('grid-search').fill('')
+  const header = page.locator('.table-card thead th button.th-btn').first()
+  await header.click()
+  const first = await rows.first().locator('td').first().innerText()
+  await header.click()
+  const firstDesc = await rows.first().locator('td').first().innerText()
+  expect(first.localeCompare(firstDesc, undefined, { numeric: true })).toBeLessThan(0)
+  await shot(page, 'req-grid-sorted')
+  // other lists have the same tools
+  for (const r of ['/#/procurement/orders', '/#/masters/customers', '/#/finance/bills', '/#/finance/receipts']) {
+    await page.goto(r)
+    await expect(page.getByTestId('grid-search')).toBeVisible()
+  }
+  await expect(page.getByTestId('grid-date')).toBeVisible()
+  await shot(page, 'req-grid-receipts')
+})

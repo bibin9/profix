@@ -2147,3 +2147,10 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .search.search-home input { font-size: 16px; }
 .search.search-home .search-pop { max-height: 60vh; }
 @media print { .home-search-wrap { display: none; } }
+
+/* Shared list tools: date range and pages */
+.grid-dates { display: inline-flex; align-items: center; gap: 8px; }
+.grid-dates select, .grid-dates input { height: 36px; border-radius: 8px; border: 1px solid var(--field-line, #8a96a8); padding: 0 8px; background: var(--surface, #fff); color: var(--text); }
+.grid-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--line); }
+.grid-pager select { height: 32px; border-radius: 8px; border: 1px solid var(--field-line, #8a96a8); padding: 0 6px; background: var(--surface, #fff); color: var(--text); }
+@media print { .grid-pager, .grid-dates { display: none; } }

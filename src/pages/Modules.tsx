@@ -6,8 +6,8 @@ import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, 
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { useMemo, useState } from 'react'
-import { Plus, Search, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
+import { useState } from 'react'
+import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { t } from '../lib/i18n'
@@ -45,7 +45,8 @@ import { CostCentresPage, BudgetsPage, AssetsPage, PeriodClosePage, ClaimsPage, 
 import { ChequesPage, StatementsPage, Vat201Page, CorporateTaxPage, OpeningBalancesPage } from './Tax'
 import { EInvoicingPage } from './EInvoicing'
 import { Employees, Documents, AttendancePage, LeavePage, PayrollPage, Gratuity } from './HR'
-import { DataTable, type Col, type Row, type Sort, type RowAction } from '../components/DataTable'
+import { DataTable, type Col, type Row, type RowAction } from '../components/DataTable'
+import { useGridControls } from '../components/GridControls'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
 import { daysBetween, fmtAED, fmtQty, today, cx } from '../lib/util'
 import type { Item, ModuleId } from '../lib/types'
@@ -58,20 +59,19 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
   tabs?: { value: string; set: (v: string) => void; options: string[] }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
 }) {
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState<Sort>(null)
-  const shown = useMemo(() => { const s = q.trim().toLowerCase(); return s ? rows.filter(r => Object.values(r).some(v => typeof v === 'string' && v.toLowerCase().includes(s))) : rows }, [rows, q])
+  const g = useGridControls(rows, cols, { title, search })
   return (
     <div>
       <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={actions} />
       <div className="toolbar slim">
-        {search && <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={`Filter ${title}`} /></label>}
+        {g.searchBox}
         {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{o}</button>)}</div>}
-        <span className="chips-count">{shown.length} {t('records')}</span>
+        {g.dateBox}
+        <span className="chips-count">{g.count} {t('records')}</span>
         <DensityToggle />
       </div>
-      <div className="card table-card"><DataTable cols={cols} rows={shown} sort={sort} onSort={setSort} onRowClick={onRow} empty={empty}
-        rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} /></div>
+      <div className="card table-card"><DataTable cols={cols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={empty}
+        rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
     </div>
   )
 }

@@ -60,10 +60,12 @@ export function toCsv(cols: Col[], rows: Row[]): string {
 }
 
 export interface RowAction { label: string; icon: ReactNode; onClick: (r: Row) => void; show?: (r: Row) => boolean }
-export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName }: {
+export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf }: {
   cols: Col[]; rows: Row[]; sort?: Sort; onSort?: (s: Sort) => void; groupBy?: string
   onRowClick?: (r: Row) => void; empty?: ReactNode; highlight?: (r: Row) => boolean; caption?: string; compact?: boolean
   rowActions?: RowAction[]; rowName?: (r: Row) => string
+  /** When the rows are one page of a longer list: the footer totals count all of these instead. */
+  totalsOf?: Row[]
 }) {
   const sorted = useMemo(() => sortRows(rows, cols, sort ?? null), [rows, cols, sort])
   const groups = useMemo(() => {
@@ -126,7 +128,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
         {hasTotals && sorted.length > 0 && (
           <tfoot>
             <tr>
-              {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{c.total ? totalOf(c, sorted) : i === 0 ? `Total (${sorted.length} rows)` : null}</td>)}
+              {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? `Total (${(totalsOf ?? sorted).length} rows)` : null}</td>)}
               {rowActions && <td className="acts-cell" />}
             </tr>
           </tfoot>

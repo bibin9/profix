@@ -1200,7 +1200,10 @@ test('UAE finance: post-dated cheque, statement of account, VAT 201 with reverse
   await page.getByTestId('ob-post').click()
   await expect(page.getByText(/OB-0001 · go-live/)).toBeVisible()
   await page.goto('/#/sales/invoices')
+  // the list opens newest first, 50 to a page (8 Dec request): an old opening invoice is found with the list search
+  await page.getByTestId('grid-search').fill('OLD-7781')
   await expect(page.getByRole('cell', { name: 'OLD-7781', exact: true })).toBeVisible()
+  await page.getByTestId('grid-search').fill('')
 
   // tax invoice prints with Arabic and a QR code
   await page.getByRole('row').filter({ hasText: /INV-/ }).first().click()
