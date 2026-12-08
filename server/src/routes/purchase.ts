@@ -338,7 +338,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const docNo = await nextDocNo(tx, p.companyId, 'GRN', b.date)
       await tx.query(`INSERT INTO goods_receipt (company_id, id, doc_no, doc_date, po_id, supplier_id, wh, delivery_note, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [p.companyId, rid, docNo, b.date, id, o.supplierId, o.wh, b.deliveryNote, p.userId])
-      const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: o.supplierId }
+      const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: o.supplierId, sourceId: id }
       let total = D(0)
       for (const l of rows) {
         const it = await stockItem(tx, p.companyId, l.sku)

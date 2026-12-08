@@ -116,7 +116,7 @@ interface SDeal { id: string; docNo: string; title: string; customerId: string; 
 interface SReceipt { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
-interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string }[]
+interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; kind?: string; reserved?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
   deliveries?: { id: string; docNo: string; date: string; invoiceId: string; lines: { sku: string; qty: string }[] }[] }
 interface SPO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[]
   grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
@@ -306,7 +306,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // orders with their warehouse and lines (the lists have neither)
   // (the lists come with ?full=1, so each order already has its warehouse and lines: one request per list, not per order)
   const wh0 = d.warehouses[0]?.id ?? ''
-  d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...(l.lineNo ? { lineNo: l.lineNo } : {}) })), ...fxOf(s),
+  d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...soLineBackOrder(l) })), ...fxOf(s),
     ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId, event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p),
     ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
@@ -1001,3 +1001,22 @@ export const cashCollectionOnServer = (q: { from?: string; to?: string; salesman
   api<SCashCollection>('GET', `/sales/cash-collection?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString()}`)
 export const cashCollectDaysOnServer = () => api<{ cashCollectDays: number }>('GET', '/settings/cash-collection')
 export const setCashCollectDaysOnServer = (cashCollectDays: number) => api<{ cashCollectDays: number }>('PUT', '/settings/cash-collection', { cashCollectDays })
+
+/** Back orders (Inventory › Back Orders): open order lines waiting for stock, with one-step sourcing. */
+export interface SBackOrder {
+  soId: string; soNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; lineNo: number
+  sku: string; name: string; uom: string; ordered: string; reserved: string; backOrdered: string
+  sourceType: 'po' | 'transfer' | null; sourceId: string | null; sourceNo: string | null; expected: string | null
+  elsewhere: { wh: string; name: string; free: string }[]; lastSupplier: { id: string; name: string; unitPrice: string } | null; actions: string[]
+}
+/** What the server says an order line holds and still waits for (open orders only), and how it is being sourced. */
+function soLineBackOrder(l: NonNullable<SSO['lines']>[number]) {
+  if (l.backOrdered === undefined || (l.kind && l.kind !== 'stock')) return {}
+  return { allocated: n(l.reserved), backOrdered: n(l.backOrdered),
+    ...(l.boSourceNo || l.boExpected ? { boSource: { ...(l.boSourceType ? { type: l.boSourceType } : {}), ...(l.boSourceId ? { id: l.boSourceId } : {}), ...(l.boSourceNo ? { no: l.boSourceNo } : {}), ...(l.boExpected ? { expected: l.boExpected } : {}) } } : {}) }
+}
+export const backOrdersOnServer = (wh?: string) => api<SBackOrder[]>('GET', `/back-orders${wh ? `?wh=${encodeURIComponent(wh)}` : ''}`)
+export const backOrderCountOnServer = () => api<{ lines: number; orders: number }>('GET', '/back-orders/count')
+export const backOrderPoOnServer = (b: { soId: string; lineNo: number; supplierId: string; unitPrice?: number; expectedDate?: string }) => api<SBackOrder & { po: { id: string; docNo: string } }>('POST', '/back-orders/po', b)
+export const backOrderTransferOnServer = (b: { soId: string; lineNo: number; fromWh: string; expectedDate?: string }) => api<SBackOrder & { transfer: { id: string; docNo: string } }>('POST', '/back-orders/transfer', b)
+export const backOrderExpectedOnServer = (b: { soId: string; lineNo: number; date: string }) => api<SBackOrder>('POST', '/back-orders/expected', b)

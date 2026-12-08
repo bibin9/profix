@@ -103,6 +103,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Reorder level', meaning: 'The quantity at which you should order more. Below it, the item shows as low stock.' },
   { term: 'Stock transfer', meaning: 'Moving stock from one warehouse to another. It is dispatched first, then received.' },
   { term: 'In transit', meaning: 'Stock that has left one warehouse but has not yet been received at the other.' },
+  { term: 'Back order', meaning: 'The part of a confirmed sales order line that the warehouse does not have yet. It waits on Back Orders until stock comes in, and arriving stock goes to it before anyone else can sell it.' },
   { term: 'Pick list', meaning: 'A list for the storekeeper of what to take off the shelves for one or more orders, in the order to walk the warehouse.' },
   { term: 'Shelf location', meaning: 'Where an item sits in the warehouse, written aisle-rack-level, such as C-02-1. Also called a bin.' },
   { term: 'FEFO', meaning: 'First expiry, first out: send the batch that expires soonest first, so nothing goes out of date on the shelf.' },

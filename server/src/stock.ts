@@ -1,6 +1,7 @@
 import type { Tx } from './db.js'
 import { D, r2, r4, Decimal } from './money.js'
 import { badRequest, conflict, notFound } from './access.js'
+import { fillBackOrders } from './backorders.js'
 
 /** The stock engine: one ledger, company-wide moving average cost, no negative stock. */
 
@@ -102,7 +103,7 @@ export async function currentCost(tx: Tx, companyId: string, sku: string): Promi
   return D(s.rows[0]?.std_cost ?? 0)
 }
 
-interface MoveDoc { companyId: string; userId: string | null; date: string; docType: string; docId: string; docNo: string; partyId?: string | null }
+interface MoveDoc { companyId: string; userId: string | null; date: string; docType: string; docId: string; docNo: string; partyId?: string | null; /** The purchase order or transfer a receipt is for: back orders sourced by it are filled first. */ sourceId?: string }
 
 async function writeMove(tx: Tx, d: MoveDoc, m: { sku: string; wh: string; kind: string; qtyIn?: Decimal; qtyOut?: Decimal; unitCost: Decimal; value: Decimal; balance: Decimal; batchNo?: string }) {
   await tx.query(
@@ -230,6 +231,8 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
   const onHand = D(bal.on_hand).plus(f.qty)
   await tx.query('UPDATE stock_balance SET on_hand=$4, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3', [d.companyId, f.sku, f.wh, onHand.toFixed(4)])
   const value = r2(f.qty.mul(f.unitCost))
+  // stock coming in goes to orders waiting for it first (back orders): the line it was bought or moved for, then the oldest
+  await fillBackOrders(tx, d.companyId, f.sku, f.wh, [d.docId, d.sourceId ?? ''])
   if (!f.batches?.length) {
     await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyIn: f.qty, unitCost: r4(f.unitCost), value, balance: onHand })
     return { value }
