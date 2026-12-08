@@ -1,18 +1,11 @@
 import { useRef, useState, type SelectHTMLAttributes } from 'react'
 import { useApp } from '../lib/store'
 import { listValueOnServer } from '../lib/server'
-import { CURRENCIES } from '../lib/currency'
-import type { Data, ListValue } from '../lib/types'
+import { currencyOptions } from '../lib/currency'
+import type { ListValue } from '../lib/types'
 import { Btn, Field, Modal } from './ui'
 
 const NEW = '__new__'
-/** Every foreign currency a document or party may use: the built-in ones, then any added to the Currencies master on the server. */
-export function currencyOptions(d: Data): { code: string; name: string }[] {
-  const out = CURRENCIES.map(c => ({ code: c.code, name: c.name }))
-  for (const v of d.lists?.values ?? []) if (v.list === 'currency' && v.active && v.code !== 'AED' && !out.some(c => c.code === v.code)) out.push({ code: v.code, name: v.name })
-  return out
-}
-
 /**
  * A currency dropdown. Lists the built-in currencies and those in the Currencies master. On the server, a role that may
  * add to that master gets "+ New currency…": a popup over the form (code and name, the master's two required fields);
