@@ -52,6 +52,8 @@ test('R01 sales role: invoices part of a confirmed order from the order; no deli
   await expect(dr.getByTestId('so-invoice')).toHaveText('Create invoice')
   await expect(dr.getByTestId('so-deliver')).toHaveCount(0)
   await expect(dr.getByTestId('so-deliver-part')).toHaveCount(0)
+  // the hint names only the steps this role is offered
+  await expect(dr.getByTestId('so-part-hint')).toHaveText('Only part of the order this time? Enter the quantities, then invoice them. The warehouse sends the delivery note.')
   await dr.getByTestId('so-part-LED-12').fill('1')
   await shot(page, '700-so-sales-part-invoice')
   await dr.getByTestId('so-invoice-part').click()
@@ -77,6 +79,7 @@ test('R01 owner: delivers and invoices the rest in one click, then sends the del
   const dr = drawer(page)
   await expect(dr.locator('[data-testid^=so-send-dn-]')).toHaveCount(1)
   await expect(dr.getByTestId('so-deliver')).toHaveText('Deliver and invoice together')
+  await expect(dr.getByTestId('so-part-hint')).toContainText('or deliver and invoice them together')
   await shot(page, '702-so-owner-before-deliver')
   await dr.getByTestId('so-deliver').click()
   await expect(toast(page)).toContainText(/Delivered and invoiced: INV-\d{4}-\d{5} with delivery note DN-\d{4}-\d{5}/)
