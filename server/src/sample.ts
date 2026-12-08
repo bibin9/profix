@@ -51,6 +51,8 @@ export async function seedSample(d: Db, password: string) {
     for (const [code, name, contact, phone, email, city, creditDays, vat, country] of SAMPLE_SUPPLIERS)
       await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, vat_treatment, country) VALUES ('marwa',$1,'supplier',$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [`s${++n}`, code, name, contact, phone, email, city, creditDays, vat, country])
+    // the demo's price lists and payment terms (as migration 033 adds to an existing sample company); no customer is put on them
+    await seedPricing(tx)
     // New customer and supplier codes continue after the samples.
     await tx.query(`INSERT INTO doc_series (company_id, doc_type, year, prefix, next_no) VALUES ('marwa','CUSTOMER',0,'C',$1), ('marwa','SUPPLIER',0,'S',$2)`,
       [SAMPLE_CUSTOMERS.length + 1, SAMPLE_SUPPLIERS.length + 1])
@@ -83,4 +85,18 @@ export async function seedOpeningStock(d: Db, date = today()) {
         lines: [{ purpose: 'inventory', debit: total }, { purpose: 'opening', credit: total }] })
     }
   })
+}
+
+/** Two price lists (Wholesale 10% and Contractor 5% under standard) and three payment terms for the sample company. */
+async function seedPricing(tx: import('./db.js').Tx) {
+  for (const [id, name, note, f] of [['pl-wholesale', 'Wholesale', 'Distributors and resellers: 10% under standard', '0.90'], ['pl-contractor', 'Contractor', 'Fit-out and MEP contractors: 5% under standard', '0.95']] as const) {
+    await tx.query(`INSERT INTO price_list (company_id, id, name, note) VALUES ('marwa',$1,$2,$3)`, [id, name, note])
+    await tx.query(`INSERT INTO price_list_price (company_id, list_id, sku, price) SELECT company_id, $1, sku, round(sale_price * $2::numeric, 2) FROM item WHERE company_id='marwa' AND sale_price > 0`, [id, f])
+  }
+  const terms: [string, string, { label: string; pct: string; days: number }[]][] = [
+    ['pt-net30', 'Net 30', [{ label: 'Full amount', pct: '100', days: 30 }]],
+    ['pt-contract', 'Contract 40 / 50 / 10 retention', [{ label: 'On invoice', pct: '40', days: 0 }, { label: 'Second payment', pct: '50', days: 60 }, { label: 'Retention', pct: '10', days: 180 }]],
+    ['pt-supplier5050', 'Supplier 50 / 50', [{ label: 'First half', pct: '50', days: 15 }, { label: 'Second half', pct: '50', days: 60 }]],
+  ]
+  for (const [id, name, lines] of terms) await tx.query(`INSERT INTO payment_terms (company_id, id, name, lines) VALUES ('marwa',$1,$2,$3)`, [id, name, JSON.stringify(lines)])
 }

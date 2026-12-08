@@ -9,6 +9,7 @@ import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers } from '../stock.js'
 import { me } from '../app.js'
+import { partyTerms } from './pricing.js'
 import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn } from '../fx.js'
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
@@ -425,11 +426,13 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const payable = calc.taxable.plus(calc.vat).minus(rcVat)
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'BILL', b.date)
-      const due = b.dueDate ?? addDays(b.date, s.credit_days)
+      // a supplier with payment terms: the bill follows them unless a due date was typed on it
+      const terms = b.dueDate ? null : await partyTerms(tx, p.companyId, s.id, b.date)
+      const due = b.dueDate ?? terms?.due ?? addDays(b.date, s.credit_days)
       try {
-        await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, po_id, branch_id, subtotal, vat, total, notes, posted_by)
-                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-          [p.companyId, id, docNo, b.date, due, s.id, b.supplierInvoiceNo, po?.id ?? null, branchId, calc.taxable.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2), b.notes, p.userId])
+        await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, po_id, branch_id, subtotal, vat, total, notes, posted_by, terms_id)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+          [p.companyId, id, docNo, b.date, due, s.id, b.supplierInvoiceNo, po?.id ?? null, branchId, calc.taxable.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2), b.notes, p.userId, terms?.termsId ?? null])
         // a bill for a purchase order is in the order's currency; a bill without one in the currency chosen on it
         await tagFx(tx, 'purchase_bill', p.companyId, id, po ? [po.currency ?? null, po.fxRate ?? null] : await fxCols(tx, p.companyId, b.fx))
       } catch (e) {
@@ -515,7 +518,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const q = z.object({ supplierId: z.string().optional(), open: z.enum(['true', 'false']).optional() }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT b.id, b.doc_no AS "docNo", b.doc_date AS date, b.due_date AS "dueDate", b.supplier_invoice_no AS "supplierInvoiceNo", b.supplier_id AS "supplierId", s.name AS "supplierName",
-              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding, b.landed_for AS "landedFor", b.currency, b.fx_rate AS "fxRate", b.branch_id AS "branchId", b.opening, b.po_id AS "poId",
+              b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding, b.landed_for AS "landedFor", b.currency, b.fx_rate AS "fxRate", b.branch_id AS "branchId", b.opening, b.po_id AS "poId", b.terms_id AS "termsId",
               CASE WHEN b.paid = 0 THEN 'unpaid' WHEN b.paid < b.total THEN 'partly_paid' ELSE 'paid' END AS status
          FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
         WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)

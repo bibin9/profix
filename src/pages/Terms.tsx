@@ -7,6 +7,7 @@ import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
+import { docTermsOnServer, partyTermsOnServer, termsOnServer } from '../lib/server'
 
 const sTone = (s: string) => (s === 'Paid' ? 'green' : s === 'Overdue' ? 'red' : s === 'Part paid' ? 'amber' : 'blue') as 'green' | 'red' | 'amber' | 'blue'
 
@@ -80,7 +81,7 @@ export function SupplierAdvancesPage() {
 
 /** Finance › Payment Terms: instalment templates, who is on them, and the instalments falling due. */
 export function PaymentTermsPage() {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, act, user, busy, can, server, serverAct } = useApp()
   const d = idx.data
   const t = today()
   const terms = termsList(d)
@@ -120,7 +121,7 @@ export function PaymentTermsPage() {
           <div className="inline-form">
             <button className="link small" onClick={() => setEdit({ ...edit, lines: [...edit.lines, { label: '', pct: 0, days: (edit.lines[edit.lines.length - 1]?.days ?? 0) + 30 }] })} data-testid="pt-add-line">Add an instalment</button>
             <span className={`small ${Math.abs(total - 100) < 0.001 ? 'muted' : 'text-red'}`}>Adds up to {total}%{Math.abs(total - 100) < 0.001 ? '' : ' (must be 100%)'}</span>
-            <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => { saveTerms(dd, edit, user.id) }, 'Payment terms saved.')) setEdit(null) }} data-testid="pt-save">Save terms</Btn><Btn onClick={() => setEdit(null)}>Cancel</Btn>
+            <Btn variant="primary" disabled={busy} onClick={() => { if (server) { void serverAct(() => termsOnServer(edit), 'Payment terms saved.').then(r => { if (r) setEdit(null) }); return } if (act(dd => { saveTerms(dd, edit, user.id) }, 'Payment terms saved.')) setEdit(null) }} data-testid="pt-save">Save terms</Btn><Btn onClick={() => setEdit(null)}>Cancel</Btn>
           </div>
         </div>
       </Section>}
@@ -134,7 +135,7 @@ export function PaymentTermsPage() {
           <label className="tf"><span>Give</span><select value={who.kind} onChange={e => { const k = e.target.value as 'customer' | 'supplier'; setWho({ ...who, kind: k, partyId: (k === 'customer' ? d.customers.filter(c => !c.internal) : d.suppliers.filter(s => !s.internal))[0]?.id ?? '' }) }}><option value="customer">customer</option><option value="supplier">supplier</option></select></label>
           <label className="tf"><span>Company</span><select value={who.partyId} onChange={e => setWho({ ...who, partyId: e.target.value })} data-testid="pt-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}{p.paymentTermsId ? ` (${terms.find(x => x.id === p.paymentTermsId)?.name})` : ''}</option>)}</select></label>
           <label className="tf"><span>Terms</span><select value={who.termsId} onChange={e => setWho({ ...who, termsId: e.target.value })} data-testid="pt-party-terms"><option value="">None: use their credit days</option>{terms.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-          <Btn disabled={busy} onClick={() => act(dd => assignTerms(dd, who.kind, who.partyId, who.termsId, user.id), 'Saved. Their new invoices or bills follow these terms.')} data-testid="pt-assign-save">Save</Btn>
+          <Btn disabled={busy} onClick={() => server ? void serverAct(() => partyTermsOnServer(who.kind, who.partyId, who.termsId), 'Saved. Their new invoices or bills follow these terms.') : act(dd => assignTerms(dd, who.kind, who.partyId, who.termsId, user.id), 'Saved. Their new invoices or bills follow these terms.')} data-testid="pt-assign-save">Save</Btn>
         </div>}
       </Section>
 
@@ -147,7 +148,7 @@ export function PaymentTermsPage() {
           ]} rows={schedule(d, doc, t).map((i, n) => ({ _id: String(n), ...i }))} />
           {canEdit && doc.paid === 0 && <div className="inline-form">
             <label className="tf"><span>Change terms</span><select value={docTerms} onChange={e => setDocTerms(e.target.value)} data-testid="pt-doc-terms">{terms.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-            <Btn disabled={busy} onClick={() => act(dd => applyTermsTo(dd, docSel!.kind, doc.id, docTerms, user.id), 'Terms applied. The due date is now the last instalment.')} data-testid="pt-doc-apply">Apply to {doc.no}</Btn>
+            <Btn disabled={busy} onClick={() => server ? void serverAct(() => docTermsOnServer(docSel!.kind, doc.id, docTerms), 'Terms applied. The due date is now the last instalment.') : act(dd => applyTermsTo(dd, docSel!.kind, doc.id, docTerms, user.id), 'Terms applied. The due date is now the last instalment.')} data-testid="pt-doc-apply">Apply to {doc.no}</Btn>
           </div>}
         </div>
       </Section>}

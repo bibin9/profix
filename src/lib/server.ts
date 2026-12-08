@@ -100,11 +100,11 @@ const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return
 
 interface SItem { costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty { salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
+interface SParty { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean }
-interface SReportInv { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
+interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
 interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string }[] }
 interface SDeal { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
@@ -113,7 +113,7 @@ interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?:
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { sku: string; qty: string; unitPrice: string }[] }
 interface SPO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[] }
-interface SBill { poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
+interface SBill { termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
 const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
@@ -135,7 +135,8 @@ export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
   ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
   ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}),
-  ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...(p.attrs && Object.keys(p.attrs).length ? { fields: p.attrs } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
+  ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...(p.attrs && Object.keys(p.attrs).length ? { fields: p.attrs } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}),
+  ...(p.priceListId ? { priceListId: p.priceListId } : {}), ...(p.paymentTermsId ? { paymentTermsId: p.paymentTermsId } : {}) })
 
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
@@ -188,6 +189,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     salesmen: safe(api<SSalesman[]>('GET', '/salesmen'), []), targets: safe(api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: safe(api<SEnquiry[]>('GET', '/enquiries'), []), deals: safe(api<SDeal[]>('GET', '/deals'), []),
     preturns: safe(api<SPReturn[]>('GET', '/purchase-returns'), []),
+    priceLists: safe(api<SPriceList[]>('GET', '/price-lists'), []), terms: safe(api<STerms[]>('GET', '/payment-terms'), []),
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
@@ -272,7 +274,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   const later = (id: string) => (toFollow.has(id) ? { deliverLater: true } : {})
   if (rdata) {
     d.invoices = rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
-      ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i),
+      ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i), ...(i.termsId ? { termsId: i.termsId } : {}),
       lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l) })) }))
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
     const [sms, tgts] = await Promise.all([early.salesmen, early.targets])
@@ -294,7 +296,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   const wh0 = d.warehouses[0]?.id ?? ''
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) })), ...fxOf(s) }))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p) }))
-  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b) }))
+  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}) }))
   // transfers with their lines (the list has none); a cancelled draft is left out
   const trFull = trfs.filter(t => t.status !== 'cancelled')
   d.transfers = trFull.map(mapTransfer)
@@ -334,6 +336,10 @@ export async function loadServerData(me: Me): Promise<Data> {
     const nm = (c: string) => base.find(u => u.code === c)?.name ?? c
     d.units = [...base, ...cus.map(c => ({ code: c.code, name: `${nm(c.first)} of ${n(c.factor)} ${nm(c.second)}`, whole: base.find(u => u.code === c.first)?.whole ?? true, compound: { first: c.first, factor: n(c.factor), second: c.second } }))]
   }
+  // price lists (active ones; a customer is never left on one that is off) and payment terms
+  const [pls, tms] = await Promise.all([early.priceLists, early.terms])
+  d.priceLists = pls.filter(l => l.active).map(l => ({ id: l.id, name: l.name, ...(l.note ? { note: l.note } : {}), prices: Object.fromEntries(Object.entries(l.prices).map(([k, v]) => [k, n(v)])) }))
+  d.paymentTerms = tms.filter(t => t.active).map(t => ({ id: t.id, name: t.name, lines: t.lines.map(l => ({ label: l.label, pct: n(l.pct), days: l.days })) }))
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
@@ -738,3 +744,25 @@ export const intercoNetOnServer = (b: { companyId: string; date?: string; amount
 export interface SVatReturn { box1: { emirate: string; name: string; amount: string; vat: string }[]; box3: { amount: string; vat: string }; box4: { amount: string }; box5: { amount: string }; box6: { amount: string; vat: string }
   box8: { amount: string; vat: string }; box9: { amount: string; vat: string }; box10: { amount: string; vat: string }; box11: { amount: string; vat: string }; box14: string; ledger: { agrees: boolean }; warnings: string[] }
 export const vatReturnOnServer = (from: string, to: string) => api<SVatReturn>('GET', `/reports/vat-return?from=${from}&to=${to}`)
+
+/* ---------------- price lists and payment terms ---------------- */
+interface SPriceList { id: string; name: string; note: string; active: boolean; version: number; prices: Record<string, string> }
+interface STerms { id: string; name: string; active: boolean; version: number; lines: { label: string; pct: string; days: number }[] }
+/** A new price list: every item's standard price (or another list's), moved by a percentage. */
+export const priceListOnServer = (name: string, fromList?: string, pct = 0) => api<{ id: string; name: string; items: number }>('POST', '/price-lists', { name: name.trim(), ...(fromList ? { fromList } : {}), pct: String(pct) })
+/** One item's price on a list (never below its cost). */
+export const listPriceOnServer = (listId: string, sku: string, price: number) => api<{ price: string }>('PUT', `/price-lists/${encodeURIComponent(listId)}/prices`, { sku, price: dec(price, 2) })
+/** The list a customer buys on; none = standard selling. */
+export const customerPriceListOnServer = (customerId: string, listId?: string) => api('PUT', `/customers/${encodeURIComponent(customerId)}/price-list`, { priceListId: listId || null })
+/** Save payment terms (new, or an edit with the version just read). */
+export async function termsOnServer(t: { id?: string; name: string; lines: { label: string; pct: number; days: number }[] }) {
+  const lines = t.lines.map(l => ({ label: l.label, pct: String(l.pct), days: l.days }))
+  if (!t.id) return api<{ id: string }>('POST', '/payment-terms', { name: t.name.trim(), lines })
+  const cur = (await api<STerms[]>('GET', '/payment-terms')).find(x => x.id === t.id)
+  if (!cur) throw new ApiError(404, 'Payment terms not found.')
+  return api('PUT', `/payment-terms/${encodeURIComponent(t.id)}`, { name: t.name.trim(), lines, version: cur.version })
+}
+/** A customer's or supplier's default terms; none = back to their credit days. */
+export const partyTermsOnServer = (kind: 'customer' | 'supplier', partyId: string, termsId?: string) => api('PUT', `/${kind}s/${encodeURIComponent(partyId)}/payment-terms`, { termsId: termsId || null })
+/** Terms on one unpaid invoice or bill: the due date becomes the last instalment's. */
+export const docTermsOnServer = (kind: 'invoice' | 'bill', id: string, termsId: string) => api<{ dueDate: string }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${encodeURIComponent(id)}/terms`, { termsId })

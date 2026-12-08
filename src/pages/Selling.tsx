@@ -5,6 +5,7 @@ import { Btn, Modal, PageHeader, Section } from '../components/ui'
 import { DataTable, type Row } from '../components/DataTable'
 import { assignPriceList, createPriceList, setListPrice } from '../lib/selling'
 import { fmtAED } from '../lib/util'
+import { customerPriceListOnServer, listPriceOnServer, priceListOnServer } from '../lib/server'
 
 export function SalesReturns() {
   const { idx, openDrawer, prefs } = useApp()
@@ -21,11 +22,11 @@ export function SalesReturns() {
 }
 
 export function PriceLists() {
-  const { idx, act, can, openDrawer } = useApp()
+  const { idx, act, can, openDrawer, server, serverAct } = useApp()
   const lists = idx.data.priceLists ?? []
   const [adding, setAdding] = useState(false)
   const edit = can('sales', 'create')
-  const save = (listId: string, sku: string, v: string) => { const n = Number(v); const cur = lists.find(l => l.id === listId)?.prices[sku]; if (n && n !== cur) act(d => setListPrice(d, listId, sku, n), `${sku} price updated.`) }
+  const save = (listId: string, sku: string, v: string) => { const n = Number(v); const cur = lists.find(l => l.id === listId)?.prices[sku]; if (n && n !== cur) { if (server) void serverAct(() => listPriceOnServer(listId, sku, n), `${sku} price updated.`); else act(d => setListPrice(d, listId, sku, n), `${sku} price updated.`) } }
   return (
     <div>
       <PageHeader title="Price Lists" subtitle={<span className="muted">Standard selling is the item's list price. Give a customer their own list (wholesale, contractor, VIP) and their quotations and orders start from it. Discount approvals are measured against the customer's list.</span>}
@@ -47,7 +48,7 @@ export function PriceLists() {
       <Section title="Who buys on which list">
         <div className="table-wrap"><table className="dt"><thead><tr><th>Customer</th><th>Price list</th><th className="num">Credit limit</th></tr></thead>
           <tbody>{idx.data.customers.map(c => <tr key={c.id}><td><button className="link" onClick={() => openDrawer({ kind: 'party', type: 'customers', id: c.id })}>{c.name}</button></td>
-            <td>{edit ? <select value={c.priceListId ?? ''} onChange={e => act(d => assignPriceList(d, c.id, e.target.value || undefined), `${c.name} now buys on ${lists.find(l => l.id === e.target.value)?.name ?? 'Standard selling'}.`)} data-testid={`pl-assign-${c.id}`}>
+            <td>{edit ? <select value={c.priceListId ?? ''} onChange={e => { const v = e.target.value, msg = `${c.name} now buys on ${lists.find(l => l.id === v)?.name ?? 'Standard selling'}.`; if (server) void serverAct(() => customerPriceListOnServer(c.id, v || undefined), msg); else act(d => assignPriceList(d, c.id, v || undefined), msg) }} data-testid={`pl-assign-${c.id}`}>
               <option value="">Standard selling</option>{lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select> : lists.find(l => l.id === c.priceListId)?.name ?? 'Standard selling'}</td>
             <td className="num">{c.creditLimit ? fmtAED(c.creditLimit) : <span className="muted">No limit</span>}</td></tr>)}</tbody></table></div>
       </Section>
@@ -56,10 +57,14 @@ export function PriceLists() {
   )
 }
 function NewList({ onClose }: { onClose: () => void }) {
-  const { idx, act } = useApp()
+  const { idx, act, server, serverAct, busy } = useApp()
   const [name, setName] = useState(''), [base, setBase] = useState(''), [pct, setPct] = useState('0')
+  const create = () => {
+    if (server) { void serverAct(() => priceListOnServer(name, base || undefined, Number(pct) || 0), r => `Price list ${r.name} created with ${r.items} prices.`).then(r => { if (r) onClose() }); return }
+    if (act(d => createPriceList(d, name, base || undefined, Number(pct) || 0), `Price list ${name} created.`)) onClose()
+  }
   return (
-    <Modal title="New price list" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" icon={<Tag size={16} />} data-testid="pl-create" onClick={() => { if (act(d => createPriceList(d, name, base || undefined, Number(pct) || 0), `Price list ${name} created.`)) onClose() }}>Create</Btn></>}>
+    <Modal title="New price list" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" icon={<Tag size={16} />} data-testid="pl-create" disabled={busy} onClick={create}>Create</Btn></>}>
       <label className="field"><span className="field-label">Name</span><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. VIP customers" data-testid="pl-name" /></label>
       <label className="field"><span className="field-label">Start from</span><select value={base} onChange={e => setBase(e.target.value)}><option value="">Standard selling</option>{(idx.data.priceLists ?? []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
       <label className="field"><span className="field-label">Adjust every price by (%)</span><input type="number" step={0.5} value={pct} onChange={e => setPct(e.target.value)} data-testid="pl-pct" /></label>

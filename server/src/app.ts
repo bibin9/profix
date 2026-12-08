@@ -33,6 +33,7 @@ import { intercoRoutes } from './routes/interco.js'
 import { settleRoutes } from './routes/settle.js'
 import { reportRoutes } from './routes/reports.js'
 import { companyRoutes } from './routes/company.js'
+import { pricingRoutes } from './routes/pricing.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -122,6 +123,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(fxRoutes, { prefix: '/api' })
   await app.register(reportRoutes, { prefix: '/api' })
   await app.register(companyRoutes, { prefix: '/api' })
+  await app.register(pricingRoutes, { prefix: '/api' })
   if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)
   return app
 }

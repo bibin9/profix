@@ -9,6 +9,7 @@ import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { me } from '../app.js'
+import { partyTerms } from './pricing.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
 import { HttpError } from '../access.js'
@@ -187,7 +188,7 @@ async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc 
     `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", c.name AS "customerName", c.trn AS "customerTrn",
             json_build_object('address', c.address, 'address2', c.address2, 'area', c.area, 'city', c.city, 'state', c.state, 'country', c.country, 'poBox', c.po_box, 'postalCode', c.postal_code) AS "customerAddress",
             v.so_id AS "soId", o.doc_no AS "soNo", v.wh, w.name AS "whName", v.branch_id AS "branchId", v.subtotal, v.vat, v.total, v.paid, v.credited,
-            v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef", v.sale_type AS "saleType", v.salesman_id AS "salesmanId", v.currency, v.fx_rate AS "fxRate",
+            v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef", v.sale_type AS "saleType", v.salesman_id AS "salesmanId", v.currency, v.fx_rate AS "fxRate", v.terms_id AS "termsId",
             (SELECT name FROM app_user u WHERE u.company_id=v.company_id AND u.id=v.salesman_id) AS "salesmanName"
        FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id JOIN warehouse w ON w.company_id=v.company_id AND w.id=v.wh
        LEFT JOIN sales_order o ON o.company_id=v.company_id AND o.id=v.so_id
@@ -224,10 +225,12 @@ async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: 
   const docNo = await nextDocNo(tx, p.companyId, 'INV', f.date)
   // A cash sale is due the day it is made; a credit sale after the customer's credit days.
   const saleType = f.saleType ?? 'credit'
-  const due = saleType === 'cash' ? f.date : addDays(f.date, f.cust.credit_days)
-  await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, sale_type, salesman_id)
-                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-    [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId ?? p.userId])
+  // a credit sale to a customer with payment terms follows them: due on the last instalment
+  const terms = saleType === 'cash' ? null : await partyTerms(tx, p.companyId, f.cust.id, f.date)
+  const due = saleType === 'cash' ? f.date : terms ? terms.due : addDays(f.date, f.cust.credit_days)
+  await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, sale_type, salesman_id, terms_id)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+    [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId ?? p.userId, terms?.termsId ?? null])
   if (f.fx) await tagFx(tx, 'sales_invoice', p.companyId, id, f.fx)
   let n = 0
   for (const l of f.lines)

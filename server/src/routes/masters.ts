@@ -196,7 +196,7 @@ async function readItem(tx: Tx, companyId: string, s: string) {
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
-  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs,
+  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", payment_terms_id AS "paymentTermsId",
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
