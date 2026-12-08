@@ -97,7 +97,7 @@ function ServerHistory({ kind, docId }: { kind: HistoryKind; docId: string }) {
         : <ul className="history" data-testid="history">{list.map((r, i) => {
           const ch = changesOf(r.before, r.after, (k, v) => (/^(wh|fromWh|toWh|returnWh)$/.test(k) && typeof v === 'string' ? idx.whs.get(v)?.name ?? v : v)), open = r.fromDoc && DRAWER[r.fromDoc.kind]
           return <li key={i} data-testid="history-row" data-action={r.action}>
-            <span className="h-when">{r.dateOnly ? fmtDate(r.at.slice(0, 10)) : new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+            <span className="h-when">{r.dateOnly ? fmtDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date(r.at))) : new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
             <span><b>{actionLabel(r.action)}</b>{r.fromDoc ? <span className="muted"> · {DOC_LABEL[r.fromDoc.kind]} {open ? <button className="link" onClick={() => openDrawer(open(r.fromDoc!.id))} data-testid="history-doc">{r.fromDoc.docNo}</button> : r.fromDoc.docNo}</span> : null}
               {ch.length > 0 && <span className="h-changes">{ch.map(c => <span key={c.key}><span className="muted">{c.key}:</span> {c.from !== undefined ? <><s className="muted">{c.from}</s> → </> : null}<b>{c.to}</b></span>)}</span>}</span>
             <span className="h-who">{r.userName ?? 'System'}{r.roleName ? <span className="muted"> ({r.roleName})</span> : null}</span></li>

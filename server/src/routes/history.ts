@@ -126,7 +126,10 @@ async function ownSteps(tx: Tx, companyId: string, kind: HistoryKind, id: string
     const dateOnly = !row[`t${i}`] || !(row[`t${i}`] instanceof Date) || /^\d{4}-\d{2}-\d{2}$/.test(String(row[`t${i}`]))
     const u = (await tx.query<{ name: string; role: string | null }>(
       'SELECT u.name, r.name AS role FROM app_user u LEFT JOIN role r ON r.company_id=u.company_id AND r.id=u.role_id WHERE u.company_id=$1 AND u.id=$2', [companyId, uid])).rows[0]
-    out.push({ at: new Date(t as string).toISOString(), action, entity: d.entities[0]!, userName: u?.name ?? null, roleName: u?.role ?? null, before: null, after: null, stamp: true, ...(dateOnly ? { dateOnly: true as const } : {}) })
+    // a date with no time is the start of that day in Dubai, not midnight UTC (which falls four hours later): otherwise
+    // a document made after 8 PM UTC, already the next day in Dubai, listed its creation after the later steps
+    const at = dateOnly ? new Date(`${(t instanceof Date ? t.toISOString() : String(t)).slice(0, 10)}T00:00:00+04:00`).toISOString() : new Date(t as string).toISOString()
+    out.push({ at, action, entity: d.entities[0]!, userName: u?.name ?? null, roleName: u?.role ?? null, before: null, after: null, stamp: true, ...(dateOnly ? { dateOnly: true as const } : {}) })
   }
   return out
 }
