@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Tx } from './db.js'
 import { D, type Decimal } from './money.js'
-import { badRequest } from './access.js'
+import { badRequest, HttpError } from './access.js'
 import { nextDocNo } from './numbering.js'
 
 /** One ledger line: by purpose (the account automatic postings use, such as 'inventory') or by account code. */
@@ -75,6 +75,9 @@ export async function partyCostCentre(tx: Tx, companyId: string, partyId: string
  * account, side, party, branch and cost centre are merged. The database also refuses an unbalanced journal at commit.
  * An income or expense line without a cost centre takes the journal's (from the customer or supplier), else its branch's.
  */
+/** Documents that carry VAT: none may be dated inside a filed VAT period. */
+const VAT_DOCS = new Set(['sales_invoice', 'credit_note', 'purchase_bill', 'purchase_return', 'interco_charge'])
+
 export async function postJournal(tx: Tx, j: { companyId: string; userId: string | null; date: string; branchId: string; sourceType: string; sourceId: string; narration: string; lines: PostLine[]; fx?: { currency: string; rate: string }; costCentre?: string | null }) {
   const merged = new Map<string, { account: string; debit: Decimal; credit: Decimal; partyId: string | null; branchId: string; narration?: string; costCentre: string | null }>()
   for (const l of j.lines) {
@@ -93,6 +96,12 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
   }
   const lines = [...merged.values()]
   if (!lines.length) return null
+  // a filed VAT return locks its period: no VAT document, and no journal touching the VAT accounts, can be dated inside it
+  // (the filing's own clearing journal, dated on the period's last day, is the one exception)
+  if (j.sourceType !== 'vat_return' && (VAT_DOCS.has(j.sourceType) || (await tx.query(`SELECT 1 FROM account WHERE company_id=$1 AND code = ANY($2) AND purpose IN ('vat_out','vat_in')`, [j.companyId, lines.map(l => l.account)])).rowCount)) {
+    const f = (await tx.query<{ label: string }>(`SELECT label FROM vat_return WHERE company_id=$1 AND $2::date BETWEEN period_from AND period_to`, [j.companyId, j.date])).rows[0]
+    if (f) throw new HttpError(409, `The VAT return for ${f.label} is filed, so nothing with VAT can be dated ${j.date}. Date it after the period.`, 'conflict')
+  }
   const dr = lines.reduce((s, l) => s.plus(l.debit), D(0)), cr = lines.reduce((s, l) => s.plus(l.credit), D(0))
   if (!dr.eq(cr)) throw new Error(`Journal does not balance (debit ${dr.toFixed(2)}, credit ${cr.toFixed(2)})`)
   const id = randomUUID()

@@ -113,85 +113,88 @@ export async function reportRoutes(app: FastifyInstance) {
     if (p.branches !== 'all') throw forbidden('The VAT return covers every branch, so it needs access to all of them.')
     const q = z.object({ from: dateStr, to: dateStr }).parse(req.query)
     if (q.from > q.to) throw badRequest('The period starts after it ends.')
-    return withCompany(db, p.companyId, async tx => {
-      const sales = (await tx.query<{ city: string; kind: string; net: string; vat: string }>(
-        `SELECT b.city, t.kind, sum(x.net) AS net, sum(x.vat) AS vat FROM (
-           SELECT v.branch_id, l.tax_code, l.net, l.vat FROM sales_invoice v JOIN sales_invoice_line l ON l.company_id=v.company_id AND l.invoice_id=v.id
-            WHERE v.company_id=$1 AND v.doc_date BETWEEN $2 AND $3 AND NOT v.opening
-           UNION ALL
-           SELECT v.branch_id, il.tax_code, -cl.net, -cl.vat FROM credit_note n JOIN credit_note_line cl ON cl.company_id=n.company_id AND cl.credit_id=n.id
-             JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=n.invoice_id
-             JOIN sales_invoice_line il ON il.company_id=n.company_id AND il.invoice_id=n.invoice_id AND il.line_no=cl.invoice_line_no
-            WHERE n.company_id=$1 AND n.doc_date BETWEEN $2 AND $3
-           UNION ALL
-           -- inter-company charges with VAT (sister companies with their own TRNs) are standard-rated supplies
-           SELECT c.branch_id, 'SR', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='out' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
-           JOIN branch b ON b.company_id=$1 AND b.id=x.branch_id JOIN tax_code t ON t.company_id=$1 AND t.code=x.tax_code
-         GROUP BY b.city, t.kind`, [p.companyId, q.from, q.to])).rows
-      const buys = (await tx.query<{ kind: string; net: string; vat: string }>(
-        `SELECT kind, sum(net) AS net, sum(vat) AS vat FROM (
-           SELECT t.kind, l.net, l.vat FROM purchase_bill b JOIN purchase_bill_line l ON l.company_id=b.company_id AND l.bill_id=b.id
-             JOIN tax_code t ON t.company_id=b.company_id AND t.code=l.tax_code
-            WHERE b.company_id=$1 AND b.doc_date BETWEEN $2 AND $3 AND NOT b.opening
-           UNION ALL
-           -- debit notes on purchase returns reduce the purchases and input VAT of the period they are raised in
-           -- (only the part already billed; goods returned before the bill never reached the return)
-           SELECT CASE WHEN s.vat_treatment = 'overseas' THEN 'reverse' ELSE t.kind END,
-                  -round((rl.qty - rl.unbilled_qty) * rl.unit_price, 2), -rl.vat
-             FROM purchase_return r JOIN purchase_return_line rl ON rl.company_id=r.company_id AND rl.return_id=r.id
-             JOIN purchase_order_line ol ON ol.company_id=r.company_id AND ol.po_id=r.po_id AND ol.line_no=rl.po_line_no
-             JOIN tax_code t ON t.company_id=r.company_id AND t.code=ol.tax_code
-             JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
-            WHERE r.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 AND rl.qty > rl.unbilled_qty
-           UNION ALL
-           SELECT 'standard', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
-          GROUP BY kind`, [p.companyId, q.from, q.to])).rows
-      const box = () => ({ amount: D(0), vat: D(0) })
-      const em = new Map(EMIRATES.map(([code, name]) => [code, { code, name, ...box() }]))
-      const unknown = { code: '', name: 'Emirate not known', ...box() }
-      const zero = box(), exempt = box(), rcOut = box(), exp = box(), rcIn = box()
-      const warnings: string[] = []
-      for (const r of sales) {
-        if (r.kind === 'standard') {
-          const e = emirateOf(r.city)
-          const t = e ? em.get(e[0])! : unknown
-          if (!e) warnings.push(`A branch in "${r.city || 'no city'}" has standard-rated sales: set its city to an emirate.`)
-          t.amount = t.amount.plus(r.net); t.vat = t.vat.plus(r.vat)
-        } else if (r.kind === 'zero') zero.amount = zero.amount.plus(r.net)
-        else if (r.kind === 'exempt') exempt.amount = exempt.amount.plus(r.net)
-      }
-      for (const r of buys) {
-        if (r.kind === 'reverse') { rcOut.amount = rcOut.amount.plus(r.net); rcOut.vat = rcOut.vat.plus(r.vat); rcIn.amount = rcIn.amount.plus(r.net); rcIn.vat = rcIn.vat.plus(r.vat) }
-        else if (r.kind === 'standard') { exp.amount = exp.amount.plus(r.net); exp.vat = exp.vat.plus(r.vat) }
-      }
-      const box1 = [...em.values(), ...(unknown.amount.isZero() ? [] : [unknown])]
-      const outAmt = box1.reduce((s, x) => s.plus(x.amount), D(0)).plus(zero.amount).plus(exempt.amount).plus(rcOut.amount)
-      const outVat = box1.reduce((s, x) => s.plus(x.vat), D(0)).plus(rcOut.vat)
-      const inAmt = exp.amount.plus(rcIn.amount), inVat = exp.vat.plus(rcIn.vat)
-      const out = (x: { amount: Decimal; vat: Decimal }) => ({ amount: f2(x.amount), vat: f2(x.vat) })
-      // The ledger's own view of the same period, to catch anything posted outside documents.
-      const led = (await tx.query<{ purpose: string; net: string }>(
-        `SELECT a.purpose, sum(l.credit - l.debit) AS net FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
-           JOIN account a ON a.company_id=l.company_id AND a.code=l.account
-          WHERE l.company_id=$1 AND j.journal_date BETWEEN $2 AND $3 AND a.purpose IN ('vat_out','vat_in') GROUP BY a.purpose`, [p.companyId, q.from, q.to])).rows
-      const ledOut = D(led.find(x => x.purpose === 'vat_out')?.net ?? 0), ledIn = D(led.find(x => x.purpose === 'vat_in')?.net ?? 0).neg()
-      const outDiff = ledOut.minus(outVat), inDiff = ledIn.minus(inVat)
-      if (!outDiff.isZero()) warnings.push(`VAT Output in the ledger differs from the return by AED ${f2(outDiff)}: check journals posted to the VAT accounts.`)
-      if (!inDiff.isZero()) warnings.push(`VAT Input in the ledger differs from the return by AED ${f2(inDiff)}: check journals posted to the VAT accounts.`)
-      const due = outVat.minus(inVat)
-      return {
-        from: q.from, to: q.to,
-        box1: box1.map(x => ({ emirate: x.code, name: x.name, amount: f2(x.amount), vat: f2(x.vat) })),
-        box2: { amount: '0.00', vat: '0.00', note: 'Tourist refund scheme: not used.' },
-        box3: out(rcOut), box4: { amount: f2(zero.amount) }, box5: { amount: f2(exempt.amount) },
-        box6: { amount: '0.00', vat: '0.00', note: 'Imports through UAE customs are in box 3 as reverse charge.' }, box7: { amount: '0.00', vat: '0.00' },
-        box8: { amount: f2(outAmt), vat: f2(outVat) },
-        box9: out(exp), box10: out(rcIn), box11: { amount: f2(inAmt), vat: f2(inVat) },
-        box12: f2(outVat), box13: f2(inVat), box14: f2(due),
-        result: due.gt(0) ? 'payable' : due.lt(0) ? 'refundable' : 'nil',
-        ledger: { vatOutput: f2(ledOut), vatInput: f2(ledIn), agrees: outDiff.isZero() && inDiff.isZero() },
-        warnings,
-      }
-    })
+    return withCompany(db, p.companyId, tx => vatReturnData(tx, p.companyId, q.from, q.to))
   })
+}
+
+/** The VAT 201 figures for a period (shared by the report and by filing). */
+export async function vatReturnData(tx: Tx, companyId: string, from: string, to: string) {
+  const sales = (await tx.query<{ city: string; kind: string; net: string; vat: string }>(
+    `SELECT b.city, t.kind, sum(x.net) AS net, sum(x.vat) AS vat FROM (
+       SELECT v.branch_id, l.tax_code, l.net, l.vat FROM sales_invoice v JOIN sales_invoice_line l ON l.company_id=v.company_id AND l.invoice_id=v.id
+        WHERE v.company_id=$1 AND v.doc_date BETWEEN $2 AND $3 AND NOT v.opening
+       UNION ALL
+       SELECT v.branch_id, il.tax_code, -cl.net, -cl.vat FROM credit_note n JOIN credit_note_line cl ON cl.company_id=n.company_id AND cl.credit_id=n.id
+         JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=n.invoice_id
+         JOIN sales_invoice_line il ON il.company_id=n.company_id AND il.invoice_id=n.invoice_id AND il.line_no=cl.invoice_line_no
+        WHERE n.company_id=$1 AND n.doc_date BETWEEN $2 AND $3
+       UNION ALL
+       -- inter-company charges with VAT (sister companies with their own TRNs) are standard-rated supplies
+       SELECT c.branch_id, 'SR', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='out' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
+       JOIN branch b ON b.company_id=$1 AND b.id=x.branch_id JOIN tax_code t ON t.company_id=$1 AND t.code=x.tax_code
+     GROUP BY b.city, t.kind`, [companyId, from, to])).rows
+  const buys = (await tx.query<{ kind: string; net: string; vat: string }>(
+    `SELECT kind, sum(net) AS net, sum(vat) AS vat FROM (
+       SELECT t.kind, l.net, l.vat FROM purchase_bill b JOIN purchase_bill_line l ON l.company_id=b.company_id AND l.bill_id=b.id
+         JOIN tax_code t ON t.company_id=b.company_id AND t.code=l.tax_code
+        WHERE b.company_id=$1 AND b.doc_date BETWEEN $2 AND $3 AND NOT b.opening
+       UNION ALL
+       -- debit notes on purchase returns reduce the purchases and input VAT of the period they are raised in
+       -- (only the part already billed; goods returned before the bill never reached the return)
+       SELECT CASE WHEN s.vat_treatment = 'overseas' THEN 'reverse' ELSE t.kind END,
+              -round((rl.qty - rl.unbilled_qty) * rl.unit_price, 2), -rl.vat
+         FROM purchase_return r JOIN purchase_return_line rl ON rl.company_id=r.company_id AND rl.return_id=r.id
+         JOIN purchase_order_line ol ON ol.company_id=r.company_id AND ol.po_id=r.po_id AND ol.line_no=rl.po_line_no
+         JOIN tax_code t ON t.company_id=r.company_id AND t.code=ol.tax_code
+         JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
+        WHERE r.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 AND rl.qty > rl.unbilled_qty
+       UNION ALL
+       SELECT 'standard', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
+      GROUP BY kind`, [companyId, from, to])).rows
+  const box = () => ({ amount: D(0), vat: D(0) })
+  const em = new Map(EMIRATES.map(([code, name]) => [code, { code, name, ...box() }]))
+  const unknown = { code: '', name: 'Emirate not known', ...box() }
+  const zero = box(), exempt = box(), rcOut = box(), exp = box(), rcIn = box()
+  const warnings: string[] = []
+  for (const r of sales) {
+    if (r.kind === 'standard') {
+      const e = emirateOf(r.city)
+      const t = e ? em.get(e[0])! : unknown
+      if (!e) warnings.push(`A branch in "${r.city || 'no city'}" has standard-rated sales: set its city to an emirate.`)
+      t.amount = t.amount.plus(r.net); t.vat = t.vat.plus(r.vat)
+    } else if (r.kind === 'zero') zero.amount = zero.amount.plus(r.net)
+    else if (r.kind === 'exempt') exempt.amount = exempt.amount.plus(r.net)
+  }
+  for (const r of buys) {
+    if (r.kind === 'reverse') { rcOut.amount = rcOut.amount.plus(r.net); rcOut.vat = rcOut.vat.plus(r.vat); rcIn.amount = rcIn.amount.plus(r.net); rcIn.vat = rcIn.vat.plus(r.vat) }
+    else if (r.kind === 'standard') { exp.amount = exp.amount.plus(r.net); exp.vat = exp.vat.plus(r.vat) }
+  }
+  const box1 = [...em.values(), ...(unknown.amount.isZero() ? [] : [unknown])]
+  const outAmt = box1.reduce((s, x) => s.plus(x.amount), D(0)).plus(zero.amount).plus(exempt.amount).plus(rcOut.amount)
+  const outVat = box1.reduce((s, x) => s.plus(x.vat), D(0)).plus(rcOut.vat)
+  const inAmt = exp.amount.plus(rcIn.amount), inVat = exp.vat.plus(rcIn.vat)
+  const out = (x: { amount: Decimal; vat: Decimal }) => ({ amount: f2(x.amount), vat: f2(x.vat) })
+  // The ledger's own view of the same period, to catch anything posted outside documents.
+  const led = (await tx.query<{ purpose: string; net: string }>(
+    `SELECT a.purpose, sum(l.credit - l.debit) AS net FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
+       JOIN account a ON a.company_id=l.company_id AND a.code=l.account
+      WHERE l.company_id=$1 AND j.journal_date BETWEEN $2 AND $3 AND a.purpose IN ('vat_out','vat_in') GROUP BY a.purpose`, [companyId, from, to])).rows
+  const ledOut = D(led.find(x => x.purpose === 'vat_out')?.net ?? 0), ledIn = D(led.find(x => x.purpose === 'vat_in')?.net ?? 0).neg()
+  const outDiff = ledOut.minus(outVat), inDiff = ledIn.minus(inVat)
+  if (!outDiff.isZero()) warnings.push(`VAT Output in the ledger differs from the return by AED ${f2(outDiff)}: check journals posted to the VAT accounts.`)
+  if (!inDiff.isZero()) warnings.push(`VAT Input in the ledger differs from the return by AED ${f2(inDiff)}: check journals posted to the VAT accounts.`)
+  const due = outVat.minus(inVat)
+  return {
+    from, to,
+    box1: box1.map(x => ({ emirate: x.code, name: x.name, amount: f2(x.amount), vat: f2(x.vat) })),
+    box2: { amount: '0.00', vat: '0.00', note: 'Tourist refund scheme: not used.' },
+    box3: out(rcOut), box4: { amount: f2(zero.amount) }, box5: { amount: f2(exempt.amount) },
+    box6: { amount: '0.00', vat: '0.00', note: 'Imports through UAE customs are in box 3 as reverse charge.' }, box7: { amount: '0.00', vat: '0.00' },
+    box8: { amount: f2(outAmt), vat: f2(outVat) },
+    box9: out(exp), box10: out(rcIn), box11: { amount: f2(inAmt), vat: f2(inVat) },
+    box12: f2(outVat), box13: f2(inVat), box14: f2(due),
+    result: due.gt(0) ? 'payable' : due.lt(0) ? 'refundable' : 'nil',
+    ledger: { vatOutput: f2(ledOut), vatInput: f2(ledIn), agrees: outDiff.isZero() && inDiff.isZero() },
+    warnings,
+  }
 }

@@ -32,3 +32,6 @@ REVOKE UPDATE, DELETE ON pos_sale, pos_sale_line FROM profix_app;
 REVOKE DELETE ON interco_charge FROM profix_app;
 REVOKE UPDATE, DELETE ON interco_netting FROM profix_app;
 REVOKE DELETE ON price_list, price_list_price, payment_terms FROM profix_app;
+REVOKE DELETE ON pdc, pdc_allocation FROM profix_app;
+REVOKE UPDATE, DELETE ON pdc_allocation, pdc_history FROM profix_app;
+REVOKE DELETE ON vat_return, bank_rec FROM profix_app;

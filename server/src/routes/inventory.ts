@@ -592,6 +592,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
       WHEN 'pos_float' THEN (SELECT doc_no FROM pos_shift x WHERE x.company_id=j.company_id AND x.id=j.source_id)
       WHEN 'purchase_return' THEN (SELECT debit_note_no FROM purchase_return x WHERE x.company_id=j.company_id AND x.id=j.source_id)
       WHEN 'advance_application' THEN (SELECT doc_no FROM advance_application x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'pdc' THEN (SELECT doc_no FROM pdc x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'vat_return' THEN (SELECT doc_no FROM vat_return x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'vat_payment' THEN (SELECT doc_no FROM vat_return x WHERE x.company_id=j.company_id AND x.id=j.source_id)
       ELSE NULL END`
   app.get('/gl', async req => {
     const p = me(req)
