@@ -166,3 +166,39 @@ test('forgotten password: the Owner gives a sales user a new starting password f
   await shot(page, '420-user-manager-no-reset-on-owner')
   expect((await page.request.post(`/api/users/${layla.id}/reset-password`, { data: { password: 'Sand-dune-start-2026' } })).status()).toBe(403)
 })
+
+/* 8 Dec security retest: N6 and N3, checked in the screens as branch-limited users. */
+const branchUser = async (page: Page, who: string, roleId: string) => {
+  const tag = String(Date.now() % 100000)
+  const email = `${who}${tag}@marwacoast.example`
+  await signIn(page, 'layla')
+  expect((await page.request.post('/api/users', { data: { email, name: `${who === 'fin' ? 'Rashid Hamdan' : 'Mona Fares'} ${tag}`, roleId, branches: ['BR-DXB'], password: 'Temp-pass-2026' } })).status()).toBe(200)
+  await page.context().clearCookies()
+  expect((await page.request.post('/api/auth/login', { data: { email, password: 'Temp-pass-2026' } })).status()).toBe(200)
+  expect((await page.request.post('/api/auth/change-password', { data: { current: 'Temp-pass-2026', next: 'Copper-meadow-2041' } })).status()).toBe(200)
+  await page.goto('/')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+}
+
+test('N6: finance limited to Dubai sees the period close checklist but no close or reopen, with a note why; the server refuses both', async ({ page }) => {
+  await branchUser(page, 'fin', 'finance')
+  await page.goto('/#/finance/period-close')
+  await expect(page.getByTestId('close-checks')).toBeVisible()
+  await expect(page.getByTestId('close-all-branches-only')).toContainText('all branches')
+  await expect(page.getByTestId('close-lock-btn')).toHaveCount(0)
+  await expect(page.getByTestId('close-reopen')).toHaveCount(0)
+  await shot(page, '460-period-close-branch-finance-no-close')
+  const y = new Date(Date.now() - 2 * 86400e3).toISOString().slice(0, 10)
+  expect((await page.request.post('/api/period-close', { data: { through: y } })).status()).toBe(403)
+  expect((await page.request.post('/api/period-close/reopen', { data: { reason: 'Late supplier bill' } })).status()).toBe(403)
+})
+
+test('N3: HR limited to Dubai opens payroll and sees no runs or company totals, with a note why', async ({ page }) => {
+  await branchUser(page, 'hr', 'hr')
+  await page.goto('/#/hr/payroll')
+  await expect(page.getByTestId('pr-all-branches-only')).toContainText('all branches')
+  await expect(page.getByTestId('pr-new')).toHaveCount(0)
+  const l = await apiGet<{ rows: unknown[]; wholeCompanyOnly?: boolean }>(page, '/payroll')
+  expect(l.rows).toEqual([]); expect(l.wholeCompanyOnly).toBe(true)
+  await shot(page, '461-payroll-branch-hr-no-totals')
+})

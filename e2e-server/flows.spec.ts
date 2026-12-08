@@ -257,11 +257,11 @@ test('stock valuation is a company setting: a new company picks FIFO straight aw
   await expect(page.getByTestId('company-valuation')).toHaveValue('average')
   expect((await apiGet<{ valuation: string }>(page, '/company')).valuation).toBe('average')
   // a new company, before any stock moves, changes freely
-  const r = await page.request.post('/api/companies', { data: { name: 'Valuation Test Trading', owner: { name: 'Noor Saleh', email: 'noor@valtest.example', password: 'Valuation-2026' } } })
+  const r = await page.request.post('/api/companies', { data: { name: 'Valuation Test Trading', owner: { name: 'Noor Saleh', email: 'noor@valtest.example', password: 'Copper-ledger-2026' } } })
   expect(r.status()).toBe(200)
   await signOut(page)
   await page.getByTestId('login-email').fill('noor@valtest.example')
-  await page.getByTestId('login-password').fill('Valuation-2026')
+  await page.getByTestId('login-password').fill('Copper-ledger-2026')
   await page.getByTestId('login-submit').click()
   await expect(page.getByTestId('user-menu')).toContainText('Noor')
   await page.goto('/#/settings/company')

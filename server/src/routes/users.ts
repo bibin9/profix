@@ -54,7 +54,10 @@ export async function userRoutes(app: FastifyInstance) {
       await roleWithin(tx, p, body.roleId)
       // someone who already signs in to another company of the group keeps their one password
       const g = (await tx.query<{ password_hash: string; must_change_pw: boolean; company_name: string }>('SELECT * FROM group_user_hash($1,$2)', [sha256(req.cookies[SESSION_COOKIE] ?? ''), body.email])).rows[0]
-      if (!g) { const problem = chosenPasswordProblem(body.password); if (problem) throw badRequest(problem) }
+      if (!g) {
+        const company = (await tx.query<{ name: string }>('SELECT name FROM company WHERE id=$1', [p.companyId])).rows[0]?.name
+        const problem = chosenPasswordProblem(body.password, [company, body.name, body.email]); if (problem) throw badRequest(problem)
+      }
       if ((await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND lower(email)=lower($2)', [p.companyId, body.email])).rowCount) throw conflict('That email already signs in to this company.')
       try {
         await tx.query(
@@ -127,6 +130,9 @@ export async function userRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const cur = (await tx.query<{ role_id: string; email: string }>('SELECT role_id, email FROM app_user WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
       if (!cur) throw notFound('User')
+      const company = (await tx.query<{ name: string }>('SELECT name FROM company WHERE id=$1', [p.companyId])).rows[0]?.name
+      const named = chosenPasswordProblem(body.password, [company, cur.email])
+      if (named) throw badRequest(named)
       if (!isOwner(p)) {
         if (cur.role_id === 'owner') throw forbidden('Only an Owner can reset an Owner\'s password.')
         await roleWithin(tx, p, cur.role_id)

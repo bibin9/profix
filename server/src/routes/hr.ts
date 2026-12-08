@@ -449,6 +449,8 @@ export async function hrRoutes(app: FastifyInstance) {
   app.get('/payroll', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'view')
+    // a run covers every branch, so its totals are for users with all branches, like the run itself (security retest N3)
+    if (p.branches !== 'all') return { rows: [], next: null, canCreate: false, wholeCompanyOnly: true }
     return withCompany(db, p.companyId, async tx => {
       const runs = (await tx.query<RunRow>(`SELECT ${RUN_COLS} ${RUN_FROM} WHERE r.company_id=$1 ORDER BY r.month DESC`, [p.companyId])).rows
       const out = []

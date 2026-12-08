@@ -101,6 +101,9 @@ export async function authRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const r = await tx.query<{ password_hash: string }>('SELECT password_hash FROM app_user WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, p.userId])
       if (!(await verifyPassword(body.current, r.rows[0]!.password_hash))) throw new HttpError(401, 'Current password is wrong.', 'bad_credentials')
+      const company = (await tx.query<{ name: string }>('SELECT name FROM company WHERE id=$1', [p.companyId])).rows[0]?.name
+      const named = chosenPasswordProblem(body.next, [company, p.name, p.email])
+      if (named) throw badRequest(named)
       const hash = await hashPassword(body.next)
       await tx.query('UPDATE app_user SET password_hash=$3, must_change_pw=false WHERE company_id=$1 AND id=$2', [p.companyId, p.userId, hash])
       // one person, one password: the same on their rows in the group's other companies

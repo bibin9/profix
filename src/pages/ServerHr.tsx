@@ -317,7 +317,7 @@ export function ServerLeavePage() {
 export function ServerPayrollPage() {
   const { idx, busy, serverAct, toast } = useApp()
   const banks = useBanks()
-  const [d, setD] = useState<{ rows: SPayrollRow[]; next: string | null; canCreate: boolean } | null>(null)
+  const [d, setD] = useState<{ rows: SPayrollRow[]; next: string | null; canCreate: boolean; wholeCompanyOnly?: boolean } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [run, setRun] = useState<SPayrollRun | null>(null)
   const [bank, setBank] = useState(banks[0]?.code ?? '')
@@ -330,6 +330,7 @@ export function ServerPayrollPage() {
     <div>
       <PageHeader title="Payroll" subtitle={<span className="muted">HR prepares the month from pay, attendance, unpaid leave, advances and approved commission; Finance checks and approves it, then pays salaries by WPS and downloads the salary file for the bank.</span>}
         actions={d?.canCreate && d.next ? <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => void serverAct(() => createPayrollOnServer(d.next!), r => `${r.docNo} prepared for ${monthLabel(r.month)}: ${r.totals.employees} employees, net ${fmtAED(n(r.totals.net))}.`).then(r => { if (r) { setOpen(r.id); setRun(r); void reload() } })} data-testid="pr-new">Prepare {monthLabel(d.next)} payroll</Btn> : undefined} />
+      {d?.wholeCompanyOnly && <p className="muted small" data-testid="pr-all-branches-only">Payroll covers every branch, so runs and their totals are shown to HR and Finance with access to all branches.</p>}
       <div className="kpis kpis-4">
         <Kpi icon={<Wallet size={18} />} label="Latest run" value={latest ? latest.docNo : '—'} sub={latest ? `${monthLabel(latest.month)} · ${latest.status.toLowerCase()}` : 'no payroll yet'} tone={latest?.status === 'Paid' ? 'green' : 'amber'} />
         <Kpi icon={<Users size={18} />} label="Employees" value={String(latest?.employees ?? 0)} sub="on the latest run" />

@@ -221,3 +221,50 @@ test('C11: adding a user with an email used in another group answers like any un
   assert.equal(r.statusCode, 200, r.body) // a new email is fine
   assert.notEqual(r.statusCode, 409)
 })
+
+/* Findings of the 8 Dec security retest, kept as regression tests. */
+test('N6: Finance limited to one branch sees the period close but cannot close or reopen the books for every branch', async () => {
+  const fd = await newUser('fin-dxb-n6@marwacoast.example', 'finance', ['BR-DXB'])
+  const y = new Date(Date.now() - 2 * 86400e3).toISOString().slice(0, 10)
+  const pc = await ok(get(`/api/period-close?through=${y}`, fd.cookie))
+  assert.deepEqual(pc.actions, [])
+  const r = await send('POST', '/api/period-close', { through: y }, fd.cookie)
+  assert.equal(r.statusCode, 403, r.body); assert.match(r.json().message, /all branches/)
+  assert.equal(await status(send('POST', '/api/period-close/reopen', { reason: 'Late supplier bill' }, fd.cookie)), 403)
+  assert.ok((await ok(get(`/api/period-close?through=${y}`, FIN))).actions.includes('close')) // all-branch Finance still can
+})
+
+test('N3: HR limited to one branch gets no payroll runs or totals in the list; all-branch HR keeps them', async () => {
+  const hd = await newUser('hr-dxb-n3@marwacoast.example', 'hr', ['BR-DXB'])
+  const l = await ok(get('/api/payroll', hd.cookie))
+  assert.deepEqual(l.rows, []); assert.equal(l.canCreate, false); assert.equal(l.wholeCompanyOnly, true)
+  assert.ok(!JSON.stringify(l).includes('gross'))
+  const all = await ok(get('/api/payroll', OWN))
+  assert.equal(all.wholeCompanyOnly, undefined)
+})
+
+test('G2: an impossible date in a filter answers 400 with a clear message, not 500', async () => {
+  const r = await get('/api/stock-moves?from=2026-02-31', OWN)
+  assert.equal(r.statusCode, 400, r.body); assert.match(r.json().message, /real calendar date/)
+  assert.equal((await get('/api/stock-moves?from=2026-02-28', OWN)).statusCode, 200)
+})
+
+test('A10: the company\'s or the person\'s own name with digits is refused as a password; other phrases still work', async () => {
+  const u = await newUser('pw-names@marwacoast.example', 'sales', ['BR-DXB'])
+  const co = (await ok(get('/api/company', OWN))).name as string
+  const w = co.replace(/[^A-Za-z]/g, '').slice(0, 30)
+  assert.equal(await status(send('POST', '/api/auth/change-password', { current: 'Own-pass-2026x', next: `${w}2026` }, u.cookie)), 400, w)
+  assert.equal(await status(send('POST', '/api/auth/change-password', { current: 'Own-pass-2026x', next: 'Pw-names-2026' }, u.cookie)), 400)
+  assert.equal(await status(send('POST', '/api/users', { email: 'nadia@marwacoast.example', name: 'Nadia Karim', roleId: 'sales', branches: 'all', password: 'NadiaKarim2026' }, OWN)), 400)
+  await ok(send('POST', '/api/auth/change-password', { current: 'Own-pass-2026x', next: 'Copper-meadow-2041' }, u.cookie))
+})
+
+test('A4: an office address in SIGNIN_TRUSTED_IPS is never held as a whole; its accounts are still slowed', async () => {
+  resetThrottles()
+  process.env.SIGNIN_TRUSTED_IPS = '127.0.0.1'
+  try {
+    const codes = await Promise.all(Array.from({ length: 40 }, (_, i) => send('POST', '/api/auth/login', { email: `office${i}@marwacoast.example`, password: 'Wrong-guess-2026' })))
+    assert.equal(codes.filter(r => r.statusCode === 429).length, 0)
+    assert.equal(await status(send('POST', '/api/auth/login', { email: 'aisha@marwacoast.example', password: 'Profix-test-2026' })), 200)
+  } finally { delete process.env.SIGNIN_TRUSTED_IPS; resetThrottles() }
+})

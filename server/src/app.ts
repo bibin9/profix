@@ -153,6 +153,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     if (pgCode === 'PX001') return reply.status(409).send({ error: 'conflict', message: (err as Error).message })
     if (pgCode === '23505') return reply.status(409).send({ error: 'conflict', message: 'A record with this code already exists.' })
     if (pgCode === '23514') return reply.status(400).send({ error: 'bad_request', message: 'A value is outside what is allowed.' })
+    // an impossible date such as 2026-02-31 in a filter or a form (security retest G2)
+    if (pgCode === '22008' || pgCode === '22007') return reply.status(400).send({ error: 'bad_request', message: 'A date is not a real calendar date. Use YYYY-MM-DD.' })
     if (pgCode === '23503') return reply.status(400).send({ error: 'bad_request', message: 'A linked record does not exist.' })
     app.log.error(err)
     const status = (err as { statusCode?: number }).statusCode

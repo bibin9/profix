@@ -22,6 +22,13 @@ export const SIGN_IN = {
   maxDelayMs: 8_000,
 }
 
+/**
+ * Addresses that are never refused as a whole, such as an office whose staff all sign in from one public IP
+ * (security retest A4): comma-separated in SIGNIN_TRUSTED_IPS. Wrong passwords from them still slow the account down.
+ */
+const trusted = () => new Set((process.env.SIGNIN_TRUSTED_IPS ?? '').split(',').map(x => x.trim()).filter(Boolean))
+const isTrusted = (ip: string) => trusted().has(ip) || trusted().has(ip.replace(/^::ffff:/, ''))
+
 interface Window { n: number; first: number }
 const ipTries = new Map<string, Window>()
 const accountFails = new Map<string, Window>()
@@ -35,7 +42,7 @@ function count(m: Map<string, Window>, key: string): number {
 function bump(m: Map<string, Window>, key: string, by = 1) {
   const w = m.get(key)
   if (!w || now() - w.first > SIGN_IN.windowMs) { if (by > 0) m.set(key, { n: by, first: now() }) }
-  else w.n = Math.max(0, w.n + by)
+  else { w.n = Math.max(0, w.n + by); if (w.n === 0) m.delete(key) } // nothing left: the next failure starts a fresh window
   if (m.size > 50_000) for (const [k, v] of m) if (now() - v.first > SIGN_IN.windowMs) m.delete(k)
 }
 const step = (n: number, free: number) => n <= free ? 0 : Math.min(SIGN_IN.maxDelayMs, 250 * 2 ** (n - free - 1))
@@ -46,7 +53,7 @@ const step = (n: number, free: number) => n <= free ? 0 : Math.min(SIGN_IN.maxDe
  * long to wait first, when the account itself has been failing.
  */
 export function signInGate(ip: string, account: string): { refuse: number } | { delayMs: number } {
-  if (count(ipTries, ip) >= SIGN_IN.maxFailures) {
+  if (!isTrusted(ip) && count(ipTries, ip) >= SIGN_IN.maxFailures) {
     const w = ipTries.get(ip)!
     return { refuse: Math.max(1, Math.ceil((w.first + SIGN_IN.windowMs - now()) / 1000)) }
   }
@@ -56,7 +63,7 @@ export function signInGate(ip: string, account: string): { refuse: number } | { 
 /** A wrong password: how long to hold the answer back, longer for each further failure from the same address. */
 export function signInFailed(ip: string, account: string): number {
   bump(accountFails, account.toLowerCase())
-  return step(count(ipTries, ip), SIGN_IN.freeFailures)
+  return step(isTrusted(ip) ? count(accountFails, account.toLowerCase()) : count(ipTries, ip), SIGN_IN.freeFailures)
 }
 /** A right password: its try is given back, and the account's failures are cleared. */
 export function signInOk(ip: string, account: string) { bump(ipTries, ip, -1); accountFails.delete(account.toLowerCase()) }

@@ -35,3 +35,14 @@ REVOKE DELETE ON price_list, price_list_price, payment_terms FROM profix_app;
 REVOKE DELETE ON pdc, pdc_allocation FROM profix_app;
 REVOKE UPDATE, DELETE ON pdc_allocation, pdc_history FROM profix_app;
 REVOKE DELETE ON vat_return, bank_rec FROM profix_app;
+-- Functions that run with the owner's rights are for the application role only, not every database role
+-- (PostgreSQL lets PUBLIC run new functions by default). Security retest L3, e.g. auth_admin_reset_password.
+DO $$
+DECLARE f regprocedure;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'public' AND p.prosecdef LOOP
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO profix_app', f);
+  END LOOP;
+END $$;

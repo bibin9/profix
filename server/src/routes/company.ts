@@ -182,7 +182,7 @@ export async function companyRoutes(app: FastifyInstance) {
       `SELECT password_hash FROM app_user WHERE company_id=$1 AND lower(email)=lower($2)
        UNION ALL SELECT password_hash FROM group_user_hash($3,$2) LIMIT 1`, [p.companyId, email, sha256(req.cookies[SESSION_COOKIE]!)]))).rows[0]?.password_hash
     const known = self ? await hashOf(p.email) : await hashOf(b.owner!.email)
-    if (!known) { const problem = chosenPasswordProblem(b.owner!.password); if (problem) throw badRequest(problem) }
+    if (!known) { const problem = chosenPasswordProblem(b.owner!.password, [b.name, b.owner!.name, b.owner!.email]); if (problem) throw badRequest(problem) }
     const owner = self ? { name: p.name, email: p.email, password: '', passwordHash: known } : { ...b.owner!, ...(known ? { passwordHash: known } : {}) }
     const token = req.cookies[SESSION_COOKIE]!
     // a readable id from the name, made unique within the platform

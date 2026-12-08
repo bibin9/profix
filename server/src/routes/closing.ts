@@ -264,6 +264,7 @@ export async function closingRoutes(app: FastifyInstance) {
   })
 
   /* ---- period close ---- */
+  const wholeCompanyBooks = (p: Principal) => { if (p.branches !== 'all') throw forbidden('Closing or reopening the books locks every branch: it needs a user with access to all branches.') }
   app.get('/period-close', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
@@ -273,7 +274,8 @@ export async function closingRoutes(app: FastifyInstance) {
       const closed = (await tx.query<{ d: string | null }>(`SELECT to_char(books_closed_through,'YYYY-MM-DD') AS d FROM company WHERE id=$1`, [p.companyId])).rows[0]?.d ?? null
       const history = (await tx.query(`SELECT a.action, a.after, a.at, u.name AS "by" FROM audit_log a LEFT JOIN app_user u ON u.company_id=a.company_id AND u.id=a.user_id
                                         WHERE a.company_id=$1 AND a.entity='books' ORDER BY a.at DESC LIMIT 8`, [p.companyId])).rows
-      const post = can(p, 'finance', 'post')
+      // closing or reopening locks every branch, so it needs a user who works in all of them (security retest N6)
+      const post = can(p, 'finance', 'post') && p.branches === 'all'
       return { closedThrough: closed, through, checks: await closeChecks(tx, p.companyId, through), history, actions: post ? ['close', ...(closed ? ['reopen'] : [])] : [] }
     })
   })
@@ -281,6 +283,7 @@ export async function closingRoutes(app: FastifyInstance) {
   app.post('/period-close', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'post')
+    wholeCompanyBooks(p)
     const b = z.object({ through: dateStr }).parse(req.body)
     if (b.through >= today()) throw badRequest('Only past days can be closed.')
     return withCompany(db, p.companyId, async tx => {
@@ -299,6 +302,7 @@ export async function closingRoutes(app: FastifyInstance) {
   app.post('/period-close/reopen', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'post')
+    wholeCompanyBooks(p)
     const b = z.object({ reason: z.string().trim().max(300).default('') }).parse(req.body ?? {})
     if (b.reason.length < 5) throw badRequest('Say why the period is being reopened (at least 5 characters).')
     return withCompany(db, p.companyId, async tx => {

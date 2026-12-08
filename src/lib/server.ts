@@ -962,7 +962,7 @@ export const setAttendanceOnServer = (empId: string, month: string, b: { absent:
 export const leavesOnServer = () => api<{ rows: SLeave[]; canCreate: boolean }>('GET', '/leaves')
 export const createLeaveOnServer = (b: { empId: string; type: string; from: string; to: string; note: string }) => api<SLeave>('POST', '/leaves', b)
 export const decideLeaveOnServer = (id: string, decision: 'approve' | 'reject' | 'cancel', note = '') => api<SLeave>('POST', `/leaves/${id}/${decision}`, { note })
-export const payrollsOnServer = () => api<{ rows: SPayrollRow[]; next: string | null; canCreate: boolean }>('GET', '/payroll')
+export const payrollsOnServer = () => api<{ rows: SPayrollRow[]; next: string | null; canCreate: boolean; wholeCompanyOnly?: boolean }>('GET', '/payroll')
 export const payrollOnServer = (id: string) => api<SPayrollRun>('GET', `/payroll/${id}`)
 export const createPayrollOnServer = (month: string) => api<SPayrollRun>('POST', '/payroll', { month })
 export const payrollStepOnServer = (id: string, step: 'recalc' | 'approve') => api<SPayrollRun>('POST', `/payroll/${id}/${step}`, {})

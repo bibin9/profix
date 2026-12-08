@@ -220,6 +220,7 @@ export function ServerPeriodClosePage() {
             </li>)}
           </ul>
           {lock && through <= lock && <p className="muted small" data-testid="close-already">The books are already closed through {fmtDate(lock)}.</p>}
+          {pc && !pc.actions.includes('close') && <p className="muted small" data-testid="close-all-branches-only">Closing locks every branch, so it is done by Finance with access to all branches.</p>}
           {pc?.actions.includes('close') && !(lock && through <= lock) && <Btn variant="primary" icon={<Lock size={16} />} disabled={busy || hard.length > 0} title={hard.length ? 'Fix the red items first' : undefined} onClick={close} data-testid="close-lock-btn">Close the books through {fmtDate(through)}</Btn>}
         </Section>
         <Section title="Reopen">
@@ -227,7 +228,7 @@ export function ServerPeriodClosePage() {
           {pc?.actions.includes('reopen') ? <>
             <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Supplier bill for October arrived late" data-testid="close-reason" /></Field>
             <Btn icon={<Unlock size={16} />} disabled={busy || reason.trim().length < 5} onClick={reopen} data-testid="close-reopen">Reopen the last month</Btn>
-          </> : <p className="muted small" data-testid="close-nothing-to-reopen">{lock ? 'Only Finance can reopen.' : 'No period is closed.'}</p>}
+          </> : <p className="muted small" data-testid="close-nothing-to-reopen">{lock ? 'Only Finance with access to all branches can reopen.' : 'No period is closed.'}</p>}
           <h4 className="mt">History</h4>
           {!pc?.history.length ? <p className="muted small">No closes yet.</p> : pc.history.map((h, i) => <div key={i} className="wh-row small" data-testid="close-history-row"><span>{ACTION[h.action] ?? h.action} · through {h.after?.closedThrough ?? ''}{h.after?.reason ? ` · ${h.after.reason}` : ''}{h.by ? ` · ${h.by}` : ''}</span><span className="muted">{fmtDate(String(h.at).slice(0, 10))}</span></div>)}
         </Section>
