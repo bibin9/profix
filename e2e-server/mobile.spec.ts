@@ -81,7 +81,7 @@ for (const [w, h] of [[390, 844], [360, 800]] as const) {
       const box = await dr.boundingBox()
       expect(Math.round(box!.x)).toBe(0)
       expect(Math.round(box!.width)).toBe(w)
-      await expect(dr.getByRole('button', { name: 'Create customer' })).toBeInViewport()
+      await expect(dr.getByRole('button', { name: 'Save', exact: true })).toBeInViewport()
       if (DIR) await page.screenshot({ path: `${DIR}/m03-new-customer-${w}.png` })
       await page.keyboard.press('Escape')
 

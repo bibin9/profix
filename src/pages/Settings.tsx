@@ -188,6 +188,15 @@ export function CompanySettings() {
           <LogoField value={f.logo} name={f.name} onChange={v => setF({ ...f, logo: v || undefined })} testid="company-logo" />
           <p className="muted small">Save the profile to keep the logo.</p>
         </Section>
+        <Section title="On printed documents" className="span-2">
+          <p className="muted small">Shown on printed tax invoices, proformas, quotations and sales orders. Save the profile to keep them.</p>
+          <div className="form-grid flat">
+            <Field label="Bank details" wide hint="Bank, account name, account number, IBAN and SWIFT, as customers should pay"><textarea rows={4} value={f.printBank ?? ''} onChange={s('printBank')} placeholder={'Emirates NBD, Deira branch\nAccount: Marwa Coast Trading LLC\nIBAN AE07 0331 2345 6789 0123 456 · SWIFT EBILAEAD'} data-testid="company-print-bank" /></Field>
+            <Field label="Notes and terms" wide hint="Printed above the signatures on every document, e.g. payment terms or warranty"><textarea rows={3} value={f.printNotes ?? ''} onChange={s('printNotes')} data-testid="company-print-notes" /></Field>
+          </div>
+          <LogoField value={f.signature} name={f.name} what="signature" onChange={v => setF({ ...f, signature: v || undefined })} testid="company-signature"
+            help="An image of the authorised signature (and stamp, if you use one), printed above Authorised signatory. Keep it to the signature on a white or transparent background." />
+        </Section>
         <ThemePicker />
         <IndustryFeatures />
         <Section title="Modules in my menu">

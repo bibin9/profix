@@ -14,17 +14,17 @@ export function CompanyLogo({ logo, name, size = 32, color }: { logo?: string; n
 
 /** Choose a logo: turned into a data URI in the browser, so it is kept with the company's records (and on the
  *  server in the company row) rather than as a file that a redeploy would lose. Pattern from WB ERP's LogoField. */
-export function LogoField({ value, onChange, name, testid = 'logo' }: { value?: string; onChange: (v: string) => void; name: string; testid?: string }) {
+export function LogoField({ value, onChange, name, testid = 'logo', what = 'logo', help }: { value?: string; onChange: (v: string) => void; name: string; testid?: string; /** what the image is, for its labels (default logo) */ what?: string; help?: string }) {
   const [err, setErr] = useState('')
   const ref = useRef<HTMLInputElement>(null)
   return (
     <div className="logo-field" data-testid={testid}>
       <span className={value ? 'logo-box has' : 'logo-box'}>
-        {value ? <img src={value} alt={`${name || 'Company'} logo`} data-testid={`${testid}-img`} /> : <span className="logo-ph" data-testid={`${testid}-placeholder`}><ImagePlus size={18} />Your logo here</span>}
+        {value ? <img src={value} alt={`${name || 'Company'} ${what}`} data-testid={`${testid}-img`} /> : <span className="logo-ph" data-testid={`${testid}-placeholder`}><ImagePlus size={18} />Your {what} here</span>}
       </span>
       <div className="logo-side">
         <div className="logo-btns">
-          <button type="button" className="btn btn-default btn-sm" onClick={() => ref.current?.click()} data-testid={`${testid}-choose`}>{value ? 'Change logo' : 'Choose an image'}</button>
+          <button type="button" className="btn btn-default btn-sm" onClick={() => ref.current?.click()} data-testid={`${testid}-choose`}>{value ? `Change ${what}` : 'Choose an image'}</button>
           {value && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onChange(''); setErr('') }} data-testid={`${testid}-remove`}><X size={13} /> Remove</button>}
         </div>
         <input ref={ref} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" data-testid={`${testid}-file`}
@@ -39,7 +39,7 @@ export function LogoField({ value, onChange, name, testid = 'logo' }: { value?: 
             r.onerror = () => setErr('That file could not be read.')
             r.readAsDataURL(file)
           }} />
-        <p className="muted small">Shown on the menu and at the top of printed invoices, orders and statements. Each company has its own, so a document never goes out on another company's letterhead. A PNG with a transparent background prints best.</p>
+        <p className="muted small">{help ?? <>Shown on the menu and at the top of printed invoices, orders and statements. Each company has its own, so a document never goes out on another company's letterhead. A PNG with a transparent background prints best.</>}</p>
         {err && <p className="neg small" role="alert" data-testid={`${testid}-error`}>{err}</p>}
       </div>
     </div>

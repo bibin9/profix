@@ -59,7 +59,7 @@ test('units: BOX of 10 PCS and BOX of 24 PCS can both exist; only the same three
   await expect(page.getByTestId('iu-factor-0')).toHaveValue('24')
   await page.getByTestId('item-sell-uom').selectOption('BOX')
   await shot(page, `242-item-box-size-${info.project.name}`)
-  await page.getByRole('button', { name: /Create item/ }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   // the order line sells it by the 24-piece box
   await expect(page.getByRole('dialog').locator('.line-table')).toContainText('CBL-TIE-24')
   await expect(page.getByTestId('uom-CBL-TIE-24')).toHaveValue('BOX')

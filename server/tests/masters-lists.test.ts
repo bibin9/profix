@@ -123,7 +123,6 @@ test('bank accounts: existing bank ledgers already have one; a new one makes its
   assert.equal((await req('POST', '/api/bank-accounts', SAL, { bankName: 'Emirates NBD' })).statusCode, 403)
   assert.equal((await req('POST', '/api/bank-accounts', FIN, { bankName: 'Emirates NBD', iban: 'AE07 0331 2345 6789 0123 457' })).statusCode, 400, 'bad IBAN')
   assert.equal((await req('POST', '/api/bank-accounts', FIN, { bankName: 'Emirates NBD', swift: 'EBI' })).statusCode, 400, 'bad SWIFT')
-  assert.equal((await req('POST', '/api/bank-accounts', FIN, { bankName: 'Emirates NBD', openingBalance: '1000' })).statusCode, 400, 'opening needs the branch')
   const b = await ok(req('POST', '/api/bank-accounts', FIN, { bankName: 'Emirates NBD', accountName: 'Marwa Coast Trading LLC', accountNo: '1015123456701',
     iban: 'ae07 0331 2345 6789 0123 456', swift: 'ebiliaead'.slice(0, 8), bankBranch: 'Deira', currency: 'aed', branchId: 'BR-DXB', costCentre: 'DXB', openingBalance: '25000', openingDate: '2026-01-01' }))
   assert.equal(b.iban, 'AE070331234567890123456'); assert.equal(b.account, '1111'); assert.equal(b.ledgerName, 'Emirates NBD 6701')
@@ -143,4 +142,10 @@ test('bank accounts: existing bank ledgers already have one; a new one makes its
   const main = list.find((x: { account: string }) => x.account === '1110')
   await ok(req('PUT', `/api/bank-accounts/${main.id}`, FIN, { bankName: 'ADCB', accountNo: '12345678', active: false, version: main.version }))
   assert.equal((await ok(req('GET', '/api/accounts', FIN))).find((x: { code: string }) => x.code === '1110').active, true)
+})
+
+test('bank account opening balance with no branch chosen (UAT 8 Dec): booked once, to the first branch, not refused', async () => {
+  const nb = await ok(req('POST', '/api/bank-accounts', FIN, { bankName: 'Commercial Bank of Dubai', accountNo: '000111', openingBalance: '1000' }))
+  assert.equal(Number(nb.balance), 1000); assert.ok(nb.openingDocNo, 'opening posted without a branch')
+  assert.equal(nb.branchId, null, 'the bank itself stays for any branch')
 })

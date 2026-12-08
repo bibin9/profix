@@ -2282,7 +2282,7 @@ test('masters: one menu for master data; add a customer and an item from inside 
   await page.getByTestId('so-customer').selectOption({ label: '+ New customer…' })
   await expect(page.getByRole('dialog', { name: 'New customer' })).toBeVisible()
   await page.getByRole('dialog', { name: 'New customer' }).getByLabel('Company name').fill('Marina Lights Trading LLC')
-  await page.getByRole('button', { name: 'Create customer' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByTestId('so-customer')).toHaveValue(/.+/)
   await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText('Marina Lights Trading LLC')
   await expect(page.getByTestId('so-wh')).toHaveValue('WH-DXB-MAIN')
@@ -2294,7 +2294,7 @@ test('masters: one menu for master data; add a customer and an item from inside 
   // the popup asks for the required fields only; the price is under More details (8 Dec)
   await page.getByTestId('quick-more').click()
   await itf.getByLabel('List price (AED)').fill('45')
-  await page.getByRole('button', { name: /Create item/ }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('dialog').locator('.line-table')).toContainText('LED-NEW-01')
   await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText('Marina Lights Trading LLC')
   // Open shows the customer's record on top, and Back returns to the order as it was

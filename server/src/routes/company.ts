@@ -23,6 +23,8 @@ const CompanyIn = z.object({
   name: text(120).min(1), legalName: text(200).default(''), trn: text(20).default(''),
   address: text(300).default(''), phone: text(40).default(''), email: text(120).default(''),
   logoUrl: logo.default(''),
+  // printed documents (UAT 8 Dec); left out by an older screen, they are kept as they are
+  printBank: text(1000).optional(), printNotes: text(2000).optional(), signatureUrl: logo.optional(), docFooter: text(300).optional(),
 })
 const NewCompanyIn = z.object({
   name: text(120).min(2), trn: text(20).default(''),
@@ -32,10 +34,11 @@ const NewCompanyIn = z.object({
 })
 const slug = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^(\d)/, 'c-$1').slice(0, 28) || 'company'
 
-type Row = { id: string; name: string; legal_name: string | null; trn: string | null; address: string | null; phone: string | null; email: string | null; logo_url: string | null; base_currency: string; country: string; group_id: string; version: number; valuation: 'average' | 'fifo'; valuation_from: Date | string | null; features?: unknown }
+type Row = { id: string; name: string; legal_name: string | null; trn: string | null; address: string | null; phone: string | null; email: string | null; logo_url: string | null; print_bank?: string; print_notes?: string; signature_url?: string | null; doc_footer?: string; base_currency: string; country: string; group_id: string; version: number; valuation: 'average' | 'fifo'; valuation_from: Date | string | null; features?: unknown }
 const out = (r: Row) => ({ id: r.id, name: r.name, legalName: r.legal_name ?? '', trn: r.trn ?? '', address: r.address ?? '', phone: r.phone ?? '', email: r.email ?? '',
   logoUrl: r.logo_url ?? '', baseCurrency: r.base_currency, country: r.country, groupId: r.group_id, version: r.version,
-  valuation: r.valuation, valuationFrom: r.valuation_from ? ymd(r.valuation_from) : null, features: r.features ?? null })
+  valuation: r.valuation, valuationFrom: r.valuation_from ? ymd(r.valuation_from) : null, features: r.features ?? null,
+  printBank: r.print_bank ?? '', printNotes: r.print_notes ?? '', signatureUrl: r.signature_url ?? '', docFooter: r.doc_footer ?? '' })
 const ymd = (v: Date | string) => (typeof v === 'string' ? v.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(v))
 
 export async function companyRoutes(app: FastifyInstance) {
@@ -62,7 +65,11 @@ export async function companyRoutes(app: FastifyInstance) {
       const n = (v: string) => v || null
       const r = await tx.query<Row>(`UPDATE company SET name=$2, legal_name=$3, trn=$4, address=$5, phone=$6, email=$7, logo_url=$8, version=version+1
         WHERE id=$1 RETURNING *`, [p.companyId, b.name, n(b.legalName), n(b.trn), n(b.address), n(b.phone), n(b.email), n(b.logoUrl)])
-      const short = (x: Row) => ({ ...out(x), logoUrl: x.logo_url ? `${x.logo_url.length} characters` : '' })
+      if (b.printBank !== undefined || b.printNotes !== undefined || b.signatureUrl !== undefined || b.docFooter !== undefined)
+        r.rows[0] = (await tx.query<Row>(`UPDATE company SET print_bank=COALESCE($2, print_bank), print_notes=COALESCE($3, print_notes),
+          signature_url=CASE WHEN $4::text IS NULL THEN signature_url ELSE NULLIF($4, '') END, doc_footer=COALESCE($5, doc_footer) WHERE id=$1 RETURNING *`,
+          [p.companyId, b.printBank ?? null, b.printNotes ?? null, b.signatureUrl ?? null, b.docFooter ?? null])).rows[0]!
+      const short = (x: Row) => ({ ...out(x), logoUrl: x.logo_url ? `${x.logo_url.length} characters` : '', signatureUrl: x.signature_url ? `${x.signature_url.length} characters` : '' })
       await audit(tx, p, 'update', 'company', p.companyId, short(c), short(r.rows[0]!), req.ip)
       return out(r.rows[0]!)
     })

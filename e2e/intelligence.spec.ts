@@ -32,7 +32,7 @@ test('customer rating: a slow payer is rated D; the salesman is warned, Refuse s
   // credit terms are under More details: the popup asks for the required fields only (8 Dec)
   await page.getByTestId('quick-more').click()
   await page.locator('.drawer-quick').getByLabel('Credit terms (days)').fill('0')
-  await page.getByRole('button', { name: 'Create customer' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await closeAll(page)
   for (const n of [66, 64]) { await invoice(page, 'Slow Payer Trading LLC', ago(n)); await page.getByTestId('inv-save').click(); await expect(page.getByRole('dialog').locator('h2').first()).toContainText('INV-'); await closeAll(page) }
   // warn (the default): the order shows the grade and why, and still goes through
@@ -168,6 +168,7 @@ test('opening stock: type the total, Enter splits it across stores; the warehous
   await expect(sp).toHaveCount(0)
   await expect(dr.getByTestId('item-os-qty-0')).toHaveValue('60')
   await expect(dr.getByTestId('item-os-qty-1')).toHaveValue('40')
-  await dr.getByRole('button', { name: 'Create item' }).click()
+  await dr.getByTestId('item-os-rate-0').fill('10'); await dr.getByTestId('item-os-rate-1').fill('10') // typed for each store (UAT 8 Dec)
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText('Opening stock of 100 PCS posted')
 })

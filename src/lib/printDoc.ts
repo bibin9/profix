@@ -17,7 +17,7 @@ const TITLE: Record<DocKind, [string, string]> = {
 const AR: Record<string, string> = {
   'Bill to': 'فاتورة إلى', 'Deliver to': 'التسليم إلى', Document: 'المستند', Number: 'الرقم', Date: 'التاريخ', Item: 'الصنف', Qty: 'الكمية', 'Unit price': 'سعر الوحدة',
   'Taxable amount': 'المبلغ الخاضع للضريبة', 'VAT rate': 'نسبة الضريبة', VAT: 'الضريبة', Total: 'الإجمالي', 'Total excluding VAT': 'الإجمالي بدون الضريبة',
-  'Total including VAT': 'الإجمالي شامل الضريبة', 'Prepared by': 'أعدّه', 'Authorised signatory': 'المفوض بالتوقيع', 'Received by (name, signature, date)': 'استلمه (الاسم والتوقيع والتاريخ)',
+  'Total including VAT': 'الإجمالي شامل الضريبة', 'Prepared by': 'أعدّه', 'Authorised signatory': 'المفوض بالتوقيع', 'Bank details': 'التفاصيل المصرفية', 'Received by (name, signature, date)': 'استلمه (الاسم والتوقيع والتاريخ)',
   'Statement of Account': 'كشف حساب', 'Opening balance': 'الرصيد الافتتاحي', 'Closing balance': 'الرصيد الختامي', Debit: 'مدين', Credit: 'دائن', Balance: 'الرصيد', Details: 'التفاصيل',
   Customer: 'العميل', 'Not due': 'غير مستحق', 'Over 90': 'أكثر من 90', 'Amount due': 'المبلغ المستحق', 'Zero rated (export)': 'خاضع لنسبة الصفر (تصدير)',
 }
@@ -59,7 +59,7 @@ const STYLE = (brand: string) => `
   .n { text-align: right; white-space: nowrap } th.n .ar { text-align: right }
   .end { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-top: 10px } .qr { width: 118px; text-align: center; font-size: 9px; color: #6b7280 } .qr svg { width: 110px; height: 110px }
   .tot { margin-left: auto; width: 320px } .tot td { border: 0; padding: 3px 6px } .tot tr:last-child td { font-weight: 700; font-size: 14px; border-top: 2px solid #111827 }
-  .note { margin-top: 18px; padding: 8px 10px; background: #f9fafb; border-radius: 6px } .sig { display: flex; justify-content: space-between; margin-top: 46px } .sig div { border-top: 1px solid #9ca3af; width: 210px; padding-top: 4px; color: #6b7280 }
+  .note { margin-top: 18px; padding: 8px 10px; background: #f9fafb; border-radius: 6px } .sig { display: flex; justify-content: space-between; margin-top: 46px } .sig div { border-top: 1px solid #9ca3af; width: 210px; padding-top: 4px; color: #6b7280 } .sig-img { max-height: 60px; max-width: 200px; object-fit: contain; display: block; margin: -66px 0 6px }
   .aging { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px } .aging div { border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 8px } .aging b { display: block; font-size: 13px }
   .foot { margin-top: 20px; font-size: 10px; color: #9ca3af; text-align: center }`
 
@@ -95,7 +95,9 @@ export function docHtml(d: Data, p: PrintSpec): string {
   <table><thead><tr><th>#</th><th>${bi('Item')}</th><th class="n">${bi('Qty')}</th>${priced ? `<th class="n">${bi('Unit price')}</th><th class="n">${bi('Taxable amount')}</th><th class="n">${bi('VAT rate')}</th><th class="n">${bi('VAT')}</th><th class="n">${bi('Total')} (AED)</th>` : ''}</tr></thead><tbody>${rows}</tbody></table>
   ${priced ? `<div class="end">${qr}<table class="tot"><tr><td>${bi('Total excluding VAT')}</td><td class="n">${sign}AED ${aed(net)}</td></tr><tr><td>${bi('VAT')} ${rate ? Math.round(rate * 100) : 0}%</td><td class="n">${sign}AED ${aed(vat)}</td></tr><tr><td>${bi('Total including VAT')}</td><td class="n">${sign}AED ${aed(net + vat)}</td></tr></table></div>${p.fx ? `<div class="fxp" data-fx="${esc(p.fx.currency)}" style="text-align:right;margin-top:4px">Total in ${esc(p.fx.currency)}: <b>${sign}${esc(p.fx.currency)} ${aed(Math.round((net + vat) / p.fx.rate * 100) / 100)}</b> <span class="m">· 1 ${esc(p.fx.currency)} = AED ${p.fx.rate}</span></div>` : ''}` : ''}
   ${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}
-  <div class="sig"><div>${bi('Prepared by')}</div><div>${bi(p.kind === 'delivery-note' ? 'Received by (name, signature, date)' : 'Authorised signatory')}</div></div>
+  ${priced && p.kind !== 'credit-note' && p.kind !== 'enquiry' && c.printBank?.trim() ? `<div class="note bank" data-print="bank"><b>${bi('Bank details')}</b><br>${esc(c.printBank.trim()).replace(/\n/g, '<br>')}</div>` : ''}
+  ${c.printNotes?.trim() ? `<div class="note" data-print="notes">${esc(c.printNotes.trim()).replace(/\n/g, '<br>')}</div>` : ''}
+  <div class="sig"><div>${bi('Prepared by')}</div><div>${p.kind !== 'delivery-note' && c.signature && /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/.test(c.signature) ? `<img class="sig-img" src="${esc(c.signature)}" alt="" data-print="signature"><br>` : ''}${bi(p.kind === 'delivery-note' ? 'Received by (name, signature, date)' : 'Authorised signatory')}</div></div>
   <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · amounts in UAE dirhams</div>
   </body></html>`
 }

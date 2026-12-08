@@ -256,7 +256,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         // the opening balance goes in right after the party is saved, from the same form
         const o = withOb ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
         return { ...r, ob: o?.docNo }
-      }, r => `${existing ? 'Saved.' : `New ${label} ${f.name.trim()} created.`}${r.ob ? ` Opening balance posted (${r.ob}).` : ''}${existing || pick ? '' : ` Enter the next ${label}.`}`)
+      }, r => `${existing ? 'Saved.' : `New ${label} created: ${f.name.trim()}.`}${r.ob ? ` Opening balance posted (${r.ob}).` : ''}${existing || pick ? '' : ` Enter the next ${label}.`}`)
         .then(r => { if (!r) return; if (pick) { setPicked(pick, r.id); closeDrawer() } else if (existing) openDrawer({ kind: 'party', type, id: r.id }, true); else next() })
       return
     }
@@ -446,12 +446,12 @@ export function AccountForm({ pick, type, groupId, typed }: { pick?: string; typ
     if (server) {
       const miss = missingFields([['Account name', f.name], ['Under (group)', f.groupId]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       const t = groupById(data, f.groupId)?.type; if (!t) return
-      void serverAct(() => accountOnServer({ name: f.name, type: t, groupId: f.groupId }), r => `Account ${r.code} ${f.name.trim()} created.${pick ? '' : ' Enter the next account.'}`).then(r => { if (r) { if (pick) { setPicked(pick, r.code); closeDrawer() } else next() } })
+      void serverAct(() => accountOnServer({ name: f.name, type: t, groupId: f.groupId }), r => `Account ${r.code} created: ${f.name.trim()}.${pick ? '' : ' Enter the next account.'}`).then(r => { if (r) { if (pick) { setPicked(pick, r.code); closeDrawer() } else next() } })
       return
     }
     const code = suggestLedgerCode(data, f.groupId)?.code
     if (!code) { toast('err', 'No free ledger code is left for this group.'); return }
-    if (act(d => addAccountUnder(d, { ...f, code }), `Account ${code} ${f.name.trim()} created.${pick ? '' : ' Enter the next account.'}`)) { if (pick) { setPicked(pick, code); closeDrawer() } else next() }
+    if (act(d => addAccountUnder(d, { ...f, code }), `Account ${code} created: ${f.name.trim()}.${pick ? '' : ' Enter the next account.'}`)) { if (pick) { setPicked(pick, code); closeDrawer() } else next() }
   }
   /** From Masters the form stays open for the next account under the same group (UAT 8 Dec: "new account, save"). */
   const next = () => { setF(x => ({ ...x, name: '' })); setTimeout(() => (document.querySelector('[data-testid="acc-name"]') as HTMLInputElement | null)?.focus(), 0) }

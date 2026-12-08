@@ -120,7 +120,9 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     }
     return null
   }
-  const cell = (c: Col, r: Row) => { if (c.render) return c.render(r); const pf = profileOf(c, r); const shown = fmtCell(c, cellValue(c, r)); return pf ? <ProfileLink type={pf.type} id={pf.id}>{shown}</ProfileLink> : shown }
+  // a quantity shows its unit (UAT 8 Dec: UOM in reports), unless the table already has a unit column
+  const unitCol = cols.some(c => c.key === 'uom')
+  const cell = (c: Col, r: Row) => { if (c.render) return c.render(r); const pf = profileOf(c, r); const v = cellValue(c, r); const shown = c.type === 'qty' && r._uom && !unitCol && v != null && v !== '' ? `${fmtQty(v)} ${r._uom}` : fmtCell(c, v); return pf ? <ProfileLink type={pf.type} id={pf.id}>{shown}</ProfileLink> : shown }
   const groups = useMemo(() => {
     if (!groupBy) return null
     const gc = cols.find(c => c.key === groupBy)

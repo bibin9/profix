@@ -43,7 +43,7 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('42')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('69')
   await shot(page, 'trader', 'new-stock-item')
-  await dr.getByRole('button', { name: 'Create item' }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(toast(page)).toContainText(`Item ${NEW_SKU} created`)
   await closeAll(page)
   // a service: no stock, no reorder level, no opening stock
@@ -56,7 +56,7 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await expect(dr.getByTestId('item-os-total')).toHaveCount(0)
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('120')
   await shot(page, 'trader', 'new-service-item')
-  await dr.getByRole('button', { name: 'Create item' }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(toast(page)).toContainText(`Item ${SVC_SKU} created`)
   expect((await apiGet<{ kind: string }>(page, `/items/${SVC_SKU}`)).kind).toBe('service')
   await closeAll(page)
@@ -191,7 +191,7 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await full.locator('.field', { hasText: 'Credit terms' }).locator('input').fill('30')
   await page.getByTestId('party-credit-limit').fill('1000')
   await shot(page, 'salesman', 'new-customer-popup')
-  await page.getByRole('button', { name: 'Create customer' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(toast(page)).toContainText('New customer created')
   const list = await apiGet<unknown>(page, `/customers?active=all&q=${encodeURIComponent(cust)}`)
   const rows = (Array.isArray(list) ? list : (list as { rows: unknown[] }).rows) as { id: string; name: string; creditLimit: string }[]

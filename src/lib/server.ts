@@ -161,12 +161,13 @@ function poReceipts(p: SPO) {
 
 /** The company row on the server: profile, letterhead and its group. */
 export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
-export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: CompanyFeatures | null }
+export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: CompanyFeatures | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string }
 
 /** Save the company profile and logo (the Owner). */
-export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'>) {
+export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'> & Partial<Pick<CompanyProfile, 'printBank' | 'printNotes' | 'signature' | 'docFooter'>>) {
   const cur = await api<SCompany>('GET', '/company')
-  const r = await api<SCompany>('PUT', '/company', { version: cur.version, name: c.name, legalName: c.legalName ?? '', trn: c.trn ?? '', address: c.address ?? '', phone: c.phone ?? '', email: c.email ?? '', logoUrl: c.logo ?? '' })
+  const r = await api<SCompany>('PUT', '/company', { version: cur.version, name: c.name, legalName: c.legalName ?? '', trn: c.trn ?? '', address: c.address ?? '', phone: c.phone ?? '', email: c.email ?? '', logoUrl: c.logo ?? '',
+    printBank: c.printBank ?? '', printNotes: c.printNotes ?? '', signatureUrl: c.signature ?? '', docFooter: c.docFooter ?? '' })
   return r
 }
 /** Change the stock valuation method (the Owner). Once stock has moved, only from 1 January of a year with no movements yet. */
@@ -230,7 +231,8 @@ export async function loadServerData(me: Me): Promise<Data> {
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
-    d.company = { ...d.company, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}) }
+    d.company = { ...d.company, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}),
+      printBank: co.printBank ?? '', printNotes: co.printNotes ?? '', ...(co.signatureUrl ? { signature: co.signatureUrl } : {}), ...(co.docFooter ? { docFooter: co.docFooter } : {}) }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
   d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId })))

@@ -96,12 +96,17 @@ export async function bankRoutes(app: FastifyInstance) {
       let opening = null
       if (b.openingBalance && !b.openingBalance.isZero()) {
         requirePerm(p, 'finance', 'post')
-        if (!b.branchId) throw badRequest('Choose the branch the opening balance belongs to.')
-        requireBranch(p, b.branchId)
+        // the bank's opening balance is not split by branch (UAT 8 Dec): with no branch chosen it is booked once, to the
+        // first branch the user works in, so the books stay balanced per branch without asking
+        const obBranch = b.branchId ?? (p.branches === 'all'
+          ? (await tx.query<{ id: string }>('SELECT id FROM branch WHERE company_id=$1 ORDER BY id LIMIT 1', [p.companyId])).rows[0]?.id
+          : p.branches[0])
+        if (!obBranch) throw badRequest('Set up a branch first.')
+        requireBranch(p, obBranch)
         const date = b.openingDate ?? today()
         if (date > today()) throw badRequest('The date cannot be in the future.')
         const amt = b.openingBalance.abs(), dr = b.openingBalance.gt(0)
-        opening = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: b.branchId, sourceType: 'bank_opening', sourceId: randomUUID(),
+        opening = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: obBranch, sourceType: 'bank_opening', sourceId: randomUUID(),
           narration: `Opening balance ${b.bankName}${b.accountNo ? ' ' + b.accountNo : ''}`,
           lines: [{ account: code!, debit: dr ? amt : D(0), credit: dr ? D(0) : amt, costCentre: b.costCentre }, { purpose: 'opening', debit: dr ? D(0) : amt, credit: dr ? amt : D(0) }] })
       }

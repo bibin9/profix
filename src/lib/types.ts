@@ -502,6 +502,8 @@ export interface CompanyProfile {
   cashCollectDays?: number
   /** Country pack: tax, payroll and compliance rules (default UAE). */
   country?: import('./country').CountryId; fiscalYearStart: string; docFooter: string
+  /** On printed documents (UAT 8 Dec): the bank details customers pay into, standing notes or terms, and the authorised signature image. */
+  printBank?: string; printNotes?: string; signature?: string
   theme?: string; brandColor?: string
   /** The company's logo as a data URI (or an https link): the menu and the printed letterhead. */
   logo?: string

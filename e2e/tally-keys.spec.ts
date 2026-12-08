@@ -29,7 +29,7 @@ test('masters: New item and New customer from the screen open full screen; from 
   await q.getByLabel('Company name').fill('Quick Pop Trading LLC')
   await q.getByLabel('Phone').fill('+971 4 555 0101')
   await shot(page, `301-customer-quick-popup-${info.project.name}`)
-  await page.getByRole('button', { name: 'Create customer' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(q).toHaveCount(0)
   await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText('Quick Pop Trading LLC')
   // Alt+C on the item dropdown opens the small New item popup, and More details the whole form with what was typed
