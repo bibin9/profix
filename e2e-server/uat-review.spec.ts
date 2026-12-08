@@ -619,7 +619,7 @@ test('8 Dec request: list pages search, filter by date range, sort by column and
   await expect.poll(n).toBeLessThan(todayN)
   for (const t of await rows.locator('td:nth-child(2)').allInnerTexts()) expect(t).not.toBe(todayTxt)
   await page.getByTestId('grid-date').selectOption('Custom')
-  const d = new Date().toISOString().slice(0, 10)
+  const d = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10) // today in Dubai, where the screens run
   await page.getByTestId('grid-from').fill(d)
   await page.getByTestId('grid-to').fill(d)
   await expect.poll(n).toBe(todayN)

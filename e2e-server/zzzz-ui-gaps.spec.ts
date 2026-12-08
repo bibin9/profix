@@ -23,6 +23,8 @@ const notReloaded = async (page: Page) => expect(await page.evaluate(() => (wind
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('data-testid'))
 const chosen = (sel: Locator) => sel.locator('option:checked')
 const uniq = () => Date.now().toString(36).slice(-4).toUpperCase()
+/** n random capital letters starting with X (no real currency or country uses those), not one of `taken`. */
+const letters = (n: number, taken: Set<string>) => { for (;;) { const c = 'X' + Array.from({ length: n - 1 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join(''); if (!taken.has(c)) return c } }
 
 test('owner: "+ New currency" on an invoice opens a popup over it; the currency is added, picked, the note kept, no reload, cursor back', async ({ page }) => {
   await signIn(page, 'layla')
@@ -37,13 +39,16 @@ test('owner: "+ New currency" on an invoice opens a popup over it; the currency 
   await expect(modal(page)).toContainText('New currency')
   await expect(page.getByTestId('so-paper')).toBeVisible() // the invoice stays in view under the popup
   await expect(page.getByTestId('so-customer').locator('option:checked')).toHaveText('Al Majaz Electrical Works')
-  await page.getByTestId('so-currency-new-code').fill('KWD')
-  await page.getByTestId('so-currency-new-name').fill('Kuwaiti Dinar')
+  // a code the company does not have yet (KWD, BHD and JPY come with every new company), new on every run
+  const have = new Set((await apiGet<{ list: string; code: string }[]>(page, '/list-values')).filter(v => v.list === 'currency').map(v => v.code))
+  const code = letters(3, have), curName = `Gap audit dinar ${code}`
+  await page.getByTestId('so-currency-new-code').fill(code)
+  await page.getByTestId('so-currency-new-name').fill(curName)
   await shot(page, 'gap-01-new-currency-popup')
   await page.getByTestId('so-currency-new-save').click()
-  await okToast(page, 'Kuwaiti Dinar (KWD) added to currencies')
+  await okToast(page, `${curName} (${code}) added to currencies`)
   await expect(modal(page)).toHaveCount(0)
-  await expect(cur).toHaveValue('KWD')
+  await expect(cur).toHaveValue(code)
   await expect(page.getByTestId('so-customer').locator('option:checked')).toHaveText('Al Majaz Electrical Works')
   await notReloaded(page)
   expect(await focused(page)).toBe('so-currency')
@@ -51,7 +56,7 @@ test('owner: "+ New currency" on an invoice opens a popup over it; the currency 
   // the Currencies & Rates master lists it, so it can be given a rate
   await page.keyboard.press('Escape')
   await page.goto('/#/finance/currencies')
-  await expect(page.locator('main')).toContainText('Kuwaiti Dinar')
+  await expect(page.locator('main')).toContainText(curName)
 })
 
 test('owner: material request and RFQ offer "+ New warehouse"; a letter of credit offers "+ New supplier" and "+ New bank account"', async ({ page }) => {
@@ -108,12 +113,14 @@ test('owner: customer form offers "+ New price list" and the item form "+ New co
   await page.getByRole('button', { name: /New item/ }).first().click()
   const origin = page.getByTestId('item-origin')
   await expect(origin.locator('option', { hasText: 'Vietnam (VN)' })).toHaveCount(1) // the built-in countries stay
+  const countries = new Set((await apiGet<{ list: string; code: string }[]>(page, '/list-values')).filter(v => v.list === 'country').map(v => v.code))
+  const cc = letters(2, new Set([...countries, 'VN', 'MV']))
   await origin.selectOption('__new__')
-  await page.getByTestId('item-origin-new-code').fill('MV')
-  await page.getByTestId('item-origin-new-name').fill('Maldives')
+  await page.getByTestId('item-origin-new-code').fill(cc)
+  await page.getByTestId('item-origin-new-name').fill(`Gap audit land ${cc}`)
   await shot(page, 'gap-07-item-new-country')
   await page.getByTestId('item-origin-new-save').click()
-  await expect(chosen(origin)).toHaveText('Maldives (MV)')
+  await expect(chosen(origin)).toHaveText(`Gap audit land ${cc} (${cc})`)
   expect(await focused(page)).toBe('item-origin')
 })
 
@@ -167,6 +174,11 @@ test('buttons a role cannot use are not shown: finance has no New invoice; sales
   await expect(page.getByTestId('so-currency').locator('option[value="__new__"]')).toHaveCount(0)
   await expect(page.locator('.drawer button.btn-denied')).toHaveCount(0)
   await shot(page, 'gap-10-sales-order-no-denied-buttons')
-  const sales = await apiGet<{ id: string }[]>(page, '/customers')
-  expect(sales.length).toBeGreaterThan(0)
+  // and an item's profile has no Edit for the sales role
+  await page.keyboard.press('Escape')
+  await page.goto('/#/inventory/items')
+  await page.getByRole('row', { name: /LED-12/ }).first().click()
+  await page.getByTestId('item-profile').click()
+  await expect(page.getByTestId('profile-print')).toBeVisible()
+  await expect(page.getByTestId('profile-edit')).toHaveCount(0)
 })

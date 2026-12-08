@@ -521,7 +521,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await audit(tx, p, 'convert', 'quotation', id, { status: 'draft' }, { status: 'accepted', salesOrder: docNo }, req.ip)
       // the order's own trail starts with its creation, at the time it happened (its history no longer falls back to the
       // order date, which after midnight in Dubai sorted after the later steps)
-      await audit(tx, p, 'create', 'sales_order', soId, null, { docNo, customerId: c.id, total: priced.total.toFixed(2), quotation: q.docNo }, req.ip)
+      await audit(tx, p, 'create', 'sales_order', soId, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       const o = (await readSO(tx, p.companyId, soId))!
       return { ...o, actions: soActions(p, o) }
     })
