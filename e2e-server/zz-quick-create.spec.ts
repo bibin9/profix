@@ -162,7 +162,6 @@ test('finance: receipt bank account and bill supplier and expense account as pop
   await acc.selectOption(NEW)
   await expect(popup(page).locator('h2')).toHaveText('New ledger account')
   await expect(popup(page).locator('.drawer-body .field')).toHaveCount(3)
-  await popup(page).getByTestId('acc-code').fill(`69${n.slice(-2)}`)
   await popup(page).getByTestId('acc-name').fill(`Quick Expense ${n}`)
   await shot(page, 'qc-08-bill-new-account-popup')
   await popup(page).getByRole('button', { name: /Create|Add/ }).last().click()
