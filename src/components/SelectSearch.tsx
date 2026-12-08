@@ -32,6 +32,7 @@ function nameOf(el: HTMLSelectElement) {
   const dt = el.closest('dd')?.previousElementSibling
   return (el.getAttribute('aria-label') || el.closest('label')?.querySelector('.field-label')?.textContent || (dt?.tagName === 'DT' ? dt.textContent : '') || '').replace(/\s*\*$/, '').trim()
 }
+const order = (rows: Row[], q: string) => [...rows.filter(r => r.pinned), ...rows.filter(r => !r.pinned && matches(r.label, q, r.group))]
 const norm = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
 /** Every word typed must appear somewhere in the row (or its group), in any order: "led 12" finds "LED-12 Panel 12W". */
 function matches(label: string, q: string, group?: string) {
@@ -42,7 +43,8 @@ function matches(label: string, q: string, group?: string) {
 }
 
 /** Sets the select's value the way a person picking from the list would, so React and any listener see a normal change. */
-function choose(el: HTMLSelectElement, value: string) {
+function choose(el: HTMLSelectElement, value: string, typed = '') {
+  if (typed) el.dataset.typed = typed; else delete el.dataset.typed
   if (el.value === value) return
   const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
   if (setter) setter.call(el, value); else el.value = value
@@ -66,9 +68,9 @@ export function SelectSearch() {
     if (cur.current === s) { setEl(null); return } // a second click on the same field closes its list, as before
     setPhone(window.matchMedia(PHONE).matches)
     setQ('')
-    const rows = readRows(s)
-    const sel = rows.findIndex(r => r.selected)
-    setActive(Math.max(0, sel))
+    const rows = order(readRows(s), '')
+    const sel = rows.findIndex(r => r.selected && !r.pinned)
+    setActive(sel >= 0 ? sel : Math.max(0, rows.findIndex(r => !r.pinned && !r.disabled)))
     setEl(s)
   }, [])
   const close = useCallback((refocus = true) => {
@@ -143,7 +145,8 @@ export function SelectSearch() {
   useEffect(() => { if (el && (!phone || el.options.length > 8)) input.current?.focus({ preventScroll: true }) }, [el, phone])
 
   const rows = el ? readRows(el) : []
-  const shown = rows.filter(r => r.pinned || matches(r.label, q, r.group))
+  // "+ New …" rows first, so they are never buried under a long list; then the rows that match
+  const shown = order(rows, q)
   const pickable = shown.map((r, i) => (r.disabled ? -1 : i)).filter(i => i >= 0)
   const act = Math.min(active, shown.length - 1)
 
@@ -153,7 +156,11 @@ export function SelectSearch() {
 
   if (!el) return null
 
-  const pick = (r: Row) => { if (r.disabled) return; choose(el, r.value); close() }
+  const pick = (r: Row) => {
+    if (r.disabled) return
+    // what was typed goes with "+ New …", so the new record's form can start with that name
+    choose(el, r.value, r.pinned ? q.trim() : ''); close()
+  }
   const step = (dir: 1 | -1) => {
     if (!pickable.length) return
     const at = pickable.indexOf(act)
@@ -194,9 +201,8 @@ export function SelectSearch() {
         <input ref={input} className="ss-input" type="search" value={q} placeholder={t('Type to search…')} autoComplete="off" spellCheck={false} aria-label={label || t('Search the list')}
           role="combobox" aria-expanded="true" aria-controls="ss-list" aria-autocomplete="list" aria-activedescendant={shown[act] ? id + shown[act].key : undefined}
           data-testid="select-search-input" onKeyDown={onKeyDown}
-          onChange={e => { setQ(e.target.value); const v = e.target.value; const first = rows.filter(x => x.pinned || matches(x.label, v, x.group)).findIndex(x => !x.disabled && !x.pinned); setActive(Math.max(0, first)) }} />
+          onChange={e => { setQ(e.target.value); const first = order(rows, e.target.value).findIndex(x => !x.disabled && !x.pinned); setActive(Math.max(0, first)) }} />
         <div ref={list} id="ss-list" className="ss-list" role="listbox">
-          {!shown.some(x => !x.pinned) && <div className="ss-none" data-testid="select-search-none">{t('No match for')} “{q}”</div>}
           {shown.map((row, i) => {
             const head = heads[i]
             return <div key={row.key}>
@@ -208,6 +214,7 @@ export function SelectSearch() {
               </div>
             </div>
           })}
+          {!shown.some(x => !x.pinned) && <div className="ss-none" data-testid="select-search-none">{t('No match for')} “{q}”</div>}
         </div>
       </div>
     </>, host)
