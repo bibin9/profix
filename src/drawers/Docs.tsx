@@ -190,9 +190,9 @@ export function ItemDrawer({ sku }: { sku: string }) {
         </table>
       </Section>
       {coming.length > 0 && <Section title={`On order (${coming.length} open purchase order${coming.length === 1 ? '' : 's'})`}>
-        <table className="dt compact-table" data-testid="item-on-order-table"><thead><tr><th>Order</th><th>Supplier</th><th>Deliver to</th><th>Raised</th><th>Expected</th><th className="num">Still to come</th></tr></thead>
-          <tbody>{coming.map(o => <tr key={o.poId}><td><button className="link" onClick={() => openDrawer({ kind: 'po', id: o.poId })}>{o.no}</button><div><StatusBadge status={o.status} /></div></td><td>{idx.suppliers.get(o.supplierId)?.name}</td><td>{idx.whs.get(o.wh)?.name.replace(/ Warehouse$/, '')}</td>
-            <td>{fmtDate(o.date)}{o.createdBy && idx.data.users.some(u => u.id === o.createdBy) ? <span className="muted small"> · {idx.data.users.find(u => u.id === o.createdBy)!.name}</span> : null}</td><td>{fmtDate(o.expected)}</td><td className="num"><b>{fmtQty(o.toCome)}</b> {it.uom}</td></tr>)}</tbody></table>
+        <table className="dt compact-table on-order-table" data-testid="item-on-order-table"><thead><tr><th>Order</th><th>Supplier</th><th>Deliver to</th><th>Raised</th><th>Expected</th><th className="num">Still to come</th></tr></thead>
+          <tbody>{coming.map(o => <tr key={o.poId}><td><button className="link" onClick={() => openDrawer({ kind: 'po', id: o.poId })}>{o.no}</button><div><StatusBadge status={o.status} /></div></td><td className="wrap">{idx.suppliers.get(o.supplierId)?.name}</td><td className="wrap">{idx.whs.get(o.wh)?.name.replace(/ Warehouse$/, '')}</td>
+            <td className="wrap">{fmtDate(o.date)}{o.createdBy && idx.data.users.some(u => u.id === o.createdBy) ? <span className="muted small"> · {idx.data.users.find(u => u.id === o.createdBy)!.name}</span> : null}</td><td>{fmtDate(o.expected)}</td><td className="num"><b>{fmtQty(o.toCome)}</b> {it.uom}</td></tr>)}</tbody></table>
       </Section>}
       {!!it.uoms?.length && <Section title="Units and packs">
         <table className="dt compact-table" data-testid="item-units-table"><thead><tr><th>Unit</th><th>Holds</th><th>Barcode</th><th className="num">Price</th><th>Used for</th></tr></thead>

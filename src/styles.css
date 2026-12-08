@@ -2309,3 +2309,5 @@ html.dark .ss-opt.hl { background: var(--teal-2); }
 .buy-warn .link { color: inherit; text-decoration: underline; font-weight: 600; }
 .buy-warn .btn { align-self: flex-start; margin-top: 4px; }
 html.dark .buy-warn, [data-theme="dark"] .buy-warn { background: #3a2a14; color: #fde7c7; border-color: #6b4a1d; }
+/* item panel: the open purchase orders fit the card; long names wrap */
+.on-order-table th { white-space: normal; }
