@@ -2301,3 +2301,11 @@ html.dark .ss-opt.hl { background: var(--teal-2); }
 .doc-steps .ds-here .ds-text b::after { content: ' · this one'; font-weight: 500; color: var(--text-2); }
 .journey { margin: 0 0 14px; }
 .journey-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+/* New purchase order: stock already on order or free in another warehouse, under the line */
+.buy-warn { white-space: normal; overflow-wrap: anywhere; max-width: 520px; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fff4e5; color: #7c2d12; border: 1px solid #fcd9a8; display: flex; flex-direction: column; gap: 6px; }
+.buy-warn b { display: inline-flex; align-items: center; gap: 4px; }
+.buy-warn ul { margin: 2px 0 0; padding-left: 18px; }
+.buy-warn li { margin: 1px 0; }
+.buy-warn .link { color: inherit; text-decoration: underline; font-weight: 600; }
+.buy-warn .btn { align-self: flex-start; margin-top: 4px; }
+html.dark .buy-warn, [data-theme="dark"] .buy-warn { background: #3a2a14; color: #fde7c7; border-color: #6b4a1d; }

@@ -71,7 +71,8 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await dr.locator('input[type=number]').first().fill('20')
   await shot(page, 'trader', 'purchase-order')
-  await dr.getByRole('button', { name: 'Issue purchase order' }).click()
+  // a new item nobody holds or has ordered: no warning, so the order is issued straight away
+  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5} issued/)
   const po = (await apiGet<{ id: string; docNo: string; status: string }[]>(page, '/purchase-orders'))[0]!
   await closeAll(page)

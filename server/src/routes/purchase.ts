@@ -57,12 +57,12 @@ async function purchaseTax(tx: Tx, companyId: string, vatTreatment: string, give
 }
 
 interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string; returned: string }
-interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
+interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; createdBy?: string | null; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 
 async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.supplier_id AS "supplierId", s.name AS "supplierName", o.wh, w.name AS "whName",
-            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate"
+            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate", o.created_by AS "createdBy"
        FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
   if (!r.rows[0]) return null
@@ -223,6 +223,21 @@ export async function createPO(tx: Tx, p: Principal, b: z.infer<typeof POIn>, ip
   return { ...o, actions: poActions(p, o) }
 }
 
+/** Open purchase order lines for an item (awaiting approval, open or partly received; never cancelled, closed or
+ *  fully received) with what is still to come, oldest first. In one warehouse when given. Every branch: the caller
+ *  decides what a branch-limited user may open. */
+export async function openPOLines(tx: Tx, companyId: string, sku: string, wh?: string) {
+  return (await tx.query<{ poId: string; docNo: string; date: string; expected: string | null; status: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; branchName: string; raisedBy: string | null; qty: string; toCome: string }>(
+    `SELECT o.id AS "poId", o.doc_no AS "docNo", to_char(o.doc_date,'YYYY-MM-DD') AS date, to_char(o.expected_date,'YYYY-MM-DD') AS expected, o.status, o.supplier_id AS "supplierId", s.name AS "supplierName",
+            o.wh, w.name AS "whName", o.branch_id AS "branchId", b.name AS "branchName", u.name AS "raisedBy", sum(l.qty) AS qty, sum(greatest(l.qty - l.received_qty, 0)) AS "toCome"
+       FROM purchase_order o JOIN purchase_order_line l ON l.company_id=o.company_id AND l.po_id=o.id
+       JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
+       JOIN branch b ON b.company_id=o.company_id AND b.id=o.branch_id LEFT JOIN app_user u ON u.company_id=o.company_id AND u.id=o.created_by
+      WHERE o.company_id=$1 AND l.sku=$2 AND o.status IN ('draft','open','partly_received') AND ($3::text IS NULL OR o.wh=$3)
+      GROUP BY o.company_id, o.id, s.name, w.name, b.name, u.name HAVING sum(greatest(l.qty - l.received_qty, 0)) > 0
+      ORDER BY o.doc_date, o.doc_no`, [companyId, sku, wh ?? null])).rows
+}
+
 export async function purchaseRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -245,6 +260,40 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const out: object[] = []
       for (const r of rows.slice(0, 300)) { const o = await readPO(tx, p.companyId, r.id); if (o) out.push({ ...r, ...o, actions: poActions(p, o) }) }
       return [...out, ...rows.slice(300)]
+    })
+  })
+
+  /**
+   * Before a purchase order is issued: for each item, the open orders that already bring it (any user, any branch) and
+   * the stock other warehouses hold, so the buyer can transfer instead or decide to buy anyway. A warning only; the
+   * order is not refused. Quantities only, no values. An order in a branch the user cannot open is named but not linked.
+   */
+  app.get('/purchase-orders/buy-check', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'create')
+    const q = z.object({ wh: z.string().min(1), skus: z.string().min(1) }).parse(req.query)
+    const skus = [...new Set(q.skus.split(',').map(x => x.trim().toUpperCase()).filter(Boolean))].slice(0, 100)
+    return withCompany(db, p.companyId, async tx => {
+      const w = await warehouse(tx, p.companyId, q.wh)
+      requireBranch(p, w.branchId)
+      const out = []
+      for (const sku of skus) {
+        const it = (await tx.query<{ reorder: string }>('SELECT reorder_level AS reorder FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, sku])).rows[0]
+        if (!it) continue
+        const openPOs = (await openPOLines(tx, p.companyId, sku)).map(o => ({ ...o, canOpen: canBranch(p, o.branchId) }))
+        // free stock as the material request plan counts it: on hand less reserved for sales orders, less draft transfers out
+        const elsewhere = (await tx.query<{ wh: string; whName: string; branchName: string; available: string }>(
+          `SELECT x.id AS wh, x.name AS "whName", b.name AS "branchName", coalesce(sb.on_hand,0) - coalesce(sb.reserved,0)
+                  - coalesce((SELECT sum(tl.qty) FROM transfer t JOIN transfer_line tl ON tl.company_id=t.company_id AND tl.transfer_id=t.id
+                               WHERE t.company_id=x.company_id AND t.from_wh=x.id AND t.status='draft' AND tl.sku=$3),0) AS available
+             FROM warehouse x JOIN branch b ON b.company_id=x.company_id AND b.id=x.branch_id
+             LEFT JOIN stock_balance sb ON sb.company_id=x.company_id AND sb.wh=x.id AND sb.sku=$3
+            WHERE x.company_id=$1 AND x.id <> $2 AND x.active`, [p.companyId, w.id, sku])).rows
+          .map(e => ({ wh: e.wh, whName: e.whName, branchName: e.branchName, available: D(e.available).toFixed(4), spare: Decimal.max(0, D(e.available).minus(it.reorder)).floor().toFixed(0) }))
+          .filter(e => D(e.available).gt(0)).sort((a, b) => D(b.spare).comparedTo(a.spare) || D(b.available).comparedTo(a.available))
+        out.push({ sku, openPOs, elsewhere })
+      }
+      return out
     })
   })
 

@@ -1,15 +1,16 @@
-import { Children, useEffect, useState, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { Children, useEffect, useRef, useState, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
 
-export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'salesman'
+export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman'
 const NEW = '__new__'
 const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; also?: [ModuleId, PermAction]; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
   customer: { label: 'customer', perm: ['crm', 'create'], make: pick => ({ kind: 'party-new', type: 'customers', pick }), open: id => ({ kind: 'party', type: 'customers', id }) },
   supplier: { label: 'supplier', perm: ['crm', 'create'], make: pick => ({ kind: 'party-new', type: 'suppliers', pick }), open: id => ({ kind: 'party', type: 'suppliers', id }) },
   item: { label: 'item', perm: ['inventory', 'create'], make: pick => ({ kind: 'item-new', pick }), open: sku => ({ kind: 'item', sku }) },
   warehouse: { label: 'warehouse', perm: ['branches', 'create'], make: pick => ({ kind: 'warehouse-new', pick }) },
+  branch: { label: 'branch', perm: ['branches', 'create'], make: pick => ({ kind: 'branch-new', pick }) },
   unit: { label: 'unit', perm: ['inventory', 'create'], make: pick => ({ kind: 'unit-new', pick }) },
   account: { label: 'account', perm: ['finance', 'create'], make: (pick, type) => ({ kind: 'account-new', pick, type }) },
   // server only: a bank account with its details makes its own bank ledger account
@@ -25,23 +26,29 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   /** "+ New" and Open only in the server build; the demo keeps the plain list it always had. */
   newOnServer?: boolean
 }) {
-  const { can: canFn, openDrawer, picked, server } = useApp()
+  const { can: canFn, openDrawer, picked, server, drawers } = useApp()
   const plain = (newOnServer || kind === 'bank') && !server
   const [token, setToken] = useState<string | null>(null)
   const k = KINDS[kind]
   const can = (m: ModuleId, a: PermAction) => !plain && canFn(m, a) && (!k.also || canFn(k.also[0], k.also[1]))
   const got = token ? picked[token] : undefined
+  // the popup saved (got) or was closed: the cursor goes back to this list, on the same document (8 Dec)
+  const selRef = useRef<HTMLSelectElement>(null)
+  /** how many drawers were open with the popup on top: fewer means it was saved or closed */
+  const depth = useRef(0)
+  const refocus = () => setTimeout(() => selRef.current?.focus(), 0)
   useEffect(() => { if (got) { setToken(null); onChange(got) } }, [got, onChange])
+  useEffect(() => { if (depth.current && drawers.length < depth.current) { depth.current = 0; refocus() } }, [drawers.length])
   return (
     <span className="ms-pick">
-      <select title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} onKeyDown={e => {
-        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); openDrawer({ ...k.make(t, accountType), keep: true }) }
+      <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} onKeyDown={e => {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType), keep: true }) }
         rest.onKeyDown?.(e)
       }} onChange={e => {
         if (e.target.value !== NEW) { onChange(e.target.value); return }
         // the dropdown search leaves what was typed on the list (data-typed): the new record starts with it
         const typed = e.target.dataset.typed?.trim()
-        const t = uid('pick'); setToken(t); openDrawer({ ...k.make(t, accountType), keep: true, ...(typed ? { typed } : {}) })
+        const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType), keep: true, ...(typed ? { typed } : {}) })
       }}>
         {/* "+ New …" right under the blank "Choose …" line, so a long list never buries it (8 Dec) */}
         {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>+ New {k.label}…</option> : null)}

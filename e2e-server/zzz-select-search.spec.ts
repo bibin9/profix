@@ -64,7 +64,9 @@ test('owner: a purchase order picked by search (supplier, warehouse, item); "+ N
   await pick(page, dr.getByTestId('line-add-item'), 'led-12', /^LED-12 ·/, { shotName: '703-search-item' })
   await expect(dr.getByTestId('qty-LED-12')).toBeVisible()
   await dr.locator('input[type=number]').first().fill('6')
-  await dr.getByRole('button', { name: 'Issue purchase order' }).click()
+  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  // Dubai Main holds LED-12, so the order asks first (open-PO and stock-elsewhere warning); the buyer goes ahead
+  await page.getByTestId('buy-confirm-issue').click()
   await okToast(page, /Purchase order PO-\d{4}-\d{5} issued/)
   const po = (await apiGet<{ docNo: string; supplierName?: string; wh?: string; status: string }[]>(page, '/purchase-orders'))[0]!
   expect(po.status).toBe('open')

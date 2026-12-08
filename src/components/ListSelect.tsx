@@ -1,4 +1,4 @@
-import { useState, type SelectHTMLAttributes } from 'react'
+import { useRef, useState, type SelectHTMLAttributes } from 'react'
 import { useApp } from '../lib/store'
 import { listValueOnServer } from '../lib/server'
 import type { Data, ListValue } from '../lib/types'
@@ -23,7 +23,10 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
   const { idx, serverAct } = useApp()
   const d = idx.data
   const def = listDef(d, list)
-  const [adding, setAdding] = useState<{ name: string; code: string } | null>(null)
+  const [adding, setAddingState] = useState<{ name: string; code: string } | null>(null)
+  // closing the small popup puts the cursor back on this list (8 Dec)
+  const selRef = useRef<HTMLSelectElement>(null)
+  const setAdding = (v: { name: string; code: string } | null) => { setAddingState(v); if (!v) setTimeout(() => selRef.current?.focus(), 0) }
   const opts = listValues(d, list, parent, value)
   const label = (def?.label ?? list).toLowerCase()
   const one = noun ?? label.replace(/ies$/, 'y').replace(/s$/, '')
@@ -35,7 +38,7 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
   }
   return (
     <span className="ms-pick">
-      <select {...rest} value={value} data-testid={testid} title={def?.canCreate ? `Alt+C: add to ${label}` : undefined}
+      <select {...rest} ref={selRef} value={value} data-testid={testid} title={def?.canCreate ? `Alt+C: add to ${label}` : undefined}
         onKeyDown={e => { if (e.altKey && e.code === 'KeyC' && def?.canCreate) { e.preventDefault(); setAdding({ name: '', code: '' }) } rest.onKeyDown?.(e) }}
         onChange={e => { if (e.target.value === NEW) setAdding({ name: e.target.dataset.typed?.trim() ?? '', code: '' }); else onChange(e.target.value) }}>
         {blank !== false && <option value="">{blank}</option>}
