@@ -84,7 +84,12 @@ async function accountGroup(tx: Tx, companyId: string, code: string, type: strin
   }
   await tx.query('UPDATE account SET group_id=$3 WHERE company_id=$1 AND code=$2', [companyId, code, groupId || null])
 }
-async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string }) {
+async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
+  // the customer's own salesman: left out = unchanged, null = none; only an active user of this company
+  if (a.salesmanId !== undefined) {
+    if (a.salesmanId && !(await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND id=$2 AND active', [companyId, a.salesmanId])).rowCount) throw badRequest('That salesman is not an active user.')
+    await tx.query('UPDATE party SET salesman_id=$3 WHERE company_id=$1 AND id=$2', [companyId, id, a.salesmanId || null])
+  }
   if ([a.category, a.customerType, a.slab].every(v => v === undefined)) return
   await tx.query('UPDATE party SET category=COALESCE($3,category), customer_type=COALESCE($4,customer_type), slab=COALESCE($5,slab) WHERE company_id=$1 AND id=$2',
     [companyId, id, a.category ?? null, a.customerType ?? null, a.slab ?? null])
@@ -125,6 +130,7 @@ const PartyIn = z.object({
   stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
   // customers' report attributes: left out = unchanged
   category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(),
+  salesmanId: z.string().trim().max(60).nullish(),
   ...ExtrasIn,
 })
 
@@ -190,7 +196,7 @@ async function readItem(tx: Tx, companyId: string, s: string) {
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
-  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, cost_centre AS "costCentre", attrs,
+  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs,
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */

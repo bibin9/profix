@@ -28,9 +28,29 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   if (!r.ok) {
     const e = j as { message?: string; code?: string; error?: string; issues?: { message: string }[] } | undefined
     // the server names the error in `error` (such as credit_limit); `code` is kept for older answers
-    throw new ApiError(r.status, e?.issues?.[0]?.message ?? e?.message ?? `The server answered ${r.status}.`, e?.code ?? e?.error)
+    throw new ApiError(r.status, (e?.issues?.[0] ? friendlyIssue(e.issues[0] as ZIssue) : undefined) ?? e?.message ?? `The server answered ${r.status}.`, e?.code ?? e?.error)
   }
   return j as T
+}
+
+type ZIssue = { message: string; code?: string; path?: (string | number)[]; minimum?: number; origin?: string }
+/** Field names the server checks, as the screens call them. */
+const FIELD_LABELS: Record<string, string> = { supplierInvoiceNo: 'supplier invoice number', supplierId: 'supplier', customerId: 'customer', bankAccount: 'bank or cash account',
+  unitPrice: 'unit price', qty: 'quantity', sku: 'item', account: 'account', branchId: 'branch', wh: 'warehouse', date: 'date', amount: 'amount', name: 'name', code: 'code', lines: 'lines' }
+/** A server validation message in plain words, naming the field (UAT review F11): never a schema message such as
+ *  "Too small: expected string to have >=1 characters". The server's own wording is kept when it already says what to do. */
+export function friendlyIssue(i: ZIssue): string {
+  const raw = i.message ?? ''
+  if (!/^(Too small|Too big|Invalid|Required|Expected|String must|Number must|Array must)/i.test(raw)) return raw
+  const path = (i.path ?? []).filter(x => typeof x === 'string') as string[]
+  const key = path[path.length - 1] ?? ''
+  const label = FIELD_LABELS[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
+  const line = (i.path ?? []).find(x => typeof x === 'number')
+  const where = path[0] === 'lines' && typeof line === 'number' ? ` on line ${line + 1}` : ''
+  if (!label) return 'Some fields are missing or invalid.'
+  if (key === 'lines' && (i.code === 'too_small' || /too small/i.test(raw))) return 'Add at least one line.'
+  if (i.code === 'too_small' || /too small|required|expected string/i.test(raw)) return `Enter the ${label}${where}.`
+  return `Check the ${label}${where}.`
 }
 
 /** True when the PROfix server answers next to this page. */
@@ -67,7 +87,7 @@ const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return
 
 interface SItem { costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty { costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
+interface SParty { salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean }
@@ -102,7 +122,7 @@ export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
   ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
   ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}),
-  ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...(p.attrs && Object.keys(p.attrs).length ? { fields: p.attrs } : {}) })
+  ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...(p.attrs && Object.keys(p.attrs).length ? { fields: p.attrs } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
 
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
@@ -497,6 +517,8 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
     ...(p.creditLimit !== undefined ? { creditLimit: dec(p.creditLimit, 2) } : {}), ...(p.vatTreatment ? { vatTreatment: p.vatTreatment } : {}), ...(p.stage ? { stage: p.stage } : {}),
     category: p.category ?? '', customerType: p.customerType ?? '', slab: p.slab ?? '', ...(p.area !== undefined ? { area: p.area } : {}),
     ...(p.costCentre !== undefined ? { costCentre: p.costCentre } : {}), ...(p.fields ? { attrs: p.fields } : {}),
+    // the customer's own salesman (UAT review F07): blank clears it
+    ...('salesmanId' in p ? { salesmanId: p.salesmanId || null } : {}),
     ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])) }
 }
 

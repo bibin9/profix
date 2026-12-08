@@ -341,7 +341,7 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
   }
   return (
-    <Drawer wide title="New purchase order" subtitle={<ScopeLine />} footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save}>Issue purchase order</Btn></Actions>}>
+    <Drawer wide dirty={server && lines.length > 0} title="New purchase order" subtitle={<ScopeLine />} footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save}>Issue purchase order</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier"><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <WhSelect label="Deliver to" value={wh} onChange={setWh} />
@@ -521,7 +521,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
   return (
-    <Drawer wide xwide title={direct ? 'New sales invoice' : 'New sales order'} subtitle={direct ? <>Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted. <ScopeLine /></> : <ScopeLine />}
+    <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : 'New sales order'} subtitle={direct ? <>Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted. <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         <Btn perm={['sales', 'create']} variant="primary" onClick={() => save2(false)} data-testid={direct ? 'inv-save' : 'so-save'}>{direct ? 'Post sales invoice' : 'Confirm sales order'}</Btn>
         {!direct && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} onClick={() => save2(true)} data-testid="so-save-invoice">Confirm and create invoice</Btn>}

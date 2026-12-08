@@ -134,7 +134,7 @@ interface Ctx {
   setPrefs: (fn: (p: Prefs) => Prefs) => void
   setViews: (fn: (v: SavedView[]) => SavedView[]) => void
   reportState: Record<string, ReportState>; setReportState: (id: string, fn: (s: ReportState) => ReportState) => void
-  toasts: Toast[]; toast: (kind: Toast['kind'], text: string) => void
+  toasts: Toast[]; toast: (kind: Toast['kind'], text: string) => void; dismissToast?: (id: string) => void
   resetDemo: (resetPrefs: boolean) => void
   demoProgress: Record<string, boolean>; markDemo: (k: string) => void
   busy: boolean
@@ -230,8 +230,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((kind: Toast['kind'], text: string) => {
     const id = uid('t')
     setToasts(t => [...t.slice(-1), { id, kind, text }])
-    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), kind === 'err' ? 6000 : 3800)
+    // on the server an error stays long enough to read and act on, and can be dismissed (UAT review F10)
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), kind === 'err' ? (SERVER ? 20000 : 6000) : 3800)
   }, [])
+  const dismissToast = useCallback((id: string) => setToasts(t => t.filter(x => x.id !== id)), [])
   const userRef = useRef(prefs.currentUser); userRef.current = prefs.currentUser
   const act = useCallback((fn: (d: Data) => unknown, ok?: string | (() => string), opts?: { quiet?: boolean }) => {
     // server mode: only flows moved to the server may change the books, so nothing is kept in one browser alone
@@ -368,7 +370,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     data, idx, prefs, views, route, navigate, drawers,
     openDrawer, closeDrawer, closeAllDrawers,
-    picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf,
+    picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf,
     signedIn, signIn, signOut, tour, setTour,
     server: SERVER, serverReady, serverSignIn, serverAct, reload, switchCompany,
   }

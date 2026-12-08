@@ -134,7 +134,7 @@ export function QuoteNew() {
   }
   const pick = open.find(e => e.id === enq)
   return (
-    <Drawer wide title="New quotation" subtitle="Quote from a customer's enquiry, or start a direct quote." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="qn-save">Prepare quotation</Btn></Actions>}>
+    <Drawer wide dirty={server && mode === 'direct' && lines.length > 0} title="New quotation" subtitle="Quote from a customer's enquiry, or start a direct quote." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="qn-save">Prepare quotation</Btn></Actions>}>
       <div className="seg" role="radiogroup" aria-label="Start from">
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">From an enquiry ({open.length} open)</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">Direct quote</button>

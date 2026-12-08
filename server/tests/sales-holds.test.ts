@@ -84,3 +84,15 @@ test('UAT review F05: a bill matched to a PO is listed with its PO and the PO\'s
   assert.equal(listed.poId, po.json().id)
   assert.equal(listed.branchId, 'BR-SHJ')
 })
+
+test('UAT review F07: a customer keeps its own salesman; only an active user can be set, and null clears it', async () => {
+  const o = await login(app, 'layla@marwacoast.example')
+  const c = await send('POST', '/api/customers', { name: 'Salesman Test LLC', phone: '+971 4 000 0000', city: 'Dubai', creditDays: 30, salesmanId: 'aisha' }, o)
+  assert.equal(c.statusCode, 200, c.body)
+  assert.equal((await get(`/api/customers/${c.json().id}`, o)).json().salesmanId, 'aisha')
+  assert.equal((await send('POST', '/api/customers', { name: 'Salesman Test 2', phone: '1', city: 'Dubai', salesmanId: 'nobody' }, o)).statusCode, 400)
+  const cur = (await get(`/api/customers/${c.json().id}`, o)).json()
+  const u = await send('PUT', `/api/customers/${c.json().id}`, { ...cur, salesmanId: null }, o)
+  assert.equal(u.statusCode, 200, u.body)
+  assert.equal((await get(`/api/customers/${c.json().id}`, o)).json().salesmanId, null)
+})

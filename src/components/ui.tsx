@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx } from '../lib/util'
@@ -8,9 +8,11 @@ import type { ModuleId, PermAction } from '../lib/types'
 import { LIST_SOURCE, openListAsReport } from '../reports/builder'
 
 export function Btn({ variant = 'default', size, icon, children, className, perm, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'link'; size?: 'sm'; icon?: ReactNode; perm?: [ModuleId, PermAction] }) {
-  const { can, role } = useApp()
+  const { can, role, server, busy } = useApp()
   const denied = perm ? !can(perm[0], perm[1]) : false
-  return <button type="button" {...rest} disabled={rest.disabled || denied} title={denied ? `The ${role.name} role cannot ${perm![1]} in ${perm![0]}` : rest.title}
+  // on the server a save is under way: its button and the other main buttons wait, so nothing is sent twice (UAT review F10)
+  const waiting = server && busy && variant === 'primary'
+  return <button type="button" {...rest} aria-busy={waiting || undefined} disabled={rest.disabled || denied || waiting} title={denied ? `The ${role.name} role cannot ${perm![1]} in ${perm![0]}` : rest.title}
     className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', denied && 'btn-denied', className)}>{icon}{typeof children === 'string' ? t(children) : children}</button>
 }
 
@@ -61,8 +63,13 @@ export const DrawerTop = createContext(true)
 export const DrawerFull = createContext(false)
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean }) {
-  const { drawers, closeDrawer, closeAllDrawers } = useApp()
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, dirty }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+  /** Unsaved entries in it: Esc, the backdrop and Close ask before throwing them away (UAT review F13). */
+  dirty?: boolean }) {
+  const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll } = useApp()
+  const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
+  const closeDrawer = useCallback(() => { if (dirty) setAsk('top'); else closeTop() }, [dirty, closeTop])
+  const closeAllDrawers = useCallback(() => { if (dirty) setAsk('all'); else closeAll() }, [dirty, closeAll])
   const top = useContext(DrawerTop)
   const fullCtx = useContext(DrawerFull)
   full = full || fullCtx
@@ -96,6 +103,11 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {footer && <footer className="drawer-foot">{footer}</footer>}
       </aside>
+      {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} actions={<>
+        <Btn variant="primary" onClick={() => setAsk(null)} data-testid="discard-keep" autoFocus>Keep editing</Btn>
+        <Btn variant="danger" onClick={() => { const a = ask; setAsk(null); if (a === 'all') closeAll(); else closeTop() }} data-testid="discard-yes">Discard</Btn></>}>
+        <p>This entry has not been saved. Closing it now loses what you typed.</p>
+      </Modal>}
     </div>
   )
 }
@@ -122,13 +134,14 @@ export function missingFields(pairs: [string, unknown][]): string[] {
 }
 
 export function Toasts() {
-  const { toasts } = useApp()
+  const { toasts, dismissToast: dismiss } = useApp()
   return (
     <div className="toasts" aria-live="polite">
       {toasts.map(t => (
         <div key={t.id} className={cx('toast', `toast-${t.kind}`)} role={t.kind === 'err' ? 'alert' : 'status'}>
           {t.kind === 'ok' ? <CheckCircle2 size={18} /> : t.kind === 'err' ? <AlertTriangle size={18} /> : <Info size={18} />}
           <span>{t.text}</span>
+          {t.kind === 'err' && dismiss && <button type="button" className="toast-x" aria-label="Dismiss" onClick={() => dismiss(t.id)} data-testid="toast-dismiss">×</button>}
         </div>
       ))}
     </div>

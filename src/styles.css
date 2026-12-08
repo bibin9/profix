@@ -2074,3 +2074,10 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .fx-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .po-lot { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; align-items: flex-end; }
 .po-lot input { width: 9.5em; max-width: 100%; }
+/* server build: an error toast can be dismissed; the first load shows that it is loading (UAT review F10) */
+.toast-x { background: none; border: 0; color: inherit; font-size: 1.3em; line-height: 1; cursor: pointer; padding: 0 2px 0 8px; opacity: .8; }
+.toast-x:hover { opacity: 1; }
+.server-wait { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-weight: 600; }
+.server-wait .spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pfx-spin .8s linear infinite; }
+@keyframes pfx-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .server-wait .spinner { animation: none; } }

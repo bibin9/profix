@@ -41,7 +41,7 @@ import { WhatsAppPage } from './pages/WhatsApp'
 
 function Gate() {
   const { signedIn, server, serverReady } = useApp()
-  if (server) return !serverReady ? <div className="login" data-testid="server-wait" /> : signedIn ? <Main /> : <><ServerLogin /><Toasts /></>
+  if (server) return !serverReady ? <div className="login server-wait" data-testid="server-wait" role="status" aria-live="polite"><span className="spinner" aria-hidden /> Loading your books…</div> : signedIn ? <Main /> : <><ServerLogin /><Toasts /></>
   return <DemoGate signedIn={signedIn} />
 }
 function DemoGate({ signedIn }: { signedIn: boolean }) {
@@ -60,6 +60,10 @@ function Main() {
   const { route, prefs, shown, role, defaultPage, can, data, navigate } = useApp()
   const mobile = useMedia('(max-width: 760px)')
   const [menu, setMenu] = useState(false)
+  // the phone menu closes when an entry panel opens, so it never covers the form (UAT review F12);
+  // screens already close it when picked, and opening a group in the menu must leave it open
+  const { drawers } = useApp()
+  useEffect(() => { if (drawers.length) setMenu(false) }, [drawers.length])
   useScanner()
   const { markDemo, toast } = useApp()
   // first visit after creating a company
