@@ -156,6 +156,8 @@ test('finance: receipt bank account and bill supplier and expense account as pop
   await closeAll(page)
   // bill: finance may add accounts but not suppliers (suppliers are CRM masters, view only for finance)
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
+  // with goods received but not billed the bill opens on Match a purchase order: an expense bill has the supplier list
+  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
   await expect(page.getByTestId('bill-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(0)
   await page.getByTestId('bill-supplier').selectOption({ index: 1 })
   const acc = page.locator('.drawer').last().locator('select:has(option[value="__new__"])', { hasText: 'New account' }).first()
@@ -227,6 +229,8 @@ test('owner: new supplier from a purchase bill is a popup and is picked on the b
   const n = uniq()
   await signIn(page, 'layla')
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
+  // with goods received but not billed the bill opens on Match a purchase order: an expense bill has the supplier list
+  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
   await page.getByTestId('bill-supplier').selectOption(NEW)
   await popupOver(page, 'New supplier', 'New purchase bill', ['Company name', 'Phone', 'City / emirate'])
   await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Quick Vendor ${n}`)
