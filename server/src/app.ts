@@ -100,7 +100,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     reply.header('x-frame-options', 'SAMEORIGIN')
     reply.header('referrer-policy', 'strict-origin-when-cross-origin')
     reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
-    reply.header('content-security-policy', CSP)
+    // a route with its own stricter policy (attachments served sandboxed) keeps it
+    if (!reply.hasHeader('content-security-policy')) reply.header('content-security-policy', CSP)
     // the time the server spent, shown per request in the browser's Network tab (Timing), to tell a slow server from a slow network
     reply.header('server-timing', `app;dur=${reply.elapsedTime.toFixed(1)}`)
   })

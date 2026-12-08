@@ -110,6 +110,13 @@ test('F4: the content security policy is enforced, not report-only', async () =>
   assert.equal(r.headers['content-security-policy-report-only'], undefined)
 })
 
+test('E5 kept: an attachment keeps its own sandboxed policy under the enforced one', async () => {
+  const up = await ok(send('POST', '/api/attachments', { docType: 'item', docId: 'LED-12', fileName: 'notes.txt', content: Buffer.from('<script>alert(1)</script>').toString('base64') }, OWN))
+  const r = await get(`/api/attachments/${up.id}/file`, OWN)
+  assert.equal(r.statusCode, 200)
+  assert.match(String(r.headers['content-security-policy']), /default-src 'none'.*sandbox/)
+})
+
 test('A14: a forged X-Forwarded-For is not believed: the audit trail keeps the real address', async () => {
   resetThrottles()
   await send('POST', '/api/auth/login', { email: 'aisha@marwacoast.example', password: 'wrong-one' }, '', { 'x-forwarded-for': '6.6.6.6', 'x-real-ip': '7.7.7.7' })
