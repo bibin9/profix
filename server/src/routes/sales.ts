@@ -74,10 +74,11 @@ async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: string },
   for (const l of lines) {
     if (seen.has(l.sku)) throw badRequest(`${l.sku} is listed twice. Put the total on one line.`)
     seen.add(l.sku)
-    const it = (await tx.query<{ name: string; kind: string; active: boolean; sale_price: string; min_price: string; tax_code: string; decimals: number; description: string }>(
-      `SELECT i.name, i.kind, i.active, i.sale_price, i.min_price, i.tax_code, u.decimals, i.description FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku=$2`,
+    const it = (await tx.query<{ name: string; kind: string; active: boolean; sale_price: string; min_price: string; tax_code: string; decimals: number; description: string; has_variants: boolean }>(
+      `SELECT i.name, i.kind, i.active, i.has_variants, i.sale_price, i.min_price, i.tax_code, u.decimals, i.description FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku=$2`,
       [p.companyId, l.sku])).rows[0]
     if (!it) throw notFound(`Item ${l.sku}`)
+    if (it.has_variants) throw badRequest(`${l.sku} is a variant template. Choose one of its variants, such as ${l.sku}-…`)
     if (!it.active) throw badRequest(`${l.sku} is inactive.`)
     if (it.kind === 'stock') checkQty(l.qty, it.decimals, l.sku)
     const unitPrice = l.unitPrice ?? D(it.sale_price)

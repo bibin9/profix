@@ -1,0 +1,274 @@
+import { useEffect, useState } from 'react'
+import { BadgePercent, Box, CheckCircle2, Layers, PackageCheck, Plus, Tag, Target, Truck, Undo2, Wallet, AlertTriangle } from 'lucide-react'
+import { useApp } from '../lib/store'
+import {
+  templatesOnServer, templateOnServer, createTemplateOnServer, makeVariantsOnServer, repriceTemplateOnServer,
+  commissionsOnServer, setCommissionPlanOnServer, approveCommissionsOnServer,
+  packagesOnServer, packOnServer, shipOnServer, deliverPackageOnServer, unpackOnServer,
+  type STemplate, type SCommissions, type SPackage, type SPackQueue,
+} from '../lib/server'
+import { DataTable } from '../components/DataTable'
+import { Kpi } from '../components/Kpi'
+import { Btn, PageHeader, Section, Field, Badge } from '../components/ui'
+import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+
+/* Functionality list item 6 on the server: item variants, sales commissions, packages and shipments. Each screen
+   does its whole job in place (forms and details open as panels on the same page); every button shows only when the
+   server lists it as the next step for this user, and goes once the step is done. */
+
+const n = (x: string | number | null | undefined) => Number(x ?? 0)
+const q = (x: string | number) => { const v = Number(x); return Number.isInteger(v) ? String(v) : v.toFixed(2) }
+
+/* ---------------- item variants ---------------- */
+type TplForm = { sku: string; name: string; cost: string; price: string; reorderLevel: string; a1: string; v1: string; a2: string; v2: string }
+/** "12W, 18W +6" → values, with the surcharge after a plus sign. */
+const parseValues = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean).map(x => {
+  const [value, delta] = x.split('+').map(y => y.trim())
+  return { value: value!, ...(delta ? { priceDelta: delta } : {}) }
+})
+
+export function ServerVariantsPage() {
+  const { idx, busy, serverAct, branchesAllowed } = useApp()
+  const whs = idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
+  const [list, setList] = useState<{ rows: { sku: string; name: string; price: string; variants: number }[]; canCreate: boolean } | null>(null)
+  const [sel, setSel] = useState('')
+  const [wh, setWh] = useState('')
+  const [t, setT] = useState<STemplate | null>(null)
+  const [form, setForm] = useState<TplForm | null>(null)
+  const [base, setBase] = useState('')
+  const reloadList = () => templatesOnServer().then(r => { setList(r); if (!sel && r.rows[0]) setSel(r.rows[0].sku) }, () => setList({ rows: [], canCreate: false }))
+  useEffect(() => { void reloadList() }, [idx.data])
+  useEffect(() => { if (sel) templateOnServer(sel, wh).then(setT, () => setT(null)); else setT(null) }, [sel, wh, idx.data])
+  const save = () => form && void serverAct(() => createTemplateOnServer({
+    sku: form.sku, name: form.name, cost: form.cost, price: form.price, reorderLevel: form.reorderLevel || '0',
+    attributes: [{ name: form.a1, values: parseValues(form.v1) }, ...(form.a2.trim() ? [{ name: form.a2, values: parseValues(form.v2) }] : [])],
+  }), r => `${r.sku} created with ${r.made?.length ?? 0} variants.`).then(r => { if (r) { setForm(null); setSel(r.sku); setT(r); void reloadList() } })
+  const combos = form ? Math.max(1, parseValues(form.v1).length) * (form.a2.trim() ? Math.max(1, parseValues(form.v2).length) : 1) : 0
+
+  return (
+    <div>
+      <PageHeader title="Item Variants" subtitle={<span className="muted">One template (say an LED slim panel) with attributes such as wattage and colour. Each combination is its own item with its own code, barcode, stock and price. The template itself is never stocked or sold.</span>}
+        actions={list?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setForm({ sku: '', name: '', cost: '', price: '', reorderLevel: '', a1: 'Wattage', v1: '', a2: 'Colour', v2: '' })} data-testid="var-new">New template</Btn> : undefined} />
+      {form && <Section title="New item template" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+        <div className="form-grid">
+          <Field label="Template code" required><input value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value.toUpperCase() })} placeholder="e.g. LSP" data-testid="var-sku" /></Field>
+          <Field label="Name" required><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. LED slim panel" data-testid="var-name" /></Field>
+          <Field label="Base cost (AED)" required><input value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} inputMode="decimal" data-testid="var-cost" /></Field>
+          <Field label="Base selling price (AED)" required><input value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} inputMode="decimal" data-testid="var-price" /></Field>
+          <Field label="Reorder level per variant"><input value={form.reorderLevel} onChange={e => setForm({ ...form, reorderLevel: e.target.value })} inputMode="decimal" data-testid="var-reorder" /></Field>
+          <Field label="First attribute" required><input value={form.a1} onChange={e => setForm({ ...form, a1: e.target.value })} data-testid="var-a1" /></Field>
+          <Field label="Its values" wide hint="Separate with commas. Add a surcharge after a plus sign, e.g. 12W, 18W +6"><input value={form.v1} onChange={e => setForm({ ...form, v1: e.target.value })} placeholder="12W, 18W +6, 24W +12" data-testid="var-v1" /></Field>
+          <Field label="Second attribute (optional)"><input value={form.a2} onChange={e => setForm({ ...form, a2: e.target.value })} data-testid="var-a2" /></Field>
+          <Field label="Its values" wide><input value={form.v2} onChange={e => setForm({ ...form, v2: e.target.value })} placeholder="Warm white, Cool white, Daylight +2" data-testid="var-v2" /></Field>
+        </div>
+        <div className="inline-form"><span className="small muted" data-testid="var-count">{combos} variant{combos === 1 ? '' : 's'} will be made.</span>
+          <Btn variant="primary" disabled={busy || !form.sku || !form.name || !form.v1.trim()} onClick={save} data-testid="var-save">Create template and variants</Btn></div>
+      </Section>}
+
+      <div className="toolbar slim">
+        <select value={sel} onChange={e => setSel(e.target.value)} aria-label="Template" data-testid="var-template">
+          {!list?.rows.length && <option value="">No templates yet</option>}
+          {list?.rows.map(r => <option key={r.sku} value={r.sku}>{r.sku} · {r.name} ({r.variants} variants)</option>)}
+        </select>
+        <select value={wh} onChange={e => setWh(e.target.value)} aria-label="Warehouse" data-testid="var-wh"><option value="">All my warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+      </div>
+
+      {t && <>
+        <div className="kpis kpis-4">
+          <Kpi icon={<Layers size={18} />} label="Variants" value={String(t.variants.length)} sub={t.missing ? `${t.missing} combinations not made yet` : 'every combination exists'} tone={t.missing ? 'amber' : 'teal'} testid="var-kpi-count" />
+          <Kpi icon={<Box size={18} />} label="In stock" value={q(t.total)} sub={wh ? whs.find(w => w.id === wh)?.name ?? wh : 'all my warehouses'} />
+          <Kpi icon={<Tag size={18} />} label="Base price" value={fmtAED(n(t.price))} sub={`cost ${fmtAED(n(t.cost))}`} />
+          <Kpi icon={<CheckCircle2 size={18} />} label="Attributes" value={String(t.attributes.length)} sub={t.attributes.map(a => a.name).join(' × ')} />
+        </div>
+        <Section title={`${t.sku} · ${t.name}: stock by ${t.rowName}${t.colName ? ` and ${t.colName}` : ''}`}
+          actions={t.canEdit && t.missing > 0 ? <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => makeVariantsOnServer(t.sku), r => `${r.made?.length ?? 0} variants made.`).then(r => r && setT(r))} data-testid="var-make">Make the {t.missing} missing</Btn> : undefined}>
+          <table className="dt" data-testid="var-matrix"><thead><tr><th>{t.rowName}</th>{t.cols.map(c => <th key={c} className="num">{c}</th>)}</tr></thead>
+            <tbody>{t.rows.map(r => <tr key={r.value}><td><b>{r.value}</b></td>{r.cells.map((c, i) => <td key={i} className="num">{c ? <span title={c.skus.join(', ')}>{q(c.qty)}</span> : <span className="muted">–</span>}</td>)}</tr>)}</tbody></table>
+        </Section>
+        <Section title="Variants" actions={t.canEdit ? <div className="inline-form">
+          <input value={base} onChange={e => setBase(e.target.value)} placeholder={`New base price (now ${q(t.price)})`} inputMode="decimal" aria-label="New base price" data-testid="var-base" />
+          <Btn disabled={busy || !(n(base) > 0)} onClick={() => void serverAct(() => repriceTemplateOnServer(t.sku, base), `New base price set on all ${t.variants.length} variants; each surcharge kept.`).then(r => { if (r) { setT(r); setBase('') } })} data-testid="var-reprice">Reprice all</Btn>
+        </div> : undefined}>
+          <div data-testid="var-list"><DataTable tools cols={[
+            { key: 'sku', label: 'Item code' }, { key: 'name', label: 'Name' }, ...t.attributes.map(a => ({ key: `a_${a.name}`, label: a.name })),
+            { key: 'barcode', label: 'Barcode' }, { key: 'cost', label: 'Cost', type: 'aed' as const }, { key: 'price', label: 'Price', type: 'aed' as const }, { key: 'stock', label: 'Stock', type: 'num' as const },
+          ]} rows={t.variants.map(v => ({ _id: v.sku, sku: v.sku, name: v.name, barcode: v.barcode ?? '', cost: n(v.cost), price: n(v.price), stock: n(v.stock), ...Object.fromEntries(t.attributes.map(a => [`a_${a.name}`, v.values[a.name] ?? ''])) }))} empty="No variants yet." /></div>
+          <p className="small muted">Each variant is an ordinary item: buy it, transfer it, count it and sell it by its own code or barcode.</p>
+        </Section>
+      </>}
+      {list && !list.rows.length && !form && <div className="card empty-card" data-testid="var-empty">No item templates yet.{list.canCreate ? ' Use New template to make one.' : ''}</div>}
+    </div>
+  )
+}
+
+/* ---------------- sales commissions ---------------- */
+const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const prevMonth = (m: string) => { const d = new Date(`${m}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7) }
+
+export function ServerCommissionsPage() {
+  const { busy, serverAct, openDrawer, idx } = useApp()
+  const cur = today().slice(0, 7)
+  const months = [cur]; for (let i = 0; i < 5; i++) months.push(prevMonth(months[months.length - 1]!))
+  const [month, setMonth] = useState(cur)
+  const [c, setC] = useState<SCommissions | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  const [edit, setEdit] = useState<{ userId: string; rate: string; target: string; bonusRate: string } | null>(null)
+  const reload = () => commissionsOnServer(month).then(setC, () => setC(null))
+  useEffect(() => { void reload() }, [month, idx.data])
+  const lines = c?.lines ?? []
+  const collected = lines.reduce((s, l) => s + n(l.collected), 0)
+  const sel = lines.find(l => l.userId === open)
+  const plan = (id: string) => c?.plans.find(p => p.userId === id)
+  const canPlans = !!c?.actions.includes('plans')
+  const noPlan = (c?.users ?? []).filter(u => !c?.plans.some(p => p.userId === u.id))
+  const savePlan = () => edit && void serverAct(() => setCommissionPlanOnServer(edit.userId, { rate: edit.rate, target: edit.target || '0', bonusRate: edit.bonusRate || edit.rate }), 'Commission plan saved.').then(r => { if (r) { setEdit(null); void reload() } })
+
+  return (
+    <div>
+      <PageHeader title="Sales Commissions" subtitle={<span className="muted">Each salesperson earns a share of what their customers actually pay, VAT taken out, with a higher rate above their monthly target. Approve a month once: it is booked as owed to the salespeople and paid with payroll.</span>}
+        actions={<select value={month} onChange={e => { setMonth(e.target.value); setOpen(null) }} aria-label="Month" data-testid="com-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}{m === cur ? ' (so far)' : ''}</option>)}</select>} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<Wallet size={18} />} label="Collected" value={fmtAED(collected)} sub={`on salespeople's invoices, ${monthLabel(month)}`} />
+        <Kpi icon={<BadgePercent size={18} />} label="Commission" value={fmtAED(n(c?.total))} sub={(k => `${k} ${k === 1 ? 'salesperson' : 'salespeople'}`)(lines.filter(l => n(l.commission) > 0).length)} testid="com-total" />
+        <Kpi icon={<Target size={18} />} label="On target" value={`${lines.filter(l => { const p = plan(l.userId); return p && n(p.target) > 0 && n(l.collected) >= n(p.target) }).length} of ${c?.plans.length ?? 0}`} sub="collected at least the target" />
+        <Kpi icon={<CheckCircle2 size={18} />} label={c?.run ? 'Approved' : 'Not approved yet'} value={c?.run ? c.run.docNo : '—'} sub={c?.run ? `by ${c.run.by ?? ''} on ${fmtDate(c.run.date)}; paid with payroll` : 'approve once the month is collected'} tone={c?.run ? 'green' : 'amber'} testid="com-status" />
+      </div>
+
+      <Section title={`Commission for ${monthLabel(month)}`} actions={c?.actions.includes('approve')
+        ? <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => approveCommissionsOnServer(month), r => `Commissions ${r.docNo} approved: ${fmtAED(n(r.total))} owed to salespeople, paid with payroll.`).then(r => r && reload())} data-testid="com-approve">Approve {fmtAED(n(c.total))}</Btn>
+        : c?.run ? <Badge tone="green">Approved {c.run.docNo}</Badge> : undefined}>
+        <div data-testid="com-table"><DataTable tools cols={[
+          { key: 'name', label: 'Salesperson' }, { key: 'plan', label: 'Plan' },
+          { key: 'collected', label: 'Collected (before VAT)', type: 'aed', total: true }, { key: 'progress', label: 'Of target', type: 'pct' },
+          { key: 'n', label: 'Payments', type: 'num' }, { key: 'commission', label: 'Commission', type: 'aed', total: true },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => <button className="link small" onClick={() => setOpen(open === r._id ? null : String(r._id))} data-testid={`com-open-${r._id}`}>{open === r._id ? 'Hide' : 'Details'}</button> },
+        ]} rows={lines.map(l => { const p = plan(l.userId); return { _id: l.userId, name: l.name, plan: p ? `${q(p.rate)}%${n(p.target) ? `, ${q(p.bonusRate)}% above ${fmtAED(n(p.target))}` : ''}` : 'Plan removed', collected: n(l.collected), progress: p && n(p.target) ? n(l.collected) / n(p.target) : null, n: l.invoices.length, commission: n(l.commission) } })}
+          empty="No salespeople have a commission plan yet." /></div>
+        {sel && <div data-testid="com-detail"><h4>{sel.name}: payments that earned commission</h4><DataTable compact cols={[
+          { key: 'date', label: 'Paid on', type: 'date' }, { key: 'pay', label: 'Receipt' }, { key: 'inv', label: 'Invoice' }, { key: 'cust', label: 'Customer' }, { key: 'net', label: 'Collected (before VAT)', type: 'aed', total: true },
+        ]} rows={sel.invoices.map((x, i) => ({ _id: String(i), invId: x.invoiceId, date: x.date, pay: x.receiptNo, inv: x.invoiceNo, cust: x.customer, net: n(x.net) }))} onRowClick={r => openDrawer({ kind: 'invoice', id: String(r.invId) })} empty="Nothing collected for this salesperson this month." /></div>}
+        <p className="small muted">Who earns it: the salesperson on the invoice. Till sales, opening balances and group companies earn none. Only money received counts, so an unpaid invoice earns nothing until it is paid.</p>
+      </Section>
+
+      <Section title="Commission plans" actions={canPlans && !edit && noPlan.length ? <Btn icon={<Plus size={15} />} onClick={() => setEdit({ userId: noPlan[0]!.id, rate: '2', target: '0', bonusRate: '' })} data-testid="com-plan-new">Add a salesperson</Btn> : undefined}>
+        {edit && <div className="inline-form" data-testid="com-plan-edit">
+          {c?.plans.some(p => p.userId === edit.userId) ? <b>{plan(edit.userId)?.name}</b>
+            : <select value={edit.userId} onChange={e => setEdit({ ...edit, userId: e.target.value })} aria-label="Salesperson" data-testid="com-plan-user">{noPlan.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
+          <label className="tf"><span>Rate %</span><input value={edit.rate} onChange={e => setEdit({ ...edit, rate: e.target.value })} inputMode="decimal" data-testid="com-rate" /></label>
+          <label className="tf"><span>Monthly target</span><input value={edit.target} onChange={e => setEdit({ ...edit, target: e.target.value })} inputMode="decimal" data-testid="com-target" /></label>
+          <label className="tf"><span>Rate above target %</span><input value={edit.bonusRate} onChange={e => setEdit({ ...edit, bonusRate: e.target.value })} inputMode="decimal" placeholder="same as rate" data-testid="com-bonus" /></label>
+          <Btn variant="primary" disabled={busy || !(n(edit.rate) >= 0) || !edit.rate} onClick={savePlan} data-testid="com-plan-save">Save plan</Btn>
+          <Btn onClick={() => setEdit(null)}>Cancel</Btn>
+        </div>}
+        <div data-testid="com-plans"><DataTable compact cols={[
+          { key: 'name', label: 'Salesperson' }, { key: 'rate', label: 'Rate', render: r => `${r.rate}%` }, { key: 'target', label: 'Monthly target', type: 'aed' }, { key: 'bonus', label: 'Rate above target', render: r => `${r.bonus}%` },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => canPlans && !edit ? <button className="link small" onClick={() => setEdit({ userId: String(r._id), rate: String(r.rate), target: String(r.target), bonusRate: String(r.bonus) })} data-testid={`com-edit-${r._id}`}>Change</button> : null },
+        ]} rows={(c?.plans ?? []).map(p => ({ _id: p.userId, name: p.name, rate: q(p.rate), target: n(p.target), bonus: q(p.bonusRate) }))} empty="No plans yet." /></div>
+        <p className="small muted">Example: at 2% up to AED 120,000 and 3% above, collecting AED 150,000 earns 2,400 + 900 = AED 3,300.</p>
+      </Section>
+    </div>
+  )
+}
+
+/* ---------------- packages and shipments ---------------- */
+type PTab = 'queue' | 'Packed' | 'Shipped' | 'Delivered' | 'all'
+const stTone = (s: string, late: boolean) => (late ? 'red' : s === 'Delivered' ? 'green' : s === 'Shipped' ? 'blue' : 'amber') as 'red' | 'green' | 'blue' | 'amber'
+
+export function ServerPackagesPage() {
+  const { busy, serverAct, openDrawer, idx } = useApp()
+  const [data, setData] = useState<{ queue: SPackQueue[]; packages: SPackage[]; carriers: string[]; canPack: boolean } | null>(null)
+  const [tab, setTab] = useState<PTab>('queue')
+  const [packFor, setPackFor] = useState<SPackQueue | null>(null)
+  const [pf, setPf] = useState({ boxes: '1', weightKg: '', dims: '', notes: '' })
+  const [sel, setSel] = useState<string | null>(null)
+  const [sf, setSf] = useState({ carrier: 'Own van', tracking: '', charge: '', expected: addDays(today(), 1), driver: '' })
+  const [df, setDf] = useState({ receivedBy: '', note: '' })
+  const reload = () => packagesOnServer().then(setData, () => setData({ queue: [], packages: [], carriers: [], canPack: false }))
+  useEffect(() => { void reload() }, [idx.data])
+  const all = data?.packages ?? [], queue = data?.queue ?? []
+  const late = all.filter(p => p.late)
+  const pk = all.find(p => p.id === sel)
+  const T = today()
+  const monthCharges = all.filter(p => p.shipDate && p.shipDate.slice(0, 7) === T.slice(0, 7)).reduce((s, p) => s + n(p.charge), 0)
+  const shown = tab === 'all' ? all : all.filter(p => p.status === tab)
+  const courier = !['Own van', 'Customer collects'].includes(sf.carrier)
+  const after = (r: SPackage | undefined) => { if (r) { setSel(r.id); setTab(r.status); void reload() } }
+
+  const pack = () => packFor && void serverAct(() => packOnServer({ deliveryId: packFor.deliveryId, boxes: Number(pf.boxes), weightKg: Number(pf.weightKg), dims: pf.dims, notes: pf.notes }), r => `${r.docNo} packed: ${r.boxes} box${r.boxes > 1 ? 'es' : ''}.`)
+    .then(r => { if (r) { setPackFor(null); after(r) } })
+  const ship = (k: SPackage) => void serverAct(() => shipOnServer(k.id, { carrier: sf.carrier, tracking: sf.tracking, charge: Number(sf.charge) || 0, expected: sf.expected || undefined, driver: sf.driver }), r => `${r.docNo} shipped by ${r.carrier} (${r.shipNo}).`).then(after)
+  const deliver = (k: SPackage) => void serverAct(() => deliverPackageOnServer(k.id, df), r => `${r.docNo} delivered, signed by ${r.receivedBy}.`).then(r => { setDf({ receivedBy: '', note: '' }); after(r) })
+  const undo = (k: SPackage) => void serverAct(() => unpackOnServer(k.id), `${k.docNo} unpacked. ${k.deliveryNo} is back in the packing queue.`).then(r => { if (r) { setSel(null); setTab('queue'); void reload() } })
+
+  return (
+    <div>
+      <PageHeader title="Packages & Shipments" subtitle={<span className="muted">After a delivery is posted, pack the goods into boxes, hand them to your own van or a courier with the tracking number, and record who signed for them. Stock and accounts are not touched here: the delivery already moved the stock.</span>} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<Box size={18} />} label="Waiting to be packed" value={String(queue.length)} sub="deliveries posted, not packed yet" tone={queue.length ? 'amber' : 'green'} onClick={() => setTab('queue')} testid="pkg-kpi-queue" />
+        <Kpi icon={<PackageCheck size={18} />} label="Packed, not shipped" value={String(all.filter(p => p.status === 'Packed').length)} sub="ready at the dispatch bay" onClick={() => setTab('Packed')} />
+        <Kpi icon={<Truck size={18} />} label="On the way" value={String(all.filter(p => p.status === 'Shipped').length)} sub={late.length ? `${late.length} past the expected date` : 'all on time'} tone={late.length ? 'red' : 'teal'} onClick={() => setTab('Shipped')} testid="pkg-kpi-transit" />
+        <Kpi icon={<CheckCircle2 size={18} />} label="Shipping charges this month" value={fmtAED(monthCharges)} sub={`${all.filter(p => p.status === 'Delivered').length} delivered in all`} />
+      </div>
+      {late.length > 0 && <div className="callout warn" data-testid="pkg-late"><AlertTriangle size={16} aria-hidden /> <span><b>{late.length} shipment{late.length > 1 ? 's are' : ' is'} late:</b> {late.map(p => `${p.docNo} to ${p.customerName} (expected ${fmtDate(p.expected ?? '')})`).join(', ')}.</span></div>}
+
+      {packFor && <Section title={`Pack ${packFor.deliveryNo} for ${packFor.customerName}`} actions={<Btn onClick={() => setPackFor(null)}>Cancel</Btn>}>
+        <div data-testid="pkg-form">
+          <p className="small muted">{packFor.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', ')} · from {packFor.whName}</p>
+          <div className="form-grid">
+            <Field label="Boxes or pallets" required><input value={pf.boxes} onChange={e => setPf({ ...pf, boxes: e.target.value })} inputMode="numeric" data-testid="pkg-boxes" /></Field>
+            <Field label="Total weight (kg)" required><input value={pf.weightKg} onChange={e => setPf({ ...pf, weightKg: e.target.value })} inputMode="decimal" data-testid="pkg-weight" /></Field>
+            <Field label="Size"><input value={pf.dims} onChange={e => setPf({ ...pf, dims: e.target.value })} placeholder="e.g. 60 × 40 × 30 cm" data-testid="pkg-dims" /></Field>
+            <Field label="Notes" wide><input value={pf.notes} onChange={e => setPf({ ...pf, notes: e.target.value })} placeholder="e.g. Fragile, keep upright" data-testid="pkg-notes" /></Field>
+          </div>
+          <div className="inline-form"><Btn variant="primary" icon={<Box size={15} />} disabled={busy || !(Number(pf.boxes) >= 1) || !(Number(pf.weightKg) > 0)} onClick={pack} data-testid="pkg-save">Pack</Btn></div>
+        </div>
+      </Section>}
+
+      {pk && !packFor && <Section title={<>{pk.docNo} <Badge tone={stTone(pk.status, pk.late)}>{pk.late ? 'Late' : pk.status}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
+        <div data-testid="pkg-panel">
+          <p className="small">To <b>{pk.customerName}</b> · delivery <button className="link" onClick={() => openDrawer({ kind: 'invoice', id: pk.invoiceId })}>{pk.deliveryNo}</button> for invoice {pk.invoiceNo} · from {pk.whName}</p>
+          <p className="small muted">{pk.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', ')} · {pk.boxes} box{pk.boxes > 1 ? 'es' : ''}, {q(pk.weightKg)} kg{pk.dims ? `, ${pk.dims}` : ''}{pk.notes ? ` · ${pk.notes}` : ''} · packed {fmtDate(pk.date)}</p>
+          {pk.shipNo && <p className="small" data-testid="pkg-ship-info">Shipped {fmtDate(pk.shipDate ?? '')} as {pk.shipNo} by <b>{pk.carrier}</b>{pk.tracking ? `, tracking ${pk.tracking}` : ''}{pk.driver ? `, driver ${pk.driver}` : ''}{n(pk.charge) ? ` · charge ${fmtAED(n(pk.charge))}` : ''} · expected {fmtDate(pk.expected ?? '')}</p>}
+          {pk.status === 'Delivered' && <p className="small" data-testid="pkg-delivered-info">Delivered {fmtDate(pk.deliveredOn ?? '')}, signed by <b>{pk.receivedBy}</b>{pk.deliveredNote ? ` · ${pk.deliveredNote}` : ''}</p>}
+          {pk.actions.includes('ship') && <div className="form-grid">
+            <Field label="Carrier"><select value={sf.carrier} onChange={e => setSf({ ...sf, carrier: e.target.value })} data-testid="pkg-carrier">{data?.carriers.map(c => <option key={c}>{c}</option>)}</select></Field>
+            {courier && <Field label="Tracking (airway bill) number" required><input value={sf.tracking} onChange={e => setSf({ ...sf, tracking: e.target.value })} data-testid="pkg-tracking" /></Field>}
+            {sf.carrier === 'Own van' && <Field label="Driver or van" required><input value={sf.driver} onChange={e => setSf({ ...sf, driver: e.target.value })} placeholder="e.g. Rafiq / SHJ-3391" data-testid="pkg-driver" /></Field>}
+            <Field label="Shipping charge (AED)"><input value={sf.charge} onChange={e => setSf({ ...sf, charge: e.target.value })} inputMode="decimal" data-testid="pkg-charge" /></Field>
+            <Field label="Expected delivery"><input type="date" value={sf.expected} min={T} onChange={e => setSf({ ...sf, expected: e.target.value })} data-testid="pkg-expected" /></Field>
+          </div>}
+          {pk.actions.includes('deliver') && <div className="form-grid">
+            <Field label="Received by" required><input value={df.receivedBy} onChange={e => setDf({ ...df, receivedBy: e.target.value })} placeholder="Name as on the signed delivery note" data-testid="pkg-received-by" /></Field>
+            <Field label="Note" wide><input value={df.note} onChange={e => setDf({ ...df, note: e.target.value })} data-testid="pkg-delivered-note" /></Field>
+          </div>}
+          {pk.actions.length > 0 && <div className="inline-form">
+            {pk.actions.includes('ship') && <Btn variant="primary" icon={<Truck size={15} />} disabled={busy || (courier && !sf.tracking.trim()) || (sf.carrier === 'Own van' && !sf.driver.trim())} onClick={() => ship(pk)} data-testid="pkg-ship">Ship</Btn>}
+            {pk.actions.includes('unpack') && <Btn variant="ghost" icon={<Undo2 size={15} />} disabled={busy} onClick={() => undo(pk)} data-testid="pkg-unpack">Unpack</Btn>}
+            {pk.actions.includes('deliver') && <Btn variant="primary" icon={<CheckCircle2 size={15} />} disabled={busy || df.receivedBy.trim().length < 2} onClick={() => deliver(pk)} data-testid="pkg-deliver">Mark delivered</Btn>}
+          </div>}
+        </div>
+      </Section>}
+
+      <div className="toolbar slim">
+        <div className="seg" role="tablist" aria-label="Show">{([['queue', `To pack (${queue.length})`], ['Packed', 'Packed'], ['Shipped', 'Shipped'], ['Delivered', 'Delivered'], ['all', 'All packages']] as [PTab, string][]).map(([k, l]) =>
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`pkg-tab-${k}`}>{l}</button>)}</div>
+      </div>
+      {tab === 'queue' ? <Section title="Deliveries waiting to be packed">
+        <div data-testid="pkg-queue"><DataTable tools cols={[
+          { key: 'del', label: 'Delivery' }, { key: 'date', label: 'Delivered on', type: 'date' }, { key: 'inv', label: 'Invoice' }, { key: 'customer', label: 'Customer' }, { key: 'wh', label: 'From' },
+          { key: 'items', label: 'Items' },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => data?.canPack ? <Btn size="sm" variant="primary" icon={<Box size={14} />} onClick={e => { e.stopPropagation(); setPackFor(queue.find(x => x.deliveryId === r._id) ?? null); setPf({ boxes: '1', weightKg: '', dims: '', notes: '' }); setSel(null) }} data-testid={`pkg-pack-${r.del}`}>Pack</Btn> : null },
+        ]} rows={queue.map(x => ({ _id: x.deliveryId, del: x.deliveryNo, date: x.date, inv: x.invoiceNo, customer: x.customerName, wh: x.whName, items: x.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', ') }))}
+          empty="Nothing to pack. Every posted delivery has a package." /></div>
+      </Section>
+        : <Section title={tab === 'all' ? 'All packages' : `${tab} packages`}>
+          <div data-testid="pkg-list"><DataTable tools cols={[
+            { key: 'no', label: 'Package' }, { key: 'date', label: 'Packed', type: 'date' }, { key: 'del', label: 'Delivery' }, { key: 'customer', label: 'Customer' }, { key: 'boxes', label: 'Boxes', type: 'num' },
+            { key: 'carrier', label: 'Carrier' }, { key: 'tracking', label: 'Tracking' }, { key: 'expected', label: 'Expected', type: 'date' },
+            { key: 'status', label: 'Status', render: r => <Badge tone={stTone(String(r.status), !!r.late)}>{r.late ? 'Late' : String(r.status)}</Badge> },
+          ]} rows={shown.map(p => ({ _id: p.id, no: p.docNo, date: p.date, del: p.deliveryNo, customer: p.customerName, boxes: p.boxes, carrier: p.carrier ?? '', tracking: p.tracking ?? p.driver ?? '', expected: p.expected ?? '', status: p.status, late: p.late }))}
+            onRowClick={r => { setSel(String(r._id)); setPackFor(null); setSf({ carrier: 'Own van', tracking: '', charge: '', expected: addDays(today(), 1), driver: '' }); setDf({ receivedBy: '', note: '' }) }} empty="No packages here." /></div>
+        </Section>}
+    </div>
+  )
+}

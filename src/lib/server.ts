@@ -892,3 +892,35 @@ export const lcDocsOnServer = (id: string) => api<SLc>('POST', `/lcs/${id}/docs`
 export const settleLcOnServer = (id: string, b: { billId: string; mode: 'cash' | 'tr'; trDays?: number; trRatePct?: string }) => api<SLc & { trNo: string | null; pay: string }>('POST', `/lcs/${id}/settle`, b)
 export const cancelLcOnServer = (id: string, reason: string) => api<SLc>('POST', `/lcs/${id}/cancel`, { reason })
 export const repayTrOnServer = (id: string) => api<{ docNo: string; interest: string; days: number }>('POST', `/trust-receipts/${id}/repay`, {})
+
+/* ---- functionality list item 6: item variants, sales commissions, packages and shipments ---- */
+export interface SVariantAttr { name: string; values: { value: string; code: string; priceDelta?: string }[] }
+export interface SVariant { sku: string; name: string; barcode: string | null; cost: string; price: string; values: Record<string, string>; active: boolean; stock: string }
+export interface STemplate {
+  sku: string; name: string; price: string; cost: string; attributes: SVariantAttr[]; variants: SVariant[]; rowName: string; colName: string; cols: string[]
+  rows: { value: string; cells: ({ qty: number; skus: string[] } | null)[] }[]; total: number; missing: number; canEdit: boolean; made?: string[]
+}
+export const templatesOnServer = () => api<{ rows: { sku: string; name: string; price: string; variants: number }[]; canCreate: boolean }>('GET', '/item-templates')
+export const templateOnServer = (sku: string, wh = '') => api<STemplate>('GET', `/item-templates/${encodeURIComponent(sku)}${wh ? `?wh=${encodeURIComponent(wh)}` : ''}`)
+export const createTemplateOnServer = (b: { sku: string; name: string; category?: string; cost: string; price: string; reorderLevel?: string; attributes: { name: string; values: { value: string; code?: string; priceDelta?: string }[] }[] }) => api<STemplate>('POST', '/item-templates', b)
+export const makeVariantsOnServer = (sku: string) => api<STemplate>('POST', `/item-templates/${encodeURIComponent(sku)}/variants`, {})
+export const repriceTemplateOnServer = (sku: string, price: string) => api<STemplate>('POST', `/item-templates/${encodeURIComponent(sku)}/reprice`, { price })
+
+export interface SCommissionPlan { userId: string; name: string; rate: string; target: string; bonusRate: string }
+export interface SCommissionLine { userId: string; name: string; collected: string; commission: string; invoices: { receiptNo: string; date: string; invoiceId: string; invoiceNo: string; customer: string; net: string }[] }
+export interface SCommissions { month: string; run: { id: string; docNo: string; date: string; total: string; by: string | null } | null; lines: SCommissionLine[]; plans: SCommissionPlan[]; users: { id: string; name: string }[]; total: string; actions: string[] }
+export const commissionsOnServer = (month: string) => api<SCommissions>('GET', `/commissions?month=${month}`)
+export const setCommissionPlanOnServer = (userId: string, b: { rate: string; target: string; bonusRate: string }) => api<{ ok: true }>('PUT', `/commission-plans/${encodeURIComponent(userId)}`, b)
+export const approveCommissionsOnServer = (month: string) => api<{ id: string; docNo: string; month: string; total: string; journal: string | null }>('POST', '/commissions/approve', { month })
+
+export interface SPackage {
+  id: string; docNo: string; date: string; deliveryId: string; deliveryNo: string; invoiceId: string; invoiceNo: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string
+  boxes: number; weightKg: string; dims: string; notes: string; status: 'Packed' | 'Shipped' | 'Delivered'; shipNo: string | null; shipDate: string | null; carrier: string | null; tracking: string | null; charge: string | null
+  expected: string | null; driver: string | null; deliveredOn: string | null; receivedBy: string | null; deliveredNote: string | null; lines: { sku: string; qty: string }[]; late: boolean; actions: string[]
+}
+export interface SPackQueue { deliveryId: string; deliveryNo: string; date: string; invoiceId: string; invoiceNo: string; customerName: string; wh: string; whName: string; lines: { sku: string; qty: string }[] }
+export const packagesOnServer = () => api<{ queue: SPackQueue[]; packages: SPackage[]; carriers: string[]; canPack: boolean }>('GET', '/packages')
+export const packOnServer = (b: { deliveryId: string; boxes: number; weightKg: number; dims: string; notes: string }) => api<SPackage>('POST', '/packages', b)
+export const shipOnServer = (id: string, b: { carrier: string; tracking: string; charge: number; expected?: string; driver: string }) => api<SPackage>('POST', `/packages/${id}/ship`, b)
+export const deliverPackageOnServer = (id: string, b: { receivedBy: string; note: string }) => api<SPackage>('POST', `/packages/${id}/deliver`, b)
+export const unpackOnServer = (id: string) => api<{ ok: true }>('POST', `/packages/${id}/unpack`, {})

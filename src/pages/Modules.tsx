@@ -41,6 +41,7 @@ import { CheckinPage } from './Checkin'
 import { MusterPage } from './Muster'
 import { PunchMachinesPage } from './PunchMachines'
 import { PosPage, VariantsPage } from './Pos'
+import { ServerVariantsPage, ServerCommissionsPage, ServerPackagesPage } from './ServerSelling'
 import { PortalPage } from './Portal'
 import { CostCentresPage, BudgetsPage, AssetsPage, PeriodClosePage, ClaimsPage, CashFlowPage } from './Control'
 import { ChequesPage, StatementsPage, Vat201Page, CorporateTaxPage, OpeningBalancesPage } from './Tax'
@@ -176,6 +177,9 @@ function GoodsReceipts() {
     cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
 }
 
+function Variants() { const { server } = useApp(); return server ? <ServerVariantsPage /> : <VariantsPage /> }
+function Commissions() { const { server } = useApp(); return server ? <ServerCommissionsPage /> : <CommissionsPage /> }
+function Packages() { const { server } = useApp(); return server ? <ServerPackagesPage /> : <PackagesPage /> }
 function MaterialRequests() { const { server } = useApp(); return server ? <ServerMaterialRequestsPage /> : <DemoMaterialRequests /> }
 function DemoMaterialRequests() {
   const { idx, openDrawer } = useApp()
@@ -375,9 +379,9 @@ export function ModulePage({ route }: { route: Route }) {
     case 'sales/orders': return <SalesOrders />
     case 'sales/invoices': return <Invoices />
     case 'sales/returns': return <SalesReturns />
-    case 'sales/packages': return <PackagesPage />
+    case 'sales/packages': return <Packages />
     case 'sales/price-lists': return <PriceLists />
-    case 'sales/commissions': return <CommissionsPage />
+    case 'sales/commissions': return <Commissions />
     case 'finance/pnl': return <ProfitLoss />
     case 'finance/balance-sheet': return <BalanceSheetPage />
     case 'finance/trial-balance': return <TrialBalancePage />
@@ -423,7 +427,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'manufacturing/subcontracting': return <SubcontractingPage />
     case 'projects/estimates': return <EstimatesPage />
     case 'inventory/quality': return <QualityPage />
-    case 'inventory/variants': return <VariantsPage />
+    case 'inventory/variants': return <Variants />
     case 'sales/pos': return <PosPage />
     case 'procurement/scorecards': return <ScorecardsPage />
     case 'projects/list': return <ProjectsList />

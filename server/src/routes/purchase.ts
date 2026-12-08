@@ -408,9 +408,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
           prepared.push({ poLine: pl, description: l.description || pl.name, qty: l.qty, unitPrice: l.unitPrice ?? D(pl.unitPrice), tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? pl.taxCode, pl.taxCode) })
         } else if (l.sku) {
           // an item bought straight on the bill, with no PO
-          const tc = (await tx.query<{ name: string; tax_code: string; kind: string; active: boolean; decimals: number }>(
-            'SELECT i.name, i.tax_code, i.kind, i.active, u.decimals FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku=$2', [p.companyId, l.sku])).rows[0]
+          const tc = (await tx.query<{ name: string; tax_code: string; kind: string; active: boolean; decimals: number; has_variants: boolean }>(
+            'SELECT i.name, i.tax_code, i.kind, i.active, i.has_variants, u.decimals FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku=$2', [p.companyId, l.sku])).rows[0]
           if (!tc) throw notFound(`Item ${l.sku}`)
+          if (tc.has_variants) throw badRequest(`${l.sku} is a variant template. Choose one of its variants, such as ${l.sku}-…`)
           if (!tc.active) throw badRequest(`${l.sku} is inactive.`)
           const it = { name: tc.name, decimals: tc.decimals }
           if (tc.kind === 'stock') checkQty(l.qty, it.decimals, l.sku)

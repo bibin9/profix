@@ -18,11 +18,12 @@ export async function warehouse(tx: Tx, companyId: string, wh: string): Promise<
 
 /** A stock item, with its unit's allowed decimals. Services and non-stock items cannot move stock. */
 export async function stockItem(tx: Tx, companyId: string, sku: string) {
-  const r = await tx.query<{ sku: string; name: string; kind: string; active: boolean; std_cost: string; reorder_level: string; decimals: number }>(
-    `SELECT i.sku, i.name, i.kind, i.active, i.std_cost, i.reorder_level, u.decimals FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom
+  const r = await tx.query<{ sku: string; name: string; kind: string; active: boolean; std_cost: string; reorder_level: string; decimals: number; has_variants: boolean }>(
+    `SELECT i.sku, i.name, i.kind, i.active, i.std_cost, i.reorder_level, u.decimals, i.has_variants FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom
       WHERE i.company_id=$1 AND i.sku=$2`, [companyId, sku])
   const it = r.rows[0]
   if (!it) throw notFound(`Item ${sku}`)
+  if (it.has_variants) throw badRequest(`${sku} is a variant template. Choose one of its variants, such as ${sku}-…`)
   if (!it.active) throw badRequest(`${sku} is inactive.`)
   if (it.kind !== 'stock') throw badRequest(`${sku} is a ${it.kind === 'service' ? 'service' : 'non-stock item'} and does not move stock.`)
   return it
