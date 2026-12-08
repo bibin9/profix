@@ -1621,6 +1621,8 @@ test('"+ New" on payment screens: finance adds a bank account from the receipt f
   await nb.getByTestId('bank-save').click()
   await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: Account name.')
   await nb.getByTestId('bank-acc-name').fill('Marwa Coast Trading LLC')
+  // SWIFT is optional: the popup opened from a receipt shows the required fields, the rest under More details (8 Dec)
+  await nb.getByTestId('quick-more').click()
   await nb.getByTestId('bank-swift').fill('BOMLAEAD')
   await shot(page, 'srv-83-new-bank-from-receipt')
   await nb.getByTestId('bank-save').click()
@@ -1815,7 +1817,8 @@ test('item master on the server: required fields marked and named when blank; ba
   const sku = `REQ-${Date.now() % 100000}`
   await dr.getByPlaceholder('e.g. LED-24').fill(sku)
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Required-fields test lamp')
-  await dr.getByTestId('item-category').selectOption({ index: 1 })
+  // the first stock category (after the blank line and "+ New stock category…", which now sits at the top)
+  await dr.getByTestId('item-category').selectOption({ index: 2 })
   await dr.getByRole('button', { name: 'Create item' }).click()
   await expect(page.locator('.toast').last()).toContainText(`Item ${sku} created.`)
   expect((await apiGet<{ barcode: string | null }>(page, `/items/${sku}`)).barcode ?? '').toBe('')
