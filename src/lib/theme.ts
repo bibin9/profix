@@ -41,7 +41,7 @@ export function applyTheme(t: Theme, dark = false) {
     '--navy': t.navy, '--navy-2': t.navy2, '--navy-3': t.navy3, '--navy-text': t.navyText,
     '--teal': dark ? mix(a, '#ffffff', 0.12) : a, '--teal-2': dark ? mix(a, '#ffffff', 0.45) : mix(a, '#000000', 0.18), '--teal-soft': mix(a, base, dark ? 0.78 : 0.9), '--teal-line': mix(a, base, dark ? 0.45 : 0.6),
     '--teal-light': chart.light, '--teal-hover': mix(a, base, dark ? 0.86 : 0.95),
-    '--accent-bright': t.id === 'qanat' ? '#2dd4bf' : mix(a, '#ffffff', 0.35),
+    '--accent-bright': t.id === 'qanat' ? '#2dd4bf' : t.id === 'teal' ? '#5eead4' : mix(a, '#ffffff', 0.35),
   }
   for (const [k, val] of Object.entries(v)) r.setProperty(k, val)
 }
