@@ -15,6 +15,7 @@ import { TRANSACTIONS, REPORT_GROUPS, TX_GROUPS } from './lib/transactions'
 import type { Route } from './lib/store'
 import { findItem } from './drawers/common'
 import { t } from './lib/i18n'
+import { RecentButton, useRecordRecent } from './components/Recent'
 import { LogoMark } from './components/Art'
 import { DemoGuide } from './components/DemoGuide'
 import { HelpButton } from './components/Help'
@@ -376,6 +377,7 @@ function UserMenu() {
 }
 
 export function Topbar({ onMenu }: { onMenu?: () => void } = {}) {
+  useRecordRecent()
   const { idx, prefs, setPrefs, navigate, route, branchesAllowed, shown, server, switchCompany, busy } = useApp()
   const cos = server ? idx.data.myCompanies ?? [] : []
   const whs = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
@@ -411,6 +413,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void } = {}) {
           {prefs.navLayout === 'top' ? <PanelLeft size={18} /> : <PanelTop size={18} />}
         </button>
         {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Setup: company, theme, users, navigation" aria-label="Setup and settings"><Settings size={18} /></button>}
+        <RecentButton />
         <Notifications />
         <button className="btn btn-ghost layout-toggle lang-btn" onClick={() => setPrefs(p => ({ ...p, lang: p.lang === 'ar' ? 'en' : 'ar' }))} data-testid="lang-toggle"
           title={prefs.lang === 'ar' ? 'English' : 'العربية'} aria-label={prefs.lang === 'ar' ? 'Switch to English' : 'Switch to Arabic'}><Languages size={17} /><span>{prefs.lang === 'ar' ? 'EN' : 'ع'}</span></button>

@@ -1,4 +1,5 @@
 import { ls } from '../lib/tenants'
+import { useExcelBar } from '../components/ReportShare'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Plus, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -102,6 +103,7 @@ export function SalesmenPage() {
 /* =================== Salesman reports =================== */
 type SmTab = 'Summary' | 'By customer' | 'By item' | 'By month' | 'Invoices'
 export function SalesmanReportsPage() {
+  const excelBar = useExcelBar()
   const { idx, prefs, openDrawer } = useApp()
   const d = idx.data
   const [from, setFrom] = useState(addDays(today(), -89))
@@ -146,7 +148,7 @@ export function SalesmanReportsPage() {
   return (
     <div>
       <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
-        actions={<><Btn onClick={exportCsv}>Export CSV</Btn><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
+        actions={<>{!excelBar && <Btn onClick={exportCsv}>Export CSV</Btn>}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
       <div className="kpis kpis-4">
         <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtDate(from)} to ${fmtDate(to)}`} icon={<TrendingUp size={18} />} />
         <Kpi label="Gross margin" value={fmtAEDShort(tot.margin)} sub={tot.net ? `${(tot.margin / tot.net * 100).toFixed(1)}% of sales` : ''} tone="blue" icon={<CircleDollarSign size={18} />} />

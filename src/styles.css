@@ -5,8 +5,8 @@
   --text: #1e293b; --text-2: #4a5568; --muted: #5f6b7a;
   --red: #b42318; --red-soft: #fdecea; --amber: #a15c07; --amber-soft: #fdf3e1; --blue: #1d4ed8; --blue-soft: #e8efff; --green: #0f7a3d; --green-soft: #e5f5ec;
   --radius: 12px; --shadow: 0 1px 2px rgba(16, 24, 40, .03), 0 2px 8px rgba(16, 24, 40, .04); --field-line: #8a96a8;
-  --fs: 14px; --sb-w: 244px; --top-h: 60px;
-  font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); background: var(--bg);
+  --fs: 15px; --sb-w: 244px; --top-h: 60px;
+  font-family: 'Plus Jakarta Sans', 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); background: var(--bg);
   font-size: var(--fs); line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1;
 }
 html.presentation { --fs: 16.5px; --sb-w: 72px; --top-h: 66px; }
@@ -138,7 +138,7 @@ section.card > :last-child { margin-bottom: 14px; }
 .tf { display: flex; flex-direction: column; gap: 3px; font-size: .78em; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .tf > span { display: inline-flex; gap: 4px; align-items: center; }
 .tf.inline { flex-direction: row; align-items: center; gap: 8px; }
-.tf input, .tf select, .field input, .field select, .inline-form input, .scan-row select, .lines input { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 400; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); min-height: 34px; }
+.tf input, .tf select, .field input, .field select, .inline-form input, .scan-row select, .lines input { text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 400; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); min-height: 34px; }
 html.presentation .tf input, html.presentation .tf select { font-size: 16px; min-height: 40px; padding: 7px 10px; }
 .tf select { max-width: 180px; }
 .tf input[type=date] { width: 148px; }
@@ -172,7 +172,8 @@ html.presentation .tf input, html.presentation .tf select { font-size: 16px; min
 .table-card { overflow: hidden; }
 .table-wrap { overflow: auto; max-height: calc(100vh - 230px); }
 .report .table-wrap { max-height: calc(100vh - 160px); }
-.dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 1em; }
+.dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+html.presentation .dt { font-size: 1em; }
 .dt th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); text-align: start; font-weight: 600; color: var(--text-2); font-size: .86em; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .dt td { padding: 8px 12px; border-bottom: 1px solid var(--line-2); vertical-align: middle; white-space: nowrap; }
 .dt td.wrap { white-space: normal; }
@@ -732,7 +733,7 @@ html[dir="rtl"] .login-user:hover .login-go { transform: scaleX(-1) translateX(3
 .lang-btn { gap: 4px; font-weight: 700; min-width: 0; }
 .lang-btn span { font-size: 13px; line-height: 1; }
 html[lang="ar"] { --ar-font: 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'Geeza Pro', 'Arial', sans-serif; }
-html[lang="ar"] body, html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select { font-family: 'IBM Plex Sans', var(--ar-font); }
+html[lang="ar"] body, html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select { font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', var(--ar-font); }
 html[dir="rtl"] .lucide-chevron-right, html[dir="rtl"] .lucide-chevron-left, html[dir="rtl"] .lucide-arrow-right, html[dir="rtl"] .lucide-arrow-left,
 html[dir="rtl"] .lucide-chevrons-left, html[dir="rtl"] .lucide-chevrons-right { transform: scaleX(-1); }
 .recharts-wrapper { direction: ltr; }
@@ -2103,3 +2104,22 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
   .line-cards td[data-label]::before { content: attr(data-label); display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
   .line-cards td input, .line-cards .qty-in input { width: 100%; max-width: none; }
 }
+
+/* ---------- Recent: records this user opened ---------- */
+.recent { position: relative; }
+.recent-btn { gap: 6px; border: 1px solid var(--line-strong); }
+.recent-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 8px); width: 380px; max-width: 92vw; max-height: 70vh; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(15, 27, 45, .16); z-index: 40; padding: 6px 0; }
+.recent-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 6px; font-size: 16px; }
+.recent-menu ul { list-style: none; margin: 0; padding: 0; }
+.recent-menu li button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: start; background: none; border: 0; padding: 9px 16px; cursor: pointer; color: var(--text); }
+.recent-menu li button:hover, .recent-menu li button:focus-visible { background: var(--teal-hover); }
+.recent-menu li b { font-weight: 700; } .recent-menu li span { color: var(--muted); font-size: .9em; }
+.recent-empty { padding: 4px 16px 12px; margin: 0; }
+@media (max-width: 760px) { .recent-btn span { display: none; } }
+.att-pending { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.att-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: .9em; }
+/* the top bar keeps 14px with the 15px body, so search, pins and actions still fit on a laptop */
+.topbar { font-size: 14px; }
+@media (max-width: 1500px) { .recent-btn span { display: none; } .recent-btn { padding-inline: 9px; } .search kbd { display: none; } }
+.pins { overflow: hidden; } .top-actions { flex-shrink: 0; }
+.pin { min-width: 44px; }

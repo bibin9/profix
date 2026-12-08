@@ -1,5 +1,5 @@
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
-import { Attachments } from '../components/Attachments'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
 import { VAT_LABEL, serverSaleLines, receiptOnServer, deliverInvoiceOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
@@ -319,6 +319,7 @@ export function TransferView({ id }: { id: string }) {
 
 /* =================== PURCHASE ORDER =================== */
 export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: number } }) {
+  const att = usePendingFiles()
   const { idx, prefs, act, openDrawer, user, server, serverAct } = useApp()
   const st = useStock()
   const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId ?? idx.data.suppliers[0]?.id
@@ -333,7 +334,7 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
   const save = () => {
     if (server) {
       void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })), fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.status === 'open' ? `Purchase order ${r.docNo} issued.` : `Purchase order ${r.docNo} saved and waiting for approval.`)
-        .then(r => { if (r) openDrawer({ kind: 'po', id: r.id }, true) })
+        .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
     let id = ''
@@ -350,6 +351,7 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
       </div>
       <LineEditor side="buy" fx={fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /></div> }} />
       <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== 'AED' && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
+      {att.picker}
     </Drawer>
   )
 }
@@ -446,6 +448,7 @@ function FlowStrip({ steps, hint }: { steps: { label: string; doc: string; done:
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
 export function SONew({ direct, customerId: preCust }: { direct?: boolean; customerId?: string } = {}) {
+  const att = usePendingFiles()
   const { idx, prefs, act, openDrawer, user, can, server, serverAct } = useApp()
   const st = useStock()
   const d = idx.data
@@ -504,10 +507,10 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
     if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx }), r => `Sales invoice ${r.docNo} raised. Stock issued and the sale posted.`)
-      .then(r => { if (r) openDrawer({ kind: 'invoice', id: r.id }, true) })
+      .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
     void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: lineFx }),
       r => r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
-      .then(r => { if (r) openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) })
+      .then(async r => { if (r) { await att.uploadTo('sales_order', r.so.id); openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) } })
   }
   const save2 = (thenInvoice: boolean) => {
     if (server) return saveOnServer(thenInvoice)
@@ -566,6 +569,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
           <div className="paper-notes small muted">
             {ctl.maxLineDiscount < 100 && <p>Line discounts up to {ctl.maxLineDiscount}% are allowed{ctl.bottomPrice !== 'off' ? `; prices below an item's bottom price are ${ctl.bottomPrice === 'block' ? 'refused' : 'flagged'}` : ''}. Set in Settings › Sales & Stock Controls.</p>}
             {!direct && <p>Confirming reserves the stock. Then create the tax invoice from the order, and the delivery note from the invoice when the goods go out.</p>}
+            {att.picker}
           </div>
           <div className="paper-totals totals so-totals" data-testid="so-totals">
             <div className="pt-row"><span>Gross</span><span>{fmtAED(sum.gross)}</span></div>

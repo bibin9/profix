@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useExcelBar } from '../components/ReportShare'
 import { Download } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { approvalKindLabel, approvalTarget, canDecide, rulesOf, userName } from '../lib/approvals'
@@ -28,6 +29,7 @@ export function ApprovalsPage() {
 
 /** Every recorded action, newest first, filterable by user. */
 export function AuditLog() {
+  const excelBar = useExcelBar()
   const { idx, openDrawer } = useApp()
   const [who, setWho] = useState('')
   const rows: Row[] = [...idx.data.audit].sort((a, b) => (a.at < b.at ? 1 : -1)).filter(a => !who || a.userId === who).map(a => ({
@@ -49,7 +51,7 @@ export function AuditLog() {
   return (
     <div>
       <PageHeader title="Audit Log" subtitle={<span className="muted">Who did what and when, with the role they acted in. Each document also shows its own history.</span>}
-        actions={<Btn icon={<Download size={15} />} onClick={csv} data-testid="audit-csv">Export CSV</Btn>} />
+        actions={excelBar ? undefined : <Btn icon={<Download size={15} />} onClick={csv} data-testid="audit-csv">Export CSV</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>User</span><select value={who} onChange={e => setWho(e.target.value)} data-testid="audit-user"><option value="">Everyone</option>{idx.data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label><span className="chips-count">{rows.length} entries</span></div>
       <div className="card table-card"><DataTable rows={rows} onRowClick={openDoc} empty={<EmptyState title="No activity yet">Actions on enquiries, quotations, orders and purchase orders appear here.</EmptyState>}
         cols={[{ key: 'at', label: 'When' }, { key: 'user', label: 'User' }, { key: 'role', label: 'Role' }, { key: 'doc', label: 'Document' }, { key: 'action', label: 'Action' }, { key: 'detail', label: 'Detail' }]} /></div>

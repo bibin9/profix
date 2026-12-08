@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useExcelBar } from '../components/ReportShare'
 import { Plus, Building, ArrowRightLeft, Download, Building2, TrendingUp, Scissors, Scale } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { PostingError, addBranch } from '../lib/engine'
@@ -13,6 +14,7 @@ import { Kpi } from '../components/Kpi'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 
 export function GroupPage() {
+  const excelBar = useExcelBar()
   const { idx, act, user, busy, can, openDrawer } = useApp()
   const d = idx.data
   const t = today()
@@ -56,7 +58,7 @@ export function GroupPage() {
   return (
     <div>
       <PageHeader title="Group Companies" subtitle={<span className="muted">Each legal company owns its branches and keeps its own TRN. Charges between companies raise an invoice and a matching bill; the consolidated P&L removes them.</span>}
-        actions={<><Btn icon={<Download size={16} />} onClick={csv}>Export CSV</Btn>{canPost && !nc && <Btn icon={<Plus size={16} />} onClick={() => setNc({ name: '', legalName: '', trn: '', branch: '__new', country: 'ae' })} data-testid="grp-new">Add company</Btn>}</>} />
+        actions={<>{!excelBar && <Btn icon={<Download size={16} />} onClick={csv}>Export CSV</Btn>}{canPost && !nc && <Btn icon={<Plus size={16} />} onClick={() => setNc({ name: '', legalName: '', trn: '', branch: '__new', country: 'ae' })} data-testid="grp-new">Add company</Btn>}</>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Building2 size={18} />} label="Companies" value={String(list.length)} sub={`${d.branches.length} branches`} />
         <Kpi icon={<TrendingUp size={18} />} label="Group net profit" value={fmtAEDShort(g.groupProfit)} sub={`${fmtDate(from)} to ${fmtDate(to)}`} testid="grp-profit" />

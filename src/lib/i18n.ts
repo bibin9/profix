@@ -67,6 +67,8 @@ export const AR: Record<string, string> = {
   'Sign in': 'تسجيل الدخول', 'Welcome back': 'مرحباً بعودتك', 'Choose a demo account to continue': 'اختر حساباً تجريبياً للمتابعة',
   'Trading, stock and finance for UAE distributors': 'التجارة والمخزون والمالية للموزعين في الإمارات',
   Next: 'التالي', Back: 'السابق', 'Skip tour': 'تخطي الجولة', Done: 'تم', 'Start the tour': 'ابدأ الجولة',
+  // recently opened records
+  Recent: 'الأخيرة', 'Recently opened': 'فُتحت مؤخراً', Clear: 'مسح', at: 'الساعة', 'Records you open will show here.': 'ستظهر هنا السجلات التي تفتحها.', 'Sales invoice': 'فاتورة مبيعات', 'Sales order': 'أمر بيع', Quotation: 'عرض سعر', 'Purchase order': 'أمر شراء', 'Purchase bill': 'فاتورة مشتريات', 'Customer receipt': 'سند قبض', 'Supplier payment': 'سند صرف', 'Stock transfer': 'تحويل مخزون', 'Sales return': 'مرتجع مبيعات', 'Purchase return': 'مرتجع مشتريات', 'Journal entry': 'قيد يومية', Employee: 'موظف',
   // finance screens and shared controls (UAT review F16)
   Transactions: 'المعاملات', 'Done editing menu': 'إنهاء تعديل القائمة', hidden: 'مخفية',
   'Every posting to one account with a running balance (debit positive).': 'كل القيود على حساب واحد مع الرصيد الجاري (المدين موجب).',

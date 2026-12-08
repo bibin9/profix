@@ -13,6 +13,12 @@ const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library'])
 const REPORT_PAGES = new Set(LIBRARY.flatMap(a => a.reports.flatMap(r => 'page' in r.target ? [r.target.page.join(':')] : [])))
 export const isReportPage = (module: string, page?: string) => module === 'reports' ? !NOT_REPORTS.has(page ?? 'insights') : REPORT_PAGES.has(`${module}:${page ?? 'home'}`)
 
+/** True where the page already has the PDF / Excel / WhatsApp bar with Excel, so a separate Export CSV button would repeat it. */
+export function useExcelBar() {
+  const { route, can } = useApp()
+  return isReportPage(route.module, route.page) && can('reports', 'export')
+}
+
 function useReport() {
   const { idx, prefs } = useApp()
   return (): ShareReport => {

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useExcelBar } from '../components/ReportShare'
 import { Plus, Lock, Unlock, CheckCircle2, AlertTriangle, Building2, Target, TrendingDown, Receipt, Wallet, CalendarCheck, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { journalFor } from '../lib/accounting'
@@ -15,6 +16,7 @@ const lastMonth = () => addDays(`${today().slice(0, 7)}-01`, -1).slice(0, 7)
 
 /* ---------------- P&L by cost centre ---------------- */
 export function CostCentresPage() {
+  const excelBar = useExcelBar()
   const { idx, navigate } = useApp()
   const t = today()
   const fy = fiscalYear(idx.data, t)
@@ -36,7 +38,7 @@ export function CostCentresPage() {
   return (
     <div>
       <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">Each branch is a cost centre; anything not tied to a branch sits under Head Office. Sales, purchases, payroll and journals are tagged automatically.</span>}
-        actions={<Btn icon={<Download size={16} />} onClick={csv}>Export CSV</Btn>} />
+        actions={excelBar ? undefined : <Btn icon={<Download size={16} />} onClick={csv}>Export CSV</Btn>} />
       <div className="kpis kpis-4">
         {r.ccs.slice(0, 3).map(c => <Kpi key={c.id} testid={`cc-${c.id}`} label={c.name} value={fmtAEDShort(r.profit[c.id])} sub={`Income ${fmtAEDShort(r.income[c.id])} · costs ${fmtAEDShort(r.expense[c.id])}`} tone={r.profit[c.id] >= 0 ? 'green' : 'red'} icon={<Building2 size={18} />} />)}
         <Kpi label="Most profitable" value={best?.name ?? '—'} sub={best ? fmtAEDShort(r.profit[best.id]) : ''} tone="navy" icon={<Target size={18} />} onClick={() => navigate({ module: 'finance', page: 'budgets' })} />

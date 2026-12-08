@@ -1,4 +1,5 @@
 import { ls, ss } from '../lib/tenants'
+import { useExcelBar } from '../components/ReportShare'
 import { t as tr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BankMatch } from './AiTools'
@@ -214,6 +215,7 @@ export function BalanceSheetPage() {
 }
 
 export function TrialBalancePage() {
+  const excelBar = useExcelBar()
   const { idx } = useApp()
   const entries = useEntries()
   const [asOf, setAsOf] = useState(today())
@@ -228,7 +230,7 @@ export function TrialBalancePage() {
   return (
     <div>
       <PageHeader title="Trial Balance" subtitle={<span className="muted">Closing balance of every account as of {fmtDate(asOf)}</span>}
-        actions={<><Btn icon={<Download size={16} />} onClick={() => downloadText(`trial-balance-${asOf}.csv`, toCsv(cols, rows))}>Export CSV</Btn>{printBtn}</>} />
+        actions={<>{!excelBar && <Btn icon={<Download size={16} />} onClick={() => downloadText(`trial-balance-${asOf}.csv`, toCsv(cols, rows))}>Export CSV</Btn>}{printBtn}</>} />
       <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
         <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> Debits equal credits · {fmtAED(tb.dr)}</> : <><AlertTriangle size={15} /> Difference {fmtAED(tb.dr - tb.cr)}</>}</span><ViewSwitch view={view} setView={setView} /><DensityToggle /></div>
       {view === 'groups' ? <div className="card table-card"><table className="dt statement grp-tree" data-testid="tb-groups">

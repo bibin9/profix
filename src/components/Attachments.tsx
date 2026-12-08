@@ -61,3 +61,37 @@ export function Attachments({ docType, docId, canAdd }: { docType: AttachDocType
     </Section>
   )
 }
+
+/**
+ * Supporting documents chosen while the document is still being entered (server mode): kept in the form and uploaded
+ * to the document as soon as it is saved, so the customer's LPO or the supplier's invoice goes in from the same screen.
+ */
+export function usePendingFiles() {
+  const { server, toast } = useApp()
+  const [files, setFiles] = useState<File[]>([])
+  const add = (list: FileList | null) => {
+    const ok = Array.from(list ?? []).filter(f => { if (f.size > 5 * 1024 * 1024) { toast('err', `${f.name} is larger than 5 MB.`); return false } return true })
+    setFiles(x => [...x, ...ok])
+  }
+  const picker = !server ? null : (
+    <div className="att-pending" data-testid="att-pending">
+      <label className="btn btn-sm" data-testid="att-pick"><Paperclip size={14} aria-hidden /> Attach files
+        <input type="file" multiple accept={ACCEPT} hidden onChange={e => { add(e.target.files); e.target.value = '' }} data-testid="att-pick-file" /></label>
+      {files.length === 0 ? <span className="muted small">Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save.</span>
+        : files.map((f, i) => <span key={i} className="att-chip" data-testid="att-pending-row"><FileText size={13} aria-hidden /> {f.name} <span className="muted">{kb(f.size)}</span>
+          <button className="icon-btn" onClick={() => setFiles(x => x.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><Trash2 size={13} /></button></span>)}
+    </div>
+  )
+  /** Upload what was chosen to the saved document; failures are reported and the document stays saved. */
+  const uploadTo = async (docType: AttachDocType, docId: string) => {
+    if (!server || !files.length) return
+    let n = 0
+    for (const f of files) {
+      try { await api('POST', '/attachments', { docType, docId, fileName: f.name, content: await readAsDataUrl(f) }); n++ }
+      catch (e) { toast('err', `${f.name} was not attached: ${e instanceof ApiError ? e.message : (e as Error).message} Open the document and upload it again.`) }
+    }
+    if (n) toast('ok', `${n} supporting document${n === 1 ? '' : 's'} attached.`)
+    setFiles([])
+  }
+  return { files, picker, uploadTo }
+}

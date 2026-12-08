@@ -1,5 +1,5 @@
 import { billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer } from '../lib/server'
-import { Attachments } from '../components/Attachments'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
@@ -50,6 +50,7 @@ export function BillView({ id }: { id: string }) {
 
 export function BillNew({ poId }: { poId?: string }) {
   const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast } = useApp()
+  const att = usePendingFiles()
   // on the server an expense bill belongs to a branch: the one in view, else the user's first
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
@@ -84,7 +85,7 @@ export function BillNew({ poId }: { poId?: string }) {
         : [['Supplier', sup], ['Supplier invoice no.', ref], ['Expense account', account], ['Amount before VAT', Number(net) > 0 ? net : '']])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === 'AED' ? Number(net) : round2(Number(net) * fr), date, memo, branchId, fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => `Bill ${r.docNo} recorded.`)
-        .then(r => { if (r) closeDrawer() })
+        .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); closeDrawer() } })
       return
     }
     let id = '', held = false
@@ -127,6 +128,7 @@ export function BillNew({ poId }: { poId?: string }) {
         <Field label="Supplier invoice no." required={server}><input value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
         <Field label="Bill date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
       </div>
+      {att.picker}
     </Drawer>
   )
 }
@@ -171,7 +173,7 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
 }
 
 export function PaymentView({ id }: { id: string }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, can } = useApp()
   const p = idx.data.payments.find(x => x.id === id)
   if (!p) return <Drawer title="Payment not found"><p>This payment no longer exists.</p></Drawer>
   const acc = idx.data.accounts.find(a => a.code === p.bankAccount)
@@ -191,6 +193,7 @@ export function PaymentView({ id }: { id: string }) {
       })()}
       {p.kind === 'payroll' && <p><button className="link" onClick={() => openDrawer({ kind: 'payroll', id: p.partyId })}>Open payroll run</button></p>}
       <Section title="Finance posting"><Postings sourceId={p.id} /></Section>
+      {(p.kind === 'receipt' || p.kind === 'supplier') && <Attachments docType={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} docId={p.id} canAdd={can('finance', 'create')} />}
     </Drawer>
   )
 }

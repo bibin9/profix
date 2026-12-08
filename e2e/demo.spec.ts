@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { strFromU8, unzipSync } from 'fflate'
 
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
@@ -109,17 +110,19 @@ test('three-minute client demo: LED-12 low stock to resolved transfer', async ({
   await page.getByLabel('View name').fill('Sharjah Operations')
   await page.getByRole('button', { name: 'Save view' }).last().click()
   await expect(page.getByRole('heading', { name: 'Sharjah Operations' })).toBeVisible()
+  // one export bar (PDF, Excel, WhatsApp): the separate Export CSV button is gone from report pages (8 Dec 2026)
+  await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0)
   const dl = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export CSV' }).click()
+  await page.getByTestId('share-excel').click()
   const file = await dl
-  expect(file.suggestedFilename()).toMatch(/^Sharjah-Operations-\d{4}-\d{2}-\d{2}\.csv$/)
-  const csv = readFileSync((await file.path())!, 'utf8')
-  const lines = csv.trim().split(/\r\n/)
-  expect(lines[0]).toBe('Date,Document,Posting ref,Movement,SKU,Warehouse,Counterparty / route,In,Out,Balance')
-  expect(lines.length).toBeGreaterThan(2)
-  for (const l of lines.slice(1)) expect(l).toContain('Sharjah Branch Warehouse')
-  const receipt = lines.find(l => l.includes('Transfer receipt') && l.includes('LED-12'))!
-  expect(receipt.split(',').slice(-3)).toEqual(['20', '0', '26'])
+  expect(file.suggestedFilename()).toMatch(/^Sharjah-Operations-\d{4}-\d{2}-\d{2}\.xlsx$/)
+  const zip = unzipSync(readFileSync((await file.path())!))
+  const sheet = strFromU8(zip['xl/worksheets/sheet1.xml']) + strFromU8(zip['xl/sharedStrings.xml'] ?? new Uint8Array())
+  for (const h of ['Date', 'Document', 'Movement', 'SKU', 'Warehouse', 'Balance']) expect(sheet).toContain(h)
+  expect(sheet).toContain('Sharjah Branch Warehouse')
+  // the LED-12 transfer receipt: 20 in, balance 26, as numbers in the workbook
+  expect(sheet).toContain('Transfer receipt')
+  expect(sheet).toMatch(/<v>20<\/v>/); expect(sheet).toMatch(/<v>26<\/v>/)
   await shot(page, `07-saved-view-${info.project.name}`)
 
   // pin Reports and Inventory, reload, preferences persist

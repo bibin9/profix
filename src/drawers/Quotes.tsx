@@ -1,7 +1,7 @@
 import { CurrencyPicker, FxLine, FxTotal, fxPick, pickRate, type FxPick } from './Fx'
 import { useState } from 'react'
 import { VAT_LABEL } from '../lib/server'
-import { Attachments } from '../components/Attachments'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -105,6 +105,7 @@ export function EnquiryNew() {
 /** New quotation: start from an open enquiry, or quote straight away (an enquiry is recorded behind it so the sales funnel stays whole). */
 export function QuoteNew() {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
+  const att = usePendingFiles()
   // server mode: enquiries are not on the server yet, so a quotation starts direct
   const open = server ? [] : [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
   const [mode, setMode] = useState<'enquiry' | 'direct'>(open.length ? 'enquiry' : 'direct')
@@ -120,7 +121,7 @@ export function QuoteNew() {
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
       void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}) })), fx: lineFx }),
-        r => `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
+        r => `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     let qid = ''
@@ -158,6 +159,7 @@ export function QuoteNew() {
         <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} fx={lineFx} />
         {fxp.currency !== 'AED' && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}
+      {att.picker}
     </Drawer>
   )
 }

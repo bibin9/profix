@@ -1,4 +1,5 @@
 import { DensityToggle } from '../components/TableBits'
+import { useExcelBar } from '../components/ReportShare'
 import { chartAnim } from '../lib/motion'
 import { chart as C } from '../lib/theme'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -33,6 +34,7 @@ export function filterChips(def: ReportDef, f: Filters, names: { branch: string;
 }
 
 export function ReportView({ id }: { id: string }) {
+  const excelBar = useExcelBar()
   const def = reportById(id)!
   const app = useApp()
   const { idx, prefs, setPrefs, setReportState, openDrawer, views, setViews, toast, markDemo } = app
@@ -89,7 +91,7 @@ export function ReportView({ id }: { id: string }) {
         subtitle={<><ScopeBadge /> <span className="muted">{def.description}</span></>}
         actions={<>
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
-          <Btn perm={['reports', 'export']} icon={<Download size={16} />} onClick={exportCsv} disabled={!rows.length}>Export CSV</Btn>
+          {!excelBar && <Btn perm={['reports', 'export']} icon={<Download size={16} />} onClick={exportCsv} disabled={!rows.length}>Export CSV</Btn>}
           <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
         </>} />
 
