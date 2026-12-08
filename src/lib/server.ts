@@ -113,7 +113,7 @@ interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?:
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { sku: string; qty: string; unitPrice: string }[] }
 interface SPO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[] }
-interface SBill { termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
+interface SBill { landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
 const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
@@ -296,7 +296,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   const wh0 = d.warehouses[0]?.id ?? ''
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) })), ...fxOf(s) }))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p) }))
-  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}) }))
+  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}), ...(b.landedFor ? { landedFor: b.landedFor } : {}) }))
   // transfers with their lines (the list has none); a cancelled draft is left out
   const trFull = trfs.filter(t => t.status !== 'cancelled')
   d.transfers = trFull.map(mapTransfer)
@@ -683,11 +683,17 @@ export async function receivePOOnServer(poId: string, date: string, qtys: number
   return api<{ docNo: string }>('POST', `/purchase-orders/${poId}/receive`, { date, lines })
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
-export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string }) {
+export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty' }) {
   const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
   const lines = po.lines.filter(l => n(l.toBill) > 0).map(l => ({ poLineNo: l.lineNo, qty: dec(n(l.toBill)) }))
-  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines })
+  // other suppliers' charges for these goods (freight, customs, clearing): each becomes that supplier's own bill and is added to the items' cost
+  const charges = (p.charges ?? []).filter(c => c.supplierId && Number(c.amount) > 0).map(c => ({ supplierId: c.supplierId, supplierInvoiceNo: c.supplierRef.trim(), chargeType: c.chargeType,
+    amount: dec(Number(c.amount), 2), ...(c.taxCode ? { taxCode: c.taxCode } : {}), ...(c.description?.trim() ? { description: c.description.trim() } : {}) }))
+  return api<{ id: string; docNo: string; charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }>('POST', '/purchase-bills',
+    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
 }
+/** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
+export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
 /** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
 export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number }[]; fx?: DFx; costCentre?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh,

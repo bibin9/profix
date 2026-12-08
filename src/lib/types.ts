@@ -371,6 +371,8 @@ export interface Bill {
   rcm?: 'goods' | 'services'; opening?: boolean
   /** Created by a recurring profile. */
   recurringId?: string
+  /** Server: another supplier's charge (freight, customs, clearing) for the goods on this bill id, added to their cost. */
+  landedFor?: string
   fx?: { currency: string; rate: number }
 }
 /** Post-dated cheque: received from a customer or issued to a supplier, held until its date. */

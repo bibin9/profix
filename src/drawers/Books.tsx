@@ -1,6 +1,6 @@
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
-import { billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer } from '../lib/server'
+import { billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
@@ -41,6 +41,12 @@ export function BillView({ id }: { id: string }) {
           <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => releaseHold(d, b.id, user, note), `${b.no} released for payment.`)} data-testid="hold-release">Release for payment</Btn></div></div>}
       <KV items={[['Bill date', fmtDate(b.date)], ['Due date', fmtDate(b.dueDate)], ['Branch', idx.branches.get(b.branchId)?.name ?? ''], ['Description', b.memo || '—']]} />
       {po && <p><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> · covers {b.receiptIds.length} goods receipt{b.receiptIds.length === 1 ? '' : 's'}</p>}
+      {(() => { const extra = idx.data.bills.filter(x => x.landedFor === b.id), main = b.landedFor ? idx.data.bills.find(x => x.id === b.landedFor) : undefined
+        return <>
+          {main && <p className="small" data-testid="bill-landed-for">A charge for the goods on <button className="link" onClick={() => openDrawer({ kind: 'bill', id: main.id })}>{main.no}</button> from {idx.suppliers.get(main.supplierId)?.name}: added to their cost.</p>}
+          {extra.length > 0 && <Section title="Other suppliers' charges for these goods"><div data-testid="bill-landed-charges">{extra.map(x => <div key={x.id} className="wh-row"><span><button className="link" onClick={() => openDrawer({ kind: 'bill', id: x.id })}>{x.no}</button> · {idx.suppliers.get(x.supplierId)?.name} · invoice {x.supplierRef}</span><span>{fmtAED(x.total)}</span></div>)}
+            <p className="small muted">Each is owed to its own supplier. {fmtAED(round2(extra.reduce((t, x) => t + x.net, 0)))} before VAT is added to the cost of the goods.</p></div></Section>}
+        </> })()}
       <ForeignPanel kind="bill" id={b.id} />
       {!b.hold && <ApplyAdvancePanel kind="bill" id={b.id} partyId={b.supplierId} bal={bal} />}
       {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><b>{p.no}</b> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
@@ -82,14 +88,23 @@ export function BillNew({ poId }: { poId?: string }) {
   const poDoc = idx.data.pos.find(p => p.id === po)
   const returnedOff = round2(idx.data.purchaseReturns.filter(r => r.poId === po && r.mode === 'before-bill' && !r.billId).reduce((s, r) => s + r.net, 0))
   const poNet = round2(open.reduce((s, r) => s + r.lines.reduce((t, l) => t + l.qty * (poDoc?.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0), 0))
+  // server, PO bill: charges from other suppliers for the same goods (freight, customs, clearing), each its own supplier's bill
+  const [charges, setCharges] = useState<LandedChargeIn[]>([])
+  const [spreadBy, setSpreadBy] = useState<'value' | 'qty'>('value')
+  const cset = (i: number, patch: Partial<LandedChargeIn>) => setCharges(cs => cs.map((c, j) => j === i ? { ...c, ...patch } : c))
+  const chargeNet = round2(charges.reduce((t, c) => t + Number(c.amount || 0), 0))
+  const chargeVat = round2(charges.reduce((t, c) => t + (!c.taxCode || c.taxCode === 'SR' ? Number(c.amount || 0) * VAT_RATE : 0), 0))
   const save = () => {
     if (server) {
+      // a charge line started needs its supplier, their invoice no. and an amount
+      const halfCharge = mode === 'po' && charges.find(c => (c.supplierId || c.supplierRef || Number(c.amount) > 0) && !(c.supplierId && c.supplierRef.trim() && c.chargeType && Number(c.amount) > 0))
+      if (halfCharge) { toast('err', 'Fill in each charge from another supplier: supplier, their invoice no., charge type and amount, or remove the line.'); return }
       // what each kind of bill needs, named before anything is sent (UAT review F11)
       const miss = missingFields(mode === 'po' ? [['Purchase order', po]]
         : mode === 'items' ? [['Supplier', sup], ['Supplier invoice no.', ref], ['Goods arrive in', wh], ['Item lines', glines.some(l => l.sku && Number(l.qty) > 0) ? 'ok' : '']]
         : [['Supplier', sup], ['Supplier invoice no.', ref], ['Expense account', account], ['Amount before VAT', Number(net) > 0 ? net : '']])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
-      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === 'AED' ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => `Bill ${r.docNo} recorded.`)
+      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === 'AED' ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
         .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); closeDrawer() } })
       return
     }
@@ -122,6 +137,25 @@ export function BillNew({ poId }: { poId?: string }) {
           <div className="field-wide muted small">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(poNet)}, VAT {fmtAED(round2(poNet * VAT_RATE))}, total <b>{fmtAED(round2(poNet * (1 + VAT_RATE)))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2(poNet * (1 + VAT_RATE) / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
           <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(round2((poNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
+          {server && <div className="field-wide" data-testid="bill-charges">
+            <div className="field-label">Other suppliers' charges for these goods <span className="muted small">(freight, customs duty, clearing)</span></div>
+            {charges.length > 0 && <>
+              <table className="dt jv-table"><thead><tr><th>Supplier</th><th>Their invoice no.</th><th>Charge</th><th>VAT</th><th className="num">Amount before VAT</th><th /></tr></thead>
+                <tbody>{charges.map((c, i) => <tr key={i}>
+                  <td><MasterSelect kind="supplier" value={c.supplierId} onChange={v => cset(i, { supplierId: v })} aria-label={`Charge supplier ${i + 1}`} testid={`bill-charge-sup-${i}`}><option value="">Choose…</option>{idx.data.suppliers.filter(x => x.id !== poDoc?.supplierId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</MasterSelect></td>
+                  <td><input value={c.supplierRef} onChange={e => cset(i, { supplierRef: e.target.value })} placeholder="e.g. FRT-5521" aria-label={`Charge invoice no. ${i + 1}`} data-testid={`bill-charge-ref-${i}`} /></td>
+                  <td><ListSelect list="landed_charge" value={c.chargeType} onChange={v => cset(i, { chargeType: v })} blank={false} testid={`bill-charge-type-${i}`} /></td>
+                  <td><select value={c.taxCode ?? 'SR'} onChange={e => cset(i, { taxCode: e.target.value })} aria-label={`Charge VAT ${i + 1}`} data-testid={`bill-charge-tax-${i}`}><option value="SR">5%</option><option value="ZR">Zero rated</option><option value="EX">Exempt</option><option value="OS">Out of scope</option></select></td>
+                  <td className="num"><input type="number" min={0} step="0.01" className="amt" value={c.amount} onChange={e => cset(i, { amount: e.target.value })} aria-label={`Charge amount ${i + 1}`} data-testid={`bill-charge-amt-${i}`} /></td>
+                  <td><button className="icon-btn" onClick={() => setCharges(cs => cs.filter((_, j) => j !== i))} aria-label={`Remove charge ${i + 1}`} data-testid={`bill-charge-remove-${i}`}><Trash2 size={16} /></button></td></tr>)}</tbody></table>
+              <div className="row small" style={{ gap: 12, alignItems: 'center' }}>
+                <span>Spread over the items by</span>
+                <select value={spreadBy} onChange={e => setSpreadBy(e.target.value as 'value' | 'qty')} data-testid="bill-charge-spread"><option value="value">Value</option><option value="qty">Quantity</option></select>
+              </div>
+              <div className="muted small" data-testid="bill-charges-total">Charges {fmtAED(chargeNet)} before VAT (VAT about {fmtAED(chargeVat)}). Each is a separate bill owed to its supplier; the {fmtAED(chargeNet)} is added to the cost of the goods on this order, and so to their stock value.</div>
+            </>}
+            <button className="link small" onClick={() => setCharges(cs => [...cs, { supplierId: '', supplierRef: '', chargeType: 'Freight', amount: '', taxCode: 'SR' }])} data-testid="bill-charge-add"><Plus size={13} /> Add a charge from another supplier</button>
+          </div>}
         </> : <>
           <Field label="Supplier" required={server}><MasterSelect kind="supplier" value={sup} onChange={pickSup} testid="bill-supplier">{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
           <Field label="Expense account" required={server}><MasterSelect kind="account" accountType="Expense" value={account} onChange={v => setAccount(v)}>{idx.data.accounts.filter(a => a.type === 'Expense' && !a.system || ['1500', '1510'].includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
