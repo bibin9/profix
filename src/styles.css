@@ -2177,3 +2177,6 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .profile-link { background: none; border: 0; padding: 0; font: inherit; color: var(--teal-2, #0f766e); text-align: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
 .profile-link:hover { text-decoration-color: currentColor; }
 b > .profile-link { font-weight: inherit; }
+.dt-tools { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.dt-tools select { height: 36px; border-radius: 8px; border: 1px solid var(--field-line, #8a96a8); padding: 0 8px; background: var(--surface, #fff); color: var(--text); }
+@media print { .dt-tools { display: none; } }

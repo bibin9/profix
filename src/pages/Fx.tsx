@@ -37,13 +37,13 @@ export function CurrenciesPage() {
         <Kpi testid="fx-realised" label="Realised exchange result" value={fmtAEDShort(realised)} sub="Paid or received at a different rate" tone={realised >= 0 ? 'green' : 'red'} icon={realised >= 0 ? <TrendingUp size={18} /> : <TrendingDown size={18} />} />
         <Kpi label="US dollar" value="3.6725" sub="Fixed peg since 1997" tone="navy" icon={<Globe2 size={18} />} />
       </div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => setCur(String(r._id))} highlight={r => r._id === cur}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => setCur(String(r._id))} highlight={r => r._id === cur}
         cols={[{ key: 'code', label: 'Currency' }, { key: 'name', label: 'Name' }, { key: 'rate', label: 'AED per unit', type: 'num', render: r => <b>{Number(r.rate)}</b> },
           { key: 'change', label: '30 days', render: r => r.pegged ? <span className="muted">{String(r.pegged)}</span> : <span className={cx(Number(r.change) > 0 ? 'pos' : Number(r.change) < 0 ? 'neg' : 'muted')}>{(Number(r.change) * 100).toFixed(2)}%</span> },
           { key: 'parties', label: 'Used by' }, { key: 'open', label: 'Open (AED)', type: 'aed', total: true }]} /></div>
       <div className="two-col">
         <Section title={`${cur} rate history`}>
-          <DataTable rows={history} compact empty={<EmptyState title="No rates yet">Add the first rate.</EmptyState>} cols={[{ key: 'date', label: 'From', type: 'date' }, { key: 'rate', label: 'AED per unit', type: 'num', render: r => String(r.rate) }]} />
+          <DataTable tools rows={history} compact empty={<EmptyState title="No rates yet">Add the first rate.</EmptyState>} cols={[{ key: 'date', label: 'From', type: 'date' }, { key: 'rate', label: 'AED per unit', type: 'num', render: r => String(r.rate) }]} />
         </Section>
         {can('finance', 'post') && <Section title="Set a rate">
           <div className="form-grid">
@@ -82,7 +82,7 @@ export function RevaluationPage() {
         <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !r.rows.length} onClick={() => server ? void serverAct(() => revalueOnServer(asOf), r => r.journal ? `Revaluation ${r.journal} posted at ${fmtDate(asOf)} and reversed on ${fmtDate(addDays(asOf, 1))} (${r.reversal}).` : 'Nothing to revalue: open balances are already at this rate.')
           : act(d => postRevaluation(d, asOf, user.id), `Revaluation posted at ${fmtDate(asOf)} and reversed on ${fmtDate(addDays(asOf, 1))}.`)} data-testid="rv-post">Post revaluation</Btn>
       </div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: x._k === 'invoice' ? 'invoice' : 'bill', id: String(x._id) })} empty={<EmptyState title="Nothing open in other currencies" />}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={x => openDrawer({ kind: x._k === 'invoice' ? 'invoice' : 'bill', id: String(x._id) })} empty={<EmptyState title="Nothing open in other currencies" />}
         cols={[{ key: 'kind', label: 'Type' }, { key: 'no', label: 'Document' }, { key: 'party', label: 'Party' }, { key: 'foreign', label: 'Open amount' }, { key: 'docRate', label: 'Booked at', type: 'num', render: x => String(x.docRate) }, { key: 'now', label: 'Rate now', type: 'num', render: x => String(x.now) },
           { key: 'aed', label: 'In the books', type: 'aed', total: true }, { key: 'revalued', label: 'At rate now', type: 'aed', total: true }, { key: 'gain', label: 'Gain / (loss)', type: 'aed', total: true, render: x => <span className={Number(x.gain) < 0 ? 'neg' : 'pos'}>{fmtAED(Number(x.gain))}</span> }]} /></div>
       {done.length > 0 && <Section title="Posted revaluations">{done.map(x => <div key={x.id} className="wh-row small"><span>{fmtDate(x.date)} · {x.amount >= 0 ? 'gain' : 'loss'} {fmtAED(Math.abs(x.amount))}</span><span><button className="link" onClick={() => openDrawer({ kind: 'journal', id: x.journalId })}>Journal</button> · <button className="link" onClick={() => openDrawer({ kind: 'journal', id: x.reversalId })}>Reversal</button></span></div>)}</Section>}

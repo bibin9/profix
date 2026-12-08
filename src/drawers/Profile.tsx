@@ -8,6 +8,7 @@ import { invoiceBalance, avgCostAsOf, key } from '../lib/engine'
 import { billBalance } from '../lib/accounting'
 import { fmtAED, fmtDate, fmtQty, today, cx } from '../lib/util'
 import { printHtml } from '../lib/printDoc'
+import { Pager } from '../components/Pager'
 
 /**
  * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
@@ -23,6 +24,8 @@ export function ProfileView({ of }: { of: ProfileOf }) {
   const { idx, openDrawer, can, toast } = useApp()
   const d = idx.data
   const [filter, setFilter] = useState<string>('All')
+  const [pg, setPg] = useState(0)
+  const [pgSize, setPgSize] = useState(25)
   const yearStart = `${today().slice(0, 4)}-01-01`
 
   let title = '', sub = '', tiles: [string, string, string?][] = [], facts: [string, string][] = [], rows: TxRow[] = [], actions: React.ReactNode = null, edit: DrawerSpec | null = null
@@ -91,7 +94,10 @@ export function ProfileView({ of }: { of: ProfileOf }) {
   }
   rows.sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
   const kinds = ['All', ...new Set(rows.map(r => r.kind))]
-  const shown = rows.filter(r => filter === 'All' || r.kind === filter).slice(0, 100)
+  const matching = rows.filter(r => filter === 'All' || r.kind === filter)
+  // pages of 25, like every other grid; Print and PDF take every matching row
+  const pageRows = matching.slice(pg * pgSize, pg * pgSize + (pgSize || matching.length))
+  const shown = matching
   const isItem = of.type === 'items'
   const sheet = () => `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:12px/1.45 system-ui,sans-serif;color:#1e293b;margin:28px}h1{font-size:20px;margin:0}
     .sub{color:#64748b;margin:2px 0 14px}.tiles{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.tiles div{border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px}.tiles span{display:block;color:#64748b;font-size:11px}
@@ -115,13 +121,14 @@ export function ProfileView({ of }: { of: ProfileOf }) {
         <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
         <div className="profile-grid">
           <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>
-          <Section title={`Transactions (${rows.length})`} actions={<select value={filter} onChange={e => setFilter(e.target.value)} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}</select>}>
+          <Section title={`Transactions (${rows.length})`} actions={<select value={filter} onChange={e => { setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}</select>}>
             <table className="dt" data-testid="profile-tx"><thead><tr><th>Date</th><th>Type</th><th>Document</th>{isItem ? <><th>Warehouse</th><th className="num">Qty</th></> : <><th className="num">Amount</th><th className="num">Balance</th><th>Status</th></>}</tr></thead>
-              <tbody>{shown.length ? shown.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
+              <tbody>{pageRows.length ? pageRows.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
                 <td>{fmtDate(r.date)}</td><td>{r.kind}</td><td className="link">{r.no}</td>
                 {isItem ? <><td>{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>
                   : <><td className="num">{r.amount != null ? fmtAED(r.amount) : ''}</td><td className="num">{r.balance != null ? fmtAED(r.balance) : ''}</td><td>{r.status ? <StatusBadge status={r.status} /> : null}</td></>}
               </tr>) : <tr><td colSpan={6} className="empty-cell">No transactions yet.</td></tr>}</tbody></table>
+            {matching.length > 25 && <Pager total={matching.length} size={pgSize} page={pg} setSize={n => { setPgSize(n); setPg(0) }} setPage={setPg} label="Transactions" />}
           </Section>
         </div>
         {att}

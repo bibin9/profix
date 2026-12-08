@@ -706,3 +706,46 @@ test('8 Dec request: customer, supplier and item names link to their profile pag
   await expect(profile).toContainText('On hand')
   await shot(page, 'req-link-report-to-item-profile')
 })
+
+test('8 Dec request: paging, sorting and search on every grid: a report, a master list, and the transactions on a profile; printing keeps every row', async ({ page }) => {
+  await signIn(page, 'layla')
+  // 30 invoices for one customer: the profile's transactions run to two pages of 25
+  for (let i = 0; i < 30; i++) expect((await page.request.post('/api/sales-invoices', { data: { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: '1', unitPrice: String(20 + i) }] } })).status()).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  // a report table: stock on hand lists more than 50 rows; pages of 50, sorting by a header, a search box
+  await page.goto('/#/reports/stock-valuation')
+  const tc = page.locator('.table-card').last()
+  await expect(tc.getByTestId('grid-pager')).toBeVisible()
+  await expect(tc.locator('tbody tr')).toHaveCount(50)
+  await tc.getByTestId('grid-next').click()
+  await expect(tc.getByTestId('grid-page')).toContainText('2 /')
+  await tc.getByTestId('dt-search').fill('LED-12')
+  for (const t of await tc.locator('tbody tr').allInnerTexts()) expect(t).toContain('LED-12')
+  await tc.getByTestId('dt-search').fill('')
+  await shot(page, 'req-every-grid-report')
+  // printing shows every row, not only the page
+  await page.emulateMedia({ media: 'print' })
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
+  await expect.poll(() => tc.locator('tbody tr').count()).toBeGreaterThan(50)
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+  await page.emulateMedia({ media: 'screen' })
+  await expect(tc.locator('tbody tr')).toHaveCount(50)
+  // a master list: chart of accounts has search and sortable headers
+  await page.goto('/#/finance/accounts')
+  await page.getByTestId('coa-list').click()
+  await expect(page.getByTestId('dt-search').first()).toBeVisible()
+  await page.getByTestId('dt-search').first().fill('Inventory')
+  for (const t of await page.locator('.table-card tbody tr:not(.group-row)').allInnerTexts()) expect(t.toLowerCase()).toContain('inventory')
+  await shot(page, 'req-every-grid-accounts-search')
+  await expect(page.locator('thead th.sortable').first()).toBeVisible()
+  // the profile's transactions: 25 a page
+  await page.goto('/#/masters/customers')
+  const c5 = (await apiGet<{ name: string }>(page, '/customers/c5')).name
+  await page.getByRole('row', { name: new RegExp(c5) }).first().getByTestId('profile-link-customers').click()
+  const tx = page.getByTestId('profile-tx')
+  await expect(tx.locator('tbody tr')).toHaveCount(25)
+  await page.getByTestId('profile').getByTestId('grid-next').click()
+  await expect(tx.locator('tbody tr').first()).toBeVisible()
+  await shot(page, 'req-every-grid-profile-page-2')
+})

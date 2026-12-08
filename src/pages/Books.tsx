@@ -70,7 +70,7 @@ export function RecurringPage() {
       </Section>}
 
       <Section title="Profiles">
-        <div data-testid="rec-list"><DataTable cols={[
+        <div data-testid="rec-list"><DataTable tools cols={[
           { key: 'no', label: 'Profile' }, { key: 'name', label: 'Name' }, { key: 'kind', label: 'Creates' }, { key: 'party', label: 'Customer / supplier' },
           { key: 'freq', label: 'Repeats' }, { key: 'next', label: 'Next date', render: x => x.status === 'Ended' ? <span className="muted">—</span> : <span>{fmtDate(String(x.next))} {x.due ? <Badge tone="amber">Due</Badge> : null}</span> },
           { key: 'amount', label: 'Each time', type: 'aed' }, { key: 'made', label: 'Created', type: 'num' }, { key: 'status', label: 'Status', render: x => <Badge tone={stTone(String(x.status))}>{String(x.status)}</Badge> },

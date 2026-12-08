@@ -31,7 +31,7 @@ export function ProjectsList() {
         <Kpi testid="prj-over" label="Cost running ahead" value={String(over.length)} sub={over.map(o => o.pr.no).join(', ') || 'All within budget'} tone={over.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'On hold', 'Completed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o}</button>)}</div></div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._id) })} empty={<EmptyState title="No projects here">Start one with the button above.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._id) })} empty={<EmptyState title="No projects here">Start one with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Project' }, { key: 'name', label: 'Name' }, { key: 'customer', label: 'Customer' }, { key: 'billing', label: 'Billing' }, { key: 'end', label: 'Ends', type: 'date' },
           { key: 'progress', label: 'Tasks done', render: r => <span className="bar-cell"><span className="bar-fill" style={{ width: `${Number(r.progress) * 60}px` }} /> {pct(Number(r.progress))}</span> },
           { key: 'hours', label: 'Hours', type: 'num', total: true }, { key: 'cost', label: 'Cost', type: 'aed', total: true },
@@ -108,7 +108,7 @@ export function TimesheetsPage() {
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></Field>
         <Field label="Person"><select value={emp} onChange={e => setEmp(e.target.value)}><option value="">Everyone</option>{[...new Set((idx.data.timesheets ?? []).map(t => t.empId))].map(id => <option key={id} value={id}>{emps.get(id)?.name}</option>)}</select></Field>
       </div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._p) })} empty={<EmptyState title="No time logged in this period" />}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._p) })} empty={<EmptyState title="No time logged in this period" />}
         cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'emp', label: 'Person' }, { key: 'project', label: 'Project' }, { key: 'task', label: 'Task' }, { key: 'hours', label: 'Hours', type: 'num', total: true }, { key: 'billable', label: 'Type' }, { key: 'cost', label: 'Cost', type: 'aed', total: true }, { key: 'billed', label: 'Invoice' }]} /></div>
     </div>
   )
@@ -134,7 +134,7 @@ export function ServiceCallsPage() {
         <Kpi label="Visits charged" value={fmtAEDShort(calls.reduce((s, c) => s + (c.charge ?? 0), 0))} sub="Invoiced to Project & Service Income" tone="navy" icon={<Receipt size={18} />} onClick={() => setStatus('Resolved')} />
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Resolved', 'Closed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o}</button>)}</div></div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'service', id: String(r._id) })} highlight={r => (r.status === 'Open' || r.status === 'Scheduled') && String(r.due) < t0} empty={<EmptyState title="No calls here" />}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'service', id: String(r._id) })} highlight={r => (r.status === 'Open' || r.status === 'Scheduled') && String(r.due) < t0} empty={<EmptyState title="No calls here" />}
         cols={[{ key: 'no', label: 'Call' }, { key: 'customer', label: 'Customer' }, { key: 'issue', label: 'Problem' }, { key: 'priority', label: 'Priority', render: r => <StatusBadge status={String(r.priority)} /> }, { key: 'opened', label: 'Opened', type: 'date' },
           { key: 'due', label: 'Respond by', type: 'date' }, { key: 'tech', label: 'Technician' }, { key: 'visit', label: 'Visit', type: 'date' }, { key: 'warranty', label: 'Warranty' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
       <DemoScope>Combines ERPNext's Issue (with response times), Warranty Claim (serial number lookup, 24-month warranty from the delivery date) and Maintenance Visit.</DemoScope>

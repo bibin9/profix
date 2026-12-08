@@ -38,7 +38,7 @@ export function CommissionsPage() {
       </div>
 
       <Section title={`Commission for ${monthLabel(month)}`} actions={!run && canApprove ? <Btn variant="primary" disabled={busy || total <= 0} onClick={() => act(dd => approveCommissions(dd, month, user.id), `Commissions approved: ${fmtAED(total)} goes into the ${monthLabel(payMonth)} payroll.`)} data-testid="com-approve">Approve and send to payroll</Btn> : run ? <Badge tone="green">Approved {run.no}</Badge> : undefined}>
-        <div data-testid="com-table"><DataTable cols={[
+        <div data-testid="com-table"><DataTable tools cols={[
           { key: 'name', label: 'Salesperson' },
           { key: 'plan', label: 'Plan' },
           { key: 'collected', label: 'Collected (before VAT)', type: 'aed', total: true },

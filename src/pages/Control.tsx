@@ -47,7 +47,7 @@ export function CostCentresPage() {
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="cc-from" /></Field>
         <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="cc-to" /></Field>
       </div>
-      <div className="card table-card" data-testid="cc-table"><DataTable rows={rows}
+      <div className="card table-card" data-testid="cc-table"><DataTable tools rows={rows}
         cols={[{ key: 'acc', label: 'Account', render: x => x.acc }, ...r.ccs.map(c => ({ key: c.id, label: c.name, type: 'aed' as const })), { key: 'total', label: 'Total', type: 'aed' as const }]} /></div>
       <DemoScope>Cost centres follow ERPNext's idea of a dimension on every ledger line. Here each branch is one; a journal can name its cost centre, and payroll is split by where each employee works.</DemoScope>
     </div>
@@ -82,7 +82,7 @@ export function BudgetsPage() {
       <div className="toolbar slim">
         <div className="seg" role="tablist">{[{ id: 'all', name: 'Whole company' }, ...costCentres(idx.data)].map(c => <button key={c.id} role="tab" aria-selected={cc === c.id} className={cc === c.id ? 'on' : ''} onClick={() => { setCc(c.id); setEdit({}) }} data-testid={`bud-cc-${c.id}`}>{c.name}</button>)}</div>
       </div>
-      <div className="card table-card"><DataTable rows={rows.filter(r => r.budget > 0 || !['5000', '5100'].includes(r.code)).map(r => ({ _id: r.code, ...r, acc: `${r.code} · ${r.name}`, status: r.budget === 0 ? 'No budget' : r.over ? 'Over budget' : r.type === 'Income' ? (r.actual >= r.toDate ? 'On track' : 'Behind') : 'On track' }))}
+      <div className="card table-card"><DataTable tools rows={rows.filter(r => r.budget > 0 || !['5000', '5100'].includes(r.code)).map(r => ({ _id: r.code, ...r, acc: `${r.code} · ${r.name}`, status: r.budget === 0 ? 'No budget' : r.over ? 'Over budget' : r.type === 'Income' ? (r.actual >= r.toDate ? 'On track' : 'Behind') : 'On track' }))}
         empty={<EmptyState title="No budgets yet">Type a yearly amount against an account.</EmptyState>}
         cols={[{ key: 'acc', label: 'Account' },
           { key: 'budget', label: 'Yearly budget', type: 'aed', total: true, render: r => can('finance', 'post') ? <input type="number" min={0} step={100} className="amt" aria-label={`Budget for ${r.name}`} data-testid={`bud-${r.code}`} value={edit[String(r._id)] ?? String(r.budget)} onChange={e => setEdit(s => ({ ...s, [String(r._id)]: e.target.value }))} /> : fmtAED(Number(r.budget)) },
@@ -162,7 +162,7 @@ export function AssetsPage() {
         <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="dep-month" /></Field>
         <Btn perm={['finance', 'post']} disabled={busy || !due.length} onClick={() => act(d => postDepreciation(d, month, user.id), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)} data-testid="dep-run">Post depreciation for {month}</Btn>
       </div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'asset', id: String(r._id) })} empty={<EmptyState title="No assets">Add an asset with the button above.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'asset', id: String(r._id) })} empty={<EmptyState title="No assets">Add an asset with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Asset' }, { key: 'name', label: 'Name' }, { key: 'category', label: 'Category' }, { key: 'branch', label: 'Cost centre' }, { key: 'bought', label: 'Bought', type: 'date' },
           { key: 'cost', label: 'Cost', type: 'aed', total: true }, { key: 'monthly', label: 'Per month', type: 'aed' }, { key: 'acc', label: 'Depreciated', type: 'aed', total: true }, { key: 'nbv', label: 'Book value', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
       <DemoScope>Follows ERPNext's asset register: straight-line monthly depreciation by cost centre, and disposal that books the gain or loss against book value. Written-down-value methods and asset movements between branches are next.</DemoScope>
@@ -189,7 +189,7 @@ export function ClaimsPage() {
         <Kpi label="Reimbursed" value={fmtAEDShort(sum('Paid'))} sub={`${claims.filter(c => c.status === 'Paid').length} claims`} tone="green" icon={<CheckCircle2 size={18} />} onClick={() => setStatus('Paid')} />
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Submitted', 'Approved', 'Paid', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o === 'Open' ? 'Not yet paid' : o}</button>)}</div></div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'claim', id: String(r._id) })} empty={<EmptyState title="No claims here">Submit one with the button above.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'claim', id: String(r._id) })} empty={<EmptyState title="No claims here">Submit one with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Claim' }, { key: 'emp', label: 'Employee' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'what', label: 'Expenses' }, { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
       <DemoScope>Mirrors ERPNext's expense claim: approval books the cost to the employee's branch and recovers VAT on tax invoices; payment clears what is owed to the employee. A version for sale can also pay claims through the next payroll.</DemoScope>
     </div>

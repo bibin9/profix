@@ -53,7 +53,7 @@ export function ForecastPage() {
       </Section>}
 
       <Section title={`${monthLabel(month)} by salesperson`}>
-        <div data-testid="fc-table"><DataTable cols={[
+        <div data-testid="fc-table"><DataTable tools cols={[
           { key: 'owner', label: 'Salesperson' }, { key: 'target', label: 'Target', type: 'aed', total: true }, { key: 'won', label: 'Won', type: 'aed', total: true },
           { key: 'bar', label: 'Progress', render: r => <div className={`fc-bar${Number(r.won) >= Number(r.target) && Number(r.target) > 0 ? ' done' : ''}`} title={`won ${pctText(r.pct as number | null)}; with committed deals ${Number(r.target) ? Math.round((Number(r.won) + Number(r.commit)) / Number(r.target) * 100) : 0}%`}>
             <i className="w" style={{ width: `${Math.min(100, Number(r.target) ? (Number(r.won) + Number(r.commit)) / Number(r.target) * 100 : 0)}%` }} /><i style={{ width: `${Math.min(100, Number(r.target) ? Number(r.won) / Number(r.target) * 100 : 0)}%` }} /></div> },
@@ -135,7 +135,7 @@ export function LeadRulesPage() {
       </div>
 
       <Section title={<><Users size={16} aria-hidden /> Open leads, best first</>}>
-        <div data-testid="lr-leads"><DataTable cols={[
+        <div data-testid="lr-leads"><DataTable tools cols={[
           { key: 'score', label: 'Score', type: 'num', render: x => <Badge tone={gradeTone(String(x.grade))}>{String(x.score)} · {String(x.grade)}</Badge> }, { key: 'no', label: 'Lead' }, { key: 'name', label: 'Name' }, { key: 'company', label: 'Company' },
           { key: 'city', label: 'City' }, { key: 'owner', label: 'Owner' }, { key: 'why', label: 'Top reasons' },
         ]} rows={open.map(({ l, s }) => ({ _id: l.id, score: s.score, grade: s.grade, no: l.no, name: l.name, company: l.company, city: l.city, owner: l.owner, why: [...s.parts].sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 2).map(p => p.label).join('; ') }))}

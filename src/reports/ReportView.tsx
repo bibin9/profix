@@ -166,7 +166,7 @@ export function ReportView({ id }: { id: string }) {
       ) : null}
 
       <div className="card table-card">
-        <DataTable cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
+        <DataTable tools cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
           onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={out.empty} caption={def.title} />
       </div>
       {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>Method.</b> {def.method} Accounting entries and VAT are illustrative demo scope.</span></p>}

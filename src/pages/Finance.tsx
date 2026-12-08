@@ -256,7 +256,7 @@ export function TrialBalancePage() {
           {/* as in Tally, each group shows its net balance, so the totals are of the groups' balances */}
           <tr className="st-total st-strong"><td>Total</td><td className="num" data-testid="tb-groups-dr">{fmtAED(round2(roots.reduce((s, n) => s + Math.max(0, n.total), 0)))}</td><td className="num" data-testid="tb-groups-cr">{fmtAED(round2(roots.reduce((s, n) => s + Math.max(0, -n.total), 0)))}</td></tr></tbody>
       </table></div> :
-      <div className="card table-card"><DataTable cols={cols} rows={rows} onRowClick={r => { ss.set('qanat.glAccount', r.code); navigate({ module: 'finance', page: 'ledger' }) }} /></div>}
+      <div className="card table-card"><DataTable tools cols={cols} rows={rows} onRowClick={r => { ss.set('qanat.glAccount', r.code); navigate({ module: 'finance', page: 'ledger' }) }} /></div>}
       <DemoScope />
     </div>
   )
@@ -281,7 +281,7 @@ export function GeneralLedger() {
       </div>
       {bar}
       <div className="gl-summary"><span>{tr('Opening')} <b>{fmtAED(g.opening)}</b></span><span>{tr('Debits')} <b>{fmtAED(rows.reduce((s, r) => s + (r.debit ?? 0), 0))}</b></span><span>{tr('Credits')} <b>{fmtAED(rows.reduce((s, r) => s + (r.credit ?? 0), 0))}</b></span><span>{tr('Closing')} <b data-testid="gl-closing">{fmtAED(g.closing)}</b></span><span className="muted">{a?.type ? tr(a.type) : null}</span></div>
-      <div className="card table-card"><DataTable cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' },
+      <div className="card table-card"><DataTable tools cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' },
         ...(tagged ? [{ key: 'branch', label: 'Branch' }, { key: 'cc', label: 'Cost centre' }] : []),
         { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }] as Col[]} rows={rows}
         onRowClick={r => openSource(openDrawer, r._src)} empty="No postings to this account in the period." /></div>
@@ -307,7 +307,7 @@ export function JournalEntries() {
       {bar}
       <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
         <span className="chips-count">{rows.length} lines</span><DensityToggle /></div>
-      <div className="card table-card"><DataTable cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' }, { key: 'account', label: 'Account' },
+      <div className="card table-card"><DataTable tools cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' }, { key: 'account', label: 'Account' },
         ...(tagged ? [{ key: 'branch', label: 'Branch' }, { key: 'cc', label: 'Cost centre' }] : []),
         { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }] as Col[]} rows={rows} onRowClick={r => openSource(openDrawer, r._src)} /></div>
       <DemoScope />
@@ -341,7 +341,7 @@ export function ChartOfAccounts() {
             onGroup={id => openDrawer({ kind: 'group', id })} onAccount={a => openDrawer({ kind: 'account', code: a.code })} onAddSub={can('finance', 'create') ? id => openDrawer({ kind: 'group', parentId: id }) : undefined} onAddAcc={can('finance', 'create') ? id => openDrawer({ kind: 'account-new', groupId: id }) : undefined} />)}</tbody>
         </table></div>
       ) : (
-      <div className="card table-card"><DataTable sort={sort} onSort={setSort} groupBy="type" rows={rows} onRowClick={r => openDrawer({ kind: 'account', code: r.code })}
+      <div className="card table-card"><DataTable tools sort={sort} onSort={setSort} groupBy="type" rows={rows} onRowClick={r => openDrawer({ kind: 'account', code: r.code })}
         cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account name' }, { key: 'group', label: 'Group' }, { key: 'type', label: 'Type' }, { key: 'kind', label: 'Use' }, { key: 'balance', label: 'Balance (Dr + / Cr −)', type: 'aed' }]} /></div>)}
     </div>
   )
@@ -428,7 +428,7 @@ export function BankCash() {
       </Section>
       <BankMatch account={account} />
       <div className="toolbar slim"><div className="seg" role="tablist"><button className={show === 'unreconciled' ? 'on' : ''} onClick={() => setShow('unreconciled')} role="tab" aria-selected={show === 'unreconciled'}>Not yet cleared ({open.length})</button><button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')} role="tab" aria-selected={show === 'all'}>All ({lines.length})</button></div><DensityToggle /></div>
-      <div className="card table-card"><DataTable rows={shown.map(l => ({ _id: l.key, ...l, money_in: l.debit || null, money_out: l.credit || null }))}
+      <div className="card table-card"><DataTable tools rows={shown.map(l => ({ _id: l.key, ...l, money_in: l.debit || null, money_out: l.credit || null }))}
         empty={<EmptyState title="Everything is cleared">Every book entry matches the statement.</EmptyState>}
         cols={[{ key: 'clr', label: 'Cleared', noSort: true, render: r => <input type="checkbox" checked={cleared.has(r._id)} disabled={!editable} aria-label={`Cleared ${r.docNo}`} onChange={() => act(d => toggleCleared(d, account, r._id))} data-testid={`clr-${r.docNo}`} /> },
           { key: 'date', label: 'Date', type: 'date' }, { key: 'docNo', label: 'Document' }, { key: 'memo', label: 'Description' }, { key: 'money_in', label: 'Money in', type: 'aed', total: true }, { key: 'money_out', label: 'Money out', type: 'aed', total: true }, { key: 'balance', label: 'Book balance', type: 'aed' }]} /></div>

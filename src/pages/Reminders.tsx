@@ -82,7 +82,7 @@ export function RemindersPage() {
         onSent={m => { if (m.status !== 'Failed' && sel.next && sel.due) { const fin = stop && sel.next === 3; act(dd => sendReminder(dd, sel.customer.id, { channel: 'WhatsApp', stop: fin }, user.id), `${levelName(sel.next)} sent on WhatsApp and recorded for ${sel.customer.name}.${fin ? ' The account is on stop.' : ''}`) } }} />}
 
       <Section title="Overdue customers" actions={<span className="small muted">Sorted with reminders due first. <AiBadge label="AI risk" /> is how likely they are to pay late.</span>}>
-        <div data-testid="rem-list"><DataTable cols={[
+        <div data-testid="rem-list"><DataTable tools cols={[
           { key: 'name', label: 'Customer' },
           { key: 'amount', label: 'Overdue', type: 'aed', total: true },
           { key: 'n', label: 'Invoices', type: 'num' },

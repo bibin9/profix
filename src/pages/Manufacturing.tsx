@@ -17,7 +17,7 @@ export function BOMsPage() {
     <div>
       <PageHeader title="Bills of Materials" subtitle={<span className="muted">The recipe for each item you make or assemble: components, the work it takes, and what one unit costs at today's stock prices.</span>}
         actions={<Btn perm={['manufacturing', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'bom-new' })} data-testid="bom-new">New BOM</Btn>} />
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'bom', id: String(r._id) })} empty={<EmptyState title="No bills of materials yet">Create one for an item you assemble.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'bom', id: String(r._id) })} empty={<EmptyState title="No bills of materials yet">Create one for an item you assemble.</EmptyState>}
         cols={[{ key: 'no', label: 'BOM' }, { key: 'sku', label: 'Makes' }, { key: 'name', label: 'Item' }, { key: 'comps', label: 'Components', type: 'num' }, { key: 'minutes', label: 'Minutes', type: 'num' },
           { key: 'materials', label: 'Materials / unit', type: 'aed' }, { key: 'ops', label: 'Operations / unit', type: 'aed' }, { key: 'unit', label: 'Cost / unit', type: 'aed' }, { key: 'price', label: 'Selling price', type: 'aed' }, { key: 'margin', label: 'Margin', type: 'pct' },
           { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
@@ -45,7 +45,7 @@ export function WorkOrdersPage() {
         <Kpi label="Made in the last 30 days" value={fmtAEDShort(made30)} sub="At cost" tone="green" icon={<PackageCheck size={18} />} />
         <Kpi label="Due this week" value={String(live.filter(w => w.planned <= new Date(Date.parse(t) + 7 * 86400000).toISOString().slice(0, 10)).length)} sub="By planned date" tone="navy" icon={<Factory size={18} />} />
       </div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'wo', id: String(r._id) })} highlight={r => !!r._short} empty={<EmptyState title="No work orders yet" />}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'wo', id: String(r._id) })} highlight={r => !!r._short} empty={<EmptyState title="No work orders yet" />}
         cols={[{ key: 'no', label: 'Work order' }, { key: 'sku', label: 'Item' }, { key: 'name', label: 'Name' }, { key: 'qty', label: 'Qty', type: 'num' }, { key: 'made', label: 'Made', type: 'num' }, { key: 'planned', label: 'Planned', type: 'date' }, { key: 'wh', label: 'Warehouse' },
           { key: 'materials', label: 'Materials', render: r => <span className={r._short ? 'neg' : 'muted'}>{String(r.materials)}</span> }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
     </div>
@@ -66,10 +66,10 @@ export function ProductionPlanPage() {
     <div>
       <PageHeader title="Production Plan" subtitle={<span className="muted">Everything the open work orders need, added up against free stock, so purchasing sees the whole picture.</span>}
         actions={<Btn perm={['manufacturing', 'create']} variant="primary" disabled={busy || !shortOrders.length} onClick={() => act(d => { for (const w of shortOrders) requestShortages(d, w.id, user.id) }, `Material requests raised for ${shortOrders.length} work orders.`)} data-testid="plan-request">Request all shortages</Btn>} />
-      <div className="card table-card"><DataTable rows={rows} highlight={r => Number(r.short) > 0} empty={<EmptyState title="No open work orders" />}
+      <div className="card table-card"><DataTable tools rows={rows} highlight={r => Number(r.short) > 0} empty={<EmptyState title="No open work orders" />}
         cols={[{ key: 'sku', label: 'Component' }, { key: 'name', label: 'Name' }, { key: 'need', label: 'Needed', type: 'num', total: true }, { key: 'free', label: 'Free in stock', type: 'num' }, { key: 'short', label: 'Short', type: 'num', render: r => Number(r.short) ? <b className="neg">{String(r.short)}</b> : '0' }, { key: 'orders', label: 'For' }]} /></div>
       <h3 className="mt">Schedule</h3>
-      <div className="card table-card"><DataTable rows={live.map(w => ({ _id: w.id, no: w.no, sku: w.sku, left: w.qty - produced(w), planned: w.planned, status: w.status }))} onRowClick={r => openDrawer({ kind: 'wo', id: String(r._id) })}
+      <div className="card table-card"><DataTable tools rows={live.map(w => ({ _id: w.id, no: w.no, sku: w.sku, left: w.qty - produced(w), planned: w.planned, status: w.status }))} onRowClick={r => openDrawer({ kind: 'wo', id: String(r._id) })}
         cols={[{ key: 'planned', label: 'Planned', type: 'date' }, { key: 'no', label: 'Work order' }, { key: 'sku', label: 'Item' }, { key: 'left', label: 'To make', type: 'num' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
       <DemoScope>A simple version of ERPNext's Production Plan: material needs summed across work orders. Planning from sales orders and capacity by workstation are next.</DemoScope>
     </div>

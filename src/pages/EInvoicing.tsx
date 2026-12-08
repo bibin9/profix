@@ -128,7 +128,7 @@ function Documents() {
   return (
     <>
       <div className="toolbar slim"><div className="seg" role="tablist" aria-label="Status">{filters.map(f => <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)} data-testid={`einv-filter-${f.replace(' ', '-').toLowerCase()}`}>{f === 'Submitted' ? 'With the ASP' : f === 'Reported' ? 'Reported to FTA' : f} ({all.filter(r => f === 'All' || r.status === f).length})</button>)}</div></div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => setOpen(open === r._id ? null : String(r._id))} highlight={r => r._id === open} empty={<EmptyState title="Nothing here">No documents with this status.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => setOpen(open === r._id ? null : String(r._id))} highlight={r => r._id === open} empty={<EmptyState title="Nothing here">No documents with this status.</EmptyState>}
         cols={[{ key: 'no', label: 'Document' }, { key: 'type', label: 'Type' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'total', label: 'Total', type: 'aed' },
           { key: 'status', label: 'Status', render: r => <EStatusBadge status={String(r.status)} /> }, { key: 'pdf', label: 'Buyer copy', render: r => r.pdf ? <Badge tone="amber">{String(r.pdf)}</Badge> : r.status === 'Rejected' || r.status === 'Not sent' ? <span className="muted small">—</span> : <span className="muted small">Over Peppol</span> }, { key: 'fta', label: 'FTA acknowledgement', render: r => r.fta ? <code className="small">{String(r.fta)}</code> : '' }]} /></div>
       {sel && <Section title={<span>{String(sel.no)} · {String(sel.customer)} <EStatusBadge status={String(sel.status)} /></span>} actions={<button className="link small" onClick={() => setOpen(null)}>Close</button>}>
@@ -152,7 +152,7 @@ function Received() {
     <>
       <div className="inline-form"><Btn perm={['finance', 'post']} icon={<RefreshCw size={15} />} onClick={() => { let n = '', id = ''; if (act(dd => { const x = fetchInbox(dd, user.id); n = x?.no ?? ''; id = x?.id ?? '' }, () => `New supplier e-invoice ${n} received over Peppol.`)) setOpen(id) }} data-testid="einv-fetch">Check for new e-invoices</Btn>
         <span className="small muted">Your suppliers' ASPs deliver to your Peppol id. The demo ASP brings one sample each time.</span></div>
-      <div className="card table-card"><DataTable rows={list.map(i => ({ _id: i.id, no: i.no, supplier: i.supplierName, trn: i.supplierTrn, date: i.date, received: i.receivedAt.slice(0, 10), total: i.total, status: i.status, bill: i.billId ? d.bills.find(b => b.id === i.billId)?.no : '' }))}
+      <div className="card table-card"><DataTable tools rows={list.map(i => ({ _id: i.id, no: i.no, supplier: i.supplierName, trn: i.supplierTrn, date: i.date, received: i.receivedAt.slice(0, 10), total: i.total, status: i.status, bill: i.billId ? d.bills.find(b => b.id === i.billId)?.no : '' }))}
         onRowClick={r => setOpen(String(r._id))} highlight={r => r._id === open} empty={<EmptyState title="No supplier e-invoices yet">Click Check for new e-invoices.</EmptyState>}
         cols={[{ key: 'no', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier' }, { key: 'trn', label: 'TRN' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'total', label: 'Total', type: 'aed', total: true },
           { key: 'status', label: 'Status', render: r => <Badge tone={r.status === 'Booked' ? 'green' : r.status === 'Rejected' ? 'red' : 'blue'}>{String(r.status)}</Badge> }, { key: 'bill', label: 'Purchase bill' }]} /></div>
@@ -184,7 +184,7 @@ function Readiness() {
   return (
     <>
       <p className="small">{ready} of {rows.length} customers have what PINT AE needs: a valid 15-digit TRN and an emirate. Their Peppol id is 0235 followed by the first 10 digits of the TRN. A customer not on Peppol yet still gets the e-invoice through the FTA, plus a PDF copy from you.</p>
-      <div className="card table-card"><DataTable rows={rows.map(r => ({ _id: r.id, ...r }))} onRowClick={r => openDrawer({ kind: 'party', type: 'customers', id: String(r._id) })}
+      <div className="card table-card"><DataTable tools rows={rows.map(r => ({ _id: r.id, ...r }))} onRowClick={r => openDrawer({ kind: 'party', type: 'customers', id: String(r._id) })}
         cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Customer' }, { key: 'trn', label: 'TRN', render: r => r.trnOk ? String(r.trn || 'Export') : <span className="bad-text">{String(r.trn || 'Missing')}</span> },
           { key: 'emirate', label: 'Emirate', render: r => r.emirateOk ? String(r.emirate) : <span className="bad-text">Unknown city</span> }, { key: 'endpoint', label: 'Peppol id', render: r => <code className="small">{String(r.endpoint)}</code> },
           { key: 'peppol', label: 'On Peppol', render: r => r.peppol === 'Export' ? <span className="muted small">Export</span> : can('finance', 'post')

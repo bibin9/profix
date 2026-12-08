@@ -89,7 +89,7 @@ export function SalesReportsPage() {
           <div className="chips"><span className="chip">{def.name}</span><span className="chip">{period}</span>
             <span className="chips-count" data-testid="sr-count">{out.rows.length} {out.rows.length === 1 ? 'line' : 'lines'}{out.groups ? ` in ${out.groups.length} groups` : ''}</span></div>
           <div className="card table-card" data-testid="sr-table">
-            <DataTable cols={table.cols} rows={table.rows} caption={def.name} highlight={table.bold}
+            <DataTable tools cols={table.cols} rows={table.rows} caption={def.name} highlight={table.bold}
               onRowClick={table.kind === 'records' || table.kind === 'levels' ? r => { if (table.clickable(r) && r._open) openDrawer(r._open) } : undefined}
               empty="No sales match. Widen the dates or clear a filter." />
           </div>

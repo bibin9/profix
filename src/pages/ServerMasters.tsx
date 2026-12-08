@@ -29,7 +29,7 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
   const add = () => nw && void serverAct(() => listValueOnServer(list, { name: nw.name, code: def.enterCode ? nw.code : undefined, parent: nw.parent || undefined }), r => `${r.name} added to ${label.toLowerCase()}.`).then(r => { if (r) setNw(null) })
   return (
     <Section title={heading ?? label} actions={def.canCreate ? <Btn size="sm" icon={<Plus size={14} />} onClick={() => setNw({ name: '', code: '', parent: '' })} data-testid={`lm-${list}-new`}>New {one}</Btn> : undefined}>
-      <div data-testid={`lm-${list}`}><DataTable compact cols={[
+      <div data-testid={`lm-${list}`}><DataTable tools compact cols={[
         { key: 'name', label: 'Name' },
         ...(def.enterCode || rows.some(r => r.code !== r.name) ? [{ key: 'code', label: 'Code' }] : []),
         ...(parentDef ? [{ key: 'parent', label: parentDef.label.replace(/ies$/, 'y').replace(/s$/, '') }] : []),
@@ -125,7 +125,7 @@ export function CostCentresMaster() {
       <PageHeader title="Cost Centres" subtitle={<span className="muted">Head office and each branch to start with; add projects, divisions or departments. Set one on items, customers, suppliers and bank accounts, and on each journal line, to see income and expense by cost centre.</span>} />
       <ListMaster list="cost_centre" counts={used} />
       {fin && <Section title="Income and expense by cost centre" actions={<span className="inline-form"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" /><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /></span>}>
-        <div data-testid="cc-report"><DataTable compact cols={[{ key: 'cc', label: 'Cost centre' }, { key: 'income', label: 'Income', type: 'aed' }, { key: 'expense', label: 'Expense', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' }]}
+        <div data-testid="cc-report"><DataTable tools compact cols={[{ key: 'cc', label: 'Cost centre' }, { key: 'income', label: 'Income', type: 'aed' }, { key: 'expense', label: 'Expense', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' }]}
           rows={(rep ?? []).map(r => ({ _id: r.costCentre ?? '-', cc: r.costCentre ? `${r.name ?? r.costCentre} (${r.costCentre})` : 'Unassigned', income: Number(r.income), expense: Number(r.expense), net: Number(r.net) }))}
           empty={rep ? 'Nothing posted in this period.' : 'Loading…'} /></div>
       </Section>}
@@ -148,7 +148,7 @@ export function OwnListsPage() {
       <PageHeader title="Your Own Lists" subtitle={<span className="muted">Lists you need that the system does not have, such as Warranty, Season or Sales region. Show a list on items, customers or suppliers and it appears on their form as a dropdown, with "+ New" to add values there and then.</span>}
         actions={admin ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setNw({ label: '', appliesTo: ['item'] })} data-testid="ol-new">New list</Btn> : undefined} />
       <Section title="Lists">
-        <div data-testid="ol-list"><DataTable compact cols={[
+        <div data-testid="ol-list"><DataTable tools compact cols={[
           { key: 'label', label: 'List' }, { key: 'on', label: 'Shown on' }, { key: 'n', label: 'Values', type: 'num' },
           { key: 'status', label: 'Status', render: r => r.active ? <Badge tone="green">Active</Badge> : <Badge>Switched off</Badge> },
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => {
@@ -199,7 +199,7 @@ export function BankAccountsPage() {
       <PageHeader title="Bank Accounts" subtitle={<span className="muted">Each bank account with its IBAN, SWIFT code, account number and currency. Adding one creates its ledger account in the chart of accounts (or uses one you already have) and can post its opening balance. Receipts, payments and cheques pick from these.</span>}
         actions={edit ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setForm({ f: blankBank(), active: true })} data-testid="bank-new">New bank account</Btn> : undefined} />
       <Section title="Bank accounts">
-        <div data-testid="bank-list"><DataTable cols={[{ key: 'bank', label: 'Bank' }, { key: 'no', label: 'Account no.' }, { key: 'iban', label: 'IBAN' }, { key: 'cur', label: 'Currency' }, { key: 'ledger', label: 'Ledger account' },
+        <div data-testid="bank-list"><DataTable tools cols={[{ key: 'bank', label: 'Bank' }, { key: 'no', label: 'Account no.' }, { key: 'iban', label: 'IBAN' }, { key: 'cur', label: 'Currency' }, { key: 'ledger', label: 'Ledger account' },
           { key: 'cc', label: 'Cost centre' }, { key: 'bal', label: 'Balance', type: 'aed' }, { key: 'status', label: 'Status', render: r => r.active ? <Badge tone="green">Active</Badge> : <Badge>Closed</Badge> }]}
           rows={banks.map(b => ({ _id: b.id, bank: `${b.bankName}${b.bankBranch ? `, ${b.bankBranch}` : ''}`, no: b.accountNo, iban: b.iban ?? '', cur: b.currency, ledger: `${b.account} · ${b.ledgerName}`, cc: b.costCentre ? listName(d, 'cost_centre', b.costCentre) : '', bal: Number(b.balance), status: b.active ? 'Active' : 'Closed', active: b.active }))}
           onRowClick={edit ? r => { const b = banks.find(x => x.id === r._id)!; setForm({ cur: b, active: b.active, f: { ...blankBank(), bankName: b.bankName, accountName: b.accountName, accountNo: b.accountNo, iban: b.iban ?? '', swift: b.swift ?? '', bankBranch: b.bankBranch, currency: b.currency, branchId: b.branchId ?? '', costCentre: b.costCentre ?? '' } }) } : undefined}
@@ -284,7 +284,7 @@ export function IntercoServerPage() {
         actions={can('finance', 'post') && postable.length ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setCh({ toCompanyId: postable[0]!.companyId, memo: '', net: '', vat: true, date: today() })} data-testid="icx-new">New charge</Btn> : undefined} />
       {err && <p className="small neg">{err}</p>}
       <Section title="Balances with group companies">
-        <div data-testid="icx-peers"><DataTable compact cols={[
+        <div data-testid="icx-peers"><DataTable tools compact cols={[
           { key: 'name', label: 'Company' }, { key: 'from', label: 'Owes us', type: 'aed' }, { key: 'to', label: 'We owe', type: 'aed' },
           { key: 'summary', label: 'Position' },
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => {
@@ -298,7 +298,7 @@ export function IntercoServerPage() {
           empty={v ? 'No other companies in your group that you can open. Add one from Settings › Companies.' : 'Loading…'} /></div>
       </Section>
       <Section title="Charges">
-        <div data-testid="icx-charges"><DataTable compact cols={[
+        <div data-testid="icx-charges"><DataTable tools compact cols={[
           { key: 'no', label: 'Charge' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'dir', label: 'Direction' }, { key: 'peer', label: 'Company' }, { key: 'memo', label: 'For' },
           { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'vat', label: 'VAT', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'open', label: 'Open', type: 'aed', total: true },
           { key: 'status', label: 'Status', render: r => r.open > 0.004 ? <Badge tone="amber">Open</Badge> : <Badge tone="green">Netted</Badge> },
@@ -306,7 +306,7 @@ export function IntercoServerPage() {
           empty="No charges between companies yet." /></div>
       </Section>
       {(v?.nettings.length ?? 0) > 0 && <Section title="Nettings">
-        <div data-testid="icx-nettings"><DataTable compact cols={[{ key: 'no', label: 'Netting' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'peer', label: 'With' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
+        <div data-testid="icx-nettings"><DataTable tools compact cols={[{ key: 'no', label: 'Netting' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'peer', label: 'With' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
           rows={v!.nettings.map(n => ({ _id: n.id, no: n.docNo, date: n.date, peer: n.peerName, amount: Number(n.amount) }))} /></div>
       </Section>}
       {ch && <Modal title="New inter-company charge" onClose={() => setCh(null)} actions={<><Btn onClick={() => setCh(null)}>Cancel</Btn><Btn variant="primary" disabled={!ch.memo.trim() || !(Number(ch.net) > 0)} onClick={raise} data-testid="icx-save">Raise charge</Btn></>}>

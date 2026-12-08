@@ -270,7 +270,7 @@ export function SalesPerformancePage() {
       </div>
       {body}
       <div className="card table-card" data-testid="sp-table">
-        <DataTable cols={cols} rows={rows} caption={TABS.find(x => x.id === tab)!.label} highlight={tab === 'leaders' ? r => r.rank === 1 && r.net > 0 : undefined}
+        <DataTable tools cols={cols} rows={rows} caption={TABS.find(x => x.id === tab)!.label} highlight={tab === 'leaders' ? r => r.rank === 1 && r.net > 0 : undefined}
           onRowClick={tab === 'base' ? r => openDrawer({ kind: 'party', type: 'customers', id: r._id }) : undefined}
           empty={<EmptyState title="No sales in this period">Choose a longer period, or check the branch at the top.</EmptyState>} />
       </div>

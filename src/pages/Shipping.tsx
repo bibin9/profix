@@ -49,7 +49,7 @@ export function PackagesPage() {
       {pk && !packFor && <PackageDetail pk={pk} onClose={() => setSel(null)} />}
 
       {tab === 'queue' ? <Section title="Deliveries waiting to be packed">
-        <div data-testid="pkg-queue"><DataTable cols={[
+        <div data-testid="pkg-queue"><DataTable tools cols={[
           { key: 'del', label: 'Delivery' }, { key: 'date', label: 'Delivered on', type: 'date' }, { key: 'so', label: 'Sales order', render: r => <button className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: String(r.soId) }) }}>{String(r.so)}</button> },
           { key: 'customer', label: 'Customer' }, { key: 'lines', label: 'Items', type: 'num' }, { key: 'qty', label: 'Units', type: 'num' },
           { key: 'act', label: '', render: r => canPost ? <Btn size="sm" variant="primary" icon={<Box size={14} />} onClick={e => { e.stopPropagation(); setPackFor(String(r._id)); setSel(null) }} data-testid={`pkg-pack-${r.del}`}>Pack</Btn> : null },
@@ -57,7 +57,7 @@ export function PackagesPage() {
           empty="Nothing to pack. Every posted delivery has a package." rowName={r => String(r.del)} /></div>
       </Section>
         : <Section title={tab === 'all' ? 'All packages' : `${tab} packages`}>
-          <div data-testid="pkg-list"><DataTable cols={[
+          <div data-testid="pkg-list"><DataTable tools cols={[
             { key: 'no', label: 'Package' }, { key: 'date', label: 'Packed', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'boxes', label: 'Boxes', type: 'num' }, { key: 'kg', label: 'Weight (kg)', type: 'num' },
             { key: 'carrier', label: 'Carrier' }, { key: 'tracking', label: 'Tracking / driver' }, { key: 'expected', label: 'Expected', render: r => r.expected ? <span className={r.late ? 'neg' : ''}>{fmtDate(String(r.expected))}</span> : <span className="muted">—</span> },
             { key: 'charge', label: 'Charge', type: 'aed', total: true },

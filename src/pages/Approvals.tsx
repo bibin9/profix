@@ -21,7 +21,7 @@ export function ApprovalsPage() {
     <div>
       <PageHeader title="Approvals" subtitle={<span className="muted">Discounts above a salesperson's limit, prices under {r.minMarginPct}% margin and purchase orders above {fmtAED(r.poAbove)} wait here for the {r.approverRoles.map(x => idx.data.roles.find(y => y.id === x)?.name).join(' or ')}. Nobody approves their own request.</span>} />
       <div className="toolbar slim"><div className="seg" role="tablist">{[...(approver ? ['Waiting for me'] : []), 'My requests', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`apr-tab-${o.split(' ')[0].toLowerCase()}`}>{o}{o === 'Waiting for me' ? ` (${all.filter(a => canDecide(idx.data, a, user)).length})` : ''}</button>)}</div></div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={open} empty={<EmptyState title="Nothing waiting">No approval requests here.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={open} empty={<EmptyState title="Nothing waiting">No approval requests here.</EmptyState>}
         cols={[{ key: 'no', label: 'Request' }, { key: 'doc', label: 'Document' }, { key: 'kind', label: 'Type' }, { key: 'amount', label: 'Value', type: 'aed' }, { key: 'reason', label: 'Why it needs approval' }, { key: 'by', label: 'Requested by' }, { key: 'on', label: 'On', type: 'date' }, { key: 'status', label: 'Status', render: x => <StatusBadge status={x.status} /> }, { key: 'decided', label: 'Decided' }]} /></div>
     </div>
   )
@@ -53,7 +53,7 @@ export function AuditLog() {
       <PageHeader title="Audit Log" subtitle={<span className="muted">Who did what and when, with the role they acted in. Each document also shows its own history.</span>}
         actions={excelBar ? undefined : <Btn icon={<Download size={15} />} onClick={csv} data-testid="audit-csv">Export CSV</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>User</span><select value={who} onChange={e => setWho(e.target.value)} data-testid="audit-user"><option value="">Everyone</option>{idx.data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label><span className="chips-count">{rows.length} entries</span></div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={openDoc} empty={<EmptyState title="No activity yet">Actions on enquiries, quotations, orders and purchase orders appear here.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={openDoc} empty={<EmptyState title="No activity yet">Actions on enquiries, quotations, orders and purchase orders appear here.</EmptyState>}
         cols={[{ key: 'at', label: 'When' }, { key: 'user', label: 'User' }, { key: 'role', label: 'Role' }, { key: 'doc', label: 'Document' }, { key: 'action', label: 'Action' }, { key: 'detail', label: 'Detail' }]} /></div>
     </div>
   )

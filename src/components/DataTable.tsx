@@ -1,7 +1,9 @@
 import { t } from '../lib/i18n'
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Fragment, useMemo, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Pager, usePrinting } from './Pager'
+import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from 'lucide-react'
+import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
 import { cx, csvEscape, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { useApp } from '../lib/store'
 import { ProfileLink } from './ProfileLink'
@@ -64,14 +66,39 @@ export function toCsv(cols: Col[], rows: Row[]): string {
 }
 
 export interface RowAction { label: string; icon: ReactNode; onClick: (r: Row) => void; show?: (r: Row) => boolean }
-export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf }: {
+export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools }: {
   cols: Col[]; rows: Row[]; sort?: Sort; onSort?: (s: Sort) => void; groupBy?: string
   onRowClick?: (r: Row) => void; empty?: ReactNode; highlight?: (r: Row) => boolean; caption?: string; compact?: boolean
   rowActions?: RowAction[]; rowName?: (r: Row) => string
   /** When the rows are one page of a longer list: the footer totals count all of these instead. */
   totalsOf?: Row[]
+  /** A search box (and a date range when a column is a date) above the table, for lists without their own. */
+  tools?: boolean
 }) {
-  const sorted = useMemo(() => sortRows(rows, cols, sort ?? null), [rows, cols, sort])
+  // every table sorts by its headers (8 Dec request): by the page's own sort when it keeps one, else here
+  const [ownSort, setOwnSort] = useState<Sort>(null)
+  const effSort = onSort ? sort ?? null : ownSort
+  const setSort = onSort ?? setOwnSort
+  const [q, setQ] = useState('')
+  const [preset, setPreset] = useState<DatePreset>('All dates')
+  const dateCol = tools ? cols.find(c => c.type === 'date')?.key : undefined
+  const filtered = useMemo(() => {
+    if (!tools) return rows
+    const s = q.trim().toLowerCase(), range = presetRange(preset)
+    return rows.filter(r => {
+      if (range && dateCol) { const v = String(r[dateCol] ?? '').slice(0, 10); if (!v || v < range.from || v > range.to) return false }
+      if (!s) return true
+      return Object.values(r).some(v => (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s)) || cols.some(c => { const v = cellValue(c, r); return (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s) })
+    })
+  }, [rows, cols, tools, q, preset, dateCol])
+  const sorted = useMemo(() => sortRows(filtered, cols, effSort), [filtered, cols, effSort])
+  // and a long table shows 50 rows a page, unless the page pages it itself (totalsOf) or it is grouped
+  const [size, setSize] = useState(50)
+  const [page, setPage] = useState(0)
+  useEffect(() => { setPage(0) }, [rows.length, effSort, size, q, preset])
+  const printing = usePrinting()
+  const paged = !printing && !totalsOf && !groupBy && size > 0 && sorted.length > 50
+  const shownRows = paged ? sorted.slice(page * size, page * size + size) : sorted
   // customer, supplier and item columns open the profile page (8 Dec request): by the row's id, or else by the name shown
   const { idx } = useApp()
   const byName = useMemo(() => ({ customers: new Map(idx.data.customers.map(c => [c.name, c.id])), suppliers: new Map(idx.data.suppliers.map(c => [c.name, c.id])) }), [idx])
@@ -98,10 +125,10 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   }, [sorted, groupBy, cols])
   const hasTotals = cols.some(c => c.total)
   const clickSort = (c: Col) => {
-    if (!onSort || c.noSort) return
-    if (!sort || sort.key !== c.key) onSort({ key: c.key, dir: isNum(c) ? 'desc' : 'asc' })
-    else if (sort.dir === (isNum(c) ? 'desc' : 'asc')) onSort({ key: c.key, dir: isNum(c) ? 'asc' : 'desc' })
-    else onSort(null)
+    if (c.noSort) return
+    if (!effSort || effSort.key !== c.key) setSort({ key: c.key, dir: isNum(c) ? 'desc' : 'asc' })
+    else if (effSort.dir === (isNum(c) ? 'desc' : 'asc')) setSort({ key: c.key, dir: isNum(c) ? 'asc' : 'desc' })
+    else setSort(null)
   }
   const renderRow = (r: Row) => (
     <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl')} onClick={onRowClick ? () => onRowClick(r) : undefined}
@@ -113,19 +140,24 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     </tr>
   )
   return (
+    <>{tools && <div className="dt-tools" data-testid="dt-tools">
+      <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={caption ? `Filter ${caption}` : t('Filter this list…')} data-testid="dt-search" /></label>
+      {dateCol && <select value={preset} onChange={e => setPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.filter(p => p !== 'Custom').map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
+      {(q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
+    </div>}
     <div className={cx('table-wrap', compact && 'compact')}>
       <table className="dt">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr>
             {cols.map(c => {
-              const active = sort?.key === c.key
+              const active = effSort?.key === c.key
               return (
-                <th key={c.key} className={cx(isNum(c) && 'num', onSort && !c.noSort && 'sortable', c.sticky && 'sticky-r')} title={c.title}
-                  aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-                  {onSort && !c.noSort ? (
+                <th key={c.key} className={cx(isNum(c) && 'num', !c.noSort && 'sortable', c.sticky && 'sticky-r')} title={c.title}
+                  aria-sort={active ? (effSort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                  {!c.noSort ? (
                     <button className="th-btn" onClick={() => clickSort(c)}>
-                      {t(c.label)}{active ? (sort!.dir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ChevronsUpDown size={13} className="th-idle" />}
+                      {t(c.label)}{active ? (effSort!.dir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ChevronsUpDown size={13} className="th-idle" />}
                     </button>
                   ) : t(c.label)}
                 </th>
@@ -144,7 +176,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
               </tr>
               {rs.map(renderRow)}
             </Fragment>
-          )) : sorted.map(renderRow)}
+          )) : shownRows.map(renderRow)}
         </tbody>
         {hasTotals && sorted.length > 0 && (
           <tfoot>
@@ -156,5 +188,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
         )}
       </table>
     </div>
+      {!printing && (paged || (!totalsOf && !groupBy && sorted.length > 50)) ? <Pager total={sorted.length} size={size} page={Math.min(page, Math.max(0, Math.ceil(sorted.length / (size || 1)) - 1))} setSize={setSize} setPage={setPage} label={caption ?? 'Table'} /> : null}
+    </>
   )
 }

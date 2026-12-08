@@ -23,7 +23,7 @@ export function StockEntries() {
         actions={<><Btn perm={['inventory', 'post']} variant="primary" icon={<PackageMinus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Issue' })} data-testid="ste-new-issue">Material issue</Btn>
           <Btn perm={['inventory', 'post']} icon={<PackagePlus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Receipt' })} data-testid="ste-new-receipt">Material receipt</Btn></>} />
       <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Material Issue', 'Material Receipt', 'Stock Count'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div></div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No stock entries">Issue or receive goods with the buttons above.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No stock entries">Issue or receive goods with the buttons above.</EmptyState>}
         cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'purpose', label: 'Purpose', render: r => <StatusBadge status={String(r.purpose)} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'reason', label: 'Reason' }, { key: 'lines', label: 'Lines', type: 'num' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>
     </div>
   )
@@ -89,7 +89,7 @@ export function BatchesPage() {
         <Kpi testid="lot-ok" label="Good" value={String(ex.ok.length)} sub="More than 60 days left" tone="green" icon={<ShieldCheck size={18} />} onClick={() => setTab('Good')} />
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Expiring soon', 'Expired', 'Good', 'No expiry'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div></div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })} empty={<EmptyState title="No lots here" />}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })} empty={<EmptyState title="No lots here" />}
         cols={[{ key: 'batch', label: 'Batch' }, { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wh', label: 'Warehouse' }, { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'received', label: 'Received', type: 'date' }, { key: 'expiry', label: 'Expires', type: 'date' },
           { key: 'days', label: 'Days left', render: r => r.days === null ? '' : Number(r.days) < 0 ? <b className="bad-text">{-Number(r.days)} days ago</b> : `${r.days}` }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'source', label: 'From' }]} /></div>
     </div>
@@ -120,7 +120,7 @@ export function SerialsPage() {
         <div><small>Item</small><b>{found.sku}</b></div><div><small>Status</small><b>{String(found.status)}</b></div><div><small>Received</small><b>{fmtDate(String(found.received))} · {found.source}</b></div>
         {found.sold ? <><div><small>Sold to</small><b>{found.customer}</b></div><div><small>Delivered</small><b>{fmtDate(String(found.sold))} · {found.doc}</b></div><div><small>Warranty until</small><b className={found.inWarranty === 'Yes' ? 'ok-text' : 'bad-text'}>{fmtDate(String(found.warranty))}</b></div></> : <div><small>Location</small><b>{found.wh}</b></div>}
       </div></Section>}
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })}
         cols={[{ key: 'serial', label: 'Serial' }, { key: 'sku', label: 'SKU' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'received', label: 'Received', type: 'date' }, { key: 'sold', label: 'Delivered', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'doc', label: 'Delivery note' }, { key: 'warranty', label: 'Warranty until', type: 'date' }]} /></div>
     </div>
   )
@@ -140,7 +140,7 @@ export function LandedCostsPage() {
       <div className="kpis kpis-4">
         <Kpi testid="lcv-total" label="Landed costs this year" value={fmtAEDShort(rows.filter(r => String(r.date) >= `${today().slice(0, 4)}-01-01`).reduce((s, r) => s + Number(r.total), 0))} sub={`${rows.length} vouchers`} icon={<PackagePlus size={18} />} onClick={() => {}} />
       </div>
-      <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'lcv', id: r._id })} empty={<EmptyState title="No landed costs yet">Add freight and duty to an import receipt.</EmptyState>}
+      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'lcv', id: r._id })} empty={<EmptyState title="No landed costs yet">Add freight and duty to an import receipt.</EmptyState>}
         cols={[{ key: 'no', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: 'Goods receipt' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Goods from' }, { key: 'by', label: 'Charged by' }, { key: 'method', label: 'Spread by' }, { key: 'total', label: 'Charges', type: 'aed', total: true }]} /></div>
     </div>
   )

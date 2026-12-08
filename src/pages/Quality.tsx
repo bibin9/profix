@@ -126,7 +126,7 @@ export function ScorecardsPage() {
         <Kpi icon={<Tag size={18} />} label="Spend scored" value={fmtAED(sc.reduce((s, x) => s + x.spend, 0))} sub={`${sc.reduce((s, x) => s + x.pos, 0)} purchase orders`} />
       </div>
       <Section title="Scorecard">
-        <div data-testid="sc-table"><DataTable cols={[
+        <div data-testid="sc-table"><DataTable tools cols={[
           { key: 'name', label: 'Supplier' }, { key: 'pos', label: 'POs', type: 'num' }, { key: 'spend', label: 'Spend', type: 'aed' },
           { key: 'onTime', label: 'On time', type: 'pct' }, { key: 'quality', label: 'Quality', render: r => r.quality === null ? <span className="muted small">Not inspected</span> : `${(Number(r.quality) * 100).toFixed(1)}%`, value: r => r.quality === null ? -1 : Number(r.quality) },
           { key: 'fill', label: 'Filled', type: 'pct' }, { key: 'priceVar', label: 'Price vs standard', type: 'pct' }, { key: 'ncrs', label: 'NCRs', type: 'num' }, { key: 'returns', label: 'Returns', type: 'num' },
