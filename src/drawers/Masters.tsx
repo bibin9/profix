@@ -19,7 +19,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
-import { Drawer, Field, Section, StatusBadge, KV, Modal } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
 import { Btn, Actions } from './common'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf } from '../lib/trade'
@@ -29,7 +29,7 @@ import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, grou
 
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
 export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
-  const { idx, act, openDrawer, closeDrawer, setPicked, user, can, prefs, server, serverAct } = useApp()
+  const { idx, act, openDrawer, closeDrawer, setPicked, user, can, prefs, server, serverAct, toast } = useApp()
   const existing = sku ? idx.items.get(sku) : undefined
   // opening stock can be entered here while the item has no stock movement yet (a new item, or one set up but never stocked)
   const stocked = !!existing && idx.data.movements.some(m => m.sku === existing.sku)
@@ -54,6 +54,9 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || f.cost || 0), 0)
   const save = () => {
     if (server) {
+      // required on the server build: a code, a name, the stock unit and its stock category
+      const miss = missingFields([['SKU', existing?.sku ?? f.sku], ['Item name', f.name], ['Stock unit', f.uom], ['Stock category', f.category]])
+      if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
       void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || f.cost, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined),
         existing ? `Item updated.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}` : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}`)
@@ -74,9 +77,10 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   if (pick && !existing && !more) return (
     <Drawer quick title="New item" subtitle="Key details now. The rest can be added later from Masters › Items." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-item">
-        <Field label="SKU"><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
-        <Field label="Stock unit"><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
-        <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="SKU" required={server}><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
+        <Field label="Stock unit" required={server}><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
+        {server && <Field label="Stock category" required><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>}
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
       </div>
@@ -85,19 +89,18 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   return (
     <Drawer full={!pick} wide={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions>{createBtn}</Actions>}>
       <div className="form-grid">
-        <Field label="SKU"><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
-        <Field label="Barcode" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" /></Field>
+        <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
         <Field label="Old code" hint="Its code in the old system (e.g. Tally); search still finds it"><input value={f.oldCode ?? ''} onChange={e => setF(x => ({ ...x, oldCode: e.target.value }))} data-testid="item-old-code" /></Field>
-        <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
-        <Field label="Stock unit" hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         {server && <Field label="What it is" hint={f.kind === 'service' ? 'Labour, installation, delivery: sold, never in stock' : f.kind === 'nonstock' ? 'Bought and sold but not counted in stock' : 'Counted in stock, by store'}>
           <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false } : {}) }))} data-testid="item-kind">
             <option value="">Stock item</option><option value="service">Service</option><option value="nonstock">Non-stock item</option>
           </select></Field>}
         {server ? <>
-          <Field label="Stock category"><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>
+          <Field label="Stock category" required><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>
           <Field label="Stock group" hint={f.category ? undefined : 'Choose the category first to see its groups'}><ListSelect list="item_group" noun="stock group" parent={f.category} value={f.group} onChange={v => setF(x => ({ ...x, group: v }))} testid="item-group" /></Field>
         </> : <>
         <Field label="Stock category"><input list="cats" value={f.category} onChange={s('category')} /><datalist id="cats">{cats.map(c => <option key={c} value={c} />)}</datalist></Field>
@@ -107,6 +110,7 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
         {!f.kind && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>}
+        <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" data-testid="item-barcode" /></Field>
         <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
         <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /></Field>
       </div>
@@ -213,7 +217,7 @@ function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; o
 
 const STAGES: LeadStage[] = ['Lead', 'Qualified', 'Customer', 'Inactive']
 export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers'; id?: string; pick?: string }) {
-  const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct } = useApp()
+  const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct, toast } = useApp()
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
   const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(existing ?? { name: '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? 'Lead' : undefined })
   const s = (k: keyof Party) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: k === 'creditDays' || k === 'creditLimit' ? Number(e.target.value) : k === 'priceListId' ? (e.target.value || undefined) : e.target.value }))
@@ -230,6 +234,9 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
   }
   const save = () => {
     if (server) {
+      // required on the server build: who they are and how to reach them
+      const miss = missingFields([['Company name', f.name], ['Phone', f.phone], ['City / emirate', f.city]])
+      if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       const withOb = !hasOpening && ob.amount > 0 && can('finance', 'post')
       void serverAct(async () => {
         const r = await savePartyOnServer(type, existing?.id, f)
@@ -250,10 +257,10 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
   if (pick && !existing && !more) return (
     <Drawer quick title={`New ${label}`} subtitle={`Key details now. The rest can be added later from Masters › ${type === 'customers' ? 'Customers' : 'Suppliers'}.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
-        <Field label="Company name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
-        <Field label="Phone"><input value={f.phone} onChange={s('phone')} /></Field>
-        {server ? <Field label="City / emirate"><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
+        <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
+        {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
@@ -264,11 +271,11 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
   return (
     <Drawer full={!pick} wide={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions>{createBtn}</Actions>}>
       <div className="form-grid">
-        <Field label="Company name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
-        <Field label="Phone"><input value={f.phone} onChange={s('phone')} /></Field>
+        <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={s('email')} /></Field>
-        {server ? <Field label="City / emirate"><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
+        {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
@@ -366,44 +373,46 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
 }
 
 export function WarehouseForm({ pick }: { pick?: string }) {
-  const { idx, act, closeDrawer, prefs, setPicked, server, serverAct } = useApp()
+  const { idx, act, closeDrawer, prefs, setPicked, server, serverAct, toast } = useApp()
   const [f, setF] = useState({ code: '', name: '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0].id })
-  const saveOnServer = () => void serverAct(() => warehouseOnServer(f), `Warehouse ${f.name} created.`).then(r => { if (r) { if (pick) setPicked(pick, r.id); closeDrawer() } })
+  const saveOnServer = () => { const miss = missingFields([['Branch', f.branchId], ['Warehouse code', f.code], ['Warehouse name', f.name]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return } return saveWh() }
+  const saveWh = () => void serverAct(() => warehouseOnServer(f), `Warehouse ${f.name} created.`).then(r => { if (r) { if (pick) setPicked(pick, r.id); closeDrawer() } })
   return (
     <Drawer quick={!!pick} full={!pick} title="New warehouse" footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="wh-save" onClick={() => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addWarehouse(d, f).id }, `Warehouse ${f.name} created.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create warehouse</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        <Field label="Warehouse code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" data-testid="wh-code" /></Field>
-        <Field label="Warehouse name" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Sharjah Industrial Area Store" data-testid="wh-name" /></Field>
+        <Field label="Branch" required={server}><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="Warehouse code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" data-testid="wh-code" /></Field>
+        <Field label="Warehouse name" wide required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Sharjah Industrial Area Store" data-testid="wh-name" /></Field>
       </div>
     </Drawer>
   )
 }
 export function BranchForm() {
-  const { act, closeDrawer, server, serverAct } = useApp()
+  const { act, closeDrawer, server, serverAct, toast } = useApp()
   const [f, setF] = useState({ code: '', name: '', city: '' })
+  const brMiss = () => { const miss = missingFields([['Branch code', f.code], ['Branch name', f.name], ['City / emirate', f.city]]); if (miss.length) toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return miss.length > 0 }
   return (
-    <Drawer full title="New branch" footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="br-save" onClick={() => { if (server) { void serverAct(() => branchOnServer(f), `Branch ${f.name} created. Add a warehouse to start holding stock.`).then(r => { if (r) closeDrawer() }); return } if (act(d => addBranch(d, f), `Branch ${f.name} created. Add a warehouse to start holding stock.`)) closeDrawer() }}>Create branch</Btn></Actions>}>
+    <Drawer full title="New branch" footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="br-save" onClick={() => { if (server) { if (brMiss()) return; void serverAct(() => branchOnServer(f), `Branch ${f.name} created. Add a warehouse to start holding stock.`).then(r => { if (r) closeDrawer() }); return } if (act(d => addBranch(d, f), `Branch ${f.name} created. Add a warehouse to start holding stock.`)) closeDrawer() }}>Create branch</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Branch code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. RAK" data-testid="br-code" /></Field>
-        <Field label="Branch name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" data-testid="br-name" /></Field>
-        <Field label="City / emirate"><input value={f.city} onChange={e => setF({ ...f, city: e.target.value })} data-testid="br-city" /></Field>
+        <Field label="Branch code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. RAK" data-testid="br-code" /></Field>
+        <Field label="Branch name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" data-testid="br-name" /></Field>
+        <Field label="City / emirate" required={server}><input value={f.city} onChange={e => setF({ ...f, city: e.target.value })} data-testid="br-city" /></Field>
       </div>
     </Drawer>
   )
 }
 export function AccountForm({ pick, type, groupId }: { pick?: string; type?: AccountType; groupId?: string }) {
-  const { act, closeDrawer, setPicked, data, server, serverAct } = useApp()
+  const { act, closeDrawer, setPicked, data, server, serverAct, toast } = useApp()
   const first = groupId ?? (type === 'Asset' ? 'g-current-assets' : type === 'Liability' ? 'g-current-liab' : type === 'Equity' ? 'g-capital' : type === 'Income' ? 'g-indirect-inc' : 'g-indirect-exp')
   const [f, setF] = useState({ code: '', name: '', groupId: first })
   const opts = groupOptions(data, type)
   const g = groupById(data, f.groupId)
   return (
-    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={() => { if (server) { const t = groupById(data, f.groupId)?.type; if (!t) return; void serverAct(() => accountOnServer({ code: f.code, name: f.name, type: t, groupId: f.groupId }), 'Account created.').then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return } if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={() => { if (server) { const miss = missingFields([['Ledger code', f.code], ['Account name', f.name], ['Under (group)', f.groupId]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return } const t = groupById(data, f.groupId)?.type; if (!t) return; void serverAct(() => accountOnServer({ code: f.code, name: f.name, type: t, groupId: f.groupId }), 'Account created.').then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return } if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Ledger code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. 6300" data-testid="acc-code" /></Field>
-        <Field label="Account name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="acc-name" /></Field>
-        <Field label="Under (group)" hint={g ? `${groupPath(data, g.id).join(' › ')} · ${g.type}` : undefined}><GroupSelect opts={opts} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-group" /></Field>
+        <Field label="Ledger code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. 6300" data-testid="acc-code" /></Field>
+        <Field label="Account name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="acc-name" /></Field>
+        <Field label="Under (group)" required={server} hint={g ? `${groupPath(data, g.id).join(' › ')} · ${g.type}` : undefined}><GroupSelect opts={opts} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-group" /></Field>
       </div>
     </Drawer>
   )
@@ -431,8 +440,8 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
     <Drawer title="New account group" subtitle="A group or sub-group to file ledger accounts under, as in Tally"
       footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => groupCreateOnServer(f), `Group ${f.name.trim()} created.`).then(r => { if (r) openDrawer({ kind: 'group', id: r.id }) }); return } let made = ''; if (act(d => { made = createGroup(d, f).id }, `Group ${f.name.trim()} created.`)) openDrawer({ kind: 'group', id: made }) }} data-testid="grp-save">Create group</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Group name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Dubai Debtors" data-testid="grp-name" /></Field>
-        <Field label="Under" hint={parent ? `${groupPath(data, parent.id).join(' › ')}. Accounts in it will be ${parent.type.toLowerCase()} accounts.` : undefined}>
+        <Field label="Group name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Dubai Debtors" data-testid="grp-name" /></Field>
+        <Field label="Under" required={server} hint={parent ? `${groupPath(data, parent.id).join(' › ')}. Accounts in it will be ${parent.type.toLowerCase()} accounts.` : undefined}>
           <GroupSelect opts={groupOptions(data)} value={f.parentId} onChange={v => setF({ ...f, parentId: v })} testid="grp-parent" /></Field>
       </div>
     </Drawer>
@@ -473,8 +482,8 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
       {fixed ? <p className="small muted">Main groups such as {g.name} are fixed, as in Tally: they can't be renamed or moved, but you can add as many sub-groups and accounts under them as you like.</p> : (
         <Section title="Name and place">
           <div className="form-grid">
-            <Field label="Group name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} disabled={!edit} data-testid="grp-name" /></Field>
-            <Field label="Under" hint={`Only ${g.type.toLowerCase()} groups, so its accounts keep their nature.`}>
+            <Field label="Group name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} disabled={!edit} data-testid="grp-name" /></Field>
+            <Field label="Under" required={server} hint={`Only ${g.type.toLowerCase()} groups, so its accounts keep their nature.`}>
               <GroupSelect opts={groupOptions(data, g.type)} value={f.parentId} onChange={v => setF({ ...f, parentId: v })} testid="grp-parent" exclude={inside} /></Field>
           </div>
         </Section>)}
@@ -521,14 +530,14 @@ export function UnitForm({ pick, compound }: { pick?: string; compound?: boolean
         <button role="radio" aria-checked={type === 'compound'} className={`seg-btn${type === 'compound' ? ' on' : ''}`} onClick={() => setType('compound')} data-testid="unit-type-compound">Compound unit</button>
       </div>
       {type === 'simple' ? <div className="form-grid">
-        <Field label="Unit" hint="As printed on documents: BOX, CTN, KG, SQM"><input value={f.symbol} onChange={e => setF({ ...f, symbol: e.target.value.toUpperCase().replace(/\s+/g, '') })} placeholder="e.g. PLT" data-testid="unit-symbol" /></Field>
+        <Field label="Unit" required={server} hint="As printed on documents: BOX, CTN, KG, SQM"><input value={f.symbol} onChange={e => setF({ ...f, symbol: e.target.value.toUpperCase().replace(/\s+/g, '') })} placeholder="e.g. PLT" data-testid="unit-symbol" /></Field>
         <Field label="Description (optional)"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Pallet" data-testid="unit-name" /></Field>
         <label className="check-row"><input type="checkbox" checked={f.whole} onChange={e => setF({ ...f, whole: e.target.checked })} /> Whole units only (no 2.5 of it)</label>
       </div> : <>
         <div className="form-grid compound-grid">
-          <Field label="First unit (bigger)"><select value={c.first} onChange={e => setC({ ...c, first: e.target.value })} data-testid="cu-first"><option value="">Choose…</option>{simple.filter(u => u.code !== c.second).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</select></Field>
-          <Field label="Holds (conversion)"><input type="number" min={2} step={1} value={c.factor || ''} onChange={e => setC({ ...c, factor: Number(e.target.value) })} placeholder="e.g. 12" data-testid="cu-factor" /></Field>
-          <Field label="Second unit (smaller)"><select value={c.second} onChange={e => setC({ ...c, second: e.target.value })} data-testid="cu-second"><option value="">Choose…</option>{simple.filter(u => u.code !== c.first).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</select></Field>
+          <Field label="First unit (bigger)" required={server}><select value={c.first} onChange={e => setC({ ...c, first: e.target.value })} data-testid="cu-first"><option value="">Choose…</option>{simple.filter(u => u.code !== c.second).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</select></Field>
+          <Field label="Holds (conversion)" required={server}><input type="number" min={2} step={1} value={c.factor || ''} onChange={e => setC({ ...c, factor: Number(e.target.value) })} placeholder="e.g. 12" data-testid="cu-factor" /></Field>
+          <Field label="Second unit (smaller)" required={server}><select value={c.second} onChange={e => setC({ ...c, second: e.target.value })} data-testid="cu-second"><option value="">Choose…</option>{simple.filter(u => u.code !== c.first).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</select></Field>
         </div>
         {c.first && c.second && compoundUnits(idx.data).some(u => u.compound!.first === c.first && u.compound!.second === c.second) && <p className="small muted" data-testid="cu-existing">Already set up: {compoundUnits(idx.data).filter(u => u.compound!.first === c.first && u.compound!.second === c.second).map(u => u.code).join(', ')}. You can add another size; only the same size twice is refused.</p>}
         <p className="small" data-testid="cu-preview">{preview ? <>This creates <b>{preview}</b>: one {c.first} = {c.factor} {c.second}. When an item counted in {c.second} gets a {c.first} pack, the {c.factor} is filled in for you.</> : <span className="muted">Pick both units from the list and how many of the second make one of the first, for example BOX of 12 PCS. A new unit can be added as a simple unit first.</span>}</p>

@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable } from '../components/DataTable'
 import { Actions } from '../drawers/common'
-import { Badge, Btn, Drawer, Field, Modal, PageHeader, Section } from '../components/ui'
+import { Badge, Btn, Drawer, Field, Modal, PageHeader, Section, missingFields } from '../components/ui'
 import { ListSelect, listDef, listName } from '../components/ListSelect'
 import { bankAccountOnServer, bankAccountUpdateOnServer, costCentreReportOnServer, intercoOnServer, intercoChargeOnServer, intercoNetOnServer, type IntercoPeer, type IntercoCharge, type IntercoNetting, listDefOnServer, listDefUpdateOnServer, listValueOnServer, listValueUpdateOnServer, type BankIn, type CostCentreRow } from '../lib/server'
 import type { BankAccountRec, ListValue } from '../lib/types'
@@ -47,15 +47,15 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
       {nw && <Modal title={`New ${one}`} onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn>
         <Btn variant="primary" disabled={!nw.name.trim() || (def.enterCode && !nw.code.trim()) || (!!parentDef && !nw.parent)} onClick={add} data-testid={`lm-${list}-save`}>Add</Btn></>}>
         <div className="form-grid flat">
-          {def.enterCode && <Field label="Code"><input autoFocus value={nw.code} onChange={e => setNw({ ...nw, code: e.target.value.toUpperCase() })} data-testid={`lm-${list}-code`} /></Field>}
-          <Field label="Name"><input autoFocus={!def.enterCode} value={nw.name} onChange={e => setNw({ ...nw, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') add() }} data-testid={`lm-${list}-name`} /></Field>
+          {def.enterCode && <Field label="Code" required><input autoFocus value={nw.code} onChange={e => setNw({ ...nw, code: e.target.value.toUpperCase() })} data-testid={`lm-${list}-code`} /></Field>}
+          <Field label="Name" required><input autoFocus={!def.enterCode} value={nw.name} onChange={e => setNw({ ...nw, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') add() }} data-testid={`lm-${list}-name`} /></Field>
           {parentDef && <Field label={parentDef.label.replace(/ies$/, 'y').replace(/s$/, '')}><ListSelect list={parentDef.list} value={nw.parent} onChange={v => setNw({ ...nw, parent: v })} blank="Choose…" testid={`lm-${list}-parent`} /></Field>}
         </div>
       </Modal>}
       {edit && <Modal title={`Rename ${edit.v.name}`} onClose={() => setEdit(null)} actions={<><Btn onClick={() => setEdit(null)}>Cancel</Btn>
         <Btn variant="primary" disabled={!edit.name.trim()} onClick={() => void serverAct(() => listValueUpdateOnServer(list, edit.v, { name: edit.name, parent: parentDef ? edit.parent : null }), 'Saved. Records that use it show the new name.').then(r => { if (r) setEdit(null) })} data-testid={`lm-${list}-rename-save`}>Save</Btn></>}>
         <div className="form-grid flat">
-          <Field label="Name" hint={`Code ${edit.v.code} stays, so every record that uses it follows`}><input autoFocus value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} data-testid={`lm-${list}-rename`} /></Field>
+          <Field label="Name" required hint={`Code ${edit.v.code} stays, so every record that uses it follows`}><input autoFocus value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} data-testid={`lm-${list}-rename`} /></Field>
           {parentDef && <Field label={parentDef.label.replace(/ies$/, 'y').replace(/s$/, '')}><ListSelect list={parentDef.list} value={edit.parent} onChange={v => setEdit({ ...edit, parent: v })} blank={false} /></Field>}
         </div>
       </Modal>}
@@ -164,7 +164,7 @@ export function OwnListsPage() {
       {cur && <ListMaster key={cur.list} list={cur.list} heading={`${cur.label}: its values`} />}
       {nw && <Modal title="New list" onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn><Btn variant="primary" disabled={!nw.label.trim()} onClick={add} data-testid="ol-save">Make the list</Btn></>}>
         <div className="form-grid flat">
-          <Field label="Name of the list" hint="For example Warranty, Season, Sales region"><input autoFocus value={nw.label} onChange={e => setNw({ ...nw, label: e.target.value })} data-testid="ol-label" /></Field>
+          <Field label="Name of the list" required hint="For example Warranty, Season, Sales region"><input autoFocus value={nw.label} onChange={e => setNw({ ...nw, label: e.target.value })} data-testid="ol-label" /></Field>
           <div className="field"><span className="field-label">Show it on</span>{ON.map(([k, lbl]) => <label key={k} className="check-row"><input type="checkbox" checked={nw.appliesTo.includes(k)} onChange={e => setNw({ ...nw, appliesTo: e.target.checked ? [...nw.appliesTo, k] : nw.appliesTo.filter(x => x !== k) })} data-testid={`ol-on-${k}`} /> {lbl}</label>)}</div>
         </div>
       </Modal>}
@@ -174,9 +174,12 @@ export function OwnListsPage() {
 
 const blankBank = (): BankIn & { account: string; openingBalance: string; openingDate: string } => ({ bankName: '', accountName: '', accountNo: '', iban: '', swift: '', bankBranch: '', currency: 'AED', branchId: '', costCentre: '', account: '', openingBalance: '', openingDate: today() })
 
+/** The bank account fields that must be filled in before it is saved. */
+const bankMissing = (f: ReturnType<typeof blankBank>) => missingFields([['Bank', f.bankName], ['Account name', f.accountName], ['Account number', f.accountNo], ['Currency', f.currency]])
+
 /** Masters › Bank Accounts: the bank's details behind each bank ledger account, its balance, and a new one with its opening balance. */
 export function BankAccountsPage() {
-  const { idx, serverAct, can } = useApp()
+  const { idx, serverAct, can, toast } = useApp()
   const d = idx.data
   const banks = d.bankAccounts ?? []
   const [form, setForm] = useState<{ cur?: BankAccountRec; f: ReturnType<typeof blankBank>; active: boolean } | null>(null)
@@ -184,6 +187,8 @@ export function BankAccountsPage() {
   const set = (k: keyof ReturnType<typeof blankBank>) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm(x => x && ({ ...x, f: { ...x.f, [k]: e.target.value } }))
   const save = () => {
     if (!form) return
+    const miss = bankMissing(form.f)
+    if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
     const { account, openingBalance, openingDate, ...b } = form.f
     if (form.cur) { void serverAct(() => bankAccountUpdateOnServer(form.cur!, { ...b, active: form.active }), 'Bank account saved.').then(r => { if (r) setForm(null) }); return }
     void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate }), r => `Bank account added as ledger ${r.account}${r.openingDocNo ? `; opening balance posted (${r.openingDocNo})` : ''}.`).then(r => { if (r) setForm(null) })
@@ -217,13 +222,13 @@ function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed }: { f: B
   const d = idx.data
   return (
     <div className="form-grid" data-testid="bank-form">
-      <Field label="Bank"><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder="e.g. Emirates NBD" data-testid="bank-name" /></Field>
+      <Field label="Bank" required><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder="e.g. Emirates NBD" data-testid="bank-name" /></Field>
       <Field label="Bank branch"><input value={f.bankBranch} onChange={set('bankBranch')} placeholder="e.g. Deira" data-testid="bank-branch" /></Field>
-      <Field label="Account name"><input value={f.accountName} onChange={set('accountName')} placeholder="As the bank has it" data-testid="bank-acc-name" /></Field>
-      <Field label="Account number"><input value={f.accountNo} onChange={set('accountNo')} data-testid="bank-acc-no" /></Field>
+      <Field label="Account name" required><input value={f.accountName} onChange={set('accountName')} placeholder="As the bank has it" data-testid="bank-acc-name" /></Field>
+      <Field label="Account number" required><input value={f.accountNo} onChange={set('accountNo')} data-testid="bank-acc-no" /></Field>
       <Field label="IBAN" hint="UAE: AE and 21 more characters"><input value={f.iban} onChange={set('iban')} placeholder="AE07 0331 2345 6789 0123 456" data-testid="bank-iban" /></Field>
       <Field label="SWIFT (BIC)"><input value={f.swift} onChange={set('swift')} placeholder="e.g. EBILAEAD" data-testid="bank-swift" /></Field>
-      <Field label="Currency"><ListSelect list="currency" blank={false} value={f.currency} onChange={v => setF({ currency: v })} testid="bank-currency" /></Field>
+      <Field label="Currency" required><ListSelect list="currency" blank={false} value={f.currency} onChange={v => setF({ currency: v })} testid="bank-currency" /></Field>
       <Field label="Branch"><select value={f.branchId} onChange={set('branchId')} data-testid="bank-br"><option value="">Any branch</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
       <Field label="Cost centre"><ListSelect list="cost_centre" value={f.costCentre} onChange={v => setF({ costCentre: v })} testid="bank-cc" /></Field>
       {isNew && <Field label="Ledger account" hint="Blank: a new one is made"><select value={f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">New ledger account</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
@@ -238,10 +243,12 @@ function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed }: { f: B
 
 /** "+ New bank account" from a payment or receipt screen: the bank is added and picked, without leaving the screen. */
 export function BankDrawer({ pick }: { pick?: string }) {
-  const { serverAct, closeDrawer, setPicked } = useApp()
+  const { serverAct, closeDrawer, setPicked, toast } = useApp()
   const [f, setFf] = useState(blankBank())
   const set = (k: keyof BankForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFf(x => ({ ...x, [k]: e.target.value }))
   const save = () => {
+    const miss = bankMissing(f)
+    if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
     const { account, openingBalance, openingDate, ...b } = f
     void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate }), r => `Bank account added as ledger ${r.account}.`)
       .then(r => { if (r) { if (pick) setPicked(pick, r.account); closeDrawer() } })

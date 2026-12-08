@@ -113,8 +113,12 @@ export function Modal({ title, children, onClose, actions }: { title: string; ch
   )
 }
 
-export function Field({ label, children, hint, wide }: { label: string; children: ReactNode; hint?: ReactNode; wide?: boolean }) {
-  return <label className={cx('field', wide && 'field-wide')}><span className="field-label">{label}</span>{children}{hint && <span className="field-hint">{hint}</span>}</label>
+export function Field({ label, children, hint, wide, required }: { label: string; children: ReactNode; hint?: ReactNode; wide?: boolean; required?: boolean }) {
+  return <label className={cx('field', wide && 'field-wide', required && 'field-required')}><span className="field-label">{label}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}</span>{children}{hint && <span className="field-hint">{hint}</span>}</label>
+}
+/** The labels of required fields left blank, in form order: [label, value] pairs; a blank string, undefined or null counts as missing. */
+export function missingFields(pairs: [string, unknown][]): string[] {
+  return pairs.filter(([, v]) => v === undefined || v === null || (typeof v === 'string' && !v.trim())).map(([l]) => l)
 }
 
 export function Toasts() {

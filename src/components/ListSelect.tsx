@@ -47,9 +47,9 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
         <Btn variant="primary" disabled={!adding.name.trim() || (def?.enterCode && !adding.code.trim()) || (!!def?.parent && !parent)} onClick={save} data-testid={testid ? `${testid}-new-save` : 'lv-new-save'}>Add</Btn>
       </>}>
         <div className="form-grid flat" data-testid={testid ? `${testid}-new` : 'lv-new'}>
-          {def?.enterCode && <Field label="Code" hint={list === 'country' ? 'Two letters, e.g. OM' : list === 'currency' ? 'Three letters, e.g. EUR' : 'Short code, e.g. PRJ1'}>
+          {def?.enterCode && <Field label="Code" required hint={list === 'country' ? 'Two letters, e.g. OM' : list === 'currency' ? 'Three letters, e.g. EUR' : 'Short code, e.g. PRJ1'}>
             <input autoFocus value={adding.code} onChange={e => setAdding({ ...adding, code: e.target.value.toUpperCase() })} data-testid={testid ? `${testid}-new-code` : 'lv-new-code'} /></Field>}
-          <Field label="Name"><input autoFocus={!def?.enterCode} value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })}
+          <Field label="Name" required><input autoFocus={!def?.enterCode} value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }} data-testid={testid ? `${testid}-new-name` : 'lv-new-name'} /></Field>
           {parentDef && <p className="small muted">{parent ? `Under ${listName(d, parentDef.list, parent)}.` : `Choose the ${parentDef.label.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')} first.`}</p>}
         </div>

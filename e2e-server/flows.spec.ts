@@ -1362,6 +1362,7 @@ test('customer and supplier on the server: address and opening balance from the 
   await page.getByRole('button', { name: /New customer/ }).click()
   const dr = page.locator('.drawer').last()
   await dr.locator('.field', { hasText: 'Company name' }).locator('input').fill('Gulf Fitout LLC')
+  await dr.getByTestId('party-phone').fill('+971 4 555 0101')
   await dr.locator('.field', { hasText: 'TRN' }).locator('input').fill('100234567800003')
   await dr.getByTestId('party-address').fill('Office 1204, Bay Square 3')
   await dr.getByTestId('party-address2').fill('Business Bay')
@@ -1390,7 +1391,15 @@ test('customer and supplier on the server: address and opening balance from the 
   await page.getByRole('button', { name: /New supplier/ }).click()
   const d2 = page.locator('.drawer').last()
   await d2.locator('.field', { hasText: 'Company name' }).locator('input').fill('Shenzhen Lumen Co')
+  await d2.getByTestId('party-phone').fill('+86 755 5550 1234')
   await d2.getByTestId('party-country').selectOption('CN')
+  // a required field left blank: the save names it and nothing is created
+  await d2.getByRole('button', { name: 'Create supplier' }).click()
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: City / emirate.')
+  // Shenzhen is added from the dropdown once; a later run picks it
+  if (await d2.getByTestId('party-city').locator('option[value="Shenzhen"]').count()) await d2.getByTestId('party-city').selectOption('Shenzhen')
+  else { await d2.getByTestId('party-city').selectOption('__new__'); await page.getByTestId('party-city-new-name').fill('Shenzhen'); await page.getByTestId('party-city-new-save').click() }
+  await expect(d2.getByTestId('party-city')).toHaveValue('Shenzhen')
   await d2.getByTestId('party-ob-amount').fill('8000')
   await d2.getByRole('button', { name: 'Create supplier' }).click()
   await expect(page.locator('.toast').last()).toContainText(/Opening balance posted \(OB-BILL-/)
@@ -1566,6 +1575,7 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByRole('button', { name: /New supplier/ }).click()
   const d2 = page.locator('.drawer').last()
   await d2.locator('.field', { hasText: 'Company name' }).locator('input').fill('Guangzhou Solar Tech')
+  await d2.getByTestId('party-phone').fill('+86 20 5550 8899')
   await d2.getByTestId('party-country').selectOption('CN')
   await d2.getByTestId('party-city').selectOption('__new__')
   await page.getByTestId('party-city-new-name').fill('Guangzhou')
@@ -1603,6 +1613,10 @@ test('"+ New" on payment screens: finance adds a bank account from the receipt f
   await expect(nb).toContainText('New bank account')
   await nb.getByTestId('bank-name').fill('Mashreq Bank')
   await nb.getByTestId('bank-acc-no').fill('019100223344')
+  // the account name is required: the save names it
+  await nb.getByTestId('bank-save').click()
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: Account name.')
+  await nb.getByTestId('bank-acc-name').fill('Marwa Coast Trading LLC')
   await nb.getByTestId('bank-swift').fill('BOMLAEAD')
   await shot(page, 'srv-83-new-bank-from-receipt')
   await nb.getByTestId('bank-save').click()
@@ -1773,4 +1787,30 @@ test('inter-company on the server: the Owner charges a sister company (booked in
   await expect(page.getByTestId('icx-new')).toHaveCount(0)
   expect((await page.request.post('/api/interco/charges', { data: { toCompanyId: sis, memo: 'Try', net: '10' } })).status()).toBe(403)
   await shot(page, 'srv-96-interco-sales-no-keys')
+})
+
+test('item master on the server: required fields marked and named when blank; barcode optional, further down the form', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/inventory/items')
+  await page.getByRole('button', { name: 'New item' }).click()
+  const dr = page.locator('.drawer').last()
+  // SKU, item name, stock unit and stock category carry the required mark; barcode does not
+  for (const l of ['SKU', 'Item name', 'Stock unit', 'Stock category']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
+  await expect(dr.locator('.field', { hasText: 'Barcode (optional)' })).not.toHaveClass(/field-required/)
+  // barcode comes after the prices, not beside the SKU
+  const labels = await dr.locator('.form-grid').first().locator('.field-label').allInnerTexts()
+  expect(labels.findIndex(l => l.startsWith('Barcode'))).toBeGreaterThan(labels.findIndex(l => l.startsWith('List price')))
+  await dr.getByTestId('item-category').selectOption('')
+  await shot(page, 'srv-97-item-required-fields')
+  await dr.getByRole('button', { name: 'Create item' }).click()
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: SKU, Item name, Stock category.')
+  // filled in, without a barcode: saved
+  const sku = `REQ-${Date.now() % 100000}`
+  await dr.getByPlaceholder('e.g. LED-24').fill(sku)
+  await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Required-fields test lamp')
+  await dr.getByTestId('item-category').selectOption({ index: 1 })
+  await dr.getByRole('button', { name: 'Create item' }).click()
+  await expect(page.locator('.toast').last()).toContainText(`Item ${sku} created.`)
+  expect((await apiGet<{ barcode: string | null }>(page, `/items/${sku}`)).barcode ?? '').toBe('')
+  await shot(page, 'srv-98-item-saved-without-barcode')
 })

@@ -299,6 +299,7 @@ html.presentation .tf input, html.presentation .tf select { font-size: 16px; min
 .field-wide { grid-column: 1 / -1; }
 .field-label { font-weight: 600; font-size: .88em; color: var(--text-2); }
 .field-hint { font-size: .82em; color: var(--muted); }
+.field-req { color: var(--red, #c0392b); font-weight: 700; }
 .field input:disabled { background: var(--surface-3); }
 .callout { background: var(--amber-soft); border: 1px solid #f3d19c; color: #6b3d02; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
 .lines { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
