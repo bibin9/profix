@@ -11,8 +11,9 @@ import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge } from '../components/ui'
 import { History } from '../components/Approvals'
-import { CURRENCIES, rateOn, fmtFx } from '../lib/currency'
+import { rateOn, fmtFx } from '../lib/currency'
 import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { CurrencySelect } from '../components/CurrencySelect'
 
 /* Functionality list item 5 on the server: material requests, supplier quotes, letters of credit and supplier
    scorecards. Each list opens its document in a panel on the same screen; each button shows only when the server
@@ -242,7 +243,7 @@ export function ServerLcPage() {
           <Field label="Purchase order" hint="Optional"><select value={f.poId} onChange={set('poId')}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account"><select value={f.bankAccount} onChange={set('bankAccount')} data-testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>
-          <Field label="Currency"><select value={f.currency} onChange={set('currency')} data-testid="lcf-cur"><option>AED</option>{CURRENCIES.map(c => <option key={c.code}>{c.code}</option>)}</select></Field>
+          <Field label="Currency"><CurrencySelect value={f.currency} onChange={c => setF(x => x && ({ ...x, currency: c, rate: c === 'AED' ? '1' : String(rateOn(d, c, t) || '') }))} base={{ value: 'AED', label: 'AED' }} label="code" testid="lcf-cur" /></Field>
           <Field label={`Amount (${f.currency})`}><input type="number" min={0} step={0.01} value={f.amountFx} onChange={set('amountFx')} data-testid="lcf-amount" /></Field>
           {f.currency !== 'AED' && <Field label="Rate (AED for 1)"><input type="number" min={0} step={0.0001} value={f.rate} onChange={set('rate')} data-testid="lcf-rate" /></Field>}
           <Field label="Cash margin %" hint={amt > 0 ? `${fmtAED(amt * Number(f.marginPct) / 100)} held from the account` : 'Share of the LC the bank blocks'}><input type="number" min={0} max={100} value={f.marginPct} onChange={set('marginPct')} data-testid="lcf-margin" /></Field>

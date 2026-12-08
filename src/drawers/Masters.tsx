@@ -8,7 +8,6 @@ import { GradeChip } from './Docs'
 import { ss } from '../lib/tenants'
 import { useState } from 'react'
 import { CustomFieldsSection } from '../components/Customize'
-import { CURRENCIES } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { addBranch, addItem, addParty, addWarehouse, customerExposure, dealValue, invoiceBalance, updateItem, updateParty } from '../lib/engine'
 import { contacts } from '../lib/crm'
@@ -26,6 +25,7 @@ import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trad
 import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
 import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
+import { CurrencySelect } from '../components/CurrencySelect'
 
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
 export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; typed?: string }) {
@@ -310,7 +310,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-        <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><select value={f.currency ?? ''} onChange={e => setF(x => ({ ...x, currency: e.target.value || undefined }))} data-testid="party-currency"><option value="">AED</option>{CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
+        <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
         {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
         {type === 'customers' && (idx.data.commissionPlans ?? []).length > 0 && <Field label="Salesperson"><select value={f.salesRep ?? ''} onChange={e => setF(x => ({ ...x, salesRep: e.target.value || undefined }))} data-testid="party-sales-rep"><option value="">None</option>{(idx.data.commissionPlans ?? []).map(p => <option key={p.empId} value={p.empId}>{idx.data.employees.find(e => e.id === p.empId)?.name}</option>)}</select></Field>}
         {type === 'customers' && <Field label="Salesman" hint="Tagged on their orders and invoices"><MasterSelect kind="salesman" noOpen value={f.salesmanId ?? ''} onChange={v => setF(x => ({ ...x, salesmanId: v || undefined }))} testid="party-salesman"><option value="">From the salesperson, or none</option>{salesmenOf(idx.data).filter(m => m.active || m.id === f.salesmanId).map(m => <option key={m.id} value={m.id}>{m.name}{m.area ? ` · ${m.area}` : ''}</option>)}</MasterSelect></Field>}

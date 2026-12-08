@@ -12,6 +12,8 @@ export function Btn({ variant = 'default', size, icon, children, className, perm
   const denied = perm ? !can(perm[0], perm[1]) : false
   // on the server a save is under way: its button and the other main buttons wait, so nothing is sent twice (UAT review F10)
   const waiting = server && busy && variant === 'primary'
+  // on the server a step the role may not take is not offered at all (UI gap audit, check 6): only valid next steps show
+  if (denied && server) return null
   return <button type="button" {...rest} aria-busy={waiting || undefined} disabled={rest.disabled || denied || waiting} title={denied ? `The ${role.name} role cannot ${perm![1]} in ${perm![0]}` : rest.title}
     className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', denied && 'btn-denied', className)}>{icon}{typeof children === 'string' ? t(children) : children}</button>
 }

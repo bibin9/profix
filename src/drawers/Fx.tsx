@@ -6,11 +6,12 @@ import { Section, Field } from '../components/ui'
 import { Btn } from './common'
 import { settleForeign } from '../lib/fx'
 import { settleForeignOnServer } from '../lib/server'
-import { rateOn, fmtFx, CURRENCIES } from '../lib/currency'
+import { rateOn, fmtFx } from '../lib/currency'
 import type { Data, DocFx } from '../lib/types'
 import { billBalance } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
 import { fmtAED, round2, today, cx } from '../lib/util'
+import { CurrencySelect } from '../components/CurrencySelect'
 
 /** Foreign-currency block for a bill or an invoice: amounts in the party's currency, and settling at the day's rate. */
 export function ForeignPanel({ kind, id }: { kind: 'bill' | 'invoice'; id: string }) {
@@ -70,8 +71,7 @@ export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 
 }) {
   const { idx } = useApp()
   const pick = (c: string) => onChange(fxPick(idx.data, c, date))
-  const sel = <select value={value.currency} onChange={e => pick(e.target.value)} aria-label="Currency" data-testid={`${testid}-currency`}>
-    <option value="AED">AED · UAE Dirham</option>{CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select>
+  const sel = <CurrencySelect value={value.currency} onChange={pick} base={{ value: 'AED', label: 'AED · UAE Dirham' }} aria-label="Currency" testid={`${testid}-currency`} />
   const rate = value.currency !== 'AED' && <input type="number" min={0} step={0.0001} value={value.rate} onChange={e => onChange({ ...value, rate: e.target.value })} aria-label={`AED for 1 ${value.currency}`} data-testid={`${testid}-rate`} />
   const note = value.currency !== 'AED' && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || 'AED'}</span> : null
   if (compact) return <span className="fx-pick" data-testid={`${testid}-fx`}>{sel}{rate && <span className="fx-rate">{rate}<small className="muted">AED for 1 {value.currency}</small></span>}</span>

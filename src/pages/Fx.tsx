@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Globe2, TrendingUp, TrendingDown, RefreshCw, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { CURRENCIES, rateOn, fmtFx } from '../lib/currency'
+import { currencyOptions, CurrencySelect } from '../components/CurrencySelect'
 import { setRate, revaluation, postRevaluation } from '../lib/fx'
 import { fxRateOnServer, revalueOnServer } from '../lib/server'
 import { billBalance } from '../lib/accounting'
@@ -20,7 +21,8 @@ export function CurrenciesPage() {
   const [rate, setRateIn] = useState('')
   const d = idx.data
   const open = (c: string) => d.invoices.filter(i => i.fx?.currency === c).reduce((s, i) => s + Math.max(0, invoiceBalance(i)), 0) + d.bills.filter(b => b.fx?.currency === c).reduce((s, b) => s + billBalance(b), 0)
-  const rows: Row[] = CURRENCIES.map(c => {
+  // the built-in currencies and any added to the Currencies master (server), so a new one can get its rate here
+  const rows: Row[] = currencyOptions(d).map(c => ({ ...c, pegged: CURRENCIES.find(x => x.code === c.code)?.pegged })).map(c => {
     const now = rateOn(d, c.code, t), before = rateOn(d, c.code, monthAgo)
     return { _id: c.code, code: c.code, name: c.name, rate: now, change: before ? (now - before) / before : 0, pegged: c.pegged ? 'Pegged to the dirham' : '',
       parties: [...d.customers, ...d.suppliers].filter(p => p.currency === c.code).map(p => p.name).join(', '), open: open(c.code) }
@@ -47,7 +49,7 @@ export function CurrenciesPage() {
         </Section>
         {can('finance', 'post') && <Section title="Set a rate">
           <div className="form-grid">
-            <Field label="Currency"><select value={cur} onChange={e => setCur(e.target.value)} data-testid="fx-cur">{CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
+            <Field label="Currency"><CurrencySelect value={cur} onChange={setCur} testid="fx-cur" /></Field>
             <Field label="From date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
             <Field label="AED per 1 unit" hint={`Today: ${rateOn(d, cur, t)}`}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRateIn(e.target.value)} data-testid="fx-new-rate" /></Field>
           </div>
