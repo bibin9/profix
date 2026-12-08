@@ -52,13 +52,13 @@ test('Finance raises a second order for an item Layla already ordered: the warni
   await expect(warn).toContainText('Sharjah')
   // Finance may not move stock, so no transfer is offered to it
   await expect(page.getByTestId('buy-warn-transfer-MCB-32')).toHaveCount(0)
-  await shot(page, '700-po-warning-finance-already-on-order')
+  await shot(page, '750-po-warning-finance-already-on-order')
   const n = await poCount(page)
   await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
   const ask = page.getByRole('alertdialog', { name: 'This stock may already be covered' })
   await expect(ask).toContainText(`already on order (${first.docNo}`)
   await expect(ask).toContainText('Do you still want to issue this purchase order?')
-  await shot(page, '701-po-still-want-to-buy')
+  await shot(page, '751-po-still-want-to-buy')
   await page.getByTestId('buy-confirm-back').click()
   await expect(ask).toHaveCount(0)
   expect(await poCount(page)).toBe(n) // nothing was issued
@@ -66,7 +66,7 @@ test('Finance raises a second order for an item Layla already ordered: the warni
   await page.getByTestId('buy-confirm-issue').click()
   await expect(toast(page)).toContainText(/Purchase order PO-\S+ issued/)
   expect(await poCount(page)).toBe(n + 1)
-  await shot(page, '702-po-issued-anyway')
+  await shot(page, '752-po-issued-anyway')
 })
 
 test('Owner buying for Sharjah while another warehouse holds the item: stock elsewhere is listed, and Transfer instead opens the transfer filled in', async ({ page }) => {
@@ -79,12 +79,12 @@ test('Owner buying for Sharjah while another warehouse holds the item: stock els
   await expect(stock).toContainText(String(best.whName).replace(/ Warehouse$/, ''))
   const t = page.getByTestId(`buy-warn-transfer-${best.sku}`)
   await expect(t).toBeVisible()
-  await shot(page, '703-po-warning-stock-elsewhere-owner')
+  await shot(page, '753-po-warning-stock-elsewhere-owner')
   await t.click()
   const tr = drawer(page)
   await expect(tr).toContainText(/transfer/i)
   await expect(tr.getByText('Instead of buying: stock is available here')).toBeVisible()
-  await shot(page, '704-transfer-instead-prefilled')
+  await shot(page, '754-transfer-instead-prefilled')
 })
 
 test('partly received order: only what is still to come is on order, on the warning, the item panel and the profile', async ({ page }) => {
@@ -95,7 +95,7 @@ test('partly received order: only what is still to come is on order, on the warn
   await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
   await newPO(page, 'WH-DXB-MAIN', 'SWT-1G', '5')
   await expect(page.getByTestId('buy-warn-po-SWT-1G')).toContainText(new RegExp(`${o.docNo} · 6 PCS to Dubai Main.*partly received`))
-  await shot(page, '705-po-warning-partly-received')
+  await shot(page, '755-po-warning-partly-received')
   // the item panel and the profile
   await page.goto('/#/reports/stock-valuation')
   await page.locator('.table-card').getByRole('button', { name: 'SWT-1G', exact: true }).first().click()
@@ -103,10 +103,10 @@ test('partly received order: only what is still to come is on order, on the warn
   await expect(page.getByTestId('item-on-order-table')).toContainText('6')
   const onOrder = Number(await page.getByTestId('item-on-order').innerText())
   expect(onOrder).toBeGreaterThanOrEqual(6)
-  await shot(page, '706-item-panel-on-order')
+  await shot(page, '756-item-panel-on-order')
   await page.getByTestId('item-profile').click()
   await expect(drawer(page).locator('.profile-tile', { hasText: 'On order' })).toContainText(`${onOrder} PCS`)
-  await shot(page, '707-item-profile-on-order')
+  await shot(page, '757-item-profile-on-order')
 })
 
 test('a new item nobody holds or has ordered: no warning, and the order is issued without a question', async ({ page }) => {
@@ -118,7 +118,7 @@ test('a new item nobody holds or has ordered: no warning, and the order is issue
   await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
   await expect(toast(page)).toContainText(/Purchase order PO-\S+ issued/)
   await expect(page.getByTestId('buy-confirm-issue')).toHaveCount(0)
-  await shot(page, '708-po-new-item-no-warning')
+  await shot(page, '758-po-new-item-no-warning')
 })
 
 test('Low Stock report and alerts show what is on order for each low location', async ({ page }) => {
@@ -134,11 +134,11 @@ test('Low Stock report and alerts show what is on order for each low location', 
   await expect(cell).toContainText('20')
   await expect(cell).toContainText(o.docNo)
   await cell.scrollIntoViewIfNeeded()
-  await shot(page, '709-low-stock-on-order-column')
+  await shot(page, '759-low-stock-on-order-column')
   await page.getByRole('button', { name: /Notifications|Alerts/ }).first().click()
   await expect(page.getByText('LOW-FAN low at Sharjah Branch').first()).toBeVisible()
   await expect(page.getByText('5 available, reorder level 50, 20 on order').first()).toBeVisible()
-  await shot(page, '710-low-stock-alert-on-order')
+  await shot(page, '760-low-stock-alert-on-order')
 })
 
 test('material request: the Sharjah storekeeper sees what is already on order beside the plan after approval', async ({ page }) => {
@@ -154,7 +154,7 @@ test('material request: the Sharjah storekeeper sees what is already on order be
   const plan = page.getByTestId('mr-on-order-MCB-32')
   await expect(plan).toContainText('Already on order for Sharjah')
   await expect(plan).toContainText(shj.docNo)
-  await shot(page, '711-mr-plan-on-order-storekeeper')
+  await shot(page, '761-mr-plan-on-order-storekeeper')
 })
 
 test('Finance limited to Dubai: a Sharjah order for the item is named but not linked, and the Sharjah warehouse is not offered', async ({ page }) => {
@@ -172,7 +172,7 @@ test('Finance limited to Dubai: a Sharjah order for the item is named but not li
   const warn = page.getByTestId('buy-warn-po-MCB-32')
   await expect(warn).toContainText(shj.docNo)
   await expect(page.getByTestId(`buy-warn-open-${shj.docNo}`)).toHaveCount(0) // named, not a link
-  await shot(page, '712-po-warning-branch-limited-finance')
+  await shot(page, '762-po-warning-branch-limited-finance')
   expect((await page.request.get(`/api/purchase-orders/buy-check?wh=WH-SHJ&skus=MCB-32`)).status()).toBe(403)
 })
 
@@ -182,7 +182,7 @@ test('Sales, Warehouse and HR: no purchase order to raise, so no warning; Sales 
     await page.goto('/#/reports/stock-valuation')
     await page.locator('.table-card').getByRole('button', { name: 'MCB-32', exact: true }).first().click()
     await expect(page.getByTestId('item-on-order')).toBeVisible()
-    await shot(page, `713-item-panel-on-order-${who === 'aisha' ? 'sales' : 'warehouse'}`)
+    await shot(page, `763-item-panel-on-order-${who === 'aisha' ? 'sales' : 'warehouse'}`)
     expect((await page.request.get('/api/purchase-orders/buy-check?wh=WH-DXB-MAIN&skus=MCB-32')).status()).toBe(403)
   }
   await signIn(page, 'mariam')
@@ -195,8 +195,8 @@ test('on a phone, the warning and the question fit the screen', async ({ page })
   await newPO(page, 'WH-SHJ', 'MCB-32', '5')
   await expect(page.getByTestId('buy-warn-po-MCB-32')).toBeVisible()
   await page.getByTestId('buy-warn-po-MCB-32').scrollIntoViewIfNeeded()
-  await shot(page, '714-po-warning-phone')
+  await shot(page, '764-po-warning-phone')
   await page.getByTestId('po-issue').click()
   await expect(page.getByTestId('buy-confirm-body')).toBeVisible()
-  await shot(page, '715-po-question-phone')
+  await shot(page, '765-po-question-phone')
 })
