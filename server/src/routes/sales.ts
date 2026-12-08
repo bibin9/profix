@@ -6,7 +6,7 @@ import { audit } from '../audit.js'
 import { requireBranch, canBranch, can, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
-import { postJournal, type PostLine } from '../ledger.js'
+import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { me } from '../app.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
@@ -234,9 +234,11 @@ async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: 
     await tx.query(`INSERT INTO sales_invoice_line (company_id, invoice_id, line_no, so_line_no, sku, description, stock, qty, unit_price, discount, tax_code, vat_rate, net, vat)
                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [p.companyId, id, ++n, l.soLineNo ?? null, l.sku, l.description, l.stock, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.taxCode, l.vatRate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2)])
+  // sales are split by the cost centre of each item (else the customer's, else the branch's)
+  const iccs = await itemCostCentres(tx, p.companyId, f.lines.map(l => l.sku))
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'sales_invoice', sourceId: id,
-    narration: `Invoice ${docNo} to ${f.cust.name}`,
-    lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, { purpose: 'sales', credit: subtotal }, { purpose: 'vat_out', credit: vat }] })
+    narration: `Invoice ${docNo} to ${f.cust.name}`, costCentre: await partyCostCentre(tx, p.companyId, f.cust.id),
+    lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, ...f.lines.map((l): PostLine => ({ purpose: 'sales', credit: l.net, ccDefault: iccs.get(l.sku) ?? null })), { purpose: 'vat_out', credit: vat }] })
   // A lead or qualified prospect becomes a customer with their first invoice.
   await tx.query(`UPDATE party SET stage='Customer' WHERE company_id=$1 AND id=$2 AND stage IN ('Lead','Qualified')`, [p.companyId, f.cust.id])
   return { id, docNo, total, journal: j?.docNo ?? null }
@@ -302,6 +304,7 @@ async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date: strin
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: v.customerId }
   const w = await warehouse(tx, p.companyId, v.wh)
   let total = D(0)
+  const cogsBySku: { sku: string; value: Decimal }[] = []
   for (const l of rows) {
     // Use the order's reservation first, then free stock.
     let fromRes = D(0)
@@ -330,10 +333,13 @@ async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date: strin
     await tx.query('UPDATE sales_invoice_line SET delivered_qty = delivered_qty + $4, delivered_value = delivered_value + $5 WHERE company_id=$1 AND invoice_id=$2 AND line_no=$3',
       [p.companyId, id, l.lineNo, qty.toFixed(4), value.toFixed(2)])
     total = total.plus(value)
+    cogsBySku.push({ sku: l.sku, value })
     void unitCost
   }
+  const iccs = await itemCostCentres(tx, p.companyId, cogsBySku.map(x => x.sku))
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'delivery_note', sourceId: did,
-    narration: `Delivery ${docNo} for invoice ${v.docNo} to ${v.customerName}`, lines: [{ purpose: 'cogs', debit: total }, { purpose: 'inventory', credit: total }] })
+    narration: `Delivery ${docNo} for invoice ${v.docNo} to ${v.customerName}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId),
+    lines: [...cogsBySku.map((x): PostLine => ({ purpose: 'cogs', debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), { purpose: 'inventory', credit: total }] })
   await audit(tx, p, 'deliver', 'sales_invoice', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   const after = (await readInvoice(tx, p.companyId, id))!
   return { id: did, docNo, journal: j?.docNo ?? null }
@@ -763,6 +769,7 @@ export async function salesRoutes(app: FastifyInstance) {
         [p.companyId, cid, docNo, b.date, id, v.customerId, b.reason, anyReturn ? v.wh : null, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), applied.toFixed(2), p.userId])
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'CN', docId: cid, docNo, partyId: v.customerId }
       let returnedValue = D(0)
+      const retBySku: { sku: string; value: Decimal }[] = []
       for (const r of rows.sort(bySku)) {
         await tx.query('INSERT INTO credit_note_line (company_id, credit_id, invoice_line_no, sku, qty, returned_qty, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
           [p.companyId, cid, r.lineNo, r.sku, r.take.toFixed(4), r.ret.toFixed(4), r.netC.toFixed(2), r.vatC.toFixed(2)])
@@ -791,6 +798,7 @@ export async function salesRoutes(app: FastifyInstance) {
           }
           const res = await stockIn(tx, doc, { sku: r.sku, wh: v.wh, qty: r.ret, unitCost: unit, kind: 'return_in', newStock: true, batches })
           returnedValue = returnedValue.plus(res.value)
+          retBySku.push({ sku: r.sku, value: res.value })
         }
         // Credited and no longer to be delivered: release what the order still holds for it.
         const undelivered = r.cancelQty
@@ -805,13 +813,15 @@ export async function salesRoutes(app: FastifyInstance) {
         }
       }
       await tx.query('UPDATE sales_invoice SET credited = credited + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, applied.toFixed(2)])
+      // sales and cost of sales are reversed on the cost centre of each item (else the customer's, else the branch's)
+      const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
       const jl: PostLine[] = [
-        { purpose: 'sales', debit: subtotal }, { purpose: 'vat_out', debit: vat },
+        ...rows.map((r): PostLine => ({ purpose: 'sales', debit: r.netC, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
         { purpose: 'ar', credit: applied, partyId: v.customerId }, { purpose: 'customer_advance', credit: total.minus(applied), partyId: v.customerId },
-        { purpose: 'inventory', debit: returnedValue }, { purpose: 'cogs', credit: returnedValue },
+        { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
       ]
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'credit_note', sourceId: cid,
-        narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, lines: jl })
+        narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId), lines: jl })
       await audit(tx, p, 'credit', 'sales_invoice', id, null, { creditNote: docNo, total: total.toFixed(2), reason: b.reason }, req.ip)
       const after = (await readInvoice(tx, p.companyId, id))!
       return { ...after, actions: invoiceActions(p, after), creditNote: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.minus(applied).toFixed(2) }, journal: j?.docNo ?? null }
@@ -1144,8 +1154,11 @@ export async function salesRoutes(app: FastifyInstance) {
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'SHIFT', b.date)
       await tx.query('INSERT INTO pos_shift (company_id, id, doc_no, terminal_id, opened_by, opened_on, float) VALUES ($1,$2,$3,$4,$5,$6,$7)', [p.companyId, id, docNo, t.id, p.userId, b.date, b.float.toFixed(2)])
-      await audit(tx, p, 'open', 'pos_shift', id, null, { docNo, till: t.name, float: b.float.toFixed(2) }, req.ip)
-      return { id, no: docNo }
+      // the float leaves petty cash for the till drawer (Dr Till Cash, Cr Petty Cash); it goes back when the shift closes
+      const fj = b.float.gt(0) ? await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'pos_float', sourceId: id,
+        narration: `${docNo} opening float for ${t.name}`, lines: [{ purpose: 'till', debit: b.float }, { purpose: 'cash', credit: b.float }] }) : null
+      await audit(tx, p, 'open', 'pos_shift', id, null, { docNo, till: t.name, float: b.float.toFixed(2), journal: fj?.docNo ?? null }, req.ip)
+      return { id, no: docNo, journal: fj?.docNo ?? null }
     })
   })
 
@@ -1212,11 +1225,14 @@ export async function salesRoutes(app: FastifyInstance) {
       const float = D(sh.float), expected = float.plus(cash), variance = b.counted.minus(expected)
       if (variance.abs().gt(50) && !b.note) throw badRequest(`The drawer is ${variance.gt(0) ? 'over' : 'short'} by ${variance.abs().toFixed(2)}. Add a note before closing.`)
       const banked = b.counted.minus(float)
+      // a float booked into the till when the shift opened goes back to petty cash (shifts opened before floats were booked keep the old posting)
+      const floatBooked = float.gt(0) && !!(await tx.query(`SELECT 1 FROM journal WHERE company_id=$1 AND source_type='pos_float' AND source_id=$2`, [p.companyId, sh.id])).rowCount
       let journalNo: string | null = null
-      if (!cash.isZero() || !variance.isZero()) {
+      if (!cash.isZero() || !variance.isZero() || floatBooked) {
         const lines: PostLine[] = []
         if (banked.gt(0)) lines.push({ purpose: 'bank', debit: banked }); else if (banked.lt(0)) lines.push({ purpose: 'bank', credit: banked.neg() })
         if (cash.gt(0)) lines.push({ purpose: 'till', credit: cash })
+        if (floatBooked) lines.push({ purpose: 'cash', debit: float }, { purpose: 'till', credit: float })
         if (variance.lt(0)) lines.push({ purpose: 'cash_over_short', debit: variance.neg() }); else if (variance.gt(0)) lines.push({ purpose: 'cash_over_short', credit: variance })
         const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: sh.branch_id, sourceType: 'pos_shift', sourceId: sh.id,
           narration: `${sh.doc_no} till takings banked${variance.isZero() ? '' : `, cash ${variance.gt(0) ? 'over' : 'short'} ${variance.abs().toFixed(2)}`}`, lines })

@@ -59,8 +59,9 @@ export async function fxRoutes(app: FastifyInstance) {
           `SELECT 'ap' AS kind, supplier_id AS party, branch_id AS branch, currency, fx_rate, total - paid AS open FROM purchase_bill
             WHERE company_id=$1 AND currency IS NOT NULL AND doc_date <= $2 AND total - paid > 0`, [p.companyId, b.date])).rows,
       ]
-      const lines: PostLine[] = []
-      let net = D(0)
+      // each branch's receivables and payables are revalued in a journal of that branch, with its own gain or loss,
+      // so every branch's trial balance still agrees
+      const byBranch = new Map<string, { lines: PostLine[]; net: Decimal }>()
       const missing = new Set<string>()
       for (const d of docs) {
         const r = await rateOn(d.currency)
@@ -68,19 +69,30 @@ export async function fxRoutes(app: FastifyInstance) {
         const now = r2(D(d.open).div(d.fx_rate).mul(r))
         const delta: Decimal = now.minus(d.open) // + : receivable worth more / payable owes more
         if (delta.isZero()) continue
-        if (d.kind === 'ar') { lines.push(delta.gt(0) ? { purpose: 'ar', debit: delta, partyId: d.party, branchId: d.branch } : { purpose: 'ar', credit: delta.neg(), partyId: d.party, branchId: d.branch }); net = net.plus(delta) }
-        else { lines.push(delta.gt(0) ? { purpose: 'ap', credit: delta, partyId: d.party, branchId: d.branch } : { purpose: 'ap', debit: delta.neg(), partyId: d.party, branchId: d.branch }); net = net.minus(delta) }
+        const g = byBranch.get(d.branch) ?? { lines: [], net: D(0) }
+        byBranch.set(d.branch, g)
+        if (d.kind === 'ar') { g.lines.push(delta.gt(0) ? { purpose: 'ar', debit: delta, partyId: d.party, branchId: d.branch } : { purpose: 'ar', credit: delta.neg(), partyId: d.party, branchId: d.branch }); g.net = g.net.plus(delta) }
+        else { g.lines.push(delta.gt(0) ? { purpose: 'ap', credit: delta, partyId: d.party, branchId: d.branch } : { purpose: 'ap', debit: delta.neg(), partyId: d.party, branchId: d.branch }); g.net = g.net.minus(delta) }
       }
       if (missing.size) throw conflict(`Set the rate for ${[...missing].join(', ')} on or before ${b.date} first.`)
-      if (!lines.length) return { journal: null, reversal: null, amount: '0.00', documents: docs.length }
-      const branchId = b.branchId ?? docs[0]!.branch
-      lines.push(net.gt(0) ? { purpose: 'fx_unrealised', credit: net, branchId } : { purpose: 'fx_unrealised', debit: net.neg(), branchId })
+      if (!byBranch.size) return { journal: null, reversal: null, amount: '0.00', documents: docs.length, journals: [] }
       const id = randomUUID()
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'fx_revaluation', sourceId: id, narration: `Revaluation of foreign balances at ${b.date} rates`, lines })
       const flip = (l: PostLine): PostLine => ({ ...l, debit: l.credit, credit: l.debit })
-      const rv = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: addDays(b.date, 1), branchId, sourceType: 'fx_revaluation_reversal', sourceId: id, narration: `Reversal of the ${b.date} revaluation`, lines: lines.map(flip) })
-      await audit(tx, p, 'post', 'fx_revaluation', id, null, { date: b.date, amount: net.toFixed(2), journal: j?.docNo, reversal: rv?.docNo }, req.ip)
-      return { journal: j?.docNo ?? null, reversal: rv?.docNo ?? null, amount: net.toFixed(2), documents: docs.length }
+      // the branch asked for (if any) is posted first; the rest in branch order
+      const order = [...byBranch.keys()].sort((x, y) => (x === b.branchId ? -1 : y === b.branchId ? 1 : x.localeCompare(y)))
+      const posted: { branchId: string; journal: string | null; reversal: string | null; amount: string }[] = []
+      let net = D(0)
+      for (const branchId of order) {
+        const g = byBranch.get(branchId)!
+        const lines = [...g.lines, g.net.gt(0) ? { purpose: 'fx_unrealised', credit: g.net, branchId } : { purpose: 'fx_unrealised', debit: g.net.neg(), branchId }]
+        const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'fx_revaluation', sourceId: id, narration: `Revaluation of foreign balances at ${b.date} rates`, lines })
+        const rv = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: addDays(b.date, 1), branchId, sourceType: 'fx_revaluation_reversal', sourceId: id, narration: `Reversal of the ${b.date} revaluation`, lines: lines.map(flip) })
+        posted.push({ branchId, journal: j?.docNo ?? null, reversal: rv?.docNo ?? null, amount: g.net.toFixed(2) })
+        net = net.plus(g.net)
+      }
+      const jn = posted.map(x => x.journal).filter(Boolean).join(', ') || null, rn = posted.map(x => x.reversal).filter(Boolean).join(', ') || null
+      await audit(tx, p, 'post', 'fx_revaluation', id, null, { date: b.date, amount: net.toFixed(2), journal: jn, reversal: rn, branches: posted }, req.ip)
+      return { journal: jn, reversal: rn, amount: net.toFixed(2), documents: docs.length, journals: posted }
     })
   })
 }

@@ -6,7 +6,7 @@ import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
-import { postJournal, type PostLine } from '../ledger.js'
+import { postJournal, itemCostCentres, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
 import { checkListValue } from '../lists.js'
 import { me } from '../app.js'
@@ -193,7 +193,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
         [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId, contraAcc ?? null, b.purpose ?? null, b.damageType || null])
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: b.reason === 'opening' ? 'OPN' : 'ADJ', docId: id, docNo }
       const contra = b.reason === 'opening' ? 'opening' : 'stock_adjust'
-      const side = (x: PostLine): PostLine => (contraAcc && x.purpose === contra ? { account: contraAcc, debit: x.debit, credit: x.credit } : x)
+      const side = (x: PostLine): PostLine => (contraAcc && x.purpose === contra ? { account: contraAcc, debit: x.debit, credit: x.credit, ccDefault: x.ccDefault } : x)
+      const iccs = await itemCostCentres(tx, p.companyId, b.lines.map(l => l.sku))
       const jl: PostLine[] = []
       let n = 0
       for (const l of [...b.lines].sort(bySku)) {
@@ -203,13 +204,13 @@ export async function inventoryRoutes(app: FastifyInstance) {
         if (l.qty.isPos()) {
           unit = l.unitCost ?? await currentCost(tx, p.companyId, l.sku)
           value = (await stockIn(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty, unitCost: unit, kind: b.reason === 'opening' ? 'opening' : 'adjust_in', newStock: true, batches: l.batches })).value
-          jl.push({ purpose: 'inventory', debit: value }, { purpose: contra, credit: value })
+          jl.push({ purpose: 'inventory', debit: value }, { purpose: contra, credit: value, ccDefault: iccs.get(l.sku) ?? null })
         } else {
           // Removing stock may name batches (by default earliest expiry first); expired stock can be written off.
           const out = await stockOut(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty.abs(), kind: 'adjust_out', leavesCompany: true, whName: w.name, allowExpired: true,
             batches: l.batches?.map(x => ({ batchNo: x.batchNo, qty: x.qty })) })
           value = out.value; unit = out.unitCost
-          jl.push({ purpose: contra, debit: value }, { purpose: 'inventory', credit: value })
+          jl.push({ purpose: contra, debit: value, ccDefault: iccs.get(l.sku) ?? null }, { purpose: 'inventory', credit: value })
         }
         await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,$3,$4,$5,$6)',
           [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4)])
@@ -435,7 +436,12 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const newStatus = D(left.rows[0].left).isZero() ? 'received' : 'partly_received'
       await tx.query(`UPDATE transfer SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, newStatus])
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.toBranch, sourceType: 'transfer_receipt', sourceId: id,
-        narration: `Transfer ${t.docNo} received at ${t.toName}`, lines: [{ purpose: 'inventory', debit: total }, { purpose: 'transit', credit: total }] })
+        narration: `Transfer ${t.docNo} received at ${t.toName}`,
+        // transit was put on the sending branch at dispatch, so it is cleared there; between two branches an
+        // inter-branch pair keeps each branch's books balanced (Dr Inter-branch at the sender, Cr at the receiver)
+        lines: t.fromBranch === t.toBranch ? [{ purpose: 'inventory', debit: total }, { purpose: 'transit', credit: total }]
+          : [{ purpose: 'inventory', debit: total, branchId: t.toBranch }, { purpose: 'inter_branch', credit: total, branchId: t.toBranch },
+             { purpose: 'inter_branch', debit: total, branchId: t.fromBranch }, { purpose: 'transit', credit: total, branchId: t.fromBranch }] })
       await audit(tx, p, 'receive', 'transfer', id, { status }, { status: newStatus, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
       const after = (await readTransfer(tx, p.companyId, id))!
       return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
@@ -560,12 +566,33 @@ export async function inventoryRoutes(app: FastifyInstance) {
    * balance, profit and loss, balance sheet, general ledger, chart of accounts balances, cost centres) are built from it,
    * so they show exactly what the server posted.
    */
+  // the number of the document a journal came from (invoice, bill, receipt …), for the Reference column
+  const SOURCE_NO = `CASE j.source_type
+      WHEN 'sales_invoice' THEN (SELECT doc_no FROM sales_invoice x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'purchase_bill' THEN (SELECT doc_no FROM purchase_bill x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'customer_receipt' THEN (SELECT doc_no FROM customer_receipt x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'supplier_payment' THEN (SELECT doc_no FROM supplier_payment x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'delivery_note' THEN (SELECT doc_no FROM delivery_note x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'credit_note' THEN (SELECT doc_no FROM credit_note x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'goods_receipt' THEN (SELECT doc_no FROM goods_receipt x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'transfer_dispatch' THEN (SELECT doc_no FROM transfer x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'transfer_receipt' THEN (SELECT doc_no FROM transfer x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'adjustment' THEN (SELECT doc_no FROM stock_adjustment x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'contra' THEN (SELECT doc_no FROM contra x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'interco_charge' THEN (SELECT doc_no FROM interco_charge x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'interco_netting' THEN (SELECT doc_no FROM interco_netting x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'pos_shift' THEN (SELECT doc_no FROM pos_shift x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'pos_float' THEN (SELECT doc_no FROM pos_shift x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'purchase_return' THEN (SELECT debit_note_no FROM purchase_return x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      WHEN 'advance_application' THEN (SELECT doc_no FROM advance_application x WHERE x.company_id=j.company_id AND x.id=j.source_id)
+      ELSE NULL END`
   app.get('/gl', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
     const q = z.object({ from: dateStr.optional(), to: dateStr.optional() }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
+              ${SOURCE_NO} AS "sourceNo",
               json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id) ORDER BY l.id) AS lines
          FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id
         WHERE j.company_id=$1 AND ($2::date IS NULL OR j.journal_date >= $2) AND ($3::date IS NULL OR j.journal_date <= $3)

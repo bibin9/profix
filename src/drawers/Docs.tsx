@@ -1,3 +1,5 @@
+import { returnable } from '../lib/buying'
+import { ApplyAdvancePanel } from './Advance'
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
@@ -369,6 +371,8 @@ export function POView({ id }: { id: string }) {
   const net = po.lines.reduce((s, l) => s + l.qty * l.cost, 0)
   const overdue = canReceive && po.expected < today()
   const ord = po.lines.reduce((a, l) => a + l.qty, 0), rcv = po.lines.reduce((a, l) => a + l.received, 0)
+  // goods received and not all sent back yet: only then can more go back
+  const canReturn = returnable(idx.data, po.id).some(r => r.left > 0)
   return (
     <Drawer wide nav={nav} title={<>{po.no} <StatusBadge status={po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       head={<DocStepper steps={[
@@ -390,8 +394,8 @@ export function POView({ id }: { id: string }) {
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
       </>} subtitle={<>{idx.suppliers.get(po.supplierId)?.name} · deliver to {idx.whs.get(po.wh)?.name} · ordered {fmtDate(po.date)} · expected {fmtDate(po.expected)}</>}
-      footer={canReceive || rcv > 0 ? <Actions>{canReceive && <Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { void serverAct(() => receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received)), po.lines.map(l => lots[l.sku])), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).`).then(r => { if (r) setRec({}) }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
-        {rcv > 0 && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
+      footer={canReceive || canReturn ? <Actions>{canReceive && <Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { void serverAct(() => receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received)), po.lines.map(l => lots[l.sku])), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).`).then(r => { if (r) setRec({}) }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
+        {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
       <WorkflowBar doctype="po" id={po.id} />
       <FxLine fx={po.fx} total={round2(net * (1 + VAT_RATE))} what="purchase order" />
       {po.approvalId && <ApprovalBox approvalId={po.approvalId} />}
@@ -747,6 +751,7 @@ export function InvoiceView({ id }: { id: string }) {
       </Section>}
       {inv.soId && <p><button className="link" onClick={() => openDrawer({ kind: 'so', id: inv.soId! })}>Open source sales order</button></p>}
       <ForeignPanel kind="invoice" id={inv.id} />
+      <ApplyAdvancePanel kind="invoice" id={inv.id} partyId={inv.customerId} bal={bal} />
       {bal > 0 && !inv.fx && <Section title="Record customer payment">
         {server ? <InvoicePayOnServer inv={inv} bal={bal} />
           : <div className="inline-form"><input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" />

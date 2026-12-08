@@ -1,6 +1,6 @@
 import { FxLine } from './Fx'
 import { scorecards } from '../lib/quality'
-import { VAT_LABEL } from '../lib/server'
+import { VAT_LABEL, SERVER, purchaseReturnOnServer } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail, Download } from 'lucide-react'
@@ -186,23 +186,27 @@ export function RFQView({ id }: { id: string }) {
 
 /* =================== PURCHASE RETURN / DEBIT NOTE =================== */
 export function PRNNew({ poId }: { poId: string }) {
-  const { idx, act, openDrawer, user } = useApp()
+  const { idx, act, openDrawer, user, server, serverAct, busy } = useApp()
   const po = idx.data.pos.find(p => p.id === poId)
   const [qty, setQty] = useState<Record<string, number>>({})
   const [reason, setReason] = useState('')
   if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
   const rows = returnable(idx.data, po.id)
   const net = round2(rows.reduce((s, r) => s + (qty[r.sku] ?? 0) * r.cost, 0))
-  const save = () => { let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
+  const saveOnServer = () => void serverAct(() => purchaseReturnOnServer({ poId: po.id, reason, lines: rows.map((r, i) => ({ lineNo: i + 1, qty: qty[r.sku] ?? 0 })) }),
+    r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}.${Number(r.unbilled) > 0 ? ` ${fmtAED(Number(r.unbilled))} comes off the bill still to come.` : ''}${Number(r.applied) > 0 ? ` ${fmtAED(Number(r.applied))} is set off against ${r.billNo}.` : ''}${Number(r.refundDue) > 0 ? ` ${fmtAED(Number(r.refundDue))} is due back from the supplier.` : ''}`)
+    .then(r => { if (r) openDrawer({ kind: 'prn', id: r.id }, true) })
+  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
   return (
     <Drawer wide title={`Return goods on ${po.no}`} subtitle={<>{idx.suppliers.get(po.supplierId)?.name} · from {idx.whs.get(po.wh)?.name}</>}
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="prn-save">Return and raise debit note</Btn></Actions>}>
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy} onClick={save} data-testid="prn-save">Return and raise debit note</Btn></Actions>}>
       <table className="dt"><thead><tr><th>Item</th><th className="num">Received</th><th className="num">Already returned</th><th className="num">Unit cost</th><th className="num">Return now</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.sku}><td><b>{r.sku}</b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
-      <p className="muted small">Stock leaves at the purchase price. If the goods are already billed, the debit note is set off against the supplier's bill; if not, it comes off the next bill.</p>
+      <p className="muted small">{server ? "Stock leaves at its average cost. Goods not billed yet come off the supplier's next bill; goods already billed raise a debit note at the billed price with VAT, set off against the order's open bill (any rest is due back from the supplier)."
+        : "Stock leaves at the purchase price. If the goods are already billed, the debit note is set off against the supplier's bill; if not, it comes off the next bill."}</p>
     </Drawer>
   )
 }
@@ -228,7 +232,7 @@ export function PRNView({ id }: { id: string }) {
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Value</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
-      <Section title="Finance posting"><Postings sourceId={r.poId} /></Section>
+      <Section title="Finance posting"><Postings sourceId={SERVER ? r.id : r.poId} /></Section>
       <History docId={r.id} />
     </Drawer>
   )

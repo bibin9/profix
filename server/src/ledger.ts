@@ -5,7 +5,7 @@ import { badRequest } from './access.js'
 import { nextDocNo } from './numbering.js'
 
 /** One ledger line: by purpose (the account automatic postings use, such as 'inventory') or by account code. */
-export interface PostLine { purpose?: string; account?: string; debit?: Decimal | string; credit?: Decimal | string; partyId?: string | null; narration?: string; branchId?: string; costCentre?: string | null }
+export interface PostLine { purpose?: string; account?: string; debit?: Decimal | string; credit?: Decimal | string; partyId?: string | null; narration?: string; branchId?: string; costCentre?: string | null; ccDefault?: string | null }
 
 const accountCache = new WeakMap<Tx, Map<string, string>>()
 async function accountFor(tx: Tx, companyId: string, purpose: string): Promise<string> {
@@ -19,11 +19,44 @@ async function accountFor(tx: Tx, companyId: string, purpose: string): Promise<s
   return r.rows[0].code
 }
 
+const plCache = new WeakMap<Tx, Map<string, boolean>>()
+/** Is the account an income or expense account (the ones a cost centre report splits)? */
+async function isPl(tx: Tx, companyId: string, account: string) {
+  let m = plCache.get(tx)
+  if (!m) { m = new Map(); plCache.set(tx, m) }
+  const k = companyId + '|' + account
+  if (!m.has(k)) m.set(k, ['Income', 'Expense'].includes((await tx.query<{ type: string }>('SELECT type FROM account WHERE company_id=$1 AND code=$2', [companyId, account])).rows[0]?.type ?? ''))
+  return m.get(k)!
+}
+const branchCcCache = new WeakMap<Tx, Map<string, string | null>>()
+/** The cost centre named after a branch (every branch gets one), if it is in the company's cost centre list. */
+async function branchCostCentre(tx: Tx, companyId: string, branchId: string) {
+  let m = branchCcCache.get(tx)
+  if (!m) { m = new Map(); branchCcCache.set(tx, m) }
+  const k = companyId + '|' + branchId
+  if (!m.has(k)) m.set(k, (await tx.query<{ code: string }>(
+    `SELECT v.code FROM branch b JOIN list_value v ON v.company_id=b.company_id AND v.list='cost_centre' AND v.code=upper(b.code) WHERE b.company_id=$1 AND b.id=$2`, [companyId, branchId])).rows[0]?.code ?? null)
+  return m.get(k)!
+}
+/** Cost centres set on items, by SKU (items without one are left out). */
+export async function itemCostCentres(tx: Tx, companyId: string, skus: string[]) {
+  const m = new Map<string, string>()
+  if (!skus.length) return m
+  for (const r of (await tx.query<{ sku: string; cost_centre: string }>('SELECT sku, cost_centre FROM item WHERE company_id=$1 AND sku = ANY($2) AND cost_centre IS NOT NULL', [companyId, [...new Set(skus)]])).rows) m.set(r.sku, r.cost_centre)
+  return m
+}
+/** The cost centre set on a customer or supplier, if any. */
+export async function partyCostCentre(tx: Tx, companyId: string, partyId: string | null | undefined) {
+  if (!partyId) return null
+  return (await tx.query<{ cost_centre: string | null }>('SELECT cost_centre FROM party WHERE company_id=$1 AND id=$2', [companyId, partyId])).rows[0]?.cost_centre ?? null
+}
+
 /**
  * Post a balanced journal in the caller's transaction. Zero lines are dropped; lines on the same
- * account, side, party and branch are merged. The database also refuses an unbalanced journal at commit.
+ * account, side, party, branch and cost centre are merged. The database also refuses an unbalanced journal at commit.
+ * An income or expense line without a cost centre takes the journal's (from the customer or supplier), else its branch's.
  */
-export async function postJournal(tx: Tx, j: { companyId: string; userId: string | null; date: string; branchId: string; sourceType: string; sourceId: string; narration: string; lines: PostLine[]; fx?: { currency: string; rate: string } }) {
+export async function postJournal(tx: Tx, j: { companyId: string; userId: string | null; date: string; branchId: string; sourceType: string; sourceId: string; narration: string; lines: PostLine[]; fx?: { currency: string; rate: string }; costCentre?: string | null }) {
   const merged = new Map<string, { account: string; debit: Decimal; credit: Decimal; partyId: string | null; branchId: string; narration?: string; costCentre: string | null }>()
   for (const l of j.lines) {
     const debit = D(l.debit ?? 0).toDecimalPlaces(2), credit = D(l.credit ?? 0).toDecimalPlaces(2)
@@ -31,11 +64,13 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
     if (debit.isNeg() || credit.isNeg()) throw new Error('Journal amounts must not be negative')
     const account = l.account ?? await accountFor(tx, j.companyId, l.purpose!)
     const branchId = l.branchId ?? j.branchId
+    // a cost centre given on the line is kept; an income or expense line otherwise takes its item's, the journal's (customer or supplier), then its branch's
+    const cc = l.costCentre ?? (await isPl(tx, j.companyId, account) ? (l.ccDefault ?? j.costCentre ?? await branchCostCentre(tx, j.companyId, branchId)) : null)
     const side = debit.gt(0) ? 'D' : 'C'
-    const key = [account, side, l.partyId ?? '', branchId, l.costCentre ?? ''].join('|')
+    const key = [account, side, l.partyId ?? '', branchId, cc ?? ''].join('|')
     const cur = merged.get(key)
     if (cur) { cur.debit = cur.debit.plus(debit); cur.credit = cur.credit.plus(credit) }
-    else merged.set(key, { account, debit, credit, partyId: l.partyId ?? null, branchId, narration: l.narration, costCentre: l.costCentre ?? null })
+    else merged.set(key, { account, debit, credit, partyId: l.partyId ?? null, branchId, narration: l.narration, costCentre: cc })
   }
   const lines = [...merged.values()]
   if (!lines.length) return null

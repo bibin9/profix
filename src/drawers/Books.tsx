@@ -1,3 +1,4 @@
+import { ApplyAdvancePanel } from './Advance'
 import { billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState } from 'react'
@@ -40,6 +41,7 @@ export function BillView({ id }: { id: string }) {
       <KV items={[['Bill date', fmtDate(b.date)], ['Due date', fmtDate(b.dueDate)], ['Branch', idx.branches.get(b.branchId)?.name ?? ''], ['Description', b.memo || '—']]} />
       {po && <p><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> · covers {b.receiptIds.length} goods receipt{b.receiptIds.length === 1 ? '' : 's'}</p>}
       <ForeignPanel kind="bill" id={b.id} />
+      {!b.hold && <ApplyAdvancePanel kind="bill" id={b.id} partyId={b.supplierId} bal={bal} />}
       {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><b>{p.no}</b> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
       <Section title="Finance posting"><Postings sourceId={b.id} /></Section>
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
@@ -69,6 +71,8 @@ export function BillNew({ poId }: { poId?: string }) {
   const [account, setAccount] = useState('6200')
   const [net, setNet] = useState('')
   const [memo, setMemo] = useState('')
+  // server: the cost centre for the bill (blank: the item's, the supplier's, then the branch's)
+  const [billCc, setBillCc] = useState('')
   const [supTotal, setSupTotal] = useState('')
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers[0]?.currency, today()))
   const pickSup = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, date)) }
@@ -84,7 +88,7 @@ export function BillNew({ poId }: { poId?: string }) {
         : mode === 'items' ? [['Supplier', sup], ['Supplier invoice no.', ref], ['Goods arrive in', wh], ['Item lines', glines.some(l => l.sku && Number(l.qty) > 0) ? 'ok' : '']]
         : [['Supplier', sup], ['Supplier invoice no.', ref], ['Expense account', account], ['Amount before VAT', Number(net) > 0 ? net : '']])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
-      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === 'AED' ? Number(net) : round2(Number(net) * fr), date, memo, branchId, fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => `Bill ${r.docNo} recorded.`)
+      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === 'AED' ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => `Bill ${r.docNo} recorded.`)
         .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); closeDrawer() } })
       return
     }
@@ -125,6 +129,7 @@ export function BillNew({ poId }: { poId?: string }) {
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA October" /></Field>
           {server && myBranches.length > 1 && <Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="bill-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
         </>}
+        {server && mode !== 'po' && <Field label="Cost centre" hint="Blank: the item's, the supplier's, then the branch's"><ListSelect list="cost_centre" value={billCc} onChange={setBillCc} blank="Default" testid="bill-cc" /></Field>}
         <Field label="Supplier invoice no." required={server}><input value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
         <Field label="Bill date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
       </div>

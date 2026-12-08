@@ -6,7 +6,8 @@ import { BankMatch } from './AiTools'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, Download, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { journalFor, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
+import { SERVER } from '../lib/server'
+import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
 import { useGridControls } from '../components/GridControls'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
@@ -73,14 +74,15 @@ function useView() {
 }
 
 
-export const DemoScope = ({ children }: { children?: React.ReactNode }) => (
+/** The demo's scope note. The server build posts real books, so the default note is left out there (a page's own note stays). */
+export const DemoScope = ({ children }: { children?: React.ReactNode }) => (SERVER && children == null ? null :
   <p className="demo-note scope-note">{children ?? 'Demo scope: simplified double-entry books with 5% UAE VAT. Not a statutory accounting or tax filing configuration.'}</p>
 )
 
 export function openSource(openDrawer: (d: DrawerSpec) => void, s: JournalEntry['source']) {
   if (!s) return
   const map: Record<string, DrawerSpec> = { po: { kind: 'po', id: s.id }, transfer: { kind: 'transfer', id: s.id }, so: { kind: 'so', id: s.id }, srn: { kind: 'srn', id: s.id }, bill: { kind: 'bill', id: s.id },
-    payment: { kind: 'payment', id: s.id }, pdc: { kind: 'pdc', id: s.id }, ste: { kind: 'ste', id: s.id }, payroll: { kind: 'payroll', id: s.id }, journal: { kind: 'journal', id: s.id }, opening: { kind: 'opening', id: s.id }, invoice: { kind: 'invoice', id: s.id }, wo: { kind: 'wo', id: s.id } }
+    payment: { kind: 'payment', id: s.id }, pdc: { kind: 'pdc', id: s.id }, ste: { kind: 'ste', id: s.id }, payroll: { kind: 'payroll', id: s.id }, journal: { kind: 'journal', id: s.id }, opening: { kind: 'opening', id: s.id }, invoice: { kind: 'invoice', id: s.id }, wo: { kind: 'wo', id: s.id }, prn: { kind: 'prn', id: s.id } }
   if (map[s.kind]) openDrawer(map[s.kind])
 }
 
@@ -112,6 +114,16 @@ function usePeriod(initial: Preset = 'ytd') {
   return { from: range[0], to: range[1], bar }
 }
 const useEntries = () => { const { idx } = useApp(); return useMemo(() => journalFor(idx), [idx]) }
+/** The statements follow the branch picked in the top bar (server books carry each line's branch). */
+const useBranchEntries = () => {
+  const { prefs } = useApp(); const entries = useEntries()
+  return useMemo(() => entriesForBranch(entries, prefs.branch), [entries, prefs.branch])
+}
+const BranchNote = () => {
+  const { prefs, idx } = useApp(); const entries = useEntries()
+  const b = prefs.branch !== 'all' && entries.some(e => e.lines.some(l => l.br)) ? idx.data.branches.find(x => x.id === prefs.branch) : undefined
+  return b ? <span data-testid="stmt-branch"> · {tr('Branch')}: {b.name}</span> : null
+}
 
 function StatementTable({ sections, testid }: { sections: { title: string; rows: { code: string; name: string; amount: number }[]; total: number; totalLabel: string; strong?: boolean }[]; testid: string }) {
   const { navigate, setReportState } = useApp()
@@ -141,17 +153,19 @@ const printBtn = <PrintBtn />
 /* ---------------- statements ---------------- */
 export function ProfitLoss() {
   const { idx } = useApp()
-  const entries = useEntries()
+  const entries = useBranchEntries()
   const { from, to, bar } = usePeriod('ytd')
-  const p = profitAndLoss(idx, entries, from, to)
+  const p = profitAndLoss(idx, entries, from, to, { otherIncome: SERVER })
   const [view, setView] = useView()
-  const amt = new Map([...p.income, ...p.cogs, ...p.opex].map(r => [r.code, r.amount]))
+  const amt = new Map([...p.income, ...p.cogs, ...p.opex, ...p.other].map(r => [r.code, r.amount]))
   const byAcc = (a: Account) => amt.get(a.code) ?? 0
+  // on the server, income outside trading (exchange differences, other income) is shown below gross profit
+  const tradingAcc = (a: Account) => (SERVER && isOtherIncome(a) ? 0 : byAcc(a)), otherAcc = (a: Account) => (isOtherIncome(a) ? byAcc(a) : 0)
   const expRoots = PRIMARY_GROUPS.filter(g => g.type === 'Expense' && !g.parentId).map(g => g.id)
   const margin = p.revenue ? p.net / p.revenue : 0
   return (
     <div>
-      <PageHeader title="Profit & Loss" subtitle={<span className="muted">{fmtDate(from)} to {fmtDate(to)} · from posted documents and journals</span>} actions={printBtn} />
+      <PageHeader title="Profit & Loss" subtitle={<span className="muted">{fmtDate(from)} to {fmtDate(to)} · from posted documents and journals<BranchNote /></span>} actions={printBtn} />
       {bar}
       <div className="kpis kpis-4">
         <Kpi testid="pl-revenue" label="Revenue" value={fmtAEDShort(p.revenue)} sub="Sales net of VAT" icon={<Landmark size={18} />} onClick={() => {}} />
@@ -161,9 +175,10 @@ export function ProfitLoss() {
       </div>
       <Section title="Statement" className="statement-card" actions={<ViewSwitch view={view} setView={setView} />}>
         {view === 'groups' ? <GroupStatement testid="pnl-groups" parts={[
-          { title: 'Revenue', nodes: groupTree(idx.data, ['Income'], byAcc), total: p.revenue, totalLabel: 'Total revenue' },
+          { title: 'Revenue', nodes: groupTree(idx.data, ['Income'], tradingAcc), total: p.revenue, totalLabel: 'Total revenue' },
           { title: 'Cost of sales', nodes: groupTree(idx.data, ['Expense'], byAcc, { roots: DIRECT_ROOTS }), total: p.cost, totalLabel: 'Total cost of sales' },
           { line: 'Gross profit', amount: p.gross },
+          ...(p.other.length ? [{ title: 'Other income', nodes: groupTree(idx.data, ['Income'], otherAcc), total: p.otherTotal, totalLabel: 'Total other income' }] : []),
           { title: 'Operating expenses', nodes: groupTree(idx.data, ['Expense'], byAcc, { roots: expRoots.filter(r => !DIRECT_ROOTS.includes(r)) }), total: p.op, totalLabel: 'Total operating expenses' },
           { line: 'Net profit for the period', amount: p.net },
         ]} /> :
@@ -171,6 +186,7 @@ export function ProfitLoss() {
           { title: 'Revenue', rows: p.income, total: p.revenue, totalLabel: 'Total revenue' },
           { title: 'Cost of sales', rows: p.cogs, total: p.cost, totalLabel: 'Total cost of sales' },
           { title: '', rows: [], total: p.gross, totalLabel: 'Gross profit', strong: true },
+          ...(p.other.length ? [{ title: 'Other income', rows: p.other, total: p.otherTotal, totalLabel: 'Total other income' }] : []),
           { title: 'Operating expenses', rows: p.opex, total: p.op, totalLabel: 'Total operating expenses' },
           { title: '', rows: [], total: p.net, totalLabel: 'Net profit for the period', strong: true },
         ]} />}
@@ -182,7 +198,7 @@ export function ProfitLoss() {
 
 export function BalanceSheetPage() {
   const { idx } = useApp()
-  const entries = useEntries()
+  const entries = useBranchEntries()
   const [asOf, setAsOf] = useState(today())
   const b = balanceSheet(idx, entries, asOf)
   const [view, setView] = useView()
@@ -190,7 +206,7 @@ export function BalanceSheetPage() {
   const byAcc = (a: Account) => amt.get(a.code) ?? 0
   return (
     <div>
-      <PageHeader title="Balance Sheet" subtitle={<span className="muted">As of {fmtDate(asOf)}</span>} actions={printBtn} />
+      <PageHeader title="Balance Sheet" subtitle={<span className="muted">As of {fmtDate(asOf)}<BranchNote /></span>} actions={printBtn} />
       <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
         <span className={cx('balance-chip', b.balanced ? 'ok' : 'bad')} data-testid="bs-check">{b.balanced ? <><CheckCircle2 size={15} /> Assets = Liabilities + Equity</> : <><AlertTriangle size={15} /> Out of balance</>}</span><ViewSwitch view={view} setView={setView} /></div>
       {view === 'groups' ? <div className="two-col">
@@ -218,7 +234,7 @@ export function BalanceSheetPage() {
 export function TrialBalancePage() {
   const excelBar = useExcelBar()
   const { idx } = useApp()
-  const entries = useEntries()
+  const entries = useBranchEntries()
   const [asOf, setAsOf] = useState(today())
   const tb = trialBalance(idx, entries, asOf)
   const [view, setView] = useView()
@@ -230,7 +246,7 @@ export function TrialBalancePage() {
   const { navigate } = useApp()
   return (
     <div>
-      <PageHeader title="Trial Balance" subtitle={<span className="muted">Closing balance of every account as of {fmtDate(asOf)}</span>}
+      <PageHeader title="Trial Balance" subtitle={<span className="muted">Closing balance of every account as of {fmtDate(asOf)}<BranchNote /></span>}
         actions={<>{!excelBar && <Btn icon={<Download size={16} />} onClick={() => downloadText(`trial-balance-${asOf}.csv`, toCsv(cols, rows))}>Export CSV</Btn>}{printBtn}</>} />
       <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
         <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> Debits equal credits · {fmtAED(tb.dr)}</> : <><AlertTriangle size={15} /> Difference {fmtAED(tb.dr - tb.cr)}</>}</span><ViewSwitch view={view} setView={setView} /><DensityToggle /></div>
@@ -248,12 +264,14 @@ export function TrialBalancePage() {
 
 export function GeneralLedger() {
   const { idx, openDrawer } = useApp()
-  const entries = useEntries()
+  const entries = useBranchEntries()
+  const tagged = entries.some(e => e.lines.some(l => l.br))
+  const brName = new Map(idx.data.branches.map(b => [b.id, b.name]))
   const [account, setAccount] = useState(() => ss.get('qanat.glAccount') || '1110')
   const { from, to, bar } = usePeriod('ytd')
   const g = ledgerFor(entries, account, from, to)
   const a = idx.data.accounts.find(x => x.code === account)
-  const rows: Row[] = g.lines.map(l => ({ _id: l.id, _src: l.source, date: l.date, doc: l.docNo, ref: l.ref, memo: l.memo, debit: l.debit || null, credit: l.credit || null, balance: l.balance }))
+  const rows: Row[] = g.lines.map(l => ({ _id: l.id, _src: l.source, date: l.date, doc: l.docNo, ref: l.ref, memo: l.memo, branch: l.br ? brName.get(l.br) ?? l.br : '', cc: l.cc ?? '', debit: l.debit || null, credit: l.credit || null, balance: l.balance }))
   return (
     <div>
       <PageHeader title="General Ledger" subtitle={<span className="muted">{tr('Every posting to one account with a running balance (debit positive).')}</span>} actions={printBtn} />
@@ -264,7 +282,8 @@ export function GeneralLedger() {
       {bar}
       <div className="gl-summary"><span>{tr('Opening')} <b>{fmtAED(g.opening)}</b></span><span>{tr('Debits')} <b>{fmtAED(rows.reduce((s, r) => s + (r.debit ?? 0), 0))}</b></span><span>{tr('Credits')} <b>{fmtAED(rows.reduce((s, r) => s + (r.credit ?? 0), 0))}</b></span><span>{tr('Closing')} <b data-testid="gl-closing">{fmtAED(g.closing)}</b></span><span className="muted">{a?.type ? tr(a.type) : null}</span></div>
       <div className="card table-card"><DataTable cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' },
-        { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }]} rows={rows}
+        ...(tagged ? [{ key: 'branch', label: 'Branch' }, { key: 'cc', label: 'Cost centre' }] : []),
+        { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }] as Col[]} rows={rows}
         onRowClick={r => openSource(openDrawer, r._src)} empty="No postings to this account in the period." /></div>
     </div>
   )
@@ -272,13 +291,15 @@ export function GeneralLedger() {
 
 export function JournalEntries() {
   const { idx, openDrawer } = useApp()
-  const entries = useEntries()
+  const entries = useBranchEntries()
+  const tagged = entries.some(e => e.lines.some(l => l.br))
+  const brName = new Map(idx.data.branches.map(b => [b.id, b.name]))
   const { from, to, bar } = usePeriod('month')
   const [kind, setKind] = useState('All')
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   const kinds: Record<string, string[]> = { All: [], Sales: ['so', 'srn'], Purchases: ['po', 'bill'], Stock: ['transfer', 'opening'], Payments: ['payment'], Payroll: ['payroll'], Manual: ['journal'] }
   const rows: Row[] = entries.filter(e => e.date >= from && e.date <= to && (kind === 'All' || kinds[kind].includes(e.source?.kind ?? '')))
-    .flatMap(e => e.lines.map((l, i) => ({ _id: e.id + i, _src: e.source, date: e.date, doc: e.docNo, ref: e.ref, memo: i === 0 ? e.memo : '', account: `${l.account} ${acc.get(l.account) ?? ''}`, debit: l.debit || null, credit: l.credit || null })))
+    .flatMap(e => e.lines.map((l, i) => ({ _id: e.id + i, _src: e.source, date: e.date, doc: e.docNo, ref: e.ref, memo: i === 0 ? e.memo : '', account: `${l.account} ${acc.get(l.account) ?? ''}`, branch: l.br ? brName.get(l.br) ?? l.br : '', cc: l.cc ?? '', debit: l.debit || null, credit: l.credit || null })))
   return (
     <div>
       <PageHeader title="Journal Entries" subtitle={<span className="muted">Automatic postings from documents plus manual journals. Click a line to open its source.</span>}
@@ -287,7 +308,8 @@ export function JournalEntries() {
       <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
         <span className="chips-count">{rows.length} lines</span><DensityToggle /></div>
       <div className="card table-card"><DataTable cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' }, { key: 'account', label: 'Account' },
-        { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }]} rows={rows} onRowClick={r => openSource(openDrawer, r._src)} /></div>
+        ...(tagged ? [{ key: 'branch', label: 'Branch' }, { key: 'cc', label: 'Cost centre' }] : []),
+        { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }] as Col[]} rows={rows} onRowClick={r => openSource(openDrawer, r._src)} /></div>
       <DemoScope />
     </div>
   )

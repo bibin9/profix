@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec } from './types'
+import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
@@ -187,6 +187,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     rdata: safe(api<SReportInv[]>('GET', '/report-data/sales'), null), rcpts: safe(api<SReceipt[]>('GET', '/customer-receipts'), []), spays: safe(api<SSupPay[]>('GET', '/supplier-payments'), []),
     salesmen: safe(api<SSalesman[]>('GET', '/salesmen'), []), targets: safe(api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: safe(api<SEnquiry[]>('GET', '/enquiries'), []), deals: safe(api<SDeal[]>('GET', '/deals'), []),
+    preturns: safe(api<SPReturn[]>('GET', '/purchase-returns'), []),
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
@@ -260,6 +261,8 @@ export async function loadServerData(me: Me): Promise<Data> {
   }
   // Report data: every invoice with lines, salesman and cash or credit (no row cap), and receipts and payments with what they settled.
   const [rdata, rcpts, spays] = await Promise.all([early.rdata, early.rcpts, early.spays])
+  // purchase returns with their debit notes
+  d.purchaseReturns = (await early.preturns).map(mapPReturn)
   d.payments = [
     ...rcpts.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'receipt', partyId: r.customerId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.invoiceId, amount: n(a.amount) })), ...payFx(r) })),
     ...spays.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'supplier', partyId: r.supplierId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.billId, amount: n(a.amount) })), ...payFx(r) })),
@@ -356,12 +359,12 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
 }
 
 /* ---------------- the general ledger ---------------- */
-interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string }[] }
-const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal' }
+interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string }[] }
+const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn' }
 /** A server journal as the finance screens use it; the cost centre of a line is its own, else its branch. */
-const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.docNo, memo: j.narration,
+const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.sourceNo || j.docNo, memo: j.narration,
   source: GL_SOURCE[j.sourceType] ? { kind: GL_SOURCE[j.sourceType]!, id: j.sourceId } : null, ...(j.sourceType === 'manual' ? { manual: true } : {}), cc: j.branchId,
-  lines: j.lines.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.costCentre ? { cc: l.costCentre } : {}) })) })
+  lines: j.lines.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.costCentre ? { cc: l.costCentre } : {}), ...(l.branchId ? { br: l.branchId } : {}) })) })
 
 /* ---------------- manual journals ---------------- */
 interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string }
@@ -678,13 +681,28 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines })
 }
 /** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
-export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number }[]; fx?: DFx }) {
+export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number }[]; fx?: DFx; costCentre?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh,
-    lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })), ...fxBody(p.fx) })
+    lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
 }
-export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx }) {
-  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
+export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string }) {
+  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
 }
+/* ---------------- advances applied, purchase returns ---------------- */
+/** What a customer or supplier holds in advance (AED, all branches). */
+export const advancesOnServer = (partyId: string) => api<{ customer: string; supplier: string }>('GET', `/advances/${encodeURIComponent(partyId)}`)
+/** Apply the party's advance to an open invoice or bill (all that fits, or the amount given). */
+export const applyAdvanceOnServer = (kind: 'invoice' | 'bill', id: string, amount?: number) =>
+  api<{ docNo: string; amount: string; outstanding: string; advanceLeft: string; journal: string | null }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${id}/apply-advance`, amount ? { amount: dec(amount, 2) } : {})
+export interface SPReturn { id: string; docNo: string; debitNoteNo: string; date: string; poId: string; supplierId: string; wh: string; reason: string; net: string; vat: string; total: string; applied: string; unbilled: string; billId: string | null; billNo: string | null; postedBy: string | null
+  lines: { lineNo: number; sku: string; qty: string | number; unbilledQty: string | number; unitPrice: string | number; unitCost: string | number; value: string | number; net: string | number; vat: string | number }[] }
+const mapPReturn = (r: SPReturn): PurchaseReturn => ({ id: r.id, no: r.docNo, date: String(r.date).slice(0, 10), poId: r.poId, supplierId: r.supplierId, wh: r.wh, reason: r.reason, by: r.postedBy ?? '',
+  lines: r.lines.map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice) })), net: n(r.net), vat: n(r.vat), total: n(r.total), debitNoteNo: r.debitNoteNo,
+  ...(r.billId ? { billId: r.billId } : {}), applied: n(r.applied), mode: n(r.applied) > 0 || r.billId ? 'debit-note' : 'before-bill' })
+/** Goods back to the supplier on a purchase order (lines by the order's line number); raises the debit note. */
+export const purchaseReturnOnServer = (b: { poId: string; reason: string; lines: { lineNo: number; qty: number }[] }) =>
+  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { poId: b.poId, reason: b.reason.trim(), lines: b.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty) })) })
+
 export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; allocations: { billId: string; amount: number }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
 
@@ -712,7 +730,7 @@ export interface IntercoPeer { companyId: string; name: string; canPost: boolean
 export interface IntercoCharge { id: string; docNo: string; direction: 'out' | 'in'; peerCompany: string; peerName: string; date: string; branchId: string; memo: string; account: string; net: string; vat: string; total: string; settled: string; open: string; journalId: string }
 export interface IntercoNetting { id: string; docNo: string; peerCompany: string; peerName: string; date: string; amount: string }
 export const intercoOnServer = () => api<{ companies: IntercoPeer[]; charges: IntercoCharge[]; nettings: IntercoNetting[] }>('GET', '/interco')
-export const intercoChargeOnServer = (b: { toCompanyId: string; date?: string; memo: string; net: string; vat: boolean; incomeAccount?: string }) =>
+export const intercoChargeOnServer = (b: { toCompanyId: string; date?: string; memo: string; net: string; vat: boolean; incomeAccount?: string; branchId?: string }) =>
   api<{ docNo: string; total: string; message: string }>('POST', '/interco/charges', b)
 export const intercoNetOnServer = (b: { companyId: string; date?: string; amount?: string }) => api<{ docNo: string; amount: string; message: string }>('POST', '/interco/net', b)
 

@@ -262,16 +262,20 @@ export function BankDrawer({ pick }: { pick?: string }) {
 
 /** Finance › Group Companies on the server: charges between companies of the group (booked in both), balances and netting. */
 export function IntercoServerPage() {
-  const { idx, serverAct, can } = useApp()
+  const { idx, serverAct, can, prefs, branchesAllowed } = useApp()
+  // the branch the charge is booked on decides its emirate on the VAT return, so it is chosen on the form:
+  // the branch picked in the top bar, else the first the user may post in
+  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const defBranch = prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''
   const [v, setV] = useState<{ companies: IntercoPeer[]; charges: IntercoCharge[]; nettings: IntercoNetting[] } | null>(null)
   const [err, setErr] = useState('')
-  const [ch, setCh] = useState<{ toCompanyId: string; memo: string; net: string; vat: boolean; date: string } | null>(null)
+  const [ch, setCh] = useState<{ toCompanyId: string; memo: string; net: string; vat: boolean; date: string; branchId?: string } | null>(null)
   const [nt, setNt] = useState<{ peer: IntercoPeer; amount: string; date: string } | null>(null)
   const load = () => intercoOnServer().then(x => { setV(x); setErr('') }, e => setErr((e as Error).message))
   useEffect(() => { void load() }, [idx.data])
   const peers = v?.companies ?? []
   const postable = peers.filter(p => p.actions.includes('charge'))
-  const raise = () => ch && void serverAct(() => intercoChargeOnServer({ toCompanyId: ch.toCompanyId, memo: ch.memo, net: ch.net, vat: ch.vat, date: ch.date }), r => r.message).then(r => { if (r) { setCh(null); void load() } })
+  const raise = () => ch && void serverAct(() => intercoChargeOnServer({ toCompanyId: ch.toCompanyId, memo: ch.memo, net: ch.net, vat: ch.vat, date: ch.date, ...((ch.branchId ?? defBranch) ? { branchId: ch.branchId ?? defBranch } : {}) }), r => r.message).then(r => { if (r) { setCh(null); void load() } })
   const net = () => nt && void serverAct(() => intercoNetOnServer({ companyId: nt.peer.companyId, amount: nt.amount, date: nt.date }), r => r.message).then(r => { if (r) { setNt(null); void load() } })
   const vat = ch ? Math.round(Number(ch.net || 0) * 5) / 100 : 0
   return (
@@ -309,6 +313,7 @@ export function IntercoServerPage() {
         <div className="form-grid flat">
           <Field label="Charge to"><select value={ch.toCompanyId} onChange={e => setCh({ ...ch, toCompanyId: e.target.value })} data-testid="icx-to">{postable.map(p => <option key={p.companyId} value={p.companyId}>{p.name}</option>)}</select></Field>
           <Field label="Date"><input type="date" value={ch.date} max={today()} onChange={e => setCh({ ...ch, date: e.target.value })} data-testid="icx-date" /></Field>
+          {myBranches.length > 1 && <Field label="Branch" hint="Books the income here; its emirate goes on the VAT return"><select value={ch.branchId ?? defBranch} onChange={e => setCh({ ...ch, branchId: e.target.value })} data-testid="icx-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           <Field label="For" hint="Shown in both companies' books"><input autoFocus value={ch.memo} onChange={e => setCh({ ...ch, memo: e.target.value })} placeholder="e.g. Shared warehouse rent, December" data-testid="icx-memo" /></Field>
           <Field label="Amount before VAT (AED)"><input type="number" min={0} step="0.01" value={ch.net} onChange={e => setCh({ ...ch, net: e.target.value })} data-testid="icx-net" /></Field>
           <label className="check-row"><input type="checkbox" checked={ch.vat} onChange={e => setCh({ ...ch, vat: e.target.checked })} data-testid="icx-vat" /> Add VAT at 5% (separate TRNs; leave off inside one VAT group)</label>

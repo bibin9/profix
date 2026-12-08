@@ -77,8 +77,13 @@ export const CHART: Account[] = [
   { code: '6970', name: 'Inter-company Charges', type: 'Expense', system: true },
 ]
 
-export type SourceKind = 'po' | 'transfer' | 'so' | 'srn' | 'bill' | 'payment' | 'payroll' | 'journal' | 'opening' | 'pdc' | 'ste' | 'invoice' | 'wo' | 'sco' | 'advance' | 'cadvance' | 'lc'
-export interface JournalLine { account: string; debit: number; credit: number; cc?: string }
+export type SourceKind = 'po' | 'transfer' | 'so' | 'srn' | 'bill' | 'payment' | 'payroll' | 'journal' | 'opening' | 'pdc' | 'ste' | 'invoice' | 'wo' | 'sco' | 'advance' | 'cadvance' | 'lc' | 'prn'
+export interface JournalLine { account: string; debit: number; credit: number; cc?: string; br?: string }
+/** Journal lines of one branch (server books tag each line with its branch); 'all' or untagged books keep every line. */
+export function entriesForBranch(entries: JournalEntry[], branch: string): JournalEntry[] {
+  if (!branch || branch === 'all' || !entries.some(e => e.lines.some(l => l.br))) return entries
+  return entries.flatMap(e => { const lines = e.lines.filter(l => l.br === branch); return lines.length ? [{ ...e, lines }] : [] })
+}
 export interface JournalEntry { id: string; date: string; docNo: string; ref: string; memo: string; lines: JournalLine[]; source: { kind: SourceKind; id: string } | null; manual?: boolean; cc?: string }
 
 const L = (account: string, debit: number, credit = 0): JournalLine => ({ account, debit: round2(debit), credit: round2(credit) })
@@ -258,16 +263,21 @@ export function trialBalance(idx: Index, entries: JournalEntry[], asOf: string) 
   return { rows, dr, cr, balanced: Math.abs(dr - cr) < 0.01 }
 }
 
-export function profitAndLoss(idx: Index, entries: JournalEntry[], from: string, to: string) {
+/** Income outside trading (other income, exchange gains and losses, discounts received: 4100 and up), as the server's P&L shows it. */
+export const isOtherIncome = (a: { code: string; type: string }) => a.type === 'Income' && a.code >= '4100'
+export function profitAndLoss(idx: Index, entries: JournalEntry[], from: string, to: string, o: { otherIncome?: boolean } = {}) {
   const b = balances(idx, entries, from, to)
   const pick = (t: Account['type']) => idx.data.accounts.filter(a => a.type === t).map(a => ({ code: a.code, name: a.name, amount: round2(t === 'Income' ? -(b.get(a.code)?.net ?? 0) : b.get(a.code)?.net ?? 0) })).filter(r => r.amount)
-  const income = pick('Income'), exp = pick('Expense')
+  const allIncome = pick('Income'), exp = pick('Expense')
+  // with otherIncome, non-trading income comes below gross profit (server build); otherwise all income is revenue (demo)
+  const other = o.otherIncome ? allIncome.filter(r => isOtherIncome({ code: r.code, type: 'Income' })) : []
+  const income = o.otherIncome ? allIncome.filter(r => !isOtherIncome({ code: r.code, type: 'Income' })) : allIncome
   // cost of sales: accounts under Purchase Accounts or Direct Expenses (by default every 5xxx account)
   const direct = new Set(idx.data.accounts.filter(a => isDirectExpense(idx.data, a)).map(a => a.code))
   const cogs = exp.filter(r => direct.has(r.code)), opex = exp.filter(r => !direct.has(r.code))
   const sum = (a: { amount: number }[]) => round2(a.reduce((s, r) => s + r.amount, 0))
-  const revenue = sum(income), cost = sum(cogs), gross = round2(revenue - cost), op = sum(opex), net = round2(gross - op)
-  return { income, cogs, opex, revenue, cost, gross, op, net }
+  const revenue = sum(income), cost = sum(cogs), gross = round2(revenue - cost), otherTotal = sum(other), op = sum(opex), net = round2(gross + otherTotal - op)
+  return { income, cogs, opex, revenue, cost, gross, op, net, other, otherTotal }
 }
 
 export function balanceSheet(idx: Index, entries: JournalEntry[], asOf: string) {
@@ -286,13 +296,13 @@ export function balanceSheet(idx: Index, entries: JournalEntry[], asOf: string) 
 /** Lines posted to one account, oldest first, with a running balance (debit positive). */
 export function ledgerFor(entries: JournalEntry[], account: string, from: string, to: string) {
   let opening = 0
-  const lines: { id: string; date: string; docNo: string; ref: string; memo: string; debit: number; credit: number; balance: number; source: JournalEntry['source'] }[] = []
+  const lines: { id: string; date: string; docNo: string; ref: string; memo: string; debit: number; credit: number; balance: number; source: JournalEntry['source']; br?: string; cc?: string }[] = []
   const asc = [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)))
   for (const e of asc) for (const l of e.lines) {
     if (l.account !== account) continue
     if (e.date < from) { opening += l.debit - l.credit; continue }
     if (e.date > to) continue
-    lines.push({ id: e.id + '|' + lines.length, date: e.date, docNo: e.docNo, ref: e.ref, memo: e.memo, debit: l.debit, credit: l.credit, balance: 0, source: e.source })
+    lines.push({ id: e.id + '|' + lines.length, date: e.date, docNo: e.docNo, ref: e.ref, memo: e.memo, debit: l.debit, credit: l.credit, balance: 0, source: e.source, br: l.br, cc: l.cc ?? e.cc })
   }
   let run = round2(opening)
   for (const x of lines) { run = round2(run + x.debit - x.credit); x.balance = run }

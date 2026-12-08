@@ -50,7 +50,7 @@ test('the Sharjah warehouse receives part of the order; stock and Goods Received
   assert.equal(await bal('2150'), -1050) // 60 × 17.50 owed for goods received, not yet billed
   const over = await send('POST', `/api/purchase-orders/${po}/receive`, { lines: [{ lineNo: 1, qty: 41 }] }, WH)
   assert.equal(over.statusCode, 409); assert.match(over.json().message, /only 40 is still due/)
-  assert.deepEqual((await get(`/api/purchase-orders/${po}`, WH)).json().actions, ['receive']) // closing an order is a buyer's call
+  assert.deepEqual((await get(`/api/purchase-orders/${po}`, WH)).json().actions, ['receive', 'return']) // closing an order is a buyer's call; goods received can go back
   assert.deepEqual((await get(`/api/purchase-orders/${po}`, FIN)).json().actions, ['close', 'bill'])
   // A Dubai salesperson cannot see or receive a Sharjah order.
   assert.equal((await get(`/api/purchase-orders/${po}`, SAL)).statusCode, 403)
@@ -60,12 +60,15 @@ test('the bill can cover only what was received; a duplicate supplier invoice is
   const tooMuch = await send('POST', '/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'NG-1001', poId: po, lines: [{ poLineNo: 1, qty: 61 }] }, FIN)
   assert.equal(tooMuch.statusCode, 409); assert.match(tooMuch.json().message, /only 60 has been received/)
   assert.equal((await send('POST', '/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'NG-1001', poId: po, lines: [{ poLineNo: 2, qty: 1 }] }, FIN)).statusCode, 409)
-  // The supplier charged 17.60 instead of 17.50: 6.00 price difference.
+  // The supplier charged 17.60 instead of 17.50: 6.00 price difference. All 60 are still in stock, so it is part of
+  // their cost (IAS 2), not a purchase price difference in the P&L.
+  const inv0 = await bal('1300')
   const r = await send('POST', '/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'NG-1001', poId: po, lines: [{ poLineNo: 1, qty: 60, unitPrice: '17.60' }] }, FIN)
   assert.equal(r.statusCode, 200, r.body)
   assert.equal(r.json().subtotal, '1056.00'); assert.equal(r.json().vat, '52.80'); assert.equal(r.json().total, '1108.80')
   assert.equal(await bal('2150'), 0)
-  assert.equal(await bal('5050'), 6)
+  assert.equal(await bal('5050'), 0)
+  assert.equal(Math.round((await bal('1300') - inv0) * 100) / 100, 6)
   assert.equal(await bal('1410'), 52.8)
   assert.equal(await bal('2100'), -1108.8)
   const dup = await send('POST', '/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'ng-1001', lines: [{ account: '6200', unitPrice: '10' }], branchId: 'BR-SHJ' }, FIN)

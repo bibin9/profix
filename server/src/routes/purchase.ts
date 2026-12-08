@@ -6,7 +6,7 @@ import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
-import { postJournal, type PostLine } from '../ledger.js'
+import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers } from '../stock.js'
 import { me } from '../app.js'
 import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn } from '../fx.js'
@@ -55,7 +55,7 @@ async function purchaseTax(tx: Tx, companyId: string, vatTreatment: string, give
   return taxCode(tx, companyId, code)
 }
 
-interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string }
+interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string; returned: string }
 interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; lines: POLine[] }
 
 async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
@@ -67,7 +67,7 @@ async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | nu
   if (!r.rows[0]) return null
   const l = await tx.query<POLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
-            l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty AS "toBill"
+            l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned
        FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no`, [companyId, id])
   return { ...r.rows[0], lines: l.rows }
 }
@@ -83,6 +83,8 @@ function poActions(p: Principal, o: PODoc) {
   if (o.status === 'open' && !received && create && inBranch) a.push('cancel')
   if (o.status === 'partly_received' && create && inBranch) a.push('close')
   if (toBill && can(p, 'finance', 'create')) a.push('bill')
+  // goods received and not yet sent back can be returned to the supplier
+  if (o.lines.some(l => D(l.received).gt(l.returned ?? 0)) && post && inBranch) a.push('return')
   return a
 }
 
@@ -361,7 +363,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
       lines: z.array(z.object({
         poLineNo: z.number().int().positive().optional(), sku: z.string().trim().optional(), batches: z.array(BatchInZ).max(200).optional(), account: z.string().optional(), description: z.string().max(300).default(''),
         qty: decIn('Quantity', 4, true).default(D(1)), unitPrice: decIn('Unit price', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(),
+        costCentre: z.string().trim().max(40).nullish(),
       })).min(1).max(500),
+      // the cost centre for the whole bill (a line's own wins; else the item's, the supplier's, then the branch's)
+      costCentre: z.string().trim().max(40).nullish(),
       // Landed cost: other suppliers' charges for these goods, each owed to its own supplier and added to item cost.
       allocateBy: z.enum(['value', 'qty']).default('value'),
       charges: z.array(z.object({
@@ -432,8 +437,16 @@ export async function purchaseRoutes(app: FastifyInstance) {
         throw e
       }
       const jl: PostLine[] = []
+      const ccs = new Map<string, string>()
+      for (const c of new Set([b.costCentre, ...b.lines.map(l => l.costCentre)].filter((x): x is string => !!x)))
+        ccs.set(c, (await checkListValue(tx, p.companyId, 'cost_centre', c)).code)
+      const iccs = await itemCostCentres(tx, p.companyId, prepared.flatMap(l => l.poLine?.sku ?? l.item?.sku ?? []))
+      const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
       for (const [i, l] of prepared.entries()) {
         const c = calc.lines[i]!
+        const own = b.lines[i]!.costCentre || b.costCentre
+        const sku = l.poLine?.sku ?? l.item?.sku
+        const cc: Pick<PostLine, 'costCentre' | 'ccDefault'> = own ? { costCentre: ccs.get(own)! } : { ccDefault: sku ? iccs.get(sku) ?? null : null }
         await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, po_line_no, sku, account, description, qty, unit_price, tax_code, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [p.companyId, id, i + 1, l.poLine?.lineNo ?? null, l.poLine?.sku ?? l.item?.sku ?? null, l.account ?? null, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, c.taxable.toFixed(2), c.vat.toFixed(2)])
         if (l.item?.stock) {
@@ -442,21 +455,40 @@ export async function purchaseRoutes(app: FastifyInstance) {
             { sku: l.item.sku, wh: goodsWh!, qty: l.qty, unitCost: c.taxable.div(l.qty), kind: 'receipt', newStock: true, batches: l.item.batches })
           jl.push({ purpose: 'inventory', debit: r.value })
           const diff = c.taxable.minus(r.value)
-          if (diff.gt(0)) jl.push({ purpose: 'price_diff', debit: diff })
-          if (diff.lt(0)) jl.push({ purpose: 'price_diff', credit: diff.neg() })
+          if (diff.gt(0)) jl.push({ purpose: 'price_diff', debit: diff, ...cc })
+          if (diff.lt(0)) jl.push({ purpose: 'price_diff', credit: diff.neg(), ...cc })
         } else if (l.item) {
           // a service or non-stock item is a cost straight away
-          jl.push({ purpose: 'cogs', debit: c.taxable, narration: l.description })
+          jl.push({ purpose: 'cogs', debit: c.taxable, narration: l.description, ...cc })
         } else if (l.poLine) {
           // Clear GRNI at the value the goods were received at; the rest is a price difference.
           const received = r2(l.qty.mul(l.poLine.unitPrice))
           jl.push({ purpose: 'grni', debit: received, partyId: s.id })
           const diff = c.taxable.minus(received)
-          if (diff.gt(0)) jl.push({ purpose: 'price_diff', debit: diff })
-          if (diff.lt(0)) jl.push({ purpose: 'price_diff', credit: diff.neg() })
+          // IAS 2: the price actually paid is the cost of the goods. The part of a price difference on goods still
+          // in stock goes into their cost (average or FIFO layers); only the part on goods already sold or used is
+          // a purchase price difference in the P&L.
+          let toStock = D(0)
+          if (!diff.isZero()) {
+            await tx.query('INSERT INTO item_cost (company_id, sku) VALUES ($1,$2) ON CONFLICT DO NOTHING', [p.companyId, l.poLine.sku])
+            const cost = (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, l.poLine.sku])).rows[0]!
+            const held = Decimal.min(D(cost.qty), l.qty)
+            const part = held.gt(0) ? r2(diff.mul(held).div(l.qty)) : D(0)
+            // never take the average cost below nil (a very large credit is left in the P&L)
+            if (!part.isZero() && D(cost.avg_cost).mul(cost.qty).plus(part).gte(0)) {
+              toStock = part
+              if (fifo) await addCostToLayers(tx, p.companyId, l.poLine.sku, toStock, held)
+              else await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, l.poLine.sku, D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4).toFixed(4)])
+            }
+          }
+          if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
+          if (toStock.lt(0)) jl.push({ purpose: 'inventory', credit: toStock.neg() })
+          const pd = diff.minus(toStock)
+          if (pd.gt(0)) jl.push({ purpose: 'price_diff', debit: pd, ...cc })
+          if (pd.lt(0)) jl.push({ purpose: 'price_diff', credit: pd.neg(), ...cc })
           await tx.query('UPDATE purchase_order_line SET billed_qty = billed_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, po!.id, l.poLine.lineNo, l.qty.toFixed(4)])
         } else {
-          jl.push({ account: l.account, debit: c.taxable, narration: l.description })
+          jl.push({ account: l.account, debit: c.taxable, narration: l.description, ...cc })
         }
         if (c.vat.gt(0)) {
           jl.push({ purpose: 'vat_in', debit: c.vat })
@@ -465,7 +497,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       }
       jl.push({ purpose: 'ap', credit: payable, partyId: s.id })
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'purchase_bill', sourceId: id,
-        narration: `Bill ${docNo} (${b.supplierInvoiceNo}) from ${s.name}`, lines: jl })
+        narration: `Bill ${docNo} (${b.supplierInvoiceNo}) from ${s.name}`, costCentre: await partyCostCentre(tx, p.companyId, s.id), lines: jl })
       await audit(tx, p, 'post', 'purchase_bill', id, null, { docNo, supplierInvoiceNo: b.supplierInvoiceNo, supplierId: s.id, total: payable.toFixed(2) }, req.ip)
       const landed = b.charges.length
         ? await postLandedCharges(tx, p, { billId: id, billNo: docNo, date: b.date, branchId, allocateBy: b.allocateBy, charges: b.charges,

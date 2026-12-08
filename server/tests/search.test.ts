@@ -30,7 +30,7 @@ test('search finds items, customers and documents by number or name, grouped by 
   assert.equal(group(dn, 'delivery-notes')?.hits[0]?.ref, shj.id)
   // a customer's name finds the customer and their documents
   const name = (await get('/api/customers/c4', o)).json().name as string
-  const byName = await search(name.split(' ')[0], o)
+  const byName = await search(name.split(' ')[0]!, o)
   assert.ok(group(byName, 'customers')?.hits.some(h => h.id === 'c4'))
   assert.ok(group(byName, 'invoices')?.hits.some(h => h.id === dxb.id))
   // accounts for finance roles
