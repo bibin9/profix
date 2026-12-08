@@ -252,9 +252,9 @@ function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed, required
 }
 
 /** "+ New bank account" from a payment or receipt screen: the bank is added and picked, without leaving the screen. */
-export function BankDrawer({ pick }: { pick?: string }) {
+export function BankDrawer({ pick, typed }: { pick?: string; typed?: string }) {
   const { serverAct, closeDrawer, setPicked, toast } = useApp()
-  const [f, setFf] = useState(blankBank())
+  const [f, setFf] = useState(() => ({ ...blankBank(), bankName: typed?.trim() ?? '' }))
   const set = (k: keyof BankForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFf(x => ({ ...x, [k]: e.target.value }))
   const save = () => {
     const miss = bankMissing(f)

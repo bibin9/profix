@@ -37,7 +37,9 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
         rest.onKeyDown?.(e)
       }} onChange={e => {
         if (e.target.value !== NEW) { onChange(e.target.value); return }
-        const t = uid('pick'); setToken(t); openDrawer({ ...k.make(t, accountType), keep: true })
+        // the dropdown search leaves what was typed on the list (data-typed): the new record starts with it
+        const typed = e.target.dataset.typed?.trim()
+        const t = uid('pick'); setToken(t); openDrawer({ ...k.make(t, accountType), keep: true, ...(typed ? { typed } : {}) })
       }}>
         {/* "+ New …" right under the blank "Choose …" line, so a long list never buries it (8 Dec) */}
         {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>+ New {k.label}…</option> : null)}

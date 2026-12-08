@@ -165,7 +165,7 @@ test('finance: receipt bank account and bill supplier and expense account as pop
   await popup(page).getByTestId('acc-name').fill(`Quick Expense ${n}`)
   await shot(page, 'qc-08-bill-new-account-popup')
   await popup(page).getByRole('button', { name: /Create|Add/ }).last().click()
-  await expect(page.locator('.toast').last()).toContainText('Account created')
+  await expect(page.locator('.toast').last()).toContainText(/Account \d+ created/)
   await expect(acc.locator('option:checked')).toContainText(`Quick Expense ${n}`)
   await closeAll(page)
 })
@@ -249,5 +249,24 @@ test('"+ New …" is the first choice in the list, not buried under the records'
   await page.getByTestId('line-add-item').selectOption(NEW)
   const cat = await popup(page).getByTestId('item-category').locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))
   expect(cat.indexOf(NEW)).toBeLessThanOrEqual(1)
+  await closeAll(page)
+})
+
+test('what was typed in the dropdown search before "+ New …" is the new record\'s name in the popup', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  // the dropdown search leaves the typed text on the list as data-typed, just before it picks "+ New …"
+  const pickNew = async (id: string, typed: string) => { await page.getByTestId(id).evaluate((el, t) => { (el as HTMLElement).dataset.typed = t }, typed); await page.getByTestId(id).selectOption(NEW) }
+  await pickNew('so-customer', 'Palm Fit-Out ')
+  await expect(popup(page).locator('.field', { hasText: 'Company name' }).locator('input')).toHaveValue('Palm Fit-Out')
+  await shot(page, 'qc-14-typed-name-prefilled')
+  await page.keyboard.press('Escape')
+  await pickNew('line-add-item', 'Track light 30W')
+  await expect(popup(page).locator('.field', { hasText: 'Item name' }).locator('input')).toHaveValue('Track light 30W')
+  // a value list inside the popup: stock category
+  await popup(page).getByTestId('item-category').evaluate(el => { (el as HTMLElement).dataset.typed = 'Track Lights' })
+  await popup(page).getByTestId('item-category').selectOption(NEW)
+  await expect(page.getByTestId('item-category-new-name')).toHaveValue('Track Lights')
   await closeAll(page)
 })

@@ -94,8 +94,9 @@ export function defaultFilters(): Omit<Filters, 'branch' | 'warehouse'> {
 }
 
 export interface Route { module: ModuleId; page?: string }
-/** keep: the drawer underneath stays mounted (hidden) while this one is open, so a half-filled document keeps its entries. */
-export type DrawerSpec = { keep?: boolean } & (
+/** keep: the drawer underneath stays mounted (hidden) while this one is open, so a half-filled document keeps its entries.
+ *  typed: what the user typed in a dropdown's search before choosing "+ New …"; the new record's name starts with it. */
+export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string } | { kind: 'item-edit'; sku: string }
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
   | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number } }
