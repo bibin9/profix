@@ -1,7 +1,7 @@
 import { HelpPage } from './components/Help'
 import { AppProvider, useApp } from './lib/store'
 import { useEffect, useState } from 'react'
-import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia } from './Shell'
+import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia, GlobalSearch } from './Shell'
 import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
 import { Tour } from './components/Tour'
@@ -86,8 +86,11 @@ function Main() {
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
   else if (route.module === 'reports') {
     const rp = route.page ?? defaultPage('reports')
+    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance'].includes(rp))
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
       : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'library' ? <ReportLibrary /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
+    // the home page: one box that searches everything, above the dashboard (8 Dec request)
+    if (landing && SERVER) page = <><div className="home-search-wrap"><GlobalSearch home /></div>{page}</>
   }
   else if (route.module === 'masters') page = <MastersHome key={route.page ?? 'home'} group={route.page ?? 'home'} />
   else if (route.module === 'transactions') page = <TransactionsHub key={route.page ?? 'home'} group={route.page ?? 'home'} />

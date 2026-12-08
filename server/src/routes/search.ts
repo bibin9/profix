@@ -1,0 +1,123 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { withCompany } from '../db.js'
+import { can, type Principal } from '../access.js'
+import { me } from '../app.js'
+
+/**
+ * Search everything at once: masters (items, customers, suppliers, accounts) and documents (quotations, orders,
+ * invoices, delivery notes, credit notes, receipts, purchase orders, goods receipts, bills, payments, transfers,
+ * enquiries, deals, journals). Each kind is searched only when the role may see it, and documents only in the
+ * branches the user works in. Answers grouped by kind, newest first, a few per kind.
+ */
+interface Source {
+  type: string; label: string
+  allowed: (p: Principal) => boolean
+  /** $1 company, $2 the text (already %-wrapped), $3 branch ids or null for all, $4 the limit. Returns id, title, sub, date, ref. */
+  sql: string
+}
+const PARTY_VIEW = (k: 'sales' | 'procurement') => (p: Principal) => can(p, 'crm', 'view') || can(p, k, 'view')
+const SALES = (p: Principal) => can(p, 'sales', 'view') || can(p, 'finance', 'view')
+const CRM = (p: Principal) => can(p, 'crm', 'view') || can(p, 'sales', 'view')
+/** Masters, enquiries and deals belong to no branch: $3 is still bound, so name its type. */
+const ANY_BR = `($3::text[] IS NULL OR TRUE)`
+const BR = (col: string) => `($3::text[] IS NULL OR ${col} = ANY($3))`
+const WH_BR = (wh: string) => `($3::text[] IS NULL OR EXISTS (SELECT 1 FROM warehouse w WHERE w.company_id=$1 AND w.id=${wh} AND w.branch_id = ANY($3)))`
+
+export const SOURCES: Source[] = [
+  { type: 'items', label: 'Items', allowed: p => can(p, 'inventory', 'view') || can(p, 'sales', 'view'),
+    sql: `SELECT sku AS id, sku || ' · ' || name AS title, concat_ws(' · ', NULLIF(barcode, ''), category, NULLIF(brand, ''), CASE WHEN active THEN NULL ELSE 'inactive' END) AS sub, NULL::date AS date, NULL AS ref
+            FROM item WHERE company_id=$1 AND ${ANY_BR} AND (sku ILIKE $2 OR name ILIKE $2 OR barcode ILIKE $2 OR part_number ILIKE $2 OR old_code ILIKE $2 OR EXISTS (SELECT 1 FROM item_barcode b WHERE b.company_id=$1 AND b.sku=item.sku AND b.barcode ILIKE $2))
+           ORDER BY active DESC, sku LIMIT $4` },
+  { type: 'customers', label: 'Customers', allowed: PARTY_VIEW('sales'),
+    sql: `SELECT id, name AS title, concat_ws(' · ', code, NULLIF(city, ''), NULLIF(phone, ''), CASE WHEN active THEN NULL ELSE 'inactive' END) AS sub, NULL::date AS date, NULL AS ref
+            FROM party WHERE company_id=$1 AND ${ANY_BR} AND kind='customer' AND (name ILIKE $2 OR code ILIKE $2 OR phone ILIKE $2 OR email ILIKE $2 OR trn ILIKE $2 OR contact ILIKE $2)
+           ORDER BY active DESC, name LIMIT $4` },
+  { type: 'suppliers', label: 'Suppliers', allowed: PARTY_VIEW('procurement'),
+    sql: `SELECT id, name AS title, concat_ws(' · ', code, NULLIF(city, ''), NULLIF(phone, ''), CASE WHEN active THEN NULL ELSE 'inactive' END) AS sub, NULL::date AS date, NULL AS ref
+            FROM party WHERE company_id=$1 AND ${ANY_BR} AND kind='supplier' AND (name ILIKE $2 OR code ILIKE $2 OR phone ILIKE $2 OR email ILIKE $2 OR trn ILIKE $2 OR contact ILIKE $2)
+           ORDER BY active DESC, name LIMIT $4` },
+  { type: 'accounts', label: 'Accounts', allowed: p => can(p, 'finance', 'view'),
+    sql: `SELECT code AS id, code || ' · ' || name AS title, initcap(type::text) AS sub, NULL::date AS date, NULL AS ref
+            FROM account WHERE company_id=$1 AND ${ANY_BR} AND (code ILIKE $2 OR name ILIKE $2) ORDER BY code LIMIT $4` },
+  { type: 'quotations', label: 'Quotations', allowed: SALES,
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, d.status::text) AS sub, d.doc_date AS date, NULL AS ref
+            FROM quotation d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'sales-orders', label: 'Sales orders', allowed: SALES,
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, NULLIF(d.customer_ref, ''), d.status::text) AS sub, d.doc_date AS date, NULL AS ref
+            FROM sales_order d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.customer_ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'invoices', label: 'Sales invoices', allowed: SALES,
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, NULLIF(d.customer_ref, ''), 'AED ' || to_char(d.total, 'FM999,999,990.00'), CASE WHEN d.paid + d.credited >= d.total THEN 'paid' ELSE 'unpaid' END) AS sub, d.doc_date AS date, NULL AS ref
+            FROM sales_invoice d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.customer_ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'delivery-notes', label: 'Delivery notes', allowed: SALES,
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, 'for ' || v.doc_no) AS sub, d.doc_date AS date, d.invoice_id AS ref
+            FROM delivery_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('v.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'credit-notes', label: 'Credit notes', allowed: SALES,
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, 'against ' || v.doc_no) AS sub, d.doc_date AS date, NULL AS ref
+            FROM credit_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('v.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'receipts', label: 'Customer receipts', allowed: p => can(p, 'finance', 'view') || can(p, 'sales', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, NULLIF(d.reference, ''), 'AED ' || to_char(d.amount, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM customer_receipt d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.reference ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'enquiries', label: 'Enquiries', allowed: CRM,
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, d.subject, d.status::text) AS sub, d.doc_date AS date, NULL AS ref
+            FROM enquiry d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
+           WHERE d.company_id=$1 AND ${ANY_BR} AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.subject ILIKE $2) ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'deals', label: 'Pipeline deals', allowed: CRM,
+    sql: `SELECT d.id, d.doc_no || ' · ' || d.title AS title, concat_ws(' · ', c.name, d.stage::text) AS sub, NULL::date AS date, NULL AS ref
+            FROM deal d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
+           WHERE d.company_id=$1 AND ${ANY_BR} AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.title ILIKE $2) ORDER BY d.doc_no DESC LIMIT $4` },
+  { type: 'purchase-orders', label: 'Purchase orders', allowed: p => can(p, 'procurement', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, NULLIF(d.supplier_ref, ''), d.status::text) AS sub, d.doc_date AS date, NULL AS ref
+            FROM purchase_order d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.supplier_ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'goods-receipts', label: 'Goods receipts', allowed: p => can(p, 'procurement', 'view') || can(p, 'inventory', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, 'for ' || o.doc_no, NULLIF(d.delivery_note, '')) AS sub, d.doc_date AS date, d.po_id AS ref
+            FROM goods_receipt d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id JOIN purchase_order o ON o.company_id=d.company_id AND o.id=d.po_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.delivery_note ILIKE $2) AND ${WH_BR('d.wh')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'bills', label: 'Purchase bills', allowed: p => can(p, 'finance', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, NULLIF(d.supplier_invoice_no, ''), 'AED ' || to_char(d.total, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM purchase_bill d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.supplier_invoice_no ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'supplier-payments', label: 'Supplier payments', allowed: p => can(p, 'finance', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, NULLIF(d.reference, ''), 'AED ' || to_char(d.amount, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM supplier_payment d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.reference ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'transfers', label: 'Transfers', allowed: p => can(p, 'inventory', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', f.name || ' → ' || t.name, d.status::text) AS sub, d.doc_date AS date, NULL AS ref
+            FROM transfer d JOIN warehouse f ON f.company_id=d.company_id AND f.id=d.from_wh JOIN warehouse t ON t.company_id=d.company_id AND t.id=d.to_wh
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR f.name ILIKE $2 OR t.name ILIKE $2) AND ($3::text[] IS NULL OR f.branch_id = ANY($3) OR t.branch_id = ANY($3))
+           ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'journals', label: 'Journals', allowed: p => can(p, 'finance', 'view'),
+    sql: `SELECT j.source_id AS id, j.doc_no AS title, j.narration AS sub, j.journal_date AS date, NULL AS ref
+            FROM journal j WHERE j.company_id=$1 AND j.source_type='manual' AND (j.doc_no ILIKE $2 OR j.narration ILIKE $2) AND (j.branch_id IS NULL OR ${BR('j.branch_id')})
+           ORDER BY j.journal_date DESC, j.doc_no DESC LIMIT $4` },
+]
+
+export interface SearchGroup { type: string; label: string; hits: { id: string; title: string; sub: string; date: string | null; ref: string | null }[] }
+
+export async function searchRoutes(app: FastifyInstance) {
+  const db = app.db
+  app.get('/search', async req => {
+    const p = me(req)
+    const q = z.object({ q: z.string().trim().max(80).default(''), limit: z.coerce.number().int().min(1).max(20).default(6) }).parse(req.query)
+    if (q.q.length < 2 && !/^\d+$/.test(q.q)) return { q: q.q, groups: [] as SearchGroup[] }
+    const like = `%${q.q.replace(/[\\%_]/g, c => `\\${c}`)}%`
+    const branches = p.branches === 'all' ? null : p.branches
+    const groups = await withCompany(db, p.companyId, async tx => {
+      const out: SearchGroup[] = []
+      for (const s of SOURCES) {
+        if (!s.allowed(p)) continue
+        const r = await tx.query<{ id: string; title: string; sub: string | null; date: string | Date | null; ref: string | null }>(s.sql, [p.companyId, like, branches, q.limit])
+        if (r.rows.length) out.push({ type: s.type, label: s.label, hits: r.rows.map(x => ({ id: x.id, title: x.title, sub: x.sub ?? '', date: x.date == null ? null : (x.date instanceof Date ? x.date.toISOString() : String(x.date)).slice(0, 10), ref: x.ref })) })
+      }
+      return out
+    })
+    return { q: q.q, groups }
+  })
+}

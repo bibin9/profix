@@ -8,7 +8,9 @@ import { Notifications } from './components/Notifications'
 import { companyHidesPage, isAdvanced } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
-import { cx } from './lib/util'
+import { cx, fmtDate } from './lib/util'
+import { api } from './lib/server'
+import type { SearchGroup } from './lib/server'
 import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
 import { REPORT_PAGE_GROUP } from './reports/builder'
 import { TRANSACTIONS, REPORT_GROUPS, TX_GROUPS } from './lib/transactions'
@@ -253,20 +255,48 @@ function useFold() {
 }
 
 interface Hit { group: string; label: string; sub: string; open: () => void }
-function GlobalSearch() {
-  const { idx, openDrawer, toast } = useApp()
+/** What a search result of each kind opens. */
+const SEARCH_OPEN: Record<string, (h: { id: string; ref: string | null }) => DrawerSpec> = {
+  items: h => ({ kind: 'item', sku: h.id }), customers: h => ({ kind: 'party', type: 'customers', id: h.id }), suppliers: h => ({ kind: 'party', type: 'suppliers', id: h.id }),
+  accounts: h => ({ kind: 'account', code: h.id }), quotations: h => ({ kind: 'quote', id: h.id }), 'sales-orders': h => ({ kind: 'so', id: h.id }), invoices: h => ({ kind: 'invoice', id: h.id }),
+  'delivery-notes': h => ({ kind: 'invoice', id: h.ref ?? h.id }), 'credit-notes': h => ({ kind: 'srn', id: h.id }), receipts: h => ({ kind: 'payment', id: h.id }),
+  enquiries: h => ({ kind: 'enquiry', id: h.id }), deals: h => ({ kind: 'deal', id: h.id }), 'purchase-orders': h => ({ kind: 'po', id: h.id }), 'goods-receipts': h => ({ kind: 'po', id: h.ref ?? h.id }),
+  bills: h => ({ kind: 'bill', id: h.id }), 'supplier-payments': h => ({ kind: 'payment', id: h.id }), transfers: h => ({ kind: 'transfer', id: h.id }), journals: h => ({ kind: 'journal', id: h.id }),
+}
+/** On the server: the search runs there over every master and document the user may see (role and branches), a few per kind. */
+function useServerSearch(q: string, on: boolean) {
+  const [res, setRes] = useState<{ q: string; groups: SearchGroup[] } | null>(null)
+  useEffect(() => {
+    const s = q.trim()
+    if (!on || (s.length < 2 && !/^\d+$/.test(s))) { setRes(null); return }
+    let live = true
+    const t = setTimeout(() => { api<{ q: string; groups: SearchGroup[] }>('GET', `/search?q=${encodeURIComponent(s)}`).then(r => { if (live) setRes(r) }, () => { if (live) setRes(null) }) }, 180)
+    return () => { live = false; clearTimeout(t) }
+  }, [q, on])
+  return res
+}
+/** The search box: in the top bar (Ctrl+K or /) and, larger, on the home page. */
+export function GlobalSearch({ home }: { home?: boolean } = {}) {
+  const { idx, openDrawer, toast, server } = useApp()
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState(0)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
+    if (home) return
     const h = (e: KeyboardEvent) => { if ((e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !(e.target as HTMLElement).closest('input,textarea,select'))) { e.preventDefault(); ref.current?.focus() } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
-  }, [])
+  }, [home])
+  const remote = useServerSearch(q, server)
   const hits = useMemo<Hit[]>(() => {
     const s = q.trim().toLowerCase(); if (s.length < 2 && !/^\d+$/.test(s)) return []
     const out: Hit[] = []
     const go = (d: DrawerSpec) => () => { openDrawer(d); setQ(''); setOpen(false) }
+    // on the server its answer is used as soon as it arrives; until then (and in the demo) the books in the browser are searched
+    if (remote && remote.q === q.trim()) {
+      for (const g of remote.groups) for (const h of g.hits) { const to = SEARCH_OPEN[g.type]; if (to) out.push({ group: g.label, label: h.title, sub: [h.sub, h.date ? fmtDate(h.date) : ''].filter(Boolean).join(' · '), open: go(to(h)) }) }
+      return out
+    }
     for (const i of idx.data.items) if (i.sku.toLowerCase().includes(s) || i.name.toLowerCase().includes(s) || i.barcode.includes(s)) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${i.category}`, open: go({ kind: 'item', sku: i.sku }) })
     for (const c of idx.data.customers) if (c.name.toLowerCase().includes(s) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, sub: `${c.code} · ${c.city} · ${c.stage}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
     for (const c of idx.data.suppliers) if (c.name.toLowerCase().includes(s) || c.code.toLowerCase().includes(s)) out.push({ group: 'Suppliers', label: c.name, sub: `${c.code} · ${c.city}`, open: go({ kind: 'party', type: 'suppliers', id: c.id }) })
@@ -280,7 +310,7 @@ function GlobalSearch() {
     const groups = new Map<string, Hit[]>()
     for (const h of out) { const g = groups.get(h.group) ?? []; if (g.length < 5) g.push(h); groups.set(h.group, g) }
     return [...groups.values()].flat()
-  }, [q, idx, openDrawer])
+  }, [q, idx, openDrawer, remote])
   const enter = () => {
     const it = findItem(idx.data.items, q)
     if (it && it.barcode === q.trim()) { openDrawer({ kind: 'item', sku: it.sku }); setQ(''); setOpen(false); return }
@@ -288,9 +318,9 @@ function GlobalSearch() {
     else if (q.trim()) toast('info', `Nothing matches “${q}”.`)
   }
   return (
-    <div className="search" role="combobox" aria-expanded={open && hits.length > 0} aria-haspopup="listbox">
-      <Search size={17} aria-hidden />
-      <input ref={ref} value={q} placeholder={t('Search SKU, barcode, customer, PO, transfer…')} aria-label="Global search" data-testid="global-search"
+    <div className={cx('search', home && 'search-home')} role="combobox" aria-expanded={open && hits.length > 0} aria-haspopup="listbox">
+      <Search size={home ? 20 : 17} aria-hidden />
+      <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search SKU, barcode, customer, PO, transfer…')} aria-label={home ? 'Search everything' : 'Global search'} data-testid={home ? 'home-search' : 'global-search'}
         onChange={e => { setQ(e.target.value); setOpen(true); setSel(0) }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(hits.length - 1, s + 1)) }
@@ -298,10 +328,11 @@ function GlobalSearch() {
           else if (e.key === 'Enter') { e.preventDefault(); enter() }
           else if (e.key === 'Escape') { setQ(''); setOpen(false) }
         }} />
-      <kbd title="Press Ctrl+K (or /) to search">Ctrl K</kbd>
+      {!home && <kbd title="Press Ctrl+K (or /) to search">Ctrl K</kbd>}
       {open && q.trim() && (
         <div className="search-pop" role="listbox">
-          {hits.length === 0 && <div className="search-empty">No matches. Try a SKU (LED-12), a barcode (100002), a customer, or a document number (TRF-0042).</div>}
+          {hits.length === 0 && server && remote?.q !== q.trim() && <div className="search-empty" data-testid="search-pending">Searching…</div>}
+          {hits.length === 0 && !(server && remote?.q !== q.trim()) && <div className="search-empty">No matches. Try a SKU (LED-12), a barcode (100002), a customer, or a document number (TRF-0042).</div>}
           {hits.map((h, i) => (
             <div key={h.group + h.label}>
               {(i === 0 || hits[i - 1].group !== h.group) && <div className="search-group">{h.group}</div>}

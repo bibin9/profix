@@ -22,6 +22,8 @@ export class ApiError extends Error {
 
 /** Requests asked for and answered so far, and how long each took: the loading screen shows the count, and the
  *  timings are kept in the browser (window.__profixLoad) so a slow sign-in can be traced to the list that held it up. */
+/** One kind of record in a global search answer (GET /api/search). */
+export interface SearchGroup { type: string; label: string; hits: { id: string; title: string; sub: string; date: string | null; ref: string | null }[] }
 export const loadStats = { asked: 0, done: 0, timings: [] as { path: string; ms: number; kb: number }[] }
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const t0 = performance.now(); loadStats.asked++

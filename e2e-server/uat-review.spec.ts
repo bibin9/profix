@@ -538,3 +538,42 @@ test('8 Dec request: Quick Create offers a sales invoice and a purchase bill, ea
   await expect(page.getByRole('menuitem', { name: 'Sales Invoice' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Purchase Bill' })).toHaveCount(0)
 })
+
+test('8 Dec request: global search on the home page and in the top bar finds masters and documents, grouped, one click to open; Sales sees only its own', async ({ page }) => {
+  await signIn(page, 'layla')
+  // a bill and an invoice to find (documents the old in-browser search did not cover)
+  const ref = `QA-SRCH-${Date.now() % 100000}`
+  const b = await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Date().toISOString().slice(0, 10), notes: 'QA TEST search', lines: [{ account: '6200', description: 'QA TEST freight', qty: '1', unitPrice: '50.00' }] } })
+  expect(b.status()).toBe(200)
+  const bill = await b.json() as { id: string; docNo: string }
+  const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c4', wh: 'WH-SHJ', deliver: true, lines: [{ sku: 'LED-12', qty: '1', unitPrice: '38' }] } })).json() as { id: string; docNo: string }
+  await page.goto('/#/reports')
+  // home page: the big box, grouped results
+  const home = page.getByTestId('home-search')
+  await expect(home).toBeVisible()
+  await home.fill('LED')
+  await expect(page.locator('.search-home .search-group').first()).toBeVisible()
+  await expect(page.locator('.search-home .search-group', { hasText: 'Items' })).toBeVisible()
+  await shot(page, 'req-search-home-grouped')
+  // a supplier's own invoice number finds the bill; one click opens it
+  await home.fill(ref)
+  await expect(page.locator('.search-home .search-group', { hasText: 'Purchase bills' })).toBeVisible()
+  await page.locator('.search-home .search-hit', { hasText: bill.docNo }).click()
+  await expect(page.locator('.drawer').last()).toContainText(bill.docNo)
+  await shot(page, 'req-search-opens-bill')
+  await closeAll(page)
+  // top bar: an invoice number
+  await page.getByTestId('global-search').fill(inv.docNo)
+  await expect(page.locator('.topbar .search-group', { hasText: 'Sales invoices' })).toBeVisible()
+  await page.getByTestId('global-search').press('Enter')
+  await expect(page.locator('.drawer').last()).toContainText(inv.docNo)
+  await closeAll(page)
+  // Sales (Dubai and Abu Dhabi): no bills at all, and the Sharjah invoice is not found
+  await page.context().clearCookies()
+  await signIn(page, 'aisha')
+  await page.getByTestId('global-search').fill(ref)
+  await expect(page.locator('.topbar .search-empty')).toContainText('No matches')
+  await page.getByTestId('global-search').fill(inv.docNo)
+  await expect(page.locator('.topbar .search-empty')).toContainText('No matches')
+  await shot(page, 'req-search-sales-role-branch')
+})

@@ -2140,3 +2140,10 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .profile-tile > b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .profile-facts > div { display: contents; }
 .profile-tile > b.neg { color: var(--red, #b91c1c); }
+
+/* Home page search: the same search as the top bar, larger, above the dashboard */
+.home-search-wrap { margin: 0 0 24px; }
+.search.search-home { max-width: 760px; width: 100%; height: 52px; border-radius: 12px; padding: 0 16px; font-size: 16px; background: var(--surface, #fff); border: 1px solid var(--field-line, #8a96a8); box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
+.search.search-home input { font-size: 16px; }
+.search.search-home .search-pop { max-height: 60vh; }
+@media print { .home-search-wrap { display: none; } }
