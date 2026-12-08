@@ -82,7 +82,8 @@ test('owner: "+ New supplier" is the first row; with no match, Enter opens the n
   await expect(pop(page).getByRole('option').first()).toHaveText(/\+ New supplier/)
   await page.keyboard.press('Enter')
   await expect(page.locator('.drawer')).toHaveCount(2)
-  await expect(supplier).toHaveAttribute('data-typed', 'Gulf Star Trading')
+  // the order underneath is set aside while the new form is open, so find its supplier list by the text passed on
+  await expect(page.locator('select[data-typed="Gulf Star Trading"]')).toHaveCount(1)
   await shot(page, '705-search-new-supplier-form')
 })
 
