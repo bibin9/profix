@@ -240,15 +240,23 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/transfers', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
-    const q = z.object({ status: z.string().optional(), branch: z.string().optional() }).parse(req.query)
+    const q = z.object({ status: z.string().optional(), branch: z.string().optional(), full: z.string().optional() }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
-    return (await cq(db, p.companyId,
+    const rows = (await cq(db, p.companyId,
       `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", t.to_wh AS "toWh", w.name AS "toName", t.status,
               (SELECT sum(qty) FROM transfer_line l WHERE l.company_id=t.company_id AND l.transfer_id=t.id) AS qty
          FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
         WHERE t.company_id=$1 AND ($2::text IS NULL OR t.status=$2) AND ($3::text IS NULL OR f.branch_id=$3 OR w.branch_id=$3)
           AND ($4::text[] IS NULL OR f.branch_id = ANY($4) OR w.branch_id = ANY($4))
         ORDER BY t.doc_date DESC, t.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.branch ?? null, branches])).rows
+    // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
+    // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
+    if (q.full !== '1') return rows
+    return withCompany(db, p.companyId, async tx => {
+      const out: object[] = []
+      for (const r of rows.slice(0, 300)) { const o = await readTransfer(tx, p.companyId, r.id); if (o) out.push({ ...r, ...o, actions: transferActions(p, o) }) }
+      return [...out, ...rows.slice(300)]
+    })
   })
 
   app.get('/transfers/:id', async req => {

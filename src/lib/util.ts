@@ -60,7 +60,10 @@ export function mulberry32(seed: number) {
   }
 }
 export function csvEscape(v: unknown): string {
-  const s = v == null ? '' : String(v)
+  let s = v == null ? '' : String(v)
+  // text that a spreadsheet would run as a formula (=, +, -, @, tab or carriage return first, also after spaces) is kept as
+  // text with a leading apostrophe; real numbers, such as -12.50, stay numbers (security review S02)
+  if (typeof v === 'string' && /^[\s]*[=+\-@\t\r]/.test(s) && !/^\s*[+-]?\d+(\.\d+)?\s*$/.test(s)) s = `'${s}`
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 export function downloadText(filename: string, text: string, type = 'text/csv;charset=utf-8') {

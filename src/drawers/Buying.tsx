@@ -11,12 +11,12 @@ import { PartyBlock } from './Docs'
 import { ApprovalBox, History } from '../components/Approvals'
 import { createMR, mrPlan, mrTransfer, mrToRFQ, mrOutstanding, createRFQ, recordOffer, compareRFQ, awardRFQ, cancelRFQ, returnable, createPurchaseReturn } from '../lib/buying'
 import { userName } from '../lib/approvals'
-import { addDays, fmtAED, fmtDate, today, round2, cx } from '../lib/util'
+import { addDays, fmtAED, fmtDate, today, round2, cx, csvEscape } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 import type { RFQ } from '../lib/types'
 
 const csv = (name: string, rows: (string | number)[][]) => {
-  const body = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
+  const body = rows.map(r => r.map(c => { const e = csvEscape(c); return e.startsWith('"') ? e : `"${e}"` }).join(',')).join('\n')
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/csv' })); a.download = name; a.click()
 }
 

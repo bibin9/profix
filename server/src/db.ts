@@ -18,7 +18,7 @@ export type Tx = pg.PoolClient
  */
 export function createPool(url = process.env.DATABASE_URL): Db {
   if (!url) throw new Error('DATABASE_URL is not set')
-  const pool = new pg.Pool({ connectionString: url, max: 10 })
+  const pool = new pg.Pool({ connectionString: url, max: Number(process.env.PG_POOL_MAX ?? 20), connectionTimeoutMillis: 10_000 })
   // An idle connection dropped by the server (restart, failover) must not crash the process; the pool replaces it.
   pool.on('error', e => console.error('database connection lost:', e.message))
   return pool

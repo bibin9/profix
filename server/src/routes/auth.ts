@@ -12,7 +12,7 @@ const LOCK_MINUTES = 15
 
 export async function authRoutes(app: FastifyInstance) {
   const db = app.db
-  const cookieOpts = { path: '/', httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', maxAge: SESSION_HOURS * 3600 }
+  const cookieOpts = { path: '/', httpOnly: true, sameSite: 'lax' as const, secure: (process.env.NODE_ENV === 'production' ? true : 'auto') as true | 'auto', maxAge: SESSION_HOURS * 3600 }
 
   app.post('/login', async (req, reply) => {
     const body = z.object({ email: z.string().trim().min(1).max(200), password: z.string().min(1) }).parse(req.body) // email: an email or a username
@@ -50,7 +50,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/logout', async (req, reply) => {
     const token = req.cookies[SESSION_COOKIE]
     if (token) await endSession(db, token)
-    reply.clearCookie(SESSION_COOKIE, { path: '/' })
+    reply.clearCookie(SESSION_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax', secure: cookieOpts.secure })
     return { ok: true }
   })
 

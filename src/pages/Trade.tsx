@@ -18,7 +18,7 @@ import {
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
 import { SERVER, salesmanOnServer, openingStockOnServer } from '../lib/server'
-import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
 
 /* =================== Transactions hub =================== */
 export function TransactionsHub({ group }: { group?: string }) {
@@ -140,7 +140,7 @@ export function SalesmanReportsPage() {
     cols = [{ key: 'no', label: 'Invoice' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'salesman', label: 'Salesman' }, { key: 'customer', label: 'Customer' }, { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }]
   }
   const exportCsv = () => {
-    const csv = [cols.map(c => c.label).join(','), ...rows.map(r => cols.map(c => JSON.stringify(c.value ? c.value(r) : r[c.key] ?? '')).join(','))].join('\n')
+    const csv = [cols.map(c => c.label).join(','), ...rows.map(r => cols.map(c => { const v = c.value ? c.value(r) : r[c.key] ?? ''; return typeof v === 'number' ? String(v) : csvEscape(String(v)) }).join(','))].join('\n')
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `salesman-${tab.toLowerCase().replace(/ /g, '-')}.csv`; a.click()
   }
   return (

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
@@ -41,7 +42,10 @@ export function me(req: FastifyRequest): Principal {
 }
 
 export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string } = {}): Promise<FastifyInstance> {
-  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 2 * 1024 * 1024 })
+  // every request carries an id (the caller's x-request-id, else a new one), returned in x-request-id and written to the log,
+  // so a slow or failed call seen in a browser or a load test can be found in the server log (security and load review L01)
+  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 2 * 1024 * 1024, requestIdHeader: 'x-request-id',
+    genReqId: () => randomUUID() })
   app.decorate('db', db)
   await app.register(cookie)
   app.decorateRequest('principal', null)
@@ -49,6 +53,22 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   app.addHook('onRequest', async req => {
     const token = req.cookies[SESSION_COOKIE]
     req.principal = token ? await loadPrincipal(db, token) : null
+  })
+
+  // security headers on every response (security review S01, S03): HTTPS only once on HTTPS, no framing by other sites,
+  // a referrer policy and no camera, microphone or location; the content policy is report-only until checked in use
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('x-request-id', req.id)
+    if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=31536000')
+    reply.header('x-frame-options', 'SAMEORIGIN')
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin')
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+    reply.header('content-security-policy-report-only', CSP)
+  })
+  // a slow answer is logged with its id, route and time, at warn level so it stands out (L01)
+  app.addHook('onResponse', async (req, reply) => {
+    const ms = reply.elapsedTime
+    if (ms > 1500) req.log.warn({ reqId: req.id, method: req.method, route: req.routeOptions.url, status: reply.statusCode, ms: Math.round(ms) }, 'slow request')
   })
 
   app.setErrorHandler((err, _req, reply) => {
@@ -94,6 +114,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   return app
 }
 
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' }
 /** The screens (the server build of the frontend, npm run build:server) on the same origin as the API, so the session cookie works. */
 function serveWeb(app: FastifyInstance, dir: string) {

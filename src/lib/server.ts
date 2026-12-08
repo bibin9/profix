@@ -173,13 +173,13 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<Role[]>('GET', '/roles'), []),
     safe(api<{ rows: SMove[] }>('GET', '/stock-moves').then(r => r.rows), []),
     safe(api<SInvList[]>('GET', '/sales-invoices'), []),
-    safe(api<SSO[]>('GET', '/sales-orders'), []),
-    safe(api<SPO[]>('GET', '/purchase-orders'), []),
+    safe(api<SSO[]>('GET', '/sales-orders?full=1'), []),
+    safe(api<SPO[]>('GET', '/purchase-orders?full=1'), []),
     safe(api<SBill[]>('GET', '/purchase-bills'), []),
     safe(api<SCompany | null>('GET', '/company'), null),
-    safe(api<STransfer[]>('GET', '/transfers'), []),
+    safe(api<STransfer[]>('GET', '/transfers?full=1'), []),
     safe(api<SAdj[]>('GET', '/adjustments'), []),
-    safe(api<SQuote[]>('GET', '/quotations'), []),
+    safe(api<SQuote[]>('GET', '/quotations?full=1'), []),
     safe(api<SCredit[]>('GET', '/credit-notes'), []),
     safe(api<SContra[]>('GET', '/contras'), []),
     safe(api<{ code: string; name: string; decimals: number; active: boolean }[]>('GET', '/uoms'), []),
@@ -266,19 +266,15 @@ export async function loadServerData(me: Me): Promise<Data> {
   })
   }
   // orders with their warehouse and lines (the lists have neither)
-  const [soFull, poFull] = await Promise.all([
-    Promise.all(sos.slice(0, 300).map(o => safe(api<SSO>('GET', `/sales-orders/${o.id}`), o))),
-    Promise.all(pos.slice(0, 300).map(o => safe(api<SPO>('GET', `/purchase-orders/${o.id}`), o))),
-  ])
-  sos.splice(0, soFull.length, ...soFull); pos.splice(0, poFull.length, ...poFull)
+  // (the lists come with ?full=1, so each order already has its warehouse and lines: one request per list, not per order)
   const wh0 = d.warehouses[0]?.id ?? ''
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) })), ...fxOf(s) }))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p) }))
   d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b) }))
   // transfers with their lines (the list has none); a cancelled draft is left out
-  const trFull = await Promise.all(trfs.filter(t => t.status !== 'cancelled').slice(0, 300).map(t => safe(api<STransfer>('GET', `/transfers/${t.id}`), t)))
+  const trFull = trfs.filter(t => t.status !== 'cancelled')
   d.transfers = trFull.map(mapTransfer)
-  const qFull = await Promise.all(qts.slice(0, 300).map(q => safe(api<SQuote>('GET', `/quotations/${q.id}`), q)))
+  const qFull = qts
   d.quotations = qFull.map(q => mapQuote(q, q.wh || (d.warehouses.find(w => w.branchId === q.branchId)?.id ?? wh0)))
   // CRM: enquiries and pipeline deals
   const [enqs, dls] = await Promise.all([safe(api<SEnquiry[]>('GET', '/enquiries'), []), safe(api<SDeal[]>('GET', '/deals'), [])])

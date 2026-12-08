@@ -198,14 +198,22 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.get('/purchase-orders', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'view')
-    const q = z.object({ status: z.string().optional(), supplierId: z.string().optional() }).parse(req.query)
+    const q = z.object({ status: z.string().optional(), supplierId: z.string().optional(), full: z.string().optional() }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
-    return (await cq(db, p.companyId,
+    const rows = (await cq(db, p.companyId,
       `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, s.name AS "supplierName", o.supplier_id AS "supplierId", w.name AS "whName", o.status, o.total,
               (SELECT sum(qty - received_qty) FROM purchase_order_line l WHERE l.company_id=o.company_id AND l.po_id=o.id) AS "qtyToReceive"
          FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
         WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.supplier_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4))
         ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.supplierId ?? null, branches])).rows
+    // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
+    // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
+    if (q.full !== '1') return rows
+    return withCompany(db, p.companyId, async tx => {
+      const out: object[] = []
+      for (const r of rows.slice(0, 300)) { const o = await readPO(tx, p.companyId, r.id); if (o) out.push({ ...r, ...o, actions: poActions(p, o) }) }
+      return [...out, ...rows.slice(300)]
+    })
   })
 
   app.get('/purchase-orders/:id', async req => {
