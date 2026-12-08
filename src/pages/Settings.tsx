@@ -261,7 +261,7 @@ function IndustryFeatures() {
           })}
           <div className="feature-mod">
             <b className="small">Reports</b>
-            {moduleById('reports').pages.filter(p => !['insights', 'overview', 'approvals', 'library', 'builder'].includes(p.id) && !isReportGroup(p.id)).map(p => { const k = pageKey('reports', p.id); return (
+            {moduleById('reports').pages.filter(p => !['home', 'insights', 'overview', 'approvals', 'library', 'builder'].includes(p.id) && !isReportGroup(p.id)).map(p => { const k = pageKey('reports', p.id); return (
               <label key={k} className="check sub"><input type="checkbox" disabled={!owner} checked={!hp.includes(k)} onChange={e => togglePage(k, p.label, e.target.checked)} data-testid={`feature-reports-${p.id}`} /> {p.label}</label>) })}
           </div>
         </div>

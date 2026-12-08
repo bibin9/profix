@@ -2229,3 +2229,31 @@ b > .profile-link { font-weight: inherit; }
   .nav-row, .nav-ctrls, .inline-form { flex-wrap: wrap; }
   .punch-file { box-sizing: border-box; max-width: 100%; }
 }
+
+/* Home: the landing page after sign-in on the server (8 Dec request): KPI board, then big buttons to the main screens */
+.home-page .page-header { margin-bottom: 14px; }
+.home-sec { margin: 0 0 22px; }
+.home-h { font-size: 1.05em; font-weight: 700; margin: 0 0 10px; color: var(--text); }
+.home-kpis { margin-bottom: 0; }
+.kpis-1 { grid-template-columns: minmax(0, 320px); } .kpis-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.home-tile { --tone: var(--teal); --tone-soft: var(--teal-soft); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: start; padding: 18px; min-height: 128px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: var(--shadow); cursor: pointer; color: var(--text); font: inherit; transition: transform .08s, box-shadow .08s, border-color .08s; }
+.home-tile:hover { box-shadow: 0 8px 22px rgba(15, 27, 45, .10); transform: translateY(-1px); border-color: var(--tone); }
+.home-tile:focus-visible { outline: 3px solid var(--teal-line); outline-offset: 2px; }
+.home-tile b { font-size: 1.08em; margin-top: 6px; }
+.home-tile-sub { color: var(--muted); font-size: .88em; line-height: 1.35; }
+.home-tile-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--tone-soft); color: var(--tone); }
+.home-tile.tone-blue { --tone: var(--blue); --tone-soft: var(--blue-soft); } .home-tile.tone-amber { --tone: var(--amber); --tone-soft: var(--amber-soft); }
+.home-tile.tone-red { --tone: var(--red); --tone-soft: var(--red-soft); } .home-tile.tone-green { --tone: var(--green); --tone-soft: var(--green-soft); }
+.home-tile.tone-navy { --tone: #22375a; --tone-soft: #e9eef5; }
+html.dark .home-tile-icon { background: color-mix(in srgb, var(--tone) 22%, var(--card)); color: color-mix(in srgb, var(--tone) 55%, #fff); }
+.home-more { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+@media (max-width: 1100px) { .home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .home-kpis.kpis-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .home-tile { padding: 14px; min-height: 112px; }
+  .home-tile-sub { font-size: .82em; }
+  .home-kpis.kpis-1 { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@media print { .home-tiles, .home-more { display: none; } }

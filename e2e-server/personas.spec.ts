@@ -361,10 +361,15 @@ test('UAE accounts manager: receives part of an invoice, pays the rest of a bill
 
 test('Owner of the trading company: sees the day on the home screen, adds a salesman user from a popup, checks the audit trail, the approvals and the group companies, and reads profit, stock and sales reports', async ({ page }) => {
   await signIn(page, 'layla')
-  // the home screen counts today's invoices as sales (a direct invoice has no sales order on the server)
+  // the home screen counts today's invoices as sales (a direct invoice has no sales order on the server);
+  // since 8 Dec the owner lands on Home, and Company Insights is one click from it
+  await expect(page.getByTestId('home-kpi-sales')).not.toContainText('AED -')
+  await expect(page.getByTestId('home-kpi-sales')).not.toContainText('0 deliveries')
+  await shot(page, 'owner', 'home')
+  await page.getByTestId('home-more-insights').click()
   await expect(page.getByTestId('ins-sales')).not.toContainText('AED -')
   await expect(page.getByTestId('ins-sales')).not.toContainText('0 deliveries')
-  await shot(page, 'owner', 'home')
+  await shot(page, 'owner', 'insights')
   // a new salesman for Abu Dhabi
   await page.goto('/#/settings/users')
   await page.getByRole('button', { name: 'Add user' }).click()

@@ -52,8 +52,8 @@ test('WhatsApp: a short summary with the rows and the total, to a number or to a
 
 test('every report screen gets the share buttons, ordinary screens do not', () => {
   for (const a of LIBRARY) for (const r of a.reports) if ('page' in r.target) assert.ok(isReportPage(r.target.page[0], r.target.page[1]), r.name)
-  for (const p of MODULES.find(m => m.id === 'reports')!.pages.filter(p => !['help', 'assist', 'approvals', 'library'].includes(p.id))) assert.ok(isReportPage('reports', p.id), p.id)
-  assert.ok(!isReportPage('sales', 'orders')); assert.ok(!isReportPage('crm', 'customers')); assert.ok(!isReportPage('reports', 'help'))
+  for (const p of MODULES.find(m => m.id === 'reports')!.pages.filter(p => !['help', 'assist', 'approvals', 'library', 'home'].includes(p.id))) assert.ok(isReportPage('reports', p.id), p.id)
+  assert.ok(!isReportPage('sales', 'orders')); assert.ok(!isReportPage('crm', 'customers')); assert.ok(!isReportPage('reports', 'help')); assert.ok(!isReportPage('reports', 'home'))
 })
 
 test('business types: every customer who buys has one, and the report says which type buys the most', () => {

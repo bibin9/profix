@@ -18,6 +18,8 @@ import { SERVER, ApiError, loadServerData, loadStats, serverChangePassword, serv
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
+    // Home: the server build's landing page after sign-in (KPI board and big buttons, 8 Dec request); not in the offline demo
+    { id: 'home', label: 'Home' },
     { id: 'insights', label: 'Company Insights' }, { id: 'assist', label: 'PROfix Assist (AI)' }, { id: 'overview', label: 'Dashboard' }, { id: 'approvals', label: 'Approvals' }, { id: 'library', label: 'All Reports' }, { id: 'help', label: 'Help & User Manual' }, { id: 'builder', label: 'Report Builder' }, { id: 'stock-valuation', label: 'Stock on Hand & Valuation' },
     { id: 'ledger', label: 'Stock Movement Ledger' }, { id: 'in-transit', label: 'Stock in Transit' }, { id: 'low-stock', label: 'Low Stock' },
     { id: 'procurement-status', label: 'Procurement Status' }, { id: 'receivables-aging', label: 'Receivables Aging' },
@@ -311,9 +313,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const available = useCallback((m: ModuleId) => (m === 'masters' ? masterList().length > 0 : m === 'transactions' ? txList().length > 0 : !companyHidesModule(co, m) && can(m, 'view')), [can, co, masterList, txList])
   const allPagesOf = useCallback((m: ModuleId) => (m === 'masters' ? [moduleById(m).pages[0], ...MASTER_GROUPS.filter(g => masterList().some(x => x.group === g.id)), ...masterList().map(x => ({ id: x.id, label: x.label }))]
     : m === 'transactions' ? moduleById(m).pages.filter(p => p.id === 'home' || txList().some(x => x.group === p.id))
-    : moduleById(m).pages.filter(p => !companyHidesPage(co, m, p.id) && !(m === 'reports' && p.id === 'insights' && !can('finance', 'view')) && !(m === 'reports' && REPORT_GROUP_MODULES[p.id] && !REPORT_GROUP_MODULES[p.id].some(x => x === 'reports' || (!companyHidesModule(co, x) && can(x, 'view')))))), [can, co, masterList, txList])
+    : moduleById(m).pages.filter(p => !companyHidesPage(co, m, p.id) && !(m === 'reports' && p.id === 'home' && !SERVER) && !(m === 'reports' && p.id === 'insights' && !can('finance', 'view')) && !(m === 'reports' && REPORT_GROUP_MODULES[p.id] && !REPORT_GROUP_MODULES[p.id].some(x => x === 'reports' || (!companyHidesModule(co, x) && can(x, 'view')))))), [can, co, masterList, txList])
   const pagesOf = useCallback((m: ModuleId) => allPagesOf(m).filter(p => !(prefs.hiddenPages ?? []).includes(`${m}:${p.id}`)), [allPagesOf, prefs.hiddenPages])
-  const defaultPage = useCallback((m: ModuleId) => (m === 'reports' ? (role.id === 'owner' && can('finance', 'view') && pagesOf('reports').some(p => p.id === 'insights') ? 'insights' : 'overview') : (pagesOf(m)[0] ?? moduleById(m).pages[0]).id), [role.id, can, pagesOf])
+  // on the server everyone starts on Home (8 Dec request); the offline demo keeps Company Insights or the role dashboard
+  const defaultPage = useCallback((m: ModuleId) => (m === 'reports' ? (SERVER && pagesOf('reports').some(p => p.id === 'home')) ? 'home' : (role.id === 'owner' && can('finance', 'view') && pagesOf('reports').some(p => p.id === 'insights') ? 'insights' : 'overview') : (pagesOf(m)[0] ?? moduleById(m).pages[0]).id), [role.id, can, pagesOf])
   // keep the active branch inside the signed-in user's scope
   useEffect(() => {
     if (branchesAllowed !== 'all' && !branchesAllowed.includes(prefs.branch)) setPrefsState(p => ({ ...p, branch: branchesAllowed[0] ?? 'all', warehouse: 'all' }))

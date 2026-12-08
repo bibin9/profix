@@ -8,7 +8,7 @@ import { downloadBytes } from '../lib/xlsx'
 import { fmtDate, today } from '../lib/util'
 import { Btn, Modal } from './ui'
 
-const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library'])
+const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home'])
 /** Every Reports screen, and every screen All Reports points at in another module. */
 const REPORT_PAGES = new Set(LIBRARY.flatMap(a => a.reports.flatMap(r => 'page' in r.target ? [r.target.page.join(':')] : [])))
 export const isReportPage = (module: string, page?: string) => module === 'reports' ? !NOT_REPORTS.has(page ?? 'insights') : REPORT_PAGES.has(`${module}:${page ?? 'home'}`)

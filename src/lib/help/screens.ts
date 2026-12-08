@@ -121,6 +121,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], terms: ['Lead score', 'Assignment rule', 'Lead'] },
   // ---------- Reports ----------
+  'reports:home': { purpose: 'Where you start after signing in: one search box, the numbers that matter for your role, and big buttons to the screens you use most.', steps: [
+    { title: 'Use Home', clicks: [
+      { do: 'Type in the search box to find an item, customer, supplier or document, and pick it to open it.' },
+      { do: 'Choose a branch at the top to see just that branch.', see: 'Every number on the board changes to that branch. You only see the branches you are allowed.' },
+      { do: 'Click a number on the board to open the report or list behind it.' },
+      { do: 'Click a big button to go straight to that screen. The buttons show only screens your role can open.' },
+      { do: 'Company Insights, your dashboard, All Reports, All Transactions and All Masters are at the bottom. The PROfix logo and the Home tab on a phone always bring you back here.' },
+    ] },
+  ], flows: ['low-stock'] },
   'reports:insights': { purpose: 'The owner\'s view of the business: sales, margin, money owed both ways, stock and what needs attention, compared with the period before.', steps: [
     { title: 'Read the page', clicks: [
       { do: 'Pick Last 30 days, Last 90 days or Year to date at the top right.', see: 'Every figure and the green or red change against the previous period update.' },

@@ -36,7 +36,7 @@ const REPORT_TOOLS = ['builder', 'assist']
 const reportHead = (mod: ModuleId, id: string, prev?: string) => mod !== 'reports' ? null : REPORT_GROUPS.some(g => g.id === id) && !REPORT_GROUPS.some(g => g.id === prev) ? 'By area' : REPORT_TOOLS.includes(id) && !REPORT_TOOLS.includes(prev ?? '') ? 'Tools' : null
 const reportMenu = <P extends { id: string }>(list: P[]) => {
   const by = (ids: string[]) => ids.map(x => list.find(p => p.id === x)).filter(Boolean) as P[]
-  return [...by(REPORT_MAIN).slice(0, 7), ...by(REPORT_GROUPS.map(g => g.id)), ...by(REPORT_TOOLS)]
+  return [...by(['home']), ...by(REPORT_MAIN).slice(0, 7), ...by(REPORT_GROUPS.map(g => g.id)), ...by(REPORT_TOOLS)]
 }
 /** Menus list master screens once, under Masters, by group like Transactions; each one still opens at its own module's address. */
 const menuPages = <P extends { id: string }>(id: ModuleId, list: P[]) => (id === 'masters' ? list.filter(p => !masterById(p.id)) : id === 'reports' ? reportMenu(list) : list.filter(p => !isMasterPage(id, p.id)))
@@ -245,7 +245,7 @@ function useFold() {
   const split = (id: ModuleId, pages: { id: string; label: string }[], cur: string | null, dropHome: boolean) => {
     const vis = dropHome && pages.length > 1 ? pages.filter(p => p.id !== 'home') : pages
     const six = id === 'reports' ? vis.filter(p => REPORT_MAIN.includes(p.id)).slice(0, 6).map(p => p.id) : []
-    const adv = (p: { id: string }) => (id === 'reports' ? !six.includes(p.id) : isAdvanced(id, p.id))
+    const adv = (p: { id: string }) => (id === 'reports' ? p.id !== 'home' && !six.includes(p.id) : isAdvanced(id, p.id))
     const main = vis.filter(p => !adv(p)), more = vis.filter(p => adv(p))
     if (main.length === 0 || more.length < 2) return { main: vis, more: [] as typeof vis, shown: false, toggle: () => {} }
     const shown = open.includes(id) || more.some(p => p.id === cur)

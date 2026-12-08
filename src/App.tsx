@@ -9,6 +9,7 @@ import { Drawers } from './drawers/Drawers'
 import { Toasts, EmptyState } from './components/ui'
 import { Overview } from './reports/Overview'
 import { Insights } from './reports/Insights'
+import { HomePage } from './reports/Home'
 import { ReportView } from './reports/ReportView'
 import { reportById } from './reports/defs'
 import { ReportBuilder, ReportGroupPage, ReportLibrary } from './reports/Builder'
@@ -92,7 +93,8 @@ function Main() {
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
       : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'library' ? <ReportLibrary /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
     // the home page: one box that searches everything, above the dashboard (8 Dec request)
-    if (landing && SERVER) { homeSearch = true; page = <><div className="home-search-wrap"><GlobalSearch home /></div>{page}</> }
+    if (rp === 'home' && SERVER) { homeSearch = true; page = <HomePage search={<GlobalSearch home />} /> }
+    else if (landing && SERVER) { homeSearch = true; page = <><div className="home-search-wrap"><GlobalSearch home /></div>{page}</> }
   }
   else if (route.module === 'masters') page = <MastersHome key={route.page ?? 'home'} group={route.page ?? 'home'} />
   else if (route.module === 'transactions') page = <TransactionsHub key={route.page ?? 'home'} group={route.page ?? 'home'} />
@@ -107,7 +109,7 @@ function Main() {
       <div className="workspace">
         {!mobile && prefs.navLayout === 'top' && <TopNav />}
         <Topbar onMenu={mobile ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
-        <main id="main" className="content" tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}>{page}</div></main>
+        <main id="main" className="content" tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}>{page}</div></main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} />}
       <Drawers />
