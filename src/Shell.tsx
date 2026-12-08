@@ -316,14 +316,14 @@ function GlobalSearch() {
   )
 }
 
-const QC_MODULE: Record<string, ModuleId> = { transfer: 'inventory', mr: 'procurement', po: 'procurement', so: 'sales', enquiry: 'sales', item: 'inventory', customer: 'crm', supplier: 'crm', warehouse: 'branches', deal: 'crm' }
+const QC_MODULE: Record<string, ModuleId> = { invoice: 'sales', bill: 'finance', transfer: 'inventory', mr: 'procurement', po: 'procurement', so: 'sales', enquiry: 'sales', item: 'inventory', customer: 'crm', supplier: 'crm', warehouse: 'branches', deal: 'crm' }
 function QuickCreate() {
   const app = useApp()
   const { prefs, openDrawer, can } = app
   const [open, setOpen] = useState(false)
   const run = (id: string) => {
     setOpen(false)
-    const map: Record<string, DrawerSpec> = { transfer: { kind: 'transfer-new' }, mr: { kind: 'mr-new' }, po: { kind: 'po-new' }, so: { kind: 'so-new' }, enquiry: { kind: 'enquiry-new' }, item: { kind: 'item-new' }, customer: { kind: 'party-new', type: 'customers' }, deal: { kind: 'deal-new' }, supplier: { kind: 'party-new', type: 'suppliers' }, warehouse: { kind: 'warehouse-new' } }
+    const map: Record<string, DrawerSpec> = { transfer: { kind: 'transfer-new' }, mr: { kind: 'mr-new' }, po: { kind: 'po-new' }, so: { kind: 'so-new' }, enquiry: { kind: 'enquiry-new' }, item: { kind: 'item-new' }, customer: { kind: 'party-new', type: 'customers' }, deal: { kind: 'deal-new' }, supplier: { kind: 'party-new', type: 'suppliers' }, warehouse: { kind: 'warehouse-new' }, invoice: { kind: 'invoice-new' }, bill: { kind: 'bill-new' } }
     openDrawer(map[id])
   }
   return (

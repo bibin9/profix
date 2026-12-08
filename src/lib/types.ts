@@ -443,7 +443,7 @@ export interface ExpenseClaim {
 export interface BankRec { statementDate: string; statementBalance: number; cleared: string[] }
 
 export interface NavSection { id: string; label: string; modules: ModuleId[] }
-export type QuickActionId = 'transfer' | 'mr' | 'po' | 'so' | 'item' | 'customer' | 'supplier' | 'warehouse' | 'deal' | 'enquiry'
+export type QuickActionId = 'transfer' | 'mr' | 'po' | 'so' | 'item' | 'customer' | 'supplier' | 'warehouse' | 'deal' | 'enquiry' | 'invoice' | 'bill'
 export interface Prefs {
   sections: NavSection[]; sbClosed?: string[]; hiddenPages?: string[]; menuEdit?: boolean; sbOpen?: Record<string, boolean>; hidden: ModuleId[]; pinned: string[]; quickCreate: QuickActionId[]
   defaultBranch: string; landing: ModuleId; sidebarCollapsed: boolean; presentation: boolean

@@ -34,14 +34,22 @@ import { UsersRoles } from './pages/Users'
 import { cx } from './lib/util'
 import { AdminConsole, BlockedCompany, OrganizationPage, TenantRoot, useAdminRoute, useTenant } from './components/Tenancy'
 import { ServerCompaniesPage } from './components/ServerCompanies'
-import { SERVER } from './lib/server'
+import { SERVER, loadStats } from './lib/server'
 import { accessBlock, ss } from './lib/tenants'
 import { companyHidesPage, editionHidesPage, editionName, industryLabel } from './lib/industry'
 import { WhatsAppPage } from './pages/WhatsApp'
 
+/** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
+function ServerWait() {
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick(x => x + 1), 300); return () => clearInterval(t) }, [])
+  const { asked, done } = loadStats
+  return <div className="login server-wait" data-testid="server-wait" role="status" aria-live="polite"><span className="spinner" aria-hidden /> Loading your books…
+    {asked > 2 && <span className="muted small" data-testid="server-wait-count"> {Math.min(done, asked)} of {asked}</span>}</div>
+}
 function Gate() {
   const { signedIn, server, serverReady } = useApp()
-  if (server) return !serverReady ? <div className="login server-wait" data-testid="server-wait" role="status" aria-live="polite"><span className="spinner" aria-hidden /> Loading your books…</div> : signedIn ? <Main /> : <><ServerLogin /><Toasts /></>
+  if (server) return !serverReady ? <ServerWait /> : signedIn ? <Main /> : <><ServerLogin /><Toasts /></>
   return <DemoGate signedIn={signedIn} />
 }
 function DemoGate({ signedIn }: { signedIn: boolean }) {

@@ -98,7 +98,8 @@ test('three-minute client demo: LED-12 low stock to resolved transfer', async ({
   await shot(page, `06-ledger-${info.project.name}`)
   // LED-12 removed from Sharjah low stock
   await selectBranch(page, 'Sharjah')
-  await page.getByTestId('pin-report:low-stock').click()
+  // the Low Stock shortcut is no longer pinned to the top bar (8 Dec request); the report opens from Reports
+  await page.goto('/#/reports/low-stock')
   await expect(page.getByRole('button', { name: 'SKT-13A', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'LED-12', exact: true })).toHaveCount(0)
 
@@ -2676,4 +2677,15 @@ test('masters menu: Accounts, Inventory, HR & Payroll and CRM open in place in t
   // HR can see the branch list, so Inventory holds only Branches & Warehouses for them
   await page.getByTestId('mnav-inventory').click()
   await expect(page.getByTestId('mnav-item-items')).toHaveCount(0)
+})
+
+test('8 Dec request: older saved preferences drop the default Low Stock and Transfers pins but keep the user\'s own pins', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.topbar')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => !!JSON.parse(localStorage.getItem('qanat.prefs') || '{}').sections)).toBe(true)
+  await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); p.v = 4; p.pinned = ['report:low-stock', 'inventory:transfers', 'reports']; localStorage.setItem('qanat.prefs', JSON.stringify(p)) })
+  await page.reload()
+  await expect(page.getByTestId('pin-reports')).toBeVisible()
+  await expect(page.getByTestId('pin-report:low-stock')).toHaveCount(0)
+  await expect(page.getByTestId('pin-inventory:transfers')).toHaveCount(0)
 })

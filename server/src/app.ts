@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { constants as zlibConstants } from 'node:zlib'
 import path from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
+import compress from '@fastify/compress'
 import { ZodError } from 'zod'
 import type { Db } from './db.js'
 import { HttpError, type Principal } from './access.js'
@@ -48,6 +50,9 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     genReqId: () => randomUUID() })
   app.decorate('db', db)
   await app.register(cookie)
+  // gzip or brotli for the screens and every JSON answer over 1 KB: the books load as a few large lists, which shrink
+  // by 85-90%, so a slow or distant connection gets them several times faster (UAT "Loading your books…")
+  await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'], brotliOptions: { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } } })
   app.decorateRequest('principal', null)
 
   app.addHook('onRequest', async req => {
@@ -64,6 +69,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     reply.header('referrer-policy', 'strict-origin-when-cross-origin')
     reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
     reply.header('content-security-policy-report-only', CSP)
+    // the time the server spent, shown per request in the browser's Network tab (Timing), to tell a slow server from a slow network
+    reply.header('server-timing', `app;dur=${reply.elapsedTime.toFixed(1)}`)
   })
   // a slow answer is logged with its id, route and time, at warn level so it stands out (L01)
   app.addHook('onResponse', async (req, reply) => {
@@ -86,7 +93,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
 
   app.get('/api/health', async () => {
     await db.query('SELECT 1')
-    return { ok: true }
+    // the deployed build, so a tester can see that the latest push is live
+    return { ok: true, version: (process.env.RAILWAY_GIT_COMMIT_SHA ?? process.env.GIT_SHA ?? '').slice(0, 7) || undefined }
   })
   await app.register(authRoutes, { prefix: '/api/auth' })
   await app.register(orgRoutes, { prefix: '/api' })

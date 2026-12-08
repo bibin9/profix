@@ -14,7 +14,7 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
-import { SERVER, ApiError, loadServerData, serverChangePassword, serverLogin, serverLogout, serverMe, switchCompanyOnServer } from './server'
+import { SERVER, ApiError, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, switchCompanyOnServer } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -58,6 +58,7 @@ export const SHORTCUTS: { id: string; label: string; route: Route }[] = [
 ]
 export const QUICK_ACTIONS = [
   { id: 'transfer', label: 'Stock Transfer' }, { id: 'mr', label: 'Material Request' }, { id: 'po', label: 'Purchase Order' }, { id: 'enquiry', label: 'Enquiry' }, { id: 'so', label: 'Sales Order' }, { id: 'deal', label: 'Pipeline Deal' },
+  { id: 'invoice', label: 'Sales Invoice' }, { id: 'bill', label: 'Purchase Bill' },
   { id: 'item', label: 'Item' }, { id: 'customer', label: 'Customer' }, { id: 'supplier', label: 'Supplier' }, { id: 'warehouse', label: 'Warehouse' },
 ] as const
 
@@ -72,8 +73,8 @@ export function defaultPrefs(): Prefs {
       { id: 'transactions', label: 'Transactions', modules: ['transactions'] },
       { id: 'setup', label: 'Setup', modules: ['branches', 'settings'] },
     ],
-    hidden: [], pinned: ['report:low-stock', 'inventory:transfers'], quickCreate: ['transfer', 'po', 'enquiry', 'so', 'item'],
-    defaultBranch: 'all', landing: 'reports', sidebarCollapsed: false, presentation: false, branch: 'all', warehouse: 'all', demoGuide: true, navLayout: 'top', currentUser: 'u1', v: 4, menu: 'simple',
+    hidden: [], pinned: [], quickCreate: ['transfer', 'po', 'enquiry', 'so', 'invoice', 'bill', 'item'],
+    defaultBranch: 'all', landing: 'reports', sidebarCollapsed: false, presentation: false, branch: 'all', warehouse: 'all', demoGuide: true, navLayout: 'top', currentUser: 'u1', v: 5, menu: 'simple',
   }
 }
 /** The simple menu: four entries that together reach every screen (see tests/menu.test.ts). */
@@ -98,7 +99,7 @@ export type DrawerSpec = { keep?: boolean } & (
   | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number } }
   | { kind: 'so'; id: string } | { kind: 'so-new' } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }
   | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new' } | { kind: 'quote-new' } | { kind: 'quote'; id: string }
-  | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
+  | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
   | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new' } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
   | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string }
   | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage' } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
@@ -193,7 +194,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!p.sections.some(x => x.modules.includes('transactions'))) { const at = p.sections.findIndex(x => x.modules.includes('masters')); const i = at < 0 ? p.sections.length : at; p.sections = [...p.sections.slice(0, i), { id: 'transactions', label: 'Transactions', modules: ['transactions'] }, ...p.sections.slice(i)] }
     // v4: the menu starts with just Masters, Transactions, Reports and Settings; module menus can be switched back on
     if ((saved.v ?? 1) < 4) p.menu = 'simple'
-    p.v = 4
+    // v5: the Low Stock and Transfers shortcuts are no longer pinned to the top bar by default (both stay in the menus);
+    // a user who pinned anything else keeps their own pins
+    if ((saved.v ?? 1) < 5 && Array.isArray(saved.pinned)) p.pinned = saved.pinned.filter(id => id !== 'report:low-stock' && id !== 'inventory:transfers')
+    // v5: Sales Invoice and Purchase Bill join Quick Create (8 Dec request), after Sales Order, for everyone once
+    if ((saved.v ?? 1) < 5 && Array.isArray(saved.quickCreate)) { const q = saved.quickCreate.filter(x => x !== 'invoice' && x !== 'bill'); const at = q.includes('so') ? q.indexOf('so') + 1 : q.length; p.quickCreate = [...q.slice(0, at), 'invoice' as const, 'bill' as const, ...q.slice(at)] }
+    p.v = 5
     // A new browser session starts on the user's default branch; reloads keep the active one.
     try {
       if (!ss.get('qanat.session')) { p.branch = p.defaultBranch; p.warehouse = 'all'; ss.set('qanat.session', '1') }
@@ -325,7 +331,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---- server mode ----
   const reload = useCallback(async () => {
     const me = await serverMe()
+    const t0 = performance.now(); loadStats.timings = []
     const d = await loadServerData(me)
+    // for tracing a slow sign-in: the slowest lists, in the browser console and in window.__profixLoad
+    try {
+      const slow = [...loadStats.timings].sort((a, b) => b.ms - a.ms).slice(0, 8)
+      ;(window as unknown as { __profixLoad?: unknown }).__profixLoad = { totalMs: Math.round(performance.now() - t0), requests: loadStats.timings.length, slowest: slow }
+      if (performance.now() - t0 > 3000) console.info('PROfix: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
+    } catch { /* ignore */ }
     dataRef.current = d; setData(d)
     setPrefsState(p => ({ ...p, currentUser: me.user.id, tourDone: true, demoGuide: false, ...(me.user.branches !== 'all' && !me.user.branches.includes(p.branch) ? { branch: me.user.branches[0] ?? 'all', warehouse: 'all' } : {}) }))
   }, [])

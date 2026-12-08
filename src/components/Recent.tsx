@@ -21,6 +21,10 @@ export function describe(idx: Index, s: DrawerSpec): { title: string; type: stri
   switch (s.kind) {
     case 'item': { const i = idx.items.get(s.sku); return i ? { title: `${i.sku} · ${i.name}`, type: 'Item' } : null }
     case 'party': { const p = (s.type === 'customers' ? idx.customers : idx.suppliers).get(s.id); return p ? { title: p.name, type: s.type === 'customers' ? 'Customer' : 'Supplier' } : null }
+    case 'profile': {
+      if (s.of.type === 'items') { const i = idx.items.get(s.of.id); return i ? { title: `${i.sku} · ${i.name}`, type: 'Item profile' } : null }
+      const p = (s.of.type === 'customers' ? idx.customers : idx.suppliers).get(s.of.id); return p ? { title: p.name, type: s.of.type === 'customers' ? 'Customer profile' : 'Supplier profile' } : null
+    }
     case 'invoice': { const x = by(d.invoices, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Sales invoice' } : null }
     case 'so': { const x = by(d.salesOrders, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Sales order' } : null }
     case 'quote': { const x = by(d.quotations, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Quotation' } : null }

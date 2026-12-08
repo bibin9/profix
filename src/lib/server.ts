@@ -20,9 +20,20 @@ export class ApiError extends Error {
   constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code }
 }
 
+/** Requests asked for and answered so far, and how long each took: the loading screen shows the count, and the
+ *  timings are kept in the browser (window.__profixLoad) so a slow sign-in can be traced to the list that held it up. */
+export const loadStats = { asked: 0, done: 0, timings: [] as { path: string; ms: number; kb: number }[] }
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
-  const r = await fetch('/api' + path, { method, credentials: 'same-origin', headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
-  const text = await r.text()
+  const t0 = performance.now(); loadStats.asked++
+  let text = ''
+  let r: Response
+  try {
+    r = await fetch('/api' + path, { method, credentials: 'same-origin', headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    text = await r.text()
+  } finally {
+    loadStats.done++
+    if (method === 'GET' && loadStats.timings.length < 200) loadStats.timings.push({ path, ms: Math.round(performance.now() - t0), kb: Math.round(text.length / 1024) })
+  }
   let j: unknown = undefined
   try { j = text ? JSON.parse(text) : undefined } catch { /* not JSON */ }
   if (!r.ok) {
@@ -163,6 +174,18 @@ export const groupSummaryOnServer = () => api<{ month: string; companies: SGroup
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
+  // Every list is asked for at once, so the books arrive in one round trip instead of eight one after another
+  // (on a distant server each round trip costs seconds: UAT "Loading your books…").
+  const early = {
+    lists: safe(api<ListDef[]>('GET', '/lists'), []), listValues: safe(api<ListValue[]>('GET', '/list-values'), []), banks: safe(api<BankAccountRec[]>('GET', '/bank-accounts'), []),
+    gl: safe(api<SGl[]>('GET', '/gl'), null),
+    groups: safe(api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), compounds: safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), []),
+    batches: safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null),
+    pos: safe(api<{ terminals: PosTerminal[]; shifts: PosShift[]; sales: PosSale[] }>('GET', '/pos'), null),
+    rdata: safe(api<SReportInv[]>('GET', '/report-data/sales'), null), rcpts: safe(api<SReceipt[]>('GET', '/customer-receipts'), []), spays: safe(api<SSupPay[]>('GET', '/supplier-payments'), []),
+    salesmen: safe(api<SSalesman[]>('GET', '/salesmen'), []), targets: safe(api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
+    enquiries: safe(api<SEnquiry[]>('GET', '/enquiries'), []), deals: safe(api<SDeal[]>('GET', '/deals'), []),
+  }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     safe(all<SItem>('/items?active=all'), []),
@@ -212,21 +235,21 @@ export async function loadServerData(me: Me): Promise<Data> {
   // exchange rates set on the server (AED for 1 unit, from a date)
   d.fxRates = fxr.map((r, i) => ({ id: `fx-${i}`, currency: r.currency, date: String(r.date).slice(0, 10), rate: r.rate }))
   // value lists (stock categories and groups, cost centres, brands, countries …, and the company's own) and bank accounts
-  const [ldefs, lvals, banks] = await Promise.all([safe(api<ListDef[]>('GET', '/lists'), []), safe(api<ListValue[]>('GET', '/list-values'), []), safe(api<BankAccountRec[]>('GET', '/bank-accounts'), [])])
+  const [ldefs, lvals, banks] = await Promise.all([early.lists, early.listValues, early.banks])
   d.lists = { defs: ldefs, values: lvals }
   // the general ledger as posted (finance users): trial balance, P&L, balance sheet and ledgers are built from it
   // Never worked out again in the browser on the server: without the server's ledger (no finance access) the books are
   // empty rather than a partial copy that leaves out invoices and deliveries (UAT review F02).
-  const gl = await safe(api<SGl[]>('GET', '/gl'), null)
+  const gl = await early.gl
   d.serverJournal = gl ? gl.map(mapGl) : []
   // account groups and compound units kept on the server
-  const [grps, cus] = await Promise.all([safe(api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), [])])
+  const [grps, cus] = await Promise.all([early.groups, early.compounds])
   d.accountGroups = grps.map(g => ({ id: g.id, name: g.name, type: g.type, parentId: g.parentId }))
   d.bankAccounts = banks
-  const bt = await safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null)
+  const bt = await early.batches
   if (bt) d.company = { ...d.company, batchTracking: bt.batchTracking }
   // point of sale: tills, shifts and till sales
-  const posData = await safe(api<{ terminals: PosTerminal[]; shifts: PosShift[]; sales: PosSale[] }>('GET', '/pos'), null)
+  const posData = await early.pos
   if (posData) {
     d.posTerminals = posData.terminals
     d.posShifts = posData.shifts.map(s => ({ ...s, openedOn: String(s.openedOn).slice(0, 10), ...(s.closedOn ? { closedOn: String(s.closedOn).slice(0, 10) } : {}),
@@ -234,11 +257,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     d.posSales = posData.sales.map(s => ({ ...s, date: String(s.date).slice(0, 10), cardRef: s.cardRef ?? undefined }))
   }
   // Report data: every invoice with lines, salesman and cash or credit (no row cap), and receipts and payments with what they settled.
-  const [rdata, rcpts, spays] = await Promise.all([
-    safe(api<SReportInv[]>('GET', '/report-data/sales'), null),
-    safe(api<SReceipt[]>('GET', '/customer-receipts'), []),
-    safe(api<SSupPay[]>('GET', '/supplier-payments'), []),
-  ])
+  const [rdata, rcpts, spays] = await Promise.all([early.rdata, early.rcpts, early.spays])
   d.payments = [
     ...rcpts.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'receipt', partyId: r.customerId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.invoiceId, amount: n(a.amount) })), ...payFx(r) })),
     ...spays.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'supplier', partyId: r.supplierId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.billId, amount: n(a.amount) })), ...payFx(r) })),
@@ -251,7 +270,7 @@ export async function loadServerData(me: Me): Promise<Data> {
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i),
       lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l) })) }))
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
-    const [sms, tgts] = await Promise.all([safe(api<SSalesman[]>('GET', '/salesmen'), []), safe(api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), [])])
+    const [sms, tgts] = await Promise.all([early.salesmen, early.targets])
     d.salesmen = sms.filter(u => u.profile || u.sold || u.roleId === 'sales').map(u => ({ id: u.id, code: u.code || u.email.split('@')[0].toUpperCase(), name: u.name, phone: u.phone, email: u.email, area: u.area,
       target: n(u.target), active: u.active, ...(u.branchId ? { branchId: u.branchId } : {}) }))
     d.salesmanTargets = tgts.map(t => ({ salesmanId: t.salesmanId, month: t.month, amount: n(t.amount) }))
@@ -277,7 +296,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   const qFull = qts
   d.quotations = qFull.map(q => mapQuote(q, q.wh || (d.warehouses.find(w => w.branchId === q.branchId)?.id ?? wh0)))
   // CRM: enquiries and pipeline deals
-  const [enqs, dls] = await Promise.all([safe(api<SEnquiry[]>('GET', '/enquiries'), []), safe(api<SDeal[]>('GET', '/deals'), [])])
+  const [enqs, dls] = await Promise.all([early.enquiries, early.deals])
   const ln = (ls: { sku: string; qty: string; unitPrice: string }[]) => ls.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) }))
   d.enquiries = enqs.map((e): Enquiry => ({ id: e.id, no: e.docNo, date: e.date, customerId: e.customerId, source: e.source as Enquiry['source'], subject: e.subject, owner: e.owner, wh: e.wh ?? wh0,
     lines: ln(e.lines), status: e.status, ...(e.quoteId ? { quoteId: e.quoteId } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}) }))

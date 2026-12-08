@@ -345,6 +345,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
   return (
     <Drawer wide title={<>{p.name} {p.stage && <StatusBadge status={p.stage} />}</>} subtitle={`${p.code} · ${p.city}`}
       footer={<Actions><Btn variant="primary" onClick={() => openDrawer({ kind: 'party-edit', type, id })}>Edit details</Btn>
+        <Btn onClick={() => openDrawer({ kind: 'profile', of: { type, id } })} data-testid="party-profile">Profile</Btn>
         {type === 'customers' && !p.inactive && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id } })} data-testid="party-new-deal">New deal</Btn>}
         {type === 'customers' && !p.inactive && <Btn perm={['sales', 'create']} onClick={() => openDrawer({ kind: 'invoice-new', customerId: id })} data-testid="party-new-invoice">New invoice</Btn>}
         {type === 'customers' && bal > 0 && <Btn perm={['finance', 'post']} onClick={() => openDrawer({ kind: 'receipt-new', customerId: id })} data-testid="party-receive">Receive payment</Btn>}

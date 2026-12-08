@@ -9,6 +9,7 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { DrawerFull, DrawerTop } from '../components/ui'
 import { ItemDrawer, TransferNew, TransferView, PONew, POView, SONew, SOView, InvoiceView, OpeningView } from './Docs'
 import { DealView, DealNew } from './Deals'
+import { ProfileView } from './Profile'
 import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { ReceiptNew, DocPick } from './Direct'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
@@ -87,6 +88,7 @@ function one(d: DrawerSpec, k: string) {
     case 'invoice': return <InvoiceView key={k} id={d.id} />
     case 'opening': return <OpeningView key={k} id={d.id} />
     case 'party': return <PartyView key={k} type={d.type} id={d.id} />
+    case 'profile': return <ProfileView key={k} of={d.of} />
     case 'party-new': return <PartyForm key={k} type={d.type} pick={d.pick} />
     case 'party-edit': return <PartyForm key={k} type={d.type} id={d.id} />
     case 'warehouse-new': return <WarehouseForm key={k} pick={d.pick} />

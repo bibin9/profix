@@ -137,6 +137,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
         }}>{target ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
         {!it.inactive && <Btn perm={['procurement', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
+        <Btn onClick={() => openDrawer({ kind: 'profile', of: { type: 'items', id: sku } })} data-testid="item-profile">Profile</Btn>
         <Btn variant="ghost" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</Btn>
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>

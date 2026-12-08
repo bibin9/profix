@@ -1,0 +1,131 @@
+import { useState } from 'react'
+import { Pencil, Printer, FileText, Plus, Wallet, Truck, ShoppingCart } from 'lucide-react'
+import { useApp, type DrawerSpec } from '../lib/store'
+import { Drawer, Section, StatusBadge } from '../components/ui'
+import { Btn, Actions } from './common'
+import { Attachments } from '../components/Attachments'
+import { invoiceBalance, avgCostAsOf, key } from '../lib/engine'
+import { billBalance } from '../lib/accounting'
+import { fmtAED, fmtDate, fmtQty, today, cx } from '../lib/util'
+import { printHtml } from '../lib/printDoc'
+
+/**
+ * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
+ * in date order and the supporting documents, with Edit, Print, PDF and the next actions on the same screen.
+ * The detail panels stay as they were; this opens from their "Profile" button.
+ */
+export type ProfileOf = { type: 'customers' | 'suppliers'; id: string } | { type: 'items'; id: string }
+interface TxRow { date: string; kind: string; no: string; party?: string; amount?: number; qty?: number; balance?: number; status?: string; open: DrawerSpec }
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+
+export function ProfileView({ of }: { of: ProfileOf }) {
+  const { idx, openDrawer, can, toast } = useApp()
+  const d = idx.data
+  const [filter, setFilter] = useState<string>('All')
+  const yearStart = `${today().slice(0, 4)}-01-01`
+
+  let title = '', sub = '', tiles: [string, string, string?][] = [], facts: [string, string][] = [], rows: TxRow[] = [], actions: React.ReactNode = null, edit: DrawerSpec | null = null
+  let att: React.ReactNode = null
+  if (of.type === 'customers' || of.type === 'suppliers') {
+    const p = d[of.type].find(x => x.id === of.id)
+    if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
+    title = p.name; sub = [p.code, p.city, p.trn ? `TRN ${p.trn}` : ''].filter(Boolean).join(' · ')
+    edit = { kind: 'party-edit', type: of.type, id: p.id }
+    facts = [['Contact', p.contact || '—'], ['Phone', p.phone || '—'], ['Email', p.email || '—'], ['Address', [p.address, p.city].filter(Boolean).join(', ') || '—'], ['Credit terms', `${p.creditDays} days`]]
+    if (of.type === 'customers') {
+      const invs = d.invoices.filter(i => i.customerId === p.id)
+      const due = invs.reduce((s, i) => s + invoiceBalance(i), 0)
+      const overdue = invs.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)
+      const ytd = invs.filter(i => i.date >= yearStart).reduce((s, i) => s + i.total, 0)
+      tiles = [['Balance due', fmtAED(due)], ['Overdue', fmtAED(overdue), overdue > 0 ? 'neg' : ''], ['Sales this year', fmtAED(ytd)], ['Credit limit', p.creditLimit ? fmtAED(p.creditLimit) : 'No limit']]
+      facts.push(['Price list', d.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'])
+      rows = [
+        ...invs.map((i): TxRow => ({ date: i.date, kind: 'Invoice', no: i.no, amount: i.total, balance: invoiceBalance(i), status: invoiceBalance(i) <= 0 ? 'Paid' : i.dueDate < today() ? 'Overdue' : 'Unpaid', open: { kind: 'invoice', id: i.id } })),
+        ...d.payments.filter(x => x.kind === 'receipt' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Receipt', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
+        ...d.salesOrders.filter(o => o.customerId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Sales order', no: o.no, amount: o.lines.reduce((s, l) => s + l.qty * l.price, 0), status: o.status, open: { kind: 'so', id: o.id } })),
+        ...d.quotations.filter(q => q.customerId === p.id).map((q): TxRow => ({ date: q.date, kind: 'Quotation', no: q.no, status: q.status, open: { kind: 'quote', id: q.id } })),
+      ]
+      actions = <>
+        {!p.inactive && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new', customerId: p.id })} data-testid="profile-new-invoice">New invoice</Btn>}
+        {!p.inactive && <Btn perm={['sales', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })}>New quotation</Btn>}
+        {due > 0 && <Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'receipt-new', customerId: p.id })} data-testid="profile-receive">Receive payment</Btn>}
+      </>
+    } else {
+      const bills = d.bills.filter(b => b.supplierId === p.id)
+      const due = bills.reduce((s, b) => s + billBalance(b), 0)
+      const ytd = bills.filter(b => b.date >= yearStart).reduce((s, b) => s + b.total, 0)
+      const openPos = d.pos.filter(o => o.supplierId === p.id && !['Closed', 'Cancelled', 'Received', 'Billed'].includes(o.status)).length
+      tiles = [['Payable', fmtAED(due)], ['Overdue', fmtAED(bills.filter(b => b.dueDate < today()).reduce((s, b) => s + billBalance(b), 0))], ['Purchases this year', fmtAED(ytd)], ['Open purchase orders', String(openPos)]]
+      rows = [
+        ...bills.map((b): TxRow => ({ date: b.date, kind: 'Bill', no: b.no, amount: b.total, balance: billBalance(b), status: billBalance(b) <= 0 ? 'Paid' : b.dueDate < today() ? 'Overdue' : 'Unpaid', open: { kind: 'bill', id: b.id } })),
+        ...d.payments.filter(x => x.kind === 'supplier' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Payment', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
+        ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: o.lines.reduce((s, l) => s + l.qty * l.cost, 0), status: o.status, open: { kind: 'po', id: o.id } })),
+      ]
+      actions = <>
+        {!p.inactive && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
+        {!p.inactive && <Btn perm={['finance', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })}>New bill</Btn>}
+        {due > 0 && <Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: p.id })} data-testid="profile-pay">Pay supplier</Btn>}
+      </>
+    }
+    att = <Attachments docType={of.type === 'customers' ? 'customer' : 'supplier'} docId={p.id} canAdd={can('crm', 'create') || can(of.type === 'customers' ? 'sales' : 'procurement', 'create')} />
+  } else {
+    const it = idx.items.get(of.id)
+    if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
+    title = `${it.sku} · ${it.name}`; sub = [it.category, it.group, `Unit ${it.uom}`, it.barcode ? `Barcode ${it.barcode}` : ''].filter(Boolean).join(' · ')
+    edit = { kind: 'item-edit', sku: it.sku }
+    const onHand = d.warehouses.reduce((s, w) => s + (idx.balance.get(key(it.sku, w.id)) ?? 0), 0)
+    const reserved = d.warehouses.reduce((s, w) => s + (idx.reserved.get(key(it.sku, w.id)) ?? 0), 0)
+    const avg = avgCostAsOf(idx, it.sku, today())
+    tiles = [['On hand', `${fmtQty(onHand)} ${it.uom}`], ['Available', `${fmtQty(onHand - reserved)} ${it.uom}`, onHand - reserved < it.reorderLevel ? 'neg' : ''], ['Average cost', fmtAED(avg)], ['List price', fmtAED(it.price)], ['Stock value', fmtAED(onHand * avg)]]
+    facts = [['Reorder level', `${it.reorderLevel} ${it.uom}`], ['Bottom price', it.minPrice ? fmtAED(it.minPrice) : '—'], ['HS code', it.hsCode || '—'],
+      ['Stock by warehouse', d.warehouses.map(w => [w.name.replace(' Warehouse', ''), idx.balance.get(key(it.sku, w.id)) ?? 0] as const).filter(([, q]) => q).map(([n, q]) => `${n} ${fmtQty(q)}`).join(' · ') || 'None']]
+    const moveDoc = (m: { docType: string; docId: string }): DrawerSpec => m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'INV' ? { kind: 'invoice', id: m.docId } : { kind: 'item', sku: it.sku }
+    const KIND: Record<string, string> = { OPENING: 'Opening', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST: 'Adjustment' }
+    rows = idx.sorted.filter(m => m.sku === it.sku).map((m): TxRow => ({ date: m.date, kind: KIND[m.kind] ?? m.kind, no: m.docNo, party: idx.whs.get(m.wh)?.name, qty: m.qty, open: moveDoc(m) }))
+    actions = <>
+      {!it.inactive && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku: it.sku } })}>New purchase order</Btn>}
+      {!it.inactive && <Btn perm={['inventory', 'create']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'transfer-new', preset: { sku: it.sku } })}>Start transfer</Btn>}
+    </>
+    att = <Attachments docType="item" docId={it.sku} canAdd={can('inventory', 'create')} />
+  }
+  rows.sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
+  const kinds = ['All', ...new Set(rows.map(r => r.kind))]
+  const shown = rows.filter(r => filter === 'All' || r.kind === filter).slice(0, 100)
+  const isItem = of.type === 'items'
+  const sheet = () => `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:12px/1.45 system-ui,sans-serif;color:#1e293b;margin:28px}h1{font-size:20px;margin:0}
+    .sub{color:#64748b;margin:2px 0 14px}.tiles{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.tiles div{border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px}.tiles span{display:block;color:#64748b;font-size:11px}
+    dl{display:grid;grid-template-columns:140px 1fr;gap:4px 12px;margin:0 0 14px}dt{color:#64748b}dd{margin:0}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e2e8f0;padding:5px 6px;text-align:left}td.n,th.n{text-align:right}</style></head><body>
+    <div style="color:#64748b">${esc(d.company.legalName ?? d.company.name)}</div><h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div>
+    <div class="tiles">${tiles.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    <dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <table><thead><tr><th>Date</th><th>Type</th><th>Document</th>${isItem ? '<th>Warehouse</th><th class="n">Qty</th>' : '<th class="n">Amount</th><th class="n">Balance</th><th>Status</th>'}</tr></thead><tbody>
+    ${shown.map(r => `<tr><td>${esc(fmtDate(r.date))}</td><td>${esc(r.kind)}</td><td>${esc(r.no)}</td>${isItem ? `<td>${esc(r.party)}</td><td class="n">${esc(fmtQty(r.qty ?? 0))}</td>` : `<td class="n">${r.amount != null ? esc(fmtAED(r.amount)) : ''}</td><td class="n">${r.balance != null ? esc(fmtAED(r.balance)) : ''}</td><td>${esc(r.status ?? '')}</td>`}</tr>`).join('')}
+    </tbody></table><p style="color:#64748b;margin-top:14px">Printed ${esc(fmtDate(today()))} · PROfix</p></body></html>`
+  const print = () => printHtml(sheet(), 'profile')
+  const pdf = () => { toast('info', 'Choose "Save as PDF" as the printer to save this profile as a PDF.'); setTimeout(print, 150) }
+  const kindLabel = of.type === 'customers' ? 'Customer' : of.type === 'suppliers' ? 'Supplier' : 'Item'
+  return (
+    <Drawer full title={<>{title} <StatusBadge status={kindLabel} /></>} subtitle={sub}
+      footer={<Actions>{actions}
+        <Btn icon={<Pencil size={16} />} perm={isItem ? ['inventory', 'create'] : [of.type === 'customers' ? 'sales' : 'procurement', 'create']} onClick={() => edit && openDrawer(edit)} data-testid="profile-edit">Edit</Btn>
+        <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>
+        <Btn icon={<FileText size={16} />} onClick={pdf} data-testid="profile-pdf">PDF</Btn></Actions>}>
+      <div className="profile" data-testid="profile">
+        <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
+        <div className="profile-grid">
+          <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>
+          <Section title={`Transactions (${rows.length})`} actions={<select value={filter} onChange={e => setFilter(e.target.value)} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}</select>}>
+            <table className="dt" data-testid="profile-tx"><thead><tr><th>Date</th><th>Type</th><th>Document</th>{isItem ? <><th>Warehouse</th><th className="num">Qty</th></> : <><th className="num">Amount</th><th className="num">Balance</th><th>Status</th></>}</tr></thead>
+              <tbody>{shown.length ? shown.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
+                <td>{fmtDate(r.date)}</td><td>{r.kind}</td><td className="link">{r.no}</td>
+                {isItem ? <><td>{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>
+                  : <><td className="num">{r.amount != null ? fmtAED(r.amount) : ''}</td><td className="num">{r.balance != null ? fmtAED(r.balance) : ''}</td><td>{r.status ? <StatusBadge status={r.status} /> : null}</td></>}
+              </tr>) : <tr><td colSpan={6} className="empty-cell">No transactions yet.</td></tr>}</tbody></table>
+          </Section>
+        </div>
+        {att}
+      </div>
+    </Drawer>
+  )
+}
