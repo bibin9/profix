@@ -119,7 +119,9 @@ test('F05 and F06: a bill matched to a Sharjah PO shows the PO as its source and
   await page.getByPlaceholder(/Scan or type/).fill('LED-12')
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await dr.locator('input[type=number]').first().fill('4')
-  await dr.getByRole('button', { name: 'Issue purchase order' }).click()
+  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  // Dubai Main holds LED-12, so the order asks first (open-PO and stock-elsewhere warning); the buyer goes ahead
+  await page.getByTestId('buy-confirm-issue').click()
   await expect(page.locator('.toast').last()).toContainText(/Purchase order PO-\S+ issued/)
   const po = (await apiGet<{ id: string; docNo: string }[]>(page, '/purchase-orders'))[0]!
   // receive 2 of 4 through the API (the receive screen is covered by the buying flow), then bill from the screen

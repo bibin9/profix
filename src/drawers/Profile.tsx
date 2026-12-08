@@ -6,6 +6,7 @@ import { Btn, Actions } from './common'
 import { Attachments } from '../components/Attachments'
 import { invoiceBalance, avgCostAsOf, key } from '../lib/engine'
 import { billBalance } from '../lib/accounting'
+import { onOrderQty } from '../lib/onorder'
 import { fmtAED, fmtDate, fmtQty, today, cx } from '../lib/util'
 import { printHtml } from '../lib/printDoc'
 import { Pager } from '../components/Pager'
@@ -80,7 +81,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     const onHand = d.warehouses.reduce((s, w) => s + (idx.balance.get(key(it.sku, w.id)) ?? 0), 0)
     const reserved = d.warehouses.reduce((s, w) => s + (idx.reserved.get(key(it.sku, w.id)) ?? 0), 0)
     const avg = avgCostAsOf(idx, it.sku, today())
-    tiles = [['On hand', `${fmtQty(onHand)} ${it.uom}`], ['Available', `${fmtQty(onHand - reserved)} ${it.uom}`, onHand - reserved < it.reorderLevel ? 'neg' : ''], ['Average cost', fmtAED(avg)], ['List price', fmtAED(it.price)], ['Stock value', fmtAED(onHand * avg)]]
+    tiles = [['On hand', `${fmtQty(onHand)} ${it.uom}`], ['Available', `${fmtQty(onHand - reserved)} ${it.uom}`, onHand - reserved < it.reorderLevel ? 'neg' : ''], ['On order', `${fmtQty(onOrderQty(d, it.sku))} ${it.uom}`], ['Average cost', fmtAED(avg)], ['List price', fmtAED(it.price)], ['Stock value', fmtAED(onHand * avg)]]
     facts = [['Reorder level', `${it.reorderLevel} ${it.uom}`], ['Bottom price', it.minPrice ? fmtAED(it.minPrice) : '—'], ['HS code', it.hsCode || '—'],
       ['Stock by warehouse', d.warehouses.map(w => [w.name.replace(' Warehouse', ''), idx.balance.get(key(it.sku, w.id)) ?? 0] as const).filter(([, q]) => q).map(([n, q]) => `${n} ${fmtQty(q)}`).join(' · ') || 'None']]
     const moveDoc = (m: { docType: string; docId: string }): DrawerSpec => m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'INV' ? { kind: 'invoice', id: m.docId } : { kind: 'item', sku: it.sku }

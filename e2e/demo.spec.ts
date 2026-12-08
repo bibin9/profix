@@ -2352,7 +2352,11 @@ test('units: bulbs bought by the carton and sold by the box, mixed units on a li
   await expect(page.getByTestId('uom-BLB-09')).toHaveValue('CTN')
   await expect(page.getByTestId('uom-eq-BLB-09')).toHaveText('= 240 PCS')
   await page.getByTestId('qty-BLB-09').fill('2')
-  await page.getByRole('button', { name: 'Issue purchase order' }).click()
+  await page.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  // other warehouses hold BLB-09, so the order may ask first (stock elsewhere or already on order); the buyer goes ahead
+  const sure = page.getByTestId('buy-confirm-issue')
+  await expect(sure.or(page.getByTestId('po-receive-BLB-09'))).toBeVisible()
+  if (await sure.isVisible()) await sure.click()
   // the issued order shows 2 CTN, and goods are received in mixed units
   const po = page.getByRole('dialog')
   await expect(po.locator('.qty-shown').first()).toContainText('2 CTN')

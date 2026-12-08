@@ -9,7 +9,7 @@ import { D, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { stockItem, warehouse, checkQty, today } from '../stock.js'
 import { me } from '../app.js'
-import { createPO } from './purchase.js'
+import { createPO, openPOLines } from './purchase.js'
 
 /* Functionality list, item 5: material requests (approve, then transfer what another warehouse can spare or ask
    suppliers to quote), requests for quotation compared side by side and awarded as a purchase order, letters of credit
@@ -81,7 +81,11 @@ async function mrPlan(tx: Tx, companyId: string, mr: MR) {
       .map(s => ({ wh: s.wh, name: s.name, spare: Decimal.max(0, D(s.free).minus(s.reorder)).floor() })).sort((a, b) => b.spare.comparedTo(a.spare) || (a.wh < b.wh ? -1 : 1))
     const best = src[0]
     const transfer = best && best.spare.gt(0) ? Decimal.min(need, best.spare) : D(0)
-    out.push({ sku: l.sku, need: n4(need), fromWh: transfer.gt(0) ? best!.wh : '', fromName: transfer.gt(0) ? best!.name : '', transfer: n4(transfer), buy: n4(need.minus(transfer)) })
+    // already coming into the requesting warehouse on open purchase orders: shown beside the plan, so nobody buys it twice
+    const coming = await openPOLines(tx, companyId, l.sku, mr.wh)
+    const onOrder = coming.reduce((a, o) => a.plus(o.toCome), D(0))
+    out.push({ sku: l.sku, need: n4(need), fromWh: transfer.gt(0) ? best!.wh : '', fromName: transfer.gt(0) ? best!.name : '', transfer: n4(transfer), buy: n4(need.minus(transfer)),
+      onOrder: n4(onOrder), onOrderPOs: coming.map(o => o.docNo) })
   }
   return out
 }

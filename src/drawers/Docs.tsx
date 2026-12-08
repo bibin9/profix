@@ -33,6 +33,9 @@ import { EInvoicePanel } from '../pages/EInvoicing'
 import { SOBackOrderPanel } from '../pages/BackOrders'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForInvoice } from '../lib/whatsapp'
+import { BuyWarning, BuyConfirmBody } from './BuyWarning'
+import { useBuyChecks } from '../lib/useBuyChecks'
+import { hasWarning, onOrderQty, openPOLines } from '../lib/onorder'
 
 function useStock() {
   const { idx } = useApp()
@@ -109,6 +112,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const buys = idx.data.pos.filter(po => po.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
   const margin = it.price ? (it.price - avg) / it.price : 0
   const tabLabel = { moves: 'Recent movements', sales: 'Sales orders', buys: 'Purchase orders' } as const
+  const coming = openPOLines(idx.data, sku)
   return (
     <Drawer wide title={<>{it.sku} · {it.name}</>} subtitle={<>Barcode {it.barcode} · {it.category} › {it.group} · Unit {it.uom}{it.hsCode ? ` · HS ${it.hsCode}` : ''}{it.origin ? ` · Origin ${countryName(it.origin)}` : ''}</>}
       head={<div className="item-head" data-testid="item-head">
@@ -125,6 +129,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
           <AsideRow label="Reserved for orders">{fmtQty(totRes)}</AsideRow>
           <AsideRow label="Available">{fmtQty(totOn - totRes)}</AsideRow>
           <AsideRow label="Inbound in transit">{fmtQty(totTransit)}</AsideRow>
+          <AsideRow label="On order (open POs)"><span data-testid="item-on-order">{fmtQty(onOrderQty(idx.data, sku))}</span></AsideRow>
           {it.paper && <AsideRow label="Weight on hand"><span data-testid="item-weight">{fmtQty(weightKg(it, totOn) ?? 0)} kg</span></AsideRow>}
           <AsideRow label="Value at cost">{fmtAED(totOn * avg)}</AsideRow>
         </AsideBlock>
@@ -161,6 +166,11 @@ export function ItemDrawer({ sku }: { sku: string }) {
           })}</tbody>
         </table>
       </Section>
+      {coming.length > 0 && <Section title={`On order (${coming.length} open purchase order${coming.length === 1 ? '' : 's'})`}>
+        <table className="dt compact-table" data-testid="item-on-order-table"><thead><tr><th>Order</th><th>Supplier</th><th>Deliver to</th><th>Raised</th><th>Expected</th><th className="num">Still to come</th></tr></thead>
+          <tbody>{coming.map(o => <tr key={o.poId}><td><button className="link" onClick={() => openDrawer({ kind: 'po', id: o.poId })}>{o.no}</button><div><StatusBadge status={o.status} /></div></td><td>{idx.suppliers.get(o.supplierId)?.name}</td><td>{idx.whs.get(o.wh)?.name.replace(/ Warehouse$/, '')}</td>
+            <td>{fmtDate(o.date)}{o.createdBy && idx.data.users.some(u => u.id === o.createdBy) ? <span className="muted small"> · {idx.data.users.find(u => u.id === o.createdBy)!.name}</span> : null}</td><td>{fmtDate(o.expected)}</td><td className="num"><b>{fmtQty(o.toCome)}</b> {it.uom}</td></tr>)}</tbody></table>
+      </Section>}
       {!!it.uoms?.length && <Section title="Units and packs">
         <table className="dt compact-table" data-testid="item-units-table"><thead><tr><th>Unit</th><th>Holds</th><th>Barcode</th><th className="num">Price</th><th>Used for</th></tr></thead>
           <tbody>{unitsOf(it).map(u => <tr key={u.uom}><td><b>{u.uom}</b> <span className="muted small">{unitDef(idx.data, u.uom)?.name}</span></td><td>{u.factor === 1 ? 'Stock unit' : nestedLabel(it, u)}</td><td>{u.barcode || '—'}</td><td className="num">{fmtAED(u.factor === 1 ? it.price : unitPrice(it, u.uom))}</td>
@@ -337,7 +347,12 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
   const net = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0)
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
+  // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
+  const { checks, latest } = useBuyChecks(wh, lines.map(l => l.sku))
+  const [confirming, setConfirming] = useState(false)
+  const issue = async () => { const c = await latest(); if (lines.some(l => hasWarning(c[l.sku]))) { setConfirming(true); return } save() }
   const save = () => {
+    setConfirming(false)
     if (server) {
       void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })), fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.status === 'open' ? `Purchase order ${r.docNo} issued.` : `Purchase order ${r.docNo} saved and waiting for approval.`)
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
@@ -348,16 +363,20 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
   }
   return (
-    <Drawer wide dirty={server && lines.length > 0} title="New purchase order" subtitle={<ScopeLine />} footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save}>Issue purchase order</Btn></Actions>}>
+    <Drawer wide dirty={server && lines.length > 0} title="New purchase order" subtitle={<ScopeLine />} footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={() => void issue()} data-testid="po-issue">Issue purchase order</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier"><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <WhSelect label="Deliver to" value={wh} onChange={setWh} />
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />
       </div>
-      <LineEditor side="buy" fx={fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /></div> }} />
+      <LineEditor side="buy" fx={fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></div> }} />
       <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== 'AED' && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
+      {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
+        actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">Issue purchase order anyway</Btn></>}>
+        <BuyConfirmBody checks={checks} skus={lines.map(l => l.sku)} />
+      </Modal>}
     </Drawer>
   )
 }

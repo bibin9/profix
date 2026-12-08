@@ -111,7 +111,11 @@ test('purchase in GBP: order, receive part, bill from the order, pay in pounds f
   await page.getByTestId('amt-LED-12').fill('5')
   await expect(page.getByTestId('po-fx-total')).toContainText('GBP 52.50')
   await shot(page, `307-po-in-gbp-${info.project.name}`)
-  await page.getByRole('button', { name: 'Issue purchase order' }).click()
+  await page.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  // other warehouses hold LED-12, so the order may ask first (stock elsewhere or already on order); the buyer goes ahead
+  const sure = page.getByTestId('buy-confirm-issue')
+  await expect(sure.or(page.getByTestId('fx-line'))).toBeVisible()
+  if (await sure.isVisible()) await sure.click()
   await expect(page.getByTestId('fx-line')).toContainText('GBP')
   await page.getByTestId('po-receive-LED-12').fill('6')
   await page.getByTestId('po-receive').click()

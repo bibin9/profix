@@ -6,6 +6,7 @@ import { PostingError, nextNo, balance, reservedQty, createTransfer, post, VAT_R
 import { audit, createPOWithApproval, rulesOf } from './approvals'
 import { approvalsOn } from './industry'
 import { billBalance } from './accounting'
+import { openPOLines } from './onorder'
 import { addDays, round2, today, uid } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
@@ -62,7 +63,9 @@ export function mrPlan(d: Data, mr: MaterialRequest) {
     }).sort((a, b) => b.spare - a.spare)
     const best = sources[0]
     const transfer = best && best.spare > 0 ? Math.min(need, best.spare) : 0
-    return { sku: l.sku, need, fromWh: transfer ? best.wh : '', fromName: transfer ? best.name : '', transfer, buy: need - transfer, sources }
+    // already coming into the requesting warehouse on open purchase orders: shown beside the plan, so nobody buys it twice
+    const coming = openPOLines(d, l.sku, mr.wh)
+    return { sku: l.sku, need, fromWh: transfer ? best.wh : '', fromName: transfer ? best.name : '', transfer, buy: need - transfer, sources, onOrder: coming.reduce((a, o) => a + o.toCome, 0), onOrderPOs: coming.map(o => o.no) }
   })
 }
 
