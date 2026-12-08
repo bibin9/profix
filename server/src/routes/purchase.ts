@@ -574,6 +574,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string }>(
           'SELECT doc_no, supplier_id, total, paid, branch_id FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, a.billId])).rows[0]
         if (!bill || bill.supplier_id !== s.id) throw badRequest('A bill does not belong to this supplier.')
+        // each bill paid must be in a branch the user works in, not only the payment (security review B17)
+        requireBranch(p, bill.branch_id)
         const open = D(bill.total).minus(bill.paid)
         if (a.amount.gt(open)) throw conflict(`Bill ${bill.doc_no} has ${open.toFixed(2)} outstanding; you allocated ${a.amount.toFixed(2)}.`)
         branchId ??= bill.branch_id

@@ -9,6 +9,7 @@ import { ZodError } from 'zod'
 import type { Db } from './db.js'
 import { HttpError, type Principal } from './access.js'
 import { loadPrincipal, SESSION_COOKIE } from './session.js'
+import { takeRequest, endRequest } from './throttle.js'
 import { authRoutes } from './routes/auth.js'
 import { orgRoutes } from './routes/org.js'
 import { userRoutes } from './routes/users.js'
@@ -58,20 +59,48 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'], brotliOptions: { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } } })
   app.decorateRequest('principal', null)
 
+  // The caller's address (security review A4, A14, G1). A client can write any X-Forwarded-For, so it is never believed
+  // as sent: behind Railway's edge, X-Real-IP is overwritten with the connecting address and is the one source used;
+  // elsewhere the socket address is. The audit trail and the throttles below read req.ip, which follows this header.
+  const behindRailway = !!(process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_ENVIRONMENT || process.env.TRUST_X_REAL_IP === '1')
+  app.addHook('onRequest', async (req, reply) => {
+    const real = req.headers['x-real-ip']
+    if (behindRailway && typeof real === 'string' && real) req.headers['x-forwarded-for'] = real.trim()
+    else delete req.headers['x-forwarded-for']
+    delete req.headers['x-real-ip']
+    // a request budget per session, or per address without one; signing in has its own throttle
+    if (req.url.startsWith('/api/') && req.url !== '/api/health' && !req.url.startsWith('/api/auth/login')) {
+      const token = req.cookies[SESSION_COOKIE]
+      const key = token ? `s:${token}` : `ip:${req.ip}`
+      if (!takeRequest(key)) {
+        reply.header('retry-after', '2')
+        throw new HttpError(429, 'Too many requests at once. Wait a moment and try again.', 'rate_limited')
+      }
+      budgetKeys.set(req, key)
+    }
+  })
+  const budgetKeys = new WeakMap<FastifyRequest, string>()
+  const release = (req: FastifyRequest) => { const k = budgetKeys.get(req); if (k) { budgetKeys.delete(req); endRequest(k) } }
+  app.addHook('onResponse', async req => release(req))
+  app.addHook('onRequestAbort', async req => release(req))
+
   app.addHook('onRequest', async req => {
     const token = req.cookies[SESSION_COOKIE]
     req.principal = token ? await loadPrincipal(db, token) : null
+    // a starting password must be changed before the session can do anything else (security review A5)
+    if (req.principal?.mustChange && req.url.startsWith('/api/') && !MUST_CHANGE_OK.has(req.url.split('?')[0]!))
+      throw new HttpError(403, 'Change your starting password before you go on.', 'must_change_password')
   })
 
   // security headers on every response (security review S01, S03): HTTPS only once on HTTPS, no framing by other sites,
-  // a referrer policy and no camera, microphone or location; the content policy is report-only until checked in use
+  // a referrer policy and no camera, microphone or location; the content policy is enforced (security review F4)
   app.addHook('onSend', async (req, reply) => {
     reply.header('x-request-id', req.id)
     if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=31536000')
     reply.header('x-frame-options', 'SAMEORIGIN')
     reply.header('referrer-policy', 'strict-origin-when-cross-origin')
     reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
-    reply.header('content-security-policy-report-only', CSP)
+    reply.header('content-security-policy', CSP)
     // the time the server spent, shown per request in the browser's Network tab (Timing), to tell a slow server from a slow network
     reply.header('server-timing', `app;dur=${reply.elapsedTime.toFixed(1)}`)
   })
@@ -128,6 +157,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   return app
 }
 
+const MUST_CHANGE_OK = new Set(['/api/auth/me', '/api/auth/change-password', '/api/auth/logout', '/api/auth/login', '/api/health'])
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' }
 /** The screens (the server build of the frontend, npm run build:server) on the same origin as the API, so the session cookie works. */

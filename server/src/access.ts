@@ -15,6 +15,8 @@ export interface Principal {
   perms: Perms
   /** 'all', or the branch ids this user may see and post in. */
   branches: 'all' | string[]
+  /** The starting password is not changed yet: only signing out and changing it are allowed (security review A5). */
+  mustChange?: boolean
 }
 
 export function can(p: Principal, m: ModuleId, a: PermAction): boolean {

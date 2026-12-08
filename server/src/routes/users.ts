@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, notFound, badRequest, conflict, MODULES, ACTIONS } from '../access.js'
+import { requirePerm, notFound, badRequest, conflict, forbidden, MODULES, ACTIONS, type Principal, type Perms } from '../access.js'
+import type { Tx } from '../db.js'
 import { hashPassword, passwordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
 import { me } from '../app.js'
@@ -14,6 +15,21 @@ const UserIn = z.object({
   password: z.string(),
 })
 const PermsIn = z.partialRecord(z.enum(MODULES), z.array(z.enum(ACTIONS)))
+
+/*
+ * No one gives rights they do not hold (security review B20 to B22). Only an Owner makes or changes an Owner. Anyone
+ * else who manages users can hand out, and edit, only roles whose every right they hold themselves, and cannot change
+ * their own role, branches or active flag.
+ */
+const isOwner = (p: Principal) => p.roleId === 'owner'
+const covers = (mine: Perms, want: Perms) => Object.entries(want).every(([m, acts]) => (acts ?? []).every(a => (mine as Record<string, string[] | undefined>)[m]?.includes(a)))
+async function roleWithin(tx: Tx, p: Principal, roleId: string) {
+  if (isOwner(p)) return
+  if (roleId === 'owner') throw forbidden('Only an Owner can make someone an Owner.')
+  const r = (await tx.query<{ perms: Perms }>('SELECT perms FROM role WHERE company_id=$1 AND id=$2', [p.companyId, roleId])).rows[0]
+  if (!r) throw badRequest('Choose a role.')
+  if (!covers(p.perms, r.perms)) throw forbidden('That role has rights you do not have yourself. Ask an Owner to give it.')
+}
 
 export async function userRoutes(app: FastifyInstance) {
   const db = app.db
@@ -35,6 +51,7 @@ export async function userRoutes(app: FastifyInstance) {
     const body = UserIn.parse(req.body)
     const id = randomUUID()
     return withCompany(db, p.companyId, async tx => {
+      await roleWithin(tx, p, body.roleId)
       // someone who already signs in to another company of the group keeps their one password
       const g = (await tx.query<{ password_hash: string; must_change_pw: boolean; company_name: string }>('SELECT * FROM group_user_hash($1,$2)', [sha256(req.cookies[SESSION_COOKIE] ?? ''), body.email])).rows[0]
       if (!g) { const problem = passwordProblem(body.password); if (problem) throw badRequest(problem) }
@@ -73,6 +90,12 @@ export async function userRoutes(app: FastifyInstance) {
         const owners = await tx.query(`SELECT count(*)::int AS n FROM app_user WHERE company_id=$1 AND role_id='owner' AND active`, [p.companyId])
         if (owners.rows[0].n <= 1) throw conflict('The company needs at least one active Owner.')
       }
+      if (!isOwner(p)) {
+        if (id === p.userId && (role !== cur.role_id || active !== cur.active || body.branches)) throw forbidden('You cannot change your own role, branches or access. Ask an Owner.')
+        if (cur.role_id === 'owner') throw forbidden('Only an Owner can change an Owner.')
+        if (role !== cur.role_id) await roleWithin(tx, p, role)
+        else if (body.active === true || body.branches) await roleWithin(tx, p, cur.role_id)
+      }
       const allBranches = body.branches ? body.branches === 'all' : cur.all_branches
       await tx.query('UPDATE app_user SET role_id=$3, active=$4, all_branches=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, role, active, allBranches])
       if (body.branches) {
@@ -98,8 +121,10 @@ export async function userRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string }
     const body = z.object({ name: z.string().trim().min(1).max(60), description: z.string().max(300).default(''), perms: PermsIn }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const cur = (await tx.query<{ locked: boolean }>('SELECT name, description, locked, perms FROM role WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      const cur = (await tx.query<{ locked: boolean; perms: Perms }>('SELECT name, description, locked, perms FROM role WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
       if (cur?.locked) throw conflict('This role is locked and cannot be changed.')
+      if (!isOwner(p) && (!covers(p.perms, body.perms) || (cur && !covers(p.perms, cur.perms))))
+        throw forbidden('Only an Owner can give a role rights you do not have yourself, or change a role that has them.')
       if (cur) await tx.query('UPDATE role SET name=$3, description=$4, perms=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms)])
       else await tx.query('INSERT INTO role (company_id, id, name, description, perms) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms)])
       await audit(tx, p, cur ? 'update' : 'create', 'role', id, cur ?? null, body, req.ip)

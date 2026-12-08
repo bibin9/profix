@@ -854,6 +854,8 @@ export async function salesRoutes(app: FastifyInstance) {
         const inv = (await tx.query<{ doc_no: string; customer_id: string; total: string; paid: string; credited: string; branch_id: string }>(
           'SELECT doc_no, customer_id, total, paid, credited, branch_id FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, a.invoiceId])).rows[0]
         if (!inv || inv.customer_id !== c.id) throw badRequest('An invoice does not belong to this customer.')
+        // each invoice settled must be in a branch the user works in, not only the receipt (security review B17)
+        requireBranch(p, inv.branch_id)
         const open = D(inv.total).minus(inv.paid).minus(inv.credited)
         if (a.amount.gt(open)) throw conflict(`Invoice ${inv.doc_no} has ${open.toFixed(2)} outstanding; you allocated ${a.amount.toFixed(2)}.`)
         branchId ??= inv.branch_id

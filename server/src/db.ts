@@ -24,11 +24,12 @@ export function createPool(url = process.env.DATABASE_URL): Db {
   return pool
 }
 
-async function run<T>(db: Db, setup: (tx: Tx) => Promise<void>, fn: (tx: Tx) => Promise<T>): Promise<T> {
+async function run<T>(db: Db, setup: (tx: Tx) => string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const tx = await db.connect()
   try {
-    await tx.query('BEGIN')
-    await setup(tx)
+    // BEGIN and the transaction's settings in one round trip (a simple query may hold several statements), since each
+    // trip to the database costs its network latency (UAT 8 Dec: about 150 ms each)
+    await tx.query(`BEGIN; ${setup(tx)}`)
     const out = await fn(tx)
     await tx.query('COMMIT')
     return out
@@ -42,14 +43,12 @@ async function run<T>(db: Db, setup: (tx: Tx) => Promise<void>, fn: (tx: Tx) => 
 
 /** One transaction with no company set: only sign-in functions are reachable through row security. */
 export function withTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return run(db, async tx => { await tx.query(`SELECT set_config('TimeZone', 'Asia/Dubai', true)`) }, fn)
+  return run(db, () => `SELECT set_config('TimeZone', 'Asia/Dubai', true)`, fn)
 }
 
 /** One transaction scoped to a company: row-level security shows and accepts only its rows. */
 export function withCompany<T>(db: Db, companyId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return run(db, async tx => {
-    await tx.query(`SELECT set_config('app.company_id', $1, true), set_config('TimeZone', 'Asia/Dubai', true)`, [companyId])
-  }, fn)
+  return run(db, tx => `SELECT set_config('app.company_id', ${tx.escapeLiteral(companyId)}, true), set_config('TimeZone', 'Asia/Dubai', true)`, fn)
 }
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')

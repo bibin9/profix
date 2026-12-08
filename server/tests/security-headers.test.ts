@@ -24,12 +24,12 @@ test('plain HTTP (local development) still signs in, without Secure or HSTS', as
   assert.equal(r.headers['strict-transport-security'], undefined)
 })
 
-test('S03 and L01: framing by other sites refused, referrer and permissions policies, a report-only content policy, and a request id', async () => {
+test('S03 and L01: framing by other sites refused, referrer and permissions policies, an enforced content policy (report-only until the 8 Dec review), and a request id', async () => {
   const r = await app.inject({ method: 'GET', url: '/api/health', headers: { 'x-request-id': 'load-test-0001' } })
   assert.equal(r.headers['x-frame-options'], 'SAMEORIGIN')
   assert.equal(r.headers['referrer-policy'], 'strict-origin-when-cross-origin')
   assert.match(String(r.headers['permissions-policy']), /camera=\(\)/)
-  assert.match(String(r.headers['content-security-policy-report-only']), /frame-ancestors 'self'/)
+  assert.match(String(r.headers['content-security-policy']), /frame-ancestors 'self'/)
   assert.equal(r.headers['x-request-id'], 'load-test-0001')
   assert.match(String((await app.inject({ method: 'GET', url: '/api/health' })).headers['x-request-id']), /^[0-9a-f-]{36}$/)
 })

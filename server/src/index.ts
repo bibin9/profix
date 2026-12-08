@@ -25,6 +25,14 @@ if (process.env.DATABASE_OWNER_URL) {
   await syncAdmin(owner).catch(e => console.error('admin-sync failed:', e))
   await owner.end()
 }
+// Every database call costs a network round trip. On Railway the database should be reached over the private network
+// (host *.railway.internal, in the same region as this service); a public proxy host (*.proxy.rlwy.net) adds about
+// 100-150 ms to each call (UAT 8 Dec). Say so in the deploy log, without printing the URL itself.
+try {
+  const host = new URL(process.env.DATABASE_URL ?? '').hostname
+  const where = host.endsWith('.railway.internal') ? 'Railway private network' : /rlwy\.net$|railway\.app$/.test(host) ? 'PUBLIC Railway proxy: set DATABASE_OWNER_URL to the private ${{Postgres.DATABASE_URL}}' : 'other host'
+  console.log(`database connection: ${where}${process.env.RAILWAY_REPLICA_REGION ? `; this service runs in ${process.env.RAILWAY_REPLICA_REGION}` : ''}`)
+} catch { /* no URL: createPool says so */ }
 const db = createPool()
 const app = await buildApp(db, { logger: true })
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: '0.0.0.0' })

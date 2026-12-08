@@ -7,11 +7,29 @@ import { nextDocNo } from './numbering.js'
 /** One ledger line: by purpose (the account automatic postings use, such as 'inventory') or by account code. */
 export interface PostLine { purpose?: string; account?: string; debit?: Decimal | string; credit?: Decimal | string; partyId?: string | null; narration?: string; branchId?: string; costCentre?: string | null; ccDefault?: string | null }
 
+/*
+ * The chart of accounts is read once per transaction (one round trip: about 60 rows) for the purposes and types that
+ * postings look up line by line; anything not found there (an account added later in the same transaction) is still
+ * looked up on its own.
+ */
+const chartCache = new WeakMap<Tx, Promise<{ purpose: Map<string, string>; type: Map<string, string> }>>()
+function chart(tx: Tx, companyId: string) {
+  let c = chartCache.get(tx)
+  if (!c) {
+    c = tx.query<{ code: string; purpose: string | null; type: string; active: boolean }>('SELECT code, purpose, type, active FROM account WHERE company_id=$1', [companyId]).then(r => {
+      const purpose = new Map<string, string>(), type = new Map<string, string>()
+      for (const a of r.rows) { type.set(companyId + '|' + a.code, a.type); if (a.purpose && a.active) purpose.set(companyId + '|' + a.purpose, a.code) }
+      return { purpose, type }
+    })
+    chartCache.set(tx, c)
+  }
+  return c
+}
 const accountCache = new WeakMap<Tx, Map<string, string>>()
 async function accountFor(tx: Tx, companyId: string, purpose: string): Promise<string> {
   let m = accountCache.get(tx)
   if (!m) { m = new Map(); accountCache.set(tx, m) }
-  const hit = m.get(purpose)
+  const hit = m.get(purpose) ?? (await chart(tx, companyId)).purpose.get(companyId + '|' + purpose)
   if (hit) return hit
   const r = await tx.query<{ code: string }>('SELECT code FROM account WHERE company_id=$1 AND purpose=$2 AND active', [companyId, purpose])
   if (!r.rows[0]) throw badRequest(`No active account is set up for "${purpose}". Ask Finance to check the chart of accounts.`)
@@ -25,7 +43,8 @@ async function isPl(tx: Tx, companyId: string, account: string) {
   let m = plCache.get(tx)
   if (!m) { m = new Map(); plCache.set(tx, m) }
   const k = companyId + '|' + account
-  if (!m.has(k)) m.set(k, ['Income', 'Expense'].includes((await tx.query<{ type: string }>('SELECT type FROM account WHERE company_id=$1 AND code=$2', [companyId, account])).rows[0]?.type ?? ''))
+  const known = (await chart(tx, companyId)).type.get(k)
+  if (!m.has(k)) m.set(k, ['Income', 'Expense'].includes(known ?? (await tx.query<{ type: string }>('SELECT type FROM account WHERE company_id=$1 AND code=$2', [companyId, account])).rows[0]?.type ?? ''))
   return m.get(k)!
 }
 const branchCcCache = new WeakMap<Tx, Map<string, string | null>>()
@@ -81,8 +100,9 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
   await tx.query(
     `INSERT INTO journal (company_id, id, doc_no, journal_date, branch_id, source_type, source_id, narration, posted_by, currency, fx_rate) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [j.companyId, id, docNo, j.date, j.branchId, j.sourceType, j.sourceId, j.narration, j.userId, j.fx?.currency ?? null, j.fx?.rate ?? null])
-  for (const l of lines)
-    await tx.query(`INSERT INTO journal_line (company_id, journal_id, account, branch_id, debit, credit, party_id, narration, cost_centre) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [j.companyId, id, l.account, l.branchId, l.debit.toFixed(2), l.credit.toFixed(2), l.partyId, l.narration ?? null, l.costCentre])
+  // every line in one statement (one round trip), in the same order as before
+  const row = (i: number) => '($1,$2,' + [3, 4, 5, 6, 7, 8, 9].map(k => '$' + (k + i * 7)).join(',') + ')'
+  await tx.query(`INSERT INTO journal_line (company_id, journal_id, account, branch_id, debit, credit, party_id, narration, cost_centre) VALUES ${lines.map((_, i) => row(i)).join(',')}`,
+    [j.companyId, id, ...lines.flatMap(l => [l.account, l.branchId, l.debit.toFixed(2), l.credit.toFixed(2), l.partyId, l.narration ?? null, l.costCentre])])
   return { id, docNo }
 }

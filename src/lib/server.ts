@@ -76,7 +76,7 @@ export async function detectServer(): Promise<boolean> {
   } catch { return false }
 }
 
-export interface Me { user: { id: string; name: string; email: string; roleId: string; branches: 'all' | string[] }; perms: Role['perms']; company: { id: string; name: string; base_currency: string } }
+export interface Me { user: { id: string; name: string; email: string; roleId: string; branches: 'all' | string[] }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 export const serverMe = () => api<Me>('GET', '/auth/me')
 /** Set a new password (also clears the first sign-in change). */
 export const serverChangePassword = (current: string, next: string) => api<{ ok: true }>('POST', '/auth/change-password', { current, next })

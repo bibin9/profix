@@ -7,8 +7,7 @@ import { audit } from '../audit.js'
 import { HttpError, badRequest } from '../access.js'
 import { me } from '../app.js'
 
-const MAX_FAILS = 5
-const LOCK_MINUTES = 15
+import { signInGate, signInFailed, signInOk, sleep } from '../throttle.js'
 
 export async function authRoutes(app: FastifyInstance) {
   const db = app.db
@@ -17,26 +16,32 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/login', async (req, reply) => {
     const body = z.object({ email: z.string().trim().min(1).max(200), password: z.string().min(1) }).parse(req.body) // email: an email or a username
     const bad = new HttpError(401, 'Email or password is wrong.', 'bad_credentials')
+    // No account is ever locked by wrong passwords (anyone could lock a colleague out). An address that keeps failing
+    // waits longer before each answer, then is refused for a while; an account failing from many addresses is slowed too.
+    const gate = signInGate(req.ip, body.email)
+    if ('refuse' in gate) {
+      reply.header('retry-after', String(gate.refuse))
+      throw new HttpError(429, `Too many wrong sign-ins from this address. Try again in ${Math.ceil(gate.refuse / 60)} minutes.`, 'rate_limited')
+    }
+    if (gate.delayMs) await sleep(gate.delayMs)
     const r = await withTx(db, tx => tx.query<{ company_id: string; user_id: string; password_hash: string; locked_until: Date | null; active: boolean; must_change_pw: boolean }>(
       'SELECT * FROM auth_find_user($1)', [body.email]))
     const u = r.rows[0]
     if (!u || !u.active) {
       await hashPassword(body.password) // same time as a real check, so emails cannot be probed
+      await sleep(signInFailed(req.ip, body.email))
       throw bad
     }
-    if (u.locked_until && u.locked_until > new Date())
-      throw new HttpError(423, `Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes.`, 'locked')
     if (!(await verifyPassword(body.password, u.password_hash))) {
+      const wait = signInFailed(req.ip, body.email)
       await withCompany(db, u.company_id, async tx => {
-        // Count the failure atomically; the fifth in a row locks the account.
-        await tx.query(
-          `UPDATE app_user SET failed_logins = CASE WHEN failed_logins + 1 >= $3 THEN 0 ELSE failed_logins + 1 END,
-                               locked_until = CASE WHEN failed_logins + 1 >= $3 THEN now() + make_interval(mins => $4) ELSE locked_until END
-            WHERE company_id=$1 AND id=$2`, [u.company_id, u.user_id, MAX_FAILS, LOCK_MINUTES])
+        await tx.query('UPDATE app_user SET failed_logins = failed_logins + 1 WHERE company_id=$1 AND id=$2', [u.company_id, u.user_id])
         await audit(tx, { companyId: u.company_id, userId: u.user_id }, 'login_failed', 'user', u.user_id, null, null, req.ip)
       })
+      await sleep(wait)
       throw bad
     }
+    signInOk(req.ip, body.email)
     return withCompany(db, u.company_id, async tx => {
       await tx.query(`UPDATE app_user SET failed_logins=0, locked_until=NULL WHERE company_id=$1 AND id=$2`, [u.company_id, u.user_id])
       const s = await createSession(tx, u.company_id, u.user_id)
@@ -57,7 +62,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.get('/me', async req => {
     const p = me(req)
     const c = await withCompany(db, p.companyId, tx => tx.query<{ name: string; base_currency: string }>('SELECT name, base_currency FROM company WHERE id=$1', [p.companyId]))
-    return { user: { id: p.userId, name: p.name, email: p.email, roleId: p.roleId, branches: p.branches }, perms: p.perms, company: { id: p.companyId, ...c.rows[0] } }
+    return { user: { id: p.userId, name: p.name, email: p.email, roleId: p.roleId, branches: p.branches }, perms: p.perms, company: { id: p.companyId, ...c.rows[0] }, mustChangePassword: !!p.mustChange }
   })
 
   /** The group's companies this person can open, with their role in each; the one in use is marked. */

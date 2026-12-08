@@ -331,6 +331,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---- server mode ----
   const reload = useCallback(async () => {
     const me = await serverMe()
+    // a session whose starting password is not changed yet opens nothing: back to sign-in, which asks for the new one
+    if (me.mustChangePassword) throw new Error('Change your starting password first.')
     const t0 = performance.now(); loadStats.timings = []
     const d = await loadServerData(me)
     // for tracing a slow sign-in: the slowest lists, in the browser console and in window.__profixLoad

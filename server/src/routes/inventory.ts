@@ -65,6 +65,9 @@ function transferActions(p: Principal, t: { status: string; fromBranch: string; 
   return a
 }
 
+/** Stock cost and value: finance viewers, or inventory with export rights. Everyone else sees quantities only. */
+const seesCost = (p: Principal) => (p.perms.finance ?? []).includes('view') || (p.perms.inventory ?? []).includes('export')
+
 export async function inventoryRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -87,7 +90,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         WHERE b.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) AND ($3::text IS NULL OR b.wh=$3) AND ($4::text IS NULL OR b.sku=upper($4))
           AND ($5::text IS NULL OR i.sku ILIKE '%'||$5||'%' OR i.name ILIKE '%'||$5||'%' OR i.barcode=$5) AND ($6::text IS NULL OR i.category=$6)
         ORDER BY b.sku, b.wh`, [p.companyId, q.branch ?? null, q.wh ?? null, q.sku ?? null, q.q ?? null, q.category ?? null])
-    const showValue = (p.perms.finance ?? []).includes('view') || (p.perms.inventory ?? []).includes('export')
+    const showValue = seesCost(p)
     return r.rows.map(x => showValue ? x : { ...x, avgCost: null, value: null })
   })
 
@@ -137,7 +140,10 @@ export async function inventoryRoutes(app: FastifyInstance) {
           WHERE ${where} AND ($7::date IS NULL OR m.move_date >= $7) AND ($8::date IS NULL OR m.move_date <= $8)
           ORDER BY m.move_date, m.id`, [...params, q.from ?? null, q.to ?? null])).rows
       const receipts = rows.reduce((s, r) => s.plus(r.qtyIn), D(0)), issues = rows.reduce((s, r) => s.plus(r.qtyOut), D(0))
-      return { opening: D(opening).toFixed(), receipts: receipts.toFixed(), issues: issues.toFixed(), closing: D(opening).plus(receipts).minus(issues).toFixed(), rows }
+      // cost and value only for those who may see stock value, as on the stock screen (security review B18)
+      const cost = seesCost(p)
+      return { opening: D(opening).toFixed(), receipts: receipts.toFixed(), issues: issues.toFixed(), closing: D(opening).plus(receipts).minus(issues).toFixed(),
+        rows: cost ? rows : rows.map(r => ({ ...r, unitCost: null, value: null })) }
     })
   })
 
@@ -233,7 +239,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
          WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []
-      return h.map(x => ({ ...x, lines: l.filter(y => y.adjustmentId === x.id).map(({ adjustmentId: _a, ...y }) => y) }))
+      const cost = seesCost(p) // security review B19
+      return h.map(x => ({ ...x, lines: l.filter(y => y.adjustmentId === x.id).map(({ adjustmentId: _a, ...y }) => cost ? y : { ...y, unitCost: null }) }))
     })
   })
 

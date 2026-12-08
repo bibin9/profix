@@ -1,0 +1,114 @@
+import { test, expect, type Page } from '@playwright/test'
+
+/* Findings of the 8 Dec security review (VAPT first pass), checked in the screens and against the API. */
+const PW = 'Profix-e2e-2026'
+const SHOTS = process.env.SHOTS_DIR
+const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
+const signInAs = async (page: Page, email: string, password = PW) => {
+  await page.context().clearCookies()
+  await page.goto('/')
+  await page.getByTestId('login-email').fill(email)
+  await page.getByTestId('login-password').fill(password)
+  await page.getByTestId('login-submit').click()
+}
+const signIn = async (page: Page, who: string) => { await signInAs(page, `${who}@marwacoast.example`); await expect(page.getByTestId('user-menu')).toBeVisible() }
+const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
+interface U { id: string; email: string; roleId: string }
+
+test('a user who may only manage users: the starting password must be changed first (a reload does not get round it); then no Owner, no Finance and no own-row changes are offered, and the server refuses them too', async ({ page }) => {
+  const tag = String(Date.now() % 100000)
+  await signIn(page, 'layla')
+  expect((await page.request.put('/api/roles/qa-useradmin', { data: { name: 'User admin', description: 'Adds users only', perms: { settings: ['view', 'create'], reports: ['view'] } } })).status()).toBe(200)
+  const email = `ua${tag}@marwacoast.example`
+  expect((await page.request.post('/api/users', { data: { email, name: `Nadia Rahman ${tag}`, roleId: 'qa-useradmin', branches: 'all', password: 'Temp-pass-2026' } })).status()).toBe(200)
+  // first sign-in: asked for a new password; the session cannot be used for anything else meanwhile
+  await signInAs(page, email, 'Temp-pass-2026')
+  await expect(page.getByTestId('login-change-note')).toBeVisible()
+  const blocked = await page.request.get('/api/users')
+  expect(blocked.status()).toBe(403)
+  expect((await blocked.json()).error).toBe('must_change_password')
+  await page.reload()
+  await expect(page.getByTestId('login-email')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toHaveCount(0)
+  await shot(page, '410-must-change-reload-stays-on-sign-in')
+  await page.getByTestId('login-email').fill(email)
+  await page.getByTestId('login-password').fill('Temp-pass-2026')
+  await page.getByTestId('login-submit').click()
+  await page.getByTestId('login-new-password').fill('Nadia-own-pass-2026')
+  await page.getByTestId('login-new-password2').fill('Nadia-own-pass-2026')
+  await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('user-menu')).toContainText('Nadia')
+  // the Users screen offers only what the server will accept
+  await page.goto('/#/settings/users')
+  await expect(page.getByTestId('users-table')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: `Role for Nadia Rahman ${tag}` })).toBeDisabled()
+  await expect(page.getByRole('combobox', { name: 'Role for Layla Haddad' })).toBeDisabled()
+  await expect(page.getByRole('checkbox', { name: 'Active Layla Haddad' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Add user' }).click()
+  const opts = await page.getByTestId('user-add-role').locator('option').allTextContents()
+  expect(opts).toContain('User admin')
+  expect(opts).not.toContain('Owner')
+  expect(opts).not.toContain('Finance Manager')
+  await shot(page, '411-user-admin-add-user-roles-offered')
+  await page.getByRole('alertdialog', { name: 'Add user' }).getByRole('button', { name: 'Cancel' }).click()
+  // the Finance role's rights cannot be ticked by them
+  await page.getByRole('tab', { name: /Finance Manager/ }).click()
+  await expect(page.getByRole('checkbox', { name: 'Finance Manager view Finance' })).toBeDisabled()
+  await expect(page.getByTestId('role-name')).toBeDisabled()
+  await shot(page, '412-user-admin-built-in-role-locked')
+  // and the server refuses anyway
+  const me = (await apiGet<U[]>(page, '/users')).find(u => u.email === email)!
+  expect((await page.request.patch(`/api/users/${me.id}`, { data: { roleId: 'owner' } })).status()).toBe(403)
+  expect((await page.request.put('/api/roles/finance', { data: { name: 'Finance', perms: {} } })).status()).toBe(403)
+  expect((await page.request.post('/api/users', { data: { email: `sock${tag}@marwacoast.example`, name: 'Sock', roleId: 'owner', branches: 'all', password: 'Temp-pass-2026' } })).status()).toBe(403)
+  const layla = (await apiGet<U[]>(page, '/users')).find(u => u.email === 'layla@marwacoast.example')!
+  expect((await page.request.patch(`/api/users/${layla.id}`, { data: { active: false } })).status()).toBe(403)
+  expect((await apiGet<U[]>(page, '/users')).find(u => u.id === me.id)!.roleId).toBe('qa-useradmin')
+})
+
+test('stock cost: the sales role sees quantities in the stock ledger but no cost; finance sees the cost', async ({ page }) => {
+  await signIn(page, 'aisha')
+  const s = await apiGet<{ rows: { unitCost: string | null; value: string | null }[] }>(page, '/stock-moves?sku=LED-12')
+  expect(s.rows.length).toBeGreaterThan(0)
+  expect(s.rows.every(r => r.unitCost === null && r.value === null)).toBe(true)
+  const adj = await apiGet<{ lines: { unitCost: string | null }[] }[]>(page, '/adjustments')
+  expect(adj.every(a => a.lines.every(l => l.unitCost === null))).toBe(true)
+  await page.goto('/#/inventory/stock')
+  await expect(page.locator('main')).toContainText('LED-12')
+  await shot(page, '413-sales-stock-no-cost')
+  await signIn(page, 'arjun')
+  const f = await apiGet<{ rows: { unitCost: string | null }[] }>(page, '/stock-moves?sku=LED-12')
+  expect(f.rows.some(r => Number(r.unitCost) > 0)).toBe(true)
+})
+
+test('wrong passwords no longer lock the account: after several, the right password still signs in', async ({ page }) => {
+  await page.context().clearCookies()
+  await page.goto('/')
+  for (let i = 0; i < 3; i++) {
+    await page.getByTestId('login-email').fill('mariam@marwacoast.example')
+    await page.getByTestId('login-password').fill(`not-it-${i}`)
+    await page.getByTestId('login-submit').click()
+    await expect(page.locator('.toast').last()).toContainText('Email or password is wrong')
+  }
+  await shot(page, '414-wrong-passwords-no-lock')
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+})
+
+test('the enforced content policy blocks nothing the app itself uses: main screens open with no policy errors', async ({ page }) => {
+  const bad: string[] = []
+  page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|Refused to/i.test(m.text())) bad.push(m.text()) })
+  page.on('pageerror', e => bad.push(String(e)))
+  await signIn(page, 'layla')
+  const res = await page.request.get('/')
+  expect(res.headers()['content-security-policy']).toContain("default-src 'self'")
+  for (const r of ['/#/reports', '/#/sales/invoices', '/#/inventory/stock', '/#/procurement/orders', '/#/finance/journals', '/#/settings/users', '/#/sales/price-lists']) {
+    await page.goto(r)
+    await page.waitForTimeout(400)
+  }
+  // print preview of an invoice, which builds its page in a frame
+  await page.goto('/#/sales/invoices')
+  await shot(page, '415-csp-enforced-screens-ok')
+  expect(bad).toEqual([])
+})

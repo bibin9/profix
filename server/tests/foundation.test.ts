@@ -112,10 +112,11 @@ test('the Owner role is locked; a custom role can be added and used', async () =
   assert.equal((await get('/api/users', sc)).statusCode, 403)
 })
 
-test('five wrong passwords lock the account for 15 minutes, even with the right one', async () => {
-  for (let i = 0; i < 5; i++) await send('POST', '/api/auth/login', { email: SALES, password: 'wrong' })
+test('wrong passwords never lock the account (8 Dec security review): five wrong, then the right one still signs in', async () => {
+  // this used to lock the account for 15 minutes; now the address is slowed and, after many failures, refused instead (security.test.ts)
+  for (let i = 0; i < 5; i++) assert.equal((await send('POST', '/api/auth/login', { email: SALES, password: 'wrong' })).statusCode, 401)
   const r = await send('POST', '/api/auth/login', { email: SALES, password: PW })
-  assert.equal(r.statusCode, 423)
+  assert.equal(r.statusCode, 200)
 })
 
 test('sign out ends the session', async () => {
