@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { vatReturnOnServer, type SVatReturn } from '../lib/server'
+import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, type SVatReturn } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -105,7 +105,7 @@ export function StatementsPage() {
 
 /* ---------------- VAT 201 ---------------- */
 export function Vat201Page() {
-  const { idx, act, user, busy, toast, server } = useApp()
+  const { idx, act, user, busy, toast, server, serverAct } = useApp()
   const t = today()
   const periods = vatPeriods(t, 4)
   const [pid, setPid] = useState(periods[0].id)
@@ -164,9 +164,9 @@ export function Vat201Page() {
             <div className="vat-pay"><span>14. {v.payable >= 0 ? 'Payable tax for the period' : 'Refundable tax for the period'}</span><b data-testid="vat-payable">{fmtAED(Math.abs(v.payable))}</b></div>
           </div>
           <div className="vat-actions">
-            {!filed && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !ended} title={!ended ? 'The period has not ended yet' : undefined} icon={<FileText size={16} />} onClick={() => act(d => fileVatReturn(d, p.id, user.id), `${p.label} filed. The period is locked and AED ${fmtAED(v.payable)} moved to VAT due to the FTA.`)} data-testid="vat-file">{ended ? 'Mark as filed with the FTA' : 'File after the period ends'}</Btn>}
+            {!filed && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !ended} title={!ended ? 'The period has not ended yet' : undefined} icon={<FileText size={16} />} onClick={() => { const msg = `${p.label} filed. The period is locked and AED ${fmtAED(v.payable)} moved to VAT due to the FTA.`; if (server) void serverAct(() => fileVatReturnOnServer({ periodId: p.id, label: p.label, from: p.from, to: p.to }), msg); else act(d => fileVatReturn(d, p.id, user.id), msg) }} data-testid="vat-file">{ended ? 'Mark as filed with the FTA' : 'File after the period ends'}</Btn>}
             {filed && !filed.paidOn && filed.payable > 0 && <><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} aria-label="Pay from">{banks.map(b => <option key={b.code} value={b.code}>{b.name}</option>)}</MasterSelect>
-              <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => payVatReturn(d, filed.id, bank, user.id), `VAT for ${p.label} paid to the FTA.`)} data-testid="vat-pay">Pay {fmtAED(filed.payable)} to the FTA</Btn></>}
+              <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => server ? void serverAct(() => payVatReturnOnServer(filed.id, bank), `VAT for ${p.label} paid to the FTA.`) : act(d => payVatReturn(d, filed.id, bank, user.id), `VAT for ${p.label} paid to the FTA.`)} data-testid="vat-pay">Pay {fmtAED(filed.payable)} to the FTA</Btn></>}
             {filed?.paidOn && <span className="ok-text"><CheckCircle2 size={15} /> Paid {fmtDate(filed.paidOn)}</span>}
           </div>
         </Section>

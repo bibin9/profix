@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn } from './types'
+import type { PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
@@ -113,6 +113,10 @@ interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?:
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { sku: string; qty: string; unitPrice: string }[] }
 interface SPO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[] }
+interface SPdc { id: string; no: string; direction: 'in' | 'out'; partyId: string; chequeNo: string; bankName: string | null; chequeDate: string; receivedOn: string; amount: string; bankAccount: string; branchId: string; status: string
+  depositedOn: string | null; clearedOn: string | null; bouncedOn: string | null; cancelledOn: string | null; reason: string | null; allocations: { docId: string; amount: string }[]; history: { date: string; status: string; by: string | null; note: string | null }[] }
+interface SFiledVat { id: string; no: string; period: string; label: string; from: string; to: string; filedOn: string; by: string | null; outVat: string; inVat: string; payable: string; journalId: string | null; paidOn: string | null; paymentJournalId: string | null }
+interface SBankRec { account: string; statementDate: string; statementBalance: string; version: number; cleared: string[] }
 interface SBill { landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
@@ -190,6 +194,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     enquiries: safe(api<SEnquiry[]>('GET', '/enquiries'), []), deals: safe(api<SDeal[]>('GET', '/deals'), []),
     preturns: safe(api<SPReturn[]>('GET', '/purchase-returns'), []),
     priceLists: safe(api<SPriceList[]>('GET', '/price-lists'), []), terms: safe(api<STerms[]>('GET', '/payment-terms'), []),
+    pdcs: safe(api<SPdc[]>('GET', '/pdcs'), []), vatReturns: safe(api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: safe(api<SBankRec[]>('GET', '/bank-recs'), []),
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
@@ -340,6 +345,15 @@ export async function loadServerData(me: Me): Promise<Data> {
   const [pls, tms] = await Promise.all([early.priceLists, early.terms])
   d.priceLists = pls.filter(l => l.active).map(l => ({ id: l.id, name: l.name, ...(l.note ? { note: l.note } : {}), prices: Object.fromEntries(Object.entries(l.prices).map(([k, v]) => [k, n(v)])) }))
   d.paymentTerms = tms.filter(t => t.active).map(t => ({ id: t.id, name: t.name, lines: t.lines.map(l => ({ label: l.label, pct: n(l.pct), days: l.days })) }))
+  // post-dated cheques, filed VAT returns and bank reconciliations (functionality list, item 2)
+  const [pdcs, vrs, recs] = await Promise.all([early.pdcs, early.vatReturns, early.bankRecs])
+  d.pdcs = pdcs.map((c): PDC => ({ id: c.id, no: c.no, direction: c.direction, partyId: c.partyId, chequeNo: c.chequeNo, bankName: c.bankName ?? '', chequeDate: c.chequeDate, receivedOn: c.receivedOn,
+    amount: n(c.amount), bankAccount: c.bankAccount, status: c.status as PDC['status'], allocations: c.allocations.map(a => ({ docId: a.docId, amount: n(a.amount) })),
+    history: c.history.map(h => ({ date: h.date, status: h.status as PDC['status'], by: h.by ?? '', ...(h.note ? { note: h.note } : {}) })),
+    ...(c.depositedOn ? { depositedOn: c.depositedOn } : {}), ...(c.clearedOn ? { clearedOn: c.clearedOn } : {}), ...(c.bouncedOn ? { bouncedOn: c.bouncedOn } : {}), ...(c.cancelledOn ? { cancelledOn: c.cancelledOn } : {}), ...(c.reason ? { reason: c.reason } : {}) }))
+  d.vatReturns = vrs.map(v => ({ id: v.id, no: v.no, period: v.period, label: v.label, from: v.from, to: v.to, filedOn: v.filedOn, by: v.by ?? '', outVat: n(v.outVat), inVat: n(v.inVat), payable: n(v.payable), journalId: v.journalId ?? '',
+    ...(v.paidOn ? { paidOn: v.paidOn } : {}), ...(v.paymentJournalId ? { paymentJournalId: v.paymentJournalId } : {}) }))
+  d.bankRecs = Object.fromEntries(recs.map(r => [r.account, { statementDate: r.statementDate, statementBalance: n(r.statementBalance), cleared: r.cleared }]))
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
@@ -366,7 +380,7 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
 
 /* ---------------- the general ledger ---------------- */
 interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string }[] }
-const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn' }
+const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc' }
 /** A server journal as the finance screens use it; the cost centre of a line is its own, else its branch. */
 const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.sourceNo || j.docNo, memo: j.narration,
   source: GL_SOURCE[j.sourceType] ? { kind: GL_SOURCE[j.sourceType]!, id: j.sourceId } : null, ...(j.sourceType === 'manual' ? { manual: true } : {}), cc: j.branchId,
@@ -774,3 +788,15 @@ export async function termsOnServer(t: { id?: string; name: string; lines: { lab
 export const partyTermsOnServer = (kind: 'customer' | 'supplier', partyId: string, termsId?: string) => api('PUT', `/${kind}s/${encodeURIComponent(partyId)}/payment-terms`, { termsId: termsId || null })
 /** Terms on one unpaid invoice or bill: the due date becomes the last instalment's. */
 export const docTermsOnServer = (kind: 'invoice' | 'bill', id: string, termsId: string) => api<{ dueDate: string }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${encodeURIComponent(id)}/terms`, { termsId })
+
+/* ---------------- post-dated cheques, VAT filing, bank reconciliation (item 2) ---------------- */
+export const receivePdcOnServer = (b: { customerId: string; chequeNo: string; bankName: string; chequeDate: string; amount: number; invoiceIds: string[]; bankAccount?: string }) =>
+  api<{ id: string; docNo: string }>('POST', '/pdcs/receive', { ...b, amount: dec(b.amount, 2) })
+export const issuePdcOnServer = (b: { supplierId: string; chequeNo: string; chequeDate: string; amount: number; billIds: string[]; bankAccount?: string }) =>
+  api<{ id: string; docNo: string }>('POST', '/pdcs/issue', { ...b, amount: dec(b.amount, 2) })
+export const pdcStepOnServer = (id: string, step: 'deposit' | 'clear' | 'bounce' | 'cancel', b: { reason?: string; charge?: number } = {}) =>
+  api<{ ok: true; journal?: string | null }>('POST', `/pdcs/${encodeURIComponent(id)}/${step}`, { ...(b.reason !== undefined ? { reason: b.reason } : {}), ...(b.charge !== undefined ? { charge: dec(b.charge, 2) } : {}) })
+export const fileVatReturnOnServer = (b: { periodId: string; label: string; from: string; to: string }) => api<{ id: string; docNo: string; payable: string }>('POST', '/vat-returns', b)
+export const payVatReturnOnServer = (id: string, bankAccount: string) => api<{ ok: true }>('POST', `/vat-returns/${encodeURIComponent(id)}/pay`, { bankAccount })
+export const bankStatementOnServer = (account: string, statementDate: string, statementBalance: number) => api<{ ok: true }>('PUT', `/bank-recs/${encodeURIComponent(account)}`, { statementDate, statementBalance: dec(statementBalance, 2) })
+export const bankClearOnServer = (account: string, key: string) => api<{ cleared: boolean }>('POST', `/bank-recs/${encodeURIComponent(account)}/toggle`, { key })

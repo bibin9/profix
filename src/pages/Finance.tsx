@@ -6,7 +6,7 @@ import { BankMatch } from './AiTools'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, Download, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { SERVER } from '../lib/server'
+import { SERVER, bankClearOnServer, bankStatementOnServer } from '../lib/server'
 import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
 import { useGridControls } from '../components/GridControls'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
@@ -393,7 +393,12 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
 
 /* ---------------- bank ---------------- */
 export function BankCash() {
-  const { idx, act, can, navigate } = useApp()
+  const { idx, act, can, navigate, server, serverAct } = useApp()
+  // on the server the statement and the ticks are saved there; in the demo in the browser
+  const saveStatement = (date: string, bal: number) => server ? serverAct(() => bankStatementOnServer(account, date, bal)) : Promise.resolve(act(d => setStatement(d, account, date, bal)))
+  // the balance being typed (server): saved when the field is left, not on every key
+  const [typing, setTyping] = useState<{ account: string; v: string } | null>(null)
+  const tick = (key: string) => server ? void serverAct(() => bankClearOnServer(account, key)) : act(d => toggleCleared(d, account, key))
   const entries = useEntries()
   const banks = idx.data.accounts.filter(a => a.bank)
   const [account, setAccount] = useState(banks[0]?.code ?? '1110')
@@ -419,8 +424,10 @@ export function BankCash() {
       </div>
       <Section title="Reconciliation" className="rec-card">
         <div className="rec-grid">
-          <label className="tf"><span>Statement date</span><input type="date" value={rec.statementDate} disabled={!editable} onChange={e => act(d => setStatement(d, account, e.target.value, rec.statementBalance))} /></label>
-          <label className="tf"><span>Statement balance</span><input type="number" step="0.01" value={rec.statementBalance} disabled={!editable} onChange={e => act(d => setStatement(d, account, rec.statementDate, Number(e.target.value)))} data-testid="stmt-balance" /></label>
+          <label className="tf"><span>Statement date</span><input type="date" value={rec.statementDate} disabled={!editable} onChange={e => void saveStatement(e.target.value, rec.statementBalance)} /></label>
+          <label className="tf"><span>Statement balance</span><input type="number" step="0.01" value={typing?.account === account ? typing.v : rec.statementBalance} disabled={!editable}
+            onChange={e => server ? setTyping({ account, v: e.target.value }) : void saveStatement(rec.statementDate, Number(e.target.value))}
+            onBlur={() => { if (server && typing?.account === account) void saveStatement(rec.statementDate, Number(typing.v || 0)).then(() => setTyping(null)) }} data-testid="stmt-balance" /></label>
           <div><small>Book balance</small><b>{fmtAED(book)}</b></div>
           <div><small>Cleared balance</small><b>{fmtAED(clearedBal)}</b></div>
           <div className={cx('rec-diff', diff === 0 ? 'ok' : 'bad')} data-testid="rec-diff"><small>Difference</small><b>{diff === 0 ? <><CheckCircle2 size={16} /> Reconciled</> : fmtAED(diff)}</b></div>
@@ -430,7 +437,7 @@ export function BankCash() {
       <div className="toolbar slim"><div className="seg" role="tablist"><button className={show === 'unreconciled' ? 'on' : ''} onClick={() => setShow('unreconciled')} role="tab" aria-selected={show === 'unreconciled'}>Not yet cleared ({open.length})</button><button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')} role="tab" aria-selected={show === 'all'}>All ({lines.length})</button></div><DensityToggle /></div>
       <div className="card table-card"><DataTable tools rows={shown.map(l => ({ _id: l.key, ...l, money_in: l.debit || null, money_out: l.credit || null }))}
         empty={<EmptyState title="Everything is cleared">Every book entry matches the statement.</EmptyState>}
-        cols={[{ key: 'clr', label: 'Cleared', noSort: true, render: r => <input type="checkbox" checked={cleared.has(r._id)} disabled={!editable} aria-label={`Cleared ${r.docNo}`} onChange={() => act(d => toggleCleared(d, account, r._id))} data-testid={`clr-${r.docNo}`} /> },
+        cols={[{ key: 'clr', label: 'Cleared', noSort: true, render: r => <input type="checkbox" checked={cleared.has(r._id)} disabled={!editable} aria-label={`Cleared ${r.docNo}`} onChange={() => tick(r._id)} data-testid={`clr-${r.docNo}`} /> },
           { key: 'date', label: 'Date', type: 'date' }, { key: 'docNo', label: 'Document' }, { key: 'memo', label: 'Description' }, { key: 'money_in', label: 'Money in', type: 'aed', total: true }, { key: 'money_out', label: 'Money out', type: 'aed', total: true }, { key: 'balance', label: 'Book balance', type: 'aed' }]} /></div>
     </div>
   )

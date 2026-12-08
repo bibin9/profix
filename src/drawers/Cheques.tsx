@@ -8,9 +8,13 @@ import { receivePDC, issuePDC, depositPDC, clearPDC, bouncePDC, cancelPDC, bounc
 import { billBalance } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { issuePdcOnServer, pdcStepOnServer, receivePdcOnServer } from '../lib/server'
 
 export function PDCView({ id }: { id: string }) {
-  const { idx, act, user, busy, openDrawer } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
+  // on the server each step is posted there and the books reload; in the demo it runs in the browser
+  const step = (s: 'deposit' | 'clear' | 'bounce' | 'cancel', demo: Parameters<typeof act>[0], ok: string, b: { reason?: string; charge?: number } = {}) =>
+    server ? void serverAct(() => pdcStepOnServer(id, s, b), ok) : act(demo, ok)
   const [reason, setReason] = useState('')
   const [charge, setCharge] = useState('105')
   const c = (idx.data.pdcs ?? []).find(x => x.id === id)
@@ -32,8 +36,8 @@ export function PDCView({ id }: { id: string }) {
       head={<DocStepper steps={steps} />}
       aside={<AsideBlock title="Cheque"><AsideRow label="Amount">{fmtAED(c.amount)}</AsideRow><AsideRow label="Dated">{fmtDate(c.chequeDate)}</AsideRow><AsideRow label={inbound ? 'Deposit to' : 'Drawn on'}>{bank}</AsideRow>{inbound && bouncedCount(idx.data, c.partyId) > 0 ? <AsideRow label="Returned cheques">{bouncedCount(idx.data, c.partyId)}</AsideRow> : null}</AsideBlock>}
       footer={live ? <Actions>
-        {c.status === 'In hand' && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || early} title={early ? `Dated ${fmtDate(c.chequeDate)}: the bank will not take it before then` : undefined} onClick={() => act(d => depositPDC(d, c.id, t, user.id), `${c.no} deposited to ${bank}.`)} data-testid="pdc-deposit">Deposit</Btn>}
-        {(c.status === 'Deposited' || c.status === 'Issued') && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || early} onClick={() => act(d => clearPDC(d, c.id, t, user.id), inbound ? `${c.no} cleared. The money is in ${bank}.` : `${c.no} paid by the bank.`)} data-testid="pdc-clear">{inbound ? 'Mark cleared' : 'Mark paid by bank'}</Btn>}
+        {c.status === 'In hand' && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || early} title={early ? `Dated ${fmtDate(c.chequeDate)}: the bank will not take it before then` : undefined} onClick={() => step('deposit', d => depositPDC(d, c.id, t, user.id), `${c.no} deposited to ${bank}.`)} data-testid="pdc-deposit">Deposit</Btn>}
+        {(c.status === 'Deposited' || c.status === 'Issued') && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || early} onClick={() => step('clear', d => clearPDC(d, c.id, t, user.id), inbound ? `${c.no} cleared. The money is in ${bank}.` : `${c.no} paid by the bank.`)} data-testid="pdc-clear">{inbound ? 'Mark cleared' : 'Mark paid by bank'}</Btn>}
       </Actions> : undefined}>
       {early && live && <p className="banner warn small" data-testid="pdc-early"><AlertTriangle size={15} aria-hidden /> Dated {fmtDate(c.chequeDate)}. It can be {inbound ? 'deposited' : 'presented'} from that day, in {Math.max(0, Math.round((new Date(c.chequeDate).getTime() - new Date(t).getTime()) / 86400000))} days.</p>}
       {c.status === 'Bounced' && <p className="banner warn small" data-testid="pdc-bounced"><AlertTriangle size={15} aria-hidden /> Returned unpaid on {fmtDate(c.bouncedOn!)}: {c.reason}. The invoices it settled are open again.</p>}
@@ -46,11 +50,11 @@ export function PDCView({ id }: { id: string }) {
           <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Insufficient funds, signature mismatch…" data-testid="pdc-reason" /></Field>
           <Field label="Bank charge (AED)"><input type="number" min={0} value={charge} onChange={e => setCharge(e.target.value)} data-testid="pdc-charge" /></Field>
         </div>
-        <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => act(d => bouncePDC(d, c.id, reason, t, user.id, Number(charge) || 0), `${c.no} marked as returned. The invoices are open again.`)} data-testid="pdc-bounce">Mark returned unpaid</Btn>
+        <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('bounce', d => bouncePDC(d, c.id, reason, t, user.id, Number(charge) || 0), `${c.no} marked as returned. The invoices are open again.`, { reason, charge: Number(charge) || 0 })} data-testid="pdc-bounce">Mark returned unpaid</Btn>
       </Section>}
       {!inbound && c.status === 'Issued' && <Section title="Stop this cheque?">
         <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Replaced by a bank transfer…" data-testid="pdc-reason" /></Field>
-        <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => act(d => cancelPDC(d, c.id, reason, t, user.id), `${c.no} cancelled. The bills are open again.`)} data-testid="pdc-cancel">Cancel cheque</Btn>
+        <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('cancel', d => cancelPDC(d, c.id, reason, t, user.id), `${c.no} cancelled. The bills are open again.`, { reason })} data-testid="pdc-cancel">Cancel cheque</Btn>
       </Section>}
       <Section title="Finance posting"><Postings sourceId={c.id} /></Section>
       <History docId={c.id} />
@@ -59,7 +63,7 @@ export function PDCView({ id }: { id: string }) {
 }
 
 export function PDCNew({ direction, partyId }: { direction: 'in' | 'out'; partyId?: string }) {
-  const { idx, act, user, openDrawer, busy } = useApp()
+  const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   const inbound = direction === 'in'
   const parties = inbound ? idx.data.customers.filter(c => idx.data.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0)) : idx.data.suppliers.filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0 && !b.hold))
   const [party, setParty] = useState(partyId ?? parties[0]?.id ?? '')
@@ -73,6 +77,13 @@ export function PDCNew({ direction, partyId }: { direction: 'in' | 'out'; partyI
   const [bankName, setBankName] = useState('')
   const [chequeDate, setChequeDate] = useState(addDays(today(), 30))
   const save = () => {
+    if (server) {
+      const p = { chequeNo, chequeDate, amount: Number(amount || total) }
+      void serverAct(() => inbound ? receivePdcOnServer({ ...p, customerId: party, bankName, invoiceIds: sel }) : issuePdcOnServer({ ...p, supplierId: party, billIds: sel }),
+        r => inbound ? `Cheque ${r.docNo} recorded as in hand. The invoices are settled; the bank sees it when it clears.` : `Cheque ${r.docNo} issued. The bills are settled; the bank pays it when presented.`)
+        .then(r => { if (r) openDrawer({ kind: 'pdc', id: r.id }, true) })
+      return
+    }
     let id = ''
     const ok = act(d => {
       const p = { chequeNo, chequeDate, amount: Number(amount || total), date: today() }
