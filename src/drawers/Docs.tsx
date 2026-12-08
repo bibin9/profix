@@ -31,6 +31,7 @@ import { belowBottom, controlsOf, discountSummary, lastPurchaseRate, lastSaleRat
 import { customerExposure } from '../lib/engine'
 import { countryName } from '../lib/trade'
 import { EInvoicePanel } from '../pages/EInvoicing'
+import { SOBackOrderPanel } from '../pages/BackOrders'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForInvoice } from '../lib/whatsapp'
 
@@ -736,6 +737,7 @@ export function SOView({ id }: { id: string }) {
           {canDeliver && <Btn perm={pp(['sales', 'post'])} disabled={busy || !Object.values(part).some(v => Number(v) > 0)} data-testid="so-deliver-part" onClick={() => { if (deliver(Object.entries(part).map(([sku, v]) => ({ sku, qty: Number(v) || 0 })).filter(x => x.qty > 0))) setPart({}) }}>Deliver these quantities</Btn>}</div>}
         {!dels.length && !hold && <p className="muted small">Confirmed orders reserve stock, reducing available quantity until delivery.</p>}
       </Section>
+      <SOBackOrderPanel so={so} />
       {dels.length > 0 && <Section title={`Deliveries (${dels.length})`}>
         <table className="dt"><thead><tr><th>Delivery note</th><th>Date</th><th>Items</th><th>Invoice</th><th /></tr></thead>
           <tbody>{dels.map(x => { const inv = idx.data.invoices.find(i => i.id === x.invoiceId); return <tr key={x.event.id}><td>{x.event.no}</td><td>{fmtDate(x.event.date)}</td><td>{x.event.lines.map(l => `${l.sku} × ${l.qty}`).join(', ')}</td>

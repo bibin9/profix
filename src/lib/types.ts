@@ -135,9 +135,15 @@ export interface SODelivery { event: PostingEvent; invoiceId: string }
 /** A sales line's discount: list = unit price before discount, disc = line discount %. price is always the net unit price
  *  after the line discount and its share of the document discount, so every total, margin and ledger figure uses it. */
 export interface LineDisc { list?: number; disc?: number }
+/** A purchase order or transfer raised for a back-ordered sales order line, and when the goods are expected. */
+export interface BackOrderSource { type?: 'po' | 'transfer'; id?: string; no?: string; expected?: string }
 export interface SalesOrder {
   id: string; no: string; date: string; customerId: string; wh: string; status: SOStatus
-  lines: ({ sku: string; qty: number; price: number; /** Server mode: the order line number. */ lineNo?: number } & LineUnit & LineDisc)[]
+  lines: ({ sku: string; qty: number; price: number; /** Server mode: the order line number. */ lineNo?: number
+    /** Server mode: stock held for the line (allocated) and still waiting for stock (back-ordered), with how it is being sourced. */
+    allocated?: number; backOrdered?: number; boSource?: BackOrderSource } & LineUnit & LineDisc)[]
+  /** Demo: how each back-ordered item on the order is being sourced (by SKU). */
+  boSources?: Record<string, BackOrderSource>
   /** Discount on the whole order (AED, before VAT), spread over the lines. */
   discount?: number
   /** Salesman tagged on the order; copied to every invoice raised from it. */

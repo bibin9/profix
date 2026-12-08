@@ -6,6 +6,7 @@ import { avgCostAsOf, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, 
 import type { DrawerSpec } from '../lib/store'
 import type { Col, Row } from '../components/DataTable'
 import { addDays, daysBetween, fmtQty, round2 } from '../lib/util'
+import { backOrderedByLocation } from '../lib/backorders'
 
 export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'group' | 'sku' | 'customer'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[] }
@@ -161,17 +162,18 @@ const low: ReportDef = {
   build: ({ idx, f, open, can }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     const canT = can ? can('inventory', 'create') : true, canP = can ? can('procurement', 'create') : true
+    const waiting = backOrderedByLocation(idx.data)
     const rows: Row[] = lowStock(idx, whs).filter(r => itemOk(idx.items.get(r.sku), f)).map(r => {
       const it = idx.items.get(r.sku)!; const w = idx.whs.get(r.wh)!
       return { _id: key(r.sku, r.wh), _uom: it.uom, _wh: r.wh, sku: r.sku, name: it.name, category: it.category, group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
-        onHand: r.onHand, reserved: r.reserved, available: r.available, reorder: r.reorder, shortfall: r.shortfall, suggested: suggestQty(r.available, r.reorder), _others: r.others, _bestFrom: r.others[0]?.wh,
+        onHand: r.onHand, reserved: r.reserved, available: r.available, reorder: r.reorder, shortfall: r.shortfall, suggested: suggestQty(r.available, r.reorder), _bo: waiting.get(key(r.sku, r.wh)) ?? 0, _others: r.others, _bestFrom: r.others[0]?.wh,
         others: r.others.map(o => `${idx.whs.get(o.wh)!.name}: ${o.qty}`).join('; '), uom: it.uom }
     })
     return {
       rows, groupable: ['branch', 'warehouse', 'category', 'group'],
       cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse', render: r => <span title={r.warehouse}>{r.warehouse.replace(/ Warehouse$/, '')}</span> },
         { key: 'onHand', label: 'On hand', type: 'qty', defaultHidden: true }, { key: 'reserved', label: 'Reserved', type: 'qty', defaultHidden: true },
-        { key: 'available', label: 'Available', type: 'qty', total: true, render: r => <b className="neg">{fmtQty(r.available)} {r.uom}</b> }, { key: 'reorder', label: 'Reorder level', type: 'qty' },
+        { key: 'available', label: 'Available', type: 'qty', total: true, render: r => <><b className="neg">{fmtQty(r.available)} {r.uom}</b>{r._bo > 0 && <div className="muted small" data-testid={`low-bo-${r.sku}`}>{fmtQty(r._bo)} back-ordered</div>}</> }, { key: 'reorder', label: 'Reorder level', type: 'qty' },
         { key: 'shortfall', label: 'Shortfall', type: 'qty', total: true, defaultHidden: true },
         { key: 'others', label: 'Stock at other locations', noSort: true, render: r => r._others.length ? <span className="others">{r._others.slice(0, 1).map((o: any) => <span key={o.wh} className="chip-lite">{idx.whs.get(o.wh)!.name.replace(' Warehouse', '')} <b>{o.qty}</b></span>)}{r._others.length > 1 && <span className="muted small" title={r.others}>+{r._others.length - 1} more</span>}</span> : <span className="muted">None available</span> },
         { key: 'suggested', label: 'Suggested qty', type: 'qty', defaultHidden: true, title: 'Brings available stock to 2× reorder level' },

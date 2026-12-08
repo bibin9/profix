@@ -276,6 +276,21 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], mistakes: ['Picking from a different batch than the one suggested: the oldest stock then expires on the shelf.', 'Confirming the full quantity when an item was short: the delivery note will not match what the customer gets.'],
   flows: ['pick-pack'], terms: ['Pick list', 'Shelf location', 'FEFO'], tips: ['An order on credit hold cannot be picked until Finance releases it.'] },
+  'inventory:back-orders': { purpose: 'Every confirmed sales order line still waiting for stock. When an order is confirmed it holds what is free in its warehouse, and the rest of each line waits here. Stock that comes in (a goods receipt, a transfer, a return or a count that finds more) goes to these lines first: the line it was bought or moved for, then the oldest order.', steps: [
+    { title: 'See what is waiting', clicks: [
+      { do: 'Open Inventory, Back Orders. Choose a warehouse at the top right, or leave All warehouses.', see: 'One row per order line: how much was ordered, how much is held for it, how much is back-ordered and what other warehouses have free.' },
+      { do: 'Click an order number to open the order in the side panel.' },
+    ] },
+    { title: 'Get the stock', clicks: [
+      { do: 'To buy it, click Raise PO. The supplier it was last bought from and its price are filled in. Check them and click Raise PO.', see: 'A purchase order for the back-ordered quantity, to the order\'s warehouse. Its number shows under Sourcing.' },
+      { do: 'To take it from another warehouse, click Request transfer, choose the warehouse and click Request transfer.', see: 'A draft transfer for what that warehouse has free. Dispatch it from Transfers.' },
+      { do: 'Click Set date to record when the goods are expected, so Sales can tell the customer.' },
+    ] },
+    { title: 'When the goods arrive', clicks: [
+      { do: 'Receive the purchase order or the transfer as usual.', see: 'The stock is held for the order at once and the line leaves this list. The order can then be delivered.' },
+    ] },
+  ], mistakes: ['Raising a second purchase order by hand for a line that is already being sourced: the line shows the first one under Sourcing.', 'Selling the arriving goods over the counter: they are already held for the waiting orders.'],
+  terms: ['Back order'], tips: ['A line is sourced once. If its purchase order or transfer is cancelled, Raise PO and Request transfer come back.', 'Sales staff see the back orders in their branches but cannot source them.'] },
   'inventory:entries': { purpose: 'Stock that moves for reasons other than buying, selling or transfers: items used on a job or for display (material issue), items found or donated (material receipt), and stock count differences.', steps: [
     { title: 'Record a movement', clicks: [
       { do: 'Click Material issue to take stock out, or Material receipt to bring stock in.' },

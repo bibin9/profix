@@ -28,6 +28,7 @@ import { RemindersPage } from './Reminders'
 import { CommissionsPage } from './Commissions'
 import { CashCollectionPage } from './CashCollection'
 import { PickListsPage } from './Picking'
+import { BackOrdersPage } from './BackOrders'
 import { SubcontractingPage } from './Subcontracting'
 import { ContactsPage, CampaignsPage, LeadsPage, ActivitiesPage, CrmReportsPage } from './Crm'
 import { RecurringPage, CustomerAdvancesPage, BankRulesPage } from './Books'
@@ -366,6 +367,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'hr/departments': return <DepartmentsPage />
     case 'inventory/transfers': return <Transfers />
     case 'inventory/pick-lists': return <PickListsPage />
+    case 'inventory/back-orders': return <BackOrdersPage />
     case 'inventory/entries': return <StockEntries />
     case 'inventory/opening-stock': return <OpeningStockPage />
     case 'inventory/damage': return <DamagePage />
