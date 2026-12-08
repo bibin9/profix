@@ -8,6 +8,7 @@ import { nextDocNo } from '../numbering.js'
 import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
+import { fillBackOrders, clearBackOrder, reduceBackOrder, LIVE_SOURCE } from '../backorders.js'
 import { me } from '../app.js'
 import { partyTerms } from './pricing.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
@@ -104,11 +105,16 @@ async function writeLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: strin
     [companyId, id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), priced.total.toFixed(2)])
 }
 
-interface SLine { lineNo: number; sku: string; name: string; kind: string; description: string; qty: string; unitPrice: string; discount: string; taxCode: string; vatRate: string; net: string; vat: string; reserved: string; invoiced: string; toInvoice: string }
+interface SLine { lineNo: number; sku: string; name: string; kind: string; description: string; qty: string; unitPrice: string; discount: string; taxCode: string; vatRate: string; net: string; vat: string; reserved: string; invoiced: string; toInvoice: string
+  /** Back orders: still waiting for stock, and how it is being sourced (purchase order or transfer) and when it is expected. */
+  backOrdered: string; boSourceType: 'po' | 'transfer' | null; boSourceId: string | null; boSourceNo: string | null; boExpected: string | null }
 async function readLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string) {
   return (await tx.query<SLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, i.kind, l.description, l.qty, l.unit_price AS "unitPrice", l.discount, l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
-            l.net, l.vat, l.reserved_qty AS reserved, l.invoiced_qty AS invoiced, l.qty - l.invoiced_qty AS "toInvoice"
+            l.net, l.vat, l.reserved_qty AS reserved, l.invoiced_qty AS invoiced, l.qty - l.invoiced_qty AS "toInvoice",
+            l.back_ordered_qty AS "backOrdered", to_char(l.bo_expected, 'YYYY-MM-DD') AS "boExpected",
+            CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_type END AS "boSourceType", CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_id END AS "boSourceId",
+            CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_no END AS "boSourceNo"
        FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.doc_kind=$2 AND l.doc_id=$3 ORDER BY l.line_no`, [companyId, kind, id])).rows
 }
 
@@ -155,6 +161,9 @@ async function releaseReservations(tx: Tx, companyId: string, o: SODoc) {
     await tx.query('UPDATE stock_balance SET reserved = reserved - $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [companyId, l.sku, o.wh, l.reserved])
     await tx.query(`UPDATE sales_line SET reserved_qty = 0 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [companyId, o.id, l.lineNo])
   }
+  // nothing on the order waits for stock any more, and what it held goes to the next orders waiting for it
+  await clearBackOrder(tx, companyId, o.id)
+  for (const sku of [...new Set(o.lines.filter(l => D(l.reserved).gt(0)).map(l => l.sku))].sort()) await fillBackOrders(tx, companyId, sku, o.wh)
 }
 
 /** Open balance: unpaid invoices plus confirmed orders not yet invoiced. */
@@ -345,6 +354,8 @@ export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date
     if (rest.gt(0)) {
       const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: rest, kind: 'issue', leavesCompany: true, whName: w.name, batches: freeBatches })
       value = value.plus(out.value); qty = qty.plus(rest); unitCost = out.unitCost
+      // delivered from free stock: that much of the order no longer waits
+      if (v.soId && l.soLineNo) await reduceBackOrder(tx, p.companyId, v.soId, l.soLineNo, rest)
     }
     await tx.query('INSERT INTO delivery_note_line (company_id, delivery_id, invoice_line_no, sku, qty, unit_cost, value) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [p.companyId, did, l.lineNo, l.sku, qty.toFixed(4), r4(value.div(qty)).toFixed(4), value.toFixed(2)])
@@ -614,10 +625,10 @@ export async function salesRoutes(app: FastifyInstance) {
         const bal = (await tx.query<{ on_hand: string; reserved: string }>('SELECT on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [p.companyId, l.sku, o.wh])).rows[0]!
         const take = Decimal.min(D(l.qty), Decimal.max(D(bal.on_hand).minus(bal.reserved), 0))
         if (take.lt(l.qty)) short.push(`${l.sku} (${D(l.qty).minus(take).toFixed()} short)`)
-        if (take.gt(0)) {
-          await tx.query('UPDATE stock_balance SET reserved = reserved + $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [p.companyId, l.sku, o.wh, take.toFixed(4)])
-          await tx.query(`UPDATE sales_line SET reserved_qty=$4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, take.toFixed(4)])
-        }
+        if (take.gt(0)) await tx.query('UPDATE stock_balance SET reserved = reserved + $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [p.companyId, l.sku, o.wh, take.toFixed(4)])
+        // what is free is held for the order; the rest of the line is back-ordered until stock comes in
+        await tx.query(`UPDATE sales_line SET reserved_qty=$4, back_ordered_qty=$5 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`,
+          [p.companyId, id, l.lineNo, take.toFixed(4), D(l.qty).minus(take).toFixed(4)])
       }
       await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, req.ip)
       const after = (await readSO(tx, p.companyId, id))!
@@ -841,6 +852,9 @@ export async function salesRoutes(app: FastifyInstance) {
             await tx.query('UPDATE stock_balance SET reserved = reserved - $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [p.companyId, r.sku, v.wh, rel.toFixed(4)])
             await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, v.soId, r.soLineNo, rel.toFixed(4)])
           }
+          // the rest of what was credited no longer waits for stock, and released stock goes to the next waiting orders
+          await reduceBackOrder(tx, p.companyId, v.soId, r.soLineNo, undelivered.minus(rel))
+          if (rel.gt(0)) await fillBackOrders(tx, p.companyId, r.sku, v.wh)
         }
       }
       await tx.query('UPDATE sales_invoice SET credited = credited + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, applied.toFixed(2)])

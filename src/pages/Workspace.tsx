@@ -1,5 +1,6 @@
 // Module home pages, after ERPNext's "workspaces": shortcuts with live counts, number cards,
 // one trend chart, and link cards for every screen, report and create action of the module.
+import { backOrderRows } from '../lib/backorders'
 import { crmSummary } from '../lib/crm'
 import { dealValue } from '../lib/engine'
 import { useMemo, type ReactNode } from 'react'
@@ -83,6 +84,7 @@ function build(m: ModuleId, idx: Index): WS {
       let value = 0; for (const w of d.warehouses) for (const it of d.items) value += (st.get(key(it.sku, w.id)) ?? 0) * avgCostAsOf(idx, it.sku, t)
       const low = lowStock(idx, new Set(d.warehouses.map(w => w.id)))
       const transit = d.transfers.filter(x => x.status === 'In Transit' || x.status === 'Partially Received')
+      const bo = backOrderRows(d)
       return {
         blurb: 'Items, stock by location and transfers between warehouses.',
         cards: [
@@ -91,7 +93,7 @@ function build(m: ModuleId, idx: Index): WS {
           { label: 'In transit', value: n(transit.length), sub: 'Transfers dispatched, not yet received', go: ['reports', 'in-transit'] },
           { label: 'Draft transfers', value: n(d.transfers.filter(x => x.status === 'Draft').length), sub: 'Waiting to be dispatched', go: ['inventory', 'transfers'] },
         ],
-        shorts: [{ page: 'items', count: `${d.items.length} items` }, { page: 'stock', count: `${low.length} low`, tone: low.length ? 'warn' : undefined }, { page: 'transfers', count: `${transit.length} in transit` }, { page: 'pick-lists', count: `${(d.pickLists ?? []).filter(p => p.status === 'Open' || p.status === 'Picked').length} open` }, { page: 'entries' }, { page: 'count' }, { page: 'batches' }, { page: 'serials' }],
+        shorts: [{ page: 'items', count: `${d.items.length} items` }, { page: 'stock', count: `${low.length} low`, tone: low.length ? 'warn' : undefined }, { page: 'transfers', count: `${transit.length} in transit` }, { page: 'pick-lists', count: `${(d.pickLists ?? []).filter(p => p.status === 'Open' || p.status === 'Picked').length} open` }, { page: 'back-orders', count: `${bo.length} waiting`, tone: bo.length ? 'warn' : undefined }, { page: 'entries' }, { page: 'count' }, { page: 'batches' }, { page: 'serials' }],
         chart: { title: 'Goods received by month', aed: true, data: months().map(mm => ({ name: mLabel(mm), value: round2(idx.sorted.filter(x => x.kind === 'RECEIPT' && x.date.startsWith(mm)).reduce((s, x) => s + x.qty * (idx.movCost.get(x.id) ?? 0), 0)) })) },
         create: [{ label: 'Item', spec: { kind: 'item-new' }, perm: 'inventory' }, { label: 'Stock transfer', spec: { kind: 'transfer-new' }, perm: 'inventory' }],
       }

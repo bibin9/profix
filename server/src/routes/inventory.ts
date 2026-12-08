@@ -37,7 +37,7 @@ const costIn = z.union([z.string(), z.number()]).transform((v, ctx) => {
 /** Lines sorted by SKU so concurrent postings always lock rows in the same order (no deadlocks). */
 const bySku = <T extends { sku: string }>(a: T, b: T) => a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0
 
-const TransferIn = z.object({
+export const TransferIn = z.object({
   date: docDate, fromWh: z.string().min(1), toWh: z.string().min(1), notes: z.string().max(500).default(''),
   lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn() })).min(1).max(500),
 })
@@ -122,6 +122,33 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
     narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl.map(side) })
   await audit(tx, p, 'post', 'adjustment', id, null, { docNo, wh: b.wh, reason: b.reason, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, ip)
   return { id, docNo, journal: j?.docNo ?? null }
+}
+
+async function checkTransferInput(tx: Tx, p: Principal, b: z.infer<typeof TransferIn>) {
+  if (b.fromWh === b.toWh) throw badRequest('Choose two different warehouses.')
+  const from = await warehouse(tx, p.companyId, b.fromWh), to = await warehouse(tx, p.companyId, b.toWh)
+  if (!canBranch(p, from.branchId) && !canBranch(p, to.branchId)) throw forbidden('You do not have access to either warehouse.')
+  const seen = new Set<string>()
+  for (const l of b.lines) {
+    if (seen.has(l.sku)) throw badRequest(`${l.sku} is listed twice.`)
+    seen.add(l.sku)
+    const it = await stockItem(tx, p.companyId, l.sku)
+    checkQty(l.qty, it.decimals, l.sku)
+  }
+  return { from, to }
+}
+/** Save a draft transfer (the Transfers screen, and a transfer raised for a back order). Stock does not move until it is dispatched. */
+export async function createTransferDraft(tx: Tx, p: Principal, b: z.infer<typeof TransferIn>, ip?: string) {
+  await checkTransferInput(tx, p, b)
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'TRF', b.date)
+  await tx.query('INSERT INTO transfer (company_id, id, doc_no, doc_date, from_wh, to_wh, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [p.companyId, id, docNo, b.date, b.fromWh, b.toWh, b.notes, p.userId])
+  let n = 0
+  for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+  await audit(tx, p, 'create', 'transfer', id, null, { docNo, fromWh: b.fromWh, toWh: b.toWh, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, ip)
+  const t = (await readTransfer(tx, p.companyId, id))!
+  return { ...t, actions: transferActions(p, t) }
 }
 
 export async function inventoryRoutes(app: FastifyInstance) {
@@ -330,37 +357,14 @@ export async function inventoryRoutes(app: FastifyInstance) {
     return { ...t, actions: transferActions(p, t) }
   })
 
-  async function checkTransferInput(tx: Tx, p: Principal, b: z.infer<typeof TransferIn>) {
-    if (b.fromWh === b.toWh) throw badRequest('Choose two different warehouses.')
-    const from = await warehouse(tx, p.companyId, b.fromWh), to = await warehouse(tx, p.companyId, b.toWh)
-    if (!canBranch(p, from.branchId) && !canBranch(p, to.branchId)) throw forbidden('You do not have access to either warehouse.')
-    const seen = new Set<string>()
-    for (const l of b.lines) {
-      if (seen.has(l.sku)) throw badRequest(`${l.sku} is listed twice.`)
-      seen.add(l.sku)
-      const it = await stockItem(tx, p.companyId, l.sku)
-      checkQty(l.qty, it.decimals, l.sku)
-    }
-    return { from, to }
-  }
+
 
   /** Save a draft transfer. Stock does not move until it is dispatched. */
   app.post('/transfers', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
     const b = TransferIn.parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
-      await checkTransferInput(tx, p, b)
-      const id = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'TRF', b.date)
-      await tx.query('INSERT INTO transfer (company_id, id, doc_no, doc_date, from_wh, to_wh, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        [p.companyId, id, docNo, b.date, b.fromWh, b.toWh, b.notes, p.userId])
-      let n = 0
-      for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
-      await audit(tx, p, 'create', 'transfer', id, null, { docNo, fromWh: b.fromWh, toWh: b.toWh, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
-      const t = (await readTransfer(tx, p.companyId, id))!
-      return { ...t, actions: transferActions(p, t) }
-    })
+    return withCompany(db, p.companyId, tx => createTransferDraft(tx, p, b, req.ip))
   })
 
   /** Edit a draft (lines, warehouses, date, notes). version must match. */

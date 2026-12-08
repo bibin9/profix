@@ -24,7 +24,7 @@ export const PAGE_NEEDS: Record<string, IndustryId[]> = {
   'reports:stock-valuation': STOCK, 'reports:ledger': STOCK, 'reports:in-transit': STOCK, 'reports:low-stock': STOCK, 'reports:stock-aging': STOCK,
   'sales:pos': ['retail'], 'inventory:variants': ['trading', 'retail'],
   'inventory:quality': ['trading', 'manufacturing', 'contracting'], 'procurement:scorecards': STOCK,
-  'inventory:stock': STOCK, 'inventory:transfers': STOCK, 'inventory:pick-lists': ['trading', 'retail', 'manufacturing'],
+  'inventory:stock': STOCK, 'inventory:transfers': STOCK, 'inventory:pick-lists': ['trading', 'retail', 'manufacturing'], 'inventory:back-orders': STOCK,
   'procurement:receipts': STOCK, 'procurement:returns': STOCK, 'procurement:landed-costs': ['trading', 'manufacturing', 'retail'],
   'procurement:requests': ['manufacturing', 'contracting'], 'procurement:rfqs': B2B,
   'sales:enquiries': B2B, 'sales:quotations': B2B, 'sales:returns': STOCK, 'sales:price-lists': ['trading', 'retail', 'manufacturing'], 'sales:portal': B2B,

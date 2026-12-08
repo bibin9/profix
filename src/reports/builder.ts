@@ -489,6 +489,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Stock Ageing', what: 'How long stock has been sitting.', target: { page: ['reports', 'stock-aging'] } },
     { name: 'Stock Value and Valuation', erp: 'Stock and Account Value Comparison', what: 'Quantity and value at a date.', target: { page: ['reports', 'stock-valuation'] } },
     { name: 'Stock in Transit', what: 'Transfers dispatched but not received.', target: { page: ['reports', 'in-transit'] } },
+    { name: 'Back Orders', what: 'Sales order lines waiting for stock, and the purchase order or transfer bringing it.', target: { page: ['inventory', 'back-orders'] } },
     { name: 'Item Prices', erp: 'Item Prices', what: 'Cost, selling price and margin per item.', target: P('items', ['sku', 'name', 'category', 'cost', 'price', 'markup']) },
     { name: 'Batch-wise Balance History', what: 'Stock per batch and expiry.', target: { page: ['inventory', 'batches'] } },
     { name: 'Serial No Ledger', what: 'Where each serial number went.', target: { page: ['inventory', 'serials'] } },

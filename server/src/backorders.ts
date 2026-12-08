@@ -1,0 +1,61 @@
+/* Back orders, as in Superfix parts planning. A confirmed order holds what is free in its warehouse (reserved_qty); the
+   rest of each stock line is back-ordered (back_ordered_qty). Stock coming in goes to waiting lines before anyone else
+   can take it: the line the receipt was raised for first (its purchase order or transfer), then the oldest order. */
+import { Decimal } from 'decimal.js'
+import type { Tx } from './db.js'
+import { D } from './money.js'
+
+/** Open orders: confirmed, or partly invoiced (and so not closed or cancelled). */
+export const OPEN_SO = ['confirmed', 'partly_invoiced']
+
+/** A sourcing document still on its way: a purchase order not cancelled, closed or fully received; a transfer not cancelled or received. */
+export const LIVE_SOURCE = `((l.bo_source_type = 'po' AND EXISTS (SELECT 1 FROM purchase_order po WHERE po.company_id=l.company_id AND po.id=l.bo_source_id AND po.status IN ('draft','open','partly_received')))
+                  OR (l.bo_source_type = 'transfer' AND EXISTS (SELECT 1 FROM transfer t WHERE t.company_id=l.company_id AND t.id=l.bo_source_id AND t.status IN ('draft','dispatched','partly_received'))))`
+
+/**
+ * Give free stock of one item in one warehouse to the orders waiting for it. `prefer` names documents (a purchase order
+ * or transfer id) whose lines are filled first. The caller holds the stock_balance row lock. Returns what was filled.
+ */
+export async function fillBackOrders(tx: Tx, companyId: string, sku: string, wh: string, prefer: string[] = []) {
+  const waiting = (await tx.query<{ doc_id: string; line_no: number; back: string; source_id: string | null }>(
+    `SELECT l.doc_id, l.line_no, l.back_ordered_qty AS back, l.bo_source_id AS source_id
+       FROM sales_line l JOIN sales_order o ON o.company_id=l.company_id AND o.id=l.doc_id
+      WHERE l.company_id=$1 AND l.doc_kind='so' AND l.sku=$2 AND o.wh=$3 AND o.status = ANY($4) AND l.back_ordered_qty > 0
+      ORDER BY (l.bo_source_id = ANY($5::text[])) IS TRUE DESC, o.doc_date, o.doc_no, l.line_no
+      FOR UPDATE OF l`, [companyId, sku, wh, OPEN_SO, prefer.filter(Boolean)])).rows
+  const filled: { soId: string; lineNo: number; qty: Decimal }[] = []
+  if (!waiting.length) return filled
+  const bal = (await tx.query<{ on_hand: string; reserved: string }>('SELECT on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [companyId, sku, wh])).rows[0]
+  if (!bal) return filled
+  let free = Decimal.max(D(bal.on_hand).minus(bal.reserved), 0)
+  for (const w of waiting) {
+    if (free.lte(0)) break
+    const take = Decimal.min(free, D(w.back))
+    const done = D(w.back).minus(take).lte(0)
+    await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty + $4, back_ordered_qty = back_ordered_qty - $4,
+                           bo_source_type = CASE WHEN $5 THEN NULL ELSE bo_source_type END, bo_source_id = CASE WHEN $5 THEN NULL ELSE bo_source_id END,
+                           bo_source_no = CASE WHEN $5 THEN NULL ELSE bo_source_no END, bo_expected = CASE WHEN $5 THEN NULL ELSE bo_expected END
+                     WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [companyId, w.doc_id, w.line_no, take.toFixed(4), done])
+    await tx.query('UPDATE stock_balance SET reserved = reserved + $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [companyId, sku, wh, take.toFixed(4)])
+    free = free.minus(take)
+    filled.push({ soId: w.doc_id, lineNo: w.line_no, qty: take })
+  }
+  return filled
+}
+
+/** A line no longer waits for stock (order cancelled or closed): nothing back-ordered, and its sourcing link goes. */
+export async function clearBackOrder(tx: Tx, companyId: string, soId: string, lineNo?: number) {
+  await tx.query(`UPDATE sales_line SET back_ordered_qty = 0, bo_source_type = NULL, bo_source_id = NULL, bo_source_no = NULL, bo_expected = NULL
+                   WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND ($3::int IS NULL OR line_no=$3)`, [companyId, soId, lineNo ?? null])
+}
+
+/** Reduce a line's back order by what left the warehouse for it from free stock (or what was credited and will not go). */
+export async function reduceBackOrder(tx: Tx, companyId: string, soId: string, lineNo: number, qty: Decimal) {
+  if (qty.lte(0)) return
+  await tx.query(`UPDATE sales_line SET back_ordered_qty = greatest(0, back_ordered_qty - $4),
+                         bo_source_type = CASE WHEN back_ordered_qty - $4 <= 0 THEN NULL ELSE bo_source_type END,
+                         bo_source_id = CASE WHEN back_ordered_qty - $4 <= 0 THEN NULL ELSE bo_source_id END,
+                         bo_source_no = CASE WHEN back_ordered_qty - $4 <= 0 THEN NULL ELSE bo_source_no END,
+                         bo_expected = CASE WHEN back_ordered_qty - $4 <= 0 THEN NULL ELSE bo_expected END
+                   WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [companyId, soId, lineNo, qty.toFixed(4)])
+}
