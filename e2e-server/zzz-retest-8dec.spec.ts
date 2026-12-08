@@ -19,13 +19,21 @@ const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('
 const apiPost = async <T,>(page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
 const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
-const openSO = async (page: Page, docNo: string) => {
+/** The top bar's branch follows the user's first branch; pick the one the document belongs to when the user has a choice. */
+const pickBranch = async (page: Page, branch?: string) => {
+  const b = page.getByRole('combobox', { name: 'Branch' })
+  await expect(page.locator('main h1')).toBeVisible()
+  if (branch && await b.count() && await b.locator('option', { hasText: branch }).count()) await b.selectOption({ label: branch })
+}
+const openSO = async (page: Page, docNo: string, branch = 'Dubai') => {
   await page.goto('/#/sales/orders')
+  await pickBranch(page, branch)
   await page.getByRole('row', { name: new RegExp(docNo) }).first().locator('td').first().click()
   await expect(drawer(page)).toContainText(docNo)
 }
-const openPO = async (page: Page, docNo: string) => {
+const openPO = async (page: Page, docNo: string, branch = 'Sharjah') => {
   await page.goto('/#/procurement/orders')
+  await pickBranch(page, branch)
   await page.getByRole('row', { name: new RegExp(docNo) }).first().locator('td').first().click()
   await expect(drawer(page)).toContainText(docNo)
 }
@@ -101,7 +109,7 @@ test('R01 warehouse: the Sharjah storekeeper sends the delivery note for an invo
   await page.context().clearCookies()
   await signIn(page, 'yousuf')
   const before = await onHand(page, 'LED-12', 'WH-SHJ')
-  await openSO(page, o.docNo)
+  await openSO(page, o.docNo, 'Sharjah')
   const dr = drawer(page)
   await expect(dr.getByTestId(`so-send-dn-${inv.docNo}`)).toBeVisible()
   await expect(dr.getByTestId('so-invoice')).toHaveCount(0)
@@ -194,7 +202,12 @@ test('R03: on a 390 wide phone Price history is a 44px tap, its text the same si
   await shot(page, '710-phone-price-history-tap')
   await ph.click()
   await expect(page.getByTestId('price-hist')).toBeVisible()
-  await page.getByTestId('price-hist-close').click()
+  const cl = page.getByTestId('price-hist-close')
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/710b-phone-price-history-open.png` })
+  // a long history scrolls inside the popup, so Close stays reachable on a phone
+  await cl.scrollIntoViewIfNeeded()
+  await expect(cl).toBeInViewport()
+  await cl.click()
   await page.keyboard.press('Escape')
   await page.getByTestId('discard-yes').click()
 })
