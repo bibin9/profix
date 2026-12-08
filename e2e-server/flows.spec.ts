@@ -113,15 +113,14 @@ test('selling on the server: direct invoice issues stock and posts; receipt clea
 })
 
 test('a step not moved to the server yet says so and saves nothing', async ({ page }) => {
-  // compound units now save on the server (see the account groups test), so a new price list stands in for a step not moved yet
+  // price lists now save on the server (see pending-items.spec), so the paper sample stands in for a step not moved yet
   await signIn(page, 'layla')
-  await page.goto('/#/sales/price-lists')
-  await page.getByTestId('pl-new').click()
-  await page.getByTestId('pl-name').fill('VIP customers')
-  await page.getByTestId('pl-create').click()
+  await page.goto('/#/inventory/paper')
+  const before = await page.getByTestId('pc-item').locator('option').count()
+  await page.getByTestId('paper-sample').click()
   await expect(page.locator('.toast').last()).toContainText('not connected to the server yet')
   await page.reload()
-  await expect(page.getByTestId('pl-grid')).not.toContainText('VIP customers')
+  await expect(page.getByTestId('pc-item').locator('option')).toHaveCount(before)
 })
 
 test('buying on the server, three roles: owner orders, the Sharjah storekeeper receives, finance bills and pays', async ({ page }) => {
