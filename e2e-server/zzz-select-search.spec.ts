@@ -47,6 +47,8 @@ test('owner: a purchase order picked by search (supplier, warehouse, item); "+ N
   const all = await supplier.locator('option').count()
   await supplier.click()
   await expect(pop(page).getByRole('option')).toHaveCount(all)
+  // "+ New supplier" is the first row, so a long list never buries it
+  await expect(pop(page).getByRole('option').first()).toHaveText(/\+ New supplier/)
   await searchBox(page).fill('zzqq')
   await expect(page.getByTestId('select-search-none')).toContainText('No match for')
   await expect(pop(page).getByRole('option', { name: /\+ New supplier/ })).toBeVisible()
@@ -69,13 +71,18 @@ test('owner: a purchase order picked by search (supplier, warehouse, item); "+ N
   await shot(page, '704-search-po-issued')
 })
 
-test('owner: "+ New supplier" picked from a filtered list still opens the new-supplier form on top of the order', async ({ page }) => {
+test('owner: "+ New supplier" is the first row; with no match, Enter opens the new-supplier form on top of the order, with the typed name passed on', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
-  const supplier = page.locator('.drawer').last().getByRole('combobox').first()
-  await pick(page, supplier, 'no such name', /\+ New supplier/)
+  const supplier = page.locator('.drawer').first().getByRole('combobox').first()
+  // nothing matches: Enter takes "+ New supplier", and the typed name goes with it for the new form
+  await supplier.click()
+  await searchBox(page).fill('Gulf Star Trading')
+  await expect(pop(page).getByRole('option').first()).toHaveText(/\+ New supplier/)
+  await page.keyboard.press('Enter')
   await expect(page.locator('.drawer')).toHaveCount(2)
+  await expect(supplier).toHaveAttribute('data-typed', 'Gulf Star Trading')
   await shot(page, '705-search-new-supplier-form')
 })
 
@@ -155,14 +162,17 @@ test('HR with the keyboard: Space opens the list, typing filters, arrows move, E
   await page.goto('/#/hr/leave')
   await page.getByTestId('lv-new').click()
   const emp = page.getByTestId('lv-emp')
+  // an employee still on the books, not the first one already shown (other specs settle some people)
+  const who = (await emp.locator('option').last().innerText()).trim()
+  const name = who.split(' · ')[1]!
   await emp.focus()
   await page.keyboard.press(' ')
   await expect(pop(page)).toBeVisible()
-  await page.keyboard.type('sanjay')
+  await page.keyboard.type(name.split(' ')[0]!.toLowerCase())
   await shot(page, '713-search-employee-keyboard-hr')
   await page.keyboard.press('Enter')
   await expect(pop(page)).toHaveCount(0)
-  await expect(chosen(emp)).toHaveText('EMP-004 · Sanjay Pillai')
+  await expect(chosen(emp)).toHaveText(who)
   await expect(emp).toBeFocused() // focus goes back to the field, so Tab carries on through the form
   const type = page.getByTestId('lv-type')
   await type.focus()
@@ -183,7 +193,7 @@ test('HR with the keyboard: Space opens the list, typing filters, arrows move, E
   await page.getByTestId('lv-to').fill(day)
   await page.getByTestId('lv-note').fill('Family visit')
   await page.getByTestId('lv-save').click()
-  await okToast(page, /LV-.*annual leave requested for Sanjay Pillai/)
+  await okToast(page, new RegExp(`LV-.*annual leave requested for ${name}`))
   await shot(page, '714-search-leave-requested')
 })
 

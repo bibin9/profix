@@ -2269,7 +2269,7 @@ input.auto-code { background: var(--surface-2); color: var(--text-2); cursor: de
 .ss-opt.in { padding-inline-start: 20px; }
 .ss-opt.hl { background: var(--teal-soft); }
 .ss-opt.sel { font-weight: 700; color: var(--teal); }
-.ss-opt.act { color: var(--teal); border-top: 1px solid var(--line-2); border-radius: 0 0 6px 6px; }
+.ss-opt.act { color: var(--teal); font-weight: 600; border-bottom: 1px solid var(--line-2); border-radius: 6px 6px 0 0; margin-bottom: 2px; }
 .ss-opt.off { color: var(--muted); cursor: default; background: none; }
 .ss-group { padding: 8px 10px 3px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .ss-none { padding: 10px; color: var(--muted); font-size: 13px; }
