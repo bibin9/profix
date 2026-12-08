@@ -2154,3 +2154,22 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .grid-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--line); }
 .grid-pager select { height: 32px; border-radius: 8px; border: 1px solid var(--field-line, #8a96a8); padding: 0 6px; background: var(--surface, #fff); color: var(--text); }
 @media print { .grid-pager, .grid-dates { display: none; } }
+
+/* ---- Design direction polish (8 Dec): 8/16/24/32 spacing, 12px cards, 8px controls, status with icons, gradients only in branding ---- */
+.badge { gap: 4px; }
+.badge .badge-ico { flex: none; }
+.btn, .seg, .search, .list-search, .scan, .ctx-sel select, .field input, .field select, .field textarea, .toolbar input, .toolbar select, .mini-stats button, .layout-opt, .user-btn, .login-ico { border-radius: 8px; }
+.seg > button { border-radius: 6px; }
+.popover, .search-pop, .notif-pop, .tn-menu, .toast, .modal, .deal, .col-empty { border-radius: 12px; }
+.card, .kpi, .toolbar, .kv, .form-grid, .lines, .timeline, .pipe, .pipe-kpis > div, .aside-block, .demo-card, .theme-card, .login-user, .ai-highlights { border-radius: 12px; }
+.kpi-icon { border-radius: 8px; }
+.toolbar, .toolbar.slim { gap: 8px; padding: 8px 16px; margin-bottom: 16px; }
+.kv, .form-grid { gap: 16px; padding: 16px; margin-bottom: 16px; }
+.lines { padding: 16px; margin-bottom: 16px; }
+.kpi { padding: 16px; gap: 8px; }
+.pipe { padding: 8px 16px; }
+.mini-stats button { padding: 8px 16px; }
+/* gradients belong to the brand (sign-in, logo); in the working screens colours are flat */
+.rank-bar span, .bar-inline span { background: var(--teal); }
+.ai-badge { background: #6d28d9; }
+.ai-highlights { background: color-mix(in srgb, #7c3aed 6%, var(--surface, #fff)); }

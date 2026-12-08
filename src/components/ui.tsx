@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
-import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin } from 'lucide-react'
+import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx } from '../lib/util'
 import { t } from '../lib/i18n'
@@ -21,7 +21,9 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'teal
 }
 export function StatusBadge({ status }: { status: string }) {
   const tone = ({ Draft: 'neutral', 'In Transit': 'blue', 'Partially Received': 'amber', Received: 'green', Open: 'blue', Confirmed: 'blue', Delivered: 'green', Paid: 'green', Overdue: 'red', Low: 'red', OK: 'green', Lead: 'neutral', Qualified: 'blue', Customer: 'green', Inactive: 'neutral', Quoted: 'blue', Sent: 'blue', Accepted: 'green', Declined: 'red', Expired: 'amber', Lost: 'red', Pending: 'amber', Approved: 'green', Rejected: 'red', 'Awaiting approval': 'amber', 'Partly fulfilled': 'blue', Fulfilled: 'green', Awarded: 'green', Cancelled: 'neutral', 'On hold': 'red', 'Partly delivered': 'amber', 'On credit hold': 'red', Credited: 'neutral', 'Credit due': 'amber', 'Partly paid': 'blue', 'Partly paid, overdue': 'red', Unpaid: 'blue', 'In hand': 'blue', Deposited: 'amber', Cleared: 'green', Bounced: 'red', Issued: 'blue', Filed: 'green', 'Not filed': 'amber', 'Due to file': 'red', 'Material Issue': 'amber', 'Material Receipt': 'blue', 'Stock Count': 'neutral', 'Expiring soon': 'amber', Good: 'green', 'No expiry': 'neutral', 'In stock': 'green', Sold: 'blue', 'In transit': 'amber', Submitted: 'amber', Active: 'green', Disposed: 'neutral', 'Fully depreciated': 'neutral', 'Over budget': 'red', 'On track': 'green', Behind: 'amber', 'No budget': 'neutral', 'To do': 'neutral', 'In progress': 'blue', Done: 'green', Completed: 'green', Scheduled: 'blue', Resolved: 'green', Closed: 'neutral', Urgent: 'red', High: 'amber', Medium: 'blue', Default: 'green', 'Not started': 'neutral', 'In process': 'blue' } as const)[status] ?? 'neutral'
-  return <Badge tone={tone}>{t(status)}</Badge>
+  // status is never colour alone (design direction): done ✓, waiting ◷, needs action !
+  const icon = tone === 'green' ? <Check size={12} strokeWidth={3} aria-hidden className="badge-ico" /> : tone === 'amber' ? <Clock3 size={12} strokeWidth={2.5} aria-hidden className="badge-ico" /> : tone === 'red' ? <AlertCircle size={12} strokeWidth={2.5} aria-hidden className="badge-ico" /> : null
+  return <Badge tone={tone}>{icon}{t(status)}</Badge>
 }
 
 export function EmptyState({ title, children, action, art = 'empty' }: { title: string; children?: ReactNode; action?: ReactNode; art?: ArtName }) {

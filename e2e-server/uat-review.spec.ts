@@ -636,3 +636,26 @@ test('8 Dec request: list pages search, filter by date range, sort by column and
   await expect(page.getByTestId('grid-date')).toBeVisible()
   await shot(page, 'req-grid-receipts')
 })
+
+test('8 Dec design polish: statuses carry an icon as well as colour, cards 12px and controls 8px, no gradient on working screens', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/masters/customers')
+  const green = page.locator('.table-card .badge-green').first()
+  await expect(green).toBeVisible()
+  await expect(green.locator('svg.badge-ico')).toHaveCount(1)
+  await shot(page, 'req-design-polish-status-icons')
+  // a blue (open) status stays a plain label
+  await page.goto('/#/sales/invoices')
+  await expect(page.locator('.table-card')).toBeVisible()
+  const blue = page.locator('.table-card .badge-blue').first()
+  if (await blue.count()) await expect(blue.locator('svg.badge-ico')).toHaveCount(0)
+  const r = await page.evaluate(() => ({
+    card: getComputedStyle(document.querySelector('.table-card')!).borderRadius,
+    btn: getComputedStyle(document.querySelector('.page-head .btn, .btn')!).borderRadius,
+    toolbarPad: getComputedStyle(document.querySelector('.toolbar')!).paddingLeft,
+  }))
+  expect(r).toEqual({ card: '12px', btn: '8px', toolbarPad: '16px' })
+  await shot(page, 'req-design-polish-invoices')
+  await page.goto('/#/reports')
+  await shot(page, 'req-design-polish-home')
+})
