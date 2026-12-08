@@ -1115,7 +1115,7 @@ test('CRM on the server: the sales role records an enquiry and quotes it, closes
   await signInMarwa(page, 'arjun')
   await page.goto('/#/crm/pipeline')
   await expect(page.locator('main')).toContainText('Hotel ballroom chandeliers')
-  await expect(page.getByTestId('new-deal')).toBeDisabled()
+  await expect(page.getByTestId('new-deal')).toHaveCount(0) // not offered to finance (UI gap audit)
   expect((await page.request.post('/api/deals', { data: { title: 'x', customerId: 'c4', expectedClose: '2027-01-31', amount: '10' } })).status()).toBe(403)
 })
 

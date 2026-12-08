@@ -41,7 +41,7 @@ test('stock count: the Sharjah storekeeper counts his store; only the difference
   // the salesman sees the sheet but cannot post it
   await signIn(page, 'aisha')
   await page.goto('/#/inventory/count')
-  await expect(page.getByTestId('count-post')).toBeDisabled()
+  await expect(page.getByTestId('count-post')).toHaveCount(0) // not offered to a role that cannot post stock (UI gap audit)
   await shot(page, '433-stock-count-sales-cannot-post')
 })
 
