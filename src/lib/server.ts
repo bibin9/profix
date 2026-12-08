@@ -924,3 +924,57 @@ export const packOnServer = (b: { deliveryId: string; boxes: number; weightKg: n
 export const shipOnServer = (id: string, b: { carrier: string; tracking: string; charge: number; expected?: string; driver: string }) => api<SPackage>('POST', `/packages/${id}/ship`, b)
 export const deliverPackageOnServer = (id: string, b: { receivedBy: string; note: string }) => api<SPackage>('POST', `/packages/${id}/deliver`, b)
 export const unpackOnServer = (id: string) => api<{ ok: true }>('POST', `/packages/${id}/unpack`, {})
+
+/* ---- functionality list item 7: HR and payroll ---- */
+export interface SDocAlert { doc: 'Visa' | 'Emirates ID' | 'Passport'; date: string; days: number }
+export interface SEmployee {
+  id: string; empNo: string; name: string; nationality: string; department: string; designation: string; branchId: string; branchName: string; joinDate: string; status: 'Active' | 'Left'; leftOn: string | null; leaveReason: string | null
+  email: string; phone: string; basic: string; housing: string; transport: string; other: string; visaType: string; visaExpiry: string | null; eidNo: string; eidExpiry: string | null; passportNo: string; passportExpiry: string | null
+  laborCardNo: string; payMethod: 'bank' | 'card' | 'cash'; bankName: string; iban: string; routingCode: string; leaveBalance: string; advance: string; userId: string | null; userName: string | null; version: number
+  monthlyPay: string; docs: SDocAlert[]
+}
+export interface SEmployeeRow extends SEmployee { onLeave: boolean; gratuity: string }
+export interface SLeave { id: string; docNo: string; empId: string; empNo: string; name: string; branchId: string; balance: string; type: 'Annual' | 'Sick' | 'Unpaid'; from: string; to: string; days: string; status: 'Requested' | 'Approved' | 'Rejected' | 'Cancelled'; note: string; requestedByName: string | null; requested: string; decidedByName: string | null; decideNote: string | null; actions: string[] }
+export interface SEmployeeDetail extends SEmployee {
+  service: string; gratuity: { years: string; days: string; amount: string; accrued: string }; leaves: Pick<SLeave, 'id' | 'docNo' | 'type' | 'from' | 'to' | 'days' | 'status' | 'note'>[]
+  payslips: { runId: string; docNo: string; month: string; status: string; gross: string; net: string }[]; advances: { docNo: string; date: string; amount: string; note: string }[]
+  settlement: { docNo: string; date: string; lastDay: string; reason: string; years: string; gratuityDays: string; gratuity: string; leaveDays: string; leavePay: string; advance: string; net: string } | null; actions: string[]
+}
+export type SEmployeeIn = Omit<SEmployee, 'id' | 'empNo' | 'branchName' | 'status' | 'leftOn' | 'leaveReason' | 'advance' | 'userName' | 'version' | 'monthlyPay' | 'docs' | 'leaveBalance'> & { leaveBalance: number; version?: number }
+export interface SSettlementQuote { years: string; gratuityDays: string; gratuity: string; service: string; leaveDays: string; leavePay: string; advance: string; net: string; accrued: string }
+export interface SPayLine { empId: string; empNo: string; name: string; designation: string; branchName: string; payMethod: string; basic: string; housing: string; transport: string; other: string; overtime: string; commission: string; unpaidDays: string; absenceDeduction: string; advanceDeduction: string; gross: string; net: string; gratuityAccrual: string }
+export interface SPayrollRun {
+  id: string; docNo: string; month: string; status: 'Draft' | 'Approved' | 'Paid'; createdByName: string | null; approvedByName: string | null; approvedOn: string | null; paidOn: string | null; bankAccount: string | null
+  lines: SPayLine[]; totals: { gross: string; net: string; overtime: string; commission: string; deductions: string; gratuity: string; employees: number }; journals: { docNo: string; type: string }[]; actions: string[]
+}
+export interface SPayrollRow { id: string; docNo: string; month: string; status: 'Draft' | 'Approved' | 'Paid'; createdByName: string | null; approvedByName: string | null; approvedOn: string | null; paidOn: string | null; gross: string; net: string; employees: number; actions: string[] }
+export interface SAttendanceRow { empId: string; empNo: string; name: string; branchName: string; absent: number; late: number; otHours: number; leave: number; present: number }
+export interface SGratuityRow { empId: string; empNo: string; name: string; branchName: string; joinDate: string; basic: string; service: string; years: string; days: string; amount: string; accrued: string; actions: string[] }
+export const employeesOnServer = (status: 'Active' | 'Left' | 'all' = 'Active', within = 60) => api<{ rows: SEmployeeRow[]; leaveWaiting: number; canCreate: boolean; users: { id: string; name: string }[] }>('GET', `/employees?status=${status}&within=${within}`)
+export const employeeOnServer = (id: string) => api<SEmployeeDetail>('GET', `/employees/${id}`)
+export const createEmployeeOnServer = (b: SEmployeeIn) => api<{ id: string; empNo: string }>('POST', '/employees', b)
+export const updateEmployeeOnServer = (id: string, b: SEmployeeIn) => api<{ ok: true }>('PUT', `/employees/${id}`, b)
+export const advanceOnServer = (id: string, b: { amount: string; bankAccount: string; note: string }) => api<{ docNo: string; advance: string }>('POST', `/employees/${id}/advance`, b)
+export const settlementQuoteOnServer = (id: string, lastDay: string) => api<SSettlementQuote>('GET', `/employees/${id}/settlement?lastDay=${lastDay}`)
+export const settleOnServer = (id: string, b: { lastDay: string; reason: string; bankAccount: string }) => api<{ docNo: string; gratuity: string; leavePay: string; advance: string; net: string }>('POST', `/employees/${id}/settle`, b)
+export const attendanceOnServer = (month: string) => api<{ month: string; workDays: number; locked: string | null; canEdit: boolean; rows: SAttendanceRow[] }>('GET', `/attendance?month=${month}`)
+export const setAttendanceOnServer = (empId: string, month: string, b: { absent: number; late: number; otHours: number }) => api<{ ok: true; name: string }>('PUT', `/attendance/${empId}/${month}`, b)
+export const leavesOnServer = () => api<{ rows: SLeave[]; canCreate: boolean }>('GET', '/leaves')
+export const createLeaveOnServer = (b: { empId: string; type: string; from: string; to: string; note: string }) => api<SLeave>('POST', '/leaves', b)
+export const decideLeaveOnServer = (id: string, decision: 'approve' | 'reject' | 'cancel', note = '') => api<SLeave>('POST', `/leaves/${id}/${decision}`, { note })
+export const payrollsOnServer = () => api<{ rows: SPayrollRow[]; next: string | null; canCreate: boolean }>('GET', '/payroll')
+export const payrollOnServer = (id: string) => api<SPayrollRun>('GET', `/payroll/${id}`)
+export const createPayrollOnServer = (month: string) => api<SPayrollRun>('POST', '/payroll', { month })
+export const payrollStepOnServer = (id: string, step: 'recalc' | 'approve') => api<SPayrollRun>('POST', `/payroll/${id}/${step}`, {})
+export const discardPayrollOnServer = (id: string) => api<{ ok: true }>('POST', `/payroll/${id}/discard`, {})
+export const payPayrollOnServer = (id: string, bankAccount: string) => api<SPayrollRun>('POST', `/payroll/${id}/pay`, { bankAccount })
+export const gratuityOnServer = (asOf: string) => api<{ asOf: string; rows: SGratuityRow[]; total: string; accrued: string; ledger: string | null; settled: { docNo: string; date: string; name: string; empNo: string; lastDay: string; reason: string; gratuity: string; leavePay: string; advance: string; net: string }[] }>('GET', `/gratuity?asOf=${asOf}`)
+/** The WPS salary file, saved to the computer. */
+export async function downloadSif(id: string) {
+  const r = await fetch(`/api/payroll/${id}/sif`, { credentials: 'same-origin' })
+  if (!r.ok) { let m = `The server answered ${r.status}.`; try { m = (await r.json()).message ?? m } catch { /* not JSON */ } throw new ApiError(r.status, m) }
+  const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? 'salaries.sif'
+  const url = URL.createObjectURL(await r.blob())
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return name
+}

@@ -53,6 +53,7 @@ export async function seedSample(d: Db, password: string) {
         [`s${++n}`, code, name, contact, phone, email, city, creditDays, vat, country])
     // the demo's price lists and payment terms (as migration 033 adds to an existing sample company); no customer is put on them
     await seedPricing(tx)
+    await seedEmployees(tx)
     // New customer and supplier codes continue after the samples.
     await tx.query(`INSERT INTO doc_series (company_id, doc_type, year, prefix, next_no) VALUES ('marwa','CUSTOMER',0,'C',$1), ('marwa','SUPPLIER',0,'S',$2)`,
       [SAMPLE_CUSTOMERS.length + 1, SAMPLE_SUPPLIERS.length + 1])
@@ -88,6 +89,32 @@ export async function seedOpeningStock(d: Db, date = today()) {
 }
 
 /** Two price lists (Wholesale 10% and Contractor 5% under standard) and three payment terms for the sample company. */
+/** Six sample employees across the three branches, three of them linked to the sample users (Aisha's commission is paid
+ *  with payroll). Joining dates are counted back from today, so service and gratuity look the same whenever it is seeded. */
+async function seedEmployees(tx: import('./db.js').Tx) {
+  const back = (years: number, months = 0) => { const d = new Date(`${today()}T00:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() - years); d.setUTCMonth(d.getUTCMonth() - months); return d.toISOString().slice(0, 10) }
+  const ahead = (days: number) => new Date(Date.parse(`${today()}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
+  const emps: [string, string, string, string, string, string, string, [number, number], number, number, number, number, string, string, string | null, number, string, string][] = [
+    ['e1', 'EMP-001', 'Rashid Al Mansoori', 'Emirati', 'Management', 'Operations Manager', 'BR-DXB', [7, 0], 18000, 7000, 2000, 1000, 'National', 'bank', null, 30, '803320101', '10000000000001'],
+    ['e2', 'EMP-002', 'Aisha Karim', 'Indian', 'Sales', 'Sales Executive', 'BR-DXB', [3, 0], 6000, 2500, 800, 0, 'Employment', 'bank', 'aisha', 22, '803320101', '10000000000002'],
+    ['e3', 'EMP-003', 'Yousuf Rahman', 'Bangladeshi', 'Warehouse', 'Warehouse Supervisor', 'BR-SHJ', [4, 0], 5000, 2000, 600, 0, 'Employment', 'bank', 'yousuf', 18, '802620101', '10000000000003'],
+    ['e4', 'EMP-004', 'Sanjay Pillai', 'Indian', 'Warehouse', 'Storekeeper', 'BR-SHJ', [1, 2], 2800, 1000, 400, 0, 'Employment', 'bank', null, 10, '802620101', '10000000000004'],
+    ['e5', 'EMP-005', 'Joseph Mathew', 'Indian', 'Logistics', 'Driver', 'BR-AUH', [0, 8], 2200, 800, 0, 300, 'Employment', 'card', null, 6, '740810101', '10000000000005'],
+    ['e6', 'EMP-006', 'Mariam Saeed', 'Jordanian', 'HR & Admin', 'HR Officer', 'BR-DXB', [2, 0], 7000, 3000, 800, 0, 'Employment', 'bank', 'mariam', 15, '803320101', '10000000000006'],
+  ]
+  let i = 0
+  for (const [id, no, name, nat, dept, desig, br, [y, m], basic, housing, transport, other, visa, pay, user, leave, routing, labour] of emps) {
+    i++
+    await tx.query(`INSERT INTO employee (company_id, id, emp_no, name, nationality, department, designation, branch_id, join_date, basic, housing, transport, other, visa_type, visa_expiry, eid_no, eid_expiry,
+        passport_no, passport_expiry, labor_card_no, pay_method, bank_name, iban, routing_code, leave_balance, user_id, email, phone)
+      VALUES ('marwa',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
+      [id, no, name, nat, dept, desig, br, back(y, m), basic, housing, transport, other, visa, visa === 'National' ? null : ahead(i === 4 ? 20 : 200 + i * 30), `784-19${80 + i}-${String(1234567 + i)}-${i}`, ahead(i === 5 ? 45 : 300 + i * 20),
+        `P${String(4400000 + i)}`, ahead(900 + i * 40), labour, pay, pay === 'card' ? 'C3 Pay' : 'Emirates NBD', pay === 'card' ? '' : `AE07033${String(1234567890123456 + i).padStart(16, '0')}`, routing, leave, user,
+        `${name.split(' ')[0]!.toLowerCase()}@marwacoast.example`, `+971 50 555 01${String(i).padStart(2, '0')}`])
+  }
+  await tx.query(`INSERT INTO doc_series (company_id, doc_type, year, prefix, next_no) VALUES ('marwa','EMPLOYEE',0,'EMP',$1)`, [emps.length + 1])
+}
+
 async function seedPricing(tx: import('./db.js').Tx) {
   for (const [id, name, note, f] of [['pl-wholesale', 'Wholesale', 'Distributors and resellers: 10% under standard', '0.90'], ['pl-contractor', 'Contractor', 'Fit-out and MEP contractors: 5% under standard', '0.95']] as const) {
     await tx.query(`INSERT INTO price_list (company_id, id, name, note) VALUES ('marwa',$1,$2,$3)`, [id, name, note])

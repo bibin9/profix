@@ -1,0 +1,405 @@
+import { useEffect, useState } from 'react'
+import { AlertTriangle, Banknote, CalendarDays, Check, Download, FileText, IdCard, Pencil, Plus, RefreshCw, Trash2, UserMinus, Users, Wallet, X } from 'lucide-react'
+import { useApp } from '../lib/store'
+import {
+  employeesOnServer, employeeOnServer, createEmployeeOnServer, updateEmployeeOnServer, advanceOnServer, settlementQuoteOnServer, settleOnServer,
+  attendanceOnServer, setAttendanceOnServer, leavesOnServer, createLeaveOnServer, decideLeaveOnServer,
+  payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif,
+  type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow,
+} from '../lib/server'
+import { DataTable } from '../components/DataTable'
+import { Kpi } from '../components/Kpi'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge } from '../components/ui'
+import { cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+
+/* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
+   salary file, gratuity and the final settlement. Each screen does its job in place (forms and details open as panels
+   on the same page); every button shows only when the server lists it as the next step for this user. HR prepares;
+   Finance approves and pays. UAE rules, simplified: check current MOHRE rules and the bank's WPS layout before real use. */
+
+const n = (x: string | number | null | undefined) => Number(x ?? 0)
+const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const prevMonth = (m: string) => { const d = new Date(`${m}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7) }
+const lastMonths = (k: number) => { const out = [today().slice(0, 7)]; while (out.length < k) out.push(prevMonth(out[out.length - 1]!)); return out }
+const useBanks = () => useApp().idx.data.accounts.filter(a => a.bank)
+const HrNote = () => <p className="small muted">UAE rules, simplified: check current MOHRE rules and your bank's WPS file layout before real use.</p>
+const docText = (d: { doc: string; days: number }) => `${d.doc} ${d.days < 0 ? `expired ${-d.days} days ago` : `in ${d.days} days`}`
+
+/* ---------------- employees ---------------- */
+type EmpForm = Omit<SEmployeeIn, 'leaveBalance'> & { leaveBalance: string }
+const blankEmp = (branchId: string): EmpForm => ({ name: '', nationality: '', department: '', designation: '', branchId, joinDate: today(), email: '', phone: '', basic: '', housing: '', transport: '', other: '',
+  visaType: 'Employment', visaExpiry: null, eidNo: '', eidExpiry: null, passportNo: '', passportExpiry: null, laborCardNo: '', payMethod: 'bank', bankName: '', iban: '', routingCode: '', leaveBalance: '0', userId: null })
+const toIn = (f: EmpForm): SEmployeeIn => ({ ...f, housing: f.housing || '0', transport: f.transport || '0', other: f.other || '0', leaveBalance: Number(f.leaveBalance) || 0, visaExpiry: f.visaExpiry || null, eidExpiry: f.eidExpiry || null, passportExpiry: f.passportExpiry || null, userId: f.userId || null })
+
+function EmployeeForm({ initial, id, users, onClose, onSaved }: { initial: EmpForm; id?: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: (id: string) => void }) {
+  const { idx, busy, serverAct, branchesAllowed } = useApp()
+  const [f, setF] = useState(initial)
+  const set = (k: keyof EmpForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const branches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const save = () => void serverAct(() => id ? updateEmployeeOnServer(id, toIn(f)).then(() => ({ id, empNo: '' })) : createEmployeeOnServer(toIn(f)), r => id ? `${f.name} saved.` : `${f.name} added as ${r.empNo}.`).then(r => { if (r) onSaved(r.id) })
+  return (
+    <Section title={id ? `Edit ${initial.name}` : 'New employee'} actions={<Btn onClick={onClose}>Cancel</Btn>}>
+      <div data-testid="emp-form">
+        <div className="form-grid">
+          <Field label="Full name (as on passport)" required><input value={f.name} onChange={set('name')} data-testid="emp-name" /></Field>
+          <Field label="Nationality"><input value={f.nationality} onChange={set('nationality')} data-testid="emp-nationality" /></Field>
+          <Field label="Department"><input value={f.department} onChange={set('department')} list="hr-depts" data-testid="emp-department" /></Field>
+          <Field label="Designation"><input value={f.designation} onChange={set('designation')} data-testid="emp-designation" /></Field>
+          <Field label="Branch" required><select value={f.branchId} onChange={set('branchId')} data-testid="emp-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Joining date" required><input type="date" value={f.joinDate} max={today()} onChange={set('joinDate')} data-testid="emp-join" /></Field>
+          <Field label="Basic salary (AED a month)" required><input value={f.basic} onChange={set('basic')} inputMode="decimal" data-testid="emp-basic" /></Field>
+          <Field label="Housing allowance"><input value={f.housing} onChange={set('housing')} inputMode="decimal" data-testid="emp-housing" /></Field>
+          <Field label="Transport allowance"><input value={f.transport} onChange={set('transport')} inputMode="decimal" data-testid="emp-transport" /></Field>
+          <Field label="Other allowance"><input value={f.other} onChange={set('other')} inputMode="decimal" data-testid="emp-other" /></Field>
+          <Field label="Annual leave balance (days)"><input value={f.leaveBalance} onChange={set('leaveBalance')} inputMode="decimal" data-testid="emp-leave" /></Field>
+          <Field label="Signs in as (for commission)"><select value={f.userId ?? ''} onChange={e => setF({ ...f, userId: e.target.value || null })} data-testid="emp-user"><option value="">Not a system user</option>
+            {[...(initial.userId && !users.some(u => u.id === initial.userId) ? [{ id: initial.userId, name: initial.userId }] : []), ...users].map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
+          <Field label="Visa"><select value={f.visaType} onChange={set('visaType')} data-testid="emp-visa-type">{['Employment', 'Mission', 'Own visa', 'National'].map(v => <option key={v}>{v}</option>)}</select></Field>
+          <Field label="Visa expiry"><input type="date" value={f.visaExpiry ?? ''} onChange={set('visaExpiry')} data-testid="emp-visa" /></Field>
+          <Field label="Emirates ID number"><input value={f.eidNo} onChange={set('eidNo')} placeholder="784-…" data-testid="emp-eid" /></Field>
+          <Field label="Emirates ID expiry"><input type="date" value={f.eidExpiry ?? ''} onChange={set('eidExpiry')} data-testid="emp-eid-expiry" /></Field>
+          <Field label="Passport number"><input value={f.passportNo} onChange={set('passportNo')} data-testid="emp-passport" /></Field>
+          <Field label="Passport expiry"><input type="date" value={f.passportExpiry ?? ''} onChange={set('passportExpiry')} data-testid="emp-passport-expiry" /></Field>
+          <Field label="Salary paid by"><select value={f.payMethod} onChange={set('payMethod')} data-testid="emp-pay-method"><option value="bank">Bank account (WPS)</option><option value="card">Payroll card (WPS agent)</option><option value="cash">Cash (not in the WPS file)</option></select></Field>
+          {f.payMethod !== 'cash' && <Field label="Labour card (MOHRE person) number" required><input value={f.laborCardNo} onChange={set('laborCardNo')} data-testid="emp-labour" /></Field>}
+          {f.payMethod !== 'cash' && <Field label={f.payMethod === 'card' ? 'Card provider' : 'Bank'}><input value={f.bankName} onChange={set('bankName')} data-testid="emp-bank" /></Field>}
+          {f.payMethod === 'bank' && <Field label="IBAN" required><input value={f.iban} onChange={set('iban')} placeholder="AE07 0331 2345 6789 0123 456" data-testid="emp-iban" /></Field>}
+          {f.payMethod !== 'cash' && <Field label="Routing code"><input value={f.routingCode} onChange={set('routingCode')} data-testid="emp-routing" /></Field>}
+          <Field label="Email"><input value={f.email} onChange={set('email')} data-testid="emp-email" /></Field>
+          <Field label="Mobile"><input value={f.phone} onChange={set('phone')} data-testid="emp-phone" /></Field>
+        </div>
+        <datalist id="hr-depts">{['Management', 'Sales', 'Warehouse', 'Logistics', 'Finance', 'HR & Admin'].map(d => <option key={d} value={d} />)}</datalist>
+        <div className="inline-form"><span className="small muted">Monthly pay: <b data-testid="emp-total">{fmtAED(n(f.basic) + n(f.housing) + n(f.transport) + n(f.other))}</b></span>
+          <Btn variant="primary" disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={save} data-testid="emp-save">{id ? 'Save changes' : 'Add employee'}</Btn></div>
+      </div>
+    </Section>
+  )
+}
+
+/** The final settlement: gratuity, unused annual leave and any advance still owed, worked out for the last day chosen. */
+function SettlementForm({ empId, name, onDone, onClose }: { empId: string; name: string; onDone: () => void; onClose: () => void }) {
+  const { busy, serverAct } = useApp()
+  const banks = useBanks()
+  const [lastDay, setLastDay] = useState(today())
+  const [reason, setReason] = useState('Resignation')
+  const [bank, setBank] = useState(banks[0]?.code ?? '')
+  const [q, setQ] = useState<SSettlementQuote | null>(null)
+  useEffect(() => { settlementQuoteOnServer(empId, lastDay).then(setQ, () => setQ(null)) }, [empId, lastDay])
+  return (
+    <div className="card inset" data-testid="fs-form">
+      <h4>Final settlement for {name}</h4>
+      <div className="form-grid">
+        <Field label="Last working day"><input type="date" value={lastDay} max={today()} onChange={e => setLastDay(e.target.value)} data-testid="fs-last-day" /></Field>
+        <Field label="Reason"><select value={reason} onChange={e => setReason(e.target.value)} data-testid="fs-reason">{['Resignation', 'Termination', 'End of contract', 'Retirement', 'Death'].map(r => <option key={r}>{r}</option>)}</select></Field>
+        <Field label="Pay from"><select value={bank} onChange={e => setBank(e.target.value)} data-testid="fs-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</select></Field>
+      </div>
+      {q && <table className="dt compact" data-testid="fs-quote"><tbody>
+        <tr><td>Gratuity: {q.service} of service, {q.gratuityDays} days of basic</td><td className="num">{fmtAED(n(q.gratuity))}</td></tr>
+        <tr><td>Unused annual leave: {q.leaveDays} days</td><td className="num">{fmtAED(n(q.leavePay))}</td></tr>
+        {n(q.advance) > 0 && <tr><td>Less salary advance still owed</td><td className="num">−{fmtAED(n(q.advance))}</td></tr>}
+        <tr><td><b>Paid to {name}</b></td><td className="num"><b data-testid="fs-net">{fmtAED(n(q.net))}</b></td></tr>
+        <tr><td className="muted small" colSpan={2}>Provision built up through payroll: {fmtAED(n(q.accrued))}. Any difference goes to gratuity expense.</td></tr>
+      </tbody></table>}
+      <div className="inline-form">
+        <Btn variant="danger" icon={<UserMinus size={15} />} disabled={busy || !bank || !q || n(q.net) < 0} onClick={() => void serverAct(() => settleOnServer(empId, { lastDay, reason, bankAccount: bank }), r => `Final settlement ${r.docNo}: ${fmtAED(n(r.net))} paid to ${name}.`).then(r => { if (r) onDone() })} data-testid="fs-save">Settle and close the record</Btn>
+        <Btn onClick={onClose}>Cancel</Btn>
+      </div>
+    </div>
+  )
+}
+
+function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; users: { id: string; name: string }[]; onClose: () => void; onChanged: () => void; onEdit: (e: SEmployeeDetail) => void }) {
+  const { busy, serverAct, idx } = useApp()
+  const banks = useBanks()
+  const [e, setE] = useState<SEmployeeDetail | null>(null)
+  const [step, setStep] = useState<'advance' | 'settle' | null>(null)
+  const [adv, setAdv] = useState({ amount: '', bankAccount: banks[0]?.code ?? '', note: '' })
+  const load = () => employeeOnServer(id).then(setE, () => setE(null))
+  useEffect(() => { void load(); setStep(null) }, [id, idx.data])
+  void users
+  if (!e) return null
+  const done = () => { setStep(null); void load(); onChanged() }
+  return (
+    <Section title={<>{e.empNo} · {e.name} <StatusBadge status={e.status} /></>} actions={<Btn onClick={onClose}>Close</Btn>}>
+      <div data-testid="emp-panel">
+        <p className="small">{e.designation}{e.department ? `, ${e.department}` : ''} · {e.branchName} · joined {fmtDate(e.joinDate)} ({e.service}){e.leftOn ? ` · left ${fmtDate(e.leftOn)}, ${e.leaveReason?.toLowerCase()}` : ''}{e.userName ? ` · signs in as ${e.userName}` : ''}</p>
+        <div className="kpis kpis-4">
+          <Kpi icon={<Wallet size={18} />} label="Monthly pay" value={fmtAED(n(e.monthlyPay))} sub={`basic ${fmtAED(n(e.basic))}, housing ${fmtAED(n(e.housing))}`} />
+          <Kpi icon={<CalendarDays size={18} />} label="Annual leave left" value={`${n(e.leaveBalance)} days`} sub={`${e.leaves.filter(l => l.status === 'Requested').length} requests waiting`} />
+          <Kpi icon={<Banknote size={18} />} label="Gratuity to date" value={fmtAED(n(e.gratuity.amount))} sub={`${e.gratuity.days} days of basic; provided ${fmtAED(n(e.gratuity.accrued))}`} testid="emp-gratuity" />
+          <Kpi icon={<IdCard size={18} />} label="Advance owed" value={fmtAED(n(e.advance))} sub="recovered at up to AED 1,000 a month" tone={n(e.advance) > 0 ? 'amber' : 'teal'} testid="emp-advance" />
+        </div>
+        <table className="dt compact"><tbody>
+          {e.docs.map(d => <tr key={d.doc}><td>{d.doc}</td><td>{fmtDate(d.date)}</td><td>{d.days < 60 ? <Badge tone={d.days < 15 ? 'red' : 'amber'}>{docText(d)}</Badge> : <span className="muted">{docText(d)}</span>}</td></tr>)}
+          <tr><td>Salary by</td><td colSpan={2}>{e.payMethod === 'bank' ? `${e.bankName} ${e.iban}` : e.payMethod === 'card' ? `Payroll card, ${e.bankName}` : 'Cash'}{e.laborCardNo ? ` · labour card ${e.laborCardNo}` : ''}</td></tr>
+        </tbody></table>
+        {e.settlement && <div className="callout" data-testid="emp-settlement">Final settlement {e.settlement.docNo} on {fmtDate(e.settlement.date)}: gratuity {fmtAED(n(e.settlement.gratuity))}, leave {fmtAED(n(e.settlement.leavePay))}{n(e.settlement.advance) ? `, less advance ${fmtAED(n(e.settlement.advance))}` : ''}; paid {fmtAED(n(e.settlement.net))}.</div>}
+        {e.actions.length > 0 && !step && <div className="inline-form">
+          {e.actions.includes('edit') && <Btn icon={<Pencil size={15} />} onClick={() => onEdit(e)} data-testid="emp-edit">Edit</Btn>}
+          {e.actions.includes('advance') && <Btn icon={<Banknote size={15} />} onClick={() => setStep('advance')} data-testid="emp-advance-open">Give salary advance</Btn>}
+          {e.actions.includes('settle') && <Btn variant="ghost" icon={<UserMinus size={15} />} onClick={() => setStep('settle')} data-testid="emp-settle-open">Final settlement</Btn>}
+        </div>}
+        {step === 'advance' && <div className="inline-form" data-testid="adv-form">
+          <input value={adv.amount} onChange={x => setAdv({ ...adv, amount: x.target.value })} placeholder="Amount (AED)" inputMode="decimal" aria-label="Advance amount" data-testid="adv-amount" />
+          <select value={adv.bankAccount} onChange={x => setAdv({ ...adv, bankAccount: x.target.value })} aria-label="Pay from" data-testid="adv-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</select>
+          <input value={adv.note} onChange={x => setAdv({ ...adv, note: x.target.value })} placeholder="Reason" aria-label="Reason" data-testid="adv-note" />
+          <Btn variant="primary" disabled={busy || !(n(adv.amount) > 0)} onClick={() => void serverAct(() => advanceOnServer(e.id, adv), r => `Advance ${r.docNo} paid. ${e.name} now owes ${fmtAED(n(r.advance))}.`).then(r => { if (r) { setAdv({ ...adv, amount: '', note: '' }); done() } })} data-testid="adv-save">Pay advance</Btn>
+          <Btn onClick={() => setStep(null)}>Cancel</Btn>
+        </div>}
+        {step === 'settle' && <SettlementForm empId={e.id} name={e.name} onDone={done} onClose={() => setStep(null)} />}
+        {e.payslips.length > 0 && <><h4>Payroll</h4><DataTable compact cols={[{ key: 'no', label: 'Run' }, { key: 'month', label: 'Month' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'gross', label: 'Gross', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' }]}
+          rows={e.payslips.map(p => ({ _id: p.runId, no: p.docNo, month: monthLabel(p.month), status: p.status, gross: n(p.gross), net: n(p.net) }))} /></>}
+        {e.leaves.length > 0 && <><h4>Leave</h4><DataTable compact cols={[{ key: 'no', label: 'Request' }, { key: 'type', label: 'Type' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'days', label: 'Days', type: 'num' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]}
+          rows={e.leaves.map(l => ({ _id: l.id, no: l.docNo, type: l.type, from: l.from, to: l.to, days: n(l.days), status: l.status }))} /></>}
+        {e.advances.length > 0 && <p className="small muted">Advances: {e.advances.map(a => `${a.docNo} ${fmtAED(n(a.amount))} on ${fmtDate(a.date)}`).join(' · ')}</p>}
+      </div>
+    </Section>
+  )
+}
+
+export function ServerEmployeesPage() {
+  const { idx, prefs, branchesAllowed } = useApp()
+  const [data, setData] = useState<{ rows: SEmployeeRow[]; leaveWaiting: number; canCreate: boolean; users: { id: string; name: string }[] } | null>(null)
+  const [status, setStatus] = useState<'Active' | 'Left'>('Active')
+  const [dept, setDept] = useState('All')
+  const [open, setOpen] = useState<string | null>(null)
+  const [form, setForm] = useState<{ initial: EmpForm; id?: string } | null>(null)
+  const reload = () => employeesOnServer(status).then(setData, () => setData({ rows: [], leaveWaiting: 0, canCreate: false, users: [] }))
+  useEffect(() => { void reload() }, [status, idx.data])
+  const rows = data?.rows ?? []
+  const depts = ['All', ...new Set(rows.map(e => e.department).filter(Boolean))]
+  const shown = rows.filter(e => dept === 'All' || e.department === dept)
+  const firstBranch = prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''
+  const alerts = rows.filter(e => e.docs.length)
+  return (
+    <div>
+      <PageHeader title="Employees" subtitle={<span className="muted">{rows.length} {status === 'Active' ? 'people working' : 'people who have left'}. HR adds and edits people; Finance pays advances and final settlements.</span>}
+        actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ initial: blankEmp(firstBranch) }); setOpen(null) }} data-testid="emp-new">New employee</Btn> : undefined} />
+      {status === 'Active' && <div className="kpis kpis-4">
+        <Kpi testid="hr-headcount" label="Headcount" value={String(rows.length)} sub={`${new Set(rows.map(e => e.branchId)).size} branches`} icon={<Users size={18} />} onClick={() => setDept('All')} />
+        <Kpi testid="hr-payroll" label="Monthly payroll" value={fmtAEDShort(rows.reduce((s, e) => s + n(e.monthlyPay), 0))} sub="basic plus allowances" tone="blue" icon={<Wallet size={18} />} />
+        <Kpi testid="hr-docs" label="Documents expiring" value={String(alerts.length)} sub="visa, Emirates ID or passport within 60 days" tone={alerts.some(e => e.docs[0]!.days < 15) ? 'red' : 'amber'} icon={<IdCard size={18} />} />
+        <Kpi testid="hr-leave" label="On leave today" value={String(rows.filter(e => e.onLeave).length)} sub={`${data?.leaveWaiting ?? 0} requests waiting`} tone="navy" icon={<CalendarDays size={18} />} />
+      </div>}
+      {form && <EmployeeForm key={form.id ?? 'new'} initial={form.initial} id={form.id} users={data?.users ?? []} onClose={() => setForm(null)} onSaved={id => { setForm(null); setOpen(id); void reload() }} />}
+      {open && !form && <EmployeePanel id={open} users={data?.users ?? []} onClose={() => setOpen(null)} onChanged={() => void reload()}
+        onEdit={e => setForm({ id: e.id, initial: { name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, email: e.email, phone: e.phone,
+          basic: String(n(e.basic)), housing: String(n(e.housing)), transport: String(n(e.transport)), other: String(n(e.other)), visaType: e.visaType, visaExpiry: e.visaExpiry, eidNo: e.eidNo, eidExpiry: e.eidExpiry, passportNo: e.passportNo,
+          passportExpiry: e.passportExpiry, laborCardNo: e.laborCardNo, payMethod: e.payMethod, bankName: e.bankName, iban: e.iban, routingCode: e.routingCode, leaveBalance: String(n(e.leaveBalance)), userId: e.userId, version: e.version } })} />}
+      <div className="toolbar slim">
+        <div className="seg" role="tablist">{(['Active', 'Left'] as const).map(s => <button key={s} role="tab" aria-selected={status === s} className={status === s ? 'on' : ''} onClick={() => { setStatus(s); setOpen(null) }} data-testid={`emp-tab-${s}`}>{s === 'Active' ? 'Working' : 'Left'}</button>)}</div>
+        <div className="seg" role="tablist">{depts.map(d => <button key={d} role="tab" aria-selected={dept === d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>{d}</button>)}</div>
+      </div>
+      <div className="card table-card" data-testid="emp-list"><DataTable tools rows={shown.map(e => ({ _id: e.id, no: e.empNo, name: e.name, designation: e.designation, department: e.department, branch: e.branchName, nationality: e.nationality, joinDate: e.joinDate,
+          pay: n(e.monthlyPay), status: e.status === 'Left' ? 'Left' : e.onLeave ? 'On leave' : 'Active', docs: e.docs[0] ? docText(e.docs[0]) : '', urgent: !!e.docs[0] && e.docs[0].days < 15 }))}
+        onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No employees here."
+        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name' }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
+          { key: 'joinDate', label: 'Joined', type: 'date' }, { key: 'pay', label: 'Monthly pay', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
+          { key: 'docs', label: 'Documents', render: r => r.docs ? <Badge tone={r.urgent ? 'red' : 'amber'}>{String(r.docs)}</Badge> : <span className="muted">OK</span> }]} /></div>
+      <HrNote />
+    </div>
+  )
+}
+
+/* ---------------- visas and documents ---------------- */
+export function ServerDocumentsPage() {
+  const { idx, navigate } = useApp()
+  const [within, setWithin] = useState(90)
+  const [rows, setRows] = useState<SEmployeeRow[] | null>(null)
+  useEffect(() => { employeesOnServer('Active', within).then(r => setRows(r.rows), () => setRows([])) }, [within, idx.data])
+  const list = (rows ?? []).flatMap(e => e.docs.map(d => ({ e, ...d }))).sort((a, b) => a.days - b.days)
+  return (
+    <div>
+      <PageHeader title="Visas & Documents" subtitle={<span className="muted">Residence visas, Emirates IDs and passports that expire soon. Start renewals at least 30 days ahead.</span>} />
+      <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(k => <button key={k} role="tab" aria-selected={within === k} className={within === k ? 'on' : ''} onClick={() => setWithin(k)}>Within {k} days</button>)}</div><span className="chips-count">{list.length} documents</span></div>
+      <div className="card table-card" data-testid="doc-list"><DataTable tools rows={list.map((a, i) => ({ _id: `${a.e.id}-${i}`, no: a.e.empNo, name: a.e.name, doc: a.doc, date: a.date, days: a.days, branch: a.e.branchName, nationality: a.e.nationality }))}
+        highlight={r => n(r.days) < 15} onRowClick={() => navigate({ module: 'hr', page: 'employees' })} empty="No document expires in this window."
+        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'doc', label: 'Document' }, { key: 'date', label: 'Expires', type: 'date' },
+          { key: 'days', label: 'Days left', type: 'num', render: r => <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' }]} /></div>
+    </div>
+  )
+}
+
+/* ---------------- attendance ---------------- */
+function AttendanceRow({ r, month, canEdit, onSaved }: { r: SAttendanceRow; month: string; canEdit: boolean; onSaved: () => void }) {
+  const { busy, serverAct } = useApp()
+  const [v, setV] = useState({ absent: String(r.absent), late: String(r.late), otHours: String(r.otHours) })
+  useEffect(() => setV({ absent: String(r.absent), late: String(r.late), otHours: String(r.otHours) }), [r.absent, r.late, r.otHours])
+  const dirty = Number(v.absent) !== r.absent || Number(v.late) !== r.late || Number(v.otHours) !== r.otHours
+  const cell = (k: keyof typeof v) => canEdit ? <input className="num-input" value={v[k]} onChange={e => setV({ ...v, [k]: e.target.value })} inputMode="decimal" aria-label={`${k} for ${r.name}`} data-testid={`att-${k}-${r.empNo}`} /> : <span>{v[k]}</span>
+  return (
+    <tr>
+      <td>{r.empNo}</td><td><b>{r.name}</b></td><td>{r.branchName}</td><td className="num">{r.present}</td><td className="num">{r.leave}</td>
+      <td className="num">{cell('absent')}</td><td className="num">{cell('late')}</td><td className="num">{cell('otHours')}</td>
+      <td>{canEdit && dirty && <Btn size="sm" variant="primary" disabled={busy} onClick={() => void serverAct(() => setAttendanceOnServer(r.empId, month, { absent: Number(v.absent), late: Number(v.late), otHours: Number(v.otHours) }), `Attendance saved for ${r.name}.`).then(x => x && onSaved())} data-testid={`att-save-${r.empNo}`}>Save</Btn>}</td>
+    </tr>
+  )
+}
+export function ServerAttendancePage() {
+  const { idx } = useApp()
+  const months = lastMonths(6)
+  const [month, setMonth] = useState(months[0]!)
+  const [d, setD] = useState<{ month: string; workDays: number; locked: string | null; canEdit: boolean; rows: SAttendanceRow[] } | null>(null)
+  const reload = () => attendanceOnServer(month).then(setD, () => setD(null))
+  useEffect(() => { void reload() }, [month, idx.data])
+  const rows = d?.rows ?? []
+  return (
+    <div>
+      <PageHeader title="Attendance" subtitle={<span className="muted">Days absent without leave, late arrivals and overtime for each month. Approved leave comes in from the leave requests. Payroll reads this; once a month's payroll is approved its attendance is locked.</span>}
+        actions={<select value={month} onChange={e => setMonth(e.target.value)} aria-label="Month" data-testid="att-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<CalendarDays size={18} />} label="Working days" value={String(d?.workDays ?? 0)} sub="Monday to Friday" />
+        <Kpi icon={<X size={18} />} label="Days absent" value={String(rows.reduce((s, r) => s + r.absent, 0))} sub="deducted from pay" tone="amber" />
+        <Kpi icon={<CalendarDays size={18} />} label="Leave days" value={String(rows.reduce((s, r) => s + r.leave, 0))} sub="approved leave" tone="navy" />
+        <Kpi icon={<RefreshCw size={18} />} label="Overtime hours" value={String(rows.reduce((s, r) => s + r.otHours, 0))} sub="paid at 125% of basic" />
+      </div>
+      {d?.locked && <div className="callout" data-testid="att-locked">Payroll {d.locked}: attendance for {monthLabel(month)} is locked.</div>}
+      <div className="card table-card"><table className="dt" data-testid="att-table"><thead><tr><th>No.</th><th>Employee</th><th>Branch</th><th className="num">Present</th><th className="num">On leave</th><th className="num">Absent</th><th className="num">Late</th><th className="num">Overtime (h)</th><th /></tr></thead>
+        <tbody>{rows.map(r => <AttendanceRow key={`${month}-${r.empId}`} r={r} month={month} canEdit={!!d?.canEdit} onSaved={() => void reload()} />)}</tbody></table></div>
+      <HrNote />
+    </div>
+  )
+}
+
+/* ---------------- leave ---------------- */
+export function ServerLeavePage() {
+  const { idx, busy, serverAct } = useApp()
+  const [d, setD] = useState<{ rows: SLeave[]; canCreate: boolean } | null>(null)
+  const [emps, setEmps] = useState<SEmployeeRow[]>([])
+  const [tab, setTab] = useState('Requested')
+  const [open, setOpen] = useState<string | null>(null)
+  const [form, setForm] = useState<{ empId: string; type: string; from: string; to: string; note: string } | null>(null)
+  const [note, setNote] = useState('')
+  const reload = () => leavesOnServer().then(setD, () => setD({ rows: [], canCreate: false }))
+  useEffect(() => { void reload(); employeesOnServer().then(r => setEmps(r.rows), () => setEmps([])) }, [idx.data])
+  const rows = d?.rows ?? []
+  const shown = rows.filter(l => tab === 'All' || l.status === tab)
+  const l = rows.find(x => x.id === open)
+  const after = (r: SLeave | undefined) => { if (r) { setNote(''); void reload() } }
+  const emp = emps.find(e => e.id === form?.empId)
+  return (
+    <div>
+      <PageHeader title="Leave" subtitle={<span className="muted">Annual leave comes out of the balance when approved; unpaid leave is deducted in payroll; sick leave needs the certificate noted. Nobody approves their own leave.</span>}
+        actions={d?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ empId: emps[0]?.id ?? '', type: 'Annual', from: today(), to: today(), note: '' }); setOpen(null) }} data-testid="lv-new">New leave request</Btn> : undefined} />
+      {form && <Section title="New leave request" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+        <div className="form-grid">
+          <Field label="Employee"><select value={form.empId} onChange={e => setForm({ ...form, empId: e.target.value })} data-testid="lv-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.empNo} · {e.name}</option>)}</select></Field>
+          <Field label="Type" hint={emp && form.type === 'Annual' ? `${n(emp.leaveBalance)} days of annual leave left` : undefined}><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} data-testid="lv-type">{['Annual', 'Sick', 'Unpaid'].map(t => <option key={t}>{t}</option>)}</select></Field>
+          <Field label="First day"><input type="date" value={form.from} onChange={e => setForm({ ...form, from: e.target.value, to: form.to < e.target.value ? e.target.value : form.to })} data-testid="lv-from" /></Field>
+          <Field label="Last day"><input type="date" value={form.to} min={form.from} onChange={e => setForm({ ...form, to: e.target.value })} data-testid="lv-to" /></Field>
+          <Field label={form.type === 'Sick' ? 'Medical certificate' : 'Note'} wide required={form.type === 'Sick'}><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} data-testid="lv-note" /></Field>
+        </div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || !form.empId || (form.type === 'Sick' && !form.note.trim())} onClick={() => void serverAct(() => createLeaveOnServer(form), r => `${r.docNo}: ${n(r.days)} working days of ${r.type.toLowerCase()} leave requested for ${r.name}.`).then(r => { if (r) { setForm(null); setTab('Requested'); setOpen(r.id); void reload() } })} data-testid="lv-save">Request leave</Btn></div>
+      </Section>}
+      {l && !form && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
+        <div data-testid="lv-panel">
+          <p className="small">{l.type} leave, {fmtDate(l.from)} to {fmtDate(l.to)}: <b>{n(l.days)} working days</b>{l.type === 'Annual' ? ` · ${n(l.balance)} days left in the balance` : ''}{l.note ? ` · ${l.note}` : ''}</p>
+          <p className="small muted">Requested by {l.requestedByName ?? ''} on {fmtDate(l.requested)}{l.decidedByName ? ` · ${l.status.toLowerCase()} by ${l.decidedByName}${l.decideNote ? `: ${l.decideNote}` : ''}` : ''}</p>
+          {l.status === 'Requested' && l.actions.length === 0 && <p className="small muted" data-testid="lv-own">This is your own request: someone else approves it.</p>}
+          {l.actions.length > 0 && <div className="inline-form">
+            {l.actions.includes('approve') && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={() => void serverAct(() => decideLeaveOnServer(l.id, 'approve'), `${l.docNo} approved.`).then(after)} data-testid="lv-approve">Approve</Btn>}
+            {l.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason, needed to reject" aria-label="Reason" data-testid="lv-reason" />
+              <Btn variant="ghost" icon={<X size={15} />} disabled={busy || note.trim().length < 3} onClick={() => void serverAct(() => decideLeaveOnServer(l.id, 'reject', note), `${l.docNo} rejected.`).then(after)} data-testid="lv-reject">Reject</Btn></>}
+            {l.actions.includes('cancel') && <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => void serverAct(() => decideLeaveOnServer(l.id, 'cancel'), `${l.docNo} cancelled; the days go back to the balance.`).then(after)} data-testid="lv-cancel">Cancel leave</Btn>}
+          </div>}
+        </div>
+      </Section>}
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lv-tab-${o}`}>{o}{o === 'Requested' ? ` (${rows.filter(x => x.status === 'Requested').length})` : ''}</button>)}</div></div>
+      <div className="card table-card" data-testid="lv-list"><DataTable tools rows={shown.map(x => ({ _id: x.id, no: x.docNo, name: x.name, type: x.type, from: x.from, to: x.to, days: n(x.days), status: x.status, by: x.requestedByName ?? '' }))}
+        onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No leave requests here."
+        cols={[{ key: 'no', label: 'Request' }, { key: 'name', label: 'Employee' }, { key: 'type', label: 'Type' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'days', label: 'Working days', type: 'num' },
+          { key: 'by', label: 'Requested by' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+    </div>
+  )
+}
+
+/* ---------------- payroll ---------------- */
+export function ServerPayrollPage() {
+  const { idx, busy, serverAct, toast } = useApp()
+  const banks = useBanks()
+  const [d, setD] = useState<{ rows: SPayrollRow[]; next: string | null; canCreate: boolean } | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  const [run, setRun] = useState<SPayrollRun | null>(null)
+  const [bank, setBank] = useState(banks[0]?.code ?? '')
+  const reload = () => payrollsOnServer().then(setD, () => setD({ rows: [], next: null, canCreate: false }))
+  useEffect(() => { void reload() }, [idx.data])
+  useEffect(() => { if (open) payrollOnServer(open).then(setRun, () => setRun(null)); else setRun(null) }, [open, idx.data])
+  const step = (r: SPayrollRun | undefined) => { if (r) { setRun(r); void reload() } }
+  const latest = d?.rows[0]
+  return (
+    <div>
+      <PageHeader title="Payroll" subtitle={<span className="muted">HR prepares the month from pay, attendance, unpaid leave, advances and approved commission; Finance checks and approves it, then pays salaries by WPS and downloads the salary file for the bank.</span>}
+        actions={d?.canCreate && d.next ? <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => void serverAct(() => createPayrollOnServer(d.next!), r => `${r.docNo} prepared for ${monthLabel(r.month)}: ${r.totals.employees} employees, net ${fmtAED(n(r.totals.net))}.`).then(r => { if (r) { setOpen(r.id); setRun(r); void reload() } })} data-testid="pr-new">Prepare {monthLabel(d.next)} payroll</Btn> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<Wallet size={18} />} label="Latest run" value={latest ? latest.docNo : '—'} sub={latest ? `${monthLabel(latest.month)} · ${latest.status.toLowerCase()}` : 'no payroll yet'} tone={latest?.status === 'Paid' ? 'green' : 'amber'} />
+        <Kpi icon={<Users size={18} />} label="Employees" value={String(latest?.employees ?? 0)} sub="on the latest run" />
+        <Kpi icon={<Banknote size={18} />} label="Net salaries" value={fmtAED(n(latest?.net))} sub="paid by WPS" tone="blue" />
+        <Kpi icon={<FileText size={18} />} label="Waiting for Finance" value={String(d?.rows.filter(r => r.status !== 'Paid').length ?? 0)} sub="runs not yet paid" />
+      </div>
+      {run && <Section title={<>{run.docNo} · {monthLabel(run.month)} <StatusBadge status={run.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
+        <div data-testid="pr-panel">
+          <p className="small muted">Prepared by {run.createdByName ?? ''}{run.approvedByName ? ` · approved by ${run.approvedByName} on ${fmtDate(run.approvedOn ?? '')}` : ''}{run.paidOn ? ` · paid ${fmtDate(run.paidOn)} from ${run.bankAccount}` : ''}{run.journals.length ? ` · journals ${run.journals.map(j => j.docNo).join(', ')}` : ''}</p>
+          <div className="kpis kpis-4">
+            <Kpi icon={<Wallet size={18} />} label="Gross" value={fmtAED(n(run.totals.gross))} sub={`overtime ${fmtAED(n(run.totals.overtime))}, commission ${fmtAED(n(run.totals.commission))}`} />
+            <Kpi icon={<X size={18} />} label="Deductions" value={fmtAED(n(run.totals.deductions))} sub="unpaid days and advances" tone="amber" />
+            <Kpi icon={<Banknote size={18} />} label="Net to pay" value={fmtAED(n(run.totals.net))} sub={`${run.totals.employees} employees`} tone="blue" testid="pr-net" />
+            <Kpi icon={<CalendarDays size={18} />} label="Gratuity provided" value={fmtAED(n(run.totals.gratuity))} sub="end-of-service accrued this month" />
+          </div>
+          <div data-testid="pr-lines"><DataTable tools compact rows={run.lines.map(l => ({ _id: l.empId, no: l.empNo, name: l.name, branch: l.branchName, fixed: n(l.basic) + n(l.housing) + n(l.transport) + n(l.other), ot: n(l.overtime), comm: n(l.commission), unpaid: n(l.unpaidDays),
+              ded: n(l.absenceDeduction) + n(l.advanceDeduction), gross: n(l.gross), net: n(l.net), grat: n(l.gratuityAccrual), by: l.payMethod === 'cash' ? 'Cash' : l.payMethod === 'card' ? 'Card' : 'Bank' }))}
+            cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'branch', label: 'Branch' }, { key: 'fixed', label: 'Pay and allowances', type: 'aed', total: true }, { key: 'ot', label: 'Overtime', type: 'aed', total: true },
+              { key: 'comm', label: 'Commission', type: 'aed', total: true }, { key: 'unpaid', label: 'Unpaid days', type: 'num' }, { key: 'ded', label: 'Deductions', type: 'aed', total: true }, { key: 'gross', label: 'Gross', type: 'aed', total: true },
+              { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'grat', label: 'Gratuity accrued', type: 'aed', total: true }, { key: 'by', label: 'Paid by' }]} /></div>
+          {run.actions.length > 0 && <div className="inline-form">
+            {run.actions.includes('recalc') && <Btn icon={<RefreshCw size={15} />} disabled={busy} onClick={() => void serverAct(() => payrollStepOnServer(run.id, 'recalc'), `${run.docNo} recalculated from attendance, leave and pay as they are now.`).then(step)} data-testid="pr-recalc">Recalculate</Btn>}
+            {run.actions.includes('discard') && <Btn variant="ghost" icon={<Trash2 size={15} />} disabled={busy} onClick={() => void serverAct(() => discardPayrollOnServer(run.id), `${run.docNo} discarded.`).then(r => { if (r) { setOpen(null); void reload() } })} data-testid="pr-discard">Discard draft</Btn>}
+            {run.actions.includes('approve') && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={() => void serverAct(() => payrollStepOnServer(run.id, 'approve'), `${run.docNo} approved: salaries, commission, advances and gratuity are booked.`).then(step)} data-testid="pr-approve">Approve payroll</Btn>}
+            {run.actions.includes('pay') && <><select value={bank} onChange={e => setBank(e.target.value)} aria-label="Pay from" data-testid="pr-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</select>
+              <Btn variant="primary" icon={<Banknote size={15} />} disabled={busy || !bank} onClick={() => void serverAct(() => payPayrollOnServer(run.id, bank), `${run.docNo} paid: ${fmtAED(n(run.totals.net))} by WPS.`).then(step)} data-testid="pr-pay">Pay salaries by WPS</Btn></>}
+            {run.actions.includes('sif') && <Btn icon={<Download size={15} />} disabled={busy} onClick={() => { downloadSif(run.id).then(name => toast('ok', `Salary file ${name} downloaded.`), (e: Error) => toast('err', e.message)) }} data-testid="pr-sif">Download WPS salary file</Btn>}
+          </div>}
+          {run.status === 'Draft' && !run.actions.includes('approve') && run.actions.length > 0 && <p className="small muted" data-testid="pr-waiting">Finance checks and approves this payroll.</p>}
+        </div>
+      </Section>}
+      <div className="card table-card" data-testid="pr-list"><DataTable tools rows={(d?.rows ?? []).map(r => ({ _id: r.id, no: r.docNo, month: monthLabel(r.month), employees: r.employees, gross: n(r.gross), net: n(r.net), status: r.status, by: r.createdByName ?? '', ap: r.approvedByName ?? '' }))}
+        onRowClick={r => setOpen(String(r._id))} empty="No payroll yet."
+        cols={[{ key: 'no', label: 'Run' }, { key: 'month', label: 'Month' }, { key: 'employees', label: 'Employees', type: 'num' }, { key: 'gross', label: 'Gross', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' },
+          { key: 'by', label: 'Prepared by' }, { key: 'ap', label: 'Approved by' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+      <HrNote />
+    </div>
+  )
+}
+
+/* ---------------- gratuity ---------------- */
+export function ServerGratuityPage() {
+  const { idx } = useApp()
+  const [asOf, setAsOf] = useState(today())
+  const [d, setD] = useState<{ asOf: string; rows: SGratuityRow[]; total: string; accrued: string; ledger: string | null; settled: { docNo: string; date: string; name: string; empNo: string; lastDay: string; reason: string; gratuity: string; leavePay: string; advance: string; net: string }[] } | null>(null)
+  const [settle, setSettle] = useState<SGratuityRow | null>(null)
+  const reload = () => gratuityOnServer(asOf).then(setD, () => setD(null))
+  useEffect(() => { void reload() }, [asOf, idx.data])
+  const gap = d ? n(d.total) - n(d.accrued) : 0
+  return (
+    <div>
+      <PageHeader title="Gratuity (End of Service)" subtitle={<span className="muted">21 days of basic pay a year for the first five years, 30 days after; nothing under one year; at most two years of basic. Payroll provides for it every month; the final settlement pays it.</span>}
+        actions={<label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value)} data-testid="gr-asof" /></label>} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<Banknote size={18} />} label="Gratuity earned" value={fmtAED(n(d?.total))} sub={`${d?.rows.length ?? 0} employees, as of ${fmtDate(asOf)}`} testid="gr-total" />
+        <Kpi icon={<Wallet size={18} />} label="Provided through payroll" value={fmtAED(n(d?.accrued))} sub="accrued on approved payrolls" />
+        <Kpi icon={<AlertTriangle size={18} />} label="Not yet provided" value={fmtAED(gap)} sub="service before payroll ran here: book it with the opening balances" tone={gap > 0 ? 'amber' : 'green'} testid="gr-gap" />
+        <Kpi icon={<FileText size={18} />} label="Provision in the ledger" value={d?.ledger == null ? '—' : fmtAED(n(d.ledger))} sub={d?.ledger == null ? 'Finance sees the ledger' : 'End-of-Service Provision'} />
+      </div>
+      {settle && <Section title={`Final settlement · ${settle.empNo}`} actions={<Btn onClick={() => setSettle(null)}>Close</Btn>}>
+        <SettlementForm empId={settle.empId} name={settle.name} onDone={() => { setSettle(null); void reload() }} onClose={() => setSettle(null)} />
+      </Section>}
+      <div className="card table-card" data-testid="gr-table"><DataTable tools rows={(d?.rows ?? []).map(r => ({ _id: r.empId, no: r.empNo, name: r.name, branch: r.branchName, joined: r.joinDate, service: r.service, basic: n(r.basic), days: n(r.days), amount: n(r.amount), accrued: n(r.accrued) }))}
+        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'branch', label: 'Branch' }, { key: 'joined', label: 'Joined', type: 'date' }, { key: 'service', label: 'Service' }, { key: 'basic', label: 'Basic', type: 'aed' },
+          { key: 'days', label: 'Days earned', type: 'num' }, { key: 'amount', label: 'Gratuity', type: 'aed', total: true }, { key: 'accrued', label: 'Provided', type: 'aed', total: true },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => { const g = d?.rows.find(x => x.empId === r._id); return g?.actions.includes('settle') ? <button className={cx('link', 'small')} onClick={() => setSettle(g)} data-testid={`gr-settle-${g.empNo}`}>Settle</button> : null } }]} empty="No employees." /></div>
+      {(d?.settled.length ?? 0) > 0 && <Section title="Final settlements"><div data-testid="gr-settled"><DataTable compact rows={d!.settled.map(s => ({ _id: s.docNo, no: s.docNo, date: s.date, name: `${s.empNo} · ${s.name}`, last: s.lastDay, reason: s.reason, gratuity: n(s.gratuity), leave: n(s.leavePay), adv: n(s.advance), net: n(s.net) }))}
+        cols={[{ key: 'no', label: 'Settlement' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'name', label: 'Employee' }, { key: 'last', label: 'Last day', type: 'date' }, { key: 'reason', label: 'Reason' }, { key: 'gratuity', label: 'Gratuity', type: 'aed', total: true },
+          { key: 'leave', label: 'Leave pay', type: 'aed', total: true }, { key: 'adv', label: 'Advance', type: 'aed', total: true }, { key: 'net', label: 'Paid', type: 'aed', total: true }]} /></div></Section>}
+      <HrNote />
+    </div>
+  )
+}

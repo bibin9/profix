@@ -47,6 +47,7 @@ import { CostCentresPage, BudgetsPage, AssetsPage, PeriodClosePage, ClaimsPage, 
 import { ChequesPage, StatementsPage, Vat201Page, CorporateTaxPage, OpeningBalancesPage } from './Tax'
 import { EInvoicingPage } from './EInvoicing'
 import { Employees, Documents, AttendancePage, LeavePage, PayrollPage, Gratuity } from './HR'
+import { ServerEmployeesPage, ServerDocumentsPage, ServerAttendancePage, ServerLeavePage, ServerPayrollPage, ServerGratuityPage } from './ServerHr'
 import { DataTable, type Col, type Row, type RowAction } from '../components/DataTable'
 import { useGridControls } from '../components/GridControls'
 import { ProfileLink } from '../components/ProfileLink'
@@ -177,6 +178,12 @@ function GoodsReceipts() {
     cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
 }
 
+function HrEmployees() { const { server } = useApp(); return server ? <ServerEmployeesPage /> : <Employees /> }
+function HrDocuments() { const { server } = useApp(); return server ? <ServerDocumentsPage /> : <Documents /> }
+function HrAttendance() { const { server } = useApp(); return server ? <ServerAttendancePage /> : <AttendancePage /> }
+function HrLeave() { const { server } = useApp(); return server ? <ServerLeavePage /> : <LeavePage /> }
+function HrPayroll() { const { server } = useApp(); return server ? <ServerPayrollPage /> : <PayrollPage /> }
+function HrGratuity() { const { server } = useApp(); return server ? <ServerGratuityPage /> : <Gratuity /> }
 function Variants() { const { server } = useApp(); return server ? <ServerVariantsPage /> : <VariantsPage /> }
 function Commissions() { const { server } = useApp(); return server ? <ServerCommissionsPage /> : <CommissionsPage /> }
 function Packages() { const { server } = useApp(); return server ? <ServerPackagesPage /> : <PackagesPage /> }
@@ -434,12 +441,12 @@ export function ModulePage({ route }: { route: Route }) {
     case 'projects/tasks': return <TasksPage />
     case 'projects/timesheets': return <TimesheetsPage />
     case 'projects/service': return <ServiceCallsPage />
-    case 'hr/employees': return <Employees />
-    case 'hr/documents': return <Documents />
-    case 'hr/attendance': return <AttendancePage />
-    case 'hr/leave': return <LeavePage />
-    case 'hr/payroll': return <PayrollPage />
-    case 'hr/gratuity': return <Gratuity />
+    case 'hr/employees': return <HrEmployees />
+    case 'hr/documents': return <HrDocuments />
+    case 'hr/attendance': return <HrAttendance />
+    case 'hr/leave': return <HrLeave />
+    case 'hr/payroll': return <HrPayroll />
+    case 'hr/gratuity': return <HrGratuity />
     case 'crm/pipeline': return <Pipeline />
     case 'crm/customers': return <Parties type="customers" />
     case 'crm/suppliers': return <Parties type="suppliers" />
