@@ -40,7 +40,7 @@ export function SupplierAdvancesPage() {
 
       {add && <Section title="Pay an advance">
         <div className="form-grid" data-testid="adv-form">
-          <Field label="Supplier"><select value={f.supplierId} onChange={e => setF({ ...f, supplierId: e.target.value, poId: '' })} data-testid="adv-supplier">{sups.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Supplier"><MasterSelect kind="supplier" newOnServer noOpen value={f.supplierId} onChange={v => setF(x => ({ ...x, supplierId: v, poId: '' }))} testid="adv-supplier">{sups.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
           <Field label="Against order (optional)"><select value={f.poId} onChange={e => setF({ ...f, poId: e.target.value })} data-testid="adv-po"><option value="">No order: a contract or mobilisation advance</option>{pos.map(p => <option key={p.id} value={p.id}>{p.no} · {fmtAED(p.lines.reduce((s, l) => s + l.qty * l.cost, 0))}</option>)}</select></Field>
           <Field label="Amount (AED)"><input value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} inputMode="decimal" data-testid="adv-amount" /></Field>
           <Field label="Recover from each bill" hint="100% recovers it from the next bill; 20% holds back a fifth of each progress bill"><select value={f.recoveryPct} onChange={e => setF({ ...f, recoveryPct: e.target.value })} data-testid="adv-pct">{[100, 50, 25, 20, 10].map(n => <option key={n} value={n}>{n}%</option>)}</select></Field>

@@ -58,12 +58,14 @@ export function PriceLists() {
     </div>
   )
 }
-function NewList({ onClose }: { onClose: () => void }) {
+/** The new-price-list popup. Also opened from "+ New price list…" on the customer form, which gets the new list back (onCreated). */
+export function NewList({ onClose, onCreated, typed }: { onClose: () => void; onCreated?: (id: string) => void; typed?: string }) {
   const { idx, act, server, serverAct, busy } = useApp()
-  const [name, setName] = useState(''), [base, setBase] = useState(''), [pct, setPct] = useState('0')
+  const [name, setName] = useState(typed ?? ''), [base, setBase] = useState(''), [pct, setPct] = useState('0')
   const create = () => {
-    if (server) { void serverAct(() => priceListOnServer(name, base || undefined, Number(pct) || 0), r => `Price list ${r.name} created with ${r.items} prices.`).then(r => { if (r) onClose() }); return }
-    if (act(d => createPriceList(d, name, base || undefined, Number(pct) || 0), `Price list ${name} created.`)) onClose()
+    if (server) { void serverAct(() => priceListOnServer(name, base || undefined, Number(pct) || 0), r => `Price list ${r.name} created with ${r.items} prices.`).then(r => { if (r) { onCreated?.(r.id); onClose() } }); return }
+    let id = ''
+    if (act(d => { id = createPriceList(d, name, base || undefined, Number(pct) || 0).id }, `Price list ${name} created.`)) { onCreated?.(id); onClose() }
   }
   return (
     <Modal title="New price list" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" icon={<Tag size={16} />} data-testid="pl-create" disabled={busy} onClick={create}>Create</Btn></>}>

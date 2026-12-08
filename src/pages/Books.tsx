@@ -166,7 +166,7 @@ export function CustomerAdvancesPage() {
       </div>
       {add && <Section title="Receive an advance">
         <div className="form-grid" data-testid="cadv-form">
-          <Field label="Customer"><select value={f.customerId} onChange={e => setF({ ...f, customerId: e.target.value, soId: '' })} data-testid="cadv-customer">{custs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label="Customer"><MasterSelect kind="customer" newOnServer noOpen value={f.customerId} onChange={v => setF(x => ({ ...x, customerId: v, soId: '' }))} testid="cadv-customer">{custs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
           <Field label="For order (optional)"><select value={f.soId} onChange={e => setF({ ...f, soId: e.target.value })} data-testid="cadv-so"><option value="">General advance</option>{sos.map(s => <option key={s.id} value={s.id}>{s.no} · {s.status}</option>)}</select></Field>
           <Field label="Amount received (AED)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="cadv-amount" /></Field>
           <Field label="Received into"><MasterSelect kind="bank" newOnServer value={f.bankAccount} onChange={v => setF({ ...f, bankAccount: v })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</MasterSelect></Field>

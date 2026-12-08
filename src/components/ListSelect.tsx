@@ -17,8 +17,10 @@ export const listName = (d: Data, list: string, code?: string | null) => (code ?
  * "+ New …" at the bottom, for those allowed to add to the list, opens a small popup; the new value is saved to the list's
  * master and picked straight away, so the form is never left.
  */
-export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not set', noun, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not set', noun, extra, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
   list: string; value: string; onChange: (v: string) => void; parent?: string | null; testid?: string; blank?: string | false; /** What one value is called on this form, e.g. stock group. */ noun?: string
+  /** Built-in [code, name] values the form always offered, kept in the list next to the master's own (e.g. countries of origin). */
+  extra?: [string, string][]
 }) {
   const { idx, serverAct } = useApp()
   const d = idx.data
@@ -27,7 +29,8 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
   // closing the small popup puts the cursor back on this list (8 Dec)
   const selRef = useRef<HTMLSelectElement>(null)
   const setAdding = (v: { name: string; code: string } | null) => { setAddingState(v); if (!v) setTimeout(() => selRef.current?.focus(), 0) }
-  const opts = listValues(d, list, parent, value)
+  const own = listValues(d, list, parent, value)
+  const opts = extra ? [...own, ...extra.filter(([c]) => !own.some(v => v.code === c)).map(([code, name]) => ({ code, name, active: true }))] : own
   const label = (def?.label ?? list).toLowerCase()
   const one = noun ?? label.replace(/ies$/, 'y').replace(/s$/, '')
   const parentDef = def?.parent ? listDef(d, def.parent) : undefined

@@ -8,6 +8,7 @@ import { ListSelect, listDef, listName } from '../components/ListSelect'
 import { bankAccountOnServer, bankAccountUpdateOnServer, costCentreReportOnServer, intercoOnServer, intercoChargeOnServer, intercoNetOnServer, type IntercoPeer, type IntercoCharge, type IntercoNetting, listDefOnServer, listDefUpdateOnServer, listValueOnServer, listValueUpdateOnServer, type BankIn, type CostCentreRow } from '../lib/server'
 import type { BankAccountRec, ListValue } from '../lib/types'
 import { fmtAED, today } from '../lib/util'
+import { MasterSelect } from '../components/MasterSelect'
 
 const tid = (s: string) => s.replace(/\W+/g, '-').toLowerCase()
 
@@ -239,7 +240,7 @@ function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed, required
       <Field label="IBAN" hint="UAE: AE and 21 more characters"><input value={f.iban} onChange={set('iban')} placeholder="AE07 0331 2345 6789 0123 456" data-testid="bank-iban" /></Field>
       <Field label="SWIFT (BIC)"><input value={f.swift} onChange={set('swift')} placeholder="e.g. EBILAEAD" data-testid="bank-swift" /></Field>
       <Field label="Currency" required><ListSelect list="currency" blank={false} value={f.currency} onChange={v => setF({ currency: v })} testid="bank-currency" /></Field>
-      <Field label="Branch"><select value={f.branchId} onChange={set('branchId')} data-testid="bank-br"><option value="">Any branch</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+      <Field label="Branch"><MasterSelect kind="branch" value={f.branchId} onChange={v => setF({ branchId: v })} testid="bank-br"><option value="">Any branch</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
       <Field label="Cost centre"><ListSelect list="cost_centre" value={f.costCentre} onChange={v => setF({ costCentre: v })} testid="bank-cc" /></Field>
       {isNew && <Field label="Ledger account" hint="Blank: a new one is made"><select value={f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">New ledger account</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
       {isNew && can('finance', 'post') && <>
@@ -326,7 +327,7 @@ export function IntercoServerPage() {
         <div className="form-grid flat">
           <Field label="Charge to"><select value={ch.toCompanyId} onChange={e => setCh({ ...ch, toCompanyId: e.target.value })} data-testid="icx-to">{postable.map(p => <option key={p.companyId} value={p.companyId}>{p.name}</option>)}</select></Field>
           <Field label="Date"><input type="date" value={ch.date} max={today()} onChange={e => setCh({ ...ch, date: e.target.value })} data-testid="icx-date" /></Field>
-          {myBranches.length > 1 && <Field label="Branch" hint="Books the income here; its emirate goes on the VAT return"><select value={ch.branchId ?? defBranch} onChange={e => setCh({ ...ch, branchId: e.target.value })} data-testid="icx-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
+          {myBranches.length > 1 && <Field label="Branch" hint="Books the income here; its emirate goes on the VAT return"><MasterSelect kind="branch" value={ch.branchId ?? defBranch} onChange={v => setCh(x => x && ({ ...x, branchId: v }))} testid="icx-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
           <Field label="For" hint="Shown in both companies' books"><input autoFocus value={ch.memo} onChange={e => setCh({ ...ch, memo: e.target.value })} placeholder="e.g. Shared warehouse rent, December" data-testid="icx-memo" /></Field>
           <Field label="Amount before VAT (AED)"><input type="number" min={0} step="0.01" value={ch.net} onChange={e => setCh({ ...ch, net: e.target.value })} data-testid="icx-net" /></Field>
           <label className="check-row"><input type="checkbox" checked={ch.vat} onChange={e => setCh({ ...ch, vat: e.target.checked })} data-testid="icx-vat" /> Add VAT at 5% (separate TRNs; leave off inside one VAT group)</label>
