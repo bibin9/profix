@@ -41,7 +41,7 @@ export function Drawers() {
 function one(d: DrawerSpec, k: string) {
   switch (d.kind) {
     case 'item': return <ItemDrawer key={k} sku={d.sku} />
-    case 'item-new': return <ItemForm key={k} pick={d.pick} />
+    case 'item-new': return <ItemForm key={k} pick={d.pick} typed={d.typed} />
     case 'item-edit': return <ItemForm key={k} sku={d.sku} />
     case 'transfer': return <TransferView key={k} id={d.id} />
     case 'transfer-new': return <TransferNew key={k} preset={d.preset} />
@@ -92,13 +92,13 @@ function one(d: DrawerSpec, k: string) {
     case 'opening': return <OpeningView key={k} id={d.id} />
     case 'party': return <PartyView key={k} type={d.type} id={d.id} />
     case 'profile': return <ProfileView key={k} of={d.of} />
-    case 'party-new': return <PartyForm key={k} type={d.type} pick={d.pick} />
+    case 'party-new': return <PartyForm key={k} type={d.type} pick={d.pick} typed={d.typed} />
     case 'party-edit': return <PartyForm key={k} type={d.type} id={d.id} />
-    case 'warehouse-new': return <WarehouseForm key={k} pick={d.pick} />
-    case 'unit-new': return <UnitForm key={k} pick={d.pick} compound={d.compound} />
+    case 'warehouse-new': return <WarehouseForm key={k} pick={d.pick} typed={d.typed} />
+    case 'unit-new': return <UnitForm key={k} pick={d.pick} compound={d.compound} typed={d.typed} />
     case 'branch-new': return <BranchForm key={k} />
-    case 'account-new': return <AccountForm key={k} pick={d.pick} type={d.type} groupId={d.groupId} />
-    case 'bank-new': return <BankDrawer key={k} pick={d.pick} />
+    case 'account-new': return <AccountForm key={k} pick={d.pick} type={d.type} groupId={d.groupId} typed={d.typed} />
+    case 'bank-new': return <BankDrawer key={k} pick={d.pick} typed={d.typed} />
     case 'account': return <AccountEditForm key={k} code={d.code} />
     case 'group': return <GroupForm key={k} id={d.id} parentId={d.parentId} />
     case 'bill': return <BillView key={k} id={d.id} />
