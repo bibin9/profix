@@ -301,7 +301,8 @@ test('sales pipeline: totals, move between stages, convert a won deal', async ({
   await expect(page.getByTestId('stage-Negotiation')).toContainText('DL-0006')
   await shot(page, `20-pipeline-${info.project.name}`)
   // drag a Lead deal to Qualified
-  await page.getByTestId('deal-DL-0001').dragTo(page.getByTestId('stage-Qualified'))
+  // grab the card by its top (its number), as a person would; the card's centre can sit low enough to start the drag on the card below
+  await page.getByTestId('deal-DL-0001').dragTo(page.getByTestId('stage-Qualified'), { sourcePosition: { x: 24, y: 16 } })
   await expect(page.getByTestId('stage-Qualified')).toContainText('DL-0001')
   // move with keyboard-accessible arrow
   await page.getByTestId('deal-DL-0006').hover()
