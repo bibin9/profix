@@ -19,8 +19,7 @@ const apiPost = async <T,>(page: Page, path: string, data: object) => { const r 
 const okToast = async (page: Page, text: string | RegExp) => { const t = page.locator('.toast').last(); await expect(t).toContainText(text); await expect(t).not.toHaveClass(/err/) }
 const errToast = async (page: Page, text: string | RegExp) => { const t = page.locator('.toast').last(); await expect(t).toContainText(text); await expect(t).toHaveClass(/err/) }
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
-// today in Dubai, as the app and the server count it (a UTC date is a day behind from 8 PM UTC)
-const todayStr = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
+const todayStr = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10) // today in Dubai, where the screens run
 interface Pdc { id: string; no: string; chequeNo: string; status: string; partyId: string }
 const pdcOf = async (page: Page, chequeNo: string) => (await apiGet<Pdc[]>(page, '/pdcs')).find(c => c.chequeNo === chequeNo)!
 const openInv = async (page: Page, id: string) => Number((await apiGet<{ outstanding: string }>(page, `/sales-invoices/${id}`)).outstanding)

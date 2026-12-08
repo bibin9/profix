@@ -27,3 +27,10 @@ export function fxTag(d: Data, party: Party | undefined, date: string): { fx?: {
 }
 export const fxAmount = (aed: number, fx?: { rate: number }) => (fx ? Math.round((aed / fx.rate) * 100) / 100 : aed)
 export const fmtFx = (amount: number, currency: string) => `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+/** Every foreign currency a document or party may use: the built-in ones, then any added to the Currencies master on the server. */
+export function currencyOptions(d: Data): { code: string; name: string }[] {
+  const out = CURRENCIES.map(c => ({ code: c.code, name: c.name }))
+  for (const v of d.lists?.values ?? []) if (v.list === 'currency' && v.active && v.code !== 'AED' && !out.some(c => c.code === v.code)) out.push({ code: v.code, name: v.name })
+  return out
+}
+

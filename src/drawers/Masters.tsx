@@ -6,9 +6,8 @@ import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounter
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
 import { ss } from '../lib/tenants'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CustomFieldsSection } from '../components/Customize'
-import { CURRENCIES } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { addBranch, addItem, addParty, addWarehouse, customerExposure, dealValue, invoiceBalance, updateItem, updateParty } from '../lib/engine'
 import { contacts } from '../lib/crm'
@@ -17,6 +16,7 @@ import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, compoundName, compoundUnits, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
 import { MasterSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
+import { NewList } from '../pages/Selling'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
@@ -26,6 +26,7 @@ import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trad
 import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
 import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
+import { CurrencySelect } from '../components/CurrencySelect'
 
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
 export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; typed?: string }) {
@@ -147,7 +148,10 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
       <h3 className="form-sub">Customs</h3>
       <div className="form-grid">
         <Field label="HS code" hint="Customs tariff code, e.g. 9405.11.00"><input value={f.hsCode ?? ''} onChange={e => setF(x => ({ ...x, hsCode: e.target.value.trim() || undefined }))} placeholder="0000.00.00" data-testid="item-hs" /></Field>
-        <Field label="Country of origin"><select value={f.origin ?? ''} onChange={e => setF(x => ({ ...x, origin: e.target.value || undefined }))} data-testid="item-origin"><option value="">Not set</option>{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>
+        <Field label="Country of origin">{server
+          // on the server: the Countries master as well, with "+ New country…" like the customer's country (UI gap audit)
+          ? <ListSelect list="country" extra={ORIGINS} value={f.origin ?? ''} onChange={v => setF(x => ({ ...x, origin: v || undefined }))} testid="item-origin" noun="country" />
+          : <select value={f.origin ?? ''} onChange={e => setF(x => ({ ...x, origin: e.target.value || undefined }))} data-testid="item-origin"><option value="">Not set</option>{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select>}</Field>
       </div>
       <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
       <h3 className="form-sub">Units: bigger packs it is bought, sold or counted in</h3>
@@ -244,6 +248,8 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const [ob, setOb] = useState({ amount: 0, date: idx.data.openingBatches?.[0]?.date ?? today(), ref: '', dueDays: existing?.creditDays ?? 30 })
   const myBranches = idx.data.branches.filter(b => user.branches === 'all' || user.branches.includes(b.id))
   const [obBranch, setObBranch] = useState(myBranches[0]?.id ?? '')
+  const [newPl, setNewPl] = useState<{ typed?: string } | null>(null)
+  const plRef = useRef<HTMLSelectElement>(null)
   const postOb = (d: Data, pid: string) => {
     if (!(ob.amount > 0)) return
     const ref = ob.ref.trim() || `OPENING-${d[type].find(x => x.id === pid)?.code ?? ''}`
@@ -310,11 +316,16 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-        <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><select value={f.currency ?? ''} onChange={e => setF(x => ({ ...x, currency: e.target.value || undefined }))} data-testid="party-currency"><option value="">AED</option>{CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
+        <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
         {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
         {type === 'customers' && (idx.data.commissionPlans ?? []).length > 0 && <Field label="Salesperson"><select value={f.salesRep ?? ''} onChange={e => setF(x => ({ ...x, salesRep: e.target.value || undefined }))} data-testid="party-sales-rep"><option value="">None</option>{(idx.data.commissionPlans ?? []).map(p => <option key={p.empId} value={p.empId}>{idx.data.employees.find(e => e.id === p.empId)?.name}</option>)}</select></Field>}
         {type === 'customers' && <Field label="Salesman" hint="Tagged on their orders and invoices"><MasterSelect kind="salesman" noOpen value={f.salesmanId ?? ''} onChange={v => setF(x => ({ ...x, salesmanId: v || undefined }))} testid="party-salesman"><option value="">From the salesperson, or none</option>{salesmenOf(idx.data).filter(m => m.active || m.id === f.salesmanId).map(m => <option key={m.id} value={m.id}>{m.name}{m.area ? ` · ${m.area}` : ''}</option>)}</MasterSelect></Field>}
-        {type === 'customers' && <Field label="Price list"><select value={f.priceListId ?? ''} onChange={s('priceListId')} data-testid="party-price-list"><option value="">Standard selling</option>{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
+        {type === 'customers' && <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
+          // "+ New price list…" (UI gap audit): the price list popup over this form; the new list is picked once created
+          if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
+          s('priceListId')(e)
+        }} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
+          {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>}
         {type === 'customers' && ([['category', 'Business type', 'Choose or type, e.g. Contractor'], ['customerType', 'Customer type', 'e.g. Key account'], ['area', 'Area', 'e.g. Al Quoz'], ['slab', 'Customer slab', 'e.g. A']] as const).map(([k, label, ph]) => {
           const opts = [...new Set([...(k === 'category' ? BUSINESS_TYPES : []), ...idx.data.customers.map(c => c[k]).filter(Boolean)])] as string[]
           return <Field key={k} label={label}><input list={`party-${k}-list`} value={f[k] ?? ''} placeholder={ph} onChange={e => setF(x => ({ ...x, [k]: e.target.value.trim() ? e.target.value : undefined }))} data-testid={`party-${k}`} /><datalist id={`party-${k}-list`}>{opts.map(o => <option key={o} value={o} />)}</datalist></Field>
@@ -350,7 +361,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <div className="form-grid">
           <Field label={type === 'customers' ? 'Amount receivable (AED, Dr)' : 'Amount payable (AED, Cr)'}><input type="number" min={0} step={0.01} value={ob.amount || ''} onChange={e => setOb({ ...ob, amount: Number(e.target.value) })} data-testid="party-ob-amount" /></Field>
           <Field label="As on (go-live date)"><input type="date" value={ob.date} onChange={e => setOb({ ...ob, date: e.target.value })} data-testid="party-ob-date" /></Field>
-          {server && myBranches.length > 1 && <Field label="Branch"><select value={obBranch} onChange={e => setObBranch(e.target.value)} data-testid="party-ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
+          {server && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" value={obBranch} onChange={setObBranch} testid="party-ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
           <Field label="Reference" hint="Old invoice or ledger reference"><input value={ob.ref} onChange={e => setOb({ ...ob, ref: e.target.value })} placeholder="e.g. OLD-1042" /></Field>
           <Field label="Due in (days)"><input type="number" min={0} value={ob.dueDays} onChange={e => setOb({ ...ob, dueDays: Number(e.target.value) })} /></Field>
         </div>
@@ -423,7 +434,7 @@ export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }
   return (
     <Drawer quick={!!pick} full={!pick} title="New warehouse" footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="wh-save" onClick={() => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addWarehouse(d, f).id }, `Warehouse ${f.name} created.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create warehouse</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Branch" required={server}><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="Branch" required={server}><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="wh-branch">{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
         <Field label="Warehouse code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" data-testid="wh-code" /></Field>
         <Field label="Warehouse name" wide required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Sharjah Industrial Area Store" data-testid="wh-name" /></Field>
       </div>
@@ -445,7 +456,7 @@ export function BranchForm({ pick, typed }: { pick?: string; typed?: string } = 
   )
 }
 export function AccountForm({ pick, type, groupId, typed }: { pick?: string; type?: AccountType; groupId?: string; typed?: string }) {
-  const { act, closeDrawer, setPicked, data, server, serverAct, toast } = useApp()
+  const { act, closeDrawer, setPicked, data, server, serverAct, toast, can } = useApp()
   const first = groupId ?? (type === 'Asset' ? 'g-current-assets' : type === 'Liability' ? 'g-current-liab' : type === 'Equity' ? 'g-capital' : type === 'Income' ? 'g-indirect-inc' : 'g-indirect-exp')
   const [f, setF] = useState({ name: typed?.trim() ?? '', groupId: first })
   const opts = groupOptions(data, type)
@@ -470,15 +481,36 @@ export function AccountForm({ pick, type, groupId, typed }: { pick?: string; typ
       <div className="form-grid">
         <Field label="Ledger code" hint={sug ? `Automatic from the group: ${sug.basis}` : 'Automatic from the group'}><input value={sug?.code ?? ''} readOnly tabIndex={-1} className="auto-code" data-testid="acc-code" /></Field>
         <Field label="Account name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoFocus data-testid="acc-name" /></Field>
-        <Field label="Under (group)" required={server} hint={g ? `${groupPath(data, g.id).join(' › ')} · ${g.type}` : undefined}><GroupSelect opts={opts} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-group" /></Field>
+        <Field label="Under (group)" required={server} hint={g ? `${groupPath(data, g.id).join(' › ')} · ${g.type}` : undefined}><GroupSelect opts={opts} value={f.groupId} onChange={v => setF(x => ({ ...x, groupId: v }))} testid="acc-group" canAdd={server && can('finance', 'create')} /></Field>
       </div>
     </Drawer>
   )
 }
 
 /** A group picker indented like the tree. */
-export function GroupSelect({ opts, value, onChange, testid, exclude }: { opts: { group: AccountGroup; depth: number }[]; value: string; onChange: (v: string) => void; testid?: string; exclude?: (g: AccountGroup) => boolean }) {
-  return <select value={value} onChange={e => onChange(e.target.value)} data-testid={testid}>{opts.filter(o => !exclude?.(o.group)).map(o => <option key={o.group.id} value={o.group.id}>{'\u00a0\u00a0\u00a0'.repeat(o.depth)}{o.group.name}</option>)}</select>
+export function GroupSelect({ opts, value, onChange, testid, exclude, canAdd }: { opts: { group: AccountGroup; depth: number }[]; value: string; onChange: (v: string) => void; testid?: string; exclude?: (g: AccountGroup) => boolean
+  /** Server: "+ New group…" opens a small popup (name, and the group it goes under) over the form; the new group is picked (UI gap audit). */
+  canAdd?: boolean }) {
+  const { serverAct } = useApp()
+  const [adding, setAdding] = useState<{ name: string; parentId: string } | null>(null)
+  const ref = useRef<HTMLSelectElement>(null)
+  const close = () => { setAdding(null); setTimeout(() => ref.current?.focus(), 0) }
+  const shown = opts.filter(o => !exclude?.(o.group))
+  const save = () => { if (adding) void serverAct(() => groupCreateOnServer(adding), r => `Group ${r.name} created.`).then(r => { if (r) { onChange(r.id); close() } }) }
+  const list = <select ref={ref} value={value} onChange={e => {
+    if (e.target.value !== '__new__') { onChange(e.target.value); return }
+    setAdding({ name: e.target.dataset.typed?.trim() ?? '', parentId: value || shown[0]?.group.id || '' })
+  }} data-testid={testid}>{canAdd && <option value="__new__">+ New group…</option>}{shown.map(o => <option key={o.group.id} value={o.group.id}>{'\u00a0\u00a0\u00a0'.repeat(o.depth)}{o.group.name}</option>)}</select>
+  if (!canAdd) return list
+  return <span className="ms-pick">{list}
+    {adding && <Modal title="New account group" onClose={close} actions={<><Btn onClick={close}>Cancel</Btn>
+      <Btn variant="primary" disabled={!adding.name.trim() || !adding.parentId} onClick={save} data-testid={testid ? `${testid}-new-save` : 'grp-new-save'}>Add</Btn></>}>
+      <div className="form-grid flat">
+        <Field label="Group name" required><input autoFocus value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }} data-testid={testid ? `${testid}-new-name` : 'grp-new-name'} /></Field>
+        <Field label="Under" required><GroupSelect opts={opts} exclude={exclude} value={adding.parentId} onChange={v => setAdding({ ...adding, parentId: v })} testid={testid ? `${testid}-new-parent` : 'grp-new-parent'} /></Field>
+      </div>
+    </Modal>}
+  </span>
 }
 
 /** Account group (Tally style). New: name it and pick what it goes under. Existing (main groups too): add a sub-group

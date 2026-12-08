@@ -12,6 +12,7 @@ import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge } from '../components/ui'
 import { History } from '../components/Approvals'
 import { cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { MasterSelect } from '../components/MasterSelect'
 
 /* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
    salary file, gratuity and the final settlement. Each screen does its job in place (forms and details open as panels
@@ -46,7 +47,7 @@ function EmployeeForm({ initial, id, users, onClose, onSaved }: { initial: EmpFo
           <Field label="Nationality"><input value={f.nationality} onChange={set('nationality')} data-testid="emp-nationality" /></Field>
           <Field label="Department"><input value={f.department} onChange={set('department')} list="hr-depts" data-testid="emp-department" /></Field>
           <Field label="Designation"><input value={f.designation} onChange={set('designation')} data-testid="emp-designation" /></Field>
-          <Field label="Branch" required><select value={f.branchId} onChange={set('branchId')} data-testid="emp-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Branch" required><MasterSelect kind="branch" value={f.branchId} onChange={v => setF(x => x && ({ ...x, branchId: v }))} testid="emp-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="Joining date" required><input type="date" value={f.joinDate} max={today()} onChange={set('joinDate')} data-testid="emp-join" /></Field>
           <Field label="Basic salary (AED a month)" required><input value={f.basic} onChange={set('basic')} inputMode="decimal" data-testid="emp-basic" /></Field>
           <Field label="Housing allowance"><input value={f.housing} onChange={set('housing')} inputMode="decimal" data-testid="emp-housing" /></Field>
