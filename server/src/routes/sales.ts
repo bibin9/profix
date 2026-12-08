@@ -45,8 +45,8 @@ function requireSalesView(p: Principal) { if (!can(p, 'sales', 'view') && !can(p
 
 /** A customer to sell to. `settle`: an inactive customer may still pay what they owe. */
 async function customer(tx: Tx, companyId: string, id: string, settle = false) {
-  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null }>(
-    `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
+  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean }>(
+    `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
   const c = r.rows[0]
   if (!c) throw notFound('Customer')
   if (!c.active && !settle) throw badRequest(`${c.name} is inactive.`)
@@ -174,7 +174,9 @@ async function checkRisk(tx: Tx, p: Principal, cust: { id: string; name: string 
   return { grade: r.grade, score: r.score, message: `Sold on credit to a customer rated D. Reason given: ${reason}` }
 }
 
-async function checkCredit(tx: Tx, companyId: string, cust: { id: string; name: string; credit_limit: string }, adding: Decimal, excludeSo?: string) {
+async function checkCredit(tx: Tx, companyId: string, cust: { id: string; name: string; credit_limit: string; on_stop?: boolean }, adding: Decimal, excludeSo?: string) {
+  // a final notice put the account on stop: new credit waits for Finance (who can release an order, or lift the stop)
+  if (cust.on_stop) throw new HttpError(409, `${cust.name} is on stop after a final notice. Finance can release this order, or lift the stop in Finance › Payment Reminders once they pay.`, 'on_stop')
   if (D(cust.credit_limit).isZero()) return
   const owed = await exposure(tx, companyId, cust.id, excludeSo)
   if (owed.plus(adding).gt(cust.credit_limit))

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, Plus, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
 import { useApp } from '../lib/store'
+import { ServerMonthlyAgeingPage } from './ServerClosing'
 import { TRANSACTIONS, TX_GROUPS, type TxGroup } from '../lib/transactions'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field, ScopeBadge } from '../components/ui'
@@ -297,6 +298,11 @@ export function DamagePage() {
 
 /* =================== Monthly ageing =================== */
 export function MonthlyAgeingPage() {
+  const { server } = useApp()
+  return server ? <ServerMonthlyAgeingPage /> : <DemoMonthlyAgeingPage />
+}
+
+function DemoMonthlyAgeingPage() {
   const { idx, prefs, openDrawer } = useApp()
   const [kind, setKind] = useState<'customer' | 'supplier'>('customer')
   const [asOf, setAsOf] = useState(today())

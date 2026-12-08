@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, BellRing, Ban, Mail, MessageCircle, Printer, Send, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerRemindersPage } from './ServerClosing'
 import { REMINDER_CHANNELS, REMINDER_GAP, REMINDER_LEVELS, dunning, levelName, liftStop, reminderText, sendAllDue, sendReminder, type ReminderChannel, type ReminderLevel } from '../lib/reminders'
 import { paymentRisk } from '../lib/ai'
 import { approvalsOn } from '../lib/industry'
@@ -18,6 +19,11 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 /** Finance › Payment Reminders: chase overdue invoices in three steps, friendly, firm and final notice. */
 export function RemindersPage() {
+  const { server } = useApp()
+  return server ? <ServerRemindersPage /> : <DemoRemindersPage />
+}
+
+function DemoRemindersPage() {
   const { idx, act, user, busy, can, openDrawer } = useApp()
   const d = idx.data
   const t = today()

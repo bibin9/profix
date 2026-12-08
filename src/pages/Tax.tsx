@@ -3,6 +3,7 @@ import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, type SV
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerStatementsPage } from './ServerClosing'
 import { journalFor, vatSummary, vatPeriods, ACC } from '../lib/accounting'
 import { pdcMaturity, statementOfAccount, statementEmail, fileVatReturn, payVatReturn, vatReturnFor, ftaAuditFile, corporateTax, fiscalYear, bookCorporateTax, ctDefaults, CT_THRESHOLD, SBR_REVENUE, postOpeningBalances, openingCheck, parseOpeningRows, bouncedCount, type OpeningInput } from '../lib/tax'
 import { invoiceBalance } from '../lib/engine'
@@ -53,6 +54,11 @@ export function ChequesPage() {
 
 /* ---------------- statements of account ---------------- */
 export function StatementsPage() {
+  const { server } = useApp()
+  return server ? <ServerStatementsPage /> : <DemoStatementsPage />
+}
+
+function DemoStatementsPage() {
   const { idx, openDrawer, can } = useApp()
   const t = today()
   const [kind, setKind] = useState<'customer' | 'supplier'>('customer')

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useExcelBar } from '../components/ReportShare'
 import { Plus, Lock, Unlock, CheckCircle2, AlertTriangle, Building2, Target, TrendingDown, Receipt, Wallet, CalendarCheck, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerPeriodClosePage } from './ServerClosing'
 import { journalFor } from '../lib/accounting'
 import { fiscalYear } from '../lib/tax'
 import { pnlByCostCentre, budgetVsActual, setBudget, costCentres, closeChecklist, lockBooks, reopenBooks, postDepreciation, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, cashFlow } from '../lib/control'
@@ -97,6 +98,11 @@ export function BudgetsPage() {
 
 /* ---------------- period close ---------------- */
 export function PeriodClosePage() {
+  const { server } = useApp()
+  return server ? <ServerPeriodClosePage /> : <DemoPeriodClosePage />
+}
+
+function DemoPeriodClosePage() {
   const { idx, act, user, busy, navigate, can } = useApp()
   const lock = idx.data.company.lockDate
   const [through, setThrough] = useState(monthEnd(lastMonth()))

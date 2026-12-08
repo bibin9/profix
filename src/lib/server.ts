@@ -831,3 +831,24 @@ export const decideNcrOnServer = (id: string, b: { disposition: string; rootCaus
 export const closeNcrOnServer = (id: string, verification: string) => api('POST', `/quality/ncrs/${id}/close`, { verification })
 export const stockCountOnServer = (wh: string, counts: { sku: string; qty: number }[]) =>
   api<{ id: string | null; docNo: string | null; differences: number; counted: number }>('POST', '/stock-counts', { wh, counts: counts.map(c => ({ sku: c.sku, qty: dec(c.qty) })) })
+
+/* ---------------- statements, ageing, reminders, period close (item 4) ---------------- */
+export interface SStatementRow { partyId: string; name: string; open: string; overdue: string; pdcHeld: string }
+export interface SStatement { party: { id: string; name: string; contact: string; email: string; phone: string; creditDays: number }; from: string; to: string; opening: string; closing: string; debits: string; credits: string; pdcHeld: string
+  lines: { date: string; doc: string; ref: string; sourceType: string; memo: string; debit: string; credit: string; balance: string }[]; aging: { current: string; d30: string; d60: string; d90: string; over: string } }
+export const statementsOnServer = (kind: 'customer' | 'supplier') => api<SStatementRow[]>('GET', `/statements?kind=${kind}`)
+export const statementOnServer = (kind: 'customer' | 'supplier', partyId: string, from: string, to: string) => api<SStatement>('GET', `/statements/${encodeURIComponent(partyId)}?kind=${kind}&from=${from}&to=${to}`)
+export interface SMonthlyAgeing { cols: string[]; rows: { partyId: string; name: string; creditDays: number; byMonth: string[]; older: string; total: string; overdue: string; docs: number }[]; totals: { byMonth: string[]; older: string; total: string; overdue: string } }
+export const monthlyAgeingOnServer = (kind: 'customer' | 'supplier', asOf: string, months: number) => api<SMonthlyAgeing>('GET', `/monthly-ageing?kind=${kind}&asOf=${asOf}&months=${months}`)
+export interface SDunningRow { customerId: string; name: string; contact: string; email: string; phone: string; onStop: boolean; invoices: { id: string; docNo: string; date: string; due: string; days: number; balance: string }[]; amount: string; oldest: number
+  last: { docNo: string; date: string; level: number; channel: string } | null; sent: number; next: 1 | 2 | 3 | null; from: string; due: boolean; actions: string[] }
+export interface SReminderSent { id: string; docNo: string; date: string; customerId: string; name: string; level: number; channel: string; amount: string; stop: boolean; by: string | null }
+export const remindersOnServer = () => api<{ rows: SDunningRow[]; history: SReminderSent[] }>('GET', '/reminders')
+export const sendReminderOnServer = (customerId: string, channel: string, stop: boolean) => api<{ docNo: string; level: number; name: string; amount: string }>('POST', '/reminders', { customerId, channel, stop })
+export const sendDueRemindersOnServer = (channel: string) => api<{ sent: { docNo: string }[] }>('POST', '/reminders/send-due', { channel })
+export const liftStopOnServer = (customerId: string) => api('POST', `/customers/${encodeURIComponent(customerId)}/lift-stop`, {})
+export interface SCloseCheck { id: string; label: string; ok: boolean; soft: boolean; detail: string; go: [string, string] }
+export interface SPeriodClose { closedThrough: string | null; through: string; checks: SCloseCheck[]; history: { action: string; after: Record<string, string>; at: string; by: string | null }[]; actions: string[] }
+export const periodCloseOnServer = (through: string) => api<SPeriodClose>('GET', `/period-close?through=${through}`)
+export const closeBooksOnServer = (through: string) => api<{ closedThrough: string }>('POST', '/period-close', { through })
+export const reopenBooksOnServer = (reason: string) => api<{ closedThrough: string }>('POST', '/period-close/reopen', { reason })
