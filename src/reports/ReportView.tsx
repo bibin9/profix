@@ -4,7 +4,8 @@ import { chartAnim } from '../lib/motion'
 import { chart as C } from '../lib/theme'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Columns3, Download, Printer, Save, X, Info, Layers } from 'lucide-react'
+import { Columns3, Download, Printer, Save, X, Info, Layers, SlidersHorizontal } from 'lucide-react'
+import { useMedia } from '../Shell'
 import { useApp, defaultFilters, type ReportState } from '../lib/store'
 import type { Filters, SavedView } from '../lib/types'
 import { reportById, rangePresets, type ReportDef } from './defs'
@@ -45,6 +46,8 @@ export function ReportView({ id }: { id: string }) {
   const cols = out.cols.filter(c => c.locked || visibleKeys.includes(c.key))
   const [saving, setSaving] = useState(false)
   const [colsOpen, setColsOpen] = useState(false)
+  const phone = useMedia('(max-width: 760px)')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const set = (fn: (s: ReportState) => ReportState) => setReportState(id, fn)
   const setF = (patch: Partial<Filters>) => set(s => ({ ...s, filters: { ...s.filters, ...patch }, viewId: s.viewId }))
   const view = views.find(v => v.id === rs.viewId)
@@ -102,7 +105,8 @@ export function ReportView({ id }: { id: string }) {
         <div>Printed {new Date().toLocaleString('en-GB')} · {rows.length} rows · Values in AED</div>
       </div>
 
-      <div className="toolbar" role="search" aria-label="Report filters">
+      {phone && <button type="button" className="btn btn-default filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="report-filters-toggle"><SlidersHorizontal size={16} /> {filtersOpen ? 'Hide filters' : 'Filters'}{chips.length ? ` (${chips.length})` : ''}</button>}
+      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed')} role="search" aria-label="Report filters">
         {def.filters.includes('asOf') && <label className="tf"><span>As of</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
         {def.filters.includes('range') && <>
           <label className="tf"><span>From</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>

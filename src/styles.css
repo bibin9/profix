@@ -1303,7 +1303,7 @@ h4.mt { margin-top: 14px; }
 .assist-ask form input { flex: 1 1 320px; }
 .assist-ask .login-chips { margin: 8px 0; }
 .assist-answer { border-left: 3px solid var(--teal); background: var(--teal-soft); padding: 8px 12px; border-radius: 6px; margin: 8px 0; } .assist-answer p { margin: 4px 0; }
-.assist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 12px; }
+.assist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); gap: 12px; }
 .assist-anom { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .est-suggest { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; }
 
@@ -2180,3 +2180,49 @@ b > .profile-link { font-weight: inherit; }
 .dt-tools { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .dt-tools select { height: 36px; border-radius: 8px; border: 1px solid var(--field-line, #8a96a8); padding: 0 8px; background: var(--surface, #fff); color: var(--text); }
 @media print { .dt-tools { display: none; } }
+
+/* ---------- phones, 8 Dec mobile check: nothing wider than the screen, filters folded away, single-column settings ---------- */
+.filters-toggle { display: none; }
+@media (max-width: 760px) {
+  /* grid cards may shrink to the column, so a wide table scrolls inside its card instead of widening the page */
+  .ms-two > *, .two-col > *, .settings-grid > *, .ws-body > *, .layout-pick > * { min-width: 0; }
+  .settings-grid, .layout-pick { grid-template-columns: minmax(0, 1fr); }
+  .settings-grid > .span-2 { grid-row: auto; }
+  .inline-form, .card-actions, .ctl-row, .nav-row, .logo-field { flex-wrap: wrap; }
+  .inline-form > *, .card-actions > * { min-width: 0; max-width: 100%; }
+  .ctl-row > div:first-child { flex: 1 1 100%; }
+  .nav-ctrls { flex-wrap: wrap; }
+  .logo-side { flex: 1 1 100%; }
+  .callout { flex-wrap: wrap; }
+  .pipeline { overflow-x: auto; scrollbar-width: none; }
+  .pipe { flex: 0 0 auto; gap: 8px; }
+  section.card > table.dt, .settings table.dt, .compact-table { display: block; max-width: 100%; overflow-x: auto; }
+  textarea, .punch-file { max-width: 100%; box-sizing: border-box; }
+  .content .recharts-responsive-container { max-width: 100%; overflow: hidden; }
+  /* a long "no records" message stays on screen when the table itself scrolls sideways */
+  .table-wrap .empty-cell, .table-card .empty-cell { text-align: start; white-space: normal; }
+  .table-wrap .empty-cell > *, .table-wrap .empty-cell { position: sticky; inset-inline-start: 0; }
+  /* report filters: one button, open on demand; the chips under it still show what is applied */
+  .filters-toggle { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .toolbar.filters-closed { display: none; }
+  /* order steps strip: number and name only on a phone */
+  .flow-strip ol { grid-template-columns: 1fr; }
+  .flow-strip li:not(:last-child)::after { display: none; }
+  .flow-strip li { padding: 6px 10px; }
+  .flow-strip .fs-txt { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .inline-form > input, .inline-form > select, .inline-form > label { min-width: 0 !important; flex: 1 1 100%; }
+  .card-head > * { min-width: 0; max-width: 100%; }
+  .rem-acts { flex-wrap: wrap; }
+  .line-cards td.empty-cell { white-space: normal; padding: 18px 10px !important; }
+  /* safety net: a few pixels of a chart or field never make the whole page wider than the phone */
+  .mobile-layout .content, .mobile-layout .workspace { overflow-x: clip; }
+  .search.search-home, .topbar .search { min-width: 0; max-width: 100%; }
+  .search.search-home input, .topbar .search input { min-width: 0; width: 100%; }
+}
+/* tablets (sidebar beside a narrower page): settings cards stack their inner choices */
+@media (max-width: 1024px) {
+  .settings-grid > *, .layout-pick > * { min-width: 0; }
+  .layout-pick { grid-template-columns: minmax(0, 1fr); }
+  .nav-row, .nav-ctrls, .inline-form { flex-wrap: wrap; }
+  .punch-file { box-sizing: border-box; max-width: 100%; }
+}

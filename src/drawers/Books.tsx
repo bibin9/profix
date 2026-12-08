@@ -273,12 +273,12 @@ export function JournalNew() {
         {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>
-      <table className="dt jv-table"><thead><tr><th>Account</th><th className="num">Debit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th className="num">Credit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th /></tr></thead>
+      <table className="dt jv-table line-cards"><thead><tr><th>Account</th><th className="num">Debit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th className="num">Credit{fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
-          <td><MasterSelect kind="account" newOnServer value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
-          <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.debit} onChange={e => set(i, 'debit', e.target.value)} aria-label={`Debit line ${i + 1}`} data-testid={`jv-dr-${i}`} /></td>
-          <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={`Credit line ${i + 1}`} data-testid={`jv-cr-${i}`} /></td>
-          <td>{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
+          <td className="lc-item"><MasterSelect kind="account" newOnServer value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
+          <td className="num" data-label={`Debit${fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.debit} onChange={e => set(i, 'debit', e.target.value)} aria-label={`Debit line ${i + 1}`} data-testid={`jv-dr-${i}`} /></td>
+          <td className="num" data-label={`Credit${fxp.currency !== 'AED' ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={`Credit line ${i + 1}`} data-testid={`jv-cr-${i}`} /></td>
+          <td className="lc-remove">{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
       <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> Add line</button>
     </Drawer>
   )

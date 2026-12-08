@@ -81,6 +81,8 @@ function Main() {
   // an old or typed address such as #/masters/items opens the screen at its own module's address
   useEffect(() => { const x = route.module === 'masters' && route.page && route.page !== 'home' ? masterById(route.page) : undefined; if (x) navigate({ module: x.module, page: x.page }) }, [route, navigate])
   let page: React.ReactNode
+  // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
+  let homeSearch = false
   if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
   else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
@@ -90,7 +92,7 @@ function Main() {
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
       : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'library' ? <ReportLibrary /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
     // the home page: one box that searches everything, above the dashboard (8 Dec request)
-    if (landing && SERVER) page = <><div className="home-search-wrap"><GlobalSearch home /></div>{page}</>
+    if (landing && SERVER) { homeSearch = true; page = <><div className="home-search-wrap"><GlobalSearch home /></div>{page}</> }
   }
   else if (route.module === 'masters') page = <MastersHome key={route.page ?? 'home'} group={route.page ?? 'home'} />
   else if (route.module === 'transactions') page = <TransactionsHub key={route.page ?? 'home'} group={route.page ?? 'home'} />
@@ -104,7 +106,7 @@ function Main() {
         : prefs.navLayout === 'top' ? null : <Sidebar />}
       <div className="workspace">
         {!mobile && prefs.navLayout === 'top' && <TopNav />}
-        <Topbar onMenu={mobile ? () => setMenu(m => !m) : undefined} />
+        <Topbar onMenu={mobile ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
         <main id="main" className="content" tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}>{page}</div></main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} />}

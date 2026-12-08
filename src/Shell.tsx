@@ -282,11 +282,11 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState(0)
   const ref = useRef<HTMLInputElement>(null)
+  // Ctrl+K or / focuses the search on screen: the top bar's, or on the home page the big box (only one is shown at a time)
   useEffect(() => {
-    if (home) return
     const h = (e: KeyboardEvent) => { if ((e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !(e.target as HTMLElement).closest('input,textarea,select'))) { e.preventDefault(); ref.current?.focus() } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
-  }, [home])
+  }, [])
   const remote = useServerSearch(q, server)
   const hits = useMemo<Hit[]>(() => {
     const s = q.trim().toLowerCase(); if (s.length < 2 && !/^\d+$/.test(s)) return []
@@ -407,7 +407,7 @@ function UserMenu() {
   )
 }
 
-export function Topbar({ onMenu }: { onMenu?: () => void } = {}) {
+export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch?: boolean } = {}) {
   useRecordRecent()
   const { idx, prefs, setPrefs, navigate, route, branchesAllowed, shown, server, switchCompany, busy } = useApp()
   const cos = server ? idx.data.myCompanies ?? [] : []
@@ -431,7 +431,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void } = {}) {
             <option value="all">{t('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select></label>
       </div>
-      <GlobalSearch />
+      {!hideSearch && <GlobalSearch />}
       <div className="pins" aria-label="Pinned shortcuts">
         {pins.map(s => {
           const active = route.module === s.route.module && (!s.route.page || s.route.page === route.page)

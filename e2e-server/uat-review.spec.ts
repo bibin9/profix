@@ -554,6 +554,10 @@ test('8 Dec request: global search on the home page and in the top bar finds mas
   // home page: the big box, grouped results
   const home = page.getByTestId('home-search')
   await expect(home).toBeVisible()
+  // one search on the home page: the top bar's box steps aside there, and Ctrl+K goes to the big box
+  await expect(page.getByTestId('global-search')).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  await expect(home).toBeFocused()
   await home.fill('LED')
   await expect(page.locator('.search-home .search-group').first()).toBeVisible()
   await expect(page.locator('.search-home .search-group', { hasText: 'Items' })).toBeVisible()
@@ -565,7 +569,8 @@ test('8 Dec request: global search on the home page and in the top bar finds mas
   await expect(page.locator('.drawer').last()).toContainText(bill.docNo)
   await shot(page, 'req-search-opens-bill')
   await closeAll(page)
-  // top bar: an invoice number
+  // top bar, on any other screen: an invoice number
+  await page.goto('/#/sales/invoices')
   await page.getByTestId('global-search').fill(inv.docNo)
   await expect(page.locator('.topbar .search-group', { hasText: 'Sales invoices' })).toBeVisible()
   await page.getByTestId('global-search').press('Enter')
@@ -574,6 +579,7 @@ test('8 Dec request: global search on the home page and in the top bar finds mas
   // Sales (Dubai and Abu Dhabi): no bills at all, and the Sharjah invoice is not found
   await page.context().clearCookies()
   await signIn(page, 'aisha')
+  await page.goto('/#/sales/invoices')
   await page.getByTestId('global-search').fill(ref)
   await expect(page.locator('.topbar .search-empty')).toContainText('No matches')
   await page.getByTestId('global-search').fill(inv.docNo)
