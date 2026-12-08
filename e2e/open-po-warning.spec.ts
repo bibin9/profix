@@ -8,7 +8,7 @@ const as = (page: Page, user: string) => page.addInitScript(u => { try { session
 const newPO = async (page: Page, wh: string, sku: string, qty: string) => {
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order|New PO/ }).first().click()
-  await page.getByTestId('po-supplier').selectOption({ index: 1 })
+  await page.getByTestId('po-supplier').selectOption({ label: 'Coralline Cable Industries FZE' })
   await page.getByRole('dialog').locator('select').nth(1).selectOption(wh)
   await page.getByTestId('scan-input').fill(sku); await page.getByTestId('scan-input').press('Enter')
   await page.getByTestId(`qty-${sku}`).fill(qty)
