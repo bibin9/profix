@@ -462,6 +462,8 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const [customerId, setCust] = useState(preCust ?? '')
   const [salesmanId, setSalesman] = useState(preCust ? salesmanForCustomer(d, preCust) ?? '' : '')
   const [invDate, setInvDate] = useState(today())
+  // a cash sale is due the day it is made; Cash Sales Collection then shows how long its money took to come in
+  const [saleType, setSaleType] = useState<'credit' | 'cash'>('credit')
   const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : d.warehouses.find(w => prefs.branch === 'all' || w.branchId === prefs.branch)?.id ?? '')
   const [lines, setLines] = useState<EditLine[]>([])
   const [discount, setDiscount] = useState('')
@@ -489,7 +491,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
     const ok = act(dd => {
       const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || undefined, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, risk, ...(direct ? { date: invDate } : {}), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }); id = so.id; held = so.status === 'On credit hold'
       audit(dd, user.id, so.id, so.no, direct ? 'Created for a direct invoice' : 'Created', salesmanName(dd, so.salesmanId) ? `Salesman ${salesmanName(dd, so.salesmanId)}` : undefined)
-      if (direct && !held) { const inv = deliverSO(dd, so.id, invDate); invId = inv.id; invNo = inv.no; audit(dd, user.id, inv.id, inv.no, 'Direct sales invoice', `${so.no} delivered in the same step`) }
+      if (direct && !held) { const inv = deliverSO(dd, so.id, invDate); invId = inv.id; invNo = inv.no; if (saleType === 'cash') { inv.saleType = 'cash'; inv.dueDate = inv.date } audit(dd, user.id, inv.id, inv.no, 'Direct sales invoice', `${so.no} delivered in the same step`) }
     }, () => held ? (direct ? 'Over the credit controls: saved as a sales order on credit hold. Deliver it once Finance releases it.' : 'Sales order saved on credit hold. Finance has been asked to release it.') : direct ? `Sales invoice ${invNo} raised. Stock issued and the sale posted.` : 'Sales order confirmed. Stock is reserved until delivery.')
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
@@ -512,7 +514,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}) }))
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
-    if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx }), r => `Sales invoice ${r.docNo} raised. Stock issued and the sale posted.`)
+    if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx, saleType }), r => `Sales invoice ${r.docNo} raised. Stock issued and the sale posted.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
     void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: lineFx }),
       r => r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
@@ -557,6 +559,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
               <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from"><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect></dd>
               <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} testid="so" /></dd>
               <dt>Salesman</dt><dd><select value={salesmanId} onChange={e => setSalesman(e.target.value)} data-testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">Not tagged</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name} · {s.area}</option>)}</select></dd>
+              {direct && <><dt>Sale type</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label="Sale type" title="Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days."><option value="credit">Credit sale{cust ? ` (${cust.creditDays} days)` : ''}</option><option value="cash">Cash sale (due today)</option></select></dd></>}
             </dl>
           </div>
         </div>
@@ -721,7 +724,8 @@ export function InvoiceView({ id }: { id: string }) {
           {!server && can('sales', 'post') ? <select value={inv.salesmanId ?? ''} onChange={e => act(d => retagInvoice(d, inv.id, e.target.value || undefined, user.id), 'Salesman changed on the invoice.')} aria-label="Salesman" data-testid="inv-salesman"><option value="">Not tagged</option>{salesmenOf(idx.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
             : <span data-testid="inv-salesman-view">{salesmanName(idx.data, inv.salesmanId) || 'Not tagged'}</span>}
           <p className="muted small">Credits the sale in Salesman Reports.</p>
-        </AsideBlock>}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · {idx.branches.get(inv.branchId)?.name}{inv.salesmanId ? ` · ${salesmanName(idx.data, inv.salesmanId)}` : ''}</>}
+        </AsideBlock>}
+        {inv.saleType === 'cash' && <AsideBlock title="Sale type"><span data-testid="inv-sale-type-view"><b>Cash sale</b>, due {fmtDate(inv.dueDate)}</span><p className="muted small">Followed up on Sales › Cash Sales Collection until the money is in.</p></AsideBlock>}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · {idx.branches.get(inv.branchId)?.name}{inv.salesmanId ? ` · ${salesmanName(idx.data, inv.salesmanId)}` : ''}</>}
       footer={<Actions>
         {waiting && <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} onClick={sendDn} data-testid="inv-deliver">Create delivery note</Btn>}
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="inv-print">Print tax invoice</Btn>

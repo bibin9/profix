@@ -641,9 +641,9 @@ const fxBody = (fx: DFx) => (fx && fx.currency !== 'AED' && fx.rate > 0 ? { fx: 
 // price is the net unit price; a line discount % (disc) on it is turned into its AED amount for the server
 const saleLines = (ls: SaleLine[], docDisc = 0) => serverSaleLines(ls.map(l => ({ sku: l.sku, qty: l.qty, list: l.price, disc: l.disc })), docDisc)
 /** Bill and deliver in one step: the tax invoice, then its delivery out of the warehouse. */
-export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; fx?: DFx }) {
+export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; fx?: DFx; saleType?: 'cash' | 'credit' }) {
   // one call: the invoice and its delivery together, so short stock refuses both and nothing is left half done
-  return api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
+  return api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}), ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
 }
 /** Finance or the Owner releases an order on credit hold; the reason goes in the audit trail. */
 export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ status: string; docNo: string }>('POST', `/sales-orders/${id}/confirm`, { release: reason.trim() })
@@ -978,3 +978,13 @@ export async function downloadSif(id: string) {
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
   return name
 }
+
+/* ---- cash sales collection: how long each cash sale took to be paid ---- */
+export type CashStatus = 'collected' | 'collected_late' | 'open' | 'overdue'
+export interface SCashRow { invoiceId: string; docNo: string; date: string; customerId: string; customerName: string; salesmanId: string | null; salesmanName: string | null; branchId: string; total: string; outstanding: string; settledOn: string | null; daysToCollect: number | null; daysOpen: number | null; allowedDays: number; status: CashStatus }
+export interface SCashSalesman { salesmanId: string; salesmanName: string; cashSales: number; amount: string; collectedOnTime: number; collectedLate: number; overdue: number; overdueAmount: string; avgDaysToCollect: string | null }
+export interface SCashCollection { allowedDays: number; salesmen: SCashSalesman[]; rows: SCashRow[] }
+export const cashCollectionOnServer = (q: { from?: string; to?: string; salesmanId?: string; asOf?: string }) =>
+  api<SCashCollection>('GET', `/sales/cash-collection?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString()}`)
+export const cashCollectDaysOnServer = () => api<{ cashCollectDays: number }>('GET', '/settings/cash-collection')
+export const setCashCollectDaysOnServer = (cashCollectDays: number) => api<{ cashCollectDays: number }>('PUT', '/settings/cash-collection', { cashCollectDays })

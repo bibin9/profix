@@ -26,6 +26,7 @@ import { EstimatesPage } from './Estimates'
 import { QualityPage, ScorecardsPage } from './Quality'
 import { RemindersPage } from './Reminders'
 import { CommissionsPage } from './Commissions'
+import { CashCollectionPage } from './CashCollection'
 import { PickListsPage } from './Picking'
 import { SubcontractingPage } from './Subcontracting'
 import { ContactsPage, CampaignsPage, LeadsPage, ActivitiesPage, CrmReportsPage } from './Crm'
@@ -365,6 +366,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'inventory/damage': return <DamagePage />
     case 'sales/salesmen': return <SalesmenPage />
     case 'sales/salesman-reports': return <SalesmanReportsPage />
+    case 'sales/cash-collection': return <CashCollectionPage />
     case 'sales/last-rates': return <LastRatesPage key="c" kind="customer" />
     case 'procurement/last-rates': return <LastRatesPage key="s" kind="supplier" />
     case 'finance/monthly-ageing': return <MonthlyAgeingPage />

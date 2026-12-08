@@ -486,6 +486,8 @@ export interface CompanyProfile {
   currency: string; vatRate: number;
   /** Server mode: batch and expiry tracking switched on for the company. */
   batchTracking?: boolean
+  /** Days a cash sale may stay unpaid before it shows as late on Cash Sales Collection (default 1). */
+  cashCollectDays?: number
   /** Country pack: tax, payroll and compliance rules (default UAE). */
   country?: import('./country').CountryId; fiscalYearStart: string; docFooter: string
   theme?: string; brandColor?: string

@@ -446,6 +446,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Sales Reports', erp: 'Vertics Sale Reports', what: 'Every sales report on one screen: all types, cash, card and credit (POS and direct), customer, salesman, item, brand, category, month wise and trend. Detailed or Summary.', target: { page: ['reports', 'sales-reports'] } },
     { name: 'Sales Performance', what: 'Targets and achievement, salesman leaderboard, revenue by region and area with the top salesman in each, what each customer type buys, and new, returning and slipping customers.', target: { page: ['reports', 'sales-performance'] } },
     { name: 'Salesman Reports', what: 'Sales, margin and collections by salesman.', target: { page: ['sales', 'salesman-reports'] } },
+    { name: 'Cash Sales Collection', what: 'Cash sales and how many days their money took to come in: collected on time, collected late, or still unpaid, by salesman.', target: { page: ['sales', 'cash-collection'] } },
     { name: 'Customer Last Rates', what: 'Last price each customer paid for each item.', target: { page: ['sales', 'last-rates'] } },
     { name: 'Sales Analytics', what: 'Sales by month.', target: P('sales-invoices', ['month', 'net', 'total'], { groupBy: 'month', chart: 'line' }) },
     { name: 'Customer-wise Sales', erp: 'Sales Analytics (by customer)', what: 'Net sales per customer.', target: P('sales-invoices', ['customer', 'net', 'vat', 'total'], { groupBy: 'customer', chart: 'bar' }) },

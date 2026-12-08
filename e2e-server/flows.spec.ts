@@ -603,7 +603,10 @@ test('setup on the server: a customer lead stage; a new branch and its warehouse
   expect((await apiGet<{ id: string; warehouses: { id: string; name: string }[] }[]>(page, '/branches')).find(b => b.id === br.id)!.warehouses.map(w => w.name)).toEqual([`RAK Main Store ${tag}`])
   await closeAll(page)
   // ledger account under Indirect Expenses, then renamed
-  const acc = `68${tag.slice(-2)}`
+  // a free code in 6801-6899: the time-based tag could land on a seeded account such as 6800 or 6850
+  const used = new Set((await apiGet<{ code: string }[]>(page, '/accounts')).map(x => x.code))
+  let acc = `68${tag.slice(-2).padStart(2, '0')}`
+  while (used.has(acc) || acc === '6800') acc = `68${String((Number(acc.slice(2)) % 99) + 1).padStart(2, '0')}`
   await page.goto('/#/finance/accounts')
   await page.getByTestId('acc-new').click()
   await page.getByTestId('acc-code').fill(acc)
