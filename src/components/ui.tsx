@@ -65,7 +65,9 @@ export const DrawerTop = createContext(true)
 export const DrawerFull = createContext(false)
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, dirty }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+  /** With quick: a larger popup, for the full form of a record opened from a document (More details). */
+  big?: boolean
   /** Unsaved entries in it: Esc, the backdrop and Close ask before throwing them away (UAT review F13). */
   dirty?: boolean }) {
   const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll } = useApp()
@@ -86,7 +88,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   return (
     <div className="drawer-wrap" role="presentation">
       <div className="drawer-backdrop" onClick={closeAllDrawers} />
-      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref}
+      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref}
 >
         <header className="drawer-head">
           {drawers.length > 1 && <button className="icon-btn" onClick={closeDrawer} aria-label="Back"><ChevronLeft size={20} /></button>}

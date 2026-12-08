@@ -216,10 +216,20 @@ export function BankAccountsPage() {
 
 type BankForm = ReturnType<typeof blankBank>
 /** The bank account fields, shared by the master screen's popup and the "+ New bank account" panel on payment screens. */
-function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed }: { f: BankForm; set: (k: keyof BankForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void; setF: (p: Partial<BankForm>) => void
-  isNew: boolean; unlinked: { code: string; name: string }[]; closed?: boolean; setClosed?: (c: boolean) => void }) {
+function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed, required }: { f: BankForm; set: (k: keyof BankForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void; setF: (p: Partial<BankForm>) => void
+  isNew: boolean; unlinked: { code: string; name: string }[]; closed?: boolean; setClosed?: (c: boolean) => void
+  /** Only the required fields: the popup opened from a document's "+ New bank account…" */
+  required?: boolean }) {
   const { idx, can } = useApp()
   const d = idx.data
+  if (required) return (
+    <div className="form-grid" data-testid="bank-form">
+      <Field label="Bank" required><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder="e.g. Emirates NBD" data-testid="bank-name" /></Field>
+      <Field label="Account name" required><input value={f.accountName} onChange={set('accountName')} placeholder="As the bank has it" data-testid="bank-acc-name" /></Field>
+      <Field label="Account number" required><input value={f.accountNo} onChange={set('accountNo')} data-testid="bank-acc-no" /></Field>
+      <Field label="Currency" required><ListSelect list="currency" blank={false} value={f.currency} onChange={v => setF({ currency: v })} testid="bank-currency" /></Field>
+    </div>
+  )
   return (
     <div className="form-grid" data-testid="bank-form">
       <Field label="Bank" required><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder="e.g. Emirates NBD" data-testid="bank-name" /></Field>
@@ -253,9 +263,12 @@ export function BankDrawer({ pick }: { pick?: string }) {
     void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate }), r => `Bank account added as ledger ${r.account}.`)
       .then(r => { if (r) { if (pick) setPicked(pick, r.account); closeDrawer() } })
   }
+  // from a document's "+ New bank account…": the required fields first, the rest behind More details
+  const [more, setMore] = useState(!pick)
   return (
-    <Drawer quick title="New bank account" subtitle="Its ledger account is made with it" footer={<Actions><Btn variant="primary" perm={['finance', 'create']} disabled={!f.bankName.trim()} onClick={save} data-testid="bank-save">Add bank account</Btn></Actions>}>
-      <BankFields f={f} set={set} setF={p => setFf(x => ({ ...x, ...p }))} isNew unlinked={[]} />
+    <Drawer quick title="New bank account" subtitle="Its ledger account is made with it" footer={<Actions>{pick && <button className="link small" onClick={() => setMore(m => !m)} data-testid={more ? 'quick-less' : 'quick-more'}>{more ? 'Required fields only' : 'More details'}</button>}<Btn variant="primary" perm={['finance', 'create']} disabled={!f.bankName.trim()} onClick={save} data-testid="bank-save">Add bank account</Btn></Actions>}>
+      <BankFields f={f} set={set} setF={p => setFf(x => ({ ...x, ...p }))} isNew unlinked={[]} required={!more} />
+      {!more && <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Bank branch, IBAN, SWIFT, cost centre and opening balance are under More details, or later in Finance › Bank accounts.</p>}
     </Drawer>
   )
 }

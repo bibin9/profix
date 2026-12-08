@@ -75,19 +75,18 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   const [more, setMore] = useState(false)
   const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={save}>{existing ? 'Save changes' : 'Create item'}</Btn>
   if (pick && !existing && !more) return (
-    <Drawer quick title="New item" subtitle="Key details now. The rest can be added later from Masters › Items." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
+    <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-item">
         <Field label="SKU" required={server}><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Stock unit" required={server}><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         {server && <Field label="Stock category" required><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>}
-        <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
-        <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
       </div>
+      <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Cost, price, barcode, packs and the rest are under More details, or later in Masters › Items.</p>
     </Drawer>
   )
   return (
-    <Drawer full={!pick} wide={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions>{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
@@ -255,21 +254,18 @@ export function PartyForm({ type, id, pick }: { type: 'customers' | 'suppliers';
   const [more, setMore] = useState(false)
   const createBtn = <Btn variant="primary" onClick={save}>{existing ? 'Save changes' : `Create ${label}`}</Btn>
   if (pick && !existing && !more) return (
-    <Drawer quick title={`New ${label}`} subtitle={`Key details now. The rest can be added later from Masters › ${type === 'customers' ? 'Customers' : 'Suppliers'}.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
+    <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
-        <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
-        <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
-        <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-        {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
       </div>
+      <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Contact person, TRN, credit terms{type === 'customers' ? ', credit limit' : ''} and the rest are under More details, or later in Masters › {type === 'customers' ? 'Customers' : 'Suppliers'}.</p>
     </Drawer>
   )
   return (
-    <Drawer full={!pick} wide={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions>{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>

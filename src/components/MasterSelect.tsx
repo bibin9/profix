@@ -1,4 +1,4 @@
-import { useEffect, useState, type SelectHTMLAttributes } from 'react'
+import { Children, useEffect, useState, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
@@ -39,10 +39,19 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
         if (e.target.value !== NEW) { onChange(e.target.value); return }
         const t = uid('pick'); setToken(t); openDrawer({ ...k.make(t, accountType), keep: true })
       }}>
-        {children}
-        {can(k.perm[0], k.perm[1]) && <option value={NEW}>+ New {k.label}…</option>}
+        {/* "+ New …" right under the blank "Choose …" line, so a long list never buries it (8 Dec) */}
+        {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>+ New {k.label}…</option> : null)}
       </select>
       {value && k.open && !noOpen && !plain && <button type="button" className="link small" onClick={e => { e.preventDefault(); openDrawer({ ...k.open!(value), keep: true }) }} title={`Open this ${k.label}'s record`} data-testid={testid ? `${testid}-open` : undefined}>Open</button>}
     </span>
   )
+}
+
+/** The options with "+ New …" near the top: right after the first option. That first option is the blank "Choose …"
+ *  line where the list has one; where it has none, it is the record a browser shows when nothing is chosen yet, so
+ *  "+ New …" never becomes the shown value by itself. */
+function withNewFirst(children: ReactNode, add: ReactNode): ReactNode {
+  if (!add) return children
+  const list = Children.toArray(children)
+  return list.length ? [list[0], add, ...list.slice(1)] : [add]
 }
