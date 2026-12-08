@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, forbidden, notFound, badRequest, type Principal } from '../access.js'
+import { can, canBranch, forbidden, notFound, badRequest, HttpError, type Principal } from '../access.js'
 import type { ModuleId } from '../access.js'
 import { me } from '../app.js'
 
@@ -13,6 +13,8 @@ import { me } from '../app.js'
  * who did it, the file itself stays for the audit trail.
  */
 const MAX_BYTES = 5 * 1024 * 1024
+// storage limits (security review E8): per document, and per person per hour, so one account cannot fill the database
+const DOC_MAX_FILES = 20, DOC_MAX_BYTES = 25 * 1024 * 1024, USER_HOUR_BYTES = Number(process.env.UPLOAD_HOURLY_MB ?? 100) * 1024 * 1024
 const TYPES = {
   // doc type: [table, module that may see it, module(s) that may add, has branch]
   quotation: ['quotation', 'sales', ['sales'], true],
@@ -93,6 +95,16 @@ export async function attachmentRoutes(app: FastifyInstance) {
     const name = b.fileName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
     const id = randomUUID()
     await withCompany(db, p.companyId, async tx => {
+      // one upload at a time per document, so two at once cannot both slip under the limit
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`att:${p.companyId}:${b.docType}:${b.docId}`])
+      const q = (await tx.query<{ n: number; bytes: string; mine: string }>(
+        `SELECT count(*) FILTER (WHERE doc_type=$2 AND doc_id=$3 AND removed_at IS NULL)::int AS n,
+                COALESCE(sum(size_bytes) FILTER (WHERE doc_type=$2 AND doc_id=$3 AND removed_at IS NULL), 0) AS bytes,
+                COALESCE(sum(size_bytes) FILTER (WHERE uploaded_by=$4 AND uploaded_at > now() - interval '1 hour'), 0) AS mine
+           FROM attachment WHERE company_id=$1 AND ((doc_type=$2 AND doc_id=$3) OR uploaded_by=$4)`, [p.companyId, b.docType, b.docId, p.userId])).rows[0]!
+      if (q.n >= DOC_MAX_FILES) throw badRequest(`A document can have at most ${DOC_MAX_FILES} supporting files. Remove one first.`)
+      if (Number(q.bytes) + bytes.length > DOC_MAX_BYTES) throw badRequest(`A document's supporting files can add up to at most ${DOC_MAX_BYTES / 1024 / 1024} MB. Remove one first.`)
+      if (Number(q.mine) + bytes.length > USER_HOUR_BYTES) throw new HttpError(429, 'You have uploaded a lot in the last hour. Try again later.', 'rate_limited')
       await tx.query(`INSERT INTO attachment (company_id, id, doc_type, doc_id, file_name, mime, size_bytes, content, note, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [p.companyId, id, b.docType, b.docId, name, k.mime, bytes.length, bytes, b.note, p.userId])
       await audit(tx, p, 'attach', b.docType, b.docId, null, { attachmentId: id, fileName: name, size: bytes.length }, req.ip)

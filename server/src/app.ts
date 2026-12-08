@@ -84,6 +84,26 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   app.addHook('onResponse', async req => release(req))
   app.addHook('onRequestAbort', async req => release(req))
 
+  // A change sent from another site is refused (security review F2), beside the SameSite=Lax cookie: a browser names the
+  // page that sent it in Origin, and in Sec-Fetch-Site. Requests with neither (scripts, curl) carry no cookie of a victim.
+  // A dev screen on localhost may call an API on another localhost port; ALLOWED_ORIGINS adds other origins when needed.
+  const extraOrigins = new Set((process.env.ALLOWED_ORIGINS ?? '').split(',').map(o => o.trim().toLowerCase()).filter(Boolean))
+  // the service's own public address on Railway, in case its edge ever forwards another Host
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) extraOrigins.add(`https://${process.env.RAILWAY_PUBLIC_DOMAIN.toLowerCase()}`)
+  const loopback = (h: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(h)
+  app.addHook('onRequest', async req => {
+    if (!req.url.startsWith('/api/') || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return
+    const origin = req.headers.origin
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0]!.trim().toLowerCase()
+    let ok = true
+    if (typeof origin === 'string') {
+      let from = ''
+      try { from = origin === 'null' ? '' : new URL(origin).host.toLowerCase() } catch { from = '' }
+      ok = !!from && (from === host || (loopback(from) && loopback(host)) || extraOrigins.has(origin.toLowerCase()))
+    } else if (req.headers['sec-fetch-site'] === 'cross-site') ok = false
+    if (!ok) throw new HttpError(403, 'This request came from another site and was refused.', 'cross_site')
+  })
+
   app.addHook('onRequest', async req => {
     const token = req.cookies[SESSION_COOKIE]
     req.principal = token ? await loadPrincipal(db, token) : null
@@ -102,6 +122,11 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
     // a route with its own stricter policy (attachments served sandboxed) keeps it
     if (!reply.hasHeader('content-security-policy')) reply.header('content-security-policy', CSP)
+    // API answers hold business data: never sniffed as another type, never kept by a browser or proxy cache (F5, F6)
+    if (req.url.startsWith('/api/')) {
+      reply.header('x-content-type-options', 'nosniff')
+      if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store')
+    }
     // the time the server spent, shown per request in the browser's Network tab (Timing), to tell a slow server from a slow network
     reply.header('server-timing', `app;dur=${reply.elapsedTime.toFixed(1)}`)
   })

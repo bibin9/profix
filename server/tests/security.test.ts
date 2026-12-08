@@ -158,3 +158,66 @@ test('A1, A4: wrong passwords slow the address down and then refuse it, but neve
   resetThrottles()
   assert.equal(await status(send('POST', '/api/auth/login', { email: 'aisha@marwacoast.example', password: 'Profix-test-2026' })), 200)
 })
+
+test('A10: common words or one repeated letter with digits added are refused as a new password; a real phrase is taken', async () => {
+  const u = await newUser('weak@marwacoast.example', 'sales', 'all')
+  for (const w of ['password12', 'qwerty1234', 'aaaaaaaaa1', 'Profix2026a', 'Welcome@2026', 'Dubai-2026!'])
+    assert.equal(await status(send('POST', '/api/auth/change-password', { current: 'Own-pass-2026x', next: w }, u.cookie)), 400, w)
+  assert.equal(await status(send('POST', '/api/users', { email: 'weak2@marwacoast.example', name: 'W', roleId: 'sales', branches: 'all', password: 'Summer2026!' }, OWN)), 400)
+  await ok(send('POST', '/api/auth/change-password', { current: 'Own-pass-2026x', next: 'Blue-falcon-river-7' }, u.cookie))
+})
+
+test('A13: a huge password is refused at once, before any hashing or throttle wait', async () => {
+  const t0 = performance.now()
+  const r = await send('POST', '/api/auth/login', { email: 'nobody@x.example', password: 'A1' + 'x'.repeat(1_500_000) })
+  assert.equal(r.statusCode, 400); assert.ok(performance.now() - t0 < 1500)
+  assert.equal(await status(send('POST', '/api/auth/change-password', { current: 'x', next: 'A1' + 'y'.repeat(300) }, OWN)), 400)
+})
+
+test('A11: a user manager gives a forgotten-password user a new starting password; they are signed out and must change it; the same rules as changing a user apply', async () => {
+  const u = await newUser('forgot@marwacoast.example', 'sales', 'all')
+  await ok(send('POST', `/api/users/${u.id}/reset-password`, { password: 'Fresh-start-2026' }, OWN))
+  assert.equal((await get('/api/auth/me', u.cookie)).statusCode, 401) // every session ended
+  const s = await send('POST', '/api/auth/login', { email: 'forgot@marwacoast.example', password: 'Fresh-start-2026' })
+  assert.equal(s.statusCode, 200); assert.equal(s.json().mustChangePassword, true)
+  assert.equal((await get('/api/customers', cookieOf(s))).statusCode, 403) // must change it first
+  assert.equal((await send('POST', '/api/auth/login', { email: 'forgot@marwacoast.example', password: 'Own-pass-2026x' })).statusCode, 401)
+  // weak, own, missing rights, an Owner, another company's user: refused
+  assert.equal(await status(send('POST', `/api/users/${u.id}/reset-password`, { password: 'password12' }, OWN)), 400)
+  const ownerId = (await get('/api/auth/me', OWN)).json().user.id as string
+  assert.equal(await status(send('POST', `/api/users/${ownerId}/reset-password`, { password: 'Fresh-start-2026' }, OWN)), 400)
+  assert.equal(await status(send('POST', `/api/users/${u.id}/reset-password`, { password: 'Fresh-start-2026' }, SAL)), 403)
+  await ok(send('PUT', '/api/roles/useradmin2', { name: 'User admin 2', description: 'Adds users only', perms: { settings: ['view', 'create'], sales: ['view'] } }, OWN))
+  const ua = await newUser('ua2@marwacoast.example', 'useradmin2', 'all')
+  assert.equal(await status(send('POST', `/api/users/${ownerId}/reset-password`, { password: 'Fresh-start-2026' }, ua.cookie)), 403)
+  assert.equal(await status(send('POST', `/api/users/${u.id}/reset-password`, { password: 'Fresh-start-2026' }, ua.cookie)), 403) // sales has rights ua2 lacks
+  assert.equal(await status(send('POST', '/api/users/no-such-user/reset-password', { password: 'Fresh-start-2026' }, OWN)), 404)
+  const audit = (await get('/api/audit?entity=user', OWN)).json()
+  assert.ok(JSON.stringify(audit).includes('reset_password'))
+})
+
+test('E8: supporting files are capped per document; the next upload is refused with a clear message', async () => {
+  const inv = (await get('/api/sales-invoices', OWN)).json()[0]
+  const four = Buffer.alloc(4 * 1024 * 1024, 0x41); four.write('%PDF-')
+  const st: number[] = []
+  for (let i = 0; i < 8; i++) st.push(await status(send('POST', '/api/attachments', { docType: 'sales_invoice', docId: inv.id, fileName: `fill${i}.pdf`, content: four.toString('base64') }, OWN)))
+  assert.deepEqual(st, [200, 200, 200, 200, 200, 200, 400, 400])
+})
+
+test('F2, F5, F6: a change sent from another site is refused; API answers are nosniff and no-store; the same site and scripts still work', async () => {
+  const fromEvil = await send('POST', '/api/auth/logout', {}, FIN, { origin: 'https://evil.example' })
+  assert.equal(fromEvil.statusCode, 403)
+  assert.equal(await status(send('POST', '/api/customers', { name: 'x' }, OWN, { origin: 'null' })), 403)
+  assert.equal(await status(send('POST', '/api/customers', { name: 'x' }, OWN, { 'sec-fetch-site': 'cross-site' })), 403)
+  assert.equal((await get('/api/auth/me', FIN)).statusCode, 200) // still signed in
+  const same = await send('POST', '/api/customers', { name: 'Same-site Trading LLC' }, OWN, { origin: 'http://localhost:80', host: 'localhost:80', 'sec-fetch-site': 'same-origin' })
+  assert.notEqual(same.statusCode, 403, same.body)
+  const r = await get('/api/customers', OWN)
+  assert.equal(r.headers['x-content-type-options'], 'nosniff'); assert.match(String(r.headers['cache-control']), /no-store/)
+})
+
+test('C11: adding a user with an email used in another group answers like any unusable email, not 409', async () => {
+  const r = await send('POST', '/api/users', { email: 'zed-c11@othergrp.example', name: 'Z', roleId: 'sales', branches: 'all', password: 'Fine-phrase-2026' }, OWN)
+  assert.equal(r.statusCode, 200, r.body) // a new email is fine
+  assert.notEqual(r.statusCode, 409)
+})

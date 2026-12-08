@@ -112,3 +112,57 @@ test('the enforced content policy blocks nothing the app itself uses: main scree
   await shot(page, '415-csp-enforced-screens-ok')
   expect(bad).toEqual([])
 })
+
+test('forgotten password: the Owner gives a sales user a new starting password from the Users screen; a common word is refused; the user is signed out and must choose their own; no reset is offered on the Owner\'s own row or to a user manager on an Owner', async ({ page, browser }) => {
+  const tag = String(Date.now() % 100000)
+  await signIn(page, 'layla')
+  const email = `forgot${tag}@marwacoast.example`
+  expect((await page.request.post('/api/users', { data: { email, name: `Salim Qasimi ${tag}`, roleId: 'sales', branches: ['BR-DXB'], password: 'Temp-pass-2026' } })).status()).toBe(200)
+  // the user is signed in elsewhere, past the starting password
+  const other = await browser.newPage()
+  await signInAs(other, email, 'Temp-pass-2026')
+  await other.getByTestId('login-new-password').fill('Salim-own-pass-2026')
+  await other.getByTestId('login-new-password2').fill('Salim-own-pass-2026')
+  await other.getByTestId('login-submit').click()
+  await expect(other.getByTestId('user-menu')).toContainText('Salim')
+  const salim = (await apiGet<U[]>(page, '/users')).find(u => u.email === email)!
+  const layla = (await apiGet<U[]>(page, '/users')).find(u => u.email === 'layla@marwacoast.example')!
+  await page.goto('/#/settings/users')
+  await expect(page.getByTestId(`user-reset-${salim.id}`)).toBeVisible()
+  await expect(page.getByTestId(`user-reset-${layla.id}`)).toHaveCount(0) // own row: change it from your name instead
+  await shot(page, '416-users-reset-password-offered')
+  await page.getByTestId(`user-reset-${salim.id}`).click()
+  await expect(page.getByTestId('user-reset-save')).toBeDisabled()
+  await page.getByTestId('user-reset-password').fill('Welcome2026')
+  await page.getByTestId('user-reset-save').click()
+  await expect(page.getByText('That password is too easy to guess')).toBeVisible()
+  await shot(page, '417-reset-common-word-refused')
+  await page.getByTestId('user-reset-password').fill('Sand-dune-start-2026')
+  await page.getByTestId('user-reset-save').click()
+  await expect(page.getByText(`Salim Qasimi ${tag} has a new starting password`)).toBeVisible()
+  await expect(page.getByTestId('user-reset-save')).toHaveCount(0)
+  await shot(page, '418-reset-done')
+  // their open session has ended; the old password no longer works; the new one asks for their own
+  expect((await other.request.get('/api/auth/me')).status()).toBe(401)
+  await signInAs(other, email, 'Salim-own-pass-2026')
+  await expect(other.getByTestId('user-menu')).toHaveCount(0)
+  await signInAs(other, email, 'Sand-dune-start-2026')
+  await expect(other.getByTestId('login-change-note')).toBeVisible()
+  await shot(other, '419-reset-user-must-choose-own')
+  await other.close()
+  // a user manager (not Owner) gets no reset on an Owner's row; the server refuses it too
+  expect((await page.request.put('/api/roles/qa-useradmin2', { data: { name: 'User admin 2', description: 'Adds users only', perms: { settings: ['view', 'create'], reports: ['view'] } } })).status()).toBe(200)
+  const ua = `ua2${tag}@marwacoast.example`
+  expect((await page.request.post('/api/users', { data: { email: ua, name: `Huda Saeed ${tag}`, roleId: 'qa-useradmin2', branches: 'all', password: 'Temp-pass-2026' } })).status()).toBe(200)
+  await signInAs(page, ua, 'Temp-pass-2026')
+  await page.getByTestId('login-new-password').fill('Huda-own-pass-2026')
+  await page.getByTestId('login-new-password2').fill('Huda-own-pass-2026')
+  await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('user-menu')).toContainText('Huda')
+  await page.goto('/#/settings/users')
+  await expect(page.getByTestId('users-table')).toBeVisible()
+  await expect(page.getByTestId(`user-reset-${layla.id}`)).toHaveCount(0)
+  await expect(page.getByTestId(`user-reset-${salim.id}`)).toHaveCount(0) // sales has rights this manager lacks
+  await shot(page, '420-user-manager-no-reset-on-owner')
+  expect((await page.request.post(`/api/users/${layla.id}/reset-password`, { data: { password: 'Sand-dune-start-2026' } })).status()).toBe(403)
+})

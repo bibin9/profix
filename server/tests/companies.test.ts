@@ -46,7 +46,7 @@ test('a new company in the group: only the Owner adds it; it has its own Owner, 
   assert.equal((await send('POST', '/api/companies', { ...body, owner: { ...body.owner, password: 'short' } }, o)).statusCode, 400)
   // an email of another group of companies cannot be this company's Owner (one in this group can: see group.test.ts)
   await createCompany(owner, { id: 'other-group-co', name: 'Other Group Co', owner: { email: 'zed@othergroup.example', name: 'Zed', password: 'Other-group-2026' } })
-  assert.equal((await send('POST', '/api/companies', { ...body, owner: { ...body.owner, email: 'zed@othergroup.example' } }, o)).statusCode, 409)
+  assert.equal((await send('POST', '/api/companies', { ...body, owner: { ...body.owner, email: 'zed@othergroup.example' } }, o)).statusCode, 400)
   const r = await send('POST', '/api/companies', body, o)
   assert.equal(r.statusCode, 200, r.body)
   assert.equal(r.json().id, 'marwa-coast-electricals'); assert.equal(r.json().groupId, 'marwa')

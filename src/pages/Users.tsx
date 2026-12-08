@@ -3,7 +3,7 @@ import { Plus, Lock } from 'lucide-react'
 import { useApp, MODULES } from '../lib/store'
 import { ACTIONS, type AppUser, type PermAction, type Role } from '../lib/types'
 import { Btn, PageHeader, Section, Badge, Modal, Field } from '../components/ui'
-import { patchUserOnServer, roleOnServer, SERVER_MODULES, userOnServer } from '../lib/server'
+import { patchUserOnServer, resetUserPasswordOnServer, roleOnServer, SERVER_MODULES, userOnServer } from '../lib/server'
 import { uid } from '../lib/util'
 import { PLAN_USERS } from '../lib/tenants'
 import { editionName, editionOf } from '../lib/industry'
@@ -23,6 +23,9 @@ export function UsersRoles() {
   const rowEditable = (u: AppUser) => editable && (iAmOwner || (u.id !== user.id && u.roleId !== 'owner'))
   const [adding, setAdding] = useState<{ name: string; email: string; roleId: string; all: boolean; branchId: string; password: string } | null>(null)
   const [roleName, setRoleName] = useState<{ id: string; name: string } | null>(null)
+  // a new starting password for someone who forgot theirs (server only): offered only on rows you may change, never your own
+  const [resetting, setResetting] = useState<{ user: AppUser; password: string } | null>(null)
+  const mayReset = (u: AppUser) => server && rowEditable(u) && u.id !== user.id && u.active
   const setUser = (id: string, patch: Partial<AppUser>) => server ? void serverAct(() => patchUserOnServer(id, { ...(patch.roleId ? { roleId: patch.roleId } : {}), ...(patch.active !== undefined ? { active: patch.active } : {}), ...(patch.branches ? { branches: patch.branches } : {}) }), 'User saved.') : act(d => {
     const u = d.users.find(x => x.id === id)!
     const next = { ...u, ...patch }
@@ -43,7 +46,7 @@ export function UsersRoles() {
         actions={<Btn perm={['settings', 'create']} icon={<Plus size={16} />} onClick={() => server ? setAdding({ name: '', email: '', roleId: 'sales', all: false, branchId: data.branches[0]?.id ?? '', password: '' }) : act(d => { const lim = PLAN_USERS[editionOf(d.company)]; if (d.users.filter(u => u.active).length >= lim) throw new Error(`The ${editionName(d.company)} plan allows up to ${lim} active users. Move to a bigger plan in Settings › Organization & Plan, or deactivate a user first.`); d.users.push({ id: uid('u'), name: 'New user', email: '', roleId: 'sales', branches: 'all', active: true }) }, 'User added. Set their name, role and branches.')}>Add user</Btn>} />
       <Section title="Users">
         <div className="table-wrap"><table className="dt" data-testid="users-table">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch access</th><th>Active</th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch access</th><th>Active</th>{server && <th>Password</th>}</tr></thead>
           <tbody>{data.users.map(u => (
             <tr key={u.id}>
               <td><input className="cell-in" value={u.name} disabled={!editable || server} onChange={e => setUser(u.id, { name: e.target.value })} aria-label="User name" /></td>
@@ -55,6 +58,7 @@ export function UsersRoles() {
                   onChange={e => { const cur = u.branches as string[]; const next = e.target.checked ? [...cur, b.id] : cur.filter(x => x !== b.id); if (next.length) setUser(u.id, { branches: next }) }} /> {b.name}</label>)}
               </div></td>
               <td><input type="checkbox" disabled={!rowEditable(u) || u.id === user.id} checked={u.active} onChange={e => setUser(u.id, { active: e.target.checked })} aria-label={`Active ${u.name}`} /></td>
+              {server && <td>{mayReset(u) && <Btn size="sm" data-testid={`user-reset-${u.id}`} onClick={() => setResetting({ user: u, password: '' })}>Reset password</Btn>}</td>}
             </tr>))}
           </tbody></table></div>
       </Section>
@@ -87,6 +91,13 @@ export function UsersRoles() {
             <option value="all">All branches</option>{data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           <Field label="Starting password" hint="At least 10 characters, with letters and a number. They must change it at first sign-in. Someone who already signs in to another company of your group keeps their password: leave this empty."><input type="password" value={adding.password} onChange={e => setAdding({ ...adding, password: e.target.value })} autoComplete="new-password" data-testid="user-add-password" /></Field>
         </div>
+      </Modal>}
+      {resetting && <Modal title={`New starting password for ${resetting.user.name}`} onClose={() => setResetting(null)} actions={<>
+        <Btn onClick={() => setResetting(null)}>Cancel</Btn>
+        <Btn variant="primary" data-testid="user-reset-save" disabled={!resetting.password} onClick={() => void serverAct(() => resetUserPasswordOnServer(resetting.user.id, resetting.password),
+          `${resetting.user.name} has a new starting password. Give it to them in person or by phone; they change it when they next sign in.`).then(r => { if (r) setResetting(null) })}>Set password</Btn></>}>
+        <p className="small muted">For someone who forgot their password. They are signed out everywhere and must choose their own password when they next sign in. It applies in every company of your group they sign in to.</p>
+        <Field label="Starting password" hint="At least 10 characters, with letters and a number, and not a common word such as Password or Welcome with numbers added."><input type="password" value={resetting.password} onChange={e => setResetting({ ...resetting, password: e.target.value })} autoComplete="new-password" data-testid="user-reset-password" /></Field>
       </Modal>}
     </div>
   )

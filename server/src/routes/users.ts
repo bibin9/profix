@@ -5,7 +5,7 @@ import { withCompany, cq } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, notFound, badRequest, conflict, forbidden, MODULES, ACTIONS, type Principal, type Perms } from '../access.js'
 import type { Tx } from '../db.js'
-import { hashPassword, passwordProblem, sha256 } from '../password.js'
+import { hashPassword, chosenPasswordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
 import { me } from '../app.js'
 
@@ -54,14 +54,15 @@ export async function userRoutes(app: FastifyInstance) {
       await roleWithin(tx, p, body.roleId)
       // someone who already signs in to another company of the group keeps their one password
       const g = (await tx.query<{ password_hash: string; must_change_pw: boolean; company_name: string }>('SELECT * FROM group_user_hash($1,$2)', [sha256(req.cookies[SESSION_COOKIE] ?? ''), body.email])).rows[0]
-      if (!g) { const problem = passwordProblem(body.password); if (problem) throw badRequest(problem) }
+      if (!g) { const problem = chosenPasswordProblem(body.password); if (problem) throw badRequest(problem) }
       if ((await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND lower(email)=lower($2)', [p.companyId, body.email])).rowCount) throw conflict('That email already signs in to this company.')
       try {
         await tx.query(
           `INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, must_change_pw) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
           [p.companyId, id, body.email.toLowerCase(), body.name, body.roleId, body.branches === 'all', g?.password_hash ?? await hashPassword(body.password), g ? g.must_change_pw : true])
       } catch (e) {
-        if ((e as { code?: string }).code === '23505') throw conflict('That email already signs in to another group of companies. Use another email.')
+        // the same answer as any other unusable email, so adding users cannot be used to find out who uses PROfix elsewhere (C11)
+        if ((e as { code?: string }).code === '23505') throw badRequest('That email cannot be used here. Use another email, such as a work email for this company.')
         throw e
       }
       if (body.branches !== 'all')
@@ -105,6 +106,38 @@ export async function userRoutes(app: FastifyInstance) {
       }
       if (!active) await tx.query('DELETE FROM session WHERE company_id=$1 AND user_id=$2', [p.companyId, id])
       await audit(tx, p, 'update', 'user', id, cur, { role, active, branches: body.branches }, req.ip)
+      return { ok: true }
+    })
+  })
+
+  /**
+   * Give a person who forgot their password a new starting one (security review A11). They must change it at their next
+   * sign-in, and every session they had ends. The same rules as changing a user: only an Owner resets an Owner, and
+   * anyone else only people whose role they could give. Your own password is changed under your name, with the current one.
+   */
+  app.post('/users/:id/reset-password', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const { id } = req.params as { id: string }
+    const body = z.object({ password: z.string().max(1024) }).parse(req.body)
+    if (id === p.userId) throw badRequest('Change your own password from your name at the top, with your current password.')
+    const problem = chosenPasswordProblem(body.password)
+    if (problem) throw badRequest(problem)
+    const hash = await hashPassword(body.password)
+    return withCompany(db, p.companyId, async tx => {
+      const cur = (await tx.query<{ role_id: string; email: string }>('SELECT role_id, email FROM app_user WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      if (!cur) throw notFound('User')
+      if (!isOwner(p)) {
+        if (cur.role_id === 'owner') throw forbidden('Only an Owner can reset an Owner\'s password.')
+        await roleWithin(tx, p, cur.role_id)
+      }
+      try {
+        await tx.query('SELECT auth_admin_reset_password($1,$2,$3,$4)', [p.companyId, id, hash, isOwner(p)])
+      } catch (e) {
+        if ((e as { code?: string }).code === 'P0001') throw forbidden('This person is an Owner in another company of the group. Ask an Owner.')
+        throw e
+      }
+      await audit(tx, p, 'reset_password', 'user', id, null, { email: cur.email }, req.ip)
       return { ok: true }
     })
   })

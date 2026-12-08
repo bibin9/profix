@@ -5,7 +5,7 @@ import { audit } from '../audit.js'
 import { requirePerm, notFound, conflict, forbidden, badRequest } from '../access.js'
 import { me } from '../app.js'
 import { createGroupCompany } from '../company.js'
-import { passwordProblem, sha256 } from '../password.js'
+import { chosenPasswordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
 import { today, valuationName } from '../stock.js'
 import { D } from '../money.js'
@@ -182,7 +182,7 @@ export async function companyRoutes(app: FastifyInstance) {
       `SELECT password_hash FROM app_user WHERE company_id=$1 AND lower(email)=lower($2)
        UNION ALL SELECT password_hash FROM group_user_hash($3,$2) LIMIT 1`, [p.companyId, email, sha256(req.cookies[SESSION_COOKIE]!)]))).rows[0]?.password_hash
     const known = self ? await hashOf(p.email) : await hashOf(b.owner!.email)
-    if (!known) { const problem = passwordProblem(b.owner!.password); if (problem) throw badRequest(problem) }
+    if (!known) { const problem = chosenPasswordProblem(b.owner!.password); if (problem) throw badRequest(problem) }
     const owner = self ? { name: p.name, email: p.email, password: '', passwordHash: known } : { ...b.owner!, ...(known ? { passwordHash: known } : {}) }
     const token = req.cookies[SESSION_COOKIE]!
     // a readable id from the name, made unique within the platform
@@ -199,7 +199,7 @@ export async function companyRoutes(app: FastifyInstance) {
     let res
     try { res = await tryCreate(id) } catch (e) {
       const pg = e as { code?: string; constraint?: string }
-      if (pg.code === '23505' && pg.constraint === 'app_user_email') throw conflict('That email already signs in to another group of companies. Use another email for the new company\'s Owner.')
+      if (pg.code === '23505' && pg.constraint === 'app_user_email') throw badRequest('That email cannot be used here. Use another email for the new company\'s Owner.') // no hint that it is used elsewhere (C11)
       if (pg.code !== '23505') throw e
       id = `${base}-${Date.now().toString(36)}` // the id is taken by a company outside this group
       res = await tryCreate(id)

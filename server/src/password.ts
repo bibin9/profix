@@ -19,10 +19,32 @@ export async function verifyPassword(pw: string, stored: string): Promise<boolea
   return key.length === expected.length && timingSafeEqual(key, expected)
 }
 
+/** The longest password taken: longer ones are refused before any hashing, so a huge one costs nothing (security review A13). */
+export const MAX_PASSWORD = 200
+
+// words that, with a few digits added, make the passwords tried first by anyone guessing (security review A10)
+const COMMON = ['password', 'passw0rd', 'qwerty', 'qwertyuiop', 'asdfgh', 'zxcvbn', 'abc', 'abcd', 'abcdef', 'letmein', 'welcome', 'admin',
+  'administrator', 'profix', 'login', 'changeme', 'secret', 'iloveyou', 'monkey', 'dragon', 'football', 'summer', 'winter', 'spring',
+  'autumn', 'dubai', 'uae', 'emirates', 'test', 'user', 'default', 'master', 'company', 'trading', 'account', 'pass']
+
 /** At least 10 characters with a letter and a digit. Returns the problem, or null when fine. */
 export function passwordProblem(pw: string): string | null {
   if (pw.length < 10) return 'Use at least 10 characters.'
+  if (pw.length > MAX_PASSWORD) return `Use at most ${MAX_PASSWORD} characters.`
   if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'Use letters and at least one number.'
+  return null
+}
+
+/**
+ * The same, and not a common word or one repeated letter with digits around it: for a password a person picks on a
+ * screen. Passwords set at deploy (ADMIN_PASSWORD, SEED_PASSWORD) take only the rule above, so a deploy never stops on it.
+ */
+export function chosenPasswordProblem(pw: string): string | null {
+  const basic = passwordProblem(pw)
+  if (basic) return basic
+  const letters = pw.toLowerCase().replace(/[^a-z]/g, '')
+  if (/^(.)\1*$/.test(letters)) return 'That password is too easy to guess. Use a few words or a phrase.'
+  if (COMMON.some(w => letters.startsWith(w) && letters.length - w.length <= 2)) return 'That password is too easy to guess. Use a few words or a phrase.'
   return null
 }
 

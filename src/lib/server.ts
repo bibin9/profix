@@ -403,6 +403,8 @@ export const groupDeleteOnServer = (id: string) => api('DELETE', `/account-group
 export const compoundUnitOnServer = (c: { first: string; factor: number; second: string }) => api<{ code: string }>('POST', '/uom-compounds', c)
 export const unitOnServer = (u: { code: string; name: string; whole: boolean }) => api<{ code: string }>('POST', '/uoms', { code: u.code.trim().toUpperCase(), name: (u.name.trim() || u.code.trim()).slice(0, 40), decimals: u.whole ? 0 : 3 })
 export const userOnServer = (u: { name: string; email: string; roleId: string; branches: 'all' | string[]; password: string }) => api<{ id: string; sameSignIn?: string | null }>('POST', '/users', u)
+/** A new starting password for someone who forgot theirs: they change it at the next sign-in, and their sessions end. */
+export const resetUserPasswordOnServer = (id: string, password: string) => api<{ ok: true }>('POST', `/users/${id}/reset-password`, { password })
 export const patchUserOnServer = (id: string, patch: { roleId?: string; active?: boolean; branches?: 'all' | string[] }) => api('PATCH', `/users/${id}`, patch)
 /** Save a role whole (creates it when new); only the modules the server knows are sent. */
 export const roleOnServer = (r: Role) => api('PUT', `/roles/${r.id}`, { name: r.name.trim() || 'Role', description: r.description ?? '',

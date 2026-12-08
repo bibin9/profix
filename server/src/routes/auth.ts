@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withTx, withCompany } from '../db.js'
-import { hashPassword, verifyPassword, passwordProblem, sha256, newToken } from '../password.js'
+import { hashPassword, verifyPassword, chosenPasswordProblem, sha256, newToken } from '../password.js'
 import { createSession, endSession, SESSION_COOKIE, SESSION_HOURS } from '../session.js'
 import { audit } from '../audit.js'
 import { HttpError, badRequest } from '../access.js'
@@ -14,7 +14,8 @@ export async function authRoutes(app: FastifyInstance) {
   const cookieOpts = { path: '/', httpOnly: true, sameSite: 'lax' as const, secure: (process.env.NODE_ENV === 'production' ? true : 'auto') as true | 'auto', maxAge: SESSION_HOURS * 3600 }
 
   app.post('/login', async (req, reply) => {
-    const body = z.object({ email: z.string().trim().min(1).max(200), password: z.string().min(1) }).parse(req.body) // email: an email or a username
+    // email: an email or a username; a huge password is refused before any hashing (security review A13)
+    const body = z.object({ email: z.string().trim().min(1).max(200), password: z.string().min(1).max(1024) }).parse(req.body)
     const bad = new HttpError(401, 'Email or password is wrong.', 'bad_credentials')
     // No account is ever locked by wrong passwords (anyone could lock a colleague out). An address that keeps failing
     // waits longer before each answer, then is refused for a while; an account failing from many addresses is slowed too.
@@ -94,8 +95,8 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/change-password', async req => {
     const p = me(req)
-    const body = z.object({ current: z.string(), next: z.string() }).parse(req.body)
-    const problem = passwordProblem(body.next)
+    const body = z.object({ current: z.string().max(1024), next: z.string().max(1024) }).parse(req.body)
+    const problem = chosenPasswordProblem(body.next)
     if (problem) throw badRequest(problem)
     return withCompany(db, p.companyId, async tx => {
       const r = await tx.query<{ password_hash: string }>('SELECT password_hash FROM app_user WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, p.userId])
