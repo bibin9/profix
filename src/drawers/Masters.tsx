@@ -456,7 +456,7 @@ export function BranchForm({ pick, typed }: { pick?: string; typed?: string } = 
   )
 }
 export function AccountForm({ pick, type, groupId, typed }: { pick?: string; type?: AccountType; groupId?: string; typed?: string }) {
-  const { act, closeDrawer, setPicked, data, server, serverAct, toast } = useApp()
+  const { act, closeDrawer, setPicked, data, server, serverAct, toast, can } = useApp()
   const first = groupId ?? (type === 'Asset' ? 'g-current-assets' : type === 'Liability' ? 'g-current-liab' : type === 'Equity' ? 'g-capital' : type === 'Income' ? 'g-indirect-inc' : 'g-indirect-exp')
   const [f, setF] = useState({ name: typed?.trim() ?? '', groupId: first })
   const opts = groupOptions(data, type)
@@ -481,15 +481,36 @@ export function AccountForm({ pick, type, groupId, typed }: { pick?: string; typ
       <div className="form-grid">
         <Field label="Ledger code" hint={sug ? `Automatic from the group: ${sug.basis}` : 'Automatic from the group'}><input value={sug?.code ?? ''} readOnly tabIndex={-1} className="auto-code" data-testid="acc-code" /></Field>
         <Field label="Account name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoFocus data-testid="acc-name" /></Field>
-        <Field label="Under (group)" required={server} hint={g ? `${groupPath(data, g.id).join(' › ')} · ${g.type}` : undefined}><GroupSelect opts={opts} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-group" /></Field>
+        <Field label="Under (group)" required={server} hint={g ? `${groupPath(data, g.id).join(' › ')} · ${g.type}` : undefined}><GroupSelect opts={opts} value={f.groupId} onChange={v => setF(x => ({ ...x, groupId: v }))} testid="acc-group" canAdd={server && can('finance', 'create')} /></Field>
       </div>
     </Drawer>
   )
 }
 
 /** A group picker indented like the tree. */
-export function GroupSelect({ opts, value, onChange, testid, exclude }: { opts: { group: AccountGroup; depth: number }[]; value: string; onChange: (v: string) => void; testid?: string; exclude?: (g: AccountGroup) => boolean }) {
-  return <select value={value} onChange={e => onChange(e.target.value)} data-testid={testid}>{opts.filter(o => !exclude?.(o.group)).map(o => <option key={o.group.id} value={o.group.id}>{'\u00a0\u00a0\u00a0'.repeat(o.depth)}{o.group.name}</option>)}</select>
+export function GroupSelect({ opts, value, onChange, testid, exclude, canAdd }: { opts: { group: AccountGroup; depth: number }[]; value: string; onChange: (v: string) => void; testid?: string; exclude?: (g: AccountGroup) => boolean
+  /** Server: "+ New group…" opens a small popup (name, and the group it goes under) over the form; the new group is picked (UI gap audit). */
+  canAdd?: boolean }) {
+  const { serverAct } = useApp()
+  const [adding, setAdding] = useState<{ name: string; parentId: string } | null>(null)
+  const ref = useRef<HTMLSelectElement>(null)
+  const close = () => { setAdding(null); setTimeout(() => ref.current?.focus(), 0) }
+  const shown = opts.filter(o => !exclude?.(o.group))
+  const save = () => { if (adding) void serverAct(() => groupCreateOnServer(adding), r => `Group ${r.name} created.`).then(r => { if (r) { onChange(r.id); close() } }) }
+  const list = <select ref={ref} value={value} onChange={e => {
+    if (e.target.value !== '__new__') { onChange(e.target.value); return }
+    setAdding({ name: e.target.dataset.typed?.trim() ?? '', parentId: value || shown[0]?.group.id || '' })
+  }} data-testid={testid}>{canAdd && <option value="__new__">+ New group…</option>}{shown.map(o => <option key={o.group.id} value={o.group.id}>{'\u00a0\u00a0\u00a0'.repeat(o.depth)}{o.group.name}</option>)}</select>
+  if (!canAdd) return list
+  return <span className="ms-pick">{list}
+    {adding && <Modal title="New account group" onClose={close} actions={<><Btn onClick={close}>Cancel</Btn>
+      <Btn variant="primary" disabled={!adding.name.trim() || !adding.parentId} onClick={save} data-testid={testid ? `${testid}-new-save` : 'grp-new-save'}>Add</Btn></>}>
+      <div className="form-grid flat">
+        <Field label="Group name" required><input autoFocus value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }} data-testid={testid ? `${testid}-new-name` : 'grp-new-name'} /></Field>
+        <Field label="Under" required><GroupSelect opts={opts} exclude={exclude} value={adding.parentId} onChange={v => setAdding({ ...adding, parentId: v })} testid={testid ? `${testid}-new-parent` : 'grp-new-parent'} /></Field>
+      </div>
+    </Modal>}
+  </span>
 }
 
 /** Account group (Tally style). New: name it and pick what it goes under. Existing (main groups too): add a sub-group
