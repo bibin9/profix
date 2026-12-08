@@ -2263,3 +2263,23 @@ html.dark .home-tile-icon { background: color-mix(in srgb, var(--tone) 22%, var(
 @media print { .home-tiles, .home-more { display: none; } }
 /* a field the app fills in itself, such as a ledger code that comes from its group */
 input.auto-code { background: var(--surface-2); color: var(--text-2); cursor: default; font-variant-numeric: tabular-nums; }
+
+/* Type-to-search in every dropdown (components/SelectSearch.tsx) */
+.ss-pop { position: fixed; z-index: 2000; display: flex; flex-direction: column; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 30px rgba(16, 24, 40, .18); overflow: hidden; font-size: 14px; }
+.ss-input { margin: 8px; padding: 7px 10px; border: 1px solid var(--field-line); border-radius: 8px; font: inherit; background: var(--card); color: var(--text); min-height: 34px; }
+.ss-input:focus { outline: 2px solid var(--teal); outline-offset: 0; border-color: var(--teal); }
+.ss-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 6px; min-height: 0; flex: 1; }
+.ss-opt { padding: 7px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; line-height: 1.35; }
+.ss-opt.in { padding-inline-start: 20px; }
+.ss-opt.hl { background: var(--teal-soft); }
+.ss-opt.sel { font-weight: 700; color: var(--teal); }
+.ss-opt.act { color: var(--teal); font-weight: 600; border-bottom: 1px solid var(--line-2); border-radius: 6px 6px 0 0; margin-bottom: 2px; }
+.ss-opt.off { color: var(--muted); cursor: default; background: none; }
+.ss-group { padding: 8px 10px 3px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.ss-none { padding: 10px; color: var(--muted); font-size: 13px; }
+.ss-title { padding: 12px 14px 0; font-weight: 700; font-size: 15px; }
+.ss-backdrop { position: fixed; inset: 0; z-index: 1999; background: rgba(15, 23, 42, .35); }
+.ss-sheet { left: 0; right: 0; bottom: 0; top: auto; max-height: 75vh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); font-size: 16px; }
+.ss-sheet .ss-input { font-size: 16px; min-height: 44px; margin: 10px 12px; }
+.ss-sheet .ss-opt { padding: 12px 14px; white-space: normal; min-height: 44px; display: flex; align-items: center; }
+html.dark .ss-opt.hl { background: var(--teal-2); }
