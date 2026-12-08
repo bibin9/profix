@@ -83,7 +83,8 @@ export async function bankingRoutes(app: FastifyInstance) {
       await bankAccount(tx, p.companyId, b.bankAccount)
       const open = (await tx.query<{ id: string; doc_no: string; branch_id: string; open: string }>(
         `SELECT id, doc_no, branch_id, total - paid - credited AS open FROM sales_invoice WHERE company_id=$1 AND customer_id=$2 AND total - paid - credited > 0
-            AND ($3::text[] IS NULL OR id = ANY($3)) ORDER BY due_date, doc_no FOR UPDATE`, [p.companyId, b.customerId, b.invoiceIds?.length ? b.invoiceIds : null])).rows
+            AND ($3::text[] IS NULL OR id = ANY($3)) AND ($4::text[] IS NULL OR $3::text[] IS NOT NULL OR branch_id = ANY($4)) ORDER BY due_date, doc_no FOR UPDATE`,
+        [p.companyId, b.customerId, b.invoiceIds?.length ? b.invoiceIds : null, p.branches === 'all' ? null : p.branches])).rows
       const due = open.reduce((s, i) => s.plus(i.open), D(0))
       if (b.amount.gt(due)) throw conflict(`The cheque is more than the customer's open invoices of AED ${due.toFixed(2)}.`)
       const branchId = b.branchId ?? open[0]?.branch_id
@@ -98,6 +99,7 @@ export async function bankingRoutes(app: FastifyInstance) {
       for (const i of open) {
         if (left.lte(0)) break
         const a = Decimal_min(left, D(i.open))
+        requireBranch(p, i.branch_id) // every invoice it settles, not only the cheque's branch (security review B17)
         await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, i.id, a.toFixed(2)])
         await tx.query('INSERT INTO pdc_allocation (company_id, pdc_id, doc_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, i.id, a.toFixed(2)])
         left = left.minus(a)
@@ -122,7 +124,8 @@ export async function bankingRoutes(app: FastifyInstance) {
       const bank = await bankAccount(tx, p.companyId, b.bankAccount)
       const open = (await tx.query<{ id: string; doc_no: string; branch_id: string; open: string }>(
         `SELECT id, doc_no, branch_id, total - paid AS open FROM purchase_bill WHERE company_id=$1 AND supplier_id=$2 AND total - paid > 0
-            AND ($3::text[] IS NULL OR id = ANY($3)) ORDER BY due_date, doc_no FOR UPDATE`, [p.companyId, b.supplierId, b.billIds?.length ? b.billIds : null])).rows
+            AND ($3::text[] IS NULL OR id = ANY($3)) AND ($4::text[] IS NULL OR $3::text[] IS NOT NULL OR branch_id = ANY($4)) ORDER BY due_date, doc_no FOR UPDATE`,
+        [p.companyId, b.supplierId, b.billIds?.length ? b.billIds : null, p.branches === 'all' ? null : p.branches])).rows
       const due = open.reduce((t, i) => t.plus(i.open), D(0))
       if (b.amount.gt(due)) throw conflict(`The cheque is more than the open bills of AED ${due.toFixed(2)}.`)
       const branchId = b.branchId ?? open[0]?.branch_id
@@ -137,6 +140,7 @@ export async function bankingRoutes(app: FastifyInstance) {
       for (const i of open) {
         if (left.lte(0)) break
         const a = Decimal_min(left, D(i.open))
+        requireBranch(p, i.branch_id) // every bill it pays (security review B17)
         await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, i.id, a.toFixed(2)])
         await tx.query('INSERT INTO pdc_allocation (company_id, pdc_id, doc_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, i.id, a.toFixed(2)])
         left = left.minus(a)
