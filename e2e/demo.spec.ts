@@ -2291,6 +2291,8 @@ test('masters: one menu for master data; add a customer and an item from inside 
   const itf = page.getByRole('dialog', { name: 'New item' })
   await itf.getByLabel('SKU').fill('LED-NEW-01')
   await itf.getByLabel('Item name').fill('LED strip 5 m, warm white')
+  // the popup asks for the required fields only; the price is under More details (8 Dec)
+  await page.getByTestId('quick-more').click()
   await itf.getByLabel('List price (AED)').fill('45')
   await page.getByRole('button', { name: /Create item/ }).click()
   await expect(page.getByRole('dialog').locator('.line-table')).toContainText('LED-NEW-01')
@@ -2343,7 +2345,8 @@ test('units: bulbs bought by the carton and sold by the box, mixed units on a li
   // a carton's own barcode on a purchase order adds a carton
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order|New PO/ }).first().click()
-  await page.getByRole('dialog').locator('select').first().selectOption({ index: 1 })
+  // a supplier: the first after "+ New supplier…", which sits at the top of the list
+  await page.getByRole('dialog').locator('select').first().selectOption({ index: 2 })
   await page.getByRole('dialog').locator('select').nth(1).selectOption('WH-DXB-MAIN')
   await page.getByTestId('scan-input').fill('100010-240'); await page.getByTestId('scan-input').press('Enter')
   await expect(page.getByTestId('uom-BLB-09')).toHaveValue('CTN')
