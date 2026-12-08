@@ -242,7 +242,7 @@ async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: 
   return { id, docNo, total, journal: j?.docNo ?? null }
 }
 
-const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), fx: FxIn })
+const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), fx: FxIn })
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), fx: FxIn })
 
 const SaleIn = {
@@ -346,7 +346,7 @@ export async function salesRoutes(app: FastifyInstance) {
   const readQuote = async (tx: Tx, companyId: string, id: string) => {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
-              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate",
+              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.wh,
               (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id=$2`, [companyId, id])
     if (!r.rows[0]) return null
@@ -380,11 +380,13 @@ export async function salesRoutes(app: FastifyInstance) {
       const r = await tx.query<{ id: string; name: string; active: boolean; vat_treatment: string; currency: string }>(`SELECT id, name, active, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])
       const c = r.rows[0]
       if (!c || !c.active) throw notFound('Customer')
+      // the ship-from warehouse, when given, must be one of the quotation's branch
+      if (b.wh && (await warehouse(tx, p.companyId, b.wh)).branchId !== b.branchId) throw badRequest('The warehouse is not in the quotation\'s branch.')
       const priced = await priceLines(tx, p, c, b.lines)
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'QT', b.date)
-      await tx.query(`INSERT INTO quotation (company_id, id, doc_no, doc_date, valid_until, customer_id, branch_id, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [p.companyId, id, docNo, b.date, addDays(b.date, b.validDays), c.id, b.branchId, b.notes, p.userId])
+      await tx.query(`INSERT INTO quotation (company_id, id, doc_no, doc_date, valid_until, customer_id, branch_id, notes, created_by, wh) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [p.companyId, id, docNo, b.date, addDays(b.date, b.validDays), c.id, b.branchId, b.notes, p.userId, b.wh ?? null])
       await writeLines(tx, p.companyId, 'q', id, priced)
       await tagFx(tx, 'quotation', p.companyId, id, await fxCols(tx, p.companyId, b.fx))
       await audit(tx, p, 'create', 'quotation', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
@@ -411,7 +413,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden()
     const id = (req.params as { id: string }).id
-    const b = z.object({ wh: z.string().min(1), customerRef: z.string().max(60).default('') }).parse(req.body)
+    const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default('') }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const q = await readQuote(tx, p.companyId, id)
       if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
@@ -419,7 +421,10 @@ export async function salesRoutes(app: FastifyInstance) {
       const claim = await tx.query(`UPDATE quotation SET status='accepted', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This quotation is already ${q.status}.`)
       const c = await customer(tx, p.companyId, q.customerId)
-      const w = await warehouse(tx, p.companyId, b.wh)
+      // ships from the warehouse quoted (UAT review F03); another only when the user picks it on accepting
+      const whId = b.wh ?? q.wh
+      if (!whId) throw badRequest('Choose the warehouse to ship from.')
+      const w = await warehouse(tx, p.companyId, whId)
       requireBranch(p, w.branchId)
       const priced = await priceLines(tx, p, c, q.lines.map((l: SLine) => ({ sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode })))
       const soId = randomUUID()

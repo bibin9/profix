@@ -418,7 +418,7 @@ test('quotations on the server: the sales role quotes direct, the customer accep
   await expect(page.locator('.drawer').last()).toContainText('Sent')
   await shot(page, 'srv-19-quotation-issued')
   await page.getByTestId('quote-accept').click()
-  await expect(page.locator('.toast').last()).toContainText(new RegExp(`${q1} accepted. Sales order SO-\\S+ created`))
+  await expect(page.locator('.toast').last()).toContainText(new RegExp(`${q1} accepted. Sales order SO-\\S+ confirmed with the quoted lines`))
   let qs = await apiGet<Q[]>(page, '/quotations')
   expect(qs.find(q => q.docNo === q1)!.status).toBe('accepted')
   const so = await apiGet<{ quotationId?: string; status: string }[]>(page, '/sales-orders')

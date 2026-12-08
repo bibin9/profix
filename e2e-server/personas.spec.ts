@@ -234,7 +234,7 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await expect(toast(page)).toContainText(/Quotation QT-\S+ issued, valid until/)
   await shot(page, 'salesman', 'quotation-issued')
   await page.getByTestId('quote-accept').click()
-  await expect(toast(page)).toContainText(/accepted. Sales order SO-\S+ created/)
+  await expect(toast(page)).toContainText(/accepted. Sales order SO-\S+ confirmed with the quoted lines/)
   await expect(page.getByTestId('quote-accept')).toHaveCount(0)
   await shot(page, 'salesman', 'quotation-accepted-order')
   await closeAll(page)

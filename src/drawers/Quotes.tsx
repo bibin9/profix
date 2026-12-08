@@ -57,7 +57,7 @@ export function EnquiryView({ id }: { id: string }) {
   if (!e) return <Drawer title="Enquiry not found"><p>This enquiry no longer exists.</p></Drawer>
   const q = idx.data.quotations.find(x => x.id === e.quoteId)
   const quote = () => {
-    if (server) return void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', lines: e.lines }),
+    if (server) return void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}), lines: e.lines }),
       r => `Draft quotation ${r.docNo} prepared from ${e.no}. Check the prices, then send it.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
@@ -119,7 +119,7 @@ export function QuoteNew() {
   const save = () => {
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
-      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount })), fx: lineFx }),
+      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}) })), fx: lineFx }),
         r => `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
       return
     }
@@ -152,7 +152,7 @@ export function QuoteNew() {
         <div className="form-grid" style={{ marginTop: 12 }}>
           <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
           <Field label="Asked via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
-          <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+          <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
         </div>
         <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} fx={lineFx} />
@@ -173,7 +173,7 @@ export function QuoteView({ id }: { id: string }) {
   // server mode: only the steps the server offers this user
   const may = (a: string) => !server || !!q.actions?.includes(a)
   const accept = () => {
-    if (server) { void serverAct(() => convertQuoteOnServer(q.id, q.wh), r => `${q.no} accepted. Sales order ${r.docNo} created with the quoted lines.`).then(r => { if (r) openDrawer({ kind: 'so', id: r.id }, true) }); return }
+    if (server) { void serverAct(() => convertQuoteOnServer(q.id, q.wh), r => r.held ? `${q.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${q.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines.`).then(r => { if (r) openDrawer({ kind: 'so', id: r.id }, true) }); return }
     let soId = ''; if (act(d => { const so = acceptQuote(d, q.id); soId = so.id; audit(d, user.id, q.id, q.no, 'Accepted by customer', so.no); audit(d, user.id, so.id, so.no, 'Created from ' + q.no) }, `${q.no} accepted. Sales order created with the quoted lines.`)) openDrawer({ kind: 'so', id: soId }, true) }
   const checks = quoteChecks(idx.data, q, q.createdBy ?? user.id)
   const mine = quoteChecks(idx.data, q, user.id)

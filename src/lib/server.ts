@@ -80,7 +80,7 @@ interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?:
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { sku: string; qty: string; unitPrice: string }[] }
 interface SPO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[] }
-interface SBill { opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
+interface SBill { poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
 const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
@@ -195,8 +195,10 @@ export async function loadServerData(me: Me): Promise<Data> {
   const [ldefs, lvals, banks] = await Promise.all([safe(api<ListDef[]>('GET', '/lists'), []), safe(api<ListValue[]>('GET', '/list-values'), []), safe(api<BankAccountRec[]>('GET', '/bank-accounts'), [])])
   d.lists = { defs: ldefs, values: lvals }
   // the general ledger as posted (finance users): trial balance, P&L, balance sheet and ledgers are built from it
+  // Never worked out again in the browser on the server: without the server's ledger (no finance access) the books are
+  // empty rather than a partial copy that leaves out invoices and deliveries (UAT review F02).
   const gl = await safe(api<SGl[]>('GET', '/gl'), null)
-  if (gl) d.serverJournal = gl.map(mapGl)
+  d.serverJournal = gl ? gl.map(mapGl) : []
   // account groups and compound units kept on the server
   const [grps, cus] = await Promise.all([safe(api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), [])])
   d.accountGroups = grps.map(g => ({ id: g.id, name: g.name, type: g.type, parentId: g.parentId }))
@@ -227,7 +229,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   if (rdata) {
     d.invoices = rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i),
-      lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })) }))
+      lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l) })) }))
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
     const [sms, tgts] = await Promise.all([safe(api<SSalesman[]>('GET', '/salesmen'), []), safe(api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), [])])
     d.salesmen = sms.filter(u => u.profile || u.sold || u.roleId === 'sales').map(u => ({ id: u.id, code: u.code || u.email.split('@')[0].toUpperCase(), name: u.name, phone: u.phone, email: u.email, area: u.area,
@@ -240,7 +242,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     const f = full[k]
     return { ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: f?.branchId ?? d.branches[0]?.id ?? '', net: n(f?.subtotal ?? i.total), vat: n(f?.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(f?.soId ? { soId: f.soId } : {}), ...(f ? fxOf(f) : {}),
-      ...(f ? { lines: f.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })) } : {}) }
+      ...(f ? { lines: f.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l) })) } : {}) }
   })
   }
   // orders with their warehouse and lines (the lists have neither)
@@ -252,12 +254,12 @@ export async function loadServerData(me: Me): Promise<Data> {
   const wh0 = d.warehouses[0]?.id ?? ''
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) })), ...fxOf(s) }))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p) }))
-  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: [], memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b) }))
+  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b) }))
   // transfers with their lines (the list has none); a cancelled draft is left out
   const trFull = await Promise.all(trfs.filter(t => t.status !== 'cancelled').slice(0, 300).map(t => safe(api<STransfer>('GET', `/transfers/${t.id}`), t)))
   d.transfers = trFull.map(mapTransfer)
   const qFull = await Promise.all(qts.slice(0, 300).map(q => safe(api<SQuote>('GET', `/quotations/${q.id}`), q)))
-  d.quotations = qFull.map(q => mapQuote(q, d.warehouses.find(w => w.branchId === q.branchId)?.id ?? wh0))
+  d.quotations = qFull.map(q => mapQuote(q, q.wh || (d.warehouses.find(w => w.branchId === q.branchId)?.id ?? wh0)))
   // CRM: enquiries and pipeline deals
   const [enqs, dls] = await Promise.all([safe(api<SEnquiry[]>('GET', '/enquiries'), []), safe(api<SDeal[]>('GET', '/deals'), [])])
   const ln = (ls: { sku: string; qty: string; unitPrice: string }[]) => ls.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) }))
@@ -377,7 +379,7 @@ export async function creditNoteOnServer(invoiceId: string, lines: { sku: string
 }
 
 /* ---------------- quotations ---------------- */
-export interface SQuote { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
+export interface SQuote { wh?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
   lines?: { sku: string; qty: string; unitPrice: string; discount: string }[] }
 // on the server a quotation is issued as soon as it is saved: it waits for the customer ('Sent') until converted or lost
 const Q_STATUS: Record<string, QuoteStatus> = { draft: 'Sent', accepted: 'Accepted', lost: 'Declined' }
@@ -387,19 +389,19 @@ const payFx = (x: { currency?: string | null; fxRate?: string | null; fxAmount?:
   (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), amount: n(x.fxAmount), diff: n(x.fxDiff) } } : {})
 function mapQuote(q: SQuote, wh: string): Quotation {
   return { id: q.id, no: q.docNo, date: String(q.date).slice(0, 10), validUntil: String(q.validUntil).slice(0, 10), customerId: q.customerId ?? '', wh, owner: '', status: Q_STATUS[q.status] ?? 'Sent',
-    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice) * (1 - n(l.discount) / 100) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q) }
+    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q) }
 }
 /** A quotation to a customer, from the branch of the warehouse chosen. */
-export const quotationOnServer = (q: { customerId: string; branchId: string; lines: { sku: string; qty: number; price?: number }[]; fx?: { currency: string; rate: number } }) =>
-  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, lines: q.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), ...(l.price != null ? { unitPrice: dec(l.price) } : {}) })), ...(q.fx && q.fx.currency !== 'AED' ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
+export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price?: number; disc?: number }[]; fx?: { currency: string; rate: number } }) =>
+  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: q.lines.map(l => l.price != null ? serverSaleLines([{ sku: l.sku, qty: l.qty, list: l.price, disc: l.disc }])[0]! : { sku: l.sku, qty: dec(l.qty) }), ...(q.fx && q.fx.currency !== 'AED' ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
 export const enquiryOnServer = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/enquiries', { customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0) })) })
 export const loseEnquiryOnServer = (id: string, reason: string) => api('POST', `/enquiries/${id}/lose`, { reason })
 /** Quote an enquiry: the quotation with its lines, then the enquiry marked quoted. */
-export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; lines: { sku: string; qty: number; price: number }[] }) {
-  const q = await quotationOnServer({ customerId: e.customerId, branchId: e.branchId, lines: e.lines })
+export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number }[] }) {
+  const q = await quotationOnServer({ customerId: e.customerId, branchId: e.branchId, wh: e.wh, lines: e.lines })
   await api('POST', `/enquiries/${e.id}/quoted`, { quoteId: q.id })
   return q
 }
@@ -414,7 +416,18 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
   await api('POST', `/deals/${x.id}/stage`, { stage: 'Won', soId: so.id })
   return so
 }
-export const convertQuoteOnServer = (id: string, wh: string) => api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { wh })
+/** Accepted: a sales order with the quoted lines, from the quoted warehouse, then confirmed like any new order (stock
+ *  reserved). Only an order over the customer's credit limit stays on credit hold (UAT review F04): a customer with no
+ *  limit is never held. */
+export async function convertQuoteOnServer(id: string, wh?: string) {
+  const so = await api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, wh ? { wh } : {})
+  try { await api('POST', `/sales-orders/${so.id}/confirm`, {}) }
+  catch (e) {
+    if (e instanceof ApiError && e.code === 'credit_limit') return { ...so, held: e.message }
+    throw new ApiError(e instanceof ApiError ? e.status : 500, `Sales order ${so.docNo} was created but not confirmed: ${(e as Error).message}`)
+  }
+  return { ...so, held: undefined as string | undefined }
+}
 export const lostQuoteOnServer = (id: string, reason: string) => api('POST', `/quotations/${id}/lost`, { reason })
 
 /* ---------------- stock adjustments: material issue and receipt, damage ---------------- */
@@ -537,22 +550,44 @@ export const salesmanOnServer = (userId: string, p: { code?: string; area: strin
 export const salesTargetOnServer = (salesmanId: string, month: string, amount: number) => api('PUT', '/salesman-targets', { salesmanId, month, amount: dec(amount, 2) })
 
 type SaleLine = { sku: string; qty: number; price: number; disc?: number }
+/** A sales line as the screens enter it: list = unit price before discount, disc = line discount %. */
+export type ScreenLine = { sku: string; qty: number; list: number; disc?: number }
+/** Lines for the server, whose discount is an amount in AED (net = qty × unit price − discount): the line discount % and the
+ *  document discount become each line's discount amount, so the saved lines add up to exactly the net the screen showed
+ *  (the fils left by rounding go on the last line). The unit price stays the list price, so the discount is kept visible. */
+export function serverSaleLines(ls: ScreenLine[], docDisc = 0) {
+  const r2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100
+  const afterLine = r2(ls.reduce((t, l) => t + l.qty * l.list * (1 - (l.disc ?? 0) / 100), 0))
+  const factor = afterLine && docDisc ? (afterLine - docDisc) / afterLine : 1
+  const target = r2(ls.reduce((t, l) => t + l.qty * l.list * (1 - (l.disc ?? 0) / 100) * factor, 0))
+  const out = ls.map(l => { const gross = r2(l.qty * Number(dec(l.list))); return { sku: l.sku, qty: l.qty, list: l.list, gross, discount: Math.max(0, r2(gross - r2(l.qty * l.list * (1 - (l.disc ?? 0) / 100) * factor))) } })
+  const left = r2(out.reduce((t, l) => t + l.gross - l.discount, 0) - target)
+  if (out.length && left) { const last = out[out.length - 1]!; last.discount = Math.max(0, r2(last.discount + left)) }
+  return out.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.list), ...(l.discount ? { discount: dec(l.discount, 2) } : {}) }))
+}
+/** A server line read back: price is the net unit price after its discount (what every total uses); list and disc % keep how it was given. */
+function netLine(l: { qty: string; unitPrice: string; discount: string }) {
+  const q = n(l.qty), up = n(l.unitPrice), dsc = n(l.discount)
+  if (!dsc || !q) return { price: up }
+  return { price: (q * up - dsc) / q, list: up, disc: Math.round(dsc / (q * up) * 1e6) / 1e4 }
+}
 type DFx = { currency: string; rate: number } | undefined
 /** A document's currency for the server: nothing for AED. */
 const fxBody = (fx: DFx) => (fx && fx.currency !== 'AED' && fx.rate > 0 ? { fx: { currency: fx.currency, rate: String(fx.rate) } } : {})
-const saleLines = (ls: SaleLine[]) => ls.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discount: dec(l.disc, 2) } : {}) }))
+// price is the net unit price; a line discount % (disc) on it is turned into its AED amount for the server
+const saleLines = (ls: SaleLine[], docDisc = 0) => serverSaleLines(ls.map(l => ({ sku: l.sku, qty: l.qty, list: l.price, disc: l.disc })), docDisc)
 /** Bill and deliver in one step: the tax invoice, then its delivery out of the warehouse. */
-export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string; salesmanId?: string; fx?: DFx }) {
+export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; fx?: DFx }) {
   // one call: the invoice and its delivery together, so short stock refuses both and nothing is left half done
-  return api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
+  return api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
 }
 /** Finance or the Owner releases an order on credit hold; the reason goes in the audit trail. */
 export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ status: string; docNo: string }>('POST', `/sales-orders/${id}/confirm`, { release: reason.trim() })
 /** The delivery note for an invoice raised with goods to follow: the stock leaves the warehouse now. */
 export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
-export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx }) {
-  const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines), ...fxBody(p.fx) })
+export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx }) {
+  const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines, p.docDisc), ...fxBody(p.fx) })
   let c: { status: string }
   try { c = await api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}) }
   catch (e) {

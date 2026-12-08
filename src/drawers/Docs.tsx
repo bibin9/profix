@@ -1,7 +1,7 @@
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { VAT_LABEL, deliverInvoiceOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
+import { VAT_LABEL, serverSaleLines, receiptOnServer, deliverInvoiceOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -465,11 +465,13 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const sum = discountSummary(lines.map(l => ({ qty: l.qty, list: l.amount ?? 0, disc: l.disc, price: (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) * (afterLine ? (afterLine - docDisc) / afterLine : 1) })), docDisc)
   const net = sum.net
   const factor = afterLine ? (afterLine - docDisc) / afterLine : 1
+  // VAT as it will be saved: on the server each line's VAT is rounded on its own, so the preview adds them up the same way
+  const vatAmt = server ? round2(serverSaleLines(lines.map(l => ({ sku: l.sku, qty: l.qty, list: l.amount ?? 0, disc: l.disc })), docDisc).reduce((t, l) => t + round2((round2(Number(l.qty) * Number(l.unitPrice)) - Number(l.discount ?? 0)) * VAT_RATE), 0)) : net * VAT_RATE
   const cust = d.customers.find(c => c.id === customerId)
   const late = customerId && ctl.creditDays !== 'off' ? overdueInvoices(d, customerId) : []
   const exposure = customerId ? customerExposure(d, customerId) : 0
   const limit = cust?.creditLimit ?? 0
-  const over = limit > 0 && exposure + net * (1 + VAT_RATE) > limit + 0.005
+  const over = limit > 0 && exposure + (net + vatAmt) > limit + 0.005
   const policy = riskPolicyOf(d)
   const rating = cust && policy !== 'off' ? customerRating(d, cust.id) : undefined
   const risk = { canOverride: can('finance', 'post'), reason: riskReason }
@@ -497,12 +499,13 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   }
   const owes = customerId ? d.invoices.filter(i => i.customerId === customerId).reduce((s, i) => s + invoiceBalance(i), 0) : 0
   const nextDoc = (p: string) => `${p}-${String((d.counters[p] ?? 0) + 1).padStart(4, '0')}`
-  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: round2((l.amount ?? 0) * factor * 10000) / 10000, ...(l.disc ? { disc: l.disc } : {}) }))
+  // the list price and line discount % as entered; the document discount goes with them and is spread over the lines on the way to the server
+  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}) }))
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
-    if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx }), r => `Sales invoice ${r.docNo} raised. Stock issued and the sale posted.`)
+    if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx }), r => `Sales invoice ${r.docNo} raised. Stock issued and the sale posted.`)
       .then(r => { if (r) openDrawer({ kind: 'invoice', id: r.id }, true) })
-    void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: lineFx }),
+    void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: lineFx }),
       r => r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
       .then(r => { if (r) openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) })
   }
@@ -522,7 +525,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
       footer={<Actions>
         <Btn perm={['sales', 'create']} variant="primary" onClick={() => save2(false)} data-testid={direct ? 'inv-save' : 'so-save'}>{direct ? 'Post sales invoice' : 'Confirm sales order'}</Btn>
         {!direct && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} onClick={() => save2(true)} data-testid="so-save-invoice">Confirm and create invoice</Btn>}
-        <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED(net * (1 + VAT_RATE))}</b></> : null}</span>
+        <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt))}</b></> : null}</span>
       </Actions>}>
       {!direct && <FlowStrip steps={[{ label: 'Sales order', doc: `${nextDoc('SO')} · being written`, done: false }, { label: 'Tax invoice', doc: 'From this order', done: false }, { label: 'Delivery note', doc: 'From the invoice', done: false }]} />}
       <div className="paper" data-testid="so-paper">
@@ -549,7 +552,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
           </div>
         </div>
         {cust && (late.length > 0 || over) && <div className={cx('banner', (over && ctl.creditLimit !== 'warn') || (late.length && (ctl.creditDays === 'hold' || ctl.creditDays === 'block')) ? 'warn' : 'info')} data-testid="so-credit-check">
-          {over && <div><b>Over credit limit.</b> Owes and has on order {fmtAED(exposure)}; with this order {fmtAED(exposure + net * (1 + VAT_RATE))} against a limit of {fmtAED(limit)}. {ctl.creditLimit === 'block' ? 'The order will be refused.' : ctl.creditLimit === 'hold' ? 'The order will wait for Finance to release it.' : 'Warning only.'}</div>}
+          {over && <div><b>Over credit limit.</b> Owes and has on order {fmtAED(exposure)}; with this order {fmtAED(exposure + (net + vatAmt))} against a limit of {fmtAED(limit)}. {ctl.creditLimit === 'block' ? 'The order will be refused.' : ctl.creditLimit === 'hold' ? 'The order will wait for Finance to release it.' : 'Warning only.'}</div>}
           {late.length > 0 && <div><b>Past credit days.</b> {late.length} invoice{late.length > 1 ? 's' : ''} unpaid beyond {cust.creditDays} days{ctl.graceDays ? ` + ${ctl.graceDays} grace` : ''}: {late.slice(0, 3).map(x => `${x.inv.no} (${x.late} days, ${fmtAED(x.balance)})`).join(', ')}{late.length > 3 ? '…' : ''}. {ctl.creditDays === 'block' ? 'The order will be refused.' : ctl.creditDays === 'hold' ? 'The order will wait for Finance to release it.' : 'Warning only.'}</div>}
         </div>}
         {rating && (rating.grade === 'C' || rating.grade === 'D') && <div className={cx('banner', rating.grade === 'D' ? 'warn' : 'info')} data-testid="so-risk">
@@ -570,9 +573,9 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
             <label className="pt-row disc-total"><span>Total discount</span><span className="pt-in"><input type="number" min={0} step={1} value={discount} onChange={e => setDiscount(e.target.value)} placeholder="AED 0" data-testid="so-discount" aria-label="Total discount in AED" />
               <input type="number" min={0} max={99} step={0.5} placeholder="%" aria-label="Total discount as a percentage" data-testid="so-discount-pct" onChange={e => setDiscount(e.target.value === '' ? '' : String(round2(afterLine * Number(e.target.value) / 100)))} /></span></label>
             <div className="pt-row"><span>Net</span><span>{fmtAED(net)}</span></div>
-            <div className="pt-row"><span>{VAT_LABEL}</span><span>{fmtAED(net * VAT_RATE)}</span></div>
-            <div className="pt-row pt-grand"><span>Total</span><b>{fmtAED(net * (1 + VAT_RATE))}</b></div>
-            {fxp.currency !== 'AED' && <div className="pt-row"><FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="so-fx-total" /></div>}
+            <div className="pt-row"><span>{VAT_LABEL}</span><span>{fmtAED(vatAmt)}</span></div>
+            <div className="pt-row pt-grand"><span>Total</span><b>{fmtAED((net + vatAmt))}</b></div>
+            {fxp.currency !== 'AED' && <div className="pt-row"><FxTotal fx={fxp} aed={round2((net + vatAmt))} label={`Total in ${fxp.currency}`} testid="so-fx-total" /></div>}
           </div>
         </div>
       </div>
@@ -740,8 +743,9 @@ export function InvoiceView({ id }: { id: string }) {
       {inv.soId && <p><button className="link" onClick={() => openDrawer({ kind: 'so', id: inv.soId! })}>Open source sales order</button></p>}
       <ForeignPanel kind="invoice" id={inv.id} />
       {bal > 0 && !inv.fx && <Section title="Record customer payment">
-        <div className="inline-form"><input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" />
-          <Btn perm={['finance', 'post']} variant="primary" onClick={() => { if (act(d => recordPayment(d, inv.id, Number(amt || bal)), 'Payment recorded. Receivables aging updated.')) setAmt('') }}>Record payment</Btn></div>
+        {server ? <InvoicePayOnServer inv={inv} bal={bal} />
+          : <div className="inline-form"><input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" />
+          <Btn perm={['finance', 'post']} variant="primary" onClick={() => { if (act(d => recordPayment(d, inv.id, Number(amt || bal)), 'Payment recorded. Receivables aging updated.')) setAmt('') }}>Record payment</Btn></div>}
       </Section>}
       {bal < 0 && <Section title="Refund the customer">
         <p className="small muted">The customer paid more than they now owe after the credit note. Pay it back, or keep it against their next invoice.</p>
@@ -807,4 +811,23 @@ function PriceHistoryLink({ sku, customerId }: { sku: string; customerId?: strin
       <h4>Bought at</h4>{tbl(buys.map(r => ({ ...r, who: d.suppliers.find(x => x.id === r.supplierId)?.name })), 'Supplier')}
     </div>
   </Modal>
+}
+
+/** On the server: the customer's payment against this invoice, from the invoice itself, into the bank or cash account
+ *  chosen. It is a customer receipt like one from Finance › Customer Receipts, allocated to this invoice (UAT review F08). */
+function InvoicePayOnServer({ inv, bal }: { inv: import('../lib/types').Invoice; bal: number }) {
+  const { idx, serverAct, busy } = useApp()
+  const banks = idx.data.accounts.filter(a => a.bank)
+  const [bank, setBank] = useState(banks[0]?.code ?? '')
+  const [amt, setAmt] = useState('')
+  const [ref, setRef] = useState('')
+  const amount = round2(Number(amt || bal))
+  const pay = () => void serverAct(() => receiptOnServer({ customerId: inv.customerId, date: today(), bankAccount: bank, amount, reference: ref.trim(), allocations: [{ invoiceId: inv.id, amount: Math.min(amount, bal) }] }),
+    r => `Receipt ${r.docNo} of ${fmtAED(amount)} recorded against ${inv.no}.${amount > bal + 0.005 ? ` ${fmtAED(round2(amount - bal))} is kept on the customer's account as an advance.` : ''}`).then(r => { if (r) { setAmt(''); setRef('') } })
+  return <div className="inline-form" data-testid="inv-pay">
+    <select value={bank} onChange={e => setBank(e.target.value)} aria-label="Received into" data-testid="inv-pay-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
+    <input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" data-testid="inv-pay-amount" />
+    <input value={ref} onChange={e => setRef(e.target.value)} placeholder="Reference" aria-label="Payment reference" data-testid="inv-pay-ref" />
+    <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !bank || !(amount > 0)} onClick={pay} data-testid="inv-pay-save">Record payment</Btn>
+  </div>
 }

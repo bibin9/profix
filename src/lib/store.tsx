@@ -355,7 +355,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setBusy(true)
     try {
       const r = await fn()
-      await reload()
+      // saved: a slow or failed refresh afterwards must not read as a failed save (the user might save it again)
+      try { await reload() } catch { if (ok) toast('ok', `${typeof ok === 'function' ? ok(r) : ok} The screen could not refresh; reload the page to see it.`); return r }
       if (ok) toast('ok', typeof ok === 'function' ? ok(r) : ok)
       return r
     } catch (e) {

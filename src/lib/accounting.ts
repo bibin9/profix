@@ -510,7 +510,7 @@ export function payablesFromBills(idx: Index, asOf: string) {
   // goods received but not yet billed
   const billed = new Set(idx.data.bills.flatMap(b => b.receiptIds))
   let grni = 0
-  for (const po of idx.data.pos) for (const r of po.receipts) if (!billed.has(r.id) && r.date <= asOf) grni += r.lines.reduce((s, l) => s + l.qty * (po.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0)
+  for (const po of idx.data.pos) for (const r of po.receipts) if (!billed.has(r.id) && !r.billed && r.date <= asOf) grni += r.lines.reduce((s, l) => s + l.qty * (po.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0)
   for (const r of idx.data.purchaseReturns) if (r.mode === 'before-bill' && !r.billId && r.date <= asOf) grni -= r.net
   return { total: round2(total), dueSoon: round2(dueSoon), overdue: round2(overdue), grni: round2(grni) }
 }
