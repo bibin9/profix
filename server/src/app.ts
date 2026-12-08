@@ -223,6 +223,9 @@ function serveWeb(app: FastifyInstance, dir: string) {
     // a screen's address shared as a path (/finance/bills): the screens use #/ routes and relative assets,
     // so send the browser to /#/finance/bills, which also survives sign-in (UAT review F14)
     if (!found && /^\/[a-z][a-z0-9-]*(\/[a-z0-9-]+)*\/?$/.test(url)) return reply.redirect(`/#${url.replace(/\/$/, '')}`, 302)
+    // a missing file (an old hashed bundle after a deploy, a mistyped image) is a 404, never the page with 200,
+    // so a browser or cache cannot run HTML as a script (UAT retest R04)
+    if (!found && (url.startsWith('/assets/') || path.extname(url))) return reply.status(404).header('cache-control', 'no-store').type('text/plain; charset=utf-8').send('Not found')
     if (!found) file = path.join(root, 'index.html')
     const ext = path.extname(file)
     reply.header('content-type', TYPES[ext] ?? 'application/octet-stream')

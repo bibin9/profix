@@ -2090,6 +2090,8 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 @media (max-width: 760px) {
   .drawer input:not([type=checkbox]):not([type=radio]), .drawer select, .drawer textarea, .drawer .btn, .modal .btn { min-height: 44px; font-size: 16px; }
   .drawer .icon-btn, .drawer-head .icon-btn { min-width: 44px; min-height: 44px; }
+  /* small text links that open a panel (Price history): a 44px tap area, text size unchanged (UAT retest R03) */
+  .drawer button.link.tap { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
   .drawer input[type=checkbox], .drawer input[type=radio] { width: 22px; height: 22px; }
   .drawer-head { padding: 8px 10px 8px 14px; align-items: center; }
   .drawer-head h2 { font-size: 1.05em; flex-wrap: nowrap; min-width: 0; }

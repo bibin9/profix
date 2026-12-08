@@ -119,6 +119,8 @@ export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
   status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number } & LineUnit)[]
   receipts: PostingEvent[]; note: string; approvalId?: string; createdBy?: string
+  /** Server mode: each goods receipt as posted (number, date, store, quantities), for display. receipts stays the billing view. */
+  grns?: (PostingEvent & { deliveryNote?: string })[]
   /** Ordered in a foreign currency: currency and the AED rate agreed on the order (costs stay in AED). Its bills carry it. */
   fx?: DocFx
   /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */
@@ -133,7 +135,7 @@ export interface SODelivery { event: PostingEvent; invoiceId: string }
 export interface LineDisc { list?: number; disc?: number }
 export interface SalesOrder {
   id: string; no: string; date: string; customerId: string; wh: string; status: SOStatus
-  lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]
+  lines: ({ sku: string; qty: number; price: number; /** Server mode: the order line number. */ lineNo?: number } & LineUnit & LineDisc)[]
   /** Discount on the whole order (AED, before VAT), spread over the lines. */
   discount?: number
   /** Salesman tagged on the order; copied to every invoice raised from it. */
@@ -141,6 +143,8 @@ export interface SalesOrder {
   /** First delivery and its invoice (kept for older saved data); every delivery, including the first, is in deliveries. */
   delivery?: PostingEvent; invoiceId?: string; quoteId?: string
   deliveries?: SODelivery[]; approvalId?: string; createdBy?: string
+  /** Server mode: the delivery notes sent against this order's invoices, for display on the order only (reports keep their own sources). */
+  serverDeliveries?: SODelivery[]
   /** Sold in a foreign currency: currency and the AED rate agreed on the order (prices stay in AED). Its invoices carry it. */
   fx?: DocFx
   /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */

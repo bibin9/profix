@@ -112,7 +112,7 @@ async function readLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string
        FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.doc_kind=$2 AND l.doc_id=$3 ORDER BY l.line_no`, [companyId, kind, id])).rows
 }
 
-interface SODoc { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; lines: SLine[] }
+interface SODoc { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string; lines: { sku: string; qty: string }[] }[] }
 async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
@@ -120,7 +120,19 @@ async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | nu
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
   if (!r.rows[0]) return null
-  return { ...r.rows[0], lines: await readLines(tx, companyId, 'so', id) }
+  // every delivery note sent against the order's invoices, with what went out, so the order shows each one (UAT retest R01)
+  const dn = await tx.query<{ id: string; docNo: string; date: string; invoiceId: string; sku: string; qty: string }>(
+    `SELECT d.id, d.doc_no AS "docNo", d.doc_date AS date, d.invoice_id AS "invoiceId", l.sku, l.qty
+       FROM delivery_note d JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
+       JOIN delivery_note_line l ON l.company_id=d.company_id AND l.delivery_id=d.id
+      WHERE d.company_id=$1 AND v.so_id=$2 ORDER BY d.doc_date, d.doc_no, l.invoice_line_no`, [companyId, id])
+  const deliveries: { id: string; docNo: string; date: string; invoiceId: string; lines: { sku: string; qty: string }[] }[] = []
+  for (const x of dn.rows) {
+    let d = deliveries.find(y => y.id === x.id)
+    if (!d) deliveries.push(d = { id: x.id, docNo: x.docNo, date: x.date, invoiceId: x.invoiceId, lines: [] })
+    d.lines.push({ sku: x.sku, qty: x.qty })
+  }
+  return { ...r.rows[0], lines: await readLines(tx, companyId, 'so', id), deliveries }
 }
 
 function soActions(p: Principal, o: SODoc) {
@@ -569,7 +581,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await writeLines(tx, p.companyId, 'so', id, priced)
       const fxc = await fxCols(tx, p.companyId, b.fx)
       await tx.query('UPDATE sales_order SET currency=$3, fx_rate=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1]])
-      await audit(tx, p, 'update', 'sales_order', id, before, b, req.ip)
+      { const { deliveries: _d, ...was } = before; void _d; await audit(tx, p, 'update', 'sales_order', id, was, b, req.ip) }
       const o = (await readSO(tx, p.companyId, id))!
       return { ...o, actions: soActions(p, o) }
     })
@@ -640,8 +652,17 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     requireSell(p)
     const id = (req.params as { id: string }).id
-    const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true) })).optional(), ...SaleIn }).parse(req.body ?? {})
-    return withCompany(db, p.companyId, tx => invoiceOrder(tx, p, id, b, req.ip))
+    // deliver: invoice and send the delivery note in one go (Deliver and invoice together). Both are in one transaction,
+    // so short stock refuses the whole step and no invoice is left posted without its goods (UAT retest R01).
+    const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true) })).optional(), deliver: z.boolean().default(false), ...SaleIn }).parse(req.body ?? {})
+    if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
+    return withCompany(db, p.companyId, async tx => {
+      const inv = await invoiceOrder(tx, p, id, b, req.ip)
+      if (!b.deliver || !inv.lines.some(l => D(l.toDeliver).gt(0))) return inv
+      const dn = await deliverInvoice(tx, p, inv.id, { date: b.date, vehicle: '' }, req.ip)
+      const after = (await readInvoice(tx, p.companyId, inv.id))!
+      return { ...after, actions: invoiceActions(p, after), journal: inv.journal, delivery: { id: dn.id, docNo: dn.docNo } }
+    })
   })
 
   // ---- Invoices ------------------------------------------------------------

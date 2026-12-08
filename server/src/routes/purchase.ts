@@ -57,7 +57,7 @@ async function purchaseTax(tx: Tx, companyId: string, vatTreatment: string, give
 }
 
 interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string; returned: string }
-interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; lines: POLine[] }
+interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 
 async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
   const r = await tx.query(
@@ -70,7 +70,18 @@ async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | nu
     `SELECT l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
             l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned
        FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no`, [companyId, id])
-  return { ...r.rows[0], lines: l.rows }
+  // each goods receipt as it was posted (its own number, date, store and quantities), not one cumulative line (UAT retest R02)
+  const g = await tx.query<{ id: string; docNo: string; date: string; wh: string; deliveryNote: string; sku: string; qty: string }>(
+    `SELECT g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty
+       FROM goods_receipt g JOIN goods_receipt_line gl ON gl.company_id=g.company_id AND gl.receipt_id=g.id
+      WHERE g.company_id=$1 AND g.po_id=$2 ORDER BY g.doc_date, g.doc_no, gl.po_line_no`, [companyId, id])
+  const grns: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] = []
+  for (const x of g.rows) {
+    let d = grns.find(y => y.id === x.id)
+    if (!d) grns.push(d = { id: x.id, docNo: x.docNo, date: x.date, wh: x.wh, deliveryNote: x.deliveryNote, lines: [] })
+    d.lines.push({ sku: x.sku, qty: x.qty })
+  }
+  return { ...r.rows[0], lines: l.rows, grns }
 }
 
 /** The next valid steps on an order for this user, so screens show only buttons that will work. */
@@ -272,7 +283,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       await writePOLines(tx, p, id, b, s.vat_treatment)
       const fxc = await fxCols(tx, p.companyId, b.fx)
       await tx.query('UPDATE purchase_order SET currency=$3, fx_rate=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1]])
-      await audit(tx, p, 'update', 'purchase_order', id, before, b, req.ip)
+      { const { grns: _g, ...was } = before; void _g; await audit(tx, p, 'update', 'purchase_order', id, was, b, req.ip) }
       const o = (await readPO(tx, p.companyId, id))!
       return { ...o, actions: poActions(p, o) }
     })
