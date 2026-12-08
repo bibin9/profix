@@ -21,6 +21,9 @@ const csv = (name: string, rows: (string | number)[][]) => {
 }
 
 /* =================== MATERIAL REQUEST =================== */
+/** Opens the mail app with a prepared message. */
+const openMail = (href: string) => { window.location.href = href }
+
 export function MRNew() {
   const { idx, act, openDrawer, prefs, user } = useApp()
   const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-SHJ')
@@ -139,7 +142,7 @@ export function RFQView({ id }: { id: string }) {
     ['Total', '', ...c.suppliers.map(s => (s.complete ? s.total : 'incomplete'))],
     ['Lead days', '', ...c.suppliers.map(s => s.lead)],
   ])
-  const mail = () => { location.href = `mailto:?subject=${encodeURIComponent(`Request for quotation ${rfq.no}`)}&body=${encodeURIComponent(`Please quote your best price and lead time for delivery to ${idx.whs.get(rfq.wh)?.name} by ${fmtDate(rfq.dueDate)}:\n\n${rfq.lines.map(l => `${l.qty} x ${l.sku} ${idx.items.get(l.sku)?.name}`).join('\n')}\n\nThank you,\n${idx.data.company.name}`)}` }
+  const mail = () => { openMail(`mailto:?subject=${encodeURIComponent(`Request for quotation ${rfq.no}`)}&body=${encodeURIComponent(`Please quote your best price and lead time for delivery to ${idx.whs.get(rfq.wh)?.name} by ${fmtDate(rfq.dueDate)}:\n\n${rfq.lines.map(l => `${l.qty} x ${l.sku} ${idx.items.get(l.sku)?.name}`).join('\n')}\n\nThank you,\n${idx.data.company.name}`)}`) }
   return (
     <Drawer wide title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
       head={<DocStepper steps={[
@@ -205,7 +208,7 @@ export function PRNNew({ poId }: { poId: string }) {
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
-      <p className="muted small">{server ? "Stock leaves at its average cost. Goods not billed yet come off the supplier's next bill; goods already billed raise a debit note at the billed price with VAT, set off against the order's open bill (any rest is due back from the supplier)."
+      <p className="muted small">{server ? "Stock leaves at what it cost on this order, so a plain return makes no profit or loss. Goods not billed yet come off the supplier's next bill; goods already billed raise a debit note at the billed price with VAT, set off against the order's open bill (any rest is due back from the supplier)."
         : "Stock leaves at the purchase price. If the goods are already billed, the debit note is set off against the supplier's bill; if not, it comes off the next bill."}</p>
     </Drawer>
   )
@@ -218,7 +221,7 @@ export function PRNView({ id }: { id: string }) {
   const po = idx.data.pos.find(p => p.id === r.poId)
   const bill = idx.data.bills.find(b => b.id === r.billId)
   const sup = idx.suppliers.get(r.supplierId)
-  const mail = () => { location.href = `mailto:${sup?.email ?? ''}?subject=${encodeURIComponent(`Debit note ${r.debitNoteNo} against ${po?.no}`)}&body=${encodeURIComponent(`Dear ${sup?.contact ?? 'team'},\n\nWe have returned the following goods (${r.reason}):\n${r.lines.map(l => `${l.qty} x ${l.sku} @ ${l.cost.toFixed(2)}`).join('\n')}\n\nDebit note ${r.debitNoteNo}: AED ${r.total.toFixed(2)} incl. VAT.\n\nRegards,\n${idx.data.company.name}`)}` }
+  const mail = () => { openMail(`mailto:${sup?.email ?? ''}?subject=${encodeURIComponent(`Debit note ${r.debitNoteNo} against ${po?.no}`)}&body=${encodeURIComponent(`Dear ${sup?.contact ?? 'team'},\n\nWe have returned the following goods (${r.reason}):\n${r.lines.map(l => `${l.qty} x ${l.sku} @ ${l.cost.toFixed(2)}`).join('\n')}\n\nDebit note ${r.debitNoteNo}: AED ${r.total.toFixed(2)} incl. VAT.\n\nRegards,\n${idx.data.company.name}`)}`) }
   return (
     <Drawer wide title={<>{r.no} <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
       aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />

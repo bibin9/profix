@@ -134,6 +134,16 @@ export async function reportRoutes(app: FastifyInstance) {
              JOIN tax_code t ON t.company_id=b.company_id AND t.code=l.tax_code
             WHERE b.company_id=$1 AND b.doc_date BETWEEN $2 AND $3 AND NOT b.opening
            UNION ALL
+           -- debit notes on purchase returns reduce the purchases and input VAT of the period they are raised in
+           -- (only the part already billed; goods returned before the bill never reached the return)
+           SELECT CASE WHEN s.vat_treatment = 'overseas' THEN 'reverse' ELSE t.kind END,
+                  -round((rl.qty - rl.unbilled_qty) * rl.unit_price, 2), -rl.vat
+             FROM purchase_return r JOIN purchase_return_line rl ON rl.company_id=r.company_id AND rl.return_id=r.id
+             JOIN purchase_order_line ol ON ol.company_id=r.company_id AND ol.po_id=r.po_id AND ol.line_no=rl.po_line_no
+             JOIN tax_code t ON t.company_id=r.company_id AND t.code=ol.tax_code
+             JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
+            WHERE r.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 AND rl.qty > rl.unbilled_qty
+           UNION ALL
            SELECT 'standard', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
           GROUP BY kind`, [p.companyId, q.from, q.to])).rows
       const box = () => ({ amount: D(0), vat: D(0) })

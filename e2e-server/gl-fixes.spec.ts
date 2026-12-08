@@ -14,6 +14,8 @@ const signIn = async (page: Page, who: string) => {
 }
 const signOut = async (page: Page) => { await closeAll(page); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
 const closeAll = async (page: Page) => { for (let k = 0; k < 5 && await page.locator('.drawer').count(); k++) await page.keyboard.press('Escape') }
+// today in Dubai: the statements screens show the books as of today (a revaluation reversal may sit on tomorrow)
+const todayDxb = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
 const apiPost = async <T,>(page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
 
@@ -116,7 +118,7 @@ test('statements follow the branch in the top bar: trial balance, balance sheet 
   await page.goto('/#/finance/trial-balance')
   await expect(page.getByTestId('stmt-branch')).toContainText('Sharjah')
   await expect(page.getByTestId('tb-check')).toContainText('Debits equal credits')
-  const tb = await apiGet<{ totals: { debit: string } }>(page, '/trial-balance?branch=BR-SHJ')
+  const tb = await apiGet<{ totals: { debit: string } }>(page, `/trial-balance?branch=BR-SHJ&to=${todayDxb()}`)
   await expect(page.getByTestId('tb-check')).toContainText(Number(tb.totals.debit).toLocaleString('en-US', { minimumFractionDigits: 2 }))
   await shot(page, 'gl-09-trial-balance-sharjah')
   await page.goto('/#/finance/balance-sheet')
@@ -131,7 +133,7 @@ test('statements follow the branch in the top bar: trial balance, balance sheet 
   await page.getByTestId('branch-select').selectOption('all')
   await page.goto('/#/finance/trial-balance')
   await expect(page.getByTestId('stmt-branch')).toHaveCount(0)
-  const all = await apiGet<{ totals: { debit: string } }>(page, '/trial-balance')
+  const all = await apiGet<{ totals: { debit: string } }>(page, `/trial-balance?to=${todayDxb()}`)
   await expect(page.getByTestId('tb-check')).toContainText(Number(all.totals.debit).toLocaleString('en-US', { minimumFractionDigits: 2 }))
 })
 

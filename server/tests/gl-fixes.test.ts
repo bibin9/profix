@@ -166,6 +166,9 @@ test('purchase return: before the bill it comes off GRNI and the bill; after the
   assert.equal((await send('/api/purchase-returns', { poId: po.id, reason: 'Sales cannot', lines: [{ lineNo: 1, qty: 1 }] }, SAL)).statusCode, 403)
   const list = await ok(get('/api/purchase-returns', FIN))
   assert.equal(list.length, 2)
+  // the VAT return takes the debit note's input VAT off and still agrees with the ledger
+  const vr = await ok(get(`/api/reports/vat-return?from=${day(-1)}&to=${day(1)}`, OWN))
+  assert.equal(vr.ledger.agrees, true, JSON.stringify(vr.warnings))
   assert.deepEqual(await branchesBalance(), [])
 })
 
