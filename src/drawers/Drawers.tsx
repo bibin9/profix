@@ -32,7 +32,10 @@ export function Drawers() {
   return <>{drawers.map((d, i) => {
     if (i < from) return null
     const top = i === drawers.length - 1
-    return <DrawerTop.Provider key={i + ':' + JSON.stringify(d)} value={top}><DrawerFull.Provider value={FULL.has(d.kind)}><div style={{ display: top ? 'contents' : 'none' }}>{one(d, 'd' + i)}</div></DrawerFull.Provider></DrawerTop.Provider>
+    // a "+ New …" popup or a linked record opened on top (keep) leaves the document underneath in view, dimmed and
+    // inert, so the user still sees the invoice or order they are filling in (8 Dec: "new item not coming properly")
+    const under = !top && drawers[drawers.length - 1].keep
+    return <DrawerTop.Provider key={i + ':' + JSON.stringify(d)} value={top}><DrawerFull.Provider value={FULL.has(d.kind)}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i)}</div></DrawerFull.Provider></DrawerTop.Provider>
   })}</>
 }
 function one(d: DrawerSpec, k: string) {
