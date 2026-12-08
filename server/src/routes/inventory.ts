@@ -26,6 +26,10 @@ const qtyIn = (signed = false) => z.union([z.string(), z.number()]).transform((v
     return d
   } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
 })
+// a counted quantity: zero is a real count (the shelf is empty)
+const countIn = z.union([z.string(), z.number()]).transform((v, ctx) => {
+  try { return parseDec(v, 'Counted quantity', { min: 0, dp: 4, max: '999999999' }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+})
 const costIn = z.union([z.string(), z.number()]).transform((v, ctx) => {
   try { return parseDec(v, 'Unit cost', { min: 0, dp: 4 }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
 })
@@ -67,6 +71,58 @@ function transferActions(p: Principal, t: { status: string; fromBranch: string; 
 
 /** Stock cost and value: finance viewers, or inventory with export rights. Everyone else sees quantities only. */
 const seesCost = (p: Principal) => (p.perms.finance ?? []).includes('view') || (p.perms.inventory ?? []).includes('export')
+
+/** A stock adjustment as posted (also the variance of a stock count). */
+const AdjIn = z.object({
+    date: docDate, wh: z.string().min(1), reason: z.enum(['opening', 'count', 'damage', 'write_off', 'found', 'other']), notes: z.string().max(500).default(''),
+    // optional: the account the value goes to instead of Stock Adjustments (an expense for goods used, an income for goods received free)
+    account: z.string().trim().max(20).optional(), purpose: z.enum(['issue', 'receipt', 'damage', 'count']).optional(), damageType: z.string().trim().max(60).optional(),
+    lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional() })).min(1).max(1000),
+  })
+type AdjBody = z.infer<typeof AdjIn>
+export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: string | undefined) {
+  const w = await warehouse(tx, p.companyId, b.wh)
+  requireBranch(p, w.branchId)
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, b.reason === 'opening' ? 'OPN' : 'ADJ', b.date)
+  let contraAcc: string | undefined
+  if (b.account && b.reason !== 'opening') {
+    const a = (await tx.query<{ type: string; active: boolean; purpose: string | null }>('SELECT type, active, purpose FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.account])).rows[0]
+    if (!a || !a.active) throw badRequest(`Account ${b.account} does not exist.`)
+    if (!['Expense', 'Income', 'Equity'].includes(a.type) || ['inventory', 'cogs', 'sales'].includes(a.purpose ?? '')) throw badRequest(`Account ${b.account} cannot take a stock adjustment; choose an expense or income account.`)
+    contraAcc = b.account
+  }
+  await tx.query('INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by, account, purpose, damage_type) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+    [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId, contraAcc ?? null, b.purpose ?? null, b.damageType || null])
+  const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: b.reason === 'opening' ? 'OPN' : 'ADJ', docId: id, docNo }
+  const contra = b.reason === 'opening' ? 'opening' : 'stock_adjust'
+  const side = (x: PostLine): PostLine => (contraAcc && x.purpose === contra ? { account: contraAcc, debit: x.debit, credit: x.credit, ccDefault: x.ccDefault } : x)
+  const iccs = await itemCostCentres(tx, p.companyId, b.lines.map(l => l.sku))
+  const jl: PostLine[] = []
+  let n = 0
+  for (const l of [...b.lines].sort(bySku)) {
+    const it = await stockItem(tx, p.companyId, l.sku)
+    checkQty(l.qty.abs(), it.decimals, l.sku)
+    let value: Decimal, unit: Decimal
+    if (l.qty.isPos()) {
+      unit = l.unitCost ?? await currentCost(tx, p.companyId, l.sku)
+      value = (await stockIn(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty, unitCost: unit, kind: b.reason === 'opening' ? 'opening' : 'adjust_in', newStock: true, batches: l.batches })).value
+      jl.push({ purpose: 'inventory', debit: value }, { purpose: contra, credit: value, ccDefault: iccs.get(l.sku) ?? null })
+    } else {
+      // Removing stock may name batches (by default earliest expiry first); expired stock can be written off.
+      const out = await stockOut(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty.abs(), kind: 'adjust_out', leavesCompany: true, whName: w.name, allowExpired: true,
+        batches: l.batches?.map(x => ({ batchNo: x.batchNo, qty: x.qty })) })
+      value = out.value; unit = out.unitCost
+      jl.push({ purpose: contra, debit: value, ccDefault: iccs.get(l.sku) ?? null }, { purpose: 'inventory', credit: value })
+    }
+    await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,$3,$4,$5,$6)',
+      [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4)])
+  }
+  const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'adjustment', sourceId: id,
+    narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl.map(side) })
+  await audit(tx, p, 'post', 'adjustment', id, null, { docNo, wh: b.wh, reason: b.reason, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, ip)
+  return { id, docNo, journal: j?.docNo ?? null }
+}
 
 export async function inventoryRoutes(app: FastifyInstance) {
   const db = app.db
@@ -120,6 +176,24 @@ export async function inventoryRoutes(app: FastifyInstance) {
   })
 
   /** Movement ledger for the user's branches: opening quantity, each movement with its document, closing quantity. */
+  /** Serial numbers: where each unit is, or who had it. Limited to the user's branches (by where the unit is or last was). */
+  app.get('/serials', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const q = z.object({ sku: z.string().optional(), q: z.string().max(60).optional() }).parse(req.query)
+    const branches = p.branches === 'all' ? null : p.branches
+    return { rows: (await cq(db, p.companyId,
+      `SELECT s.serial_no AS serial, s.sku, i.name, s.status, s.wh, w.name AS "whName", to_char(s.received_on,'YYYY-MM-DD') AS received, s.in_doc_no AS source,
+              to_char(s.out_date,'YYYY-MM-DD') AS "outDate", s.out_kind AS "outKind", s.out_doc_no AS "outDoc", s.party_id AS "partyId", pa.name AS party, s.transit_doc AS "transitDoc"
+         FROM item_serial s JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku
+         LEFT JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
+         LEFT JOIN warehouse lw ON lw.company_id=s.company_id AND lw.id=s.last_wh
+         LEFT JOIN party pa ON pa.company_id=s.company_id AND pa.id=s.party_id
+        WHERE s.company_id=$1 AND ($2::text IS NULL OR s.sku=$2) AND ($3::text[] IS NULL OR lw.branch_id = ANY($3))
+          AND ($4::text IS NULL OR s.serial_no ILIKE '%' || $4 || '%' OR pa.name ILIKE '%' || $4 || '%')
+        ORDER BY s.sku, s.seq LIMIT 5000`, [p.companyId, q.sku?.toUpperCase() ?? null, branches, q.q?.trim() || null])).rows }
+  })
+
   app.get('/stock-moves', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
@@ -173,58 +247,39 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.post('/adjustments', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'post')
-    const b = z.object({
-      date: docDate, wh: z.string().min(1), reason: z.enum(['opening', 'count', 'damage', 'write_off', 'found', 'other']), notes: z.string().max(500).default(''),
-      // optional: the account the value goes to instead of Stock Adjustments (an expense for goods used, an income for goods received free)
-      account: z.string().trim().max(20).optional(), purpose: z.enum(['issue', 'receipt', 'damage', 'count']).optional(), damageType: z.string().trim().max(60).optional(),
-      lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional() })).min(1).max(1000),
-    }).parse(req.body)
+    const b = AdjIn.parse(req.body)
     if (b.reason === 'opening' && b.lines.some(l => l.qty.isNeg() || !l.unitCost)) throw badRequest('Opening stock lines need a positive quantity and a unit cost.')
     if ((b.reason === 'damage' || b.reason === 'write_off') && b.lines.some(l => l.qty.isPos())) throw badRequest('Damage and write-off only remove stock.')
     const skus = new Set<string>()
     for (const l of b.lines) { if (skus.has(l.sku)) throw badRequest(`${l.sku} is listed twice.`); skus.add(l.sku) }
+    return withCompany(db, p.companyId, tx => postAdjustment(tx, p, b, req.ip))
+  })
+
+  /**
+   * A stock count (functionality list, item 3): what was counted on the shelves of one store. The server reads the book
+   * quantity at the moment of posting, so a sale or receipt in between is not lost, and the differences are posted as
+   * one count adjustment (gains and losses to Stock Adjustments at current cost). Items not counted are left alone.
+   */
+  app.post('/stock-counts', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'post')
+    const b = z.object({ date: docDate, wh: z.string().min(1), notes: z.string().trim().max(500).default(''),
+      counts: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: countIn })).min(1, 'Enter at least one counted quantity.').max(5000) }).parse(req.body)
+    const seen = new Set<string>()
+    for (const c of b.counts) { if (seen.has(c.sku)) throw badRequest(`${c.sku} is counted twice.`); seen.add(c.sku) }
     return withCompany(db, p.companyId, async tx => {
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
-      const id = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, b.reason === 'opening' ? 'OPN' : 'ADJ', b.date)
-      let contraAcc: string | undefined
-      if (b.account && b.reason !== 'opening') {
-        const a = (await tx.query<{ type: string; active: boolean; purpose: string | null }>('SELECT type, active, purpose FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.account])).rows[0]
-        if (!a || !a.active) throw badRequest(`Account ${b.account} does not exist.`)
-        if (!['Expense', 'Income', 'Equity'].includes(a.type) || ['inventory', 'cogs', 'sales'].includes(a.purpose ?? '')) throw badRequest(`Account ${b.account} cannot take a stock adjustment; choose an expense or income account.`)
-        contraAcc = b.account
+      const book = new Map((await tx.query<{ sku: string; on_hand: string }>(
+        'SELECT sku, on_hand FROM stock_balance WHERE company_id=$1 AND wh=$2 AND sku = ANY($3) FOR UPDATE', [p.companyId, b.wh, [...seen]])).rows.map(r => [r.sku, D(r.on_hand)]))
+      const lines = b.counts.map(c => ({ sku: c.sku, qty: c.qty.minus(book.get(c.sku) ?? D(0)) })).filter(l => !l.qty.isZero())
+      const counted = b.counts.map(c => ({ sku: c.sku, book: (book.get(c.sku) ?? D(0)).toFixed(), counted: c.qty.toFixed() }))
+      if (!lines.length) {
+        await audit(tx, p, 'count', 'warehouse', b.wh, null, { date: b.date, items: counted.length, differences: 0 }, req.ip)
+        return { id: null, docNo: null, differences: 0, counted: counted.length }
       }
-      await tx.query('INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by, account, purpose, damage_type) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-        [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId, contraAcc ?? null, b.purpose ?? null, b.damageType || null])
-      const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: b.reason === 'opening' ? 'OPN' : 'ADJ', docId: id, docNo }
-      const contra = b.reason === 'opening' ? 'opening' : 'stock_adjust'
-      const side = (x: PostLine): PostLine => (contraAcc && x.purpose === contra ? { account: contraAcc, debit: x.debit, credit: x.credit, ccDefault: x.ccDefault } : x)
-      const iccs = await itemCostCentres(tx, p.companyId, b.lines.map(l => l.sku))
-      const jl: PostLine[] = []
-      let n = 0
-      for (const l of [...b.lines].sort(bySku)) {
-        const it = await stockItem(tx, p.companyId, l.sku)
-        checkQty(l.qty.abs(), it.decimals, l.sku)
-        let value: Decimal, unit: Decimal
-        if (l.qty.isPos()) {
-          unit = l.unitCost ?? await currentCost(tx, p.companyId, l.sku)
-          value = (await stockIn(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty, unitCost: unit, kind: b.reason === 'opening' ? 'opening' : 'adjust_in', newStock: true, batches: l.batches })).value
-          jl.push({ purpose: 'inventory', debit: value }, { purpose: contra, credit: value, ccDefault: iccs.get(l.sku) ?? null })
-        } else {
-          // Removing stock may name batches (by default earliest expiry first); expired stock can be written off.
-          const out = await stockOut(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty.abs(), kind: 'adjust_out', leavesCompany: true, whName: w.name, allowExpired: true,
-            batches: l.batches?.map(x => ({ batchNo: x.batchNo, qty: x.qty })) })
-          value = out.value; unit = out.unitCost
-          jl.push({ purpose: contra, debit: value, ccDefault: iccs.get(l.sku) ?? null }, { purpose: 'inventory', credit: value })
-        }
-        await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,$3,$4,$5,$6)',
-          [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4)])
-      }
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'adjustment', sourceId: id,
-        narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl.map(side) })
-      await audit(tx, p, 'post', 'adjustment', id, null, { docNo, wh: b.wh, reason: b.reason, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
-      return { id, docNo, journal: j?.docNo ?? null }
+      const r = await postAdjustment(tx, p, { date: b.date, wh: b.wh, reason: 'count', purpose: 'count', notes: b.notes || `Stock count: ${counted.length} items counted, ${lines.length} differences`, lines }, req.ip)
+      return { ...r, differences: lines.length, counted: counted.length }
     })
   })
 

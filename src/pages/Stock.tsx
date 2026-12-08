@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { compoundHint, parseQty } from '../lib/units'
 import { Plus, Printer, ClipboardCheck, AlertTriangle, Search, PackageMinus, PackagePlus, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { countSheet, postStockCount, tracking, expirySummary, receiptsForLanded } from '../lib/stock'
+import { stockCountOnServer, serialsOnServer, type SSerial } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -31,8 +32,10 @@ export function StockEntries() {
 
 /* ---------------- physical count ---------------- */
 export function StockCountPage() {
-  const { idx, act, user, busy, openDrawer } = useApp()
-  const [wh, setWh] = useState(idx.data.warehouses[0]?.id ?? '')
+  const { idx, act, user, busy, openDrawer, server, serverAct, branchesAllowed } = useApp()
+  // on the server a store can be counted only in the user's own branches
+  const whs = server ? idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId)) : idx.data.warehouses
+  const [wh, setWh] = useState(whs[0]?.id ?? '')
   const [counts, setCounts] = useState<Record<string, string>>({})
   const [blind, setBlind] = useState(false)
   const [q, setQ] = useState('')
@@ -43,14 +46,18 @@ export function StockCountPage() {
   const diffs = entered.map(s => ({ ...s, counted: read(s.sku)!, diff: read(s.sku)! - s.book })).filter(s => s.diff !== 0)
   const value = round2(diffs.reduce((s, x) => s + x.diff * x.cost, 0))
   const shown = sheet.filter(s => !q || s.sku.toLowerCase().includes(q.toLowerCase()) || s.name.toLowerCase().includes(q.toLowerCase()) || idx.items.get(s.sku)?.barcode === q)
+  // on the server the differences are worked out there, against the book quantity at the moment of posting
+  const postOnServer = () => void serverAct(() => stockCountOnServer(wh, entered.map(s => ({ sku: s.sku, qty: read(s.sku)! }))),
+    r => r.differences ? `Count posted as ${r.docNo}. ${r.differences} difference${r.differences === 1 ? '' : 's'} booked to Stock Adjustments.` : `Count recorded: all ${r.counted} items match the books, nothing to post.`)
+    .then(r => { if (r) { setCounts({}); if (r.id) openDrawer({ kind: 'ste', id: r.id }) } })
   const post = () => { let id = ''; if (act(d => { id = postStockCount(d, { wh, counts: Object.fromEntries(entered.map(s => [s.sku, read(s.sku)!])) }, user.id).id }, () => `Count posted. ${diffs.length} differences booked to Stock Adjustments.`)) { setCounts({}); openDrawer({ kind: 'ste', id }) } }
   const last = [...(idx.data.stockEntries ?? [])].reverse().find(e => e.purpose === 'Stock Count' && e.wh === wh)
   return (
     <div>
       <PageHeader title="Stock Count" subtitle={<span className="muted">Count what is on the shelves; the differences become gains or losses in one posting. {last ? `Last counted ${fmtDate(last.date)} (${last.no}).` : 'Not counted yet.'}</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} disabled={busy || !entered.length} onClick={post} data-testid="count-post">Post count ({entered.length} counted)</Btn></>} />
+        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} disabled={busy || !entered.length} onClick={server ? postOnServer : post} data-testid="count-post">Post count ({entered.length} counted)</Btn></>} />
       <div className="toolbar slim">
-        <label className="tf"><span>Warehouse</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => { setWh(v); setCounts({}) }} testid="count-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
+        <label className="tf"><span>Warehouse</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => { setWh(v); setCounts({}) }} testid="count-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
         <label className="tf"><span>Find or scan</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="SKU, name or barcode" /></label>
         <label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={blind} onChange={e => setBlind(e.target.checked)} data-testid="count-blind" /> Blind count (hide system quantities)</label>
         <Btn size="sm" onClick={() => setCounts(Object.fromEntries(sheet.map(s => [s.sku, String(s.book)])))} data-testid="count-fill">Fill with system quantities</Btn>
@@ -98,15 +105,23 @@ export function BatchesPage() {
 
 /* ---------------- serial numbers ---------------- */
 export function SerialsPage() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, server } = useApp()
   const tr = useMemo(() => tracking(idx), [idx])
+  // on the server every unit keeps its number for good: read them from there, refreshed when the books change
+  const [sv, setSv] = useState<SSerial[] | null>(null)
+  useEffect(() => { if (server) serialsOnServer().then(setSv, () => setSv([])) }, [server, idx.data])
   const [q, setQ] = useState('')
   const [tab, setTab] = useState('In stock')
   const t = today()
-  const rows: Row[] = tr.units.filter(u => !q || u.serial.toLowerCase().includes(q.toLowerCase()) || (u.out?.party ?? '').toLowerCase().includes(q.toLowerCase()))
-    .map(u => { const st = u.wh ? 'In stock' : u.out?.kind === 'ISSUE' ? 'Sold' : u.out?.kind === 'TRANSFER_OUT' ? 'In transit' : 'Returned'
+  type U = { serial: string; sku: string; wh: string | null; whName: string; received: string; source: string; out?: { date: string; doc: string; party: string; kind: string } }
+  const units: U[] = server
+    ? (sv ?? []).map(s => ({ serial: s.serial, sku: s.sku, wh: s.status === 'in_stock' ? s.wh : null, whName: s.whName ?? '', received: s.received, source: s.source,
+        ...(s.status === 'in_transit' ? { out: { date: '', doc: '', party: '', kind: 'TRANSFER_OUT' } } : s.status === 'out' ? { out: { date: s.outDate ?? '', doc: s.outDoc ?? '', party: s.party ?? '', kind: s.outKind === 'issue' ? 'ISSUE' : 'OTHER' } } : {}) }))
+    : tr.units.map(u => ({ ...u, whName: u.wh ? idx.whs.get(u.wh)?.name ?? '' : '', out: u.out ? { date: u.out.date, doc: u.out.doc, party: u.out.party ?? '', kind: u.out.kind } : undefined }))
+  const rows: Row[] = units.filter(u => !q || u.serial.toLowerCase().includes(q.toLowerCase()) || (u.out?.party ?? '').toLowerCase().includes(q.toLowerCase()))
+    .map(u => { const st = u.wh ? 'In stock' : u.out?.kind === 'ISSUE' ? 'Sold' : u.out?.kind === 'TRANSFER_OUT' ? 'In transit' : server ? 'Written off' : 'Returned'
       const warranty = u.out?.kind === 'ISSUE' ? addDays(u.out.date, 365) : null
-      return { _id: u.serial, serial: u.serial, sku: u.sku, status: st, wh: u.wh ? idx.whs.get(u.wh)?.name : '', received: u.received, source: u.source, sold: u.out?.kind === 'ISSUE' ? u.out.date : null, doc: u.out?.doc ?? '', customer: u.out?.kind === 'ISSUE' ? u.out.party : '', warranty, inWarranty: warranty ? (warranty >= t ? 'Yes' : 'Expired') : '' } })
+      return { _id: u.serial, serial: u.serial, sku: u.sku, status: st, wh: u.whName, received: u.received, source: u.source, sold: u.out?.kind === 'ISSUE' ? u.out.date : null, doc: u.out?.doc ?? '', customer: u.out?.kind === 'ISSUE' ? u.out.party : '', warranty, inWarranty: warranty ? (warranty >= t ? 'Yes' : 'Expired') : '' } })
     .filter(r => q || tab === 'All' || r.status === tab)
   const found = q && rows.length === 1 ? rows[0] : null
   return (
@@ -114,7 +129,7 @@ export function SerialsPage() {
       <PageHeader title="Serial Numbers" subtitle={<span className="muted">Every unit of serial-tracked items ({idx.data.items.filter(i => i.serialTracked).map(i => i.sku).join(', ')}): where it is, who bought it and whether it is still under the 12-month warranty.</span>} />
       <div className="toolbar slim">
         <label className="tf serial-search"><span><Search size={13} /> Look up a serial or customer</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="DB12-2608-00001" data-testid="serial-q" /></label>
-        {!q && <div className="seg" role="tablist">{['In stock', 'Sold', 'In transit', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o} ({tr.units.filter(u => o === 'All' || (o === 'In stock' ? u.wh : o === 'Sold' ? u.out?.kind === 'ISSUE' : u.out?.kind === 'TRANSFER_OUT')).length})</button>)}</div>}
+        {!q && <div className="seg" role="tablist">{['In stock', 'Sold', 'In transit', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o} ({units.filter(u => o === 'All' || (o === 'In stock' ? u.wh : o === 'Sold' ? u.out?.kind === 'ISSUE' : u.out?.kind === 'TRANSFER_OUT')).length})</button>)}</div>}
       </div>
       {found && <Section title={`Serial ${found.serial}`} className="serial-card"><div className="soa-head" data-testid="serial-found">
         <div><small>Item</small><b>{found.sku}</b></div><div><small>Status</small><b>{String(found.status)}</b></div><div><small>Received</small><b>{fmtDate(String(found.received))} · {found.source}</b></div>

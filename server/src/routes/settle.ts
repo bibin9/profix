@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, requireBranch, notFound, badRequest, conflict } from '../access.js'
+import { requirePerm, requireBranch, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
@@ -59,6 +59,108 @@ function takeAdvance(held: { branchId: string; amount: Decimal }[], docBranch: s
 }
 
 interface PRLine { lineNo: number; sku: string; name: string; qty: string; unitPrice: string; vatRate: string; taxCode: string; received: string; billed: string; returned: string; returnUnbilled: string }
+
+/** Send received goods back to the supplier: used by the purchase return screen and by quality (return to supplier). */
+export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string; date: string; reason: string; lines: { lineNo: number; qty: Decimal }[] }, ip?: string) {
+  const po = (await tx.query<{ doc_no: string; supplier_id: string; wh: string; branch_id: string; doc_date: string }>(
+    'SELECT doc_no, supplier_id, wh, branch_id, doc_date::text FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.poId])).rows[0]
+  if (!po) throw notFound('Purchase order')
+  requireBranch(p, po.branch_id)
+  const sup = (await tx.query<{ name: string; vat_treatment: string }>('SELECT name, vat_treatment FROM party WHERE company_id=$1 AND id=$2', [p.companyId, po.supplier_id])).rows[0]!
+  const pl = (await tx.query<PRLine>(
+    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.unit_price AS "unitPrice", l.vat_rate AS "vatRate", l.tax_code AS "taxCode", l.received_qty AS received, l.billed_qty AS billed,
+            l.returned_qty AS returned, l.return_unbilled_qty AS "returnUnbilled"
+       FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no FOR UPDATE OF l`, [p.companyId, b.poId])).rows
+  const want = b.lines.filter(l => l.qty.gt(0))
+  if (!want.length) throw badRequest('Enter a return quantity above zero for at least one line.')
+  const w = await warehouse(tx, p.companyId, po.wh)
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'PRN', b.date)
+  const dnNo = await nextDocNo(tx, p.companyId, 'DBN', b.date)
+  const doc = { companyId: p.companyId, userId: p.userId, date: b.date < po.doc_date ? po.doc_date : b.date, docType: 'PRN', docId: id, docNo, partyId: po.supplier_id }
+  const seen = new Set<number>()
+  const rows: { l: PRLine; qty: Decimal; unbilled: Decimal; billedQty: Decimal; price: Decimal; value: Decimal; unitCost: Decimal; net: Decimal; vat: Decimal; reverse: boolean }[] = []
+  for (const x of [...want].sort((a, c) => a.lineNo - c.lineNo)) {
+    if (seen.has(x.lineNo)) throw badRequest(`Line ${x.lineNo} is listed twice.`)
+    seen.add(x.lineNo)
+    const l = pl.find(y => y.lineNo === x.lineNo)
+    if (!l) throw badRequest(`Line ${x.lineNo} is not on order ${po.doc_no}.`)
+    const it = await stockItem(tx, p.companyId, l.sku)
+    checkQty(x.qty, it.decimals, l.sku)
+    const left = D(l.received).minus(l.returned)
+    if (x.qty.gt(left)) throw conflict(`${l.sku}: only ${left.toFixed()} was received on ${po.doc_no} and not yet returned; you entered ${x.qty.toFixed()}.`)
+    // not billed yet first (it simply comes off the bill), then what was billed (a debit note)
+    const notBilled = D(l.received).minus(l.billed).minus(l.returnUnbilled)
+    const unbilled = Decimal.min(x.qty, Decimal.max(notBilled, 0))
+    const billedQty = x.qty.minus(unbilled)
+    // the billed part at the average price billed for this line (it may differ from the order price)
+    let price = D(l.unitPrice)
+    if (billedQty.gt(0)) {
+      const bl = (await tx.query<{ net: string; qty: string }>(`SELECT COALESCE(sum(bl.net),0) AS net, COALESCE(sum(bl.qty),0) AS qty FROM purchase_bill_line bl JOIN purchase_bill pb ON pb.company_id=bl.company_id AND pb.id=bl.bill_id
+          WHERE bl.company_id=$1 AND pb.po_id=$2 AND bl.po_line_no=$3`, [p.companyId, b.poId, l.lineNo])).rows[0]!
+      if (D(bl.qty).gt(0)) price = D(bl.net).div(bl.qty)
+    }
+    const out = await stockOut(tx, doc, { sku: l.sku, wh: po.wh, qty: x.qty, kind: 'return_out', leavesCompany: true, whName: w.name })
+    const reverse = sup.vat_treatment === 'overseas' || l.taxCode === 'RC'
+    const net = r2(billedQty.mul(price)), vat = r2(net.mul(l.vatRate))
+    rows.push({ l, qty: x.qty, unbilled, billedQty, price, value: out.value, unitCost: out.unitCost, net, vat, reverse })
+  }
+  const grniValue = rows.reduce((s, r) => s.plus(r2(r.unbilled.mul(r.l.unitPrice))), D(0))
+  const net = rows.reduce((s, r) => s.plus(r.net), D(0))
+  const vat = rows.reduce((s, r) => s.plus(r.vat), D(0))
+  const rcVat = rows.reduce((s, r) => r.reverse ? s.plus(r.vat) : s, D(0))
+  const debit = net.plus(vat).minus(rcVat) // what the supplier now owes back or takes off their bills
+  // set the debit note off against the order's open bills, latest first; the rest is due back from the supplier
+  let left = debit, billId: string | null = null
+  const bills = (await tx.query<{ id: string; doc_no: string; total: string; paid: string }>(
+    `SELECT id, doc_no, total, paid FROM purchase_bill WHERE company_id=$1 AND po_id=$2 AND total > paid ORDER BY doc_date DESC, doc_no DESC FOR UPDATE`, [p.companyId, b.poId])).rows
+  for (const x of bills) {
+    if (left.lte(0)) break
+    const a = Decimal.min(left, D(x.total).minus(x.paid))
+    await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, x.id, a.toFixed(2)])
+    billId ??= x.id
+    left = left.minus(a)
+  }
+  const applied = debit.minus(left)
+  await tx.query(`INSERT INTO purchase_return (company_id, id, doc_no, debit_note_no, doc_date, po_id, supplier_id, wh, branch_id, reason, net, vat, total, applied, unbilled, bill_id, posted_by)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+    [p.companyId, id, docNo, dnNo, doc.date, b.poId, po.supplier_id, po.wh, po.branch_id, b.reason, net.plus(grniValue).toFixed(2), vat.toFixed(2), debit.plus(grniValue).toFixed(2), applied.toFixed(2), grniValue.toFixed(2), billId, p.userId])
+  for (const r of rows) {
+    await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, po_line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [p.companyId, id, r.l.lineNo, r.l.sku, r.qty.toFixed(4), r.unbilled.toFixed(4), r.price.toFixed(4), r.unitCost.toFixed(4), r.value.toFixed(2), r2(r.unbilled.mul(r.l.unitPrice)).plus(r.net).toFixed(2), r.vat.toFixed(2)])
+    await tx.query('UPDATE purchase_order_line SET returned_qty = returned_qty + $4, return_unbilled_qty = return_unbilled_qty + $5 WHERE company_id=$1 AND po_id=$2 AND line_no=$3',
+      [p.companyId, b.poId, r.l.lineNo, r.qty.toFixed(4), r.unbilled.toFixed(4)])
+  }
+  // IAS 2: a return reverses the purchase at its cost. The gap between that cost and the average the goods left at
+  // belongs to the stock still held (it was averaged into it on receipt), never below nil; any rest is a price difference.
+  const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
+  let adjust = D(0)
+  for (const r of rows) {
+    const gap = r2(r.unbilled.mul(r.l.unitPrice)).plus(r.net).minus(r.value)
+    if (gap.isZero()) continue
+    const cost = (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, r.l.sku])).rows[0]
+    if (!cost || D(cost.qty).lte(0) || D(cost.avg_cost).mul(cost.qty).minus(gap).lt(0)) continue
+    if (fifo) await addCostToLayers(tx, p.companyId, r.l.sku, gap.neg(), D(cost.qty))
+    else await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, r.l.sku, D(cost.avg_cost).minus(gap.div(cost.qty)).toDecimalPlaces(4).toFixed(4)])
+    adjust = adjust.plus(gap)
+  }
+  const stockValue = rows.reduce((s, r) => s.plus(r.value), D(0)).plus(adjust)
+  // price difference: what the supplier credits (at the price) less the stock taken out (at cost)
+  const diff = grniValue.plus(net).minus(stockValue)
+  const jl: PostLine[] = [
+    { purpose: 'grni', debit: grniValue, partyId: po.supplier_id },
+    { purpose: 'ap', debit: applied, partyId: po.supplier_id },
+    { purpose: 'supplier_advance', debit: left, partyId: po.supplier_id },
+    { purpose: 'inventory', credit: stockValue },
+    { purpose: 'vat_in', credit: vat },
+    { purpose: 'vat_out', debit: rcVat },
+    diff.gt(0) ? { purpose: 'price_diff', credit: diff } : { purpose: 'price_diff', debit: diff.neg() },
+  ]
+  const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: po.branch_id, sourceType: 'purchase_return', sourceId: id,
+    narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name} on ${po.doc_no}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, po.supplier_id), lines: jl })
+  await audit(tx, p, 'post', 'purchase_return', id, null, { docNo, debitNote: dnNo, poId: b.poId, total: debit.plus(grniValue).toFixed(2), lines: rows.map(r => ({ sku: r.l.sku, qty: r.qty.toFixed() })) }, ip)
+  return { id, docNo, debitNoteNo: dnNo, left, journal: j?.docNo ?? null }
+}
 
 /** Advances applied to invoices and bills, and purchase returns with their debit notes. */
 export async function settleRoutes(app: FastifyInstance) {
@@ -193,105 +295,9 @@ export async function settleRoutes(app: FastifyInstance) {
       lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, false) })).min(1).max(500),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const po = (await tx.query<{ doc_no: string; supplier_id: string; wh: string; branch_id: string; doc_date: string }>(
-        'SELECT doc_no, supplier_id, wh, branch_id, doc_date::text FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.poId])).rows[0]
-      if (!po) throw notFound('Purchase order')
-      requireBranch(p, po.branch_id)
-      const sup = (await tx.query<{ name: string; vat_treatment: string }>('SELECT name, vat_treatment FROM party WHERE company_id=$1 AND id=$2', [p.companyId, po.supplier_id])).rows[0]!
-      const pl = (await tx.query<PRLine>(
-        `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.unit_price AS "unitPrice", l.vat_rate AS "vatRate", l.tax_code AS "taxCode", l.received_qty AS received, l.billed_qty AS billed,
-                l.returned_qty AS returned, l.return_unbilled_qty AS "returnUnbilled"
-           FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no FOR UPDATE OF l`, [p.companyId, b.poId])).rows
-      const want = b.lines.filter(l => l.qty.gt(0))
-      if (!want.length) throw badRequest('Enter a return quantity above zero for at least one line.')
-      const w = await warehouse(tx, p.companyId, po.wh)
-      const id = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'PRN', b.date)
-      const dnNo = await nextDocNo(tx, p.companyId, 'DBN', b.date)
-      const doc = { companyId: p.companyId, userId: p.userId, date: b.date < po.doc_date ? po.doc_date : b.date, docType: 'PRN', docId: id, docNo, partyId: po.supplier_id }
-      const seen = new Set<number>()
-      const rows: { l: PRLine; qty: Decimal; unbilled: Decimal; billedQty: Decimal; price: Decimal; value: Decimal; unitCost: Decimal; net: Decimal; vat: Decimal; reverse: boolean }[] = []
-      for (const x of [...want].sort((a, c) => a.lineNo - c.lineNo)) {
-        if (seen.has(x.lineNo)) throw badRequest(`Line ${x.lineNo} is listed twice.`)
-        seen.add(x.lineNo)
-        const l = pl.find(y => y.lineNo === x.lineNo)
-        if (!l) throw badRequest(`Line ${x.lineNo} is not on order ${po.doc_no}.`)
-        const it = await stockItem(tx, p.companyId, l.sku)
-        checkQty(x.qty, it.decimals, l.sku)
-        const left = D(l.received).minus(l.returned)
-        if (x.qty.gt(left)) throw conflict(`${l.sku}: only ${left.toFixed()} was received on ${po.doc_no} and not yet returned; you entered ${x.qty.toFixed()}.`)
-        // not billed yet first (it simply comes off the bill), then what was billed (a debit note)
-        const notBilled = D(l.received).minus(l.billed).minus(l.returnUnbilled)
-        const unbilled = Decimal.min(x.qty, Decimal.max(notBilled, 0))
-        const billedQty = x.qty.minus(unbilled)
-        // the billed part at the average price billed for this line (it may differ from the order price)
-        let price = D(l.unitPrice)
-        if (billedQty.gt(0)) {
-          const bl = (await tx.query<{ net: string; qty: string }>(`SELECT COALESCE(sum(bl.net),0) AS net, COALESCE(sum(bl.qty),0) AS qty FROM purchase_bill_line bl JOIN purchase_bill pb ON pb.company_id=bl.company_id AND pb.id=bl.bill_id
-              WHERE bl.company_id=$1 AND pb.po_id=$2 AND bl.po_line_no=$3`, [p.companyId, b.poId, l.lineNo])).rows[0]!
-          if (D(bl.qty).gt(0)) price = D(bl.net).div(bl.qty)
-        }
-        const out = await stockOut(tx, doc, { sku: l.sku, wh: po.wh, qty: x.qty, kind: 'return_out', leavesCompany: true, whName: w.name })
-        const reverse = sup.vat_treatment === 'overseas' || l.taxCode === 'RC'
-        const net = r2(billedQty.mul(price)), vat = r2(net.mul(l.vatRate))
-        rows.push({ l, qty: x.qty, unbilled, billedQty, price, value: out.value, unitCost: out.unitCost, net, vat, reverse })
-      }
-      const grniValue = rows.reduce((s, r) => s.plus(r2(r.unbilled.mul(r.l.unitPrice))), D(0))
-      const net = rows.reduce((s, r) => s.plus(r.net), D(0))
-      const vat = rows.reduce((s, r) => s.plus(r.vat), D(0))
-      const rcVat = rows.reduce((s, r) => r.reverse ? s.plus(r.vat) : s, D(0))
-      const debit = net.plus(vat).minus(rcVat) // what the supplier now owes back or takes off their bills
-      // set the debit note off against the order's open bills, latest first; the rest is due back from the supplier
-      let left = debit, billId: string | null = null
-      const bills = (await tx.query<{ id: string; doc_no: string; total: string; paid: string }>(
-        `SELECT id, doc_no, total, paid FROM purchase_bill WHERE company_id=$1 AND po_id=$2 AND total > paid ORDER BY doc_date DESC, doc_no DESC FOR UPDATE`, [p.companyId, b.poId])).rows
-      for (const x of bills) {
-        if (left.lte(0)) break
-        const a = Decimal.min(left, D(x.total).minus(x.paid))
-        await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, x.id, a.toFixed(2)])
-        billId ??= x.id
-        left = left.minus(a)
-      }
-      const applied = debit.minus(left)
-      await tx.query(`INSERT INTO purchase_return (company_id, id, doc_no, debit_note_no, doc_date, po_id, supplier_id, wh, branch_id, reason, net, vat, total, applied, unbilled, bill_id, posted_by)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-        [p.companyId, id, docNo, dnNo, doc.date, b.poId, po.supplier_id, po.wh, po.branch_id, b.reason, net.plus(grniValue).toFixed(2), vat.toFixed(2), debit.plus(grniValue).toFixed(2), applied.toFixed(2), grniValue.toFixed(2), billId, p.userId])
-      for (const r of rows) {
-        await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, po_line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-          [p.companyId, id, r.l.lineNo, r.l.sku, r.qty.toFixed(4), r.unbilled.toFixed(4), r.price.toFixed(4), r.unitCost.toFixed(4), r.value.toFixed(2), r2(r.unbilled.mul(r.l.unitPrice)).plus(r.net).toFixed(2), r.vat.toFixed(2)])
-        await tx.query('UPDATE purchase_order_line SET returned_qty = returned_qty + $4, return_unbilled_qty = return_unbilled_qty + $5 WHERE company_id=$1 AND po_id=$2 AND line_no=$3',
-          [p.companyId, b.poId, r.l.lineNo, r.qty.toFixed(4), r.unbilled.toFixed(4)])
-      }
-      // IAS 2: a return reverses the purchase at its cost. The gap between that cost and the average the goods left at
-      // belongs to the stock still held (it was averaged into it on receipt), never below nil; any rest is a price difference.
-      const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
-      let adjust = D(0)
-      for (const r of rows) {
-        const gap = r2(r.unbilled.mul(r.l.unitPrice)).plus(r.net).minus(r.value)
-        if (gap.isZero()) continue
-        const cost = (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, r.l.sku])).rows[0]
-        if (!cost || D(cost.qty).lte(0) || D(cost.avg_cost).mul(cost.qty).minus(gap).lt(0)) continue
-        if (fifo) await addCostToLayers(tx, p.companyId, r.l.sku, gap.neg(), D(cost.qty))
-        else await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, r.l.sku, D(cost.avg_cost).minus(gap.div(cost.qty)).toDecimalPlaces(4).toFixed(4)])
-        adjust = adjust.plus(gap)
-      }
-      const stockValue = rows.reduce((s, r) => s.plus(r.value), D(0)).plus(adjust)
-      // price difference: what the supplier credits (at the price) less the stock taken out (at cost)
-      const diff = grniValue.plus(net).minus(stockValue)
-      const jl: PostLine[] = [
-        { purpose: 'grni', debit: grniValue, partyId: po.supplier_id },
-        { purpose: 'ap', debit: applied, partyId: po.supplier_id },
-        { purpose: 'supplier_advance', debit: left, partyId: po.supplier_id },
-        { purpose: 'inventory', credit: stockValue },
-        { purpose: 'vat_in', credit: vat },
-        { purpose: 'vat_out', debit: rcVat },
-        diff.gt(0) ? { purpose: 'price_diff', credit: diff } : { purpose: 'price_diff', debit: diff.neg() },
-      ]
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: po.branch_id, sourceType: 'purchase_return', sourceId: id,
-        narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name} on ${po.doc_no}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, po.supplier_id), lines: jl })
-      await audit(tx, p, 'post', 'purchase_return', id, null, { docNo, debitNote: dnNo, poId: b.poId, total: debit.plus(grniValue).toFixed(2), lines: rows.map(r => ({ sku: r.l.sku, qty: r.qty.toFixed() })) }, req.ip)
-      const out = (await readPR(tx, p.companyId, id))[0]
-      return { ...out, refundDue: left.toFixed(2), journal: j?.docNo ?? null }
+      const r = await postPurchaseReturn(tx, p, b, req.ip)
+      const out = (await readPR(tx, p.companyId, r.id))[0]
+      return { ...out, refundDue: r.left.toFixed(2), journal: r.journal }
     })
   })
 }

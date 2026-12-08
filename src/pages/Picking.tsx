@@ -1,19 +1,25 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ClipboardList, PackageCheck, PackageSearch, Truck, Printer } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { awaitingApproval, cancelPickList, confirmPicked, createPickList, deliverPickList, readyToPick, type PickList } from '../lib/picking'
 import { soOutstanding } from '../lib/engine'
 import { printHtml } from '../lib/printDoc'
-import { DataTable } from '../components/DataTable'
+import { DataTable, type Col } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { fmtDate } from '../lib/util'
+import { pickListsOnServer, createPickListOnServer, pickedOnServer, deliverPickListOnServer, cancelPickListOnServer, type SPickList, type SPickReady } from '../lib/server'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const tone = (s: string) => (s === 'Delivered' ? 'green' : s === 'Picked' ? 'blue' : s === 'Cancelled' ? 'neutral' : 'amber') as 'green' | 'blue' | 'neutral' | 'amber'
 
 /** Inventory › Pick Lists: one walk round the warehouse for several orders, in shelf order. */
 export function PickListsPage() {
+  const { server } = useApp()
+  return server ? <ServerPickLists /> : <DemoPickLists />
+}
+
+function DemoPickLists() {
   const { idx, act, user, busy, can, prefs, openDrawer } = useApp()
   const d = idx.data
   const whs = d.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
@@ -79,6 +85,93 @@ export function PickListsPage() {
           { key: 'no', label: 'Pick list' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'wh', label: 'Warehouse' }, { key: 'orders', label: 'Orders' }, { key: 'lines', label: 'Lines', type: 'num' }, { key: 'units', label: 'Units', type: 'qty' },
           { key: 'status', label: 'Status', render: r => <Badge tone={tone(String(r.status))}>{String(r.status)}</Badge> },
         ]} rows={lists.map(p => ({ _id: p.id, no: p.no, date: p.date, wh: whName(p.wh), orders: p.soIds.map(soNo).join(', '), lines: p.lines.length, units: p.lines.reduce((s, l) => s + (l.picked ?? l.qty), 0), status: p.status }))}
+          onRowClick={r => { setOpen(String(r._id)); setPicked({}) }} empty="No pick lists yet. Tick orders above and click Create pick list." /></div>
+        <p className="small muted">Shelf codes read aisle, rack and level: C-02-1 is aisle C, rack 2, bottom level.</p>
+      </Section>
+    </div>
+  )
+}
+
+/** The same screen on the server: the lists, the orders ready to pick and every step are the server's. The buttons shown
+    are the steps the server says this user can take next. */
+function ServerPickLists() {
+  const { idx, busy, prefs, openDrawer, serverAct, branchesAllowed, can } = useApp()
+  const d = idx.data
+  const whs = d.warehouses.filter(w => (branchesAllowed === 'all' || branchesAllowed.includes(w.branchId)) && (prefs.branch === 'all' || w.branchId === prefs.branch))
+  const [wh, setWh] = useState(prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? '')
+  const [data, setData] = useState<{ lists: SPickList[]; ready: SPickReady[] } | null>(null)
+  const [ticked, setTicked] = useState<string[]>([])
+  const [open, setOpen] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Record<string, string>>({})
+  useEffect(() => { if (wh) pickListsOnServer(wh).then(setData, () => setData({ lists: [], ready: [] })) }, [wh, idx.data])
+  const lists = data?.lists ?? [], ready = data?.ready ?? []
+  const sel = lists.find(p => p.id === open)
+  const whName = (id: string) => d.warehouses.find(w => w.id === id)?.name ?? id
+  const n = (x: string | null) => Number(x ?? 0)
+  // one row per item on the sheet, in shelf order, with the orders it is for
+  const bySku = (p: SPickList) => {
+    const m = new Map<string, { sku: string; name: string; uom: string; bin: string; batch: string; qty: number; short: number; picked: number | null; orders: string[] }>()
+    for (const l of p.lines) {
+      const x = m.get(l.sku) ?? { sku: l.sku, name: l.name, uom: l.uom, bin: l.bin, batch: l.batchNo ?? '', qty: 0, short: 0, picked: l.picked === null ? null : 0, orders: [] }
+      x.qty += n(l.qty); x.short += n(l.short); if (l.picked !== null) x.picked = (x.picked ?? 0) + n(l.picked)
+      const q = l.picked !== null ? n(l.picked) : n(l.qty); if (q) x.orders.push(`${l.soNo} × ${q}`)
+      m.set(l.sku, x)
+    }
+    return [...m.values()].sort((a, b) => a.bin.localeCompare(b.bin) || a.sku.localeCompare(b.sku))
+  }
+  const orders = (p: SPickList) => [...new Map(p.lines.map(l => [l.soId, `${l.soNo} (${l.customer})`])).values()]
+  const printSheet = (p: SPickList) => printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.docNo}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
+<h1>Pick list ${esc(p.docNo)}</h1><p>${esc(p.whName)} · ${fmtDate(p.date)} · Orders: ${orders(p).map(esc).join(', ')}</p>
+<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${bySku(p).map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(l.name)}</td><td>${esc(l.batch)}</td><td class="n">${l.qty} ${esc(l.uom)}</td><td></td><td>${esc(l.orders.join(', '))}</td></tr>`).join('')}</tbody></table>
+<p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
+  const create = () => void serverAct(() => createPickListOnServer(wh, ticked), r => `Pick list ${r.docNo} created for ${ticked.length} order${ticked.length === 1 ? '' : 's'}.`).then(r => { if (r) { setTicked([]); setOpen(r.id); setPicked({}) } })
+  const confirm = (p: SPickList) => void serverAct(() => pickedOnServer(p.id, Object.fromEntries(bySku(p).map(l => [l.sku, Number(picked[l.sku] ?? l.qty)]))), 'Picking confirmed. Short items are taken off the latest orders.')
+  const deliver = (p: SPickList) => void serverAct(() => deliverPickListOnServer(p.id), r => `Delivered: ${r.invoices.map(x => `${x.invoiceNo} with ${x.deliveryNo}`).join(', ')}.`)
+  const cancel = (p: SPickList) => void serverAct(() => cancelPickListOnServer(p.id), 'Pick list cancelled. The orders are ready to pick again.')
+  const invoices = (p: SPickList) => [...new Map(p.lines.filter(l => l.invoiceId).map(l => [l.invoiceId!, l.invoiceNo ?? ''])).entries()]
+  return (
+    <div>
+      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers and invoices every order on it.</span>}
+        actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]); setOpen(null) }} aria-label="Warehouse" data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<PackageSearch size={18} />} label="Orders ready to pick" value={String(ready.length)} sub={whName(wh)} testid="pick-ready" />
+        <Kpi icon={<ClipboardList size={18} />} label="Open pick lists" value={String(lists.filter(p => p.status === 'Open').length)} sub="being picked" />
+        <Kpi icon={<PackageCheck size={18} />} label="Picked, to deliver" value={String(lists.filter(p => p.status === 'Picked').length)} sub="waiting for the van" />
+        <Kpi icon={<Truck size={18} />} label="Delivered" value={String(lists.filter(p => p.status === 'Delivered').length)} sub="pick lists" />
+      </div>
+
+      <Section title="Orders ready to pick" actions={can('inventory', 'post') ? <Btn variant="primary" disabled={busy || !ticked.length} onClick={create} data-testid="pick-create">Create pick list ({ticked.length})</Btn> : undefined}>
+        <div data-testid="pick-ready-list"><DataTable compact cols={([
+          { key: 'tick', label: '', noSort: true, noCsv: true, render: r => <input type="checkbox" aria-label={`Pick ${r.no}`} onClick={e => e.stopPropagation()} checked={ticked.includes(String(r._id))} onChange={e => setTicked(e.target.checked ? [...ticked, String(r._id)] : ticked.filter(x => x !== r._id))} data-testid={`pick-tick-${r.no}`} /> },
+          { key: 'no', label: 'Sales order' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'cust', label: 'Customer' },
+          { key: 'items', label: 'To deliver' }, { key: 'value', label: 'Value', type: 'aed' },
+        ] as Col[]).filter(c => c.key !== 'tick' || can('inventory', 'post'))} rows={ready.map(s => ({ _id: s.id, no: s.docNo, date: s.date, cust: s.customer, items: s.lines.map(l => `${l.sku} × ${n(l.qty)}`).join(', '), value: s.lines.reduce((t, l) => t + n(l.value), 0) }))}
+          onRowClick={r => openDrawer({ kind: 'so', id: String(r._id) })} empty="No orders waiting to be picked in this warehouse." /></div>
+        {ready.length > 1 && can('inventory', 'post') && <button className="link small" onClick={() => setTicked(ready.map(s => s.id))} data-testid="pick-all">Tick all {ready.length}</button>}
+      </Section>
+
+      {sel && <Section title={<>{sel.docNo} · {sel.whName} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+        <p className="small muted">Orders: {orders(sel).join(', ')}. Walk the shelves in this order.</p>
+        <div className="table-wrap"><table className="dt" data-testid="pick-lines">
+          <thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th className="num">To pick</th><th className="num">Picked</th><th>For orders</th></tr></thead>
+          <tbody>{bySku(sel).map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {l.name}</td><td>{l.batch}</td>
+            <td className="num">{l.qty}{l.short > 0 && <small className="bad-text"> ({l.short} short of stock)</small>}</td>
+            <td className="num">{sel.actions.includes('confirm') ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
+            <td className="small">{l.orders.join(', ')}</td></tr>)}</tbody>
+        </table></div>
+        <div className="inline-form">
+          {sel.actions.includes('confirm') && <Btn variant="primary" disabled={busy} onClick={() => confirm(sel)} data-testid="pick-confirm">Confirm picked</Btn>}
+          {sel.actions.includes('deliver') && <Btn variant="primary" disabled={busy} onClick={() => deliver(sel)} data-testid="pick-deliver">Deliver and invoice</Btn>}
+          {sel.actions.includes('cancel') && <Btn disabled={busy} onClick={() => cancel(sel)} data-testid="pick-cancel">Cancel pick list</Btn>}
+          {sel.status === 'Delivered' && <span className="small" data-testid="pick-invoices">Invoices: {invoices(sel).map(([id, no], i) => <span key={id}>{i > 0 && ', '}<button className="link small" onClick={() => openDrawer({ kind: 'invoice', id })}>{no}</button></span>)}</span>}
+        </div>
+      </Section>}
+
+      <Section title="Pick lists">
+        <div data-testid="pick-list"><DataTable compact cols={[
+          { key: 'no', label: 'Pick list' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'wh', label: 'Warehouse' }, { key: 'orders', label: 'Orders' }, { key: 'lines', label: 'Lines', type: 'num' }, { key: 'units', label: 'Units', type: 'qty' },
+          { key: 'status', label: 'Status', render: r => <Badge tone={tone(String(r.status))}>{String(r.status)}</Badge> },
+        ]} rows={lists.map(p => ({ _id: p.id, no: p.docNo, date: p.date, wh: p.whName, orders: [...new Set(p.lines.map(l => l.soNo))].join(', '), lines: bySku(p).length, units: bySku(p).reduce((s, l) => s + (l.picked ?? l.qty), 0), status: p.status }))}
           onRowClick={r => { setOpen(String(r._id)); setPicked({}) }} empty="No pick lists yet. Tick orders above and click Create pick list." /></div>
         <p className="small muted">Shelf codes read aisle, rack and level: C-02-1 is aisle C, rack 2, bottom level.</p>
       </Section>

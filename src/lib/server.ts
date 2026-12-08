@@ -800,3 +800,34 @@ export const fileVatReturnOnServer = (b: { periodId: string; label: string; from
 export const payVatReturnOnServer = (id: string, bankAccount: string) => api<{ ok: true }>('POST', `/vat-returns/${encodeURIComponent(id)}/pay`, { bankAccount })
 export const bankStatementOnServer = (account: string, statementDate: string, statementBalance: number) => api<{ ok: true }>('PUT', `/bank-recs/${encodeURIComponent(account)}`, { statementDate, statementBalance: dec(statementBalance, 2) })
 export const bankClearOnServer = (account: string, key: string) => api<{ cleared: boolean }>('POST', `/bank-recs/${encodeURIComponent(account)}/toggle`, { key })
+
+/* ---------------- stock count, serials, pick lists (item 3) ---------------- */
+/** What was counted in one store: the server posts only the differences, against the book quantity at that moment. */
+/** One unit of a serial-tracked item as the server keeps it. */
+export interface SSerial { serial: string; sku: string; name: string; status: 'in_stock' | 'in_transit' | 'out'; wh: string | null; whName: string | null; received: string; source: string
+  outDate: string | null; outKind: string | null; outDoc: string | null; partyId: string | null; party: string | null; transitDoc: string | null }
+export const serialsOnServer = () => api<{ rows: SSerial[] }>('GET', '/serials').then(r => r.rows)
+/** A pick list as the server keeps it: one line per order line, with what was picked and the invoice it went on. */
+export interface SPickLine { soId: string; soNo: string; customer: string; soLineNo: number; sku: string; name: string; uom: string; bin: string; batchNo: string | null; qty: string; short: string; picked: string | null; invoiceId: string | null; invoiceNo: string | null }
+export interface SPickList { id: string; docNo: string; date: string; wh: string; whName: string; branchId: string; status: 'Open' | 'Picked' | 'Delivered' | 'Cancelled'; picker: string; pickedOn: string | null; deliveredOn: string | null; lines: SPickLine[]; actions: string[] }
+export interface SPickReady { id: string; docNo: string; date: string; customer: string; wh: string; lines: { lineNo: number; sku: string; qty: string; value: string }[] }
+export const pickListsOnServer = (wh?: string) => api<{ lists: SPickList[]; ready: SPickReady[] }>('GET', `/pick-lists${wh ? `?wh=${encodeURIComponent(wh)}` : ''}`)
+export const createPickListOnServer = (wh: string, soIds: string[]) => api<SPickList>('POST', '/pick-lists', { wh, soIds })
+export const pickedOnServer = (id: string, picked: Record<string, number>) => api<SPickList>('POST', `/pick-lists/${id}/picked`, { picked })
+export const deliverPickListOnServer = (id: string) => api<SPickList & { invoices: { invoiceNo: string; deliveryNo: string }[] }>('POST', `/pick-lists/${id}/deliver`, {})
+export const cancelPickListOnServer = (id: string) => api<SPickList>('POST', `/pick-lists/${id}/cancel`, {})
+/** Quality on the server: receipts waiting for inspection, inspections and non-conformance reports. */
+export interface SQcParam { name: string; kind: 'range' | 'check'; min?: number; max?: number; unit?: string }
+export interface SQcTemplate { id: string; name: string; category: string; params: SQcParam[] }
+export interface SQcWaiting { receiptId: string; receiptNo: string; date: string; poId: string; poNo: string; supplierId: string; supplier: string; wh: string; sku: string; name: string; category: string; qty: string }
+export interface SInspection { id: string; docNo: string; date: string; type: string; sku: string; name: string; lotQty: string; sample: number; receiptNo: string | null; supplier: string | null; wh: string; refNo: string; template: string
+  readings: { param: string; value: number | boolean | null; ok: boolean }[]; rejectedQty: string; result: 'Accepted' | 'Rejected' | 'Partly accepted'; note: string; by: string | null }
+export interface SNcr { id: string; docNo: string; date: string; sku: string; name: string; qty: string; supplierId: string | null; supplier: string | null; wh: string; problem: string; severity: 'Minor' | 'Major' | 'Critical'; due: string
+  status: 'Open' | 'Action taken' | 'Closed'; disposition: string | null; rootCause: string | null; action: string | null; outDocNo: string | null; actions: string[] }
+export const qualityOnServer = () => api<{ templates: SQcTemplate[]; waiting: SQcWaiting[]; inspections: SInspection[]; ncrs: SNcr[]; canInspect: boolean }>('GET', '/quality')
+export const inspectOnServer = (b: { type: string; receiptId?: string; sku: string; wh?: string; lotQty?: number; refNo?: string; readings: Record<string, number | boolean | null>; rejectedQty: number; note: string }) =>
+  api<{ id: string; docNo: string; result: string; sample: number; ncrNo: string | null }>('POST', '/quality/inspections', b)
+export const decideNcrOnServer = (id: string, b: { disposition: string; rootCause: string; action: string }) => api<{ outDocNo: string | null }>('POST', `/quality/ncrs/${id}/decide`, b)
+export const closeNcrOnServer = (id: string, verification: string) => api('POST', `/quality/ncrs/${id}/close`, { verification })
+export const stockCountOnServer = (wh: string, counts: { sku: string; qty: number }[]) =>
+  api<{ id: string | null; docNo: string | null; differences: number; counted: number }>('POST', '/stock-counts', { wh, counts: counts.map(c => ({ sku: c.sku, qty: dec(c.qty) })) })

@@ -117,10 +117,59 @@ export interface BatchIn { batchNo: string; qty: Decimal; mfgDate?: string | nul
 export interface BatchOut { batchNo: string; qty: Decimal }
 
 async function batchInfo(tx: Tx, companyId: string, sku: string) {
-  const r = await tx.query<{ batch_tracked: boolean; has_expiry: boolean; on: boolean }>(
-    `SELECT i.batch_tracked, i.has_expiry, c.batch_tracking AS on FROM item i JOIN company c ON c.id=i.company_id WHERE i.company_id=$1 AND i.sku=$2`, [companyId, sku])
+  const r = await tx.query<{ batch_tracked: boolean; has_expiry: boolean; on: boolean; serial_tracked: boolean; serial_prefix: string }>(
+    `SELECT i.batch_tracked, i.has_expiry, c.batch_tracking AS on, i.serial_tracked, i.serial_prefix FROM item i JOIN company c ON c.id=i.company_id WHERE i.company_id=$1 AND i.sku=$2`, [companyId, sku])
   const x = r.rows[0]
-  return { tracked: !!x && x.on && x.batch_tracked, hasExpiry: !!x?.has_expiry }
+  return { tracked: !!x && x.on && x.batch_tracked, hasExpiry: !!x?.has_expiry, serial: !!x?.serial_tracked, prefix: x?.serial_prefix ?? '' }
+}
+
+/* ---- Serial numbers ----------------------------------------------------------------------------------------
+ * A serial-tracked item has one item_serial row per unit. New stock gets the next numbers
+ * (PREFIX-YYMM-00001, numbered per item); stock going out takes the oldest units in that warehouse
+ * first; a transfer holds its units in transit until received; a customer return brings back the
+ * units that customer last had. Stock from before serials were kept has no rows, so a unit that
+ * cannot be found is simply not numbered rather than refused. */
+function wholeUnits(sku: string, qty: Decimal) {
+  if (!qty.isInteger()) throw badRequest(`${sku} has serial numbers and is counted in whole units.`)
+  return qty.toNumber()
+}
+async function newSerials(tx: Tx, d: MoveDoc, sku: string, prefix: string, wh: string, n: number) {
+  if (n <= 0) return
+  const top = (await tx.query<{ m: number }>('SELECT COALESCE(max(seq),0)::int AS m FROM item_serial WHERE company_id=$1 AND sku=$2', [d.companyId, sku])).rows[0]!.m
+  const head = `${(prefix.trim() || sku).toUpperCase().replace(/[^A-Z0-9]/g, '')}-${d.date.slice(2, 4)}${d.date.slice(5, 7)}-`
+  await tx.query(`INSERT INTO item_serial (company_id, serial_no, sku, seq, status, wh, received_on, in_doc_type, in_doc_no, last_wh)
+                  SELECT $1, $2 || lpad((s)::text, 5, '0'), $3, s, 'in_stock', $4, $5, $6, $7, $4 FROM generate_series($8::int, $9::int) s`,
+    [d.companyId, head, sku, wh, d.date, d.docType, d.docNo, top + 1, top + n])
+}
+/** Lock and return up to n units matching a condition, in the given order. */
+async function pickUnits(tx: Tx, companyId: string, sku: string, where: string, order: string, args: unknown[], n: number) {
+  if (n <= 0) return [] as string[]
+  return (await tx.query<{ serial_no: string }>(`SELECT serial_no FROM item_serial WHERE company_id=$1 AND sku=$2 AND ${where} ORDER BY ${order} LIMIT ${n} FOR UPDATE`,
+    [companyId, sku, ...args])).rows.map(r => r.serial_no)
+}
+async function serialsIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; kind: string }, prefix: string) {
+  let n = wholeUnits(f.sku, f.qty)
+  if (f.kind === 'transfer_in') {
+    const u = await pickUnits(tx, d.companyId, f.sku, `status='in_transit' AND transit_doc=$3`, 'seq', [d.docId], n)
+    await tx.query(`UPDATE item_serial SET status='in_stock', wh=$3, last_wh=$3, transit_doc=NULL WHERE company_id=$1 AND serial_no = ANY($2)`, [d.companyId, u, f.wh])
+    return
+  }
+  if (f.kind === 'return_in') {
+    const u = await pickUnits(tx, d.companyId, f.sku, `status='out' AND out_kind='issue' AND party_id IS NOT DISTINCT FROM $3`, 'out_date DESC, seq DESC', [d.partyId ?? null], n)
+    await tx.query(`UPDATE item_serial SET status='in_stock', wh=$3, last_wh=$3, out_date=NULL, out_kind=NULL, out_doc_type=NULL, out_doc_id=NULL, out_doc_no=NULL, party_id=NULL
+                     WHERE company_id=$1 AND serial_no = ANY($2)`, [d.companyId, u, f.wh])
+    n -= u.length
+  }
+  await newSerials(tx, d, f.sku, prefix, f.wh, n)
+}
+async function serialsOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; kind: string }) {
+  const u = await pickUnits(tx, d.companyId, f.sku, `wh=$3 AND status='in_stock'`, 'seq', [f.wh], wholeUnits(f.sku, f.qty))
+  if (!u.length) return
+  if (f.kind === 'transfer_out')
+    await tx.query(`UPDATE item_serial SET status='in_transit', wh=NULL, last_wh=$3, transit_doc=$4 WHERE company_id=$1 AND serial_no = ANY($2)`, [d.companyId, u, f.wh, d.docId])
+  else
+    await tx.query(`UPDATE item_serial SET status='out', wh=NULL, last_wh=$3, out_date=$4, out_kind=$5, out_doc_type=$6, out_doc_id=$7, out_doc_no=$8, party_id=$9 WHERE company_id=$1 AND serial_no = ANY($2)`,
+      [d.companyId, u, f.wh, d.date, f.kind, d.docType, d.docId, d.docNo, d.partyId ?? null])
 }
 
 /** Batches on a line must add up to the line, each batch once. */
@@ -175,6 +224,7 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
     const avg = q0.lte(0) ? r4(f.unitCost) : r4(q0.mul(a0).plus(f.qty.mul(f.unitCost)).div(q1))
     await tx.query('UPDATE item_cost SET qty=$3, avg_cost=$4 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, q1.toFixed(4), avg.toFixed(4)])
   }
+  if (bi.serial) await serialsIn(tx, d, f, bi.prefix)
   const bal = await lockBalance(tx, d.companyId, f.sku, f.wh)
   const onHand = D(bal.on_hand).plus(f.qty)
   await tx.query('UPDATE stock_balance SET on_hand=$4, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3', [d.companyId, f.sku, f.wh, onHand.toFixed(4)])
@@ -253,6 +303,7 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
     fifoTotal = await consumeLayers(tx, d.companyId, f.sku, f.qty, unit)
     unit = r4(fifoTotal.div(f.qty))
   }
+  if (bi.serial) await serialsOut(tx, d, f)
   if (f.leavesCompany)
     await tx.query('UPDATE item_cost SET qty = qty - $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4)])
   if (fifoTotal) await refreshFifoAverage(tx, d.companyId, f.sku)

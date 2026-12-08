@@ -282,7 +282,7 @@ async function receiveWithInvoice(tx: Tx, p: Principal, f: { date: string; custo
 }
 
 /** Deliver an invoice's stock lines (all that is left, or the lines given): the delivery note, stock out (the order's reservation first), Dr COGS / Cr Inventory. */
-async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date: string; vehicle: string; lines?: { lineNo: number; qty: Decimal; batches?: { batchNo: string; qty: Decimal }[] }[] }, ip?: string) {
+export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date: string; vehicle: string; lines?: { lineNo: number; qty: Decimal; batches?: { batchNo: string; qty: Decimal }[] }[] }, ip?: string) {
   const v0 = await readInvoice(tx, p.companyId, id)
   if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
   requireBranch(p, v0.branchId)
@@ -346,6 +346,47 @@ async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date: strin
   await audit(tx, p, 'deliver', 'sales_invoice', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   const after = (await readInvoice(tx, p.companyId, id))!
   return { id: did, docNo, journal: j?.docNo ?? null }
+}
+
+/** Invoice all or part of a confirmed order (the order's own amounts, in proportion). Used by the order screen and pick lists. */
+export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: string; lines?: { lineNo: number; qty: Decimal }[]; saleType?: 'cash' | 'credit'; salesmanId?: string;
+  payment?: { bankAccount: string; amount: Decimal; reference: string } }, ip?: string) {
+  const o0 = await readSO(tx, p.companyId, id)
+  if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Sales order')
+  const st = (await tx.query(`SELECT status FROM sales_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
+  if (st !== 'confirmed' && st !== 'partly_invoiced') throw conflict(st === 'draft' ? 'Confirm the order before invoicing it.' : `A ${st.replace('_', ' ')} order cannot be invoiced.`)
+  const o = (await readSO(tx, p.companyId, id))!
+  const c = await customer(tx, p.companyId, o.customerId)
+  const want = b.lines ?? o.lines.filter(l => D(l.toInvoice).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toInvoice) }))
+  if (!want.length) throw conflict('Everything on this order has been invoiced.')
+  const seen = new Set<number>()
+  const lines = []
+  for (const w of want) {
+    if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
+    seen.add(w.lineNo)
+    const l = o.lines.find(x => x.lineNo === w.lineNo)
+    if (!l) throw badRequest(`Line ${w.lineNo} is not on this order.`)
+    if (w.qty.gt(l.toInvoice)) throw conflict(`${l.sku}: only ${D(l.toInvoice).toFixed()} is left to invoice; you entered ${w.qty.toFixed()}.`)
+    const prior = (await tx.query(`SELECT COALESCE(sum(il.net),0) AS net, COALESCE(sum(il.vat),0) AS vat, COALESCE(sum(il.discount),0) AS disc FROM sales_invoice_line il JOIN sales_invoice v ON v.company_id=il.company_id AND v.id=il.invoice_id
+                                     WHERE il.company_id=$1 AND v.so_id=$2 AND il.so_line_no=$3`, [p.companyId, id, l.lineNo])).rows[0]
+    const last = w.qty.eq(l.toInvoice)
+    const share = w.qty.div(l.qty)
+    const net = last ? D(l.net).minus(prior.net) : r2(D(l.net).mul(share))
+    const vat = last ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
+    const discount = last ? D(l.discount).minus(prior.disc) : r2(D(l.discount).mul(share))
+    if (l.kind === 'stock') checkQty(w.qty, (await stockItem(tx, p.companyId, l.sku)).decimals, l.sku)
+    lines.push({ soLineNo: l.lineNo, sku: l.sku, description: l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice: D(l.unitPrice), discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat })
+    await tx.query(`UPDATE sales_line SET invoiced_qty = invoiced_qty + $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, w.qty.toFixed(4)])
+  }
+  const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]?.created_by
+  const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : (soBy ?? p.userId)
+  const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm, fx: [o.currency ?? null, o.fxRate ?? null] })
+  if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: o.branchId, payment: b.payment })
+  const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])).rows[0].left
+  await tx.query(`UPDATE sales_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'invoiced' : 'partly_invoiced'])
+  await audit(tx, p, 'invoice', 'sales_order', id, { status: st }, { invoice: inv.docNo, total: inv.total.toFixed(2) }, ip)
+  const v = (await readInvoice(tx, p.companyId, inv.id))!
+  return { ...v, actions: invoiceActions(p, v), journal: inv.journal }
 }
 
 export async function salesRoutes(app: FastifyInstance) {
@@ -597,44 +638,7 @@ export async function salesRoutes(app: FastifyInstance) {
     requireSell(p)
     const id = (req.params as { id: string }).id
     const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true) })).optional(), ...SaleIn }).parse(req.body ?? {})
-    return withCompany(db, p.companyId, async tx => {
-      const o0 = await readSO(tx, p.companyId, id)
-      if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Sales order')
-      const st = (await tx.query(`SELECT status FROM sales_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
-      if (st !== 'confirmed' && st !== 'partly_invoiced') throw conflict(st === 'draft' ? 'Confirm the order before invoicing it.' : `A ${st.replace('_', ' ')} order cannot be invoiced.`)
-      const o = (await readSO(tx, p.companyId, id))!
-      const c = await customer(tx, p.companyId, o.customerId)
-      const want = b.lines ?? o.lines.filter(l => D(l.toInvoice).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toInvoice) }))
-      if (!want.length) throw conflict('Everything on this order has been invoiced.')
-      const seen = new Set<number>()
-      const lines = []
-      for (const w of want) {
-        if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
-        seen.add(w.lineNo)
-        const l = o.lines.find(x => x.lineNo === w.lineNo)
-        if (!l) throw badRequest(`Line ${w.lineNo} is not on this order.`)
-        if (w.qty.gt(l.toInvoice)) throw conflict(`${l.sku}: only ${D(l.toInvoice).toFixed()} is left to invoice; you entered ${w.qty.toFixed()}.`)
-        const prior = (await tx.query(`SELECT COALESCE(sum(il.net),0) AS net, COALESCE(sum(il.vat),0) AS vat, COALESCE(sum(il.discount),0) AS disc FROM sales_invoice_line il JOIN sales_invoice v ON v.company_id=il.company_id AND v.id=il.invoice_id
-                                         WHERE il.company_id=$1 AND v.so_id=$2 AND il.so_line_no=$3`, [p.companyId, id, l.lineNo])).rows[0]
-        const last = w.qty.eq(l.toInvoice)
-        const share = w.qty.div(l.qty)
-        const net = last ? D(l.net).minus(prior.net) : r2(D(l.net).mul(share))
-        const vat = last ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
-        const discount = last ? D(l.discount).minus(prior.disc) : r2(D(l.discount).mul(share))
-        if (l.kind === 'stock') checkQty(w.qty, (await stockItem(tx, p.companyId, l.sku)).decimals, l.sku)
-        lines.push({ soLineNo: l.lineNo, sku: l.sku, description: l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice: D(l.unitPrice), discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat })
-        await tx.query(`UPDATE sales_line SET invoiced_qty = invoiced_qty + $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, w.qty.toFixed(4)])
-      }
-      const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]?.created_by
-      const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : (soBy ?? p.userId)
-      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm, fx: [o.currency ?? null, o.fxRate ?? null] })
-      if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: o.branchId, payment: b.payment })
-      const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])).rows[0].left
-      await tx.query(`UPDATE sales_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'invoiced' : 'partly_invoiced'])
-      await audit(tx, p, 'invoice', 'sales_order', id, { status: st }, { invoice: inv.docNo, total: inv.total.toFixed(2) }, req.ip)
-      const v = (await readInvoice(tx, p.companyId, inv.id))!
-      return { ...v, actions: invoiceActions(p, v), journal: inv.journal }
-    })
+    return withCompany(db, p.companyId, tx => invoiceOrder(tx, p, id, b, req.ip))
   })
 
   // ---- Invoices ------------------------------------------------------------
