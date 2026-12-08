@@ -503,7 +503,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'In a group panel, Move an account here brings an existing account into the group, and New account here adds one.' },
       { do: 'Sub-groups can have their own sub-groups, as deep as you need.' },
     ] },
-    { title: 'Add an account', clicks: [{ do: 'Click New account, give it a code and a name, and choose the group it goes under. Its type (asset, liability, equity, income, expense) comes from the group. Click Create account.' }] },
+    { title: 'Add an account', clicks: [{ do: 'Click New account, give it a name and choose the group or sub-group it goes under. Its ledger code is given automatically from the group (the next free code after the highest one in it) and its type (asset, liability, equity, income, expense) comes from the group too. Click Create account.' }] },
     { title: 'Move or rename', clicks: [
       { do: 'Click an account to rename it or move it to another group of the same nature. Click Open ledger to see its postings.' },
       { do: 'Click one of your own groups to rename it, move it under another group, or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },

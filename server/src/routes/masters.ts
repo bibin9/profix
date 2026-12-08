@@ -14,6 +14,7 @@ import { postJournal } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
 import { BatchInZ } from '../batchz.js'
 import { groupType } from './coa.js'
+import { nextLedgerCodeIn } from '../ledgercode.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
 const dec = (field: string, dp: number, max = '999999999999') =>
@@ -723,13 +724,21 @@ export async function masterRoutes(app: FastifyInstance) {
   app.post('/accounts', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'create')
-    const b = AccountIn.parse(req.body)
+    // the code may be left out: it then comes from the group (and sub-group) the account goes under
+    const b = AccountIn.extend({ code: z.union([AccountIn.shape.code, z.literal('')]).optional() }).parse(req.body)
     if (b.bank && b.type !== 'Asset') throw badRequest('A bank or cash account must be an Asset.')
     return withCompany(db, p.companyId, async tx => {
-      await tx.query('INSERT INTO account (company_id, code, name, type, bank) VALUES ($1,$2,$3,$4,$5)', [p.companyId, b.code, b.name, b.type, b.bank])
-      await accountGroup(tx, p.companyId, b.code, b.type, b.groupId)
-      await audit(tx, p, 'create', 'account', b.code, null, b, req.ip)
-      return { code: b.code }
+      let code = b.code
+      if (!code) {
+        if (!b.groupId) throw badRequest('Choose the group the account goes under.')
+        if (!(await groupType(tx, p.companyId, b.groupId))) throw badRequest('Choose a group.')
+        code = (await nextLedgerCodeIn(tx, p.companyId, b.groupId))?.code
+        if (!code) throw conflict('No free ledger code is left for this group.')
+      }
+      await tx.query('INSERT INTO account (company_id, code, name, type, bank) VALUES ($1,$2,$3,$4,$5)', [p.companyId, code, b.name, b.type, b.bank])
+      await accountGroup(tx, p.companyId, code, b.type, b.groupId)
+      await audit(tx, p, 'create', 'account', code, null, { ...b, code }, req.ip)
+      return { code }
     })
   })
 

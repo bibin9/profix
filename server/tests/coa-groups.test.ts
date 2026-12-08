@@ -68,3 +68,37 @@ test('compound units: DZN of 12 PCS from two units the company has; the same siz
   const list = await ok(req('GET', '/api/uom-compounds', WH))
   assert.deepEqual(list.map((x: { code: string }) => x.code).sort(), ['DZN of 12 PCS', 'PLT of 40 CTN'])
 })
+
+test('ledger code from group and sub-group: left out, the server gives the next free code of the group; existing codes stay', async () => {
+  const before = (await ok(req('GET', '/api/accounts', FIN))).map((a: { code: string; name: string }) => `${a.code}:${a.name}`)
+  const codes = new Set(before.map((x: string) => x.split(':')[0]))
+  // a sales user still may not add accounts
+  assert.equal((await req('POST', '/api/accounts', SAL, { name: 'Nope', type: 'Expense', groupId: 'g-indirect-exp' })).statusCode, 403)
+  // a group and its sub-group: the sub-group with no accounts carries on from its group; then its own numbering
+  const g = await ok(req('POST', '/api/account-groups', FIN, { name: 'Vehicle Running', parentId: 'g-indirect-exp' }))
+  const sub = await ok(req('POST', '/api/account-groups', FIN, { name: 'Fuel & Tolls', parentId: g.id }))
+  const a1 = await ok(req('POST', '/api/accounts', FIN, { name: 'Fuel', type: 'Expense', groupId: sub.id }))
+  assert.match(a1.code, /^6\d{3}$/); assert.ok(!codes.has(a1.code), 'a free code')
+  const a2 = await ok(req('POST', '/api/accounts', FIN, { code: '', name: 'Salik Tolls', type: 'Expense', groupId: sub.id }))
+  assert.equal(Number(a2.code), Number(a1.code) + (Number(a1.code) % 10 === 0 ? 10 : 1), 'next after the sub-group\'s highest')
+  // the group above now counts its sub-group's accounts too
+  const a3 = await ok(req('POST', '/api/accounts', FIN, { name: 'Vehicle Insurance', type: 'Expense', groupId: g.id }))
+  assert.ok(Number(a3.code) > Number(a2.code))
+  // a main group: Bank Accounts follows 1110
+  const b = await ok(req('POST', '/api/accounts', FIN, { name: 'Second Bank', type: 'Asset', groupId: 'g-bank' }))
+  assert.match(b.code, /^11\d{2}$/); assert.ok(!codes.has(b.code))
+  const accs = await ok(req('GET', '/api/accounts', FIN))
+  assert.equal(accs.find((a: { code: string }) => a.code === a1.code).groupId, sub.id)
+  // no group and no code: refused; a typed code still works as before (imports, API)
+  assert.equal((await req('POST', '/api/accounts', FIN, { name: 'Loose', type: 'Expense' })).statusCode, 400)
+  assert.equal((await req('POST', '/api/accounts', FIN, { name: 'Bad group', type: 'Expense', groupId: 'g-nope' })).statusCode, 400)
+  assert.equal((await req('POST', '/api/accounts', FIN, { name: 'Wrong nature', type: 'Income', groupId: sub.id })).statusCode, 400)
+  await ok(req('POST', '/api/accounts', FIN, { code: '6985', name: 'Typed Code', type: 'Expense', groupId: 'g-indirect-exp' }))
+  // two people adding at once never get the same code
+  const both = await Promise.all([1, 2, 3].map(i => req('POST', '/api/accounts', FIN, { name: `Parallel ${i}`, type: 'Expense', groupId: sub.id })))
+  const got = both.map(r => { assert.equal(r.statusCode, 200, r.body); return r.json().code })
+  assert.equal(new Set(got).size, 3)
+  // every account there before keeps its code and name
+  const after = (await ok(req('GET', '/api/accounts', FIN))).map((a: { code: string; name: string }) => `${a.code}:${a.name}`)
+  for (const x of before) assert.ok(after.includes(x), x)
+})

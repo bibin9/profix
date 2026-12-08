@@ -603,16 +603,18 @@ test('setup on the server: a customer lead stage; a new branch and its warehouse
   expect((await apiGet<{ id: string; warehouses: { id: string; name: string }[] }[]>(page, '/branches')).find(b => b.id === br.id)!.warehouses.map(w => w.name)).toEqual([`RAK Main Store ${tag}`])
   await closeAll(page)
   // ledger account under Indirect Expenses, then renamed
-  // a free code in 6801-6899: the time-based tag could land on a seeded account such as 6800 or 6850
+  // the ledger code comes from the group automatically: nobody types it in
   const used = new Set((await apiGet<{ code: string }[]>(page, '/accounts')).map(x => x.code))
-  let acc = `68${tag.slice(-2).padStart(2, '0')}`
-  while (used.has(acc) || acc === '6800') acc = `68${String((Number(acc.slice(2)) % 99) + 1).padStart(2, '0')}`
   await page.goto('/#/finance/accounts')
   await page.getByTestId('acc-new').click()
-  await page.getByTestId('acc-code').fill(acc)
+  await expect(page.getByTestId('acc-code')).toHaveAttribute('readonly', '')
+  const shown = await page.getByTestId('acc-code').inputValue()
+  expect(shown).toMatch(/^6\d{3}$/); expect(used.has(shown)).toBe(false)
   await page.getByTestId('acc-name').fill(`Security services ${tag}`)
   await page.getByTestId('acc-save').click()
-  await expect(page.locator('.toast').last()).toContainText('Account created')
+  await expect(page.locator('.toast').last()).toContainText(/Account \d+ created/)
+  const acc = (await page.locator('.toast').last().innerText()).match(/Account (\d+) created/)![1]!
+  expect(used.has(acc)).toBe(false)
   let a = (await apiGet<{ code: string; name: string; type: string }[]>(page, '/accounts')).find(x => x.code === acc)!
   expect(a.type).toBe('Expense')
   await closeAll(page)
@@ -1646,15 +1648,18 @@ test('account groups and compound units on the server: a group under Sundry Debt
   await shot(page, 'srv-85-account-group-with-sub-group')
   await dr.getByTestId('grp-new-acc').click()
   const na = page.locator('.drawer').last()
-  await na.getByTestId('acc-code').fill('1215')
+  // the code follows the group: next free one in Sundry Debtors
+  const naCode = await na.getByTestId('acc-code').inputValue()
+  expect(naCode).toMatch(/^12\d{2}$/)
   await na.getByTestId('acc-name').fill('Staff Receivables Dubai')
   await na.getByTestId('acc-save').click()
-  await expect(page.locator('.toast').last()).toContainText('Account created.')
+  await expect(page.locator('.toast').last()).toContainText('created.')
+  const staffCode = (await page.locator('.toast').last().innerText()).match(/Account (\d+) created/)![1]!
   const groups = await apiGet<{ id: string; name: string; parentId: string; type: string }[]>(page, '/account-groups')
   const dd = groups.find(g => g.name === 'Dubai Debtors')!
   expect(dd).toMatchObject({ parentId: 'g-debtors', type: 'Asset' })
   expect(groups.find(g => g.name === 'Key Accounts Dubai')?.parentId).toBe(dd.id)
-  expect((await apiGet<{ code: string; groupId: string | null }[]>(page, '/accounts')).find(a => a.code === '1215')?.groupId).toBe(dd.id)
+  expect((await apiGet<{ code: string; groupId: string | null }[]>(page, '/accounts')).find(a => a.code === staffCode)?.groupId).toBe(dd.id)
   await closeAll(page)
   // an expense group and an account moved into it
   await page.goto('/#/finance/accounts')

@@ -25,7 +25,7 @@ import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf } from '../lib/trade'
 import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
-import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
+import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
 
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
 export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
@@ -405,14 +405,27 @@ export function BranchForm() {
 export function AccountForm({ pick, type, groupId }: { pick?: string; type?: AccountType; groupId?: string }) {
   const { act, closeDrawer, setPicked, data, server, serverAct, toast } = useApp()
   const first = groupId ?? (type === 'Asset' ? 'g-current-assets' : type === 'Liability' ? 'g-current-liab' : type === 'Equity' ? 'g-capital' : type === 'Income' ? 'g-indirect-inc' : 'g-indirect-exp')
-  const [f, setF] = useState({ code: '', name: '', groupId: first })
+  const [f, setF] = useState({ name: '', groupId: first })
   const opts = groupOptions(data, type)
   const g = groupById(data, f.groupId)
+  // the ledger code comes from the group (and sub-group) chosen: nobody types it in
+  const sug = suggestLedgerCode(data, f.groupId)
+  const save = () => {
+    if (server) {
+      const miss = missingFields([['Account name', f.name], ['Under (group)', f.groupId]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
+      const t = groupById(data, f.groupId)?.type; if (!t) return
+      void serverAct(() => accountOnServer({ name: f.name, type: t, groupId: f.groupId }), r => `Account ${r.code} created.`).then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } })
+      return
+    }
+    const code = suggestLedgerCode(data, f.groupId)?.code
+    if (!code) { toast('err', 'No free ledger code is left for this group.'); return }
+    if (act(d => addAccountUnder(d, { ...f, code }), `Account ${code} created.`)) { if (pick) setPicked(pick, code); closeDrawer() }
+  }
   return (
-    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={() => { if (server) { const miss = missingFields([['Ledger code', f.code], ['Account name', f.name], ['Under (group)', f.groupId]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return } const t = groupById(data, f.groupId)?.type; if (!t) return; void serverAct(() => accountOnServer({ code: f.code, name: f.name, type: t, groupId: f.groupId }), 'Account created.').then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return } if (act(d => addAccountUnder(d, f), 'Account created.')) { if (pick) setPicked(pick, f.code.trim()); closeDrawer() } }} data-testid="acc-save">Create account</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={save} data-testid="acc-save">Create account</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Ledger code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. 6300" data-testid="acc-code" /></Field>
-        <Field label="Account name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="acc-name" /></Field>
+        <Field label="Ledger code" hint={sug ? `Automatic from the group: ${sug.basis}` : 'Automatic from the group'}><input value={sug?.code ?? ''} readOnly tabIndex={-1} className="auto-code" data-testid="acc-code" /></Field>
+        <Field label="Account name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoFocus data-testid="acc-name" /></Field>
         <Field label="Under (group)" required={server} hint={g ? `${groupPath(data, g.id).join(' › ')} · ${g.type}` : undefined}><GroupSelect opts={opts} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-group" /></Field>
       </div>
     </Drawer>

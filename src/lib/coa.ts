@@ -108,6 +108,43 @@ export function deleteGroup(d: Data, id: string) {
   if (d.accounts.some(a => groupOf(d, a).id === id)) fail(`Move the accounts in ${g.name} to another group first.`)
   d.accountGroups = (d.accountGroups ?? []).filter(x => x.id !== id)
 }
+/** Where a main group's codes start when it has no accounts yet, in line with the default chart (1110 bank, 6000 indirect expenses …). */
+const GROUP_START: Record<string, number> = {
+  'g-fixed': 1500, 'g-investments': 1700, 'g-current-assets': 1400, 'g-bank': 1110, 'g-cash': 1120, 'g-debtors': 1200, 'g-stock': 1300, 'g-loans-adv': 1280, 'g-deposits': 1460,
+  'g-loans': 2600, 'g-current-liab': 2300, 'g-duties': 2200, 'g-creditors': 2100, 'g-provisions': 2400, 'g-capital': 3000, 'g-reserves': 3200,
+  'g-sales': 4000, 'g-direct-inc': 4050, 'g-indirect-inc': 4100, 'g-purchase': 5000, 'g-direct-exp': 5500, 'g-indirect-exp': 6000,
+}
+/** The accounts filed in a group or any of its sub-groups. */
+function accountsWithin(d: Data, id: string): Account[] { return d.accounts.filter(a => isWithin(d, groupOf(d, a).id, id)) }
+/**
+ * The ledger code a new account under this group should get: the next free code after the highest one already in the group
+ * (its sub-groups included), counting in tens when the codes there end in 0 (6700 → 6710) and in ones otherwise (1285 → 1286).
+ * An empty sub-group carries on from the group it sits under; an empty main group starts from its usual block (Bank 1110,
+ * Indirect Expenses 6000 …). A code another account already has is skipped. Returns what it is based on too, for the screen.
+ */
+export function suggestLedgerCode(d: Data, groupId: string): { code: string; basis: string } | null {
+  let g = groupById(d, groupId); const seen = new Set<string>()
+  const used = new Set(d.accounts.map(a => a.code))
+  const free = (start: number, step: number) => { let n = start; while (used.has(String(n)) && n < 99999999) n += step; return n < 100 || n > 99999999 ? null : String(n) }
+  while (g && !seen.has(g.id)) {
+    seen.add(g.id)
+    const codes = accountsWithin(d, g.id).map(a => a.code).filter(c => /^\d{3,8}$/.test(c)).map(Number).sort((x, y) => x - y)
+    if (codes.length) {
+      const top = codes[codes.length - 1]!
+      const step = top % 10 === 0 ? 10 : 1
+      const code = free(top + step, step)
+      if (code) return { code, basis: `next after ${top} in ${g.name}` }
+    }
+    if (!g.parentId) {
+      const start = GROUP_START[g.id]
+      if (start === undefined) return null
+      const code = free(start, 10)
+      return code ? { code, basis: `first free code for ${g.name}` } : null
+    }
+    g = groupById(d, g.parentId)
+  }
+  return null
+}
 /** A new ledger account under a group: its nature (Asset, Expense …) comes from the group. */
 export function addAccountUnder(d: Data, p: { code: string; name: string; groupId: string }) {
   const g = groupById(d, p.groupId) ?? fail('Choose the group the account goes under.')

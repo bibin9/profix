@@ -403,7 +403,8 @@ export const journalOnServer = (j: { date: string; narration: string; branchId?:
 export const SERVER_MODULES = ['reports', 'inventory', 'procurement', 'sales', 'finance', 'crm', 'hr', 'projects', 'manufacturing', 'branches', 'settings'] as const
 export const branchOnServer = (b: { code: string; name: string; city: string }) => api<{ id: string }>('POST', '/branches', { code: b.code.trim(), name: b.name.trim(), city: b.city.trim() })
 export const warehouseOnServer = (w: { code: string; name: string; branchId: string }) => api<{ id: string }>('POST', '/warehouses', { code: w.code.trim(), name: w.name.trim(), branchId: w.branchId })
-export const accountOnServer = (a: { code: string; name: string; type: AccountType; groupId?: string }) => api<{ code: string }>('POST', '/accounts', { code: a.code.trim(), name: a.name.trim(), type: a.type, ...(a.groupId ? { groupId: a.groupId } : {}) })
+/** A new ledger account. Leave the code out and the server gives it the next code of its group. */
+export const accountOnServer = (a: { code?: string; name: string; type: AccountType; groupId?: string }) => api<{ code: string }>('POST', '/accounts', { ...(a.code?.trim() ? { code: a.code.trim() } : {}), name: a.name.trim(), type: a.type, ...(a.groupId ? { groupId: a.groupId } : {}) })
 /** Rename an account; its type, bank flag and active state stay as they are. */
 export async function renameAccountOnServer(code: string, name: string, groupId?: string) {
   const cur = (await api<{ code: string; name: string; type: AccountType; bank: boolean; active: boolean; version: number }[]>('GET', '/accounts')).find(a => a.code === code)
