@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn } from './types'
+import type { PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
@@ -255,6 +255,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     preturns: safe(api<SPReturn[]>('GET', '/purchase-returns'), []),
     priceLists: safe(api<SPriceList[]>('GET', '/price-lists'), []), terms: safe(api<STerms[]>('GET', '/payment-terms'), []),
     pdcs: safe(api<SPdc[]>('GET', '/pdcs'), []), vatReturns: safe(api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: safe(api<SBankRec[]>('GET', '/bank-recs'), []),
+    landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
@@ -418,11 +419,26 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.vatReturns = vrs.map(v => ({ id: v.id, no: v.no, period: v.period, label: v.label, from: v.from, to: v.to, filedOn: v.filedOn, by: v.by ?? '', outVat: n(v.outVat), inVat: n(v.inVat), payable: n(v.payable), journalId: v.journalId ?? '',
     ...(v.paidOn ? { paidOn: v.paidOn } : {}), ...(v.paymentJournalId ? { paymentJournalId: v.paymentJournalId } : {}) }))
   d.bankRecs = Object.fromEntries(recs.map(r => [r.account, { statementDate: r.statementDate, statementBalance: n(r.statementBalance), cleared: r.cleared }]))
+  // landed cost vouchers on goods receipts, and the receipts that can still take one
+  const [landed, landedOpen] = await Promise.all([early.landed, early.landedOpen])
+  d.landedCosts = landed.map(mapLanded)
+  d.landedReceipts = landedOpen.map(r => ({ id: r.id, no: r.docNo, date: r.date, poId: r.poId }))
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- landed cost vouchers ---------------- */
+export interface SLandedReceipt { id: string; docNo: string; date: string; poId: string; poNo: string; supplierId: string; wh: string; branchId: string }
+export interface SLanded { id: string; docNo: string; date: string; receiptId: string; receiptNo: string; poId: string; poNo: string; supplierId: string; supplierInvoiceNo: string; chargeBillId: string; chargeBillNo: string
+  allocateBy: 'value' | 'qty'; total: string; createdBy: string | null; charges: { label: string; amount: string; vat: boolean }[]
+  alloc: { poLineNo: number; sku: string; qty: string; unitCost: string; amount: string; toStock: string; toCogs: string }[] }
+export const mapLanded = (l: SLanded): LandedCost => ({ id: l.id, no: l.docNo, date: l.date, poId: l.poId, receiptNo: l.receiptNo, receiptId: l.receiptId, supplierId: l.supplierId, billId: l.chargeBillId, supplierRef: l.supplierInvoiceNo,
+  charges: l.charges.map(c => ({ label: c.label, amount: n(c.amount), vat: c.vat })), method: l.allocateBy, by: l.createdBy ?? '',
+  alloc: l.alloc.map(a => ({ movementId: `${l.id}-${a.poLineNo}`, sku: a.sku, qty: n(a.qty), perUnit: n(a.qty) ? Math.round(n(a.amount) / n(a.qty) * 10000) / 10000 : 0, unitCost: n(a.unitCost) })) })
+export const landedCostOnServer = (b: { receiptId: string; supplierId: string; supplierInvoiceNo: string; allocateBy: 'value' | 'qty'; charges: { label: string; amount: number; vat: boolean }[] }) =>
+  api<SLanded>('POST', '/landed-costs', b)
 
 /* ---------------- customer that is also a supplier: link and contra ---------------- */
 export interface SContra { id: string; docNo: string; date: string; customerId: string; supplierId: string; amount: string; notes: string; journalNo: string | null }

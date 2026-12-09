@@ -72,6 +72,12 @@ export function postStockCount(d: Data, p: { wh: string; counts: Record<string, 
 export function receiptsForLanded(d: Data) {
   return d.pos.flatMap(po => po.receipts.map(r => ({ po, r }))).filter(x => !(d.landedCosts ?? []).some(l => l.receiptNo === x.r.no)).sort((a, b) => b.r.date.localeCompare(a.r.date))
 }
+/** Receipts that can take a landed cost: on the server its own goods receipts (GRN numbers, what each brought in), else the demo's. */
+export function landedReceipts(d: Data): { po: Data['pos'][number]; r: { id?: string; no: string; date: string; lines: { sku: string; qty: number }[] } }[] {
+  if (!d.landedReceipts) return receiptsForLanded(d)
+  return d.landedReceipts.flatMap(x => { const po = d.pos.find(p => p.id === x.poId); const g = po?.grns?.find(g => g.id === x.id)
+    return po ? [{ po, r: { id: x.id, no: x.no, date: x.date, lines: g?.lines ?? [] } }] : [] })
+}
 /** Spread freight, duty and clearing over one goods receipt by value or by quantity, and book the charges as a bill. */
 export function createLandedCost(d: Data, p: { poId: string; receiptNo: string; supplierId: string; supplierRef: string; charges: { label: string; amount: number; vat: boolean }[]; method: 'value' | 'qty'; date?: string }, by: string): LandedCost {
   const po = d.pos.find(x => x.id === p.poId) ?? fail('Purchase order not found.')

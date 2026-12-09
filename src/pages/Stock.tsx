@@ -3,7 +3,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { compoundHint, parseQty } from '../lib/units'
 import { Plus, Printer, ClipboardCheck, AlertTriangle, Search, PackageMinus, PackagePlus, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { countSheet, postStockCount, tracking, expirySummary, receiptsForLanded } from '../lib/stock'
+import { countSheet, postStockCount, tracking, expirySummary, landedReceipts } from '../lib/stock'
 import { stockCountOnServer, serialsOnServer, type SSerial } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
@@ -146,7 +146,7 @@ export function LandedCostsPage() {
   const { idx, openDrawer } = useApp()
   const rows: Row[] = (idx.data.landedCosts ?? []).map(l => { const po = idx.data.pos.find(p => p.id === l.poId)
     return { _id: l.id, no: l.no, date: l.date, receipt: l.receiptNo, po: po?.no, supplier: idx.suppliers.get(po?.supplierId ?? '')?.name, by: idx.suppliers.get(l.supplierId)?.name, method: l.method === 'qty' ? 'Quantity' : 'Value', total: round2(l.charges.reduce((s, c) => s + c.amount, 0)) } }).reverse()
-  const pending = receiptsForLanded(idx.data).filter(x => idx.suppliers.get(x.po.supplierId)?.vatTreatment === 'overseas')
+  const pending = landedReceipts(idx.data).filter(x => idx.suppliers.get(x.po.supplierId)?.vatTreatment === 'overseas')
   return (
     <div>
       <PageHeader title="Landed Costs" subtitle={<span className="muted">Freight, customs duty and clearing added to the cost of the goods they brought in, so margins show the true cost.</span>}
