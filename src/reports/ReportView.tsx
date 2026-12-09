@@ -12,6 +12,7 @@ import { reportById, rangePresets, type ReportDef } from './defs'
 import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } from '../lib/util'
+import { productWording } from '../lib/server'
 
 export function useReportFilters(id: string): [Filters, ReportState] {
   const { reportState, prefs } = useApp()
@@ -173,7 +174,7 @@ export function ReportView({ id }: { id: string }) {
         <DataTable tools cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
           onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={out.empty} caption={def.title} />
       </div>
-      {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>Method.</b> {def.method} Accounting entries and VAT are illustrative demo scope.</span></p>}
+      {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>Method.</b> {productWording(`${def.method} Accounting entries and VAT are illustrative demo scope.`)}</span></p>}
 
       {saving && <SaveViewModal initial={view?.name ?? ''} onClose={() => setSaving(false)} onSave={saveView} existing={views.filter(v => v.report === id).map(v => v.name)} />}
     </div>

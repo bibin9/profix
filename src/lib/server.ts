@@ -12,6 +12,14 @@ import type { JournalEntry, SourceKind } from './accounting'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
 export const SERVER = import.meta.env?.VITE_SERVER === '1'
+/** The server build is the real product: words written for the offline demo ("demo scope", "illustrative", "the
+ *  prototype") are left out there, so a prospect or an employee never reads the product as unfinished (usability audit
+ *  9 Dec). The demo build keeps every word as it was. */
+export const productWording = (s: string) => !SERVER ? s : s
+  .replace(/ Accounting entries and VAT are illustrative demo scope\./g, '')
+  .replace(/ \(demo scope\)/g, '').replace(/ \(illustrative\)/g, '')
+  .replace(/, and see the illustrative finance posting\./g, ', and see the finance posting.')
+  .replace(/^Demo scope: /, 'Note: ').replace(/the prototype /g, 'PROfix ')
 /** The VAT label on documents: the demo says it is a demo rate; the server build posts real VAT. */
 export const VAT_LABEL = SERVER ? 'VAT 5%' : 'VAT 5% (demo)'
 
@@ -763,6 +771,10 @@ export async function purchaseOrderOnServer(p: { supplierId: string; wh: string;
   const c = await api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${po.id}/confirm`, {})
   return c
 }
+/** A draft purchase order (raised by a supplier-quote award or a back order) is confirmed, which issues it to the
+ *  supplier, or cancelled. Usability audit 9 Dec: the draft had no button and could not move on. */
+export const confirmPOOnServer = (poId: string) => api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${poId}/confirm`, {})
+export const cancelPOOnServer = (poId: string) => api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${poId}/cancel`, {})
 /** Goods received on a purchase order: qty by line, in the order's line order. */
 export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: ({ batch: string; mfg?: string; expiry?: string } | undefined)[]) {
   // a batch-tracked line carries its batch number with the manufacturing and expiry dates

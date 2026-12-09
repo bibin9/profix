@@ -32,7 +32,7 @@ export const AR: Record<string, string> = {
   Headcount: 'عدد الموظفين', 'Monthly payroll': 'الرواتب الشهرية', 'Documents expiring': 'مستندات قاربت على الانتهاء', 'On leave today': 'في إجازة اليوم', 'Cash and bank': 'النقد والبنك', 'Net profit': 'صافي الربح',
   // top bar and menus
   Company: 'الشركة', Branch: 'الفرع', Warehouse: 'المستودع', 'All branches': 'كل الفروع', 'All warehouses': 'كل المستودعات',
-  'Search SKU, barcode, customer, PO, transfer…': 'ابحث عن صنف، باركود، عميل، أمر شراء، تحويل…',
+  'Search SKU, barcode, customer, PO, transfer…': 'ابحث عن صنف، باركود، عميل، أمر شراء، تحويل…', 'Search items, barcodes, customers, orders…': 'ابحث عن صنف، باركود، عميل، طلب…',
   'Quick Create': 'إنشاء سريع', 'Quick Actions': 'إجراءات سريعة', 'Quick Actions: every screen in one place (Alt+Q)': 'إجراءات سريعة: كل الشاشات في مكان واحد (Alt+Q)', Favourites: 'المفضلة', 'Reports & Dashboards': 'التقارير ولوحات المتابعة', 'Find a screen': 'ابحث عن شاشة', 'Find a screen: invoice, VAT, payroll…': 'ابحث عن شاشة: فاتورة، ضريبة، رواتب…', 'No screen matches': 'لا توجد شاشة مطابقة', 'Tap the star next to any screen to keep it here.': 'اضغط النجمة بجانب أي شاشة لإبقائها هنا.', 'Add to favourites': 'إضافة إلى المفضلة', 'Remove from favourites': 'إزالة من المفضلة', 'Alt+Q opens and closes this panel. Esc closes it.': 'Alt+Q يفتح هذه اللوحة ويغلقها. Esc يغلقها.', Present: 'عرض', 'Exit presenting': 'إنهاء العرض', 'Demo checklist': 'قائمة العرض',
   'Switch user (demo)': 'تبديل المستخدم (تجريبي)', 'Use left menu': 'استخدام القائمة الجانبية', 'Use top menu': 'استخدام القائمة العلوية',
   'Company profile and theme…': 'ملف الشركة والمظهر…', 'Users & roles…': 'المستخدمون والأدوار…', 'Take the product tour': 'جولة تعريفية',
@@ -43,7 +43,7 @@ export const AR: Record<string, string> = {
   'Good morning': 'صباح الخير', 'Good afternoon': 'مساء الخير', 'Good evening': 'مساء الخير',
   'Finance Dashboard': 'لوحة المالية', 'Sales Dashboard': 'لوحة المبيعات', 'Operations Dashboard': 'لوحة العمليات',
   'Sales, last 30 days': 'المبيعات، آخر 30 يوماً', 'Gross margin': 'هامش الربح', 'Overdue receivables': 'ذمم مدينة متأخرة',
-  'Payables due in 14 days': 'مستحقات خلال 14 يوماً', 'Inventory value': 'قيمة المخزون', 'Low-stock SKUs': 'أصناف منخفضة المخزون',
+  'Payables due in 14 days': 'مستحقات خلال 14 يوماً', 'Inventory value': 'قيمة المخزون', 'Low-stock SKUs': 'أصناف منخفضة المخزون', 'Items low on stock': 'أصناف منخفضة المخزون',
   'Stock in transit': 'مخزون قيد النقل', 'Open pipeline': 'المسار المفتوح', 'Weighted forecast': 'التوقع المرجّح', 'Won, last 30 days': 'الصفقات الرابحة، آخر 30 يوماً',
   'Open sales orders': 'أوامر بيع مفتوحة', 'Orders to deliver': 'أوامر للتسليم', Receivables: 'الذمم المدينة', Payables: 'الذمم الدائنة',
   'POs to receive': 'أوامر شراء للاستلام', 'Stock value': 'قيمة المخزون',

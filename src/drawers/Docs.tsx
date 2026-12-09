@@ -5,7 +5,7 @@ import { ApplyAdvancePanel } from './Advance'
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { VAT_LABEL, serverSaleLines, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
+import { VAT_LABEL, confirmPOOnServer, productWording, cancelPOOnServer, serverSaleLines, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -14,7 +14,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, fxPick, pickRate, type FxPick } from './Fx'
 import { fmtFx } from '../lib/currency'
-import { ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer } from 'lucide-react'
+import { ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check } from 'lucide-react'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
@@ -350,7 +350,7 @@ export function TransferView({ id }: { id: string }) {
         {canReceive && <p className="muted small">Enter a lower quantity for a partial receipt. The remainder stays in transit.</p>}
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
-      <Section title="Finance posting (illustrative)"><Postings sourceId={t.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={t.id} /></Section>
       <History docId={t.id} kind="transfer" />
     </Drawer>
   )
@@ -411,7 +411,9 @@ export function POView({ id }: { id: string }) {
   const [rec, setRec] = useState<Record<string, number>>({})
   const [lots, setLots] = useState<Record<string, { batch: string; mfg?: string; expiry?: string }>>({})
   if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
-  const canReceive = po.status !== 'Received' && po.status !== 'Awaiting approval'
+  const canReceive = !po.cancelled && po.status !== 'Received' && po.status !== 'Awaiting approval'
+  // a draft on the server with no approval request behind it (awarded quote, back order): confirm it or cancel it here
+  const isDraft = server && !po.cancelled && po.status === 'Awaiting approval' && !po.approvalId
   const q = (sku: string, rem: number) => rec[sku] ?? rem
   const net = po.lines.reduce((s, l) => s + l.qty * l.cost, 0)
   const overdue = canReceive && po.expected < today()
@@ -421,7 +423,7 @@ export function POView({ id }: { id: string }) {
   // on the server each goods receipt is shown as posted, with its own number and date (UAT retest R02)
   const grns = po.grns ?? po.receipts
   return (
-    <Drawer wide nav={nav} title={<>{po.no} <StatusBadge status={po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
+    <Drawer wide nav={nav} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       head={<DocStepper steps={[
         ...(po.approvalId ? [{ label: 'Approved', sub: po.status === 'Awaiting approval' ? 'Waiting' : 'Done', state: po.status === 'Awaiting approval' ? 'current' as const : 'done' as const }] : []),
         { label: 'Ordered', sub: fmtDate(po.date), state: 'done' },
@@ -441,7 +443,7 @@ export function POView({ id }: { id: string }) {
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
       </>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · deliver to {idx.whs.get(po.wh)?.name} · ordered {fmtDate(po.date)} · expected {fmtDate(po.expected)}</>}
-      footer={canReceive || canReturn ? <Actions>{canReceive && <Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { void serverAct(() => receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received)), po.lines.map(l => lots[l.sku])), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).`).then(r => { if (r) setRec({}) }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
+      footer={canReceive || canReturn || isDraft ? <Actions>{isDraft && <><Btn perm={['procurement', 'create']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => confirmPOOnServer(po.id), r => `Purchase order ${r.docNo} confirmed and issued. Receive the goods when they arrive.`)}>Confirm and issue order</Btn><Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { void serverAct(() => receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received)), po.lines.map(l => lots[l.sku])), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).`).then(r => { if (r) setRec({}) }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
         {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
       <WorkflowBar doctype="po" id={po.id} />
       <FxLine fx={po.fx} total={round2(net * (1 + VAT_RATE))} what="purchase order" />
@@ -482,7 +484,7 @@ export function POView({ id }: { id: string }) {
         {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small">{unbilledReceipts(idx.data, po.id).length} goods receipt(s) not yet billed. <Btn size="sm" perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn></p>
           : !idx.data.bills.some(b => b.poId === po.id) && <p className="muted small">Bills can be recorded once goods are received.</p>}
       </Section>
-      <Section title="Finance posting (illustrative)"><Postings sourceId={po.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={po.id} /></Section>
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
       <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
       <History docId={po.id} kind="purchase_order" />
@@ -618,7 +620,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
           <div className="paper-meta">
             <div className="paper-title">{direct ? 'Tax invoice' : 'Sales order'}</div>
             <dl>
-              <dt>Number</dt><dd>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></dd>
+              <dt>Number</dt><dd>{server ? <span className="muted small">Given on saving</span> : <>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></>}</dd>
               {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
               <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from"><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect></dd>
               <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} testid="so" /></dd>
@@ -763,7 +765,7 @@ export function SOView({ id }: { id: string }) {
             <td>{inv && <button className="link" onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{inv.no}</button>}</td>
             <td><button className="link small" onClick={() => printDocument(idx.data, { kind: 'delivery-note', no: x.event.no, date: x.event.date, customerId: so.customerId, lines: x.event.lines, meta: [['Sales order', so.no], ['From', idx.whs.get(so.wh)?.name ?? '']] })}>Print</button></td></tr> })}</tbody></table>
       </Section>}
-      <Section title="Finance posting (illustrative)"><Postings sourceId={so.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={so.id} /></Section>
       <CustomFieldsSection doctype="so" id={so.id} perm={['sales', 'create']} />
       <Attachments docType="sales_order" docId={so.id} canAdd={can('sales', 'create')} />
       <History docId={so.id} kind="sales_order" />

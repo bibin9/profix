@@ -323,7 +323,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
   return (
     <div className={cx('search', home && 'search-home')} role="combobox" aria-expanded={open && hits.length > 0} aria-haspopup="listbox">
       <Search size={home ? 20 : 17} aria-hidden />
-      <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search SKU, barcode, customer, PO, transfer…')} aria-label={home ? 'Search everything' : 'Global search'} data-testid={home ? 'home-search' : 'global-search'}
+      <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search items, barcodes, customers, orders…')} aria-label={home ? 'Search everything' : 'Global search'} data-testid={home ? 'home-search' : 'global-search'}
         onChange={e => { setQ(e.target.value); setOpen(true); setSel(0) }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(hits.length - 1, s + 1)) }
@@ -435,7 +435,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
           </select></label>
       </div>
       {!hideSearch && <GlobalSearch />}
-      <div className="pins" aria-label="Pinned shortcuts">
+      <div className="pins" role="group" aria-label="Pinned shortcuts">
         {pins.map(s => {
           const active = route.module === s.route.module && (!s.route.page || s.route.page === route.page)
           return <button key={s.id} className={cx('pin', active && 'active')} onClick={() => navigate(s.route)} data-testid={`pin-${s.id}`}><Pin size={13} aria-hidden />{t(s.label)}</button>
@@ -570,6 +570,7 @@ export function Breadcrumbs() {
   const pid = route.page ?? defaultPage(route.module)
   const page = pagesOf(route.module).find(p => p.id === pid) ?? m.pages.find(p => p.id === pid)
   const mx = masterOf(route.module, pid)
+  const tx = TRANSACTIONS.find(x => x.module === route.module && x.page === pid)
   if (mx) return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
       <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
@@ -581,7 +582,10 @@ export function Breadcrumbs() {
   return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
       <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
-      {sec && sec.modules.length > 1 && <><ChevronRight size={13} aria-hidden /><span>{t(sec.label)}</span></>}
+      {prefs.menu === 'full' ? sec && sec.modules.length > 1 && <><ChevronRight size={13} aria-hidden /><span>{t(sec.label)}</span></>
+        // the four-menu layout has no "Operations" or "Finance & Relationships" menu: the trail names the menu the screen
+        // is reached from, Transactions, and opens its area (usability audit 9 Dec)
+        : tx && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'transactions', page: tx.group })}>{t('Transactions')}</button></>}
       <ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: route.module })}>{t(m.label)}</button>
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
       <span className="crumbs-help">{isReportPage(route.module, pid) && <ReportShare />}<HelpButton /></span>

@@ -65,7 +65,8 @@ const DRAWER: Partial<Record<HistoryKind, (id: string) => DrawerSpec>> = {
   payroll_run: id => ({ kind: 'payroll', id }),
 }
 const actionLabel = (a: string) => ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
-const words = (k: string) => k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, c => c.toUpperCase())
+const KEY: Record<string, string> = { poNo: 'PO number', soNo: 'Sales order number', invoiceNo: 'Invoice number', sku: 'Item', wh: 'Warehouse' }
+const words = (k: string) => KEY[k] ?? k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, c => c.toUpperCase())
 const show = (v: unknown): string => v == null || v === '' || (Array.isArray(v) && !v.length) ? '—' : Array.isArray(v) ? (v.length && typeof v[0] === 'object' ? `${v.length} line${v.length === 1 ? '' : 's'}` : v.map(show).join(', '))
   : typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${words(k)} ${show(x)}`).join(', ') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v)
 /** What changed: old → new for a value in both, the value for one only in after. Internal ids are left out. */
@@ -95,7 +96,11 @@ function ServerHistory({ kind, docId }: { kind: HistoryKind; docId: string }) {
     <Section title={<><HistoryIcon size={15} aria-hidden /> History · who did what{list ? <span className="muted small"> ({list.length})</span> : null}</>} className="doc-history">
       {!list ? <p className="small muted">Loading…</p> : err ? <p className="small muted" data-testid="history-error">{err}</p> : !list.length ? <p className="small muted" data-testid="history-empty">Nothing recorded yet.</p>
         : <ul className="history" data-testid="history">{list.map((r, i) => {
-          const ch = changesOf(r.before, r.after, (k, v) => (/^(wh|fromWh|toWh|returnWh)$/.test(k) && typeof v === 'string' ? idx.whs.get(v)?.name ?? v : v)), open = r.fromDoc && DRAWER[r.fromDoc.kind]
+          const ch = changesOf(r.before, r.after, (k, v) => (/^(wh|fromWh|toWh|returnWh)$/.test(k) && typeof v === 'string' ? idx.whs.get(v)?.name ?? v
+            // usability audit 9 Dec: supplier and customer codes read as names, and 23.0000 as 23.00
+            : k === 'suppliers' && Array.isArray(v) ? v.map(x => typeof x === 'string' ? idx.suppliers.get(x)?.name ?? x : x)
+            : k === 'customers' && Array.isArray(v) ? v.map(x => typeof x === 'string' ? idx.customers.get(x)?.name ?? x : x)
+            : typeof v === 'string' && /^-?\d+\.\d{3,}$/.test(v) ? v.replace(/(\.\d\d\d*?)0+$/, '$1') : v)), open = r.fromDoc && DRAWER[r.fromDoc.kind]
           return <li key={i} data-testid="history-row" data-action={r.action}>
             <span className="h-when">{r.dateOnly ? fmtDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date(r.at))) : new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
             <span><b>{actionLabel(r.action)}</b>{r.fromDoc ? <span className="muted"> · {DOC_LABEL[r.fromDoc.kind]} {open ? <button className="link" onClick={() => openDrawer(open(r.fromDoc!.id))} data-testid="history-doc">{r.fromDoc.docNo}</button> : r.fromDoc.docNo}</span> : null}

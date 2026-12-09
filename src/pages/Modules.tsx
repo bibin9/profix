@@ -1,7 +1,7 @@
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
-import { SERVER } from '../lib/server'
+import { SERVER, productWording } from '../lib/server'
 import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, PlacesPage, StockClassesServer } from './ServerMasters'
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
@@ -126,7 +126,7 @@ function StockByLocation() {
       <PageHeader title="Stock by Location" subtitle={<><ScopeBadge /> <span className="muted">Available quantity per warehouse. Red cells are below reorder level.</span></>}
         actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> Show in cartons and boxes</label>} />
       {!whs.length ? <EmptyState title="No warehouses in this branch">Add one under Branches.</EmptyState> : (
-        <div className="card table-card"><div className="table-wrap"><table className="dt matrix">
+        <div className="card table-card"><div className="table-wrap" tabIndex={0} role="region" aria-label="Stock by location"><table className="dt matrix">
           <thead><tr><th>SKU</th><th>Item</th>{whs.map(w => <th key={w.id} className="num">{w.name.replace(' Warehouse', '')}</th>)}<th className="num">Total</th></tr></thead>
           <tbody>{idx.data.items.map(i => {
             const vals = whs.map(w => ({ w, q: idx.balance.get(key(i.sku, w.id)) ?? 0, a: (idx.balance.get(key(i.sku, w.id)) ?? 0) - (idx.reserved.get(key(i.sku, w.id)) ?? 0) }))
@@ -158,13 +158,13 @@ function PurchaseOrders() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
-  const rows: Row[] = [...idx.data.pos].reverse().filter(p => scope.has(p.wh) && (tab === 'All' || p.status === tab)).map(p => ({
-    _id: p.id, no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: p.status,
-    value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
-    overdue: p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
+  const rows: Row[] = [...idx.data.pos].reverse().filter(p => scope.has(p.wh) && (tab === 'All' || (!p.cancelled && p.status === tab))).map(p => ({
+    _id: p.id, no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: p.cancelled ? 'Cancelled' : p.status,
+    value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.cancelled ? 0 : p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
+    overdue: !p.cancelled && p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
   }))
-  return <ListPage title="Purchase Orders" sub="Issue orders, receive goods fully or partially, and see the illustrative finance posting." rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
-    tabs={{ value: tab, set: setTab, options: ['All', 'Open', 'Partially Received', 'Received'] }}
+  return <ListPage title="Purchase Orders" sub={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), 'Open', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
     cols={[{ key: 'no', label: 'PO' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Deliver to' },
       { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'remaining', label: 'Remaining value', type: 'aed', total: true },
@@ -284,7 +284,7 @@ function Invoices() {
   const { idx, openDrawer, prefs } = useApp()
   const rows: Row[] = [...idx.data.invoices].reverse().filter(i => prefs.branch === 'all' || i.branchId === prefs.branch).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, total: i.total, balance: invoiceBalance(i),
     status: invoiceStatus(i) }))
-  return <ListPage title="Invoices" sub="Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope)." rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
+  return <ListPage title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
     actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}
     cols={[{ key: 'no', label: 'Invoice' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }

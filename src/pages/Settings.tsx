@@ -2,7 +2,7 @@ import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { saveCompanyOnServer, setValuationOnServer, companyFeaturesOnServer, ApiError } from '../lib/server'
+import { SERVER, saveCompanyOnServer, setValuationOnServer, companyFeaturesOnServer, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx } from '../lib/util'
@@ -122,12 +122,12 @@ export function DemoSettings() {
   const [withPrefs, setWithPrefs] = useState(true)
   return (
     <div className="settings">
-      <PageHeader title="Sample Data" subtitle={<span className="muted">Sample company and transactions for evaluation and client demos, stored in this browser.</span>}
-        actions={<Btn variant="danger" icon={<RotateCcw size={16} />} onClick={() => setConfirm(true)} data-testid="reset-demo">Reset demo data</Btn>} />
+      <PageHeader title="Sample Data" subtitle={<span className="muted">{SERVER ? 'The three-minute demo script and sample barcodes. Your real books on the server are never reset from here.' : 'Sample company and transactions for evaluation and client demos, stored in this browser.'}</span>}
+        actions={SERVER ? undefined : <Btn variant="danger" icon={<RotateCcw size={16} />} onClick={() => setConfirm(true)} data-testid="reset-demo">Reset demo data</Btn>} />
       <div className="settings-grid">
         <Section title="Three-minute client demo" className="span-2">
           <ol className="script">
-            <li><b>Spot the issue.</b> Open Reports, choose <b>Sharjah</b> in the branch selector and click the <b>Low-stock SKUs</b> KPI. Click <b>LED-12</b> to see its movement history and 84 units available in Dubai Main.</li>
+            <li><b>Spot the issue.</b> Open Reports, choose <b>Sharjah</b> in the branch selector and click the <b>Items low on stock</b> KPI. Click <b>LED-12</b> to see its movement history and 84 units available in Dubai Main.</li>
             <li><b>Start a transfer.</b> Click <b>Transfer</b> on the LED-12 row (or in the item panel). Item, source and destination are preselected. Set the quantity to <b>20</b> and save the draft.</li>
             <li><b>Dispatch.</b> Click <b>Dispatch now</b>. Dubai Main shows 64, Sharjah still 6, and 20 units in transit.</li>
             <li><b>Receive.</b> Click <b>Receive quantities</b>. Sharjah shows 26, in transit is 0 and LED-12 drops off Sharjah's low-stock list. Click <b>View in movement ledger</b> to see the matching dispatch and receipt.</li>

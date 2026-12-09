@@ -104,7 +104,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
       {!warehouse && <AiHighlights />}
       <div className="kpis">
         <Kpi testid="kpi-value" label="Inventory value" value={fmtAEDShort(k.value)} sub={`${k.skus} SKUs on hand · Stock Valuation`} icon={<Boxes size={18} />} onClick={() => goReport('stock-valuation')} />
-        <Kpi testid="kpi-low" label="Low-stock SKUs" value={String(k.lowSkus)} sub={`${k.low.length} location${k.low.length === 1 ? '' : 's'} below reorder · Low Stock`} tone={k.low.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} onClick={() => goReport('low-stock')} />
+        <Kpi testid="kpi-low" label="Items low on stock" value={String(k.lowSkus)} sub={`${k.low.length} location${k.low.length === 1 ? '' : 's'} below reorder · Low Stock`} tone={k.low.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} onClick={() => goReport('low-stock')} />
         <Kpi testid="kpi-transit" label="Stock in transit" value={fmtAEDShort(k.transitValue)} sub={`${k.transitDocs} transfer${k.transitDocs === 1 ? '' : 's'} · ${fmtQty(k.transit.reduce((s, r) => s + r.outstanding, 0))} units`} tone="blue" icon={<Truck size={18} />} onClick={() => goReport('in-transit')} />
         {seePO && <Kpi testid="kpi-po" label={warehouse ? 'POs to receive' : 'Open purchase orders'} value={String(k.poCount)} sub={`${fmtAEDShort(k.poValue)} outstanding${k.poOverdue ? ` · ${k.poOverdue} overdue` : ''}`} tone="navy" icon={<ClipboardList size={18} />} onClick={() => goReport('procurement-status')} />}
         {seeAR && !warehouse

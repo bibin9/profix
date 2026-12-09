@@ -48,6 +48,14 @@ export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: {
   { id: 'branches', label: 'Branches', optional: true, pages: [{ id: 'locations', label: 'Branches & Warehouses' }] },
   { id: 'settings', label: 'Settings', optional: false, pages: [{ id: 'company', label: 'Company Profile' }, { id: 'organization', label: 'Organization & Plan' }, { id: 'users', label: 'Users & Roles' }, { id: 'controls', label: 'Sales & Stock Controls' }, { id: 'import', label: 'Data Import' }, { id: 'navigation', label: 'Navigation' }, { id: 'custom-fields', label: 'Custom Fields' }, { id: 'workflows', label: 'Workflows' }, { id: 'api', label: 'API & Webhooks' }, { id: 'web-shop', label: 'Web Shop (WooCommerce)' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'country', label: 'Country & Compliance' }, { id: 'audit', label: 'Audit Log' }, { id: 'demo', label: 'Sample Data' }] },
 ]
+/** A failure that is not the server's own answer, in words an employee understands (usability audit 9 Dec):
+ *  a dropped connection reads "Failed to fetch" in the browser, which says nothing to the user. */
+const plainError = (e: unknown) => {
+  const m = (e as Error)?.message ?? String(e)
+  return e instanceof TypeError && /fetch|network|load failed/i.test(m)
+    ? 'Could not reach the server. Check your internet connection, then try again.'
+    : `Something went wrong: ${m}`
+}
 export const moduleById = (id: ModuleId) => MODULES.find(m => m.id === id)!
 export const SHORTCUTS: { id: string; label: string; route: Route }[] = [
   ...MODULES.map(m => ({ id: m.id, label: m.label, route: { module: m.id } as Route })),
@@ -389,7 +397,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return true
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { setSignedIn(false); toast('err', 'Your session ended. Sign in again.') }
-      else toast('err', e instanceof ApiError ? e.message : `Something went wrong: ${(e as Error).message}`)
+      else toast('err', e instanceof ApiError ? e.message : plainError(e))
       return false
     } finally { setTimeout(() => setBusy(false), 300) }
   }, [reload, toast])
@@ -403,7 +411,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return r
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { setSignedIn(false); toast('err', 'Your session ended. Sign in again.') }
-      else toast('err', e instanceof ApiError ? e.message : `Something went wrong: ${(e as Error).message}`)
+      else toast('err', e instanceof ApiError ? e.message : plainError(e))
       return undefined
     } finally { setTimeout(() => setBusy(false), 300) }
   }, [reload, toast])

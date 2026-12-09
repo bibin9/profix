@@ -54,7 +54,7 @@ same screen from **Transactions** (or **Masters** for lists), or switch on **Eve
    Escape. It can be replayed from the avatar menu › **Take the tour**.
 
 1. **Spot the issue.** On Reports (Company Insights, the Owner's landing page), choose **Sharjah** in the top-bar
-   branch selector and click the **Low-stock SKUs** KPI. Click **LED-12** to see its stock by
+   branch selector and click the **Items low on stock** KPI. Click **LED-12** to see its stock by
    location (Dubai Main 84, Sharjah 6, reorder level 10) and movement history.
 2. **Start a transfer.** Click **Transfer 20** on the LED-12 row (or "Transfer to Sharjah
    Branch" in the item panel). Item, source (Dubai Main) and destination (Sharjah Branch) are

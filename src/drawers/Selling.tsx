@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Attachments } from '../components/Attachments'
 import { Printer, Undo2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { creditNoteOnServer } from '../lib/server'
+import { creditNoteOnServer, productWording } from '../lib/server'
 import { Drawer, Field, KV, Section, StatusBadge } from '../components/ui'
 import { Actions, Btn, Postings } from './common'
 import { History } from '../components/Approvals'
@@ -58,7 +58,7 @@ export function SRNView({ id }: { id: string }) {
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Back at cost</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
-      <Section title="Finance posting (illustrative)"><Postings sourceId={r.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={r.id} /></Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       <History docId={r.id} kind="credit_note" />

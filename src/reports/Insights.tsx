@@ -109,7 +109,7 @@ export function Insights() {
         <Kpi testid="ins-ar" label="Receivables" value={fmtAEDShort(m.ar.total)} sub={`${fmtAEDShort(m.ar.overdue)} overdue`} tone={m.ar.over60 ? 'red' : 'amber'} icon={<Wallet size={18} />} onClick={() => goReport('receivables-aging')} />
         <Kpi testid="ins-ap" label="Payables" value={fmtAEDShort(m.ap.total)} sub={`${fmtAEDShort(m.ap.dueSoon)} due in 14 days`} tone="navy" icon={<ReceiptText size={18} />} onClick={() => navigate({ module: 'finance', page: 'bills' })} />
         {stock && <><Kpi testid="ins-inv" label="Inventory value" value={fmtAEDShort(m.inv.value)} sub={`${fmtAEDShort(m.inv.transitValue)} in transit`} tone="blue" icon={<Boxes size={18} />} delta={<Delta value={change(m.inv.value, m.invPrev.value)} good={false} label="vs period start" />} onClick={() => goReport('stock-valuation')} />
-        <Kpi testid="kpi-low" label="Low-stock SKUs" value={String(m.inv.lowSkus)} sub={`${m.inv.low} location${m.inv.low === 1 ? '' : 's'} below reorder`} tone={m.inv.low ? 'red' : 'green'} icon={<AlertTriangle size={18} />} onClick={() => goReport('low-stock')} /></>}
+        <Kpi testid="kpi-low" label="Items low on stock" value={String(m.inv.lowSkus)} sub={`${m.inv.low} location${m.inv.low === 1 ? '' : 's'} below reorder`} tone={m.inv.low ? 'red' : 'green'} icon={<AlertTriangle size={18} />} onClick={() => goReport('low-stock')} /></>}
       </div>
       <div className="ov-grid q-executive">
         <div className="card">

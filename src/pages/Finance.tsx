@@ -6,7 +6,7 @@ import { BankMatch } from './AiTools'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, Download, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { SERVER, bankClearOnServer, bankStatementOnServer } from '../lib/server'
+import { SERVER, productWording, bankClearOnServer, bankStatementOnServer } from '../lib/server'
 import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
 import { useGridControls } from '../components/GridControls'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
@@ -76,7 +76,7 @@ function useView() {
 
 /** The demo's scope note. The server build posts real books, so the default note is left out there (a page's own note stays). */
 export const DemoScope = ({ children }: { children?: React.ReactNode }) => (SERVER && children == null ? null :
-  <p className="demo-note scope-note">{children ?? 'Demo scope: simplified double-entry books with 5% UAE VAT. Not a statutory accounting or tax filing configuration.'}</p>
+  <p className="demo-note scope-note">{typeof children === 'string' ? productWording(children) : children ?? 'Demo scope: simplified double-entry books with 5% UAE VAT. Not a statutory accounting or tax filing configuration.'}</p>
 )
 
 export function openSource(openDrawer: (d: DrawerSpec) => void, s: JournalEntry['source']) {

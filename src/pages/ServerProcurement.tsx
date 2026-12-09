@@ -3,13 +3,13 @@ import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, S
 import { useApp } from '../lib/store'
 import {
   materialRequestsOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer,
-  scorecardsOnServer, lcsOnServer, openLcOnServer, lcDocsOnServer, settleLcOnServer, cancelLcOnServer, repayTrOnServer,
+  scorecardsOnServer, lcsOnServer, ApiError, openLcOnServer, lcDocsOnServer, settleLcOnServer, cancelLcOnServer, repayTrOnServer,
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
 import { LineEditor, type EditLine } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState } from '../components/ui'
 import { History } from '../components/Approvals'
 import { rateOn, fmtFx } from '../lib/currency'
 import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
@@ -206,7 +206,9 @@ export function ServerLcPage() {
   const d = idx.data
   const t = today()
   const [data, setData] = useState<{ lcs: SLc[]; trs: STrustReceipt[]; bills: SLcBill[]; canOpen: boolean } | null>(null)
-  const reload = () => lcsOnServer().then(setData, () => setData({ lcs: [], trs: [], bills: [], canOpen: false }))
+  // usability audit 9 Dec: a role the server refuses saw an empty "No letters of credit yet" page; it now says so
+  const [denied, setDenied] = useState(false)
+  const reload = () => lcsOnServer().then(r => { setDenied(false); setData(r) }, e => { setDenied(e instanceof ApiError && e.status === 403); setData({ lcs: [], trs: [], bills: [], canOpen: false }) })
   useEffect(() => { void reload() }, [idx.data])
   const banks = d.accounts.filter(a => a.bank && !/cheque|pdc/i.test(a.name))
   const blank = (): LcForm => ({ supplierId: d.suppliers.find(s => s.vatTreatment === 'overseas')?.id ?? '', poId: '', bankAccount: banks[0]?.code ?? '', bankRef: '', currency: 'USD', amountFx: '', rate: String(rateOn(d, 'USD', t) || '3.6725'), marginPct: '15', charges: '', terms: 'sight', usanceDays: '90', lastShipment: addDays(t, 30), expiry: addDays(t, 45), incoterm: 'CFR', port: 'Jebel Ali' })
@@ -227,6 +229,7 @@ export function ServerLcPage() {
   const pay = lc && bill ? Math.min(n(bill.open), n(lc.amount)) : 0, fromMargin = lc ? Math.min(n(lc.margin), pay) : 0, rest = Math.max(0, pay - fromMargin)
   const doSettle = () => settle && void serverAct(() => settleLcOnServer(settle.id, { billId: settle.billId, mode: settle.mode, trDays: Number(settle.days) || undefined, trRatePct: settle.mode === 'tr' ? settle.rate : undefined }),
     r => r.trNo ? `Bill paid by the bank; trust receipt ${r.trNo} opened.` : 'Bill paid under the LC.').then(r => { if (r) { setSettle(null); void reload() } })
+  if (denied) return <EmptyState art="lock" title="No access">Letters of credit and trust receipts are kept by Finance and the Owner. Ask an Owner if you need to see them.</EmptyState>
   return (
     <div>
       <PageHeader title="LCs & Trust Receipts" subtitle={<span className="muted">Imports paid through the bank. Open a letter of credit for the mill: the bank holds a cash margin. When the shipping documents arrive the bank pays the supplier, from your account or as a trust receipt loan you repay with interest later.</span>}
