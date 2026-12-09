@@ -18,7 +18,9 @@ const signIn = async (page: Page, who: string) => {
 test('UX-018: the top bar keeps the daily buttons; menu layout and dark mode are in the account menu and still work', async ({ page }) => {
   await signIn(page, 'layla')
   // kept in the bar
-  for (const id of ['notif-btn', 'lang-toggle', 'quick-actions', 'quick-create', 'user-menu']) await expect(page.getByTestId(id)).toBeVisible()
+  for (const id of ['notif-btn', 'lang-toggle', 'quick-actions', 'user-menu']) await expect(page.getByTestId(id)).toBeVisible()
+  // Quick Create left the corner on the user's request (9 Dec); its choices are under Transactions › Start new
+  await expect(page.getByTestId('quick-create')).toHaveCount(0)
   // moved out of the bar
   await expect(page.getByTestId('layout-toggle')).toHaveCount(0)
   await expect(page.getByTestId('dark-toggle')).toHaveCount(0)

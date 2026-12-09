@@ -2526,3 +2526,9 @@ html[data-theme="midnight"] .tn-rail .msub.open .msub-head, html[data-theme="mid
 html[data-theme="daylight"] .kpi, html[data-theme="midnight"] .kpi { background: linear-gradient(160deg, color-mix(in srgb, var(--teal) 6%, var(--card)) 0%, var(--card) 55%); }
 html[data-theme="daylight"] .kpi:nth-child(2n), html[data-theme="midnight"] .kpi:nth-child(2n) { background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 7%, var(--card)) 0%, var(--card) 55%); }
 .login-brand .login-logo, html.dark .sb-mobile .logo { --wm-accent: #6fd8d8; }
+/* while a chart screen's code loads: a quiet placeholder, no spinner loop */
+.page-loading { min-height: 50vh; }
+.chart-loading { min-height: 260px; border-radius: var(--radius); background: var(--surface-2); }
+/* the warehouse picker inside a screen's location badge */
+.scope .scope-wh { border: 0; background: transparent; color: inherit; font: inherit; padding: 0 2px; cursor: pointer; max-width: 220px; }
+.scope .scope-wh:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; border-radius: 4px; }

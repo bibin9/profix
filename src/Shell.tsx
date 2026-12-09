@@ -151,6 +151,7 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
   const toggle = (g: string, o: boolean) => setOpen(x => variant === 'tn' ? { ...Object.fromEntries(groups.map(y => [y.id, false])), [g]: !o } : { ...x, [g]: !o })
   const item = variant === 'sb' ? 'sb-subitem' : 'tn-page', role = variant === 'tn' ? 'menuitem' : undefined
   const approvals = shown('reports', 'approvals')
+  const qc = useQuickCreate()
   const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
   return <MegaGroups variant={variant} top={<>
     {homeShown && <div className={cx(row, off('transactions', 'home') && 'menu-off')}>
@@ -182,9 +183,11 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
     })} aside={edit ? undefined : sel => {
       // shortcuts: start a new document straight from the menu, with the same rule as the screen's own New button
       const may = (x: typeof txs[number]) => (x.create && app.can(x.create.perm[0], x.create.perm[1])) || (!x.create && x.start && app.can(x.start.perm[0], x.start.perm[1]))
-      const list = (sel ? txs.filter(x => x.group === sel.id && may(x)) : groups.map(g => txs.find(x => x.group === g.id && may(x))).filter(x => !!x)).slice(0, 7)
+      const list = sel ? txs.filter(x => x.group === sel.id && may(x)).slice(0, 8) : []
       return <><div className="tn-aside-title">{t('Start new')}</div>
-        {list.length === 0 && <p className="tn-aside-empty">{t('Nothing to start here for your role.')}</p>}
+        {/* no area open: the user's Quick Create choices, which used to sit in the top bar's corner */}
+        {!sel && qc.map(q => <button key={q.id} type="button" role="menuitem" className="tn-aside-row new" onClick={() => { onDone?.(); q.run() }} data-testid={`taside-qc-${q.id}`}><Plus size={14} aria-hidden /><span>{q.label}</span></button>)}
+        {(sel ? list.length === 0 : qc.length === 0) && <p className="tn-aside-empty">{t('Nothing to start here for your role.')}</p>}
         {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? x.create.label ?? `${t('New')} ${t(x.label)}` : x.start?.label}</span></button>)}
         {approvals && <button type="button" className="tn-aside-link" onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="taside-approvals">{t('Waiting for approval')} <ChevronRight size={14} aria-hidden /></button>}</> }} />
 }
@@ -427,6 +430,14 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
 }
 
 const QC_MODULE: Record<string, ModuleId> = { invoice: 'sales', bill: 'finance', transfer: 'inventory', mr: 'procurement', po: 'procurement', so: 'sales', enquiry: 'sales', item: 'inventory', customer: 'crm', supplier: 'crm', warehouse: 'branches', deal: 'crm' }
+const QC_SPEC: Record<string, DrawerSpec> = { transfer: { kind: 'transfer-new' }, mr: { kind: 'mr-new' }, po: { kind: 'po-new' }, so: { kind: 'so-new' }, enquiry: { kind: 'enquiry-new' }, item: { kind: 'item-new' }, customer: { kind: 'party-new', type: 'customers' }, deal: { kind: 'deal-new' }, supplier: { kind: 'party-new', type: 'suppliers' }, warehouse: { kind: 'warehouse-new' }, invoice: { kind: 'invoice-new' }, bill: { kind: 'bill-new' } }
+/** The Quick Create choices (Settings › Navigation) this user may start: shown in the Transactions menu's "Start new" panel and, on phones, under the + button. */
+function useQuickCreate() {
+  const app = useApp()
+  const { prefs, can } = app
+  return prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers')))
+    .map(id => ({ id, label: t(QUICK_ACTIONS.find(q => q.id === id)?.label ?? ''), run: () => app.openDrawer(QC_SPEC[id]) }))
+}
 function QuickCreate() {
   const app = useApp()
   const { prefs, openDrawer, can } = app
@@ -522,15 +533,10 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
               <select value={prefs.branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))} data-testid="branch-select">
                 {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select></label>}
-        {whs.length === 1
-          ? <div className="ctx-sel"><span>{t('Warehouse')}</span><b className="ctx-fixed" data-testid="warehouse-fixed">{whs[0]!.name}</b></div>
-          : whs.length === 0
-            ? myBranches.length > 0 && can('branches', 'create') && <div className="ctx-sel"><span>{t('Warehouse')}</span>
-              <button type="button" className="btn btn-ghost btn-sm ctx-setup" onClick={() => openDrawer({ kind: 'warehouse-new' })} data-testid="warehouse-setup"><Plus size={14} aria-hidden /> {t('Add a warehouse')}</button></div>
-            : <label className="ctx-sel"><span>{t('Warehouse')}</span>
-            <select value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))} data-testid="warehouse-select">
-              <option value="all">{t('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select></label>}
+        {/* the Warehouse picker left the top bar on the user's request (9 Dec): each screen picks it in its location badge.
+            With no warehouse yet, the set-up button stays here. */}
+        {whs.length === 0 && myBranches.length > 0 && can('branches', 'create') && <div className="ctx-sel"><span>{t('Warehouse')}</span>
+              <button type="button" className="btn btn-ghost btn-sm ctx-setup" onClick={() => openDrawer({ kind: 'warehouse-new' })} data-testid="warehouse-setup"><Plus size={14} aria-hidden /> {t('Add a warehouse')}</button></div>}
       </div>
       {!hideSearch && <GlobalSearch />}
       <div className="pins" role="group" aria-label="Pinned shortcuts">
@@ -548,7 +554,9 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
           title={prefs.lang === 'ar' ? 'English' : 'العربية'} aria-label={prefs.lang === 'ar' ? 'Switch to English' : 'Switch to Arabic'}><Languages size={17} /><span>{prefs.lang === 'ar' ? 'EN' : 'ع'}</span></button>
         <QuickActions />
         <TallyKeys />
-        <QuickCreate />
+        {/* the user asked for the corner Quick Create to go (9 Dec): on a computer its choices are under Transactions › Start new;
+            phones keep the + button, since their menu has no Start new panel */}
+        {onMenu && <QuickCreate />}
         <OrgSwitcher compact={!!onMenu} />
         <UserMenu />
         <button className={cx('btn', prefs.presentation ? 'btn-on' : 'btn-ghost')} aria-pressed={prefs.presentation} onClick={() => setPrefs(p => ({ ...p, presentation: !p.presentation }))} title="Presentation Mode: larger text and collapsed menu" data-testid="presentation-toggle">
@@ -594,7 +602,8 @@ export function TopNav() {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null) }
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null) }
+    // Escape closes the menu and puts the keyboard back on its button
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(o => { if (o) (ref.current?.querySelector(`[data-testid="topnav-${o}"]`) as HTMLElement | null)?.focus(); return null }) }
     document.addEventListener('mousedown', h); window.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', h); window.removeEventListener('keydown', k) }
   }, [])
@@ -613,11 +622,22 @@ export function TopNav() {
           const isOpen = open === sec.id
           return (
             <div key={sec.id} className="tn-group">
-              <button className={cx('tn-btn', active && 'active', isOpen && 'open')} aria-expanded={isOpen} aria-haspopup="menu" onClick={() => setOpen(isOpen ? null : sec.id)} data-testid={`topnav-${sec.id}`}>
+              <button className={cx('tn-btn', active && 'active', isOpen && 'open')} aria-expanded={isOpen} aria-haspopup="menu" onClick={() => setOpen(isOpen ? null : sec.id)} data-testid={`topnav-${sec.id}`}
+                onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(sec.id); setTimeout(() => (ref.current?.querySelector('.tn-menu button') as HTMLElement | null)?.focus(), 0) } }}>
                 {single ? MODULE_ICON[single.id] : null}{label}<ChevronDown size={14} aria-hidden />
               </button>
               {isOpen && (
-                <div className={cx('tn-menu', mods.length > 1 && 'multi', mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions') && 'mega')} role="menu">
+                <div className={cx('tn-menu', mods.length > 1 && 'multi', mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions') && 'mega')} role="menu"
+                  onKeyDown={e => {
+                    // keyboard: arrows move through the menu's buttons in reading order, Home and End jump to the ends
+                    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+                    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].filter(b => b.offsetParent !== null)
+                    if (!items.length) return
+                    e.preventDefault()
+                    const i = items.indexOf(document.activeElement as HTMLButtonElement)
+                    const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1)
+                    items[n]!.focus()
+                  }}>
                   {mods.map(id => {
                     const m = moduleById(id)
                     const modOff = me.editing && me.modHidden(id)

@@ -94,7 +94,7 @@ export function ReportView({ id }: { id: string }) {
     <div className="report">
       <PageHeader title={view ? view.name : def.title}
         crumbs={<><button className="link" onClick={() => app.navigate({ module: 'reports', page: 'overview' })}>Reports</button> <span aria-hidden>›</span> {view ? <>{def.title} <span aria-hidden>›</span> saved view</> : def.title}</>}
-        subtitle={<><ScopeBadge /> <span className="muted">{def.description}</span></>}
+        subtitle={<><ScopeBadge pick={!def.filters.includes('warehouse')} /> <span className="muted">{def.description}</span></>}
         actions={<>
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
           {exportBtn}

@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
+/* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
+const startNew = async (page: Page, name: string) => {
+  await page.getByTestId('topnav-transactions').click()
+  const open = page.locator('.tn-rail [aria-expanded="true"]')
+  if (await open.count()) await open.first().click()
+  await page.locator('[data-testid^="taside-qc-"]', { hasText: name }).click()
+}
+
+
 /* UAT feedback "branch and warehouse no need always" (9 Dec): a branch or warehouse picker with only one choice is not
    shown in the top bar (the one branch or warehouse is named instead, and the forms fill it in); a company with no
    branch gets "Set up your first branch", and a branch with no warehouse "Add a warehouse", each opening its popup.
@@ -62,8 +71,7 @@ test('every role in the sample company: a single-branch user sees the branch nam
   await expect(page.getByTestId('warehouse-fixed')).toHaveText('Sharjah Branch Warehouse')
   await expect(page.getByTestId('warehouse-select')).toHaveCount(0)
   // and the documents still start in Sharjah
-  await page.getByTestId('quick-create').click()
-  await page.locator('.popover.menu [role=menuitem]', { hasText: 'Stock Transfer' }).click()
+  await startNew(page, 'Stock Transfer')
   await expect(page.locator('.drawer').last()).toContainText('Sharjah')
 })
 
@@ -76,8 +84,7 @@ test('a company with one branch: no pickers; the branch and its warehouse are na
   await expect(page.getByTestId('branch-select')).toHaveCount(0)
   await expect(page.getByTestId('warehouse-select')).toHaveCount(0)
   await shot(page, 'bw-13-one-branch-company')
-  await page.getByTestId('quick-create').click()
-  await page.locator('.popover.menu [role=menuitem]', { hasText: 'Sales Invoice' }).click()
+  await startNew(page, 'Sales Invoice')
   const d = page.locator('.drawer').last()
   await expect(d).toContainText('Ship from')
   await expect(d.locator('select').filter({ has: page.locator('option', { hasText: 'Ajman main store' }) }).first()).toHaveValue(/AJM|A/)
@@ -120,8 +127,7 @@ test('a company with no branch: a user who cannot add branches is told there is 
   const id = await newCompany(page, `Empty ${sfx}`)
   await switchTo(page, id)
   // + New warehouse from an invoice's Ship from, before any branch exists, opens the popup instead of failing
-  await page.getByTestId('quick-create').click()
-  await page.locator('.popover.menu [role=menuitem]', { hasText: 'Sales Invoice' }).click()
+  await startNew(page, 'Sales Invoice')
   const inv = page.locator('.drawer').last()
   const shipFrom = inv.locator('select').filter({ has: page.locator('option', { hasText: '+ New warehouse' }) }).first()
   await shipFrom.selectOption({ label: '+ New warehouse…' })

@@ -1,5 +1,7 @@
 import { DashEmbed } from '../lib/dashEmbed'
-import { Overview } from './Overview'
+import { lazy, Suspense } from 'react'
+// the dashboard's charts load after the rest of Home (redesign 9 Dec)
+const Overview = lazy(() => import('./Overview').then(m => ({ default: m.Overview })))
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Boxes, CalendarClock, CalendarDays, CheckSquare, ClipboardList, Database, FileText, HandCoins,
@@ -8,7 +10,7 @@ import {
 import { useApp, defaultFilters } from '../lib/store'
 import { PageHeader, ScopeBadge } from '../components/ui'
 import { Kpi, type Tone } from '../components/Kpi'
-import { Greeting, useGoReport } from './RoleDash'
+import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
 import { addDays, daysBetween, fmtAEDShort, fmtQty, today } from '../lib/util'
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
@@ -163,7 +165,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
       {/* the role's own dashboard lives here now, under the day's KPIs and buttons (usability audit UX-015) */}
       {SERVER && can('reports', 'view') && <section aria-labelledby="home-dash-h" className="home-sec home-dash" data-testid="home-dash">
         <h2 id="home-dash-h" className="home-h">{tr('Your figures')}</h2>
-        <DashEmbed.Provider value={true}><Overview /></DashEmbed.Provider>
+        <DashEmbed.Provider value={true}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></DashEmbed.Provider>
       </section>}
       {more.length > 0 && <nav className="home-more" aria-label="More" data-testid="home-more">
         {more.map(m => <button key={m.id} className="btn btn-ghost" onClick={m.go} data-testid={`home-more-${m.id}`}>{m.icon} {tr(m.label)}</button>)}

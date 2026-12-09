@@ -19,7 +19,7 @@ import { pdcMaturity } from '../lib/tax'
 import { dunning } from '../lib/reminders'
 import { LIBRARY, builderLink, LIST_SOURCE, sourceById } from '../reports/builder'
 
-export const WORKSPACE_MODULES: ModuleId[] = ['sales', 'procurement', 'inventory', 'finance', 'crm', 'hr', 'projects', 'manufacturing']
+export { WORKSPACE_MODULES } from './workspaceModules'
 interface Card { label: string; value: string; sub?: string; tone?: 'warn' | 'good'; go?: [ModuleId, string] }
 interface Short { page: string; count?: string; tone?: 'warn' }
 interface WS { blurb: string; cards: Card[]; shorts: Short[]; chart: { title: string; aed: boolean; data: { name: string; value: number }[] }; create: { label: string; spec: DrawerSpec; perm: ModuleId }[] }

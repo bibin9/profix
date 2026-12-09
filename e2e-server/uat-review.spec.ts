@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
+/* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
+const startNew = async (page: Page, name: string) => {
+  await page.getByTestId('topnav-transactions').click()
+  const open = page.locator('.tn-rail [aria-expanded="true"]')
+  if (await open.count()) await open.first().click()
+  await page.locator('[data-testid^="taside-qc-"]', { hasText: name }).click()
+}
+
+
 /* The UAT review of 7 December 2026 (F01 to F16): each finding replayed as the tester did it, and its fix checked. */
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
@@ -524,26 +533,26 @@ test('8 Dec request: no Low Stock or Transfers shortcut in the top bar; both scr
   await expect(page.locator('h1, h2').filter({ hasText: /Transfer/i }).first()).toBeVisible()
 })
 
-test('8 Dec request: Quick Create offers a sales invoice and a purchase bill, each opening its entry form; Sales sees only the invoice', async ({ page }) => {
+test('8 Dec request: Quick Create offers a sales invoice and a purchase bill, each opening its entry form; Sales sees only the invoice (now under Transactions › Start new, 9 Dec)', async ({ page }) => {
   await signIn(page, 'layla')
-  await page.getByTestId('quick-create').click()
-  await expect(page.getByRole('menuitem', { name: 'Sales Invoice' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Purchase Bill' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Stock Transfer' })).toBeVisible()
+  await expect(page.getByTestId('quick-create')).toHaveCount(0)
+  await page.getByTestId('topnav-transactions').click()
+  await expect(page.locator('[data-testid^="taside-qc-"]', { hasText: 'Sales Invoice' })).toBeVisible()
+  await expect(page.locator('[data-testid^="taside-qc-"]', { hasText: 'Purchase Bill' })).toBeVisible()
+  await expect(page.locator('[data-testid^="taside-qc-"]', { hasText: 'Stock Transfer' })).toBeVisible()
   await shot(page, 'req-quick-create-invoice-bill')
-  await page.getByRole('menuitem', { name: 'Sales Invoice' }).click()
+  await page.locator('[data-testid^="taside-qc-"]', { hasText: 'Sales Invoice' }).click()
   await expect(page.getByTestId('so-customer')).toBeVisible()
   await closeAll(page)
-  await page.getByTestId('quick-create').click()
-  await page.getByRole('menuitem', { name: 'Purchase Bill' }).click()
+  await startNew(page, 'Purchase Bill')
   await expect(page.locator('.drawer').last()).toContainText(/bill/i)
   await shot(page, 'req-quick-create-bill-form')
   await closeAll(page)
   await page.context().clearCookies()
   await signIn(page, 'aisha')
-  await page.getByTestId('quick-create').click()
-  await expect(page.getByRole('menuitem', { name: 'Sales Invoice' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Purchase Bill' })).toHaveCount(0)
+  await page.getByTestId('topnav-transactions').click()
+  await expect(page.locator('[data-testid^="taside-qc-"]', { hasText: 'Sales Invoice' })).toBeVisible()
+  await expect(page.locator('[data-testid^="taside-qc-"]', { hasText: 'Purchase Bill' })).toHaveCount(0)
 })
 
 test('8 Dec request: global search on the home page and in the top bar finds masters and documents, grouped, one click to open; Sales sees only its own', async ({ page }) => {

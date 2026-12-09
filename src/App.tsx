@@ -7,22 +7,26 @@ import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/Indu
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
 import { Toasts, EmptyState } from './components/ui'
-import { Overview } from './reports/Overview'
-import { Insights } from './reports/Insights'
+// screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
+const Overview = lazy(() => import('./reports/Overview').then(m => ({ default: m.Overview })))
+const Insights = lazy(() => import('./reports/Insights').then(m => ({ default: m.Insights })))
 import { HomePage } from './reports/Home'
-import { ReportView } from './reports/ReportView'
+const ReportView = lazy(() => import('./reports/ReportView').then(m => ({ default: m.ReportView })))
 import { reportById } from './reports/defs'
-import { ReportBuilder, ReportGroupPage, ReportLibrary } from './reports/Builder'
+const ReportBuilder = lazy(() => import('./reports/Builder').then(m => ({ default: m.ReportBuilder })))
+const ReportGroupPage = lazy(() => import('./reports/Builder').then(m => ({ default: m.ReportGroupPage })))
+const ReportLibrary = lazy(() => import('./reports/Builder').then(m => ({ default: m.ReportLibrary })))
 import { isReportGroup } from './lib/transactions'
 import { SalesReportsPage } from './reports/SalesReports'
-import { SalesPerformancePage } from './reports/SalesPerformance'
 import { MisBoundary, MisLoading } from './reports/mis/shell'
 // the MIS report screens load on first use, with their charts, so the first screen stays light
 const ReportHub = lazy(() => import('./reports/mis/ReportHub'))
 const ExecutiveMis = lazy(() => import('./reports/mis/ExecutiveMis'))
 const ProfitabilityPage = lazy(() => import('./reports/mis/Profitability'))
+const SalesPerformancePage = lazy(() => import('./reports/SalesPerformance').then(m => ({ default: m.SalesPerformancePage })))
 import { ReportPrintHead, isReportPage } from './components/ReportShare'
-import { Workspace, WORKSPACE_MODULES } from './pages/Workspace'
+import { WORKSPACE_MODULES } from './pages/workspaceModules'
+const Workspace = lazy(() => import('./pages/Workspace').then(m => ({ default: m.Workspace })))
 import { ApprovalsPage, AuditLog } from './pages/Approvals'
 import { CustomFieldsPage, WorkflowsPage } from './pages/Customize'
 import { ApiPage } from './pages/Api'
@@ -124,7 +128,7 @@ function Main({ held }: { held?: boolean } = {}) {
       <div className="workspace">
         {!mobile && prefs.navLayout === 'top' && <TopNav />}
         <Topbar onMenu={mobile ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
-        <main id="main" className="content" tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}>{page}</div></main>
+        <main id="main" className="content" tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>{page}</Suspense></div></main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} />}
       <Drawers />

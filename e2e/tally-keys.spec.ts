@@ -47,7 +47,7 @@ test('masters: New item and New customer from the screen open full screen; from 
 
 test('Tally keys: F8 sales, F9 purchase, F6 receipt, F7 journal, Ctrl+A saves, Esc goes back; a role without rights is told so', async ({ page }, info) => {
   await page.goto('/#/home')
-  await expect(page.getByTestId('quick-create')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
   await page.keyboard.press('F8')
   await expect(page.getByRole('dialog').last()).toContainText(/invoice/i)
   await shot(page, `302-f8-sales-${info.project.name}`)
@@ -86,7 +86,7 @@ test('Tally keys: F8 sales, F9 purchase, F6 receipt, F7 journal, Ctrl+A saves, E
 
 test('full-screen vouchers with Tally keys: F8 opens the sales invoice full screen; Alt+C, scan + Enter, Ctrl+A, Alt+P, Esc; a customer view stays a side panel', async ({ page }, info) => {
   await page.goto('/#/home')
-  await expect(page.getByTestId('quick-create')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
   await page.keyboard.press('F8')
   const v = page.locator('.drawer.drawer-full')
   await expect(v).toBeVisible()

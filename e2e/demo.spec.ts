@@ -2,6 +2,15 @@ import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { strFromU8, unzipSync } from 'fflate'
 
+/* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
+const startNew = async (page: Page, name: string) => {
+  await page.getByTestId('topnav-transactions').click()
+  const open = page.locator('.tn-rail [aria-expanded="true"]')
+  if (await open.count()) await open.first().click()
+  await page.locator('[data-testid^="taside-qc-"]', { hasText: name }).click()
+}
+
+
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
 const cell = (page: Page, id: string) => page.getByTestId(id)
@@ -242,8 +251,7 @@ test('partial receipts for transfers and purchase orders; insufficient stock blo
   await expect(dlg.locator('.posting')).toHaveCount(2)
   await page.keyboard.press('Escape')
   // insufficient stock
-  await page.getByTestId('quick-create').click()
-  await page.getByRole('menuitem', { name: 'Stock Transfer' }).click()
+  await startNew(page, 'Stock Transfer')
   await page.getByTestId('transfer-from').selectOption('WH-SHJ')
   await page.getByTestId('transfer-to').selectOption('WH-DXB-MAIN')
   await page.getByTestId('scan-input').fill('100002')

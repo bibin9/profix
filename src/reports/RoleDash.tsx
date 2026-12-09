@@ -6,7 +6,7 @@ import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Banknote, Boxes, CalendarClock, Handshake, Percent, ReceiptText, ShoppingCart, Target, Trophy, Wallet, Landmark, Users, IdCard, CalendarDays, Plane } from 'lucide-react'
-import { useApp, type Route } from '../lib/store'
+import { useApp } from '../lib/store'
 import { Btn, PageHeader, ScopeBadge } from '../components/ui'
 import { Delta, Kpi } from '../components/Kpi'
 import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, fmtAxis } from '../lib/util'
@@ -15,24 +15,12 @@ import { inventory, monthly, pipeline, receivables, salesBetween, change } from 
 import { payablesFromBills, cashPosition, journalFor, monthName } from '../lib/accounting'
 import { docAlerts, onLeave, monthOf, fixedPay, decideLeave } from '../lib/hr'
 import { AR_BUCKETS, arBucket } from './defs'
-import { DEAL_STAGES, type Filters } from '../lib/types'
+import { DEAL_STAGES } from '../lib/types'
 
 const AXIS = { fontSize: 12, fill: '#4a5568' }
 
-export function Greeting() {
-  const { user, role } = useApp()
-  const h = new Date().getHours()
-  const part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
-  return <div className="hello">{tr(part)}, <b>{user.name.split(' ')[0]}</b><span className="hello-role">{role.name}</span></div>
-}
-
-export function useGoReport() {
-  const { navigate, setReportState } = useApp()
-  return (page: string, patch: Partial<Filters> = {}) => {
-    setReportState(page, s => ({ ...s, filters: { ...s.filters, segment: null, ...patch }, viewId: null }))
-    navigate({ module: 'reports', page } as Route)
-  }
-}
+import { Greeting, useGoReport } from './dashBits'
+export { Greeting, useGoReport }
 
 const dateLine = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 
