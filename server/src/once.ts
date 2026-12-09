@@ -66,6 +66,9 @@ export function registerSaveOnce(app: FastifyInstance, db: Db) {
       req.log.error(e)
     }
   }
+  // the answer is recorded before it is sent, so a repeat that arrives the moment the first answer is out gets that
+  // answer, not "still being processed"
+  app.addHook('onSend', async (req, reply, payload) => { await finish(req, reply.statusCode); return payload })
   // if the caller goes away first, the answer is still recorded when the work finishes; if it never finishes, the key
   // stays "being processed" and a repeat is refused rather than posted twice
   app.addHook('onResponse', async (req, reply) => finish(req, reply.statusCode))
