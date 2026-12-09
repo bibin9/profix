@@ -12,6 +12,7 @@ import type { StatementLine } from './bankformats'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
+import type { Asset } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
@@ -298,6 +299,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     pdcs: safe(api<SPdc[]>('GET', '/pdcs'), []), vatReturns: safe(api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: safe(api<SBankRec[]>('GET', '/bank-recs'), []),
     recurring: safe(api<SRecurring[]>('GET', '/recurring'), []),
     amortizations: safe(api<SAmortization[]>('GET', '/amortizations'), []),
+    assets: safe(api<SAsset[]>('GET', '/assets'), []),
     claims: safe(api<SClaim[]>('GET', '/expense-claims'), []),
     estimates: safe(api<SEstimate[]>('GET', '/estimates'), null),
     crmContacts: safe(api<Contact[]>('GET', '/contacts'), null), crmCampaigns: safe(api<SCampaign[]>('GET', '/campaigns'), null),
@@ -479,6 +481,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.customerAdvances = cadvs.map(mapCustomerAdvance)
   d.recurring = (await early.recurring).map(mapRecurring)
   d.amortizations = (await early.amortizations).map(mapAmortization)
+  d.assets = (await early.assets).map(mapAsset)
   d.claims = (await early.claims).map(mapClaim)
   // CRM: contacts, campaigns, leads and their follow-ups (only for roles that see CRM)
   const [cons, cmps, lds, acts] = await Promise.all([early.crmContacts, early.crmCampaigns, early.crmLeads, early.crmActs])
@@ -1336,3 +1339,14 @@ export const openingBalancesOnServer = (b: { date: string; branchId: string; acc
     accounts: b.accounts.filter(l => l.debit || l.credit).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2) })),
     invoices: b.invoices.map(i => ({ partyId: i.customerId, ref: i.ref, date: i.date, dueDate: i.dueDate, amount: dec(i.amount || 0, 2) })),
     bills: b.bills.map(i => ({ partyId: i.supplierId, ref: i.ref, date: i.date, dueDate: i.dueDate, amount: dec(i.amount || 0, 2) })) })
+
+/* ---------------- fixed assets and depreciation (full test 9 Dec) ---------------- */
+export interface SAsset { id: string; no: string; name: string; category: string; account: string; branchId: string; purchaseDate: string; cost: string; salvage: string; lifeMonths: number
+  depreciated: { month: string; amount: string; journalNo: string | null }[]; disposed: { date: string; proceeds: string; gainLoss: string; journalNo: string | null } | null }
+export const mapAsset = (a: SAsset): Asset => ({ id: a.id, no: a.no, name: a.name, category: a.category, account: a.account, branchId: a.branchId, purchaseDate: a.purchaseDate, cost: n(a.cost), salvage: n(a.salvage), lifeMonths: a.lifeMonths,
+  depreciated: a.depreciated.map(x => ({ month: x.month, amount: n(x.amount), journalId: x.journalNo ?? '' })),
+  ...(a.disposed ? { disposed: { date: a.disposed.date, proceeds: n(a.disposed.proceeds), gainLoss: n(a.disposed.gainLoss), journalId: a.disposed.journalNo ?? '' } } : {}) })
+export const assetOnServer = (b: { name: string; category: string; account: string; branchId: string; purchaseDate: string; cost: number; salvage: number; lifeMonths: number }) =>
+  api<SAsset>('POST', '/assets', { ...b, name: b.name.trim(), cost: dec(b.cost, 2), salvage: dec(b.salvage || 0, 2) })
+export const depreciateOnServer = (month: string) => api<{ month: string; date: string; posted: { no: string; amount: string }[] }>('POST', '/assets/depreciate', { month })
+export const disposeAssetOnServer = (id: string, b: { date: string; proceeds: number; bankAccount?: string }) => api<SAsset>('POST', `/assets/${id}/dispose`, { date: b.date, proceeds: dec(b.proceeds || 0, 2), bankAccount: b.bankAccount || null })

@@ -3,6 +3,7 @@ import { useExcelBar } from '../components/ReportShare'
 import { Plus, Lock, Unlock, CheckCircle2, AlertTriangle, Building2, Target, TrendingDown, Receipt, Wallet, CalendarCheck, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ServerPeriodClosePage } from './ServerClosing'
+import { depreciateOnServer } from '../lib/server'
 import { journalFor } from '../lib/accounting'
 import { fiscalYear } from '../lib/tax'
 import { pnlByCostCentre, budgetVsActual, setBudget, costCentres, closeChecklist, lockBooks, reopenBooks, postDepreciation, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, cashFlow } from '../lib/control'
@@ -145,7 +146,7 @@ function DemoPeriodClosePage() {
 
 /* ---------------- fixed assets ---------------- */
 export function AssetsPage() {
-  const { idx, act, user, busy, openDrawer } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
   const [month, setMonth] = useState(lastMonth())
   const [show, setShow] = useState<'Active' | 'Disposed' | 'All'>('Active')
   const assets = idx.data.assets ?? []
@@ -166,7 +167,12 @@ export function AssetsPage() {
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['Active', 'Disposed', 'All'] as const).map(o => <button key={o} role="tab" aria-selected={show === o} className={show === o ? 'on' : ''} onClick={() => setShow(o)}>{o}</button>)}</div>
         <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="dep-month" /></Field>
-        <Btn perm={['finance', 'post']} disabled={busy || !due.length} onClick={() => act(d => postDepreciation(d, month, user.id), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)} data-testid="dep-run">Post depreciation for {month}</Btn>
+        {/* shown only when there is something to post for a month that has ended (full test, 9 Dec) */}
+        {due.length > 0 && !(server && monthEnd(month) > today()) && <Btn perm={['finance', 'post']} disabled={busy} onClick={() => server
+          ? void serverAct(() => depreciateOnServer(month), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)
+          : act(d => postDepreciation(d, month, user.id), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)} data-testid="dep-run">Post depreciation for {month}</Btn>}
+        {due.length === 0 && <span className="muted small" data-testid="dep-none">Nothing to depreciate for {month}.</span>}
+        {server && due.length > 0 && monthEnd(month) > today() && <span className="muted small" data-testid="dep-not-ended">{month} can be posted once the month has ended.</span>}
       </div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'asset', id: String(r._id) })} empty={<EmptyState title="No assets">Add an asset with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Asset' }, { key: 'name', label: 'Name' }, { key: 'category', label: 'Category' }, { key: 'branch', label: 'Cost centre' }, { key: 'bought', label: 'Bought', type: 'date' },
