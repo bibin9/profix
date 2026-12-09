@@ -3,11 +3,11 @@ import { ProfileLink } from '../components/ProfileLink'
 import { Attachments } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
-import { stockEntryOnServer } from '../lib/server'
+import { stockEntryOnServer, landedCostOnServer } from '../lib/server'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, LineEditor, Postings, Actions, type EditLine } from './common'
 import { History } from '../components/Approvals'
-import { createStockEntry, createLandedCost, receiptsForLanded, tracking, STOCK_ACC } from '../lib/stock'
+import { createStockEntry, createLandedCost, landedReceipts, tracking, STOCK_ACC } from '../lib/stock'
 import { balance, reservedQty } from '../lib/engine'
 import { DAMAGE_TYPES, controlsOf } from '../lib/trade'
 import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
@@ -87,18 +87,18 @@ export function LCVView({ id }: { id: string }) {
     <Drawer wide title={<>{l.no} · Landed cost</>} subtitle={<>{l.receiptNo} on {po?.no} · <ProfileLink type="suppliers" id={po?.supplierId ?? ''} /></>}
       aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow><AsideRow label="Billed by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</AsideRow></AsideBlock>}>
       <KV items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], ['Forwarder invoice', l.supplierRef]]} />
-      <p><button className="link" onClick={() => po && openDrawer({ kind: 'po', id: po.id })}>Open {po?.no}</button> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })}>Open the charges bill</button></p>
+      <p><button className="link" onClick={() => po && openDrawer({ kind: 'po', id: po.id })}>Open {po?.no}</button>{idx.data.bills.some(b => b.id === l.billId) && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">Open the charges bill</button></>}</p>
       <Section title="Charges"><table className="dt"><thead><tr><th>Charge</th><th>VAT</th><th className="num">Amount</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{c.vat ? '5%' : 'None'}</td><td className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>
       <Section title="Added to the cost of each item"><table className="dt"><thead><tr><th>Item</th><th className="num">Qty received</th><th className="num">Purchase cost</th><th className="num">Landed cost per unit</th><th className="num">New unit cost</th></tr></thead>
-        <tbody>{l.alloc.map(a => { const m = idx.data.movements.find(x => x.id === a.movementId); return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><td className="num">{fmtQty(a.qty)}</td><td className="num">{fmtAED(m?.unitCost ?? 0)}</td><td className="num">+{fmtAED(a.perUnit)}</td><td className="num"><b>{fmtAED((m?.unitCost ?? 0) + a.perUnit)}</b></td></tr> })}</tbody></table></Section>
+        <tbody>{l.alloc.map(a => { const m = idx.data.movements.find(x => x.id === a.movementId); return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><td className="num">{fmtQty(a.qty)}</td><td className="num">{fmtAED(a.unitCost ?? m?.unitCost ?? 0)}</td><td className="num">+{fmtAED(a.perUnit)}</td><td className="num"><b>{fmtAED((a.unitCost ?? m?.unitCost ?? 0) + a.perUnit)}</b></td></tr> })}</tbody></table></Section>
       <History docId={l.id} />
     </Drawer>
   )
 }
 
 export function LCVNew({ receiptNo }: { receiptNo?: string }) {
-  const { idx, act, user, openDrawer, busy } = useApp()
-  const open = receiptsForLanded(idx.data)
+  const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
+  const open = landedReceipts(idx.data)
   const [rno, setRno] = useState(receiptNo ?? open[0]?.r.no ?? '')
   const sel = open.find(x => x.r.no === rno)
   const [sup, setSup] = useState(idx.data.suppliers.find(s => s.id === 's5')?.id ?? idx.data.suppliers[0]?.id ?? '')
@@ -106,7 +106,11 @@ export function LCVNew({ receiptNo }: { receiptNo?: string }) {
   const [method, setMethod] = useState<'value' | 'qty'>('value')
   const [charges, setCharges] = useState([{ label: 'Freight', amount: 0, vat: true }, { label: 'Customs duty', amount: 0, vat: false }, { label: 'Clearing and handling', amount: 0, vat: true }])
   const total = round2(charges.reduce((s, c) => s + (c.amount || 0), 0))
-  const save = () => { let id = ''; if (act(d => { id = createLandedCost(d, { poId: sel?.po.id ?? '', receiptNo: rno, supplierId: sup, supplierRef: ref, charges, method }, user.id).id }, 'Landed cost added. The goods now carry the freight and duty in their cost, and the charges are a supplier bill.')) openDrawer({ kind: 'lcv', id }, true) }
+  const save = () => {
+    // on the server: the voucher, the forwarder's bill and the cost spread are posted there in one step
+    if (server) { if (!sel?.r.id) return; void serverAct(() => landedCostOnServer({ receiptId: sel.r.id!, supplierId: sup, supplierInvoiceNo: ref, allocateBy: method, charges }),
+      r => `Landed cost ${r.docNo} added. The goods now carry the freight and duty in their cost, and the charges are bill ${r.chargeBillNo}.`).then(r => { if (r) openDrawer({ kind: 'lcv', id: r.id }, true) }); return }
+    let id = ''; if (act(d => { id = createLandedCost(d, { poId: sel?.po.id ?? '', receiptNo: rno, supplierId: sup, supplierRef: ref, charges, method }, user.id).id }, 'Landed cost added. The goods now carry the freight and duty in their cost, and the charges are a supplier bill.')) openDrawer({ kind: 'lcv', id }, true) }
   return (
     <Drawer wide title="Add landed cost" subtitle="Freight, customs duty and clearing on a shipment become part of what the goods cost"
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" disabled={busy || !sel} onClick={save} data-testid="lcv-save">Add {fmtAED(total)} to the goods</Btn></Actions>}>
