@@ -236,7 +236,8 @@ test('delete: a customer nothing uses goes; one with documents names them; a dra
   // a customer with invoices: Delete disabled, the blockers named
   await closeAll(page)
   await page.getByRole('cell', { name: 'Gulf Spark Contracting LLC', exact: true }).click()
-  await expect(page.getByTestId('rec-delete-blocked')).toContainText(/Sales invoice|Sales order/)
+  // the first few blockers are named, then "and N more": in a full run receipts and credit notes may come first (combined regression, 9 Dec)
+  await expect(page.getByTestId('rec-delete-blocked')).toContainText(/Can't delete: Used by other records\. Used by (Sales invoice|Sales order|Credit note|Customer receipt|Delivery note)/)
   await shot(page, 'as-19-customer-with-dependents-blocked')
   // a draft order goes; once confirmed it cannot
   await closeAll(page)
