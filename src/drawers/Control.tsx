@@ -11,12 +11,14 @@ import { ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2 } from '../lib/util'
 import { EmployeeForm } from '../pages/ServerHr'
 import { blankEmp } from '../lib/empform'
-import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer } from '../lib/server'
+import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer, assetOnServer, disposeAssetOnServer } from '../lib/server'
 
 export function AssetView({ id }: { id: string }) {
-  const { idx, act, user, busy, openDrawer } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
   const [date, setDate] = useState(today())
   const [proceeds, setProceeds] = useState('')
+  const banks = idx.data.accounts.filter(x => x.bank)
+  const [bank, setBank] = useState<string>(ACC.bank)
   const a = (idx.data.assets ?? []).find(x => x.id === id)
   if (!a) return <Drawer title="Asset not found"><p>This asset no longer exists.</p></Drawer>
   const branch = idx.data.branches.find(b => b.id === a.branchId)?.name ?? a.branchId
@@ -38,8 +40,11 @@ export function AssetView({ id }: { id: string }) {
         <div className="form-grid">
           <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="asset-dispose-date" /></Field>
           <Field label="Sale proceeds (AED)" hint={`Book value ${fmtAED(bookValue(a))} · ${gl >= 0 ? 'gain' : 'loss'} ${fmtAED(Math.abs(gl))}`}><input type="number" min={0} value={proceeds} onChange={e => setProceeds(e.target.value)} placeholder="0 if scrapped" data-testid="asset-proceeds" /></Field>
+          {server && Number(proceeds) > 0 && <Field label="Money received into"><MasterSelect kind="bank" value={bank} onChange={setBank} testid="asset-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</MasterSelect></Field>}
         </div>
-        <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => act(d => disposeAsset(d, a.id, { date, proceeds: Number(proceeds) || 0, bankAccount: ACC.bank }, user.id), `${a.no} disposed of.`)} data-testid="asset-dispose">Dispose of asset</Btn>
+        <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => server
+          ? void serverAct(() => disposeAssetOnServer(a.id, { date, proceeds: Number(proceeds) || 0, bankAccount: bank }), `${a.no} disposed of.`)
+          : act(d => disposeAsset(d, a.id, { date, proceeds: Number(proceeds) || 0, bankAccount: ACC.bank }, user.id), `${a.no} disposed of.`)} data-testid="asset-dispose">Dispose of asset</Btn>
       </Section>}
       <History docId={a.id} />
     </Drawer>
@@ -47,23 +52,29 @@ export function AssetView({ id }: { id: string }) {
 }
 
 export function AssetNew() {
-  const { idx, act, user, busy, openDrawer } = useApp()
-  const fixed = idx.data.accounts.filter(a => a.type === 'Asset' && a.code >= '1500' && a.code < '1590')
-  const [f, setF] = useState({ name: '', category: 'Equipment', account: fixed[0]?.code ?? '1500', branchId: idx.data.branches[0]?.id ?? '', purchaseDate: today(), cost: '', lifeMonths: '60', salvage: '0' })
+  const { idx, act, user, busy, openDrawer, server, serverAct, branchesAllowed, prefs } = useApp()
+  // a fixed asset account: an asset account that is not a bank and not one the system posts (on the server, any such account, so a new one can be added)
+  const fixed = idx.data.accounts.filter(a => a.type === 'Asset' && (server ? !a.bank && !a.system : a.code >= '1500' && a.code < '1590'))
+  const branches = server ? idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id)) : idx.data.branches
+  const [f, setF] = useState({ name: '', category: 'Equipment', account: fixed.find(a => a.code === '1500')?.code ?? fixed[0]?.code ?? '1500', branchId: (server && prefs.branch !== 'all' ? prefs.branch : branches[0]?.id) ?? '', purchaseDate: today(), cost: '', lifeMonths: '60', salvage: '0' })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(s => ({ ...s, [k]: e.target.value }))
-  const save = () => { let id = ''; if (act(d => { id = addAsset(d, { ...f, cost: Number(f.cost), lifeMonths: Number(f.lifeMonths), salvage: Number(f.salvage) || 0 }, user.id).id }, 'Asset added. It depreciates from next month.')) openDrawer({ kind: 'asset', id }, true) }
+  const save = () => {
+    const input = { ...f, cost: Number(f.cost), lifeMonths: Number(f.lifeMonths), salvage: Number(f.salvage) || 0 }
+    if (server) { void serverAct(() => assetOnServer(input), r => `${r.no} added. It depreciates from next month.`).then(r => { if (r) openDrawer({ kind: 'asset', id: r.id }, true) }); return }
+    let id = ''; if (act(d => { id = addAsset(d, input, user.id).id }, 'Asset added. It depreciates from next month.')) openDrawer({ kind: 'asset', id }, true)
+  }
   return (
     <Drawer title="Add a fixed asset" subtitle="Record something bought to use for years, not to resell. The purchase itself is booked through its bill or a journal."
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="asset-save">Add asset</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Name"><input value={f.name} onChange={set('name')} placeholder="Forklift, laptop, delivery van…" data-testid="asset-name" /></Field>
-        <Field label="Category"><select value={f.category} onChange={set('category')}>{['Equipment', 'Warehouse equipment', 'Vehicles', 'Furniture', 'IT equipment', 'Buildings'].map(c => <option key={c}>{c}</option>)}</select></Field>
-        <Field label="Account"><select value={f.account} onChange={set('account')}>{fixed.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
-        <Field label="Cost centre"><select value={f.branchId} onChange={set('branchId')}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
-        <Field label="Bought on"><input type="date" value={f.purchaseDate} onChange={set('purchaseDate')} /></Field>
-        <Field label="Cost (AED)"><input type="number" min={0} value={f.cost} onChange={set('cost')} data-testid="asset-cost-in" /></Field>
-        <Field label="Useful life (months)"><input type="number" min={1} value={f.lifeMonths} onChange={set('lifeMonths')} data-testid="asset-life" /></Field>
-        <Field label="Salvage value (AED)" hint={Number(f.cost) > 0 ? `${fmtAED(round2((Number(f.cost) - (Number(f.salvage) || 0)) / (Number(f.lifeMonths) || 1)))} a month` : undefined}><input type="number" min={0} value={f.salvage} onChange={set('salvage')} /></Field>
+        <Field label="Name" required><input value={f.name} onChange={set('name')} placeholder="Forklift, laptop, delivery van…" data-testid="asset-name" /></Field>
+        <Field label="Category"><select value={f.category} onChange={set('category')} data-testid="asset-category">{['Equipment', 'Warehouse equipment', 'Vehicles', 'Furniture', 'IT equipment', 'Buildings'].map(c => <option key={c}>{c}</option>)}</select></Field>
+        <Field label="Account" required><MasterSelect kind="account" accountType="Asset" newOnServer value={f.account} onChange={v => setF(s => ({ ...s, account: v }))} testid="asset-account">{fixed.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
+        <Field label="Cost centre" required><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(s => ({ ...s, branchId: v }))} testid="asset-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
+        <Field label="Bought on" required><input type="date" value={f.purchaseDate} max={server ? today() : undefined} onChange={set('purchaseDate')} data-testid="asset-date" /></Field>
+        <Field label="Cost (AED)" required><input type="number" min={0} value={f.cost} onChange={set('cost')} data-testid="asset-cost-in" /></Field>
+        <Field label="Useful life (months)" required><input type="number" min={1} value={f.lifeMonths} onChange={set('lifeMonths')} data-testid="asset-life" /></Field>
+        <Field label="Salvage value (AED)" hint={Number(f.cost) > 0 ? `${fmtAED(round2((Number(f.cost) - (Number(f.salvage) || 0)) / (Number(f.lifeMonths) || 1)))} a month` : undefined}><input type="number" min={0} value={f.salvage} onChange={set('salvage')} data-testid="asset-salvage" /></Field>
       </div>
     </Drawer>
   )

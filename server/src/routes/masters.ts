@@ -191,7 +191,7 @@ function checkItem(it: ItemInT) {
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
   i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version,
   i.brand, i.division, i.department, i.item_type AS "itemType", i.part_number AS "partNumber", i.description, i.shelf_life_days AS "shelfLifeDays", i.serial_tracked AS "serialTracked",
-  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs`
+  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs, i.paper`
 
 async function readItem(tx: Tx, companyId: string, s: string) {
   const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
@@ -254,13 +254,13 @@ async function partyLists(tx: Tx, companyId: string, b: { country: string; curre
  * Without a split it all goes to the user's only store; with several stores the split is needed.
  * Each store gets an opening stock document; Dr Inventory, Cr Opening Balance Equity.
  */
-const OpeningIn = z.object({
+export const OpeningIn = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), qty: dec('Opening quantity', 4), unitCost: dec('Opening cost', 4),
   // each store may carry its own rate (UAT 8 Dec: stores at different rates were averaged into one); left out = unitCost
   stores: z.array(z.object({ wh: z.string().min(1), qty: dec('Store quantity', 4), unitCost: dec('Store rate', 4).optional(), batches: z.array(BatchInZ).max(200).optional() })).max(100).optional(),
   batches: z.array(BatchInZ).max(200).optional(),
 })
-async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<typeof OpeningIn>, ip?: string) {
+export async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<typeof OpeningIn>, ip?: string) {
   if (!can(p, 'inventory', 'post')) throw forbidden('Your role cannot enter opening stock.')
   const it = await stockItem(tx, p.companyId, sku)
   const total = D(o.qty)

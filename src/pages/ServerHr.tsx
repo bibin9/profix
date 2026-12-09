@@ -5,14 +5,14 @@ import { useApp } from '../lib/store'
 import {
   employeesOnServer, employeeOnServer, createEmployeeOnServer, updateEmployeeOnServer, advanceOnServer, settlementQuoteOnServer, settleOnServer,
   attendanceOnServer, setAttendanceOnServer, leavesOnServer, createLeaveOnServer, decideLeaveOnServer,
-  payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif,
+  payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif, renewDocOnServer,
   type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow,
 } from '../lib/server'
-import { DataTable } from '../components/DataTable'
+import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge } from '../components/ui'
 import { History } from '../components/Approvals'
-import { cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
 import { MasterSelect } from '../components/MasterSelect'
 
@@ -208,19 +208,34 @@ export function ServerEmployeesPage() {
 
 /* ---------------- visas and documents ---------------- */
 export function ServerDocumentsPage() {
-  const { idx, navigate } = useApp()
+  const { idx, navigate, busy, serverAct } = useApp()
   const [within, setWithin] = useState(90)
   const [rows, setRows] = useState<SEmployeeRow[] | null>(null)
-  useEffect(() => { employeesOnServer('Active', within).then(r => setRows(r.rows), () => setRows([])) }, [within, idx.data])
+  const [canEdit, setCanEdit] = useState(false)
+  // renewing happens here, in a small form above the list: no need to open the whole employee record (full test, 9 Dec)
+  const [rn, setRn] = useState<null | { empId: string; name: string; doc: 'Visa' | 'Emirates ID' | 'Passport'; current: string; expiry: string; number: string }>(null)
+  useEffect(() => { employeesOnServer('Active', within).then(r => { setRows(r.rows); setCanEdit(r.canCreate) }, () => setRows([])) }, [within, idx.data])
   const list = (rows ?? []).flatMap(e => e.docs.map(d => ({ e, ...d }))).sort((a, b) => a.days - b.days)
   return (
     <div>
       <PageHeader title="Visas & Documents" subtitle={<span className="muted">Residence visas, Emirates IDs and passports that expire soon. Start renewals at least 30 days ahead.</span>} />
       <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(k => <button key={k} role="tab" aria-selected={within === k} className={within === k ? 'on' : ''} onClick={() => setWithin(k)}>Within {k} days</button>)}</div><span className="chips-count">{list.length} documents</span></div>
-      <div className="card table-card" data-testid="doc-list"><DataTable tools rows={list.map((a, i) => ({ _id: `${a.e.id}-${i}`, no: a.e.empNo, name: a.e.name, doc: a.doc, date: a.date, days: a.days, branch: a.e.branchName, nationality: a.e.nationality }))}
+      {rn && <Section title={`Renew ${rn.doc}: ${rn.name}`} className="card pad">
+        <div className="form-grid" data-testid="doc-renew">
+          <Field label="Current expiry"><input value={fmtDate(rn.current)} readOnly /></Field>
+          <Field label="New expiry" required><input type="date" value={rn.expiry} min={addDays(today(), 1)} onChange={e => setRn({ ...rn, expiry: e.target.value })} data-testid="doc-renew-expiry" /></Field>
+          {rn.doc !== 'Visa' && <Field label={`New ${rn.doc} number`} hint="Only if it changed"><input value={rn.number} onChange={e => setRn({ ...rn, number: e.target.value })} data-testid="doc-renew-number" /></Field>}
+        </div>
+        <div className="inline-form">
+          {rn.expiry > rn.current && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => renewDocOnServer(rn.empId, { doc: rn.doc, expiry: rn.expiry, ...(rn.number.trim() ? { number: rn.number.trim() } : {}) }), r => `${r.doc} for ${r.name} renewed to ${fmtDate(r.expiry)}.`).then(r => { if (r) setRn(null) })} data-testid="doc-renew-save">Save renewal</Btn>}
+          <Btn variant="ghost" onClick={() => setRn(null)}>Cancel</Btn>
+        </div>
+      </Section>}
+      <div className="card table-card" data-testid="doc-list"><DataTable tools rows={list.map((a, i) => ({ _id: `${a.e.id}-${i}`, empId: a.e.id, no: a.e.empNo, name: a.e.name, doc: a.doc, date: a.date, days: a.days, branch: a.e.branchName, nationality: a.e.nationality }))}
         highlight={r => n(r.days) < 15} onRowClick={() => navigate({ module: 'hr', page: 'employees' })} empty="No document expires in this window."
         cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'doc', label: 'Document' }, { key: 'date', label: 'Expires', type: 'date' },
-          { key: 'days', label: 'Days left', type: 'num', render: r => <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' }]} /></div>
+          { key: 'days', label: 'Days left', type: 'num', render: r => <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' },
+          ...(canEdit ? [{ key: 'act', label: '', noSort: true, noCsv: true, render: (r: Row) => rn && rn.empId === r.empId && rn.doc === r.doc ? null : <Btn size="sm" onClick={e => { e.stopPropagation(); setRn({ empId: String(r.empId), name: String(r.name), doc: r.doc as 'Visa' | 'Emirates ID' | 'Passport', current: String(r.date), expiry: '', number: '' }) }} data-testid={`doc-renew-${r.no}-${String(r.doc).replace(' ', '-')}`}>Renew</Btn> }] : [])]} /></div>
     </div>
   )
 }
@@ -268,9 +283,12 @@ export function ServerAttendancePage() {
 
 /* ---------------- leave ---------------- */
 export function ServerLeavePage() {
-  const { idx, busy, serverAct } = useApp()
+  const { idx, busy, serverAct, can, prefs, branchesAllowed } = useApp()
   const [d, setD] = useState<{ rows: SLeave[]; canCreate: boolean } | null>(null)
   const [emps, setEmps] = useState<SEmployeeRow[]>([])
+  // + New employee on the request, over it: what was typed stays and the new employee is picked (full test, 9 Dec)
+  const [newEmp, setNewEmp] = useState(false)
+  const newEmpOk = can('hr', 'create')
   const [tab, setTab] = useState('Requested')
   const [open, setOpen] = useState<string | null>(null)
   const [form, setForm] = useState<{ empId: string; type: string; from: string; to: string; note: string } | null>(null)
@@ -288,12 +306,14 @@ export function ServerLeavePage() {
         actions={d?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ empId: emps[0]?.id ?? '', type: 'Annual', from: today(), to: today(), note: '' }); setOpen(null) }} data-testid="lv-new">New leave request</Btn> : undefined} />
       {form && <Section title="New leave request" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
-          <Field label="Employee"><select value={form.empId} onChange={e => setForm({ ...form, empId: e.target.value })} data-testid="lv-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.empNo} · {e.name}</option>)}</select></Field>
+          <Field label="Employee"><select value={form.empId} onChange={e => { if (e.target.value === '__new_employee') setNewEmp(true); else setForm({ ...form, empId: e.target.value }) }} data-testid="lv-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.empNo} · {e.name}</option>)}{newEmpOk && <option value="__new_employee">+ New employee…</option>}</select></Field>
           <Field label="Type" hint={emp && form.type === 'Annual' ? `${n(emp.leaveBalance)} days of annual leave left` : undefined}><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} data-testid="lv-type">{['Annual', 'Sick', 'Unpaid'].map(t => <option key={t}>{t}</option>)}</select></Field>
           <Field label="First day"><input type="date" value={form.from} onChange={e => setForm({ ...form, from: e.target.value, to: form.to < e.target.value ? e.target.value : form.to })} data-testid="lv-from" /></Field>
           <Field label="Last day"><input type="date" value={form.to} min={form.from} onChange={e => setForm({ ...form, to: e.target.value })} data-testid="lv-to" /></Field>
           <Field label={form.type === 'Sick' ? 'Medical certificate' : 'Note'} wide required={form.type === 'Sick'}><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} data-testid="lv-note" /></Field>
         </div>
+        {newEmp && <div data-testid="lv-new-emp"><EmployeeForm initial={blankEmp(prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')} users={[]} onClose={() => setNewEmp(false)}
+          onSaved={id => { setNewEmp(false); void employeesOnServer().then(r => { setEmps(r.rows); setForm(f => f && { ...f, empId: id }) }, () => setForm(f => f && { ...f, empId: id })) }} /></div>}
         <div className="inline-form"><Btn variant="primary" disabled={busy || !form.empId || (form.type === 'Sick' && !form.note.trim())} onClick={() => void serverAct(() => createLeaveOnServer(form), r => `${r.docNo}: ${n(r.days)} working days of ${r.type.toLowerCase()} leave requested for ${r.name}.`).then(r => { if (r) { setForm(null); setTab('Requested'); setOpen(r.id); void reload() } })} data-testid="lv-save">Request leave</Btn></div>
       </Section>}
       {l && !form && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>

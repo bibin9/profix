@@ -51,7 +51,7 @@ function requireSell(p: Principal) { if (!canSell(p)) throw forbidden('Your role
 function requireSalesView(p: Principal) { if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) throw forbidden('Your role cannot see sales.') }
 
 /** A customer to sell to. `settle`: an inactive customer may still pay what they owe. */
-async function customer(tx: Tx, companyId: string, id: string, settle = false) {
+export async function customer(tx: Tx, companyId: string, id: string, settle = false) {
   const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean }>(
     `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
   const c = r.rows[0]
@@ -75,7 +75,7 @@ interface Priced { sku: string; name: string; description: string; stock: boolea
  * Check and price sales lines: active items, whole units where required, the item's minimum price,
  * and VAT (an export customer is zero rated). VAT is rounded per line.
  */
-async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], docDiscount?: Decimal): Promise<{ lines: Priced[]; subtotal: Decimal; vat: Decimal; total: Decimal }> {
+export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], docDiscount?: Decimal): Promise<{ lines: Priced[]; subtotal: Decimal; vat: Decimal; total: Decimal }> {
   const seen = new Set<string>()
   const pre = []
   for (const l of lines) {
@@ -254,7 +254,7 @@ async function checkRisk(tx: Tx, p: Principal, cust: { id: string; name: string 
   return { grade: r.grade, score: r.score, message: `Sold on credit to a customer rated D. Reason given: ${reason}` }
 }
 
-async function checkCredit(tx: Tx, companyId: string, cust: { id: string; name: string; credit_limit: string; on_stop?: boolean }, adding: Decimal, excludeSo?: string) {
+export async function checkCredit(tx: Tx, companyId: string, cust: { id: string; name: string; credit_limit: string; on_stop?: boolean }, adding: Decimal, excludeSo?: string) {
   // a final notice put the account on stop: new credit waits for Finance (who can release an order, or lift the stop)
   if (cust.on_stop) throw new HttpError(409, `${cust.name} is on stop after a final notice. Finance can release this order, or lift the stop in Finance › Payment Reminders once they pay.`, 'on_stop')
   if (D(cust.credit_limit).isZero()) return
@@ -300,7 +300,7 @@ function invoiceActions(p: Principal, v: IDoc) {
 }
 
 /** Post a tax invoice. Dr Accounts Receivable, Cr Sales and VAT output. Stock stays reserved until delivery. */
-async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string; fx?: [string | null, string | null];
+export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string; fx?: [string | null, string | null];
   lines: { soLineNo?: number; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal }[] }) {
   const subtotal = f.lines.reduce((s, l) => s.plus(l.net), D(0)), vat = f.lines.reduce((s, l) => s.plus(l.vat), D(0)), total = subtotal.plus(vat)
   const id = randomUUID()

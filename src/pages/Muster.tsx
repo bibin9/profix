@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { HardHat, ClipboardCheck, Users, Wallet, Fingerprint, Plus, Check, Undo2, Send, X } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerMusterPage } from './ServerHrTime'
 import { MUSTER_MARKS, MARK_LABEL, MAX_OT, addWorker, approveMuster, devicePunches, fillFromDevice, lineCost, lineHours, manpowerBySite, musterTotals, musters, otherSheetFor, removeWorker, reopenMuster, setMark, startMuster, submitMuster, type MusterSheet } from '../lib/muster'
 import { syncAttendance } from '../lib/checkin'
 import { monthEnd, monthStart, onLeave } from '../lib/hr'
@@ -13,7 +14,8 @@ import { DemoScope } from './Finance'
 import { fmtAED, fmtDate, today, cx } from '../lib/util'
 
 /** HR › Site Muster: the foreman marks the crew on each site every day; the site engineer approves; hours reach the project and attendance. */
-export function MusterPage() {
+export function MusterPage() { return useApp().server ? <ServerMusterPage /> : <DemoMusterPage /> }
+function DemoMusterPage() {
   const { idx, act, user, busy, can } = useApp()
   const d = idx.data
   const t = today()
@@ -48,8 +50,8 @@ export function MusterPage() {
           <label className="tf"><span>Site</span><select value={chosen} onChange={e => setPid(e.target.value)} data-testid="mus-site" disabled={!free.length}>
             {free.length ? free.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>) : <option value="">Every open site has a muster</option>}
           </select></label>
-          <Btn variant="primary" icon={<Plus size={16} />} disabled={busy || !chosen || locked} title={locked ? 'Payroll for this month is approved: musters are locked.' : undefined}
-            onClick={() => act(dd => { startMuster(dd, { projectId: chosen, date }, user.id) }, 'Muster started with the usual crew. Mark anyone who is not on site.')} data-testid="mus-start">Start muster</Btn>
+          {chosen && !locked && <Btn variant="primary" icon={<Plus size={16} />} disabled={busy}
+            onClick={() => act(dd => { startMuster(dd, { projectId: chosen, date }, user.id) }, 'Muster started with the usual crew. Mark anyone who is not on site.')} data-testid="mus-start">Start muster</Btn>}
         </>}
         {locked && <Badge tone="green">Payroll approved: locked</Badge>}
       </div>
@@ -57,7 +59,7 @@ export function MusterPage() {
       {sheets.length ? sheets.map(s => <MusterCard key={s.id} s={s} />)
         : <Section><p className="muted small" data-testid="mus-none">No muster taken on {fmtDate(date)}. Choose a site and click Start muster: the crew from the site's last muster is filled in, all present.</p></Section>}
 
-      <Section title={`Manpower by site, ${monthName(month)}`} actions={canEdit ? <Btn variant="primary" disabled={busy || locked || !sites.some(s => s.sheets)} title={locked ? 'Payroll for this month is approved: attendance is locked.' : undefined}
+      <Section title={`Manpower by site, ${monthName(month)}`} actions={canEdit && !locked && sites.some(s => s.sheets) ? <Btn variant="primary" disabled={busy}
         onClick={() => { let n = 0; act(dd => { n = syncAttendance(dd, month, user.id) }, () => `Attendance updated for ${n} people from site musters and check-ins. Payroll for ${month} will use it.`) }} data-testid="mus-sync">Update attendance for payroll</Btn> : undefined}>
         {sites.some(s => s.pending) && <p className="small muted">Sheets waiting approval are not counted until they are approved.</p>}
         <div data-testid="mus-sites"><DataTable compact rows={sites.map(s => ({ _id: s.projectId, proj: `${proj(s.projectId)?.no ?? ''} · ${proj(s.projectId)?.name ?? ''}`, sheets: s.sheets, manDays: s.manDays, ot: s.ot, cost: s.cost, pending: s.pending, last: s.last }))}
@@ -95,11 +97,11 @@ function MusterCard({ s }: { s: MusterSheet }) {
   return (
     <Section className="muster-card" title={<span>{s.no} · {pr?.no} {pr?.name} <StatusBadge status={s.status} /></span>} actions={<span className="rem-acts" data-testid={`${tid}-acts`}>
       {canEdit && <>
-        <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy || !punches.length} title={punches.length ? `${punches.length} people punched at this site` : site ? `No punches from ${site.name} on this day yet. Import its log under Punching Machines.` : 'No punching machine on this site.'}
-          onClick={() => { let n = 0; act(dd => { n = fillFromDevice(dd, s.id, user.id) }, () => `${n} workers marked from the punching machine.`) }} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>
+        {punches.length > 0 && <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy} title={`${punches.length} people punched at this site`}
+          onClick={() => { let n = 0; act(dd => { n = fillFromDevice(dd, s.id, user.id) }, () => `${n} workers marked from the punching machine.`) }} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>}
         <select value={add} onChange={e => setAdd(e.target.value)} aria-label="Add a worker" data-testid={`${tid}-add-who`}><option value="">Add a worker…</option>{addable.map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select>
-        <Btn size="sm" disabled={busy || !add} onClick={() => { if (act(dd => { addWorker(dd, s.id, add, user.id) }, 'Added to the muster.')) setAdd('') }} data-testid={`${tid}-add`}>Add</Btn>
-        <Btn size="sm" variant="primary" icon={<Send size={14} />} disabled={busy || !s.lines.length} onClick={() => act(dd => { submitMuster(dd, s.id, user.id) }, `${s.no} sent to the site engineer for approval.`)} data-testid={`${tid}-submit`}>Submit</Btn>
+        {add && <Btn size="sm" disabled={busy} onClick={() => { if (act(dd => { addWorker(dd, s.id, add, user.id) }, 'Added to the muster.')) setAdd('') }} data-testid={`${tid}-add`}>Add</Btn>}
+        {s.lines.length > 0 && <Btn size="sm" variant="primary" icon={<Send size={14} />} disabled={busy} onClick={() => act(dd => { submitMuster(dd, s.id, user.id) }, `${s.no} sent to the site engineer for approval.`)} data-testid={`${tid}-submit`}>Submit</Btn>}
       </>}
       {s.status === 'Submitted' && canApprove && <Btn size="sm" variant="primary" icon={<Check size={14} />} disabled={busy} onClick={() => { let n = 0; act(dd => { n = approveMuster(dd, s.id, user.id) }, () => `${s.no} approved. ${n} timesheet entries on ${pr?.no}.`) }} data-testid={`${tid}-approve`}>Approve</Btn>}
       {!draft && canApprove && <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => act(dd => { reopenMuster(dd, s.id, user.id) }, `${s.no} is a draft again.`)} data-testid={`${tid}-reopen`}>Reopen</Btn>}

@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Copy, Gauge, Route, Save, Target, TrendingUp, Trophy, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { leadRoutingOnServer } from '../lib/server'
 import { CRM_OWNERS, leads } from '../lib/crm'
 import { copyTargets, forecast, leadScore, loadByOwner, monthsFrom, routing, saveRouting, setTarget, targetFor, type RoutingMode } from '../lib/crmplus'
 import { gradeTone } from '../drawers/Crm'
@@ -80,16 +81,20 @@ const MODES: [RoutingMode, string, string][] = [
   ['by-city', 'By city, then in turn', 'Leads from a city with a rule go to that salesperson; the rest go in turn.'],
 ]
 export function LeadRulesPage() {
-  const { idx, act, user, busy, can, openDrawer } = useApp()
+  const { idx, act, user, busy, can, openDrawer, server, serverAct } = useApp()
   const d = idx.data
   const r = routing(d)
-  const all = [...new Set(['Aisha', 'Rohan', 'Fatima', 'Layla', ...CRM_OWNERS(d)])].sort()
+  // on the server the salespeople are the company's own (full test, 9 Dec); the demo keeps its sample names
+  const all = [...new Set([...(server ? (d.salesmen ?? []).filter(s => s.active !== false).map(s => s.name) : ['Aisha', 'Rohan', 'Fatima', 'Layla']), ...CRM_OWNERS(d), ...r.owners])].sort()
   const [f, setF] = useState({ mode: r.mode, owners: r.owners, cities: Object.entries(r.cityOwners).map(([city, owner]) => ({ city, owner })) })
   const load = loadByOwner(d)
   const open = leads(d).filter(l => !['Converted', 'Unqualified'].includes(l.status)).map(l => ({ l, s: leadScore(d, l) })).sort((a, b) => b.s.score - a.s.score)
   const grades = (['A', 'B', 'C', 'D'] as const).map(g => open.filter(x => x.s.grade === g).length)
   const canEdit = can('crm', 'post')
-  const save = () => act(dd => saveRouting(dd, { mode: f.mode, owners: f.owners, cityOwners: Object.fromEntries(f.cities.map(c => [c.city, c.owner])) }, user.id), 'Lead assignment rules saved. They apply to the next lead added with no owner.')
+  const okMsg = 'Lead assignment rules saved. They apply to the next lead added with no owner.'
+  const save = () => server
+    ? void serverAct(() => leadRoutingOnServer({ mode: f.mode, owners: f.owners, cityOwners: Object.fromEntries(f.cities.map(c => [c.city, c.owner])) }), okMsg)
+    : act(dd => saveRouting(dd, { mode: f.mode, owners: f.owners, cityOwners: Object.fromEntries(f.cities.map(c => [c.city, c.owner])) }, user.id), okMsg)
   const nextUp = r.mode !== 'manual' && r.owners.length ? r.owners[r.next % r.owners.length] : null
 
   return (

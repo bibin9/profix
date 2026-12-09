@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { departmentsOnServer, renameDeptOnServer, type SDeptRow } from '../lib/server'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable } from '../components/DataTable'
@@ -61,6 +62,36 @@ export function ItemClassesPage() {
 
 /** Masters › Departments: departments and job titles, with headcount. */
 export function DepartmentsPage() {
+  return useApp().server ? <ServerDepartmentsPage /> : <DemoDepartmentsPage />
+}
+
+/** Departments on the server (full test, 9 Dec): read from the employees there; a rename is saved there. Job titles can be renamed too. */
+function ServerDepartmentsPage() {
+  const { idx, serverAct } = useApp()
+  const [d, setD] = useState<{ departments: SDeptRow[]; titles: SDeptRow[]; canEdit: boolean } | null>(null)
+  useEffect(() => { departmentsOnServer().then(setD, () => setD({ departments: [], titles: [], canEdit: false })) }, [idx.data])
+  const edit = !!d?.canEdit
+  const rename = (kind: 'department' | 'designation', from: string, to: string) => void serverAct(() => renameDeptOnServer(kind, from, to), r => `${kind === 'department' ? 'Department' : 'Job title'} renamed to ${to}: ${r.moved} ${r.moved === 1 ? 'person' : 'people'} moved.`)
+  return (
+    <div>
+      <PageHeader title="Departments" subtitle={<span className="muted">The departments and job titles your people are grouped by. Payroll, leave and the HR reports total by department. Set them on each employee; rename one here and everyone in it follows.</span>} />
+      <div className="ms-two">
+        <Section title="Departments">
+          <div data-testid="dept-list"><DataTable tools compact cols={[{ key: 'name', label: 'Department' }, { key: 'n', label: 'People', type: 'num' }, { key: 'pay', label: 'Monthly pay', type: 'aed' },
+            { key: 'act', label: '', noSort: true, noCsv: true, render: r => edit ? <Rename what={String(r.name)} testid={`dept-${String(r.name).replace(/\W+/g, '-')}`} onSave={to => rename('department', String(r.name), to)} /> : null }]}
+            rows={(d?.departments ?? []).map(x => ({ _id: x.name, name: x.name, n: x.people, pay: Number(x.pay) }))} empty={d ? 'No employees yet.' : 'Loading…'} /></div>
+        </Section>
+        <Section title="Job titles">
+          <div data-testid="title-list"><DataTable tools compact cols={[{ key: 'name', label: 'Job title' }, { key: 'dept', label: 'Department' }, { key: 'n', label: 'People', type: 'num' },
+            { key: 'act', label: '', noSort: true, noCsv: true, render: r => edit ? <Rename what={String(r.name)} testid={`title-${String(r.name).replace(/\W+/g, '-')}`} onSave={to => rename('designation', String(r.name), to)} /> : null }]}
+            rows={(d?.titles ?? []).map(x => ({ _id: x.name, name: x.name, dept: x.departments.join(', '), n: x.people }))} empty={d ? 'No employees yet.' : 'Loading…'} /></div>
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+function DemoDepartmentsPage() {
   const { idx, act, can } = useApp()
   const staff = idx.data.employees.filter(e => e.status !== 'Left')
   const depts = [...new Set(staff.map(e => e.department))].sort()

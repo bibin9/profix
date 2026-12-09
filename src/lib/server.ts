@@ -12,6 +12,7 @@ import type { StatementLine } from './bankformats'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
+import type { Asset } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
@@ -144,7 +145,7 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
 interface SParty { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
@@ -180,7 +181,7 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.buyUom ? { buyUom: i.buyUom } : {}), ...(i.sellUom ? { sellUom: i.sellUom } : {}), ...(i.bin ? { bin: i.bin } : {}),
   ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}), ...(i.size ? { size: i.size } : {}),
   ...(i.costCentre ? { costCentre: i.costCentre } : {}), ...(i.attrs && Object.keys(i.attrs).length ? { fields: i.attrs } : {}),
-  ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}),
+  ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}), ...(i.paper ? { paper: i.paper } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
@@ -298,10 +299,11 @@ export async function loadServerData(me: Me): Promise<Data> {
     pdcs: safe(api<SPdc[]>('GET', '/pdcs'), []), vatReturns: safe(api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: safe(api<SBankRec[]>('GET', '/bank-recs'), []),
     recurring: safe(api<SRecurring[]>('GET', '/recurring'), []),
     amortizations: safe(api<SAmortization[]>('GET', '/amortizations'), []),
+    assets: safe(api<SAsset[]>('GET', '/assets'), []),
     claims: safe(api<SClaim[]>('GET', '/expense-claims'), []),
     estimates: safe(api<SEstimate[]>('GET', '/estimates'), null),
     crmContacts: safe(api<Contact[]>('GET', '/contacts'), null), crmCampaigns: safe(api<SCampaign[]>('GET', '/campaigns'), null),
-    crmLeads: safe(api<SLead[]>('GET', '/leads'), null), crmActs: safe(api<SActivity[]>('GET', '/activities'), null),
+    crmLeads: safe(api<SLead[]>('GET', '/leads'), null), leadRouting: safe(api<LeadRoutingS>('GET', '/lead-routing'), null), budgets: safe(api<{ rows: { year: string; account: string; cc: string; amount: string }[] }>('GET', '/budgets'), null), crmActs: safe(api<SActivity[]>('GET', '/activities'), null),
     bankRules: safe(api<BankRule[]>('GET', '/bank-rules'), null), bankFeed: safe(api<SFeedLine[]>('GET', '/bank-feed'), null),
     recruit: safe(api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
@@ -479,12 +481,15 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.customerAdvances = cadvs.map(mapCustomerAdvance)
   d.recurring = (await early.recurring).map(mapRecurring)
   d.amortizations = (await early.amortizations).map(mapAmortization)
+  d.assets = (await early.assets).map(mapAsset)
   d.claims = (await early.claims).map(mapClaim)
   // CRM: contacts, campaigns, leads and their follow-ups (only for roles that see CRM)
   const [cons, cmps, lds, acts] = await Promise.all([early.crmContacts, early.crmCampaigns, early.crmLeads, early.crmActs])
   if (cons) d.contacts = cons.map(c => ({ ...c, ...(c.lastContact ? {} : { lastContact: undefined }), ...(c.note ? {} : { note: undefined }) }))
   if (cmps) d.campaigns = cmps.map(mapCampaign)
   if (lds) d.leads = lds.map(mapLead)
+  { const bs = await early.budgets; if (bs) d.budgets = bs.rows.map(b => ({ id: `${b.year}:${b.account}:${b.cc}`, year: b.year, account: b.account, cc: b.cc, amount: Number(b.amount) })) }
+  { const lr = await early.leadRouting; if (lr) d.leadRouting = { mode: lr.mode, owners: lr.owners, cityOwners: lr.cityOwners, next: lr.next } }
   if (acts) d.activities = acts.map(mapActivity)
   // bank rules and the bank statement lines read on Bank & Cash (finance)
   const [brs, feed] = await Promise.all([early.bankRules, early.bankFeed])
@@ -1326,3 +1331,164 @@ export const importFeedOnServer = (account: string, lines: StatementLine[], form
   api<{ added: number; skipped: number }>('POST', '/bank-feed/import', { account, format, skipped, lines: lines.map(l => ({ date: l.date, narrative: l.narrative, amount: l.amount })) })
 export const matchFeedOnServer = (items: { lineId: string; s: Suggestion }[]) =>
   api<{ matched: { lineId: string; kind: string; docNo: string }[] }>('POST', '/bank-feed/match', { items: items.map(({ lineId, s }) => ({ lineId, kind: s.kind, key: s.key, invoiceId: s.invoiceId, ruleId: s.ruleId })) })
+
+/* ---------------- opening balances on the go-live date (full test 9 Dec) ---------------- */
+export interface SOpeningBatch { id: string; no: string; date: string; branchId: string; journalNo: string | null; accounts: number; invoices: number; bills: number; toEquity: string; postedByName: string | null; postedOn: string }
+export const openingBatchesOnServer = () => api<SOpeningBatch[]>('GET', '/opening-balances')
+export const openingBalancesOnServer = (b: { date: string; branchId: string; accounts: { account: string; debit: number; credit: number }[]
+  invoices: { customerId: string; ref: string; date: string; dueDate: string; amount: number }[]; bills: { supplierId: string; ref: string; date: string; dueDate: string; amount: number }[] }) =>
+  api<SOpeningBatch>('POST', '/opening-balances', { date: b.date, branchId: b.branchId,
+    accounts: b.accounts.filter(l => l.debit || l.credit).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2) })),
+    invoices: b.invoices.map(i => ({ partyId: i.customerId, ref: i.ref, date: i.date, dueDate: i.dueDate, amount: dec(i.amount || 0, 2) })),
+    bills: b.bills.map(i => ({ partyId: i.supplierId, ref: i.ref, date: i.date, dueDate: i.dueDate, amount: dec(i.amount || 0, 2) })) })
+
+/* ---------------- fixed assets and depreciation (full test 9 Dec) ---------------- */
+export interface SAsset { id: string; no: string; name: string; category: string; account: string; branchId: string; purchaseDate: string; cost: string; salvage: string; lifeMonths: number
+  depreciated: { month: string; amount: string; journalNo: string | null }[]; disposed: { date: string; proceeds: string; gainLoss: string; journalNo: string | null } | null }
+export const mapAsset = (a: SAsset): Asset => ({ id: a.id, no: a.no, name: a.name, category: a.category, account: a.account, branchId: a.branchId, purchaseDate: a.purchaseDate, cost: n(a.cost), salvage: n(a.salvage), lifeMonths: a.lifeMonths,
+  depreciated: a.depreciated.map(x => ({ month: x.month, amount: n(x.amount), journalId: x.journalNo ?? '' })),
+  ...(a.disposed ? { disposed: { date: a.disposed.date, proceeds: n(a.disposed.proceeds), gainLoss: n(a.disposed.gainLoss), journalId: a.disposed.journalNo ?? '' } } : {}) })
+export const assetOnServer = (b: { name: string; category: string; account: string; branchId: string; purchaseDate: string; cost: number; salvage: number; lifeMonths: number }) =>
+  api<SAsset>('POST', '/assets', { ...b, name: b.name.trim(), cost: dec(b.cost, 2), salvage: dec(b.salvage || 0, 2) })
+export const depreciateOnServer = (month: string) => api<{ month: string; date: string; posted: { no: string; amount: string }[] }>('POST', '/assets/depreciate', { month })
+export const disposeAssetOnServer = (id: string, b: { date: string; proceeds: number; bankAccount?: string }) => api<SAsset>('POST', `/assets/${id}/dispose`, { date: b.date, proceeds: dec(b.proceeds || 0, 2), bankAccount: b.bankAccount || null })
+
+/* ---------------- customer portal access (full test 9 Dec) ---------------- */
+export interface SPortalAccess { id: string; customerId: string; customerName: string; email: string; invitedOn: string; invitedByName: string | null }
+export const portalAccessOnServer = () => api<SPortalAccess[]>('GET', '/portal-access')
+export const invitePortalOnServer = (customerId: string, email: string) => api<SPortalAccess>('POST', '/portal-access', { customerId, email })
+export const revokePortalOnServer = (id: string) => api<{ ok: boolean }>('POST', `/portal-access/${id}/revoke`, {})
+
+/* ---------------- appraisals (full test 9 Dec) ---------------- */
+export interface SApprCycle { id: string; no: string; name: string; from: string; to: string; status: 'Open' | 'Closed' }
+export interface SAppraisal { id: string; cycleId: string; empId: string; empName: string; designation: string; reviewer: string; goals: { title: string; weight: number; self?: number; manager?: number }[]
+  status: 'Goals set' | 'Manager review' | 'Completed'; selfNote: string | null; managerNote: string | null; score: string | null; rating: string | null; increment: string | null; appliedOn: string | null; basic: string }
+export const appraisalsOnServer = () => api<{ cycles: SApprCycle[]; appraisals: SAppraisal[]; canEdit: boolean }>('GET', '/appraisals')
+export const appraisalCycleOnServer = (b: { name: string; from: string; to: string }) => api<SApprCycle>('POST', '/appraisal-cycles', b)
+export const closeAppraisalCycleOnServer = (id: string) => api<SApprCycle>('POST', `/appraisal-cycles/${id}/close`, {})
+export const appraisalGoalsOnServer = (b: { cycleId: string; empId: string; reviewer: string; goals: { title: string; weight: number }[] }) => api<SAppraisal>('POST', '/appraisals', b)
+export const appraisalSelfOnServer = (id: string, scores: number[], note: string) => api<SAppraisal>('POST', `/appraisals/${id}/self`, { scores, note })
+export const appraisalManagerOnServer = (id: string, scores: number[], note: string) => api<SAppraisal>('POST', `/appraisals/${id}/manager`, { scores, note })
+export const appraisalRiseOnServer = (id: string, pct: number) => api<SAppraisal>('POST', `/appraisals/${id}/increment`, { pct })
+
+/* ---------------- projects, tasks and timesheets (full test 9 Dec) ---------------- */
+export interface SProjInvoice { projectId: string; invoiceId: string; invoiceNo: string; date: string; net: string; total: string; hours: string | null; percent: string | null }
+export interface SProject {
+  id: string; no: string; name: string; customerId: string; customerName: string; branchId: string; branchName: string; managerId: string | null; managerName: string | null
+  start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string | null; status: 'Open' | 'On hold' | 'Completed'
+  hours: string; billableHours: string; unbilledHours: string; tasks: number; done: number; progress: number; estHours: string; billed: string; toBill: string
+  labour: string | null; margin: string | null; budgetUsed: number | null; invoices: SProjInvoice[]; actions: string[]
+}
+export interface SProjTask { id: string; no: string; projectId: string; title: string; empId: string | null; empName: string | null; due: string; estHours: string; status: 'To do' | 'In progress' | 'Done'; hours: string }
+export interface STimeEntry { id: string; projectId: string; taskId: string | null; taskTitle: string | null; empId: string; empName: string; date: string; hours: string; billable: boolean; note: string; invoiceId: string | null; invoiceNo: string | null; hourly: string | null }
+export interface SProjects { rows: SProject[]; tasks: SProjTask[]; entries: STimeEntry[]; employees: { id: string; name: string; department: string; designation: string }[]; canCreate: boolean; canPost: boolean; seesCost: boolean; customers?: { id: string; name: string }[] }
+export const projectsOnServer = () => api<SProjects>('GET', '/projects')
+export const projectOnServer = (b: { name: string; customerId: string; branchId: string; managerId?: string; start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string }) => api<{ id: string; no: string }>('POST', '/projects', b)
+export const projectStatusOnServer = (id: string, status: SProject['status']) => api<{ id: string }>('POST', `/projects/${id}/status`, { status })
+export const projectTaskOnServer = (id: string, b: { title: string; empId?: string; due: string; estHours: string }) => api<{ id: string; no: string }>('POST', `/projects/${id}/tasks`, b)
+export const taskStatusOnServer = (id: string, status: SProjTask['status']) => api<{ id: string }>('POST', `/project-tasks/${id}/status`, { status })
+export const logTimeOnServer = (b: { projectId: string; taskId?: string; empId: string; date: string; hours: string; billable: boolean; note: string }) => api<{ id: string; hours: string }>('POST', '/timesheets', b)
+export const billProjectOnServer = (id: string, b: { percent?: string }) => api<{ invoiceId: string; invoiceNo: string; total: string; hours: string | null; percent: string | null }>('POST', `/projects/${id}/bill`, b)
+
+/* ---------------- departments and job titles (full test 9 Dec) ---------------- */
+export interface SDeptRow { name: string; people: number; pay: string; departments: string[] }
+export const departmentsOnServer = () => api<{ departments: SDeptRow[]; titles: SDeptRow[]; canEdit: boolean }>('GET', '/departments')
+export const renameDeptOnServer = (kind: 'department' | 'designation', from: string, to: string) => api<{ moved: number }>('POST', '/departments/rename', { kind, from, to })
+
+/* ---------------- lead assignment rules (full test 9 Dec) ---------------- */
+export interface LeadRoutingS { mode: 'manual' | 'round-robin' | 'by-city'; owners: string[]; cityOwners: Record<string, string>; next: number; canEdit: boolean }
+export const leadRoutingOnServer = (b: { mode: LeadRoutingS['mode']; owners: string[]; cityOwners: Record<string, string> }) => api<LeadRoutingS>('PUT', '/lead-routing', b)
+
+/* ---------------- budgets (full test 9 Dec) ---------------- */
+export const budgetsOnServer = (year: string, cc: string, lines: { account: string; amount: string }[]) => api<{ rows: unknown[] }>('PUT', '/budgets', { year, cc, lines })
+
+/* ---------------- paper and board (full test 9 Dec) ---------------- */
+export const itemPaperOnServer = (sku: string, paper: import('./paper').PaperSpec | null) => api<{ sku: string }>('POST', `/items/${encodeURIComponent(sku)}/paper`, { paper })
+export const paperSampleOnServer = () => api<{ added: string[] }>('POST', '/paper/sample', {})
+
+/* ---------------- corporate tax (full test 9 Dec) ---------------- */
+export interface SCtSettings { entertainment: string; fines: string; exemptIncome: string; lossBroughtForward: string; sbr: boolean }
+export interface SCorpTax { year: string; from: string; to: string; end: string; due: string; settings: SCtSettings; sbr: boolean; sbrEligible: boolean; canEdit: boolean
+  revenue: string; profit: string; entertainment: string; fines: string; exempt: string; adjusted: string; lossUsed: string; taxable: string; zeroBand: string; ninePct: string; tax: string; taxBooked: string; toBook: string }
+export const corporateTaxOnServer = (to: string) => api<SCorpTax>('GET', `/corporate-tax?to=${to}`)
+export const ctSettingsOnServer = (b: SCtSettings & { year: string }) => api<SCorpTax>('PUT', '/corporate-tax/settings', b)
+export const bookCtOnServer = (to: string) => api<SCorpTax & { journal: string | null; booked: string }>('POST', '/corporate-tax/book', { to })
+
+/* ---------------- service calls (full test 9 Dec) ---------------- */
+export interface SServiceCall { id: string; no: string; customerId: string; customerName: string; opened: string; issue: string; sku: string | null; serial: string | null; priority: 'Urgent' | 'High' | 'Medium' | 'Low'; status: 'Open' | 'Scheduled' | 'Resolved' | 'Closed'
+  warranty: boolean | null; warrantyNote: string | null; empId: string | null; empName: string | null; visitDate: string | null; resolution: string | null; resolvedOn: string | null; charge: string | null; invoiceId: string | null; invoiceNo: string | null; due: string; actions: string[]; canCharge: boolean }
+export interface SServiceCalls { rows: SServiceCall[]; employees: { id: string; name: string; branchId: string }[]; canCreate: boolean; canCharge: boolean }
+export const serviceCallsOnServer = () => api<SServiceCalls>('GET', '/service-calls')
+export const warrantyOnServer = (serial: string) => api<{ covered: boolean; note: string; sku?: string; party?: string | null }>('GET', `/warranty/${encodeURIComponent(serial)}`)
+export const serviceCallOnServer = (b: { customerId: string; issue: string; serial?: string; sku?: string; priority: SServiceCall['priority'] }) => api<SServiceCall>('POST', '/service-calls', b)
+export const serviceStepOnServer = (id: string, step: 'schedule' | 'resolve' | 'close', body: object = {}) => api<SServiceCall>('POST', `/service-calls/${id}/${step}`, body)
+
+/* ---------------- HR time: check-in, site muster, punching machines (full test 9 Dec) ---------------- */
+export interface SCheckins {
+  today: string; month: string; months: string[]; shift: { name: string; start: string; end: string }; grace: number; canEdit: boolean; canSync: boolean; locked: string | null
+  staff: { id: string; no: string; name: string; department: string; branchName: string; status: 'Not in' | 'In' | 'Late' | 'Out' | 'On leave'; checkinId: string | null; in: string; out: string; hours: number | null; actions: string[] }[]
+  sums: { empId: string; name: string; workDays: number; present: number; absent: number; leave: number; late: number; otHours: number; att: { absent: number; late: number; otHours: number } | null }[]
+  site: { id: string; date: string; empId: string; name: string; projectNo: string; in: string; out: string; hours: number; actions: string[] }[]
+  projects: { id: string; no: string; name: string }[]
+}
+export const checkinsOnServer = (month?: string) => api<SCheckins>('GET', `/checkins${month ? `?month=${month}` : ''}`)
+export const checkInOnServer = (b: { empId: string; time: string; source: 'Device' | 'Mobile' | 'Manual'; projectId?: string; note?: string }) => api<{ id: string; name: string; late: boolean }>('POST', '/checkins', b)
+export const checkOutOnServer = (id: string, time: string) => api<{ name: string; hours: number; ot: number; late: boolean }>('POST', `/checkins/${id}/out`, { time })
+export const checkinTimesheetOnServer = (id: string) => api<{ hours: number; projectNo: string }>('POST', `/checkins/${id}/timesheet`, {})
+export const syncAttendanceOnServer = (month: string) => api<{ people: number }>('POST', '/attendance/sync', { month })
+
+export interface SMusterLine { empId: string; name: string; trade: string; mark: 'P' | 'H' | 'A'; ot: number; note: string; fromDevice: boolean; hours: number; cost: number | null; punch: string; other: string | null }
+export interface SMusterSheet { id: string; no: string; projectId: string; projectNo: string; projectName: string; date: string; status: 'Draft' | 'Submitted' | 'Approved'; submittedBy: string | null; approvedBy: string | null; approvedOn: string | null
+  totals: { crew: number; present: number; half: number; absent: number; manDays: number; ot: number; hours: number; cost: number | null }; device: string | null; punches: number; actions: string[]; lines: SMusterLine[]; addable: { id: string; name: string; designation: string }[] }
+export interface SMusters { today: string; date: string; month: string; locked: string | null; canEdit: boolean; canApprove: boolean; canSync: boolean; seesCost: boolean; maxOt: number
+  free: { id: string; no: string; name: string }[]; waiting: string[]; sheets: SMusterSheet[]
+  sites: { projectId: string; project: string; sheets: number; manDays: number; ot: number; cost: number | null; pending: number; last: string }[]
+  recent: { id: string; no: string; date: string; projectNo: string; status: string; present: number; half: number; absent: number; ot: number; cost: number | null }[] }
+export const mustersOnServer = (date: string) => api<SMusters>('GET', `/musters${date ? `?date=${date}` : ''}`)
+export const startMusterOnServer = (projectId: string, date: string) => api<{ id: string; no: string; workers: number }>('POST', '/musters', { projectId, date })
+export const musterAddOnServer = (id: string, empId: string) => api<{ mark: string }>('POST', `/musters/${id}/workers`, { empId })
+export const musterRemoveOnServer = (id: string, empId: string) => api<{ ok: true }>('POST', `/musters/${id}/workers/${empId}/remove`, {})
+export const musterMarkOnServer = (id: string, b: { empId: string; mark?: 'P' | 'H' | 'A'; ot?: number }) => api<{ mark: string; ot: number }>('POST', `/musters/${id}/mark`, b)
+export const musterStepOnServer = (id: string, step: 'fill' | 'submit' | 'approve' | 'reopen') => api<{ status?: string; logged?: number; removed?: number; workers?: number }>('POST', `/musters/${id}/${step}`, {})
+
+export interface SPunchRow { key: string; userId: string; empId?: string; name: string; date: string; in: string; out?: string; punches: number; action: 'New' | 'Out time added' | 'Already imported' | 'Skipped' | 'Unknown ID'; reason?: string }
+export interface SPunchDevices { canEdit: boolean; models: string[]; fromDevice: number; where: { v: string; l: string }[]
+  devices: { id: string; name: string; model: string; serial: string; ip: string | null; branchId: string | null; projectId: string | null; where: string; whereText: string; last: string; days: number }[]
+  imports: { id: string; deviceId: string; at: string; file: string; punches: number; created: number; updated: number; duplicates: number; skipped: number; unknownIds: string[]; by: string | null }[]
+  staff: { id: string; no: string; name: string; department: string; branchName: string; punchId: string; custom: boolean; last: string }[]
+  clashes: { id: string; names: string[] }[]; unknown: string[] }
+export const punchDevicesOnServer = () => api<SPunchDevices>('GET', '/punch-devices')
+export const addPunchDeviceOnServer = (b: { name: string; model: string; serial: string; ip: string; branchId?: string; projectId?: string }) => api<{ id: string }>('POST', '/punch-devices', b)
+export const movePunchDeviceOnServer = (id: string, b: { branchId?: string; projectId?: string }) => api<{ ok: true }>('POST', `/punch-devices/${id}/move`, b)
+export const punchIdOnServer = (empId: string, value: string) => api<{ punchId: string }>('PUT', `/employees/${empId}/punch-id`, { value })
+export const planPunchesOnServer = (deviceId: string, text: string) => api<{ format: string; errors: string[]; punches: number; rows: SPunchRow[] }>('POST', '/punch-imports/plan', { deviceId, text })
+export const importPunchesOnServer = (deviceId: string, text: string, file: string) => api<{ created: number; updated: number; duplicates: number; skipped: number; unknownIds: string[]; errors: string[] }>('POST', '/punch-imports', { deviceId, text, file })
+
+/* ---------------- e-invoicing, ready to send (full test 9 Dec): set up and checked; nothing is sent until an ASP is connected ---------------- */
+export interface SEIssue { field: string; message: string; fix: string }
+export interface SEInvSettings { asp: 'wafeq' | 'flick' | 'complyance' | 'cleartax' | 'tally'; appointed: boolean; licenceNo: string; licenceType: 'TL' | 'EID' | 'PAS' | 'CD'; legalName: string; address: string; city: string; emirate: string; goLive: string | null
+  tallyCompany: string; tallySalesLedger: string; tallyVatLedger: string }
+export interface SEInvoicing { settings: SEInvSettings | null; asps: { id: SEInvSettings['asp']; name: string; price: string }[]; emirates: { code: string; name: string }[]; canEdit: boolean; connected: false; from: string
+  tallyKey: { hint: string; createdAt: string; createdBy: string; lastUsedAt: string | null } | null; tallyFeedPath: string
+  docs: { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; customerId: string; customer: string; total: number; endpoint: string; pdfCopy: boolean; ready: boolean; issues: SEIssue[] }[]
+  customers: { id: string; code: string; name: string; trn: string; trnOk: boolean; emirate: string; emirateOk: boolean; endpoint: string; peppol: 'Export' | 'Not yet' | 'Registered' | 'Not checked'; ready: boolean }[] }
+export const eInvoicingOnServer = () => api<SEInvoicing>('GET', '/einvoicing')
+export const eInvSettingsOnServer = (b: SEInvSettings) => api<SEInvSettings>('PUT', '/einvoicing/settings', b)
+export const customerPeppolOnServer = (id: string, value: 'yes' | 'no' | null) => api<{ ok: true }>('PUT', `/customers/${id}/peppol`, { value })
+export const eInvDocOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ configured: boolean; goLive: string | null; beforeGoLive: boolean; connected: false; asp: string | null; tally?: boolean; ready: boolean; issues: SEIssue[]; endpoint: string; pdfCopy: boolean; transactionType: string }>('GET', `/einvoicing/${kind}/${id}`)
+export async function eInvXmlOnServer(kind: 'invoice' | 'credit-note', id: string) {
+  const r = await fetch(`/api/einvoicing/${kind}/${encodeURIComponent(id)}/xml`, { credentials: 'same-origin' })
+  if (!r.ok) throw new Error('The XML could not be built.')
+  return r.text()
+}
+/** The Tally voucher feed: the key Tally calls it with (shown once), and the same vouchers as a file for a Finance user. */
+export const tallyKeyOnServer = () => api<{ key: string; hint: string; replaced: boolean }>('POST', '/einvoicing/tally-key', {})
+export const revokeTallyKeyOnServer = () => api<{ ok: true }>('POST', '/einvoicing/tally-key/revoke', {})
+export async function tallyVouchersOnServer(from: string, to: string) {
+  const q = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })
+  const r = await fetch(`/api/einvoicing/tally.xml?${q}`, { credentials: 'same-origin' })
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { message?: string } | null)?.message ?? 'The Tally file could not be built.')
+  const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? 'tally-vouchers.xml'
+  return { xml: await r.text(), name, count: Number(r.headers.get('x-vouchers') ?? 0), notReady: Number(r.headers.get('x-not-ready') ?? 0) }
+}
+export const renewDocOnServer = (id: string, b: { doc: 'Visa' | 'Emirates ID' | 'Passport'; expiry: string; number?: string }) => api<{ name: string; doc: string; expiry: string }>('POST', `/employees/${id}/renew`, b)

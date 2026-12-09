@@ -56,3 +56,18 @@ REVOKE DELETE ON job_opening, job_applicant FROM profix_app;
 REVOKE DELETE ON estimate FROM profix_app;
 REVOKE DELETE ON crm_contact, crm_campaign, crm_lead, crm_activity FROM profix_app;
 REVOKE DELETE ON bank_rule, bank_feed_line FROM profix_app;
+REVOKE UPDATE, DELETE ON opening_batch FROM profix_app;
+REVOKE UPDATE, DELETE ON fixed_asset, asset_depreciation, asset_disposal FROM profix_app;
+REVOKE DELETE ON portal_access FROM profix_app;
+REVOKE DELETE ON appraisal_cycle, appraisal FROM profix_app;
+REVOKE DELETE ON project, project_task FROM profix_app;
+-- time_entry keeps DELETE for one path only: reopening an approved site muster takes back its un-invoiced hours (audited)
+REVOKE UPDATE, DELETE ON project_bill FROM profix_app;
+REVOKE DELETE ON lead_routing FROM profix_app;
+REVOKE DELETE ON budget FROM profix_app;
+REVOKE DELETE ON ct_settings FROM profix_app;
+REVOKE DELETE ON service_call FROM profix_app;
+REVOKE DELETE ON punch_device, checkin, muster_sheet FROM profix_app;
+REVOKE UPDATE, DELETE ON punch_import FROM profix_app;
+REVOKE DELETE ON einv_settings FROM profix_app;
+REVOKE DELETE ON tally_feed_key FROM profix_app;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, type SVatReturn } from '../lib/server'
+import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -190,6 +190,71 @@ export function Vat201Page() {
 
 /* ---------------- corporate tax ---------------- */
 export function CorporateTaxPage() {
+  return useApp().server ? <ServerCorporateTaxPage /> : <DemoCorporateTaxPage />
+}
+
+/** Corporate tax on the server (full test, 9 Dec): worked out by the server from its ledger for the calendar year;
+ *  Finance's adjustments are saved there and the provision is booked there. The same layout as the demo. */
+function ServerCorporateTaxPage() {
+  const { idx, busy, serverAct } = useApp()
+  const t = today()
+  const [to, setTo] = useState(t)
+  const [c, setC] = useState<SCorpTax | null>(null)
+  const [form, setForm] = useState<SCtSettings | null>(null)
+  useEffect(() => { corporateTaxOnServer(to).then(r => { setC(r); setForm(r.settings) }, () => setC(null)) }, [to, idx.data])
+  if (!c || !form) return <div><PageHeader title="Corporate Tax" /><p className="muted">Loading…</p></div>
+  const n = (v: string) => Number(v)
+  const editable = c.canEdit
+  const dirty = JSON.stringify(form) !== JSON.stringify(c.settings)
+  const num = (k: 'entertainment' | 'fines' | 'exemptIncome' | 'lossBroughtForward', label: string, hint: string) =>
+    <Field label={label} hint={hint}><input type="number" min={0} value={n(form[k]) ? form[k] : ''} placeholder="0" disabled={!editable} onChange={e => setForm({ ...form, [k]: e.target.value || '0' })} data-testid={`ct-${k}`} /></Field>
+  const toBook = n(c.toBook)
+  return (
+    <div>
+      <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for FY {c.year}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={c.from} max={c.end < t ? c.end : t} onChange={e => e.target.value && setTo(e.target.value)} data-testid="ct-to" /></label>
+        <span className="muted small">Tax period {fmtDate(c.from)} to {fmtDate(c.end)} · return and payment due {fmtDate(c.due)}</span></div>
+      <div className="kpis kpis-4">
+        <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(n(c.revenue))} sub={n(c.revenue) <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} />
+        <Kpi testid="ct-profit" label="Accounting profit" value={fmtAEDShort(n(c.profit))} sub="Before corporate tax" tone="blue" icon={<Wallet size={18} />} />
+        <Kpi testid="ct-taxable" label="Taxable income" value={fmtAEDShort(n(c.taxable))} sub={`${fmtAEDShort(Math.max(0, CT_THRESHOLD - n(c.taxable)))} left in the 0% band`} tone="navy" icon={<FileText size={18} />} />
+        <Kpi testid="ct-tax" label="Corporate tax" value={fmtAED(n(c.tax))} sub={c.sbr ? 'Small business relief elected' : n(c.taxBooked) ? `${fmtAED(n(c.taxBooked))} already provided` : 'No provision booked yet'} tone={n(c.tax) > 0 ? 'amber' : 'green'} icon={<CheckCircle2 size={18} />} />
+      </div>
+      <div className="two-col">
+        <Section title="Computation">
+          <table className="dt statement"><tbody>
+            <tr><td>Accounting profit before tax</td><td className="num">{fmtAED(n(c.profit))}</td></tr>
+            <tr><td>Add: 50% of client entertainment</td><td className="num">{fmtAED(n(c.entertainment))}</td></tr>
+            <tr><td>Add: fines and penalties</td><td className="num">{fmtAED(n(c.fines))}</td></tr>
+            <tr><td>Less: exempt income (dividends, qualifying gains)</td><td className="num">({fmtAED(n(c.exempt))})</td></tr>
+            <tr className="st-total"><td>Adjusted profit</td><td className="num">{fmtAED(n(c.adjusted))}</td></tr>
+            <tr><td>Less: tax losses brought forward (up to 75%)</td><td className="num">({fmtAED(n(c.lossUsed))})</td></tr>
+            <tr className="st-total"><td>Taxable income</td><td className="num" data-testid="ct-taxable-amt">{fmtAED(n(c.taxable))}</td></tr>
+            <tr><td>At 0% (first AED 375,000)</td><td className="num">{fmtAED(n(c.zeroBand))}</td></tr>
+            <tr><td>At 9%</td><td className="num">{fmtAED(n(c.ninePct))}</td></tr>
+            <tr className="st-total"><td>Corporate tax {c.sbr ? '(small business relief: nil)' : ''}</td><td className="num" data-testid="ct-tax-amt">{fmtAED(n(c.tax))}</td></tr>
+          </tbody></table>
+          <div className="vat-actions">{editable && Math.abs(toBook) >= 0.01 && !dirty
+            ? <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => bookCtOnServer(to), r => `Corporate tax provision of ${fmtAED(n(r.booked))} booked${r.journal ? ` (${r.journal})` : ''}.`)} data-testid="ct-book">Book provision of {fmtAED(toBook)}</Btn>
+            : <span className="small muted" data-testid="ct-book-state">{dirty ? 'Save the adjustments first.' : Math.abs(toBook) < 0.01 ? 'The provision is up to date.' : ''}</span>}</div>
+        </Section>
+        <Section title="Adjustments">
+          <div className="form-grid">
+            {num('entertainment', 'Client entertainment (AED)', 'Half of it is not deductible')}
+            {num('fines', 'Fines and penalties (AED)', 'Not deductible')}
+            {num('exemptIncome', 'Exempt income (AED)', 'Dividends, qualifying participation gains')}
+            {num('lossBroughtForward', 'Tax losses brought forward (AED)', 'Offset up to 75% of taxable income')}
+          </div>
+          <label className={cx('check-row', !c.sbrEligible && 'muted')}><input type="checkbox" checked={form.sbr} disabled={!editable || !c.sbrEligible} onChange={e => setForm({ ...form, sbr: e.target.checked })} data-testid="ct-sbr" /> Elect small business relief {c.sbrEligible ? '(revenue AED 3m or less, periods ending by 31 Dec 2026)' : '(not available: revenue over AED 3m or period ends after 2026)'}</label>
+          {editable && dirty && <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => ctSettingsOnServer({ ...form, year: c.year }), 'Corporate tax adjustments saved.')} data-testid="ct-save">Save adjustments</Btn><Btn variant="ghost" onClick={() => setForm(c.settings)}>Undo</Btn></div>}
+        </Section>
+      </div>
+      <DemoScope>Estimate only. Transfer pricing, related-party payments, interest limits, free zone qualifying income, groups and withholding tax are not modelled. Check with your tax agent before filing on EmaraTax.</DemoScope>
+    </div>
+  )
+}
+
+function DemoCorporateTaxPage() {
   const { idx, act, user, busy, can } = useApp()
   const entries = useMemo(() => journalFor(idx), [idx])
   const t = today(), fy = fiscalYear(idx.data, t)
@@ -245,8 +310,13 @@ export function CorporateTaxPage() {
 /* ---------------- opening balances ---------------- */
 const blank = (): OpeningInput => ({ date: today(), accounts: [], invoices: [], bills: [] })
 export function OpeningBalancesPage() {
-  const { idx, act, user, busy, toast } = useApp()
+  const { idx, act, user, busy, toast, server, serverAct, prefs, branchesAllowed } = useApp()
   const [p, setP] = useState<OpeningInput>(blank)
+  // the server keeps what was posted; the batches are read from it (full test, 9 Dec)
+  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [branchId, setBranchId] = useState(() => prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '')
+  const [srvBatches, setSrvBatches] = useState<SOpeningBatch[]>([])
+  useEffect(() => { if (server) openingBatchesOnServer().then(setSrvBatches, () => setSrvBatches([])) }, [server, idx.data])
   const [paste, setPaste] = useState<{ kind: 'customer' | 'supplier'; text: string } | null>(null)
   const accounts = idx.data.accounts.filter(a => ![ACC.ar, ACC.ap, ACC.inventory, ACC.opening, ACC.grni, ACC.transit].includes(a.code as '1200'))
   const chk = openingCheck(p)
@@ -271,7 +341,7 @@ export function OpeningBalancesPage() {
       <table className="dt line-table"><thead><tr><th>{kind === 'customer' ? 'Customer' : 'Supplier'}</th><th>{kind === 'customer' ? 'Invoice no.' : 'Supplier invoice no.'} <span className="muted small">(optional)</span></th><th>Date</th><th>Due</th><th className="num">{kind === 'customer' ? 'Receivable, Dr (AED)' : 'Payable, Cr (AED)'}</th><th aria-label="Remove" /></tr></thead><tbody>
         {list.length === 0 && <tr><td colSpan={6} className="empty-cell">None yet. Add a row, add every {kind} at once, or paste from a spreadsheet.</td></tr>}
         {list.map((r, i) => { const pid = 'customerId' in r ? r.customerId : (r as { supplierId: string }).supplierId; return <tr key={i}>
-          <td><select value={pid} onChange={e => upd(i, kind === 'customer' ? { customerId: e.target.value } : { supplierId: e.target.value })} data-testid={`ob-${kind}-party-${i}`} className={cx(!pid && 'bad')}><option value="">Choose…</option>{parties.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
+          <td><MasterSelect kind={kind} newOnServer noOpen value={pid} onChange={v => upd(i, kind === 'customer' ? { customerId: v } : { supplierId: v })} testid={`ob-${kind}-party-${i}`} className={cx(!pid && 'bad')}><option value="">Choose…</option>{parties.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</MasterSelect></td>
           <td><input value={r.ref} onChange={e => upd(i, { ref: e.target.value })} data-testid={`ob-${kind}-ref-${i}`} /></td>
           <td><input type="date" value={r.date} onChange={e => upd(i, { date: e.target.value })} /></td>
           <td><input type="date" value={r.dueDate} onChange={e => upd(i, { dueDate: e.target.value })} /></td>
@@ -280,12 +350,16 @@ export function OpeningBalancesPage() {
       </tbody></table>
     )
   }
-  const post = () => { let no = ''; if (act(d => { no = postOpeningBalances(d, p, user.id).no }, () => `${no} posted. Customers and suppliers now show their opening balances.`)) setP(blank()) }
+  const post = () => {
+    if (server) { void serverAct(() => openingBalancesOnServer({ ...p, branchId }), r => `${r.no} posted. Customers and suppliers now show their opening balances.`).then(r => { if (r) { setP(blank()); void openingBatchesOnServer().then(setSrvBatches, () => {}) } }); return }
+    let no = ''; if (act(d => { no = postOpeningBalances(d, p, user.id).no }, () => `${no} posted. Customers and suppliers now show their opening balances.`)) setP(blank())
+  }
   return (
     <div>
       <PageHeader title="Opening Balances" subtitle={<span className="muted">Moving from another system? Enter balances on your go-live date: bank, assets, loans and equity by account, and what each customer owes you and you owe each supplier (party-wise, or invoice by invoice).</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={post} data-testid="ob-post">Post opening balances</Btn>} />
-      <div className="toolbar slim"><label className="tf"><span>Go-live date</span><input type="date" value={p.date} onChange={e => setP(x => ({ ...x, date: e.target.value }))} data-testid="ob-date" /></label>
+      <div className="toolbar slim"><label className="tf"><span>Go-live date</span><input type="date" value={p.date} max={server ? today() : undefined} onChange={e => setP(x => ({ ...x, date: e.target.value }))} data-testid="ob-date" /></label>
+        {server && myBranches.length > 1 && <label className="tf"><span>Branch</span><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
         <div className={cx('ob-check', chk.toEquity === 0 ? 'ok' : 'warn')} data-testid="ob-check"><span>Debits {fmtAED(chk.dr)}</span><span>Credits {fmtAED(chk.cr)}</span><b>{chk.toEquity === 0 ? 'Balanced' : `${fmtAED(Math.abs(chk.toEquity))} goes to Opening Balance Equity`}</b></div></div>
       <div className="two-col">
         <Section title="Account balances" className="ob-accounts">
@@ -309,7 +383,8 @@ export function OpeningBalancesPage() {
           </Section>)}
         </div>
       </div>
-      {(idx.data.openingBatches ?? []).length > 0 && <Section title="Posted">{idx.data.openingBatches!.map(b => <div key={b.id} className="wh-row"><span><b>{b.no}</b> · go-live {fmtDate(b.date)} · {b.invoiceIds.length} invoices, {b.billIds.length} bills</span><span>{idx.data.users.find(u => u.id === b.by)?.name}</span></div>)}</Section>}
+      {server && srvBatches.length > 0 && <Section title="Posted"><div data-testid="ob-posted">{srvBatches.map(b => <div key={b.id} className="wh-row"><span><b>{b.no}</b> · go-live {fmtDate(b.date)} · {b.accounts} accounts, {b.invoices} invoices, {b.bills} bills{b.journalNo ? ` · ${b.journalNo}` : ''}</span><span>{b.postedByName}</span></div>)}</div></Section>}
+      {!server && (idx.data.openingBatches ?? []).length > 0 && <Section title="Posted">{idx.data.openingBatches!.map(b => <div key={b.id} className="wh-row"><span><b>{b.no}</b> · go-live {fmtDate(b.date)} · {b.invoiceIds.length} invoices, {b.billIds.length} bills</span><span>{idx.data.users.find(u => u.id === b.by)?.name}</span></div>)}</Section>}
     </div>
   )
 }

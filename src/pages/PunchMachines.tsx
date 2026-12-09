@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Fingerprint, Upload, AlertTriangle, History, Plus, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerPunchMachinesPage } from './ServerHrTime'
 import { DEVICE_MODELS, addDevice, deviceWhere, devices, importPunches, moveDevice, parsePunchLog, planImport, punchIdClashes, punchIdOf, punchImports, sampleLog, setPunchId, type PlanRow } from '../lib/punch'
 import { checkins } from '../lib/checkin'
 import { DataTable } from '../components/DataTable'
@@ -12,7 +13,8 @@ import { fmtDate, today } from '../lib/util'
 const ACTION_TONE: Record<PlanRow['action'], 'green' | 'blue' | 'neutral' | 'amber' | 'red'> = { New: 'green', 'Out time added': 'blue', 'Already imported': 'neutral', Skipped: 'amber', 'Unknown ID': 'red' }
 
 /** HR › Punching Machines: biometric devices, who is enrolled under which user ID, and importing their punch logs into check-ins. */
-export function PunchMachinesPage() {
+export function PunchMachinesPage() { return useApp().server ? <ServerPunchMachinesPage /> : <DemoPunchMachinesPage /> }
+function DemoPunchMachinesPage() {
   const { idx, act, user, busy, can } = useApp()
   const d = idx.data
   const canEdit = can('hr', 'create')

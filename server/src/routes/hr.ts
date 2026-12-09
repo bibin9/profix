@@ -108,7 +108,7 @@ const empActions = (p: Principal, e: Emp) => e.status === 'Left' ? [] : [...(can
 /** Gratuity accrued for an employee through approved payrolls. */
 const accrued = async (tx: Tx, companyId: string, empId: string) => D((await tx.query<{ s: string }>(
   `SELECT coalesce(sum(l.gratuity_accrual),0) AS s FROM payroll_line l JOIN payroll_run r ON r.company_id=l.company_id AND r.id=l.run_id WHERE l.company_id=$1 AND l.emp_id=$2 AND r.status <> 'Draft'`, [companyId, empId])).rows[0]!.s)
-const lockedMonth = async (tx: Tx, companyId: string, month: string) => (await tx.query<{ doc_no: string; status: string }>(`SELECT doc_no, status FROM payroll_run WHERE company_id=$1 AND month=$2 AND status <> 'Draft'`, [companyId, month])).rows[0]
+export const lockedMonth = async (tx: Tx, companyId: string, month: string) => (await tx.query<{ doc_no: string; status: string }>(`SELECT doc_no, status FROM payroll_run WHERE company_id=$1 AND month=$2 AND status <> 'Draft'`, [companyId, month])).rows[0]
 export async function bankAcc(tx: Tx, companyId: string, code: string) {
   const a = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [companyId, code])).rows[0]
   if (!a || !a.bank || !a.active) throw badRequest('Choose the bank or cash account to pay from.')
@@ -257,6 +257,24 @@ export async function hrRoutes(app: FastifyInstance) {
     })
   })
 
+  /** Renew one document from the Visas & Documents list: the new expiry (and number, if it changed), without opening the whole record (full test, 9 Dec). */
+  app.post('/employees/:id/renew', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ doc: z.enum(['Visa', 'Emirates ID', 'Passport']), expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the new expiry date.'), number: z.string().trim().max(40).optional() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const e = await readEmp(tx, p, id, true)
+      if (e.status !== 'Active') throw conflict(`${e.name} has left the company.`)
+      const cur = b.doc === 'Visa' ? e.visaExpiry : b.doc === 'Emirates ID' ? e.eidExpiry : e.passportExpiry
+      if (b.expiry <= today()) throw badRequest('The new expiry must be after today.')
+      if (cur && b.expiry <= cur) throw badRequest(`The new expiry must be after the current one, ${cur}.`)
+      const [col, noCol] = b.doc === 'Visa' ? ['visa_expiry', null] : b.doc === 'Emirates ID' ? ['eid_expiry', 'eid_no'] : ['passport_expiry', 'passport_no']
+      await tx.query(`UPDATE employee SET ${col}=$3${noCol && b.number ? `, ${noCol}=$4` : ''}, version=version+1 WHERE company_id=$1 AND id=$2`, noCol && b.number ? [p.companyId, id, b.expiry, b.number] : [p.companyId, id, b.expiry])
+      await audit(tx, p, 'renew', 'employee', id, { doc: b.doc, expiry: cur }, { doc: b.doc, expiry: b.expiry, ...(b.number ? { number: b.number } : {}) }, req.ip)
+      return { name: e.name, doc: b.doc, expiry: b.expiry }
+    })
+  })
   app.put('/employees/:id', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
