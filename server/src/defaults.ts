@@ -34,6 +34,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?
   { code: '1510', name: 'Vehicles', type: 'Asset' },
   { code: '1590', name: 'Accumulated Depreciation', type: 'Asset', purpose: 'acc_dep' },
   { code: '2100', name: 'Accounts Payable', type: 'Liability', purpose: 'ap' },
+  { code: '2500', name: 'Corporate Tax Payable', type: 'Liability', purpose: 'ct_payable' },
   { code: '2150', name: 'Goods Received Not Invoiced', type: 'Liability', purpose: 'grni' },
   { code: '2160', name: 'Due to Group Companies', type: 'Liability', purpose: 'interco_ap' },
   { code: '2165', name: 'Post-Dated Cheques Issued', type: 'Liability', purpose: 'pdc_out' },
@@ -71,6 +72,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?
   { code: '6700', name: 'Office & Admin', type: 'Expense' },
   { code: '6850', name: 'Inter-company Charges', type: 'Expense', purpose: 'interco_expense' },
   { code: '6800', name: 'Rounding Differences', type: 'Expense', purpose: 'rounding' },
+  { code: '6900', name: 'Corporate Tax', type: 'Expense', purpose: 'ct_expense' },
   { code: '6950', name: 'Depreciation', type: 'Expense', purpose: 'depreciation' },
   { code: '6960', name: 'Loss on Disposal of Assets', type: 'Expense', purpose: 'disposal_loss' },
 ]

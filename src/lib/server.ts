@@ -1405,3 +1405,11 @@ export const budgetsOnServer = (year: string, cc: string, lines: { account: stri
 /* ---------------- paper and board (full test 9 Dec) ---------------- */
 export const itemPaperOnServer = (sku: string, paper: import('./paper').PaperSpec | null) => api<{ sku: string }>('POST', `/items/${encodeURIComponent(sku)}/paper`, { paper })
 export const paperSampleOnServer = () => api<{ added: string[] }>('POST', '/paper/sample', {})
+
+/* ---------------- corporate tax (full test 9 Dec) ---------------- */
+export interface SCtSettings { entertainment: string; fines: string; exemptIncome: string; lossBroughtForward: string; sbr: boolean }
+export interface SCorpTax { year: string; from: string; to: string; end: string; due: string; settings: SCtSettings; sbr: boolean; sbrEligible: boolean; canEdit: boolean
+  revenue: string; profit: string; entertainment: string; fines: string; exempt: string; adjusted: string; lossUsed: string; taxable: string; zeroBand: string; ninePct: string; tax: string; taxBooked: string; toBook: string }
+export const corporateTaxOnServer = (to: string) => api<SCorpTax>('GET', `/corporate-tax?to=${to}`)
+export const ctSettingsOnServer = (b: SCtSettings & { year: string }) => api<SCorpTax>('PUT', '/corporate-tax/settings', b)
+export const bookCtOnServer = (to: string) => api<SCorpTax & { journal: string | null; booked: string }>('POST', '/corporate-tax/book', { to })

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch } from '../lib/server'
+import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -190,6 +190,71 @@ export function Vat201Page() {
 
 /* ---------------- corporate tax ---------------- */
 export function CorporateTaxPage() {
+  return useApp().server ? <ServerCorporateTaxPage /> : <DemoCorporateTaxPage />
+}
+
+/** Corporate tax on the server (full test, 9 Dec): worked out by the server from its ledger for the calendar year;
+ *  Finance's adjustments are saved there and the provision is booked there. The same layout as the demo. */
+function ServerCorporateTaxPage() {
+  const { idx, busy, serverAct } = useApp()
+  const t = today()
+  const [to, setTo] = useState(t)
+  const [c, setC] = useState<SCorpTax | null>(null)
+  const [form, setForm] = useState<SCtSettings | null>(null)
+  useEffect(() => { corporateTaxOnServer(to).then(r => { setC(r); setForm(r.settings) }, () => setC(null)) }, [to, idx.data])
+  if (!c || !form) return <div><PageHeader title="Corporate Tax" /><p className="muted">Loading…</p></div>
+  const n = (v: string) => Number(v)
+  const editable = c.canEdit
+  const dirty = JSON.stringify(form) !== JSON.stringify(c.settings)
+  const num = (k: 'entertainment' | 'fines' | 'exemptIncome' | 'lossBroughtForward', label: string, hint: string) =>
+    <Field label={label} hint={hint}><input type="number" min={0} value={n(form[k]) ? form[k] : ''} placeholder="0" disabled={!editable} onChange={e => setForm({ ...form, [k]: e.target.value || '0' })} data-testid={`ct-${k}`} /></Field>
+  const toBook = n(c.toBook)
+  return (
+    <div>
+      <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for FY {c.year}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={c.from} max={c.end < t ? c.end : t} onChange={e => e.target.value && setTo(e.target.value)} data-testid="ct-to" /></label>
+        <span className="muted small">Tax period {fmtDate(c.from)} to {fmtDate(c.end)} · return and payment due {fmtDate(c.due)}</span></div>
+      <div className="kpis kpis-4">
+        <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(n(c.revenue))} sub={n(c.revenue) <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} />
+        <Kpi testid="ct-profit" label="Accounting profit" value={fmtAEDShort(n(c.profit))} sub="Before corporate tax" tone="blue" icon={<Wallet size={18} />} />
+        <Kpi testid="ct-taxable" label="Taxable income" value={fmtAEDShort(n(c.taxable))} sub={`${fmtAEDShort(Math.max(0, CT_THRESHOLD - n(c.taxable)))} left in the 0% band`} tone="navy" icon={<FileText size={18} />} />
+        <Kpi testid="ct-tax" label="Corporate tax" value={fmtAED(n(c.tax))} sub={c.sbr ? 'Small business relief elected' : n(c.taxBooked) ? `${fmtAED(n(c.taxBooked))} already provided` : 'No provision booked yet'} tone={n(c.tax) > 0 ? 'amber' : 'green'} icon={<CheckCircle2 size={18} />} />
+      </div>
+      <div className="two-col">
+        <Section title="Computation">
+          <table className="dt statement"><tbody>
+            <tr><td>Accounting profit before tax</td><td className="num">{fmtAED(n(c.profit))}</td></tr>
+            <tr><td>Add: 50% of client entertainment</td><td className="num">{fmtAED(n(c.entertainment))}</td></tr>
+            <tr><td>Add: fines and penalties</td><td className="num">{fmtAED(n(c.fines))}</td></tr>
+            <tr><td>Less: exempt income (dividends, qualifying gains)</td><td className="num">({fmtAED(n(c.exempt))})</td></tr>
+            <tr className="st-total"><td>Adjusted profit</td><td className="num">{fmtAED(n(c.adjusted))}</td></tr>
+            <tr><td>Less: tax losses brought forward (up to 75%)</td><td className="num">({fmtAED(n(c.lossUsed))})</td></tr>
+            <tr className="st-total"><td>Taxable income</td><td className="num" data-testid="ct-taxable-amt">{fmtAED(n(c.taxable))}</td></tr>
+            <tr><td>At 0% (first AED 375,000)</td><td className="num">{fmtAED(n(c.zeroBand))}</td></tr>
+            <tr><td>At 9%</td><td className="num">{fmtAED(n(c.ninePct))}</td></tr>
+            <tr className="st-total"><td>Corporate tax {c.sbr ? '(small business relief: nil)' : ''}</td><td className="num" data-testid="ct-tax-amt">{fmtAED(n(c.tax))}</td></tr>
+          </tbody></table>
+          <div className="vat-actions">{editable && Math.abs(toBook) >= 0.01 && !dirty
+            ? <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => bookCtOnServer(to), r => `Corporate tax provision of ${fmtAED(n(r.booked))} booked${r.journal ? ` (${r.journal})` : ''}.`)} data-testid="ct-book">Book provision of {fmtAED(toBook)}</Btn>
+            : <span className="small muted" data-testid="ct-book-state">{dirty ? 'Save the adjustments first.' : Math.abs(toBook) < 0.01 ? 'The provision is up to date.' : ''}</span>}</div>
+        </Section>
+        <Section title="Adjustments">
+          <div className="form-grid">
+            {num('entertainment', 'Client entertainment (AED)', 'Half of it is not deductible')}
+            {num('fines', 'Fines and penalties (AED)', 'Not deductible')}
+            {num('exemptIncome', 'Exempt income (AED)', 'Dividends, qualifying participation gains')}
+            {num('lossBroughtForward', 'Tax losses brought forward (AED)', 'Offset up to 75% of taxable income')}
+          </div>
+          <label className={cx('check-row', !c.sbrEligible && 'muted')}><input type="checkbox" checked={form.sbr} disabled={!editable || !c.sbrEligible} onChange={e => setForm({ ...form, sbr: e.target.checked })} data-testid="ct-sbr" /> Elect small business relief {c.sbrEligible ? '(revenue AED 3m or less, periods ending by 31 Dec 2026)' : '(not available: revenue over AED 3m or period ends after 2026)'}</label>
+          {editable && dirty && <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => ctSettingsOnServer({ ...form, year: c.year }), 'Corporate tax adjustments saved.')} data-testid="ct-save">Save adjustments</Btn><Btn variant="ghost" onClick={() => setForm(c.settings)}>Undo</Btn></div>}
+        </Section>
+      </div>
+      <DemoScope>Estimate only. Transfer pricing, related-party payments, interest limits, free zone qualifying income, groups and withholding tax are not modelled. Check with your tax agent before filing on EmaraTax.</DemoScope>
+    </div>
+  )
+}
+
+function DemoCorporateTaxPage() {
   const { idx, act, user, busy, can } = useApp()
   const entries = useMemo(() => journalFor(idx), [idx])
   const t = today(), fy = fiscalYear(idx.data, t)
