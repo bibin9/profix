@@ -37,7 +37,7 @@ import { AdminConsole, BlockedCompany, OrganizationPage, TenantRoot, useAdminRou
 import { ServerCompaniesPage } from './components/ServerCompanies'
 import { SERVER, loadStats } from './lib/server'
 import { accessBlock, ss } from './lib/tenants'
-import { companyHidesPage, editionHidesPage, editionName, industryLabel } from './lib/industry'
+import { companyHidesPage, editionHidesPage, editionName, industryLabel, serverLacksPage } from './lib/industry'
 import { WhatsAppPage } from './pages/WhatsApp'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
@@ -85,6 +85,7 @@ function Main() {
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
   if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
+  else if (route.page && serverLacksPage(route.module, route.page)) page = <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState>
   else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
   else if (route.module === 'reports') {

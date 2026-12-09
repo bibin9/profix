@@ -14,7 +14,7 @@ import type { Data, ModuleId, QuickActionId } from '../lib/types'
 import { Btn, Modal, PageHeader, Section, Field } from '../components/ui'
 import { MODULE_ICON } from '../Shell'
 import { DEMO } from '../lib/seed'
-import { EDITIONS, EDITION_HIDES, INDUSTRIES, editionOf, industriesOf, toggleIndustry, pageKey } from '../lib/industry'
+import { EDITIONS, EDITION_HIDES, INDUSTRIES, editionOf, industriesOf, toggleIndustry, pageKey, serverLacksPage } from '../lib/industry'
 
 const move = <T,>(a: T[], i: number, d: number) => { const b = [...a]; const j = i + d; if (j < 0 || j >= b.length) return a; [b[i], b[j]] = [b[j], b[i]]; return b }
 
@@ -263,7 +263,7 @@ function IndustryFeatures() {
             return (
               <div key={m.id} className="feature-mod">
                 <label className="check"><input type="checkbox" disabled={!owner} checked={mOn} onChange={e => toggleModule(m.id, e.target.checked)} data-testid={`feature-${m.id}`} /> <b>{m.label}</b></label>
-                {m.pages.length > 1 && mOn && m.pages.map(p => { const k = pageKey(m.id, p.id); return (
+                {m.pages.length > 1 && mOn && m.pages.filter(p => !serverLacksPage(m.id, p.id)).map(p => { const k = pageKey(m.id, p.id); return (
                   <label key={k} className="check sub" title={edHides.includes(k) ? 'Not in this edition' : undefined}><input type="checkbox" disabled={!owner || edHides.includes(k)} checked={!hp.includes(k) && !edHides.includes(k)} onChange={e => togglePage(k, p.label, e.target.checked)} data-testid={`feature-${m.id}-${p.id}`} /> {p.label}{edHides.includes(k) && <span className="small muted"> · not in {EDITIONS.find(x => x.id === editionOf(c))!.name}</span>}</label>) })}
               </div>
             )

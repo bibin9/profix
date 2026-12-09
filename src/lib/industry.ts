@@ -60,7 +60,13 @@ export const approvalsOn = (c: CompanyProfile) => editionOf(c) !== 'starter'
 const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1'
 export const editionHidesPage = (c: CompanyProfile, m: ModuleId, p: string) =>
   !(ON_SERVER && editionOf(c) === 'business' && pageKey(m, p) === 'finance:group') && EDITION_HIDES[editionOf(c)].includes(pageKey(m, p))
-export const companyHidesPage = (c: CompanyProfile, m: ModuleId, p: string) => (c.hiddenPages ?? []).includes(pageKey(m, p)) || editionHidesPage(c, m, p) || countryHidesPage(c, pageKey(m, p))
+/** Screens whose saving has not moved to the server yet: the server build leaves them out of every menu, list and link
+ *  until each is built there, so no one fills in a form that cannot be saved (UI gap audit, the Owner's choice, 9 Dec).
+ *  The offline demo keeps them all. Bank Rules stays: the client asked for that screen by name on 8 Dec. */
+export const NOT_ON_SERVER = ['procurement:landed-costs', 'procurement:advances', 'finance:customer-advances', 'finance:recurring', 'finance:amortization',
+  'hr:claims', 'hr:recruitment', 'projects:estimates', 'crm:leads', 'crm:activities', 'crm:campaigns', 'crm:contacts']
+export const serverLacksPage = (m: ModuleId, p: string) => ON_SERVER && NOT_ON_SERVER.includes(pageKey(m, p))
+export const companyHidesPage = (c: CompanyProfile, m: ModuleId, p: string) => (c.hiddenPages ?? []).includes(pageKey(m, p)) || editionHidesPage(c, m, p) || countryHidesPage(c, pageKey(m, p)) || serverLacksPage(m, p)
 /** Screens and modules to switch off for a set of industries. */
 export const hiddenFor = (ids: IndustryId[]) => Object.entries(PAGE_NEEDS).filter(([, need]) => !need.some(n => ids.includes(n))).map(([k]) => k)
 export const modulesHiddenFor = (ids: IndustryId[]) => (Object.entries(MODULE_NEEDS) as [ModuleId, IndustryId[]][]).filter(([, need]) => !need.some(n => ids.includes(n))).map(([m]) => m)
