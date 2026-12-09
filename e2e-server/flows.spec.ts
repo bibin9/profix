@@ -1076,7 +1076,7 @@ test('CRM on the server: the sales role records an enquiry and quotes it, closes
   await expect(page.locator('.toast').last()).toContainText(/Enquiry ENQ-.+ recorded/)
   await expect(page.getByRole('dialog')).toContainText('LED panels for a new office floor')
   await page.getByTestId('enq-quote').click()
-  await expect(page.locator('.toast').last()).toContainText(/Draft quotation .+ prepared/)
+  await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ issued from ENQ-/)
   await expect(page.getByTestId('enq-quote')).toHaveCount(0)
   await closeAll(page)
   // a second enquiry, lost

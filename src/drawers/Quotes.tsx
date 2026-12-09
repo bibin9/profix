@@ -80,7 +80,7 @@ export function EnquiryView({ id }: { id: string }) {
   const q = idx.data.quotations.find(x => x.id === e.quoteId)
   const quote = () => {
     if (server) return void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}), lines: e.lines }),
-      r => `Draft quotation ${r.docNo} prepared from ${e.no}. Check the prices, then send it.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
+      r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
     <Drawer wide title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · via {e.source}</>}
@@ -145,7 +145,7 @@ export function QuoteNew() {
       const e = open.find(x => x.id === enq)
       if (!e) return
       void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}), lines: e.lines }),
-        r => `Draft quotation ${r.docNo} prepared from ${e.no}. Check the prices, then send it.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
+        r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     if (server) {

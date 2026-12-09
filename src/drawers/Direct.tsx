@@ -69,14 +69,17 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
   const s = q.trim().toLowerCase()
   const rows = kind === 'grn' ? d.pos.filter(p => p.status === 'Open' || p.status === 'Partially Received').map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: p.lines.filter(l => l.qty > l.received).map(l => `${l.qty - l.received} × ${l.sku}`).join(', ') }))
     : kind === 'prn' ? d.pos.filter(p => returnable(d, p.id).some(r => r.left > 0)).map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: returnable(d, p.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
-    : [...d.invoices].reverse().filter(i => returnableOnInvoice(d, i.id).some(r => r.left > 0)).slice(0, 80).map(i => ({ id: i.id, no: i.no, date: i.date, who: idx.customers.get(i.customerId)?.name ?? '', what: returnableOnInvoice(d, i.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
-  const shown = rows.filter(r => !s || `${r.no} ${r.who} ${r.what}`.toLowerCase().includes(s))
+    // newest first, whichever order the books were loaded in (the server lists newest first, the demo oldest first)
+    : [...d.invoices].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no)).filter(i => returnableOnInvoice(d, i.id).some(r => r.left > 0)).map(i => ({ id: i.id, no: i.no, date: i.date, who: idx.customers.get(i.customerId)?.name ?? '', what: returnableOnInvoice(d, i.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
+  // the filter searches every invoice that can take a return; only the list shown is capped at the 80 newest matches
+  const matched = rows.filter(r => !s || `${r.no} ${r.who} ${r.what}`.toLowerCase().includes(s))
+  const shown = kind === 'srn' ? matched.slice(0, 80) : matched
   const go = (id: string) => openDrawer(kind === 'grn' ? { kind: 'po', id } : kind === 'prn' ? { kind: 'prn-new', poId: id } : { kind: 'srn-new', invoiceId: id }, true)
   const title = kind === 'grn' ? 'New goods receipt' : kind === 'prn' ? 'New purchase return' : 'New sales return'
   const hint = kind === 'grn' ? 'Choose the purchase order the goods came in on. Its receive form opens with what is still to come.' : kind === 'prn' ? 'Choose the purchase order whose goods go back. The return raises a debit note.' : 'Choose the invoice the goods were sold on. The return puts stock back and issues a credit note.'
   return (
     <Drawer wide title={title} subtitle={hint}>
-      <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{shown.length} to choose from</span></div>
+      <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{matched.length} to choose from{matched.length > shown.length ? ` · the newest ${shown.length} shown: type to find another` : ''}</span></div>
       {shown.length ? <table className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>Date</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>
         <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>
         : <p className="muted">{kind === 'grn' ? 'No purchase order is waiting for goods. Raise a purchase order first.' : 'Nothing that can be returned.'}</p>}

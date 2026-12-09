@@ -8,13 +8,13 @@ import { fmtAED } from '../lib/util'
 import { customerPriceListOnServer, listPriceOnServer, priceListOnServer } from '../lib/server'
 
 export function SalesReturns() {
-  const { idx, openDrawer, prefs } = useApp()
+  const { idx, openDrawer, prefs, server } = useApp()
   const rows: Row[] = [...(idx.data.salesReturns ?? [])].reverse().filter(r => prefs.branch === 'all' || idx.whs.get(r.wh)?.branchId === prefs.branch).map(r => ({
     _id: r.id, no: r.creditNoteNo, srn: r.no, date: r.date, customer: idx.customers.get(r.customerId)?.name, invoice: idx.data.invoices.find(i => i.id === r.invoiceId)?.no, wh: idx.whs.get(r.wh)?.name, reason: r.reason, total: r.total,
   }))
   return (
     <div>
-      <PageHeader title="Sales Returns" subtitle={<span className="muted">Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its 5% VAT. Start a return with New sales return, or from the invoice.</span>} actions={<Btn perm={['sales', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'srn' })} data-testid="srn-new">New sales return</Btn>} />
+      <PageHeader title="Sales Returns" subtitle={<span className="muted">Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its 5% VAT. Start a return with New sales return, or from the invoice.</span>} actions={<Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'srn' })} data-testid="srn-new">New sales return</Btn>} />
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'srn', id: r._id })} empty="No returns yet. Open an invoice and choose Return goods."
         cols={[{ key: 'no', label: 'Credit note' }, { key: 'srn', label: 'Return' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'invoice', label: 'Invoice' }, { key: 'wh', label: 'Back into' }, { key: 'reason', label: 'Reason' }, { key: 'total', label: 'Credit (incl. VAT)', type: 'aed', total: true }]} /></div>
     </div>

@@ -714,7 +714,7 @@ export interface SCredit { id: string; docNo: string; date: string; invoiceId: s
 export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string) {
   const inv = await api<SInv>('GET', `/sales-invoices/${invoiceId}`)
   const want = inv.lines.map((l, i) => ({ lineNo: (l as { lineNo?: number }).lineNo ?? i + 1, q: lines.find(x => x.sku === l.sku)?.qty ?? 0 })).filter(l => l.q > 0)
-  return api<{ creditNote: { id: string; docNo: string; total: string } }>('POST', `/sales-invoices/${invoiceId}/credit-note`, { reason, lines: want.map(l => ({ lineNo: l.lineNo, qty: dec(l.q), returnQty: dec(l.q) })) })
+  return api<{ creditNote: { id: string; docNo: string; total: string; refundDue?: string } }>('POST', `/sales-invoices/${invoiceId}/credit-note`, { reason, lines: want.map(l => ({ lineNo: l.lineNo, qty: dec(l.q), returnQty: dec(l.q) })) })
 }
 
 /* ---------------- quotations ---------------- */
@@ -943,7 +943,7 @@ export function serverPreview(ls: ScreenLine[], docDisc = 0, vatRate = 0.05) {
 /** Bill and deliver in one step: the tax invoice, then its delivery out of the warehouse. */
 export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; fx?: DFx; saleType?: 'cash' | 'credit' }) {
   // one call: the invoice and its delivery together, so short stock refuses both and nothing is left half done
-  return api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}), ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
+  return api<{ id: string; docNo: string; actions: string[]; delivery?: { id: string; docNo: string } }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}), ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
 }
 /** Finance or the Owner releases an order on credit hold; the reason goes in the audit trail. */
 export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ status: string; docNo: string }>('POST', `/sales-orders/${id}/confirm`, { release: reason.trim() })

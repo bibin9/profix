@@ -24,7 +24,7 @@ export function SRNNew({ invoiceId }: { invoiceId: string }) {
   const net = can.reduce((s, l) => s + (Number(qty[l.sku]) || 0) * l.price, 0)
   const save = () => {
     if (server) {
-      void serverAct(() => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim()), r => `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
+      void serverAct(() => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim()), r => Number(r.creditNote.refundDue ?? 0) > 0 ? `Goods received back. Credit note ${r.creditNote.docNo} issued. ${fmtAED(Number(r.creditNote.refundDue))} more than the invoice still owed is held as the customer's credit: Apply advance on their next invoice uses it.` : `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
         .then(r => { if (r) openDrawer({ kind: 'srn', id: r.creditNote.id }, true) })
       return
     }

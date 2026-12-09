@@ -1,5 +1,7 @@
 import type { Data, ModuleId, PermAction } from './types'
 import type { DrawerSpec } from './store'
+/** The server build: credit notes there are a finance step (the demo keeps its own rule). */
+const SERVER = import.meta.env?.VITE_SERVER === '1'
 
 /** Every transaction entry screen in one menu, grouped by area. Each screen still lives in its own module (same address,
  *  same permissions and switches) and stays in that module's menu too: Transactions is a second way in. */
@@ -29,7 +31,7 @@ export const TRANSACTIONS: TxDef[] = [
   { id: 'quotation', label: 'Quotation', group: 'sales', module: 'sales', page: 'quotations', blurb: 'Prices offered, valid until a date.', create: { spec: { kind: 'quote-new' }, perm: ['sales', 'create'] }, count: d => d.quotations.length },
   { id: 'sales-order', label: 'Sales Order', group: 'sales', module: 'sales', page: 'orders', blurb: 'Confirmed order with salesman, discounts and credit checks.', create: { spec: { kind: 'so-new' }, perm: ['sales', 'create'] }, count: d => d.salesOrders.length },
   { id: 'delivery-invoice', label: 'Sales Invoice', group: 'sales', module: 'sales', page: 'invoices', blurb: 'Bill and deliver in one step, or invoice each delivery of an order.', create: { spec: { kind: 'invoice-new' }, perm: ['sales', 'create'], label: 'New invoice' }, count: d => d.invoices.length },
-  { id: 'sales-return', label: 'Sales Return / Credit Note', group: 'sales', module: 'sales', page: 'returns', blurb: 'Goods back from a customer against an invoice.', create: { spec: { kind: 'doc-pick', for: 'srn' }, perm: ['sales', 'post'] }, count: d => n(d.salesReturns) },
+  { id: 'sales-return', label: 'Sales Return / Credit Note', group: 'sales', module: 'sales', page: 'returns', blurb: 'Goods back from a customer against an invoice.', create: { spec: { kind: 'doc-pick', for: 'srn' }, perm: SERVER ? ['finance', 'create'] : ['sales', 'post'] }, count: d => n(d.salesReturns) },
   { id: 'package', label: 'Package & Shipment', group: 'sales', module: 'sales', page: 'packages', blurb: 'Pack a delivery, ship it by van or courier, record who signed.', start: { label: 'Pack a delivery', perm: ['sales', 'post'] }, count: d => n(d.packages) },
   { id: 'pos', label: 'Point of Sale', group: 'sales', module: 'sales', page: 'pos', blurb: 'Counter sales from a till.', start: { label: 'Open the till', perm: ['sales', 'create'] }, count: d => n(d.posSales) },
   { id: 'commissions', label: 'Sales Commissions', group: 'sales', module: 'sales', page: 'commissions', blurb: 'Approve the month\'s commission into payroll.', start: { label: 'Approve commission', perm: ['sales', 'post'] }, count: d => n(d.commissionRuns) },

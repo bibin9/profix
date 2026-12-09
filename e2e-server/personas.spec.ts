@@ -223,7 +223,7 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await page.getByTestId('enq-save').click()
   await expect(toast(page)).toContainText(/Enquiry ENQ-.+ recorded/)
   await page.getByTestId('enq-quote').click()
-  await expect(toast(page)).toContainText(/Draft quotation .+ prepared/)
+  await expect(toast(page)).toContainText(/Quotation QT-\S+ issued from ENQ-/)
   await expect(page.getByTestId('enq-quote')).toHaveCount(0)
   await shot(page, 'salesman', 'enquiry-quoted')
   await closeAll(page)

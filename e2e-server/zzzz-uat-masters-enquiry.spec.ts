@@ -318,7 +318,7 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   })
   await shot(page, 'uat-21-quotation-from-enquiry')
   await page.getByTestId('qn-save').click()
-  await expect(toast(page)).toContainText(`prepared from ${enqNo}`)
+  await expect(toast(page)).toContainText(`issued from ${enqNo}`)
   await expect(page.getByTestId('journey-quote')).toHaveClass(/ds-here/)
   await expect(page.getByTestId('journey-enquiry')).toContainText(enqNo)
   const qHtml = await printed(page, () => page.getByTestId('quote-print').click())
