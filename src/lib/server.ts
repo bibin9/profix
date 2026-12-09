@@ -1413,3 +1413,12 @@ export interface SCorpTax { year: string; from: string; to: string; end: string;
 export const corporateTaxOnServer = (to: string) => api<SCorpTax>('GET', `/corporate-tax?to=${to}`)
 export const ctSettingsOnServer = (b: SCtSettings & { year: string }) => api<SCorpTax>('PUT', '/corporate-tax/settings', b)
 export const bookCtOnServer = (to: string) => api<SCorpTax & { journal: string | null; booked: string }>('POST', '/corporate-tax/book', { to })
+
+/* ---------------- service calls (full test 9 Dec) ---------------- */
+export interface SServiceCall { id: string; no: string; customerId: string; customerName: string; opened: string; issue: string; sku: string | null; serial: string | null; priority: 'Urgent' | 'High' | 'Medium' | 'Low'; status: 'Open' | 'Scheduled' | 'Resolved' | 'Closed'
+  warranty: boolean | null; warrantyNote: string | null; empId: string | null; empName: string | null; visitDate: string | null; resolution: string | null; resolvedOn: string | null; charge: string | null; invoiceId: string | null; invoiceNo: string | null; due: string; actions: string[]; canCharge: boolean }
+export interface SServiceCalls { rows: SServiceCall[]; employees: { id: string; name: string; branchId: string }[]; canCreate: boolean; canCharge: boolean }
+export const serviceCallsOnServer = () => api<SServiceCalls>('GET', '/service-calls')
+export const warrantyOnServer = (serial: string) => api<{ covered: boolean; note: string; sku?: string; party?: string | null }>('GET', `/warranty/${encodeURIComponent(serial)}`)
+export const serviceCallOnServer = (b: { customerId: string; issue: string; serial?: string; sku?: string; priority: SServiceCall['priority'] }) => api<SServiceCall>('POST', '/service-calls', b)
+export const serviceStepOnServer = (id: string, step: 'schedule' | 'resolve' | 'close', body: object = {}) => api<SServiceCall>('POST', `/service-calls/${id}/${step}`, body)

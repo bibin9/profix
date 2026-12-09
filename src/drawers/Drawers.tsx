@@ -2,7 +2,7 @@ import { SRNNew, SRNView } from './Selling'
 import { BankDrawer } from '../pages/ServerMasters'
 import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
-import { ServerProjectView, ServerProjectNew, ServerTimeNew } from './ServerProjects'
+import { ServerProjectView, ServerProjectNew, ServerTimeNew, ServerServiceView, ServerServiceNew } from './ServerProjects'
 import { SERVER } from '../lib/server'
 import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
 import { PDCView, PDCNew } from './Cheques'
@@ -80,8 +80,8 @@ function one(d: DrawerSpec, k: string) {
     case 'project': return SERVER ? <ServerProjectView key={k} id={d.id} /> : <ProjectView key={k} id={d.id} />
     case 'project-new': return SERVER ? <ServerProjectNew key={k} /> : <ProjectNew key={k} />
     case 'time-new': return SERVER ? <ServerTimeNew key={k} projectId={d.projectId} /> : <TimeNew key={k} projectId={d.projectId} />
-    case 'service': return <ServiceView key={k} id={d.id} />
-    case 'service-new': return <ServiceNew key={k} />
+    case 'service': return SERVER ? <ServerServiceView key={k} id={d.id} /> : <ServiceView key={k} id={d.id} />
+    case 'service-new': return SERVER ? <ServerServiceNew key={k} /> : <ServiceNew key={k} />
     case 'asset': return <AssetView key={k} id={d.id} />
     case 'asset-new': return <AssetNew key={k} />
     case 'claim': return <ClaimView key={k} id={d.id} />

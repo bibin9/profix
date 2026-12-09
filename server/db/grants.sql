@@ -65,3 +65,4 @@ REVOKE UPDATE, DELETE ON project_bill FROM profix_app;
 REVOKE DELETE ON lead_routing FROM profix_app;
 REVOKE DELETE ON budget FROM profix_app;
 REVOKE DELETE ON ct_settings FROM profix_app;
+REVOKE DELETE ON service_call FROM profix_app;

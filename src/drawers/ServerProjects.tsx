@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, FolderKanban, Clock, Receipt, AlertTriangle } from 'lucide-react'
+import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { MasterSelect } from '../components/MasterSelect'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, PageHeader, EmptyState } from '../components/ui'
@@ -11,6 +11,7 @@ import { weekStart } from '../lib/projects'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
 import {
   projectsOnServer, projectOnServer, projectStatusOnServer, projectTaskOnServer, taskStatusOnServer, logTimeOnServer, billProjectOnServer, type SProjects,
+  serviceCallsOnServer, warrantyOnServer, serviceCallOnServer, serviceStepOnServer, type SServiceCalls, type SServiceCall,
 } from '../lib/server'
 
 /* Projects, tasks and timesheets on the server (full test, 9 Dec). Same screens and steps as the demo; each saves on the
@@ -238,5 +239,109 @@ export function ServerTimesheetsPage() {
         cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'emp', label: 'Person' }, { key: 'project', label: 'Project' }, { key: 'task', label: 'Task' }, { key: 'hours', label: 'Hours', type: 'num', total: true }, { key: 'billable', label: 'Type' },
           ...(cost ? [{ key: 'cost', label: 'Cost', type: 'aed' as const, total: true }] : []), { key: 'billed', label: 'Invoice' }]} /></div>
     </div>
+  )
+}
+
+/* ---------------- service calls on the server (full test, 9 Dec) ---------------- */
+function useServiceCalls() {
+  const { idx } = useApp()
+  const [d, setD] = useState<SServiceCalls | null>(null)
+  useEffect(() => { serviceCallsOnServer().then(setD, () => setD({ rows: [], employees: [], canCreate: false, canCharge: false })) }, [idx.data])
+  return d
+}
+
+export function ServerServiceCallsPage() {
+  const { openDrawer } = useApp()
+  const d = useServiceCalls()
+  const [status, setStatus] = useState('Open')
+  const t0 = today()
+  const calls = d?.rows ?? []
+  const live = calls.filter(c => c.status === 'Open' || c.status === 'Scheduled')
+  const late = live.filter(c => c.due < t0)
+  const rows: Row[] = calls.filter(c => status === 'All' || (status === 'Open' ? c.status === 'Open' || c.status === 'Scheduled' : c.status === status))
+    .map(c => ({ _id: c.id, no: c.no, customer: c.customerName, issue: c.issue, priority: c.priority, opened: c.opened, due: c.due, tech: c.empName ?? '', visit: c.visitDate ?? '', warranty: c.warranty ? 'Yes' : c.warranty === false ? 'No' : '', status: c.status }))
+  return (
+    <div>
+      <PageHeader title="Service Calls" subtitle={<span className="muted">Customer faults and maintenance visits: check the warranty from the serial number, send a technician, and invoice the visit when it is not covered.</span>}
+        actions={d?.canCreate ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'service-new' })} data-testid="service-new">New service call</Btn> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi testid="svc-open" label="Open calls" value={String(live.length)} sub={`${live.filter(c => c.status === 'Scheduled').length} with a visit booked`} icon={<Wrench size={18} />} onClick={() => setStatus('Open')} />
+        <Kpi testid="svc-late" label="Past response time" value={String(late.length)} sub="Urgent 4 h · High 1 day · Medium 3 days · Low 7 days" tone={late.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />
+        <Kpi label="Under warranty" value={String(calls.filter(c => c.warranty).length)} sub="No charge to the customer" tone="green" icon={<ShieldCheck size={18} />} />
+        <Kpi label="Visits charged" value={fmtAEDShort(calls.reduce((s, c) => s + n(c.charge), 0))} sub="Invoiced to the customer" tone="navy" icon={<Receipt size={18} />} onClick={() => setStatus('Resolved')} />
+      </div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Resolved', 'Closed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o}</button>)}</div></div>
+      <div className="card table-card" data-testid="svc-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'service', id: String(r._id) })} highlight={r => (r.status === 'Open' || r.status === 'Scheduled') && String(r.due) < t0} empty={<EmptyState title={d ? 'No calls here' : 'Loading…'} />}
+        cols={[{ key: 'no', label: 'Call' }, { key: 'customer', label: 'Customer' }, { key: 'issue', label: 'Problem' }, { key: 'priority', label: 'Priority', render: r => <StatusBadge status={String(r.priority)} /> }, { key: 'opened', label: 'Opened', type: 'date' },
+          { key: 'due', label: 'Respond by', type: 'date' }, { key: 'tech', label: 'Technician' }, { key: 'visit', label: 'Visit', type: 'date' }, { key: 'warranty', label: 'Warranty' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+    </div>
+  )
+}
+
+export function ServerServiceView({ id }: { id: string }) {
+  const { busy, serverAct, openDrawer } = useApp()
+  const d = useServiceCalls()
+  const [tech, setTech] = useState('')
+  const [visit, setVisit] = useState(addDays(today(), 1))
+  const [resolution, setRes] = useState('')
+  const [charge, setCharge] = useState('350')
+  if (!d) return <Drawer title="Service call"><p className="muted">Loading…</p></Drawer>
+  const c = d.rows.find(x => x.id === id)
+  if (!c) return <Drawer title="Service call not found"><p>This call no longer exists.</p></Drawer>
+  const late = (c.status === 'Open' || c.status === 'Scheduled') && c.due < today()
+  const has = (a: string) => c.actions.includes(a)
+  const free = !!c.warranty || !c.canCharge
+  const steps = [{ label: 'Opened', sub: fmtDate(c.opened), state: 'done' as const }, { label: 'Visit booked', sub: c.visitDate ? fmtDate(c.visitDate) : '', state: c.visitDate ? 'done' as const : 'current' as const },
+    { label: 'Resolved', sub: c.resolvedOn ? fmtDate(c.resolvedOn) : '', state: c.resolvedOn ? 'done' as const : c.visitDate ? 'current' as const : 'todo' as const }, { label: 'Closed', state: c.status === 'Closed' ? 'done' as const : 'todo' as const }]
+  const step = (s: 'schedule' | 'resolve' | 'close', body: object, msg: (r: SServiceCall) => string) => void serverAct(() => serviceStepOnServer(c.id, s, body), msg)
+  return (
+    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /> <StatusBadge status={c.priority} /></>} subtitle={<>{c.customerName} · opened {fmtDate(c.opened)}</>} head={<DocStepper steps={steps} />}
+      aside={<AsideBlock title="Response"><AsideRow label="Respond by">{fmtDate(c.due)}</AsideRow><AsideRow label="Warranty">{c.warranty ? 'Covered' : c.warranty === false ? 'Not covered' : 'Not checked'}</AsideRow>{n(c.charge) ? <AsideRow label="Charged">{fmtAED(n(c.charge))}</AsideRow> : null}</AsideBlock>}
+      footer={has('close') ? <Actions><Btn variant="primary" disabled={busy} onClick={() => step('close', {}, r => `${r.no} closed.`)} data-testid="svc-close">Close call</Btn></Actions> : undefined}>
+      {late && <p className="banner warn small" data-testid="svc-late">Past the response time for a {c.priority.toLowerCase()} call ({fmtDate(c.due)}).</p>}
+      <KV items={[['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Warranty check', c.warrantyNote ?? '—'], ['Technician', c.empName ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—']]} />
+      {c.invoiceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: c.invoiceId! })} data-testid="svc-invoice">Open the visit invoice {c.invoiceNo}</button></p>}
+      {has('schedule') && <Section title={c.status === 'Open' ? 'Book a visit' : 'Change the visit'}>
+        <div className="form-grid">
+          <Field label="Technician *"><select value={tech || c.empId || ''} onChange={e => setTech(e.target.value)} data-testid="svc-tech"><option value="">Choose…</option>{d.employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+          <Field label="Visit date *"><input type="date" min={c.opened} value={visit} onChange={e => setVisit(e.target.value)} data-testid="svc-visit" /></Field>
+        </div>
+        <Btn disabled={busy || !(tech || c.empId) || !visit} onClick={() => step('schedule', { empId: tech || c.empId, date: visit }, () => 'Visit booked.')} data-testid="svc-schedule">Book visit</Btn>
+      </Section>}
+      {has('resolve') && <Section title="Resolve">
+        <div className="form-grid">
+          <Field label="What was done *" wide><input value={resolution} onChange={e => setRes(e.target.value)} placeholder="Replaced the driver, tested OK" data-testid="svc-resolution" /></Field>
+          {!free && <Field label="Visit charge (AED, before VAT)" hint="0 for a goodwill visit"><input type="number" min={0} value={charge} onChange={e => setCharge(e.target.value)} data-testid="svc-charge" /></Field>}
+        </div>
+        {!c.warranty && !c.canCharge && <p className="small muted" data-testid="svc-no-charge">Your role resolves visits at no charge. To invoice the visit, ask Sales or Finance to resolve it.</p>}
+        <Btn variant="primary" disabled={busy || !resolution.trim()} onClick={() => step('resolve', { resolution, charge: free ? 0 : charge || '0' }, r => r.invoiceNo ? `Resolved. Visit invoiced as ${r.invoiceNo}.` : c.warranty ? 'Resolved under warranty.' : 'Resolved at no charge.')} data-testid="svc-resolve">Mark resolved</Btn>
+      </Section>}
+      <History docId={c.id} />
+    </Drawer>
+  )
+}
+
+export function ServerServiceNew() {
+  const { idx, busy, serverAct, openDrawer } = useApp()
+  const [f, setF] = useState({ customerId: '', issue: '', serial: '', sku: '', priority: 'Medium' as SServiceCall['priority'] })
+  const [w, setW] = useState<{ covered: boolean; note: string; sku?: string; party?: string | null } | null>(null)
+  useEffect(() => {
+    if (!f.serial.trim()) { setW(null); return }
+    const t = setTimeout(() => { warrantyOnServer(f.serial.trim()).then(setW, () => setW(null)) }, 300)
+    return () => clearTimeout(t)
+  }, [f.serial])
+  const ready = f.customerId && f.issue.trim()
+  const save = () => void serverAct(() => serviceCallOnServer({ customerId: f.customerId, issue: f.issue, priority: f.priority, ...(f.serial.trim() ? { serial: f.serial.trim() } : {}), ...(f.sku ? { sku: f.sku } : {}) }), r => `Service call ${r.no} opened.`).then(r => { if (r) openDrawer({ kind: 'service', id: r.id }, true) })
+  return (
+    <Drawer title="New service call" subtitle="A fault or a visit request from a customer. Enter the serial number to check the warranty."
+      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="svc-save">Open call</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Customer *"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Priority *"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as SServiceCall['priority'] })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
+        <Field label="Problem *" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder="What the customer reports" data-testid="svc-issue" /></Field>
+        <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>
+        <Field label="Item (if no serial)"><MasterSelect kind="item" newOnServer value={f.sku} onChange={v => setF({ ...f, sku: v })} testid="svc-item"><option value="">—</option>{idx.data.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</MasterSelect></Field>
+      </div>
+    </Drawer>
   )
 }

@@ -6,7 +6,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, StatusBadge, EmptyState, Field, Section } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
-import { ServerProjectsList, ServerTasksPage, ServerTimesheetsPage } from '../drawers/ServerProjects'
+import { ServerProjectsList, ServerTasksPage, ServerTimesheetsPage, ServerServiceCallsPage } from '../drawers/ServerProjects'
 import { addDays, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
 
 const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -128,6 +128,10 @@ function DemoTimesheetsPage() {
 }
 
 export function ServiceCallsPage() {
+  return useApp().server ? <ServerServiceCallsPage /> : <DemoServiceCallsPage />
+}
+
+function DemoServiceCallsPage() {
   const { idx, openDrawer } = useApp()
   const [status, setStatus] = useState('Open')
   const t0 = today()
