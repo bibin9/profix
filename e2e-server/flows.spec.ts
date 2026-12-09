@@ -118,6 +118,8 @@ test('paper sample items save on the server, with opening stock, and the button 
   // was "a step not moved to the server yet says so": the paper sample now saves on the server (full test, 9 Dec)
   await signIn(page, 'layla')
   await page.goto('/#/inventory/paper')
+  // count once the screen has loaded (the sample button shows only then), not while the list is still empty
+  await expect(page.getByTestId('paper-sample')).toBeVisible()
   const before = await page.getByTestId('pc-item').locator('option').count()
   await page.getByTestId('paper-sample').click()
   await expect(page.locator('.toast').last()).toContainText('Sample paper and board added with opening stock.')

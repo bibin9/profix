@@ -166,7 +166,8 @@ test('HR with the keyboard: Space opens the list, typing filters, arrows move, E
   await page.getByTestId('lv-new').click()
   const emp = page.getByTestId('lv-emp')
   // an employee still on the books, not the first one already shown (other specs settle some people)
-  const who = (await emp.locator('option').last().innerText()).trim()
+  // (the last row is "+ New employee…" for HR, so the last real employee is taken)
+  const who = (await emp.locator('option:not([value="__new_employee"])').last().innerText()).trim()
   const name = who.split(' · ')[1]!
   await emp.focus()
   await page.keyboard.press(' ')

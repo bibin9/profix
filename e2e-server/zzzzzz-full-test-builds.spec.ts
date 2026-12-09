@@ -18,6 +18,13 @@ const apiPost = async <T,>(page: Page, path: string, data: object) => { const r 
 const okToast = async (page: Page, text: string | RegExp) => { const t = page.locator('.toast').last(); await expect(t).toContainText(text); await expect(t).not.toHaveClass(/err/) }
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
 const day = (n: number) => new Date(Date.parse(`${today()}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+/* The day the site tests work on: today, unless this month's payroll is already approved by an earlier test (then the month
+   is locked, as it should be, and the last day of the month before is used). */
+const workDay = async (page: Page) => {
+  const m = await apiGet<{ locked: string | null }>(page, `/musters?date=${today()}`)
+  return m.locked ? day(-Number(today().slice(8, 10))) : today()
+}
+const musterOn = async (page: Page, d: string) => { if (d !== today()) await page.getByTestId('mus-date').fill(d) }
 
 /* ---------------- HR time: check-in, site muster, punching machines ---------------- */
 test.describe('check-in, site muster and punching machines on the server', () => {
@@ -57,9 +64,15 @@ test.describe('check-in, site muster and punching machines on the server', () =>
     await okToast(page, `${a.name} checked out: 8.25 h, 0.25 h overtime.`)
     await expect(page.getByTestId(`chk-out-${a.id}`)).toHaveCount(0)
     await expect(page.getByTestId(`chk-time-${a.id}`)).toHaveCount(0)
-    await page.getByTestId('chk-sync').click()
-    await okToast(page, /Attendance updated for \d+ people/)
-    await expect(page.getByTestId('chk-month-list')).toContainText(a.name)
+    if ((await workDay(page)) === today()) {
+      await page.getByTestId('chk-sync').click()
+      await okToast(page, /Attendance updated for \d+ people/)
+      await expect(page.getByTestId('chk-month-list')).toContainText(a.name)
+    } else {
+      // payroll for the month is approved: attendance is locked, so Update attendance is not offered
+      await expect(page.getByTestId('chk-sync')).toHaveCount(0)
+      await expect(page.getByText('Payroll approved: locked')).toBeVisible()
+    }
     await shot(page, 'ft-01-checkin-hr')
   })
 
@@ -78,7 +91,9 @@ test.describe('check-in, site muster and punching machines on the server', () =>
   test('HR takes the site muster: starts it, adds the crew, half day and overtime, submits; no approve button for HR', async ({ page }) => {
     const [, b, c] = people
     await signIn(page, 'mariam')
+    const wd = await workDay(page)
     await page.goto('/#/hr/muster')
+    await musterOn(page, wd)
     await page.getByTestId('mus-site').selectOption(prj)
     await page.getByTestId('mus-start').click()
     await okToast(page, /MUS-.* started. Add the crew./)
@@ -107,7 +122,9 @@ test.describe('check-in, site muster and punching machines on the server', () =>
 
   test('Finance approves the muster: the hours go on the project timesheet; Approve goes, Reopen stays', async ({ page }) => {
     await signIn(page, 'arjun')
+    const wd = await workDay(page)
     await page.goto('/#/hr/muster')
+    await musterOn(page, wd)
     const tid = `mus-${prjNo}`
     await page.getByTestId(`${tid}-approve`).click()
     await okToast(page, `approved. 2 timesheet entries on ${prjNo}.`)
@@ -116,7 +133,7 @@ test.describe('check-in, site muster and punching machines on the server', () =>
     await expect(page.getByTestId(tid)).toContainText(/14/)
     await shot(page, 'ft-04-muster-approved-finance')
     const pr = await apiGet<{ entries: { projectId: string; hours: string; date: string }[] }>(page, '/projects')
-    expect(pr.entries.filter(e => e.projectId === prj && e.date === today()).map(e => Number(e.hours)).sort((x, y) => y - x)).toEqual([10, 4])
+    expect(pr.entries.filter(e => e.projectId === prj && e.date === wd).map(e => Number(e.hours)).sort((x, y) => y - x)).toEqual([10, 4])
   })
 
   test('HR adds a punching machine on the site, imports its log (preview first), importing again adds nothing; the site day goes on the timesheet', async ({ page }) => {
@@ -134,7 +151,7 @@ test.describe('check-in, site muster and punching machines on the server', () =>
     await expect(page.getByTestId('dev-add-open')).toBeVisible()
     await expect(page.getByTestId('dev-list')).toContainText('Al Barsha site gate')
     await page.getByTestId('imp-device').selectOption({ label: 'Al Barsha site gate' })
-    const t = today()
+    const t = await workDay(page)
     const log = `${pid.padStart(5, ' ')}\t${t} 07:58:10\t0\t1\t0\t0\n${pid.padStart(5, ' ')}\t${t} 07:59:00\t0\t1\t0\t0\n${pid.padStart(5, ' ')}\t${t} 18:20:30\t1\t1\t0\t0\n  888\t${t} 08:00:00\t0\t1\t0\t0\n`
     await page.getByTestId('imp-text').fill(log)
     await expect(page.getByTestId('imp-summary')).toContainText('ZKTeco attendance log · 4 punches')
@@ -330,12 +347,13 @@ test.describe('e-invoicing through TallyPrime (voucher feed for Tally)', () => {
 
 /* ---------------- + New employee on every employee dropdown of the new screens (UI gap audit) ---------------- */
 test.describe('+ New employee on the employee dropdowns (HR adds without leaving the document)', () => {
-  const addEmp = async (page: Page, popup: string, name: string) => {
+  const addEmp = async (page: Page, popup: string, name: string, joined?: string) => {
     const dlg = page.getByTestId(popup)
     await expect(dlg).toBeVisible()
     // the popup is the full employee form: name, branch, joining date, basic and how salary is paid are all there
     for (const f of ['emp-name', 'emp-branch', 'emp-join', 'emp-basic', 'emp-pay-method']) await expect(dlg.getByTestId(f)).toBeVisible()
     await dlg.getByTestId('emp-name').fill(name)
+    if (joined) await dlg.getByTestId('emp-join').fill(joined)
     await dlg.getByTestId('emp-basic').fill('3200')
     await dlg.getByTestId('emp-pay-method').selectOption('cash')
     await dlg.getByTestId('emp-save').click()
@@ -362,7 +380,9 @@ test.describe('+ New employee on the employee dropdowns (HR adds without leaving
   test('New project: + New employee as project manager keeps the name typed and picks the manager', async ({ page }) => {
     await signIn(page, 'mariam')
     // HR starts a project from the site muster (New project), which is where HR needs one
+    const wd = await workDay(page)
     await page.goto('/#/hr/muster')
+    await musterOn(page, wd)
     await page.getByTestId('mus-new-project').click()
     await page.getByTestId('project-name').fill('Warehouse racking, Al Quoz')
     await page.getByTestId('project-manager').selectOption('__new_employee')
@@ -381,9 +401,11 @@ test.describe('+ New employee on the employee dropdowns (HR adds without leaving
     const cust = (Array.isArray(cr) ? cr : cr.rows)[0]!
     const SITE2 = 'Clinic fit-out, Mirdif (site)'
     let p = (await apiGet<{ rows: { id: string; no: string; name: string }[] }>(page, '/projects')).rows.find(x => x.name === SITE2)
-    if (!p) p = await apiPost<{ id: string; no: string; name: string }>(page, '/projects', { name: SITE2, customerId: cust.id, branchId: 'BR-DXB', start: day(-5), end: day(30), billing: 'time', rate: 120 })
+    if (!p) p = await apiPost<{ id: string; no: string; name: string }>(page, '/projects', { name: SITE2, customerId: cust.id, branchId: 'BR-DXB', start: day(-45), end: day(30), billing: 'time', rate: 120 })
     await signIn(page, 'mariam')
+    const wd = await workDay(page)
     await page.goto('/#/hr/muster')
+    await musterOn(page, wd)
     const tid = `mus-${p.no}`
     if (!(await page.getByTestId(`${tid}-acts`).count())) {
       await page.getByTestId('mus-site').selectOption(p.id)
@@ -391,7 +413,7 @@ test.describe('+ New employee on the employee dropdowns (HR adds without leaving
       await okToast(page, /MUS-.* started/)
     }
     await page.getByTestId(`${tid}-add-who`).selectOption('__new_employee')
-    await addEmp(page, `${tid}-add-who-new-emp`, 'Imran Qureshi')
+    await addEmp(page, `${tid}-add-who-new-emp`, 'Imran Qureshi', wd)
     await picked(page, `${tid}-add-who`, 'Imran Qureshi')
     await page.getByTestId(`${tid}-add`).click()
     await okToast(page, 'Added to the muster.')
