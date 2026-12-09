@@ -9,7 +9,8 @@ import { WorkflowBar } from '../components/Customize'
 import { addAsset, disposeAsset, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, submitClaim, decideClaim, payClaim } from '../lib/control'
 import { ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2 } from '../lib/util'
-import { EmployeeForm, blankEmp } from '../pages/ServerHr'
+import { EmployeeForm } from '../pages/ServerHr'
+import { blankEmp } from '../lib/empform'
 import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer } from '../lib/server'
 
 export function AssetView({ id }: { id: string }) {
