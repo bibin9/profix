@@ -123,7 +123,7 @@ function StockByLocation() {
   const q = (i: Item, n: number) => (packs && i.uoms?.length ? compound(i, n) : fmtQty(n))
   return (
     <div>
-      <PageHeader title="Stock by Location" subtitle={<><ScopeBadge /> <span className="muted">Available quantity per warehouse. Red cells are below reorder level.</span></>}
+      <PageHeader title="Stock by Location" subtitle={<><ScopeBadge /> <span className="muted">Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Red cells are below reorder level.</span></>}
         actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> Show in cartons and boxes</label>} />
       {!whs.length ? <EmptyState title="No warehouses in this branch">Add one under Branches.</EmptyState> : (
         <div className="card table-card"><div className="table-wrap" tabIndex={0} role="region" aria-label="Stock by location"><table className="dt matrix">
@@ -131,8 +131,9 @@ function StockByLocation() {
           <tbody>{idx.data.items.map(i => {
             const vals = whs.map(w => ({ w, q: idx.balance.get(key(i.sku, w.id)) ?? 0, a: (idx.balance.get(key(i.sku, w.id)) ?? 0) - (idx.reserved.get(key(i.sku, w.id)) ?? 0) }))
             return <tr key={i.sku} className="clickable" onClick={() => openDrawer({ kind: 'item', sku: i.sku })}><td><b>{i.sku}</b></td><td>{i.name}</td>
-              {vals.map(v => <td key={v.w.id} className={cx('num', stocked.has(key(i.sku, v.w.id)) && v.a < i.reorderLevel && 'cell-low')}>{stocked.has(key(i.sku, v.w.id)) ? q(i, v.q) : <span className="muted">—</span>}</td>)}
-              <td className="num" data-testid={`stock-total-${i.sku}`}><b>{q(i, vals.reduce((s, v) => s + v.q, 0))}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, vals.reduce((s, v) => s + v.q, 0)) && <div className="muted small">{compoundHint(i, vals.reduce((s, v) => s + v.q, 0))}</div>}</td></tr>
+              {vals.map(v => <td key={v.w.id} className={cx('num', stocked.has(key(i.sku, v.w.id)) && v.a < i.reorderLevel && 'cell-low')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && v.q !== v.a ? `On hand ${fmtQty(v.q)}, reserved ${fmtQty(v.q - v.a)}, available ${fmtQty(v.a)}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{q(i, v.q)} on hand</div>}</> : <span className="muted">—</span>}</td>)}
+              {(() => { const onHand = vals.reduce((s, v) => s + v.q, 0), avail = vals.reduce((s, v) => s + v.a, 0)
+                return <td className="num" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{q(i, onHand)} on hand</div>}</td> })()}</tr>
           })}</tbody></table></div></div>
       )}
     </div>

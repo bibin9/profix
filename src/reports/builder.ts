@@ -481,7 +481,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Item-wise Purchase History', what: 'Quantity and value bought per item.', target: P('po-items', ['sku', 'item', 'qty', 'amount'], { groupBy: 'sku', chart: 'bar' }) },
   ] },
   { area: 'Stock', module: 'inventory', reports: [
-    { name: 'Stock by Location', what: 'On hand per item and warehouse, with reorder levels.', target: { page: ['inventory', 'stock'] } },
+    { name: 'Stock by Location', what: 'Available (on hand less reserved) per item and warehouse, with reorder levels.', target: { page: ['inventory', 'stock'] } },
     { name: 'Stock Balance', what: 'On hand, reserved and value per item and warehouse.', target: P('stock-balance', ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'avg', 'value']) },
     { name: 'Warehouse-wise Stock Value', erp: 'Warehouse wise Stock Value', what: 'Stock value per warehouse.', target: P('stock-balance', ['warehouse', 'qty', 'value'], { groupBy: 'warehouse', chart: 'pie' }) },
     { name: 'Stock Value by Category', erp: 'Item Group-wise Stock Value', what: 'Stock value per category.', target: P('stock-balance', ['category', 'value'], { groupBy: 'category', chart: 'bar' }) },

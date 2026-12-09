@@ -122,7 +122,7 @@ function Main({ held }: { held?: boolean } = {}) {
   else page = <ModulePage key={route.module + route.page} route={route} />
   return (
     <div inert={held} aria-hidden={held || undefined} className={cx('app', mobile ? 'mobile-layout' : prefs.navLayout === 'top' ? 'top-layout' : (prefs.sidebarCollapsed || prefs.presentation) && 'sb-collapsed', prefs.density === 'compact' && 'dense')}>
-      <a className="skip" href="#main">Skip to content</a>
+      <a className="skip" href="#main" data-testid="skip-link" onClick={e => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView({ block: 'start' }) }}>Skip to content</a>
       {mobile ? (menu && <div className="mob-sheet" onClick={e => { if (e.target === e.currentTarget) setMenu(false) }}><Sidebar mobile onNavigate={() => setMenu(false)} /></div>)
         : prefs.navLayout === 'top' ? null : <Sidebar />}
       <div className="workspace">
