@@ -7,7 +7,7 @@ import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, confl
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
-import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers } from '../stock.js'
+import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
 import { partyTerms } from './pricing.js'
 import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn } from '../fx.js'
@@ -213,6 +213,7 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
       let avgAfter = D(cost.qty).gt(0) ? D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4) : D(cost.avg_cost)
       if (toStock.gt(0) && fifo) avgAfter = await addCostToLayers(tx, p.companyId, it.sku, toStock, held)
       else if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, avgAfter.toFixed(4)])
+      await addBookValue(tx, p.companyId, it.sku, toStock)
       await tx.query(`INSERT INTO landed_cost_alloc (company_id, bill_id, charge_bill_id, bill_line_no, sku, qty, amount, to_stock, to_cogs, avg_before, avg_after)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, f.billId, id, it.lineNo, it.sku, it.qty.toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])
@@ -579,6 +580,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
               toStock = part
               if (fifo) await addCostToLayers(tx, p.companyId, l.poLine.sku, toStock, held)
               else await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, l.poLine.sku, D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4).toFixed(4)])
+              await addBookValue(tx, p.companyId, l.poLine.sku, toStock)
             }
           }
           if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
@@ -761,6 +763,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         let avgAfter = D(cost.qty).gt(0) ? D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4) : D(cost.avg_cost)
         if (toStock.gt(0) && fifo) avgAfter = await addCostToLayers(tx, p.companyId, l.sku, toStock, held)
         else if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku, avgAfter.toFixed(4)])
+        await addBookValue(tx, p.companyId, l.sku, toStock)
         await tx.query(`INSERT INTO landed_voucher_alloc (company_id, voucher_id, po_line_no, sku, qty, unit_cost, amount, to_stock, to_cogs, avg_before, avg_after) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
           [p.companyId, id, l.poLineNo, l.sku, qty.toFixed(4), D(l.unitCost).toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])
         if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
@@ -802,9 +805,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
       for (const a of [...b.allocations].sort((x, y) => x.billId < y.billId ? -1 : 1)) {
         if (seen.has(a.billId)) throw badRequest('A bill is listed twice.')
         seen.add(a.billId)
-        const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string }>(
-          'SELECT doc_no, supplier_id, total, paid, branch_id FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, a.billId])).rows[0]
+        const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string; date: string }>(
+          `SELECT doc_no, supplier_id, total, paid, branch_id, to_char(doc_date,'YYYY-MM-DD') AS date FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, a.billId])).rows[0]
         if (!bill || bill.supplier_id !== s.id) throw badRequest('A bill does not belong to this supplier.')
+        // paid before the bill was dated: that money is an advance until the bill exists (financial review 9 Dec)
+        if (b.date < bill.date) throw badRequest(`Bill ${bill.doc_no} is dated ${bill.date}, after this payment. Leave it unallocated (it is kept as an advance) and apply it to the bill from there.`)
         // each bill paid must be in a branch the user works in, not only the payment (security review B17)
         requireBranch(p, bill.branch_id)
         const open = D(bill.total).minus(bill.paid)

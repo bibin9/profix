@@ -727,7 +727,7 @@ function mapQuote(q: SQuote, wh: string): Quotation {
 }
 /** A quotation to a customer, from the branch of the warehouse chosen. */
 export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price?: number; disc?: number }[]; fx?: { currency: string; rate: number } }) =>
-  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: q.lines.map(l => l.price != null ? serverSaleLines([{ sku: l.sku, qty: l.qty, list: l.price, disc: l.disc }])[0]! : { sku: l.sku, qty: dec(l.qty) }), ...(q.fx && q.fx.currency !== 'AED' ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
+  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: q.lines.map(l => l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc }) : { sku: l.sku, qty: dec(l.qty) }), ...(q.fx && q.fx.currency !== 'AED' ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
 export const enquiryOnServer = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number }[] }) =>
@@ -746,7 +746,7 @@ export const dealOnServer = (x: { title: string; customerId: string; owner: stri
 export const dealStageOnServer = (id: string, stage: string, reason = '') => api('POST', `/deals/${id}/stage`, { stage, reason })
 /** A won deal becomes a sales order with its lines; the deal is then closed. */
 export async function convertDealOnServer(x: { id: string; customerId: string; wh: string; lines: { sku: string; qty: number; price: number }[] }) {
-  const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: x.customerId, wh: x.wh, lines: saleLines(x.lines) })
+  const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: x.customerId, wh: x.wh, ...saleBody(x.lines) })
   await api('POST', `/deals/${x.id}/stage`, { stage: 'Won', soId: so.id })
   return so
 }
@@ -915,12 +915,30 @@ function netLine(l: { qty: string; unitPrice: string; discount: string }) {
 type DFx = { currency: string; rate: number } | undefined
 /** A document's currency for the server: nothing for AED. */
 const fxBody = (fx: DFx) => (fx && fx.currency !== 'AED' && fx.rate > 0 ? { fx: { currency: fx.currency, rate: String(fx.rate) } } : {})
-// price is the net unit price; a line discount % (disc) on it is turned into its AED amount for the server
-const saleLines = (ls: SaleLine[], docDisc = 0) => serverSaleLines(ls.map(l => ({ sku: l.sku, qty: l.qty, list: l.price, disc: l.disc })), docDisc)
+/** Lines as sent to the server since the financial review (9 Dec): the list price with the line discount % as given; the server works out every amount. */
+const pctLine = (l: { sku: string; qty: number; price: number; disc?: number }) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}) })
+const saleBody = (ls: SaleLine[], docDisc = 0) => ({ lines: ls.map(pctLine), ...(docDisc > 0 ? { docDiscount: dec(docDisc, 2) } : {}) })
+/** The net and VAT the server will save for these lines, worked out its way in whole fils (half up): the line discount % on the
+ *  rounded line amount, then the document discount spread by each line's net with the fils left on the last line, VAT per line. */
+export function serverPreview(ls: ScreenLine[], docDisc = 0, vatRate = 0.05) {
+  const big = (x: number, dp: number) => BigInt(Math.round(x * 10 ** dp))
+  const half = (a: bigint, b: bigint) => (a * 2n + b) / (2n * b)
+  const pre = ls.map(l => { const gross = half(big(l.qty, 4) * big(l.list, 4), 1000000n); const disc = l.disc ? half(gross * big(l.disc, 4), 1000000n) : 0n; return gross - disc })
+  const total = pre.reduce((t, x) => t + x, 0n), dd = big(Math.max(0, docDisc), 2)
+  let last = -1; pre.forEach((x, i) => { if (x > 0n) last = i })
+  let given = 0n, net = 0n, vat = 0n
+  pre.forEach((x, i) => {
+    let share = 0n
+    if (dd > 0n && x > 0n && total > 0n) { share = i === last ? dd - given : half(dd * x, total); given += share }
+    const taxable = x - share
+    net += taxable; vat += half(taxable * big(vatRate, 4), 10000n)
+  })
+  return { net: Number(net) / 100, vat: Number(vat) / 100 }
+}
 /** Bill and deliver in one step: the tax invoice, then its delivery out of the warehouse. */
 export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; fx?: DFx; saleType?: 'cash' | 'credit' }) {
   // one call: the invoice and its delivery together, so short stock refuses both and nothing is left half done
-  return api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}), ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
+  return api<{ id: string; docNo: string; actions: string[] }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}), ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
 }
 /** Finance or the Owner releases an order on credit hold; the reason goes in the audit trail. */
 export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ status: string; docNo: string }>('POST', `/sales-orders/${id}/confirm`, { release: reason.trim() })
@@ -931,7 +949,7 @@ export const invoiceSOOnServer = (id: string, date: string, lines?: { lineNo: nu
 export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
 export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx }) {
-  const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, lines: saleLines(p.lines, p.docDisc), ...fxBody(p.fx) })
+  const so = await api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx) })
   let c: { status: string }
   try { c = await api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}) }
   catch (e) {

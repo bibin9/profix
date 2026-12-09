@@ -35,8 +35,14 @@ const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00
 const LineIn = z.object({
   sku: z.string().trim().toUpperCase().min(1), description: z.string().max(300).default(''),
   qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false).optional(), discount: decIn('Discount', 2, false).default(D(0)),
+  // a line discount given as a percentage: the server works out the amount (financial review 9 Dec), rounded half up to fils
+  discountPct: z.union([z.string(), z.number()]).transform((v, ctx) => {
+    try { return parseDec(v, 'Discount %', { min: 0, max: 100, dp: 4 }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+  }).optional(),
   taxCode: z.string().trim().toUpperCase().optional(),
 })
+/** A discount on the whole document, in AED: spread over the lines by their amount after line discounts (the last line takes the fils left). */
+const DocDiscountIn = decIn('Document discount', 2, false).optional()
 type LineInT = z.infer<typeof LineIn>
 
 /** Raising or invoicing sales: Sales (create) or Finance (create). Delivering: anyone with sales post (the warehouse). */
@@ -69,7 +75,7 @@ interface Priced { sku: string; name: string; description: string; stock: boolea
  * Check and price sales lines: active items, whole units where required, the item's minimum price,
  * and VAT (an export customer is zero rated). VAT is rounded per line.
  */
-async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[]): Promise<{ lines: Priced[]; subtotal: Decimal; vat: Decimal; total: Decimal }> {
+async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], docDiscount?: Decimal): Promise<{ lines: Priced[]; subtotal: Decimal; vat: Decimal; total: Decimal }> {
   const seen = new Set<string>()
   const pre = []
   for (const l of lines) {
@@ -83,16 +89,26 @@ async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: string },
     if (!it.active) throw badRequest(`${l.sku} is inactive.`)
     if (it.kind === 'stock') checkQty(l.qty, it.decimals, l.sku)
     const unitPrice = l.unitPrice ?? D(it.sale_price)
-    const net = r2(l.qty.mul(unitPrice)).minus(l.discount)
+    if (l.discountPct && l.discount.gt(0)) throw badRequest(`${l.sku}: give the discount as a percentage or as an amount, not both.`)
+    // the server is the authority for the amount: a percentage is turned into fils here, never in the browser
+    const discount = l.discountPct ? r2(r2(l.qty.mul(unitPrice)).mul(l.discountPct).div(100)) : l.discount
+    const net = r2(l.qty.mul(unitPrice)).minus(discount)
     if (net.isNeg()) throw badRequest(`${l.sku}: the discount is more than the line amount.`)
-    if (D(it.min_price).gt(0) && net.div(l.qty).lt(it.min_price))
-      throw conflict(`${l.sku} cannot be sold below AED ${D(it.min_price).toFixed(2)} a unit after discount.`)
     let code = l.taxCode ?? it.tax_code
     if (cust.vat_treatment === 'zero' && code === 'SR') code = 'ZR'
-    pre.push({ sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount: l.discount, tax: await taxCode(tx, p.companyId, code) })
+    pre.push({ sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, minPrice: D(it.min_price), tax: await taxCode(tx, p.companyId, code) })
   }
-  const calc = calcDocument(pre.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })))
-  return { lines: pre.map((l, i) => ({ ...l, net: calc.lines[i]!.taxable, vat: calc.lines[i]!.vat })), subtotal: calc.taxable, vat: calc.vat, total: calc.total }
+  let calc
+  try { calc = calcDocument(pre.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })), docDiscount ?? 0) }
+  catch (e) { throw badRequest((e as Error).message) }
+  // each line keeps its whole discount (its own and its share of the document's), so net = qty × price − discount
+  const out = pre.map(({ minPrice, ...l }, i) => {
+    const c = calc.lines[i]!
+    if (minPrice.gt(0) && c.taxable.div(l.qty).lt(minPrice))
+      throw conflict(`${l.sku} cannot be sold below AED ${minPrice.toFixed(2)} a unit after discount.`)
+    return { ...l, discount: c.lineDiscount.plus(c.docDiscountShare), net: c.taxable, vat: c.vat }
+  })
+  return { lines: out, subtotal: calc.taxable, vat: calc.vat, total: calc.total }
 }
 
 async function writeLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string, priced: Awaited<ReturnType<typeof priceLines>>) {
@@ -313,8 +329,8 @@ async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: 
   return { id, docNo, total, journal: j?.docNo ?? null }
 }
 
-const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), fx: FxIn })
-const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), fx: FxIn })
+const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn })
+const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn })
 
 const SaleIn = {
   saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).optional(),
@@ -523,7 +539,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!c || !c.active) throw notFound('Customer')
       // the ship-from warehouse, when given, must be one of the quotation's branch
       if (b.wh && (await warehouse(tx, p.companyId, b.wh)).branchId !== b.branchId) throw badRequest('The warehouse is not in the quotation\'s branch.')
-      const priced = await priceLines(tx, p, c, b.lines)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount)
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'QT', b.date)
       await tx.query(`INSERT INTO quotation (company_id, id, doc_no, doc_date, valid_until, customer_id, branch_id, notes, created_by, wh) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
@@ -620,7 +636,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const c = await customer(tx, p.companyId, b.customerId)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
-      const priced = await priceLines(tx, p, c, b.lines)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount)
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'SO', b.date)
       await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, customer_ref, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
@@ -644,7 +660,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const c = await customer(tx, p.companyId, b.customerId)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
-      const priced = await priceLines(tx, p, c, b.lines)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount)
       const r = await tx.query(`UPDATE sales_order SET doc_date=$3, customer_id=$4, wh=$5, branch_id=$6, customer_ref=$7, notes=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$9`,
         [p.companyId, id, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
@@ -748,7 +764,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const c = await customer(tx, p.companyId, b.customerId)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
-      const priced = await priceLines(tx, p, c, b.lines)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount)
       // A cash sale paid in full at the counter owes nothing; anything left unpaid counts against the credit limit.
       const unpaid = priced.total.minus(b.payment?.amount ?? 0)
       if (unpaid.gt(0)) await checkCredit(tx, p.companyId, c, unpaid)
@@ -840,6 +856,8 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
       await tx.query('SELECT 1 FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
       const v = (await readInvoice(tx, p.companyId, id))!
+      // a credit note cannot come before the invoice it reduces (financial review 9 Dec): the customer's balance would dip below what they owed
+      if (b.date < v.date) throw badRequest(`The credit note cannot be dated before invoice ${v.docNo} (${v.date}).`)
       const seen = new Set<number>()
       const rows = []
       for (const w of b.lines) {
@@ -953,9 +971,11 @@ export async function salesRoutes(app: FastifyInstance) {
       for (const a of [...b.allocations].sort((x, y) => x.invoiceId < y.invoiceId ? -1 : 1)) {
         if (seen.has(a.invoiceId)) throw badRequest('An invoice is listed twice.')
         seen.add(a.invoiceId)
-        const inv = (await tx.query<{ doc_no: string; customer_id: string; total: string; paid: string; credited: string; branch_id: string }>(
-          'SELECT doc_no, customer_id, total, paid, credited, branch_id FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, a.invoiceId])).rows[0]
+        const inv = (await tx.query<{ doc_no: string; customer_id: string; total: string; paid: string; credited: string; branch_id: string; date: string }>(
+          `SELECT doc_no, customer_id, total, paid, credited, branch_id, to_char(doc_date,'YYYY-MM-DD') AS date FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, a.invoiceId])).rows[0]
         if (!inv || inv.customer_id !== c.id) throw badRequest('An invoice does not belong to this customer.')
+        // money received before the invoice existed settles it only once it exists: keep it as an advance and apply it then (financial review 9 Dec)
+        if (b.date < inv.date) throw badRequest(`Invoice ${inv.doc_no} is dated ${inv.date}, after this receipt. Leave it unallocated (it is kept as an advance) and apply it to the invoice from there.`)
         // each invoice settled must be in a branch the user works in, not only the receipt (security review B17)
         requireBranch(p, inv.branch_id)
         const open = D(inv.total).minus(inv.paid).minus(inv.credited)
