@@ -1463,3 +1463,19 @@ export const movePunchDeviceOnServer = (id: string, b: { branchId?: string; proj
 export const punchIdOnServer = (empId: string, value: string) => api<{ punchId: string }>('PUT', `/employees/${empId}/punch-id`, { value })
 export const planPunchesOnServer = (deviceId: string, text: string) => api<{ format: string; errors: string[]; punches: number; rows: SPunchRow[] }>('POST', '/punch-imports/plan', { deviceId, text })
 export const importPunchesOnServer = (deviceId: string, text: string, file: string) => api<{ created: number; updated: number; duplicates: number; skipped: number; unknownIds: string[]; errors: string[] }>('POST', '/punch-imports', { deviceId, text, file })
+
+/* ---------------- e-invoicing, ready to send (full test 9 Dec): set up and checked; nothing is sent until an ASP is connected ---------------- */
+export interface SEIssue { field: string; message: string; fix: string }
+export interface SEInvSettings { asp: 'wafeq' | 'flick' | 'complyance' | 'cleartax'; appointed: boolean; licenceNo: string; licenceType: 'TL' | 'EID' | 'PAS' | 'CD'; legalName: string; address: string; city: string; emirate: string; goLive: string | null }
+export interface SEInvoicing { settings: SEInvSettings | null; asps: { id: SEInvSettings['asp']; name: string; price: string }[]; emirates: { code: string; name: string }[]; canEdit: boolean; connected: false; from: string
+  docs: { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; customerId: string; customer: string; total: number; endpoint: string; pdfCopy: boolean; ready: boolean; issues: SEIssue[] }[]
+  customers: { id: string; code: string; name: string; trn: string; trnOk: boolean; emirate: string; emirateOk: boolean; endpoint: string; peppol: 'Export' | 'Not yet' | 'Registered' | 'Not checked'; ready: boolean }[] }
+export const eInvoicingOnServer = () => api<SEInvoicing>('GET', '/einvoicing')
+export const eInvSettingsOnServer = (b: SEInvSettings) => api<SEInvSettings>('PUT', '/einvoicing/settings', b)
+export const customerPeppolOnServer = (id: string, value: 'yes' | 'no' | null) => api<{ ok: true }>('PUT', `/customers/${id}/peppol`, { value })
+export const eInvDocOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ configured: boolean; goLive: string | null; beforeGoLive: boolean; connected: false; asp: string | null; ready: boolean; issues: SEIssue[]; endpoint: string; pdfCopy: boolean; transactionType: string }>('GET', `/einvoicing/${kind}/${id}`)
+export async function eInvXmlOnServer(kind: 'invoice' | 'credit-note', id: string) {
+  const r = await fetch(`/api/einvoicing/${kind}/${encodeURIComponent(id)}/xml`, { credentials: 'same-origin' })
+  if (!r.ok) throw new Error('The XML could not be built.')
+  return r.text()
+}

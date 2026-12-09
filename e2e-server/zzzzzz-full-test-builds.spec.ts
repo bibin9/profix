@@ -178,3 +178,56 @@ test.describe('check-in, site muster and punching machines on the server', () =>
     await shot(page, 'ft-08-devices-finance-read-only')
   })
 })
+
+/* ---------------- E-invoicing: ready to send, no fake sending ---------------- */
+test.describe('e-invoicing on the server (ready to send, nothing sent)', () => {
+  test('setup (owner, by API): an invoice today, so there is a document to check', async ({ page }) => {
+    await signIn(page, 'layla')
+    await apiPost(page, '/sales-invoices', { customerId: 'c2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: 2 }] })
+  })
+  test('Finance sets it up: the ASP, licence, address, emirate and go-live; Save shows only when something changed; no Send button anywhere', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/finance/einvoicing')
+    await expect(page.getByTestId('einv-not-connected')).toContainText('Ready to send, not sending.')
+    await expect(page.getByTestId('einv-save')).toHaveCount(0)
+    await page.getByTestId('einv-asp').selectOption('wafeq')
+    await page.getByTestId('einv-appointed').check()
+    await page.getByTestId('einv-licence').fill('CN-1234567')
+    await page.getByTestId('einv-address').fill('Office 12, Al Quoz 3')
+    await page.getByTestId('einv-city').fill('Dubai')
+    await page.getByTestId('einv-emirate').selectOption('DXB')
+    await page.getByTestId('einv-golive').fill('2020-01-01')
+    await shot(page, 'ft-09-einvoicing-setup')
+    await page.getByTestId('einv-save').click()
+    await okToast(page, 'E-invoicing setup saved.')
+    await expect(page.getByTestId('einv-docs')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Send/ })).toHaveCount(0)
+    const d = await apiGet<{ docs: { kind: string; id: string; no: string; ready: boolean }[] }>(page, '/einvoicing')
+    expect(d.docs.length).toBeGreaterThan(0)
+    const first = d.docs[0]!
+    await page.getByTestId('einv-docs').getByRole('row', { name: new RegExp(first.no) }).first().click()
+    await expect(page.getByTestId(first.ready ? 'einv-doc-ready' : 'einv-issues')).toBeVisible()
+    const dl = page.waitForEvent('download')
+    await page.getByTestId('einv-xml').click()
+    expect((await dl).suggestedFilename()).toBe(`${first.no}.xml`)
+    await shot(page, 'ft-10-einvoicing-documents')
+    await page.getByTestId('einv-tab-setup').click()
+    await expect(page.getByTestId('einv-save')).toHaveCount(0) // nothing changed since saving
+    await page.getByTestId('einv-tab-customers').click()
+    await expect(page.getByTestId('einv-customers')).toBeVisible()
+    await shot(page, 'ft-11-einvoicing-customers')
+  })
+
+  test('the invoice shows its e-invoice check, with no Send button; the warehouse role has no e-invoicing', async ({ page }) => {
+    await signIn(page, 'arjun')
+    const inv = (await apiGet<{ docs: { kind: string; id: string; no: string }[] }>(page, '/einvoicing')).docs.find(x => x.kind === 'invoice')!
+    await page.goto('/#/sales/invoices')
+    await page.getByRole('cell', { name: inv.no, exact: true }).first().click()
+    await expect(page.locator('.drawer').last()).toContainText(inv.no)
+    await expect(page.getByTestId('einv-panel')).toBeVisible()
+    await expect(page.locator('.drawer').last().getByTestId('einv-send')).toHaveCount(0)
+    await shot(page, 'ft-12-invoice-einvoice-check')
+    await signIn(page, 'yousuf')
+    expect((await page.request.get('/api/einvoicing')).status()).toBe(403)
+  })
+})

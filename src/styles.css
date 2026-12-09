@@ -2371,3 +2371,6 @@ tr:hover .profile-link-ico, .profile-link-ico:focus-visible { opacity: 1; backgr
 .more-details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 .more-details > summary { cursor: pointer; font-weight: 600; color: var(--teal-2, #0f766e); padding: 6px 0; list-style-position: inside; }
 .more-details > summary .muted { font-weight: 400; margin-inline-start: 6px; }
+/* e-invoicing on the server: ready to send, not sending (9 Dec) */
+.einv-banner { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e3a8a; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+html.dark .einv-banner { background: #0b1f3a; border-color: #1e3a8a; color: #bfdbfe; }

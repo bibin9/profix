@@ -56,6 +56,7 @@ import { paperRoutes } from './routes/paper.js'
 import { ctaxRoutes } from './routes/ctax.js'
 import { serviceRoutes } from './routes/service.js'
 import { hrTimeRoutes } from './routes/hrtime.js'
+import { eInvoiceRoutes } from './routes/einvoice.js'
 import { claimRoutes } from './routes/claims.js'
 import { recruitmentRoutes } from './routes/recruitment.js'
 import { estimateRoutes } from './routes/estimates.js'
@@ -232,6 +233,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(ctaxRoutes, { prefix: '/api' })
   await app.register(serviceRoutes, { prefix: '/api' })
   await app.register(hrTimeRoutes, { prefix: '/api' })
+  await app.register(eInvoiceRoutes, { prefix: '/api' })
   await app.register(claimRoutes, { prefix: '/api' })
   await app.register(recruitmentRoutes, { prefix: '/api' })
   await app.register(estimateRoutes, { prefix: '/api' })

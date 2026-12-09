@@ -69,3 +69,4 @@ REVOKE DELETE ON ct_settings FROM profix_app;
 REVOKE DELETE ON service_call FROM profix_app;
 REVOKE DELETE ON punch_device, checkin, muster_sheet FROM profix_app;
 REVOKE UPDATE, DELETE ON punch_import FROM profix_app;
+REVOKE DELETE ON einv_settings FROM profix_app;

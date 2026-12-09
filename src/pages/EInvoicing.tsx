@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Send, FileCode2, Inbox, Users, PlugZap, ScrollText, CheckCircle2, AlertTriangle, Clock, FileText, RefreshCw, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerEInvoicingPage, ServerEInvoicePanel } from './ServerEInvoicing'
 import {
   ASPS, EMIRATES, advanceEDocs, aspOf, bookInbound, buildPayload, connectAsp, customerReadiness, disconnectAsp, eDocFor, eSummary, fetchInbox, hasPending,
   pintAeXml, rejectInbound, sendAll, sendEDoc, setCustomerPeppol, supplierForInbound, testConnection, unsent, updateEInvoiceSettings, type AspId, type EDoc, type EInvoiceSettings,
@@ -66,7 +67,8 @@ function EDocDetail({ e, kind, docId }: { e?: EDoc; kind: 'invoice' | 'credit-no
 }
 
 /** The e-invoicing block on an invoice or credit note. */
-export function EInvoicePanel({ kind, docId, date }: { kind: 'invoice' | 'credit-note'; docId: string; date: string }) {
+export function EInvoicePanel(p: { kind: 'invoice' | 'credit-note'; docId: string; date: string }) { return useApp().server ? <ServerEInvoicePanel kind={p.kind} docId={p.docId} /> : <DemoEInvoicePanel {...p} /> }
+function DemoEInvoicePanel({ kind, docId, date }: { kind: 'invoice' | 'credit-note'; docId: string; date: string }) {
   const { idx, navigate } = useApp()
   useEInvoicePoll()
   const s = idx.data.einvoice
@@ -82,7 +84,8 @@ export function EInvoicePanel({ kind, docId, date }: { kind: 'invoice' | 'credit
 }
 
 type Tab = 'documents' | 'received' | 'customers' | 'connection' | 'log'
-export function EInvoicingPage() {
+export function EInvoicingPage() { return useApp().server ? <ServerEInvoicingPage /> : <DemoEInvoicingPage /> }
+function DemoEInvoicingPage() {
   const { idx, act, user, can } = useApp()
   const d = idx.data
   const s = d.einvoice
