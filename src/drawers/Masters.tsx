@@ -410,7 +410,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
   const pos = type === 'suppliers' ? idx.data.pos.filter(x => x.supplierId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
   const bal = invs.reduce((s, i) => s + invoiceBalance(i), 0)
   return (
-    <Drawer wide title={<>{p.name} {p.stage && <StatusBadge status={p.stage} />}</>} subtitle={`${p.code} · ${p.city}`}
+    <Drawer wide del={{ type: type === 'customers' ? 'customer' : 'supplier', id: p.id }} title={<>{p.name} {p.stage && <StatusBadge status={p.stage} />}</>} subtitle={`${p.code} · ${p.city}`}
       footer={<Actions><Btn variant="primary" onClick={() => openDrawer({ kind: 'party-edit', type, id })}>Edit details</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type, id } })} data-testid="party-profile">Profile</Btn>
         {type === 'customers' && !p.inactive && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id } })} data-testid="party-new-deal">New deal</Btn>}
@@ -603,7 +603,7 @@ export function AccountEditForm({ code }: { code: string }) {
   const [f, setF] = useState({ name: a?.name ?? '', groupId: a ? groupOf(data, a).id : '' })
   if (!a) return <Drawer title="Account not found"><p className="muted">No account {code}.</p></Drawer>
   return (
-    <Drawer title={`${a.code} · ${a.name}`} subtitle={`${groupPath(data, groupOf(data, a).id).join(' › ')} · ${a.type}${a.system ? ' · used by automatic postings' : ''}`}
+    <Drawer del={{ type: 'account', id: a.code }} title={`${a.code} · ${a.name}`} subtitle={`${groupPath(data, groupOf(data, a).id).join(' › ')} · ${a.type}${a.system ? ' · used by automatic postings' : ''}`}
       footer={<Actions><Btn onClick={() => { ss.set('qanat.glAccount', a.code); closeDrawer(); navigate({ module: 'finance', page: 'ledger' }) }} data-testid="acc-ledger">Open ledger</Btn>
         <Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => renameAccountOnServer(a.code, f.name, f.groupId), 'Account saved.').then(r => { if (r) closeDrawer() }); return } if (act(d => updateAccount(d, a.code, f), 'Account saved.')) closeDrawer() }} data-testid="acc-update">Save</Btn></Actions>}>
       <div className="form-grid">

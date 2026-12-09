@@ -1,4 +1,5 @@
 import { Children, Fragment, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
+import { DeleteRecord } from './DeleteRecord'
 import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
@@ -86,13 +87,15 @@ export const DrawerTop = createContext(true)
 export const DrawerFull = createContext(false)
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
   /** With quick: a larger popup, for the full form of a record opened from a document (More details). */
   big?: boolean
   /** Unsaved entries in it: Esc, the backdrop and Close ask before throwing them away (UAT review F13). */
   dirty?: boolean
   /** A master's own New form (not a "+ New" popup): Cancel beside its Save, which asks first if something was typed (audit 9 Dec). */
-  cancel?: boolean }) {
+  cancel?: boolean
+  /** Delete for this record (server mode): offered while nothing uses it, else shown disabled with what blocks it (9 Dec). */
+  del?: { type: string; id: string } }) {
   const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll, toasts } = useApp()
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
   const reset = useContext(DrawerReset)
@@ -157,9 +160,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {head && <div className="drawer-strip">{head}</div>}
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div></div></footer>
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div>}</div></footer>
           : cancel ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div></div></footer>
+            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div>}</div></footer>
+          : del ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div></div></footer>
           : footer && <footer className="drawer-foot">{footer}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>

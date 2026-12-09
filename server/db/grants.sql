@@ -73,3 +73,7 @@ REVOKE DELETE ON einv_settings FROM profix_app;
 REVOKE DELETE ON tally_feed_key FROM profix_app;
 -- factory reset backups are written only by factory_reset() (owner rights) and never changed or deleted by the app
 REVOKE INSERT, UPDATE, DELETE ON company_backup FROM profix_app;
+-- Delete on every screen (9 Dec): a master or unposted document that nothing uses can be deleted, with its own
+-- detail rows, through /records/:type/:id only (it re-checks the dependents and writes the whole record to the audit
+-- log first). Posted documents stay append-only above.
+GRANT DELETE ON party_address, crm_contact, enquiry, enquiry_line, deal, deal_line, deal_stage_log, price_list, price_list_price, payment_terms TO profix_app;

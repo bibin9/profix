@@ -1,0 +1,186 @@
+// Start a purchase or a return at any stage (9 Dec): a goods receipt without a purchase order, the bill for goods
+// received that way, and returns to a supplier or from a customer without their order or invoice. Server mode only:
+// the demo keeps its documents-from-documents flow.
+import { useEffect, useState } from 'react'
+import { PackageCheck, Undo2, FileText } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { Drawer, Field, Section, KV } from '../components/ui'
+import { Btn, LineEditor, Actions, type EditLine } from './common'
+import { MasterSelect } from '../components/MasterSelect'
+import { ProfileLink } from '../components/ProfileLink'
+import { api, goodsReceiptOnServer, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
+import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { VAT_RATE } from '../lib/engine'
+
+/** The ledger entry a server document posted, read from the server. */
+export function ServerPostings({ sourceId }: { sourceId: string }) {
+  const { idx } = useApp()
+  const [rows, setRows] = useState<{ docNo: string; date: string; narration: string; account: string; debit: string; credit: string }[] | null>(null)
+  useEffect(() => { let on = true; api<typeof rows>('GET', `/journals?sourceId=${encodeURIComponent(sourceId)}`).then(r => { if (on) setRows(r ?? []) }).catch(() => { if (on) setRows([]) }); return () => { on = false } }, [sourceId, idx])
+  if (!rows) return <p className="muted small">Loading…</p>
+  if (!rows.length) return <p className="muted small">No finance postings for this document.</p>
+  const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
+  return <div className="postings"><div className="posting"><div className="posting-head"><b>{rows[0]!.docNo}</b> · {fmtDate(String(rows[0]!.date).slice(0, 10))} · {rows[0]!.narration}</div>
+    <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
+      <tbody>{rows.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div></div>
+}
+
+/** The stores this user may work in, with the one in view first. */
+function useMyStores() {
+  const { idx, prefs, branchesAllowed } = useApp()
+  const whs = idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
+  const first = prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? ''
+  return { whs, first }
+}
+
+/** A goods receipt without a purchase order: the supplier, the store, and the items at their cost. */
+export function GRNNew() {
+  const { idx, serverAct, openDrawer, busy } = useApp()
+  const { whs, first } = useMyStores()
+  const [sup, setSup] = useState('')
+  const [wh, setWh] = useState(first)
+  const [dn, setDn] = useState('')
+  const [lines, setLines] = useState<EditLine[]>([])
+  const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
+  const ready = !!sup && !!wh && lines.some(l => l.sku && l.qty > 0)
+  const save = () => void serverAct(() => goodsReceiptOnServer({ supplierId: sup, wh, deliveryNote: dn, extra: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) }),
+    r => `Goods received into ${idx.whs.get(wh)?.name} (${r.docNo}). Bill them from the receipt when the supplier's invoice comes.`)
+    .then(r => { if (r) openDrawer({ kind: 'grn', id: r.id }, true) })
+  return (
+    <Drawer wide title="New goods receipt without a purchase order" subtitle="For goods that arrive with no order behind them. The stock comes in at the cost entered; bill it from the receipt later."
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-save">Receive goods</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={setSup} testid="grn-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        <Field label="Received into" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="grn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder="Optional" data-testid="grn-dn" /></Field>
+      </div>
+      <Section title="Items received">
+        <LineEditor side="buy" lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
+        <div className="totals"><b>Net value {fmtAED(net)}</b></div>
+      </Section>
+      <p className="muted small">Services and non-stock items are recorded as received and go straight to cost; stock items come into the store.</p>
+    </Drawer>
+  )
+}
+
+/** One goods receipt as posted, with the bill for its lines that are not on an order. */
+export function GRNView({ id }: { id: string }) {
+  const { idx, serverAct, openDrawer, busy, can } = useApp()
+  const g = idx.data.grns?.find(x => x.id === id)
+  const [ref, setRef] = useState('')
+  const [qty, setQty] = useState<Record<number, string>>({})
+  const [price, setPrice] = useState<Record<number, string>>({})
+  if (!g) return <Drawer title="Goods receipt not found"><p>This receipt no longer exists.</p></Drawer>
+  const po = g.poId ? idx.data.pos.find(p => p.id === g.poId) : undefined
+  const billable = g.lines.filter(l => l.poLineNo === null && l.toBill > 0)
+  const canBill = billable.length > 0 && can('finance', 'create')
+  const q = (n: number, left: number) => qty[n] !== undefined ? Number(qty[n]) || 0 : left
+  const pr = (n: number, cost: number) => price[n] !== undefined ? Number(price[n]) || 0 : cost
+  const billNet = round2(billable.reduce((s, l) => s + q(l.lineNo!, l.toBill) * pr(l.lineNo!, l.cost), 0))
+  const bill = () => void serverAct(() => billReceiptOnServer({ supplierId: g.supplierId, supplierInvoiceNo: ref, lines: billable.map(l => ({ receiptId: g.id, lineNo: l.lineNo!, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })) }),
+    r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
+  return (
+    <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no}</>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
+      footer={po ? <Actions><Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn></Actions> : undefined}>
+      <KV items={[['Purchase order', po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
+      <Section title="Lines">
+        <table className="dt" data-testid="grn-lines"><thead><tr><th>Item</th><th>From</th><th className="num">Qty</th><th className="num">Cost</th><th className="num">Value</th><th className="num">Billed</th></tr></thead>
+          <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>
+            <td>{l.poLineNo !== null ? 'Order line' : <span className="muted">Not on an order</span>}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.value)}</td>
+            <td className="num">{l.poLineNo !== null ? <span className="muted">on the order</span> : fmtQty(l.billed)}</td></tr>)}</tbody></table>
+      </Section>
+      {canBill && <Section title="Bill the supplier for these goods">
+        <table className="dt" data-testid="grn-bill"><thead><tr><th>Item</th><th className="num">Still to bill</th><th className="num">Bill now</th><th className="num">Price</th></tr></thead>
+          <tbody>{billable.map(l => <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.toBill)}</td>
+            <td className="num"><input type="number" className="amt" min={0} max={l.toBill} value={qty[l.lineNo!] ?? l.toBill} onChange={e => setQty(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`grn-bill-qty-${l.sku}`} /></td>
+            <td className="num"><input type="number" className="amt" min={0} step={0.01} value={price[l.lineNo!] ?? l.cost} onChange={e => setPrice(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`grn-bill-price-${l.sku}`} /></td></tr>)}</tbody></table>
+        <div className="totals"><span>Net {fmtAED(billNet)}</span><span>{VAT_LABEL} {fmtAED(billNet * VAT_RATE)}</span></div>
+        <div className="form-grid"><Field label="Supplier invoice number" required><input value={ref} onChange={e => setRef(e.target.value)} data-testid="grn-bill-ref" /></Field></div>
+        <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0} onClick={bill} data-testid="grn-bill-post">Post bill</Btn></Actions>
+        <p className="muted small">A price above or below the receipt cost is posted as a price difference.</p>
+      </Section>}
+      <Section title="Finance posting"><ServerPostings sourceId={g.id} /></Section>
+    </Drawer>
+  )
+}
+
+/** A return without its source document: to a supplier (no purchase order) or from a customer (no invoice). */
+export function DirectReturnNew({ kind }: { kind: 'prn' | 'srn' }) {
+  const { idx, serverAct, openDrawer, busy } = useApp()
+  const { whs, first } = useMyStores()
+  const [party, setParty] = useState('')
+  const [wh, setWh] = useState(first)
+  const [reason, setReason] = useState('')
+  const [lines, setLines] = useState<EditLine[]>([])
+  const prn = kind === 'prn'
+  const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
+  const ready = !!party && !!wh && reason.trim().length >= 3 && lines.some(l => l.sku && l.qty > 0)
+  const save = () => {
+    const ls = lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 }))
+    if (prn) void serverAct(() => directPurchaseReturnOnServer({ supplierId: party, wh, reason, lines: ls }),
+      r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}. ${fmtAED(Number(r.refundDue))} is held with the supplier to set against their bills.`)
+      .then(r => { if (r) openDrawer({ kind: 'prn', id: r.id }, true) })
+    else void serverAct(() => directCreditNoteOnServer({ customerId: party, wh, reason, lines: ls }),
+      r => `Goods received back. Credit note ${r.docNo} issued; ${fmtAED(Number(r.refundDue))} is held as the customer's credit: Apply advance on their next invoice uses it.`)
+      .then(r => { if (r) openDrawer({ kind: 'srn', id: r.id }, true) })
+  }
+  return (
+    <Drawer wide title={prn ? 'New purchase return without a purchase order' : 'New sales return without an invoice'}
+      subtitle={prn ? 'Goods go back to the supplier at the price they credit. The debit note is held with them to set against their bills.' : 'Goods come back into the store at their current cost. The credit note is held as the customer\'s credit.'}
+      footer={<Actions><Btn perm={prn ? ['procurement', 'post'] : ['finance', 'create']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !ready} onClick={save} data-testid={`${kind}-direct-save`}>{prn ? 'Return and raise debit note' : 'Receive return and issue credit note'}</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label={prn ? 'Supplier' : 'Customer'} required>{prn
+          ? <MasterSelect kind="supplier" value={party} onChange={setParty} testid="ret-party"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
+          : <MasterSelect kind="customer" value={party} onChange={setParty} testid="ret-party"><option value="">Choose…</option>{idx.data.customers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
+        <Field label={prn ? 'Goods leave from' : 'Goods come back to'} required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="ret-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged, wrong item, surplus" data-testid="ret-reason" /></Field>
+      </div>
+      <Section title={prn ? 'Items going back' : 'Items coming back'}>
+        <LineEditor side={prn ? 'buy' : 'sell'} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price} />
+        <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{prn ? 'Debit note' : 'Credit note'} {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      </Section>
+    </Drawer>
+  )
+}
+
+/**
+ * Invoice a sales order with changes (9 Dec: edit items freely when converting): each line delivered and not yet
+ * invoiced at the quantity, rate and description wanted, lines left out, and items the order did not have. The order
+ * itself is unchanged; what is left to invoice on it stays right.
+ */
+export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => void }) {
+  const { idx, serverAct, openDrawer, busy } = useApp()
+  const so = idx.data.salesOrders.find(s => s.id === soId)
+  const flow = so?.serverFlow
+  const rows = (flow?.lines ?? []).filter(l => l.toInvoice > 0).map(l => ({ ...l, line: so!.lines.find(x => x.sku === l.sku) }))
+  const [qty, setQty] = useState<Record<number, string>>({})
+  const [price, setPrice] = useState<Record<number, string>>({})
+  const [desc, setDesc] = useState<Record<number, string>>({})
+  const [gone, setGone] = useState<Record<number, boolean>>({})
+  const [extra, setExtra] = useState<EditLine[]>([])
+  if (!so || !flow) return null
+  const qOf = (r: typeof rows[number]) => gone[r.lineNo] ? 0 : qty[r.lineNo] !== undefined ? Number(qty[r.lineNo]) || 0 : r.toInvoice
+  const pOf = (r: typeof rows[number]) => price[r.lineNo] !== undefined ? Number(price[r.lineNo]) || 0 : r.line?.price ?? 0
+  const net = round2(rows.reduce((s, r) => s + qOf(r) * pOf(r), 0) + extra.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
+  const over = rows.find(r => qOf(r) > r.toInvoice)
+  const ready = !over && net > 0
+  const post = () => void serverAct(() => invoiceSOEditedOnServer(so.id, today(), rows.map(r => ({ lineNo: r.lineNo, qty: qOf(r), ...(price[r.lineNo] !== undefined ? { price: pOf(r) } : {}), ...(desc[r.lineNo] ? { description: desc[r.lineNo] } : {}) })),
+    extra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 }))),
+    r => `Tax invoice ${r.docNo} raised from ${so.no} with your changes${r.delivery ? `; items not on the order went out on ${r.delivery.docNo}` : ''}. The order is unchanged.`)
+    .then(r => { if (r) { onDone(); openDrawer({ kind: 'invoice', id: r.id }) } })
+  return (
+    <Section title="Invoice with changes">
+      <p className="muted small" data-testid="so-inv-edit-note">Change the quantity (up to what is delivered and not invoiced), the rate or the description, leave lines out, or add items the order did not have. The order keeps its own lines; what is still to invoice on it stays right.</p>
+      <table className="dt" data-testid="so-inv-edit"><thead><tr><th>Item</th><th className="num">Delivered, not invoiced</th><th className="num">Invoice now</th><th className="num">Rate</th><th>Description</th></tr></thead>
+        <tbody>{rows.map(r => <tr key={r.lineNo} className={gone[r.lineNo] ? 'muted' : undefined}><td><b>{r.sku}</b> <span className="muted">{idx.items.get(r.sku)?.name}</span><div><button className="link small" onClick={() => setGone(x => ({ ...x, [r.lineNo]: !x[r.lineNo] }))} data-testid={`so-inv-remove-${r.sku}`}>{gone[r.lineNo] ? 'Put back' : 'Leave out'}</button></div></td><td className="num">{fmtQty(r.toInvoice)}</td>
+          <td className="num"><input type="number" className="amt" min={0} max={r.toInvoice} disabled={gone[r.lineNo]} value={gone[r.lineNo] ? 0 : qty[r.lineNo] ?? r.toInvoice} onChange={e => setQty(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Invoice quantity for ${r.sku}`} data-testid={`so-inv-qty-${r.sku}`} /></td>
+          <td className="num"><input type="number" className="amt" min={0} step={0.01} disabled={gone[r.lineNo]} value={price[r.lineNo] ?? r.line?.price ?? 0} onChange={e => setPrice(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Rate for ${r.sku}`} data-testid={`so-inv-price-${r.sku}`} /></td>
+          <td><input style={{ width: '100%', minWidth: 120 }} value={desc[r.lineNo] ?? ''} placeholder={idx.items.get(r.sku)?.name} disabled={gone[r.lineNo]} onChange={e => setDesc(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Description for ${r.sku}`} data-testid={`so-inv-desc-${r.sku}`} /></td></tr>)}</tbody></table>
+      {over && <p className="error small">{over.sku}: only {fmtQty(over.toInvoice)} is delivered and not yet invoiced.</p>}
+      <h4 className="small">Items not on the order</h4>
+      <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" defaultAmount={it => it.price} />
+      <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Create invoice</Btn></Actions>
+    </Section>
+  )
+}

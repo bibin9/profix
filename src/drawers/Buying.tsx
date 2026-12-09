@@ -1,3 +1,4 @@
+import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
@@ -59,7 +60,7 @@ export function MRView({ id }: { id: string }) {
   const trfs = idx.data.transfers.filter(t => mr.transferIds.includes(t.id))
   const rfqs = idx.data.rfqs.filter(r => mr.rfqIds.includes(r.id))
   return (
-    <Drawer wide title={<>{mr.no} <StatusBadge status={mr.status} /></>} subtitle={<>{mr.purpose} · for {idx.whs.get(mr.wh)?.name} · needed by {fmtDate(mr.neededBy)}</>}
+    <Drawer wide del={{ type: 'material_request', id: mr.id }} title={<>{mr.no} <StatusBadge status={mr.status} /></>} subtitle={<>{mr.purpose} · for {idx.whs.get(mr.wh)?.name} · needed by {fmtDate(mr.neededBy)}</>}
       head={<DocStepper steps={[
         { label: 'Requested', sub: `${userName(idx.data, mr.requestedBy)} · ${fmtDate(mr.date)}`, state: 'done' },
         { label: 'Approved', sub: mr.status === 'Awaiting approval' ? 'Waiting' : mr.status === 'Rejected' ? 'Rejected' : 'Done', state: mr.status === 'Awaiting approval' ? 'current' : mr.status === 'Rejected' ? 'todo' : 'done' },
@@ -149,7 +150,7 @@ export function RFQView({ id }: { id: string }) {
   const comparisonReport = () => rowsReport(`${rfq.no} comparison`, `Deliver to ${idx.whs.get(rfq.wh)?.name ?? ''} · quotes due ${fmtDate(rfq.dueDate)}`, idx.data.company.legalName, comparison())
   const mail = () => { openMail(`mailto:?subject=${encodeURIComponent(`Request for quotation ${rfq.no}`)}&body=${encodeURIComponent(`Please quote your best price and lead time for delivery to ${idx.whs.get(rfq.wh)?.name} by ${fmtDate(rfq.dueDate)}:\n\n${rfq.lines.map(l => `${l.qty} x ${l.sku} ${idx.items.get(l.sku)?.name}`).join('\n')}\n\nThank you,\n${idx.data.company.name}`)}`) }
   return (
-    <Drawer wide title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
+    <Drawer wide del={{ type: 'rfq', id: rfq.id }} title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
       head={<DocStepper steps={[
         ...(mr ? [{ label: 'Material request', sub: mr.no, state: 'done' as const }] : []),
         { label: 'Quotes requested', sub: fmtDate(rfq.date), state: 'done' },
@@ -228,7 +229,7 @@ export function PRNView({ id }: { id: string }) {
   const sup = idx.suppliers.get(r.supplierId)
   const mail = () => { openMail(`mailto:${sup?.email ?? ''}?subject=${encodeURIComponent(`Debit note ${r.debitNoteNo} against ${po?.no}`)}&body=${encodeURIComponent(`Dear ${sup?.contact ?? 'team'},\n\nWe have returned the following goods (${r.reason}):\n${r.lines.map(l => `${l.qty} x ${l.sku} @ ${l.cost.toFixed(2)}`).join('\n')}\n\nDebit note ${r.debitNoteNo}: AED ${r.total.toFixed(2)} incl. VAT.\n\nRegards,\n${idx.data.company.name}`)}`) }
   return (
-    <Drawer wide title={<>{r.no} <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
+    <Drawer wide del={{ type: 'purchase_return', id: r.id }} title={<>{r.no} <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
       aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />
         <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow><AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
           <AsideRow label="Treatment">{r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'}</AsideRow>
@@ -240,7 +241,7 @@ export function PRNView({ id }: { id: string }) {
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Value</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
-      <Section title="Finance posting"><Postings sourceId={SERVER ? r.id : r.poId} /></Section>
+      <Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
       <History docId={r.id} kind="purchase_return" />
     </Drawer>
   )

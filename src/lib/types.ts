@@ -230,6 +230,12 @@ export interface RFQ {
   lines: { sku: string; qty: number }[]; supplierIds: string[]; offers: SupplierOffer[]; status: RFQStatus
   award?: { supplierId: string; reason?: string; by: string; on: string }; poId?: string
 }
+/** A goods receipt as posted. Lines with poLineNo come from the order; the others (lineNo) are its own and billed from here. */
+export interface GoodsReceiptDoc {
+  id: string; no: string; date: string; poId?: string; supplierId: string; wh: string; branchId: string; deliveryNote: string
+  lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: number; cost: number; value: number; toBill: number; billed: number }[]
+}
+
 export interface PurchaseReturn {
   id: string; no: string; date: string; poId: string; supplierId: string; wh: string; reason: string; by: string
   lines: { sku: string; qty: number; cost: number }[]; net: number; vat: number; total: number
@@ -282,6 +288,8 @@ export interface Data {
   /** Reports saved from the report builder, shared by everyone in the company. */
   customReports?: BuilderSpec[]
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
+  /** Server mode: goods receipts as posted, with or without an order (start at any stage). */
+  grns?: GoodsReceiptDoc[]
   /** Set-offs between a customer and its own supplier record. */
   contras?: import('./counterparts').Contra[]
   /** Server mode: the group's companies this person may open (one sign-in), the one in use marked. */

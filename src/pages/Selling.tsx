@@ -1,3 +1,4 @@
+import { DeleteRecord } from '../components/DeleteRecord'
 import { useState } from 'react'
 import { Plus, Tag } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -31,6 +32,7 @@ export function PriceLists() {
     <div>
       <PageHeader title="Price Lists" subtitle={<span className="muted">Standard selling is the item's list price. Give a customer their own list (wholesale, contractor, VIP) and their quotations and orders start from it. Discount approvals are measured against the customer's list.</span>}
         actions={edit && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)} data-testid="pl-new">New price list</Btn>} />
+      {server && edit && lists.length > 0 && <p className="small" data-testid="pl-lists">Lists: {lists.map((l, i) => <span key={l.id}>{i ? ' · ' : ''}<b>{l.name}</b> <DeleteRecord lazy type="price_list" id={l.id} /></span>)}</p>}
       <Section title="Prices by list">
         {/* search and sort like every other grid (8 Dec): by item, cost, standard price or any list's price */}
         <div data-testid="pl-grid" className="pl-grid"><DataTable tools caption="Prices by list" rows={idx.data.items.map(it => ({ _id: it.sku, sku: it.sku, name: it.name, cost: it.cost, price: it.price, ...Object.fromEntries(lists.map(l => [`pl_${l.id}`, l.prices[it.sku] ?? it.price])) }))}

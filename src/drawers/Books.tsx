@@ -32,7 +32,7 @@ export function BillView({ id }: { id: string }) {
   const po = b.poId ? idx.data.pos.find(p => p.id === b.poId) : undefined
   const pays = idx.data.payments.filter(p => p.allocations.some(a => a.docId === b.id))
   return (
-    <Drawer wide title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : bal <= 0 ? 'Paid' : late ? 'Overdue' : 'Open'} /></>} subtitle={<><ProfileLink type="suppliers" id={b.supplierId} /> · supplier invoice {b.supplierRef}</>}
+    <Drawer wide del={{ type: 'purchase_bill', id: b.id }} title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : bal <= 0 ? 'Paid' : late ? 'Overdue' : 'Open'} /></>} subtitle={<><ProfileLink type="suppliers" id={b.supplierId} /> · supplier invoice {b.supplierRef}</>}
       head={<DocStepper steps={[{ label: 'Goods received', sub: po ? po.no : 'Expense bill', state: 'done' }, { label: 'Billed', sub: fmtDate(b.date), state: 'done' }, { label: 'Due', sub: fmtDate(b.dueDate), state: bal <= 0 || late ? 'done' : 'current' }, { label: 'Paid', sub: bal <= 0 ? 'Settled' : `${fmtAED(bal)} open`, state: bal <= 0 ? 'done' : 'todo' }]} />}
       aside={<AsideBlock title="Amounts"><AsideRow label="Net">{fmtAED(b.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(b.vat)}</AsideRow><AsideRow label="Total">{fmtAED(b.total)}</AsideRow><AsideRow label="Paid">{fmtAED(b.paid)}</AsideRow>{b.credits ? <AsideRow label="Debit notes">{fmtAED(b.credits)}</AsideRow> : null}{b.supplierTotal ? <AsideRow label="Supplier's invoice">{fmtAED(b.supplierTotal)}</AsideRow> : null}<AsideRow label="Balance">{fmtAED(bal)}</AsideRow></AsideBlock>}
       footer={bal > 0 && !b.hold ? <Actions><Btn perm={['finance', 'post']} variant="primary" onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: b.supplierId, billId: b.id })} data-testid="bill-pay">Pay this bill</Btn></Actions> : undefined}>
@@ -220,7 +220,7 @@ export function PaymentView({ id }: { id: string }) {
   const acc = idx.data.accounts.find(a => a.code === p.bankAccount)
   const party = p.kind === 'receipt' ? idx.customers.get(p.partyId)?.name : p.kind === 'supplier' ? idx.suppliers.get(p.partyId)?.name : 'Employees (WPS salary transfer)'
   return (
-    <Drawer wide title={<>{p.no} <StatusBadge status="Paid" /></>} subtitle={<>{p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Salary payment'} · {party}</>}>
+    <Drawer wide del={p.kind === 'receipt' ? { type: 'customer_receipt', id: p.id } : p.kind === 'supplier' ? { type: 'supplier_payment', id: p.id } : undefined} title={<>{p.no} <StatusBadge status="Paid" /></>} subtitle={<>{p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Salary payment'} · {party}</>}>
       <KV items={[['Date', fmtDate(p.date)], ['Amount', <b key="a">{fmtAED(p.amount)}</b>], [p.kind === 'receipt' ? 'Received into' : 'Paid from', `${acc?.code} · ${acc?.name}`], ['Reference', p.ref]]} />
       {p.allocations.length > 0 && <Section title="Allocated to">{p.allocations.map(a => {
         const inv = idx.data.invoices.find(i => i.id === a.docId), bill = idx.data.bills.find(b => b.id === a.docId)
@@ -244,7 +244,7 @@ export function JournalView({ id }: { id: string }) {
   const { idx } = useApp()
   const j = idx.data.journals.find(x => x.id === id)
   if (!j) return <Drawer title="Journal not found"><p>This journal no longer exists.</p></Drawer>
-  return <Drawer wide title={j.no} subtitle={<>{fmtDate(j.date)} · {j.memo} · {j.auto ? 'recurring / opening entry' : 'manual journal'}</>}>
+  return <Drawer wide del={{ type: 'journal', id: j.id }} title={j.no} subtitle={<>{fmtDate(j.date)} · {j.memo} · {j.auto ? 'recurring / opening entry' : 'manual journal'}</>}>
     {j.fx && <><FxLine fx={j.fx} total={round2(j.lines.reduce((s, l) => s + l.debit, 0))} what="journal" />
       <table className="dt compact-table" data-testid="jv-fx-lines"><thead><tr><th>Account</th><th className="num">Debit ({j.fx.currency})</th><th className="num">Credit ({j.fx.currency})</th><th className="num">Debit (AED)</th><th className="num">Credit (AED)</th></tr></thead>
         <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.account} {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{j.fx!.lines[i]?.debit ? fmtFx(j.fx!.lines[i].debit, j.fx!.currency) : ''}</td><td className="num">{j.fx!.lines[i]?.credit ? fmtFx(j.fx!.lines[i].credit, j.fx!.currency) : ''}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody></table></>}

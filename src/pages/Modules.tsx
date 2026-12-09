@@ -1,3 +1,4 @@
+import { DeleteRecord } from '../components/DeleteRecord'
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
@@ -175,8 +176,12 @@ function GoodsReceipts() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
   const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => p.receipts.map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
-    value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) }))).sort((a, b) => b.date.localeCompare(a.date))
-  return <ListPage title="Goods Receipts (GRN)" sub="Every receipt posted against a purchase order. New goods receipt picks the order the goods came in on." rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._po })}
+    value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })))
+    // server: receipts without an order too (start at any stage, 9 Dec); they open on their own
+    .concat((idx.data.grns ?? []).filter(g => !g.poId && scope.has(g.wh)).map(g => ({ _id: g.id, _po: '', no: g.no, date: g.date, po: '—', supplier: idx.suppliers.get(g.supplierId)?.name, wh: idx.whs.get(g.wh)?.name,
+      lines: g.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), value: g.lines.reduce((s, l) => s + l.value, 0) })))
+    .sort((a, b) => b.date.localeCompare(a.date))
+  return <ListPage title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._po ? { kind: 'po', id: r._po } : { kind: 'grn', id: r._id })}
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
     cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
 }
@@ -328,7 +333,7 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
 
 /* ---------------- Branches ---------------- */
 function Locations() {
-  const { idx, openDrawer, setPrefs, navigate } = useApp()
+  const { idx, openDrawer, setPrefs, navigate, server, can } = useApp()
   return (
     <div>
       <PageHeader title="Branches & Warehouses" subtitle={<span className="muted">Locations that hold stock. Select one to view its stock.</span>}
@@ -346,6 +351,7 @@ function Locations() {
                   <div key={w.id} className="wh-row">
                     <div><b>{w.name}</b><div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
                     <Btn size="sm" onClick={() => { setPrefs(p => ({ ...p, branch: b.id, warehouse: w.id })); navigate({ module: 'inventory', page: 'stock' }) }}>View stock</Btn>
+                    {server && can('branches', 'create') && <DeleteRecord type="warehouse" id={w.id} lazy />}
                   </div>
                 )
               })}

@@ -1,3 +1,4 @@
+import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
@@ -44,21 +45,21 @@ export function SRNNew({ invoiceId }: { invoiceId: string }) {
 }
 
 export function SRNView({ id }: { id: string }) {
-  const { idx, openDrawer, can } = useApp()
+  const { idx, openDrawer, can, server } = useApp()
   const r = (idx.data.salesReturns ?? []).find(x => x.id === id)
   if (!r) return <Drawer title="Return not found"><p>This return no longer exists.</p></Drawer>
   const inv = idx.data.invoices.find(i => i.id === r.invoiceId)
-  const print = () => printDocument(idx.data, { kind: 'credit-note', no: r.creditNoteNo, date: r.date, customerId: r.customerId, lines: r.lines, meta: [['Against invoice', inv?.no ?? ''], ['Invoice date', inv ? fmtDate(inv.date) : ''], ['Return note', r.no]], note: `Reason: ${r.reason}. This credit note reduces the amount due on ${inv?.no}.`, rate: inv?.zeroRated ? 0 : undefined, ...(inv?.fx ? { fx: inv.fx } : {}) })
+  const print = () => printDocument(idx.data, { kind: 'credit-note', no: r.creditNoteNo, date: r.date, customerId: r.customerId, lines: r.lines, meta: [['Against invoice', inv?.no ?? ''], ['Invoice date', inv ? fmtDate(inv.date) : ''], ['Return note', r.no]], note: inv ? `Reason: ${r.reason}. This credit note reduces the amount due on ${inv.no}.` : `Reason: ${r.reason}. This credit is held on the customer's account against future invoices or for refund.`, rate: inv?.zeroRated ? 0 : undefined, ...(inv?.fx ? { fx: inv.fx } : {}) })
   return (
-    <Drawer wide title={<>{r.creditNoteNo} <StatusBadge status="Credited" /></>} subtitle={<>{r.no} · <ProfileLink type="customers" id={r.customerId} /> · received into {idx.whs.get(r.wh)?.name} on {fmtDate(r.date)}</>}
+    <Drawer wide del={{ type: 'credit_note', id: r.id }} title={<>{r.creditNoteNo} <StatusBadge status="Credited" /></>} subtitle={<>{r.no} · <ProfileLink type="customers" id={r.customerId} /> · received into {idx.whs.get(r.wh)?.name} on {fmtDate(r.date)}</>}
       footer={<Actions><Btn icon={<Printer size={16} />} onClick={print} data-testid="srn-print">Print credit note</Btn>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>Open invoice {inv.no}</Btn>}</Actions>}>
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
-      <KV items={[['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? '']]} />
+      <KV items={[['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? 'None: returned without an invoice']]} />
       <Section title="Goods back in stock">
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Back at cost</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
-      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={r.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.id} />}</Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       <History docId={r.id} kind="credit_note" />
