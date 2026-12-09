@@ -222,23 +222,23 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
   const v = await valuationOf(tx, d.companyId)
   guardDate(v, d.date)
   const cost = await lockCost(tx, d.companyId, f.sku)
+  const value = r2(f.qty.mul(f.unitCost))
+  // new stock is debited to Inventory at this value, so the item's book value rises with it (in the same update);
+  // a transfer receipt only moves it from transit, which is still the company's
   if (f.newStock && v.method === 'fifo') {
     await tx.query('INSERT INTO cost_layer (company_id, sku, in_date, qty_in, qty_left, unit_cost, source) VALUES ($1,$2,$3,$4,$4,$5,$6)',
       [d.companyId, f.sku, d.date, f.qty.toFixed(4), f.unitCost.toFixed(6), `${d.docType} ${d.docNo}`])
-    await tx.query('UPDATE item_cost SET qty = qty + $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4)])
+    await tx.query('UPDATE item_cost SET qty = qty + $3, book_value = book_value + $4 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4), value.toFixed(2)])
     await refreshFifoAverage(tx, d.companyId, f.sku)
   } else if (f.newStock) {
     const q0 = D(cost.qty), a0 = D(cost.avg_cost), q1 = q0.plus(f.qty)
     const avg = q0.lte(0) ? r4(f.unitCost) : r4(q0.mul(a0).plus(f.qty.mul(f.unitCost)).div(q1))
-    await tx.query('UPDATE item_cost SET qty=$3, avg_cost=$4 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, q1.toFixed(4), avg.toFixed(4)])
+    await tx.query('UPDATE item_cost SET qty=$3, avg_cost=$4, book_value = book_value + $5 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, q1.toFixed(4), avg.toFixed(4), value.toFixed(2)])
   }
   if (bi.serial) await serialsIn(tx, d, f, bi.prefix)
   const bal = await lockBalance(tx, d.companyId, f.sku, f.wh)
   const onHand = D(bal.on_hand).plus(f.qty)
   await tx.query('UPDATE stock_balance SET on_hand=$4, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3', [d.companyId, f.sku, f.wh, onHand.toFixed(4)])
-  const value = r2(f.qty.mul(f.unitCost))
-  // new stock is debited to Inventory at this value; a transfer receipt only moves it from transit, which is still the company's
-  if (f.newStock) await addBookValue(tx, d.companyId, f.sku, value)
   // stock coming in goes to orders waiting for it first (back orders): the line it was bought or moved for, then the oldest
   await fillBackOrders(tx, d.companyId, f.sku, f.wh, [d.docId, d.sourceId ?? ''])
   if (!f.batches?.length) {
@@ -315,13 +315,6 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
     fifoTotal = await consumeLayers(tx, d.companyId, f.sku, f.qty, unit)
     unit = r4(fifoTotal.div(f.qty))
   }
-  if (bi.serial) await serialsOut(tx, d, f)
-  if (f.leavesCompany)
-    await tx.query('UPDATE item_cost SET qty = qty - $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4)])
-  if (fifoTotal) await refreshFifoAverage(tx, d.companyId, f.sku)
-  const onHand = D(bal.on_hand).minus(f.qty)
-  await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3',
-    [d.companyId, f.sku, f.wh, onHand.toFixed(4), f.fromReserved ? f.qty.toFixed(4) : '0'])
   let value = fifoTotal ? r2(fifoTotal) : r2(f.qty.mul(unit))
   if (f.leavesCompany) {
     // The last unit out takes what is left in the books, so the fils of rounding from averaging and per-move rounding go to
@@ -329,8 +322,14 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
     // (over 1.00 and over 1% of the value) is left alone, so it shows up in the reconciliation rather than being hidden.
     const book = D(cost.book_value)
     if (D(cost.qty).minus(f.qty).isZero() && book.gte(0) && book.minus(value).abs().lte(Decimal.max(D(1), r2(value.mul('0.01'))))) value = book
-    await addBookValue(tx, d.companyId, f.sku, value.neg())
   }
+  if (bi.serial) await serialsOut(tx, d, f)
+  if (f.leavesCompany)
+    await tx.query('UPDATE item_cost SET qty = qty - $3, book_value = book_value - $4 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4), value.toFixed(2)])
+  if (fifoTotal) await refreshFifoAverage(tx, d.companyId, f.sku)
+  const onHand = D(bal.on_hand).minus(f.qty)
+  await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3',
+    [d.companyId, f.sku, f.wh, onHand.toFixed(4), f.fromReserved ? f.qty.toFixed(4) : '0'])
   if (!picked.length) {
     await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: f.qty, unitCost: unit, value, balance: onHand })
     return { value, unitCost: unit, batches: [] as { batchNo: string; qty: Decimal; expiryDate: string | null }[] }
