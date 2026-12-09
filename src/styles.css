@@ -2433,3 +2433,6 @@ html.dark .einv-key { background: #2a2007; border-color: #854d0e; }
 .fp-detail .link { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 700px) { .fp-wrap { padding-top: 10px; } .fp-btn span { display: none; } }
 .mobile-layout .top-actions .layout-toggle.fp-btn.fp-btn { display: inline-flex; }
+/* combined regression 9 Dec: with "Find a process" in the top bar, the bar ran 27px past a 1440px screen (Present cut off).
+   Up to 1600px the button shows its icon only; the name stays as its tooltip and accessible label. */
+@media (max-width: 1600px) { .fp-btn span { display: none; } }
