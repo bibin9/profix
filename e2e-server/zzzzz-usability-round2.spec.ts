@@ -102,7 +102,7 @@ test('UX-020, UX-009, UX-027, UX-016, UX-024: three more roles; short forms expl
   for (const r of ['Branch Manager', 'Purchaser', 'User Administrator']) await expect(page.locator('.role-tabs')).toContainText(r)
   await shot(page, 'ub-06-new-roles')
   await page.goto('/#/procurement/lcs')
-  await expect(page.getByTestId('page-abbr')).toContainText('letters of credit')
+  await expect(page.getByTestId('page-abbr')).toContainText('letter of credit')
   await page.goto('/#/reports/library')
   await expect(page.locator('main')).not.toContainText(/\bAging\b/)
   await page.goto('/#/reports/insights')

@@ -1,0 +1,71 @@
+import { test, expect, type Page } from '@playwright/test'
+
+/* Usability audit, round 4 (9 Dec, server build): a calmer top bar (menu layout and light/dark mode move into the
+   account menu; language, notifications, recent, Quick Actions and Quick Create stay) and plain menu names with the
+   short form after them. Read-only: it changes display settings only and puts them back. */
+const PW = 'Profix-e2e-2026'
+const SHOTS = process.env.SHOTS_DIR
+const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
+const signIn = async (page: Page, who: string) => {
+  await page.context().clearCookies()
+  await page.goto('/')
+  await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+}
+
+test('UX-018: the top bar keeps the daily buttons; menu layout and dark mode are in the account menu and still work', async ({ page }) => {
+  await signIn(page, 'layla')
+  // kept in the bar
+  for (const id of ['notif-btn', 'lang-toggle', 'quick-actions', 'quick-create', 'user-menu']) await expect(page.getByTestId(id)).toBeVisible()
+  // moved out of the bar
+  await expect(page.getByTestId('layout-toggle')).toHaveCount(0)
+  await expect(page.getByTestId('dark-toggle')).toHaveCount(0)
+  await shot(page, 'r4-01-calmer-top-bar')
+  // the account menu has a Display part with both
+  await page.getByTestId('user-menu').click()
+  await expect(page.getByTestId('layout-toggle')).toBeVisible()
+  await expect(page.getByTestId('dark-toggle')).toHaveText(/Dark mode/)
+  await shot(page, 'r4-02-account-menu-display')
+  await page.getByTestId('dark-toggle').click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.getByTestId('user-menu').click()
+  await expect(page.getByTestId('dark-toggle')).toHaveText(/Light mode/)
+  await expect(page.getByTestId('dark-toggle')).toHaveAttribute('aria-checked', 'true')
+  await page.getByTestId('dark-toggle').click()
+  await expect(page.locator('html')).not.toHaveClass(/dark/)
+  // menu layout: to the left and back
+  const wasTop = await page.locator('nav.topnav').count()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
+  await expect(page.locator(wasTop ? 'nav.sidebar' : 'nav.topnav')).toBeVisible()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
+  await expect(page.locator(wasTop ? 'nav.topnav' : 'nav.sidebar')).toBeVisible()
+})
+
+test('UX-009: menus and page titles say the plain name first, with the short form after; Arabic still translates them', async ({ page }) => {
+  await signIn(page, 'layla')
+  const titles: [string, string][] = [
+    ['#/procurement/receipts', 'Goods Receipts (GRN)'],
+    ['#/procurement/rfqs', 'Supplier Quotes (RFQ)'],
+    ['#/procurement/lcs', 'Letters of Credit (LC) & Trust Receipts'],
+    ['#/finance/cheques', 'Post-Dated Cheques (PDC)'],
+  ]
+  for (const [url, name] of titles) {
+    await page.goto(`/${url}`)
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  }
+  await shot(page, 'r4-03-pdc-plain-title')
+  // the Quick Actions panel finds a screen by its plain words
+  await page.getByTestId('quick-actions').click()
+  await page.keyboard.type('letter of credit')
+  await expect(page.getByText('Letter of Credit (LC)', { exact: true }).first()).toBeVisible()
+  await shot(page, 'r4-04-find-by-plain-words')
+  await page.keyboard.press('Escape')
+  // Arabic: the renamed screens keep their Arabic names
+  await page.goto('/#/procurement/receipts')
+  await page.getByTestId('lang-toggle').click()
+  await expect(page.getByRole('heading', { name: 'استلام البضائع', level: 1 })).toBeVisible()
+  await page.getByTestId('lang-toggle').click()
+  await expect(page.getByRole('heading', { name: 'Goods Receipts (GRN)', level: 1 })).toBeVisible()
+})

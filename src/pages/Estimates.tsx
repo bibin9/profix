@@ -48,7 +48,7 @@ export function EstimatesPage() {
   const e = (d.estimates ?? []).find(x => x.id === sel)
   return (
     <div>
-      <PageHeader title="Estimates & BOQ" subtitle={<span className="muted">Price a job from its bill of quantities: material with wastage, labour hours by trade, equipment, or a subcontractor's rate; then overheads, contingency and markup. On award the estimate becomes the project budget.</span>}
+      <PageHeader title="Estimates & Bills of Quantities (BOQ)" subtitle={<span className="muted">Price a job from its bill of quantities: material with wastage, labour hours by trade, equipment, or a subcontractor's rate; then overheads, contingency and markup. On award the estimate becomes the project budget.</span>}
         actions={can('projects', 'create') && !nw ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setNw({ customerId: '', title: '', trade: 'mep', site: '' })} data-testid="est-new">New estimate</Btn> : undefined} />
       <div className="kpis kpis-4">
         <Kpi icon={<Calculator size={18} />} label="Open estimates" value={String(open.length)} sub={`${open.filter(x => x.status === 'Submitted').length} waiting for approval`} />

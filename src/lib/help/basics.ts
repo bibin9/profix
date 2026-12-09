@@ -20,7 +20,7 @@ export const GETTING_STARTED: GuideSection[] = [
       'Search box: type a product code (SKU), barcode, customer name or document number such as SO-0104 and press Enter.',
       'Quick Create (blue button, top right): start a new document from anywhere, for example a sales order or a purchase order.',
       'Bell icon: notifications, such as approvals waiting for you or documents about to expire.',
-      'Your initials (top right): switch user, change the menu layout, take the product tour or Sign out.',
+      'Your initials (top right): switch user, change the menu layout, switch light or dark mode, take the product tour or Sign out.',
       'The ? button next to the page title: help for the screen you are on, with step-by-step instructions.',
     ] },
     { h: 'Lists and side panels', p: 'Most screens show a list. Click any row to open that record in a side panel on the right. The panel shows the details, the history and the buttons for the next step. Close it with the X or by pressing Esc.' },

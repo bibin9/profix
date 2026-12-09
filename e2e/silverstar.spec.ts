@@ -51,7 +51,7 @@ test('Qatar: country pack, and a Qatar company in the group with its own TIN, QA
 
 test('letters of credit: open, documents in, settle by trust receipt, repay', async ({ page }, info) => {
   await page.goto('/#/procurement/lcs')
-  await expect(page.getByRole('heading', { name: 'LCs & Trust Receipts', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Letters of Credit (LC) & Trust Receipts', level: 1 })).toBeVisible()
   await expect(page.getByTestId('tr-owed')).not.toContainText('AED 0')
   await page.getByTestId('lc-new').click()
   await page.getByTestId('lcf-ref').fill('ENBD/ILC/26/09999')

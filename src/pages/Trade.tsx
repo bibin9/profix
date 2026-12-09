@@ -371,7 +371,7 @@ export function AmortizationPage() {
   const expenses = d.accounts.filter(a => a.type === 'Expense' && !a.system)
   return (
     <div>
-      <PageHeader title="Amortization" subtitle={<span className="muted">Costs paid in advance (rent, insurance, licences, annual software) sit in {PREPAID_ACC} Prepaid Expenses and are charged to the P&L month by month.</span>}
+      <PageHeader title="Spread Prepaid Costs (Amortization)" subtitle={<span className="muted">Costs paid in advance (rent, insurance, licences, annual software) sit in {PREPAID_ACC} Prepaid Expenses and are charged to the P&L month by month.</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => setF({ name: '', expenseAccount: '6100', amount: '', start: monthKey(today()), months: '12', cc: '', paidFrom: '1110', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })} data-testid="amz-new">New schedule</Btn>} />
       <div className="kpis kpis-4">
         <Kpi label="Prepaid balance" value={fmtAEDShort(list.reduce((s, a) => s + amortLeft(a), 0))} sub={`In ${PREPAID_ACC} Prepaid Expenses`} icon={<Wallet size={18} />} />

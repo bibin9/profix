@@ -73,7 +73,7 @@ export function RevaluationPage() {
   const rows: Row[] = r.rows.map(x => ({ _id: x.id, kind: x.kind === 'invoice' ? 'Receivable' : 'Payable', no: x.no, party: name(x.kind, x.partyId), foreign: fmtFx(x.foreign, x.fx.currency), docRate: x.fx.rate, now: x.now, aed: x.aed, revalued: x.revalued, gain: x.gain, _k: x.kind }))
   return (
     <div>
-      <PageHeader title="Exchange Revaluation" subtitle={<span className="muted">At month end, open foreign-currency invoices and bills are restated at the current rate. The unrealised result is posted and reversed the next day.</span>} />
+      <PageHeader title="Currency Gain or Loss (Revaluation)" subtitle={<span className="muted">At month end, open foreign-currency invoices and bills are restated at the current rate. The unrealised result is posted and reversed the next day.</span>} />
       <div className="kpis kpis-4">
         <Kpi testid="rv-docs" label="Open foreign documents" value={String(r.rows.length)} sub={`${r.rows.filter(x => x.kind === 'invoice').length} receivable · ${r.rows.filter(x => x.kind === 'bill').length} payable`} icon={<Globe2 size={18} />} />
         <Kpi testid="rv-total" label={`Unrealised ${r.total >= 0 ? 'gain' : 'loss'} at ${fmtDate(asOf)}`} value={fmtAEDShort(r.total)} sub="Posted to 4310" tone={r.total >= 0 ? 'green' : 'red'} icon={r.total >= 0 ? <TrendingUp size={18} /> : <TrendingDown size={18} />} />

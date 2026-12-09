@@ -379,7 +379,7 @@ function UserMenu() {
   const [open, setOpen] = useState(false)
   return (
     <div className="popover-anchor">
-      <button className="user-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="user-menu" title="Your account: switch user or sign out">
+      <button className="user-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="user-menu" title="Your account: display, help and sign out">
         <span className="avatar big">{user.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</span>
         <span className="user-meta hide-sm"><b>{user.name.split(' ')[0]}</b><span>{role.name}</span></span>
       </button>
@@ -396,7 +396,11 @@ function UserMenu() {
               <b>{u.name}</b><span className="muted small">{r?.name}{u.branches === 'all' ? ' · all branches' : ` · ${u.branches.map(b => data.branches.find(x => x.id === b)?.name).join(', ')}`}</span></button>
           })}
           <div className="menu-sep" />
-          <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, navLayout: p.navLayout === 'top' ? 'sidebar' : 'top' })) }}>{t(prefs.navLayout === 'top' ? 'Use left menu' : 'Use top menu')}</button>
+          <div className="popover-title small muted">{t('Display')}</div>
+          <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, navLayout: p.navLayout === 'top' ? 'sidebar' : 'top' })) }} data-testid="layout-toggle"
+            title={prefs.navLayout === 'top' ? 'Switch to left menu' : 'Switch to top menu'} aria-label={prefs.navLayout === 'top' ? 'Switch to left menu' : 'Switch to top menu'}>{prefs.navLayout === 'top' ? <PanelLeft size={15} /> : <PanelTop size={15} />} {t(prefs.navLayout === 'top' ? 'Use left menu' : 'Use top menu')}</button>
+          <button role="menuitemcheckbox" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, dark: !p.dark })) }} aria-checked={!!prefs.dark} data-testid="dark-toggle"
+            title={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'}>{prefs.dark ? <Sun size={15} /> : <Moon size={15} />} {t(prefs.dark ? 'Light mode' : 'Dark mode')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, density: p.density === 'compact' ? 'comfortable' : 'compact' })) }} data-testid="density-menu">{prefs.density === 'compact' ? <Rows3 size={15} /> : <Rows4 size={15} />} {t(prefs.density === 'compact' ? 'Comfortable tables' : 'Compact tables')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports', page: 'help' }) }} data-testid="menu-help"><BookOpen size={15} /> {t('Help & User Manual')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports' }); setTimeout(() => setTour(true), 250) }} data-testid="tour-start"><Compass size={15} /> {t('Take the product tour')}</button>
@@ -456,17 +460,12 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
         })}
       </div>
       <div className="top-actions">
-        <button className="btn btn-ghost layout-toggle" onClick={() => setPrefs(p => ({ ...p, navLayout: p.navLayout === 'top' ? 'sidebar' : 'top' }))} data-testid="layout-toggle"
-          title={prefs.navLayout === 'top' ? 'Switch to left menu' : 'Switch to top menu'} aria-label={prefs.navLayout === 'top' ? 'Switch to left menu' : 'Switch to top menu'}>
-          {prefs.navLayout === 'top' ? <PanelLeft size={18} /> : <PanelTop size={18} />}
-        </button>
+        {/* menu layout and light/dark mode live in the account menu (UX-018: a calmer top bar) */}
         {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Setup: company, theme, users, navigation" aria-label="Setup and settings"><Settings size={18} /></button>}
         <RecentButton />
         <Notifications />
         <button className="btn btn-ghost layout-toggle lang-btn" onClick={() => setPrefs(p => ({ ...p, lang: p.lang === 'ar' ? 'en' : 'ar' }))} data-testid="lang-toggle"
           title={prefs.lang === 'ar' ? 'English' : 'العربية'} aria-label={prefs.lang === 'ar' ? 'Switch to English' : 'Switch to Arabic'}><Languages size={17} /><span>{prefs.lang === 'ar' ? 'EN' : 'ع'}</span></button>
-        <button className="btn btn-ghost layout-toggle" onClick={() => setPrefs(p => ({ ...p, dark: !p.dark }))} aria-pressed={!!prefs.dark} data-testid="dark-toggle"
-          title={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'}>{prefs.dark ? <Sun size={18} /> : <Moon size={18} />}</button>
         <QuickActions />
         <TallyKeys />
         <QuickCreate />

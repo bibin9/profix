@@ -13,7 +13,7 @@ export function UnitsPage() {
   const multi = d.items.filter(i => i.uoms?.length)
   return (
     <div>
-      <PageHeader title="Units of Measure" subtitle={<span className="muted">The units items are counted in: simple units such as PCS or KG, and compound units made of two of them, such as DZN of 12 PCS. Every item keeps its stock in its smallest unit (such as PCS); bigger packs such as BOX of 24 or CTN of 240 are set on the item, each with its own barcode and price. Documents can be entered in any of them, or as mixed units like 2 CTN 3 BOX 5 PCS.</span>}
+      <PageHeader title="Units of Measure (UOM)" subtitle={<span className="muted">The units items are counted in: simple units such as PCS or KG, and compound units made of two of them, such as DZN of 12 PCS. Every item keeps its stock in its smallest unit (such as PCS); bigger packs such as BOX of 24 or CTN of 240 are set on the item, each with its own barcode and price. Documents can be entered in any of them, or as mixed units like 2 CTN 3 BOX 5 PCS.</span>}
         actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'unit-new' })} data-testid="unit-new">New unit</Btn>} />
       <Section title="Units">
         <div data-testid="unit-list"><DataTable tools compact cols={[{ key: 'code', label: 'Unit' }, { key: 'name', label: 'Description' }, { key: 'whole', label: 'Whole units only' }, { key: 'items', label: 'Items using it', type: 'num' }]}

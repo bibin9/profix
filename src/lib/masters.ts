@@ -17,7 +17,7 @@ const SERVER_MASTERS: MasterDef[] = [
 export const MASTERS: MasterDef[] = [
   { id: 'items', group: 'inventory', label: 'Items', module: 'inventory', page: 'items', blurb: 'Products and services you buy, stock and sell, with their units, cost and price.', count: d => d.items.length },
   { id: 'variants', group: 'inventory', label: 'Item Variants', module: 'inventory', page: 'variants', blurb: 'One product in many sizes or colours, each a stock item of its own.', count: d => d.items.filter(i => i.variantOf).length },
-  { id: 'units', group: 'inventory', label: 'Units of Measure', module: 'inventory', page: 'units', blurb: 'PCS, BOX, CTN and the rest, and which items come in packs.', count: d => (d.units ?? []).length },
+  { id: 'units', group: 'inventory', label: 'Units of Measure (UOM)', module: 'inventory', page: 'units', blurb: 'PCS, BOX, CTN and the rest, and which items come in packs.', count: d => (d.units ?? []).length },
   { id: 'paper', group: 'inventory', label: 'Paper & Board', module: 'inventory', page: 'paper', blurb: 'Paper items with GSM and sheet size, and the sheets, reams, kilos and tonnes calculator.', count: d => d.items.filter(i => i.paper).length },
   { id: 'categories', group: 'inventory', label: 'Item Categories', module: 'inventory', page: 'categories', blurb: 'The categories and groups items are filed and reported under.', count: d => new Set(d.items.map(i => i.group)).size },
   { id: 'price-lists', group: 'inventory', label: 'Price Lists', module: 'sales', page: 'price-lists', blurb: 'Selling prices for trade, wholesale or project customers.', count: d => (d.priceLists ?? []).length },
@@ -33,7 +33,7 @@ export const MASTERS: MasterDef[] = [
   { id: 'payment-terms', group: 'finance', label: 'Payment Terms', module: 'finance', page: 'payment-terms', blurb: 'Instalment templates for invoices and bills.', count: d => (d.paymentTerms ?? []).length },
   { id: 'bank-rules', group: 'finance', label: 'Bank Rules', module: 'finance', page: 'bank-rules', blurb: 'Words on a bank statement line and the account they book to: DEWA to utilities, ENOC to fuel.', count: d => (d.bankRules ?? []).length },
   { id: 'currencies', group: 'finance', label: 'Currencies & Rates', module: 'finance', page: 'currencies', blurb: 'Foreign currencies and their exchange rates.', count: d => new Set((d.fxRates ?? []).map(r => r.currency)).size },
-  { id: 'boms', group: 'inventory', label: 'Bills of Materials', module: 'manufacturing', page: 'boms', blurb: 'What goes into each item you make.', count: d => (d.boms ?? []).length },
+  { id: 'boms', group: 'inventory', label: 'Bills of Materials (BOM)', module: 'manufacturing', page: 'boms', blurb: 'What goes into each item you make.', count: d => (d.boms ?? []).length },
   { id: 'locations', group: 'inventory', label: 'Branches & Warehouses', module: 'branches', page: 'locations', blurb: 'Where you trade from and hold stock.', count: d => d.warehouses.length },
   ...(SERVER_BUILD ? SERVER_MASTERS : []),
 ]

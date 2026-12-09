@@ -123,7 +123,7 @@ export function ServerSupplierQuotesPage() {
   const award = () => rfq && void serverAct(() => awardRfqOnServer(rfq.id, chosen, reason), r => `Awarded. Draft purchase order ${r.po.docNo} raised at the quoted prices; confirm it from Purchase Orders.`).then(r => { if (r) { setReason(''); setPick(''); void reload() } })
   return (
     <div>
-      <PageHeader title="Supplier Quotes" subtitle={<span className="muted">Requests for quotation sent to several suppliers, with their prices compared side by side.</span>}
+      <PageHeader title="Supplier Quotes (RFQ)" subtitle={<span className="muted">Requests for quotation sent to several suppliers, with their prices compared side by side.</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ wh: whs[0]?.id ?? '', due: addDays(today(), 3), sups: idx.data.suppliers.filter(s => !s.internal).slice(0, 3).map(s => s.id), lines: [] }); setOpen(null) }} data-testid="rfq-new">New request for quotation</Btn> : undefined} />
       {form && <Section title="New request for quotation" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
@@ -232,7 +232,7 @@ export function ServerLcPage() {
   if (denied) return <EmptyState art="lock" title="No access">Letters of credit and trust receipts are kept by Finance and the Owner. Ask an Owner if you need to see them.</EmptyState>
   return (
     <div>
-      <PageHeader title="LCs & Trust Receipts" subtitle={<span className="muted">Imports paid through the bank. Open a letter of credit for the mill: the bank holds a cash margin. When the shipping documents arrive the bank pays the supplier, from your account or as a trust receipt loan you repay with interest later.</span>}
+      <PageHeader title="Letters of Credit (LC) & Trust Receipts" subtitle={<span className="muted">Imports paid through the bank. Open a letter of credit for the mill: the bank holds a cash margin. When the shipping documents arrive the bank pays the supplier, from your account or as a trust receipt loan you repay with interest later.</span>}
         actions={data?.canOpen && !f ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blank()); setSettle(null) }} data-testid="lc-new">Open an LC</Btn> : undefined} />
       <div className="kpis kpis-4">
         <Kpi icon={<Landmark size={18} />} label="Open LCs" value={fmtAEDShort(open.reduce((s, l) => s + n(l.amount), 0))} sub={`${open.length} letter${open.length === 1 ? '' : 's'} of credit`} testid="lc-open" />

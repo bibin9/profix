@@ -31,7 +31,7 @@ export function ChequesPage() {
   const statuses = tab === 'Received' ? ['Live', 'In hand', 'Deposited', 'Cleared', 'Bounced', 'All'] : ['Live', 'Issued', 'Cleared', 'Cancelled', 'All']
   return (
     <div>
-      <PageHeader title="Post-Dated Cheques" subtitle={<span className="muted">Cheques dated in the future, from customers and to suppliers. They settle invoices when received and reach the bank on their date.</span>}
+      <PageHeader title="Post-Dated Cheques (PDC)" subtitle={<span className="muted">Cheques dated in the future, from customers and to suppliers. They settle invoices when received and reach the bank on their date.</span>}
         actions={<><Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'pdc-new', direction: 'in' })} data-testid="pdc-new-in">Receive cheque</Btn>
           <Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'pdc-new', direction: 'out' })} data-testid="pdc-new-out">Issue cheque</Btn></>} />
       <div className="kpis kpis-4">

@@ -13,7 +13,7 @@ const newCompound = async (page: Page, first: string, factor: string, second: st
 
 test('units: BOX of 10 PCS and BOX of 24 PCS can both exist; only the same three values twice is refused; an item picks its box size', async ({ page }, info) => {
   await page.goto('/#/inventory/units')
-  await expect(page.getByRole('heading', { name: 'Units of Measure', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Units of Measure (UOM)', level: 1 })).toBeVisible()
   // the first box size
   await newCompound(page, 'BOX', '10', 'PCS')
   await expect(page.getByTestId('cu-existing')).toHaveCount(0)

@@ -175,7 +175,7 @@ function GoodsReceipts() {
   const scope = useWhScope()
   const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => p.receipts.map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
     value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) }))).sort((a, b) => b.date.localeCompare(a.date))
-  return <ListPage title="Goods Receipts" sub="Every receipt posted against a purchase order. New goods receipt picks the order the goods came in on." rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._po })}
+  return <ListPage title="Goods Receipts (GRN)" sub="Every receipt posted against a purchase order. New goods receipt picks the order the goods came in on." rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._po })}
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
     cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
 }
@@ -214,7 +214,7 @@ function DemoSupplierQuotes() {
     return { _id: r.id, no: r.no, date: r.date, due: r.dueDate, wh: idx.whs.get(r.wh)?.name, items: r.lines.length, suppliers: r.supplierIds.length, quoted: new Set(r.offers.map(o => o.supplierId)).size,
       best: c.best ? `${idx.suppliers.get(c.best)?.name}` : '', bestTotal: c.suppliers.find(s => s.supplierId === c.best)?.total ?? 0, awarded: r.award ? idx.suppliers.get(r.award.supplierId)?.name : '', status: r.status }
   })
-  return <ListPage title="Supplier Quotes" sub="Requests for quotation sent to several suppliers, with their prices compared side by side." rows={rows} onRow={r => openDrawer({ kind: 'rfq', id: r._id })}
+  return <ListPage title="Supplier Quotes (RFQ)" sub="Requests for quotation sent to several suppliers, with their prices compared side by side." rows={rows} onRow={r => openDrawer({ kind: 'rfq', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['Open', 'Awarded', 'Cancelled', 'All'] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'rfq-new' })} data-testid="rfq-new">New request for quotation</Btn>}
     cols={[{ key: 'no', label: 'RFQ' }, { key: 'date', label: 'Sent', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'wh', label: 'Deliver to' }, { key: 'items', label: 'Items', type: 'num' },

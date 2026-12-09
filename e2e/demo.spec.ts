@@ -340,11 +340,11 @@ test('switch between left and top menu; top menu groups are configurable', async
   // top menu is the default; the toggle switches to the left menu and back
   await expect(page.locator('nav.topnav')).toBeVisible()
   await expect(page.locator('nav.sidebar')).toHaveCount(0)
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await expect(page.locator('nav.sidebar')).toBeVisible()
   await expect(page.locator('nav.topnav')).toHaveCount(0)
   await shot(page, `23-left-menu-${info.project.name}`)
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await expect(page.locator('nav.topnav')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   await page.getByTestId('topnav-operations').click()
@@ -364,7 +364,7 @@ test('switch between left and top menu; top menu groups are configurable', async
   await page.goto('/#/reports/low-stock')
   await shot(page, `22-top-menu-report-${info.project.name}`)
   // restore defaults returns to the default top menu with the original groups
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await expect(page.locator('nav.sidebar')).toBeVisible()
   await page.goto('/#/settings/navigation')
   await page.getByTestId('restore-defaults').click()
@@ -376,7 +376,7 @@ test('switch between left and top menu; top menu groups are configurable', async
 
 test('company profile drives branding and modules can be switched off', async ({ page }) => {
   await page.goto('/#/settings/company')
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await page.getByTestId('company-name').fill('Harbour Line Traders')
   await page.getByTestId('company-save').click()
   await expect(page.locator('.logo-org').first()).toHaveText('Harbour Line Traders')
@@ -389,7 +389,7 @@ test('company profile drives branding and modules can be switched off', async ({
 
 test('industries are multi-select; a services-only company loses the stock screens', async ({ page }, info) => {
   await page.goto('/#/settings/company')
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await page.getByTestId('industry-contracting').click()
   await expect(page.getByTestId('industry-trading')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('industry-trading')).toBeDisabled() // at least one industry stays ticked
@@ -479,7 +479,7 @@ test('edit menu: hide a screen or module from your own menu and bring it back', 
   await expect(page.getByTestId('menu-edit')).toContainText('1 hidden')
   // side menu: hide a module, then restore both
   await page.keyboard.press('Escape')
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await page.getByTestId('menu-edit').click()
   await page.getByTestId('eye-crm').click()
   await shot(page, `87-edit-menu-side-${info.project.name}`)
@@ -497,7 +497,7 @@ test('role dashboards follow the signed-in user and hide what the role cannot se
   const as = async (r: string) => { await page.getByTestId('user-menu').click(); await page.getByTestId('as-' + r).click(); await page.goto('/#/reports') }
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Company Insights' })).toBeVisible()
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await as('warehouse')
   await expect(page.getByRole('heading', { name: 'Warehouse Dashboard' })).toBeVisible()
   await expect(page.getByTestId('branch-fixed')).toHaveText('Sharjah') // one branch: named, no picker
@@ -575,7 +575,7 @@ test('setup is one click away in both layouts; old saved prefs move to the top m
   await expect(page.locator('nav.topnav')).toBeVisible()
   await page.getByTestId('settings-btn').click()
   await expect(page.getByRole('heading', { name: 'Company Profile' })).toBeVisible()
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await page.goto('/#/reports')
   await page.getByTestId('settings-btn').click()
   await expect(page.getByRole('heading', { name: 'Company Profile' })).toBeVisible()
@@ -621,12 +621,12 @@ test('funnel, chart periods, Ctrl+K, notifications and dark mode', async ({ page
   await page.getByTestId('notif-read').click()
   await expect(page.getByTestId('notif-count')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await page.getByTestId('dark-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('dark-toggle').click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await shot(page, `63-dark-mode-${info.project.name}`)
-  await page.getByTestId('dark-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('dark-toggle').click()
   await expect(page.locator('html')).not.toHaveClass(/dark/)
   await page.getByTestId('user-menu').click(); await page.getByTestId('as-sales').click(); await page.goto('/#/reports')
   await page.getByTestId('period-top').selectOption('365')
@@ -936,7 +936,7 @@ test('approvals: discount over the limit waits for a manager, no self-approval, 
 
 test('buying: material request is approved, part transferred, rest quoted, compared and awarded', async ({ page }, info) => {
   await page.goto('/#/procurement/requests')
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await page.locator('tbody tr', { hasText: 'Al Qasimia' }).first().click()
   await expect(page.getByTestId('approval-box')).toContainText('Yousuf')
   await page.getByTestId('approval-approve').click()
@@ -975,7 +975,7 @@ test('buying: material request is approved, part transferred, rest quoted, compa
 
 test('buying: return goods with a debit note, and a mismatched supplier bill is held', async ({ page }, info) => {
   await page.goto('/#/procurement/orders')
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await page.locator('.tabs button, [role=tab]', { hasText: /^Open$/ }).first().click()
   // the supplier's name is a link to its profile (8 Dec request): open the order from its number
   await page.locator('tbody tr').filter({ hasNotText: 'Awaiting' }).first().locator('td').first().click()
@@ -2311,7 +2311,7 @@ test('masters: one menu for master data; add a customer and an item from inside 
 test('units: bulbs bought by the carton and sold by the box, mixed units on a line and in a stock count, packs on stock screens', async ({ page }, info) => {
   await page.goto('/#/masters')
   await page.getByTestId('ms-open-units').click()
-  await expect(page.getByRole('heading', { name: 'Units of Measure', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Units of Measure (UOM)', level: 1 })).toBeVisible()
   await page.getByTestId('help-btn').click()
   await expect(page.getByTestId('help-panel')).toContainText('Mixed units')
   await page.getByTestId('help-close').click()
@@ -2682,7 +2682,7 @@ test('masters menu: Accounts, Inventory, HR & Payroll and CRM open in place in t
   await expect(page.getByRole('heading', { name: 'Chart of Accounts', level: 1 })).toBeVisible()
   await shot(page, `240-masters-top-menu-${info.project.name}`)
   // the left menu works the same way
-  await page.getByTestId('layout-toggle').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await expect(page.getByTestId('mnav-finance')).toHaveAttribute('aria-expanded', 'true')
   await page.getByTestId('mnav-hr').click()
   await page.getByTestId('mnav-item-employees').click()

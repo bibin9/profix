@@ -15,7 +15,7 @@ export function BOMsPage() {
     return { _id: b.id, no: b.no, sku: b.sku, name: it?.name, comps: b.lines.length, minutes: opsMinutes(b), materials: c.materials, ops: c.ops, unit: c.unit, price: it?.price ?? 0, margin: it?.price ? (it.price - c.unit) / it.price : null, status: b.active ? (b.isDefault ? 'Default' : 'Active') : 'Inactive' } })
   return (
     <div>
-      <PageHeader title="Bills of Materials" subtitle={<span className="muted">The recipe for each item you make or assemble: components, the work it takes, and what one unit costs at today's stock prices.</span>}
+      <PageHeader title="Bills of Materials (BOM)" subtitle={<span className="muted">The recipe for each item you make or assemble: components, the work it takes, and what one unit costs at today's stock prices.</span>}
         actions={<Btn perm={['manufacturing', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'bom-new' })} data-testid="bom-new">New BOM</Btn>} />
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'bom', id: String(r._id) })} empty={<EmptyState title="No bills of materials yet">Create one for an item you assemble.</EmptyState>}
         cols={[{ key: 'no', label: 'BOM' }, { key: 'sku', label: 'Makes' }, { key: 'name', label: 'Item' }, { key: 'comps', label: 'Components', type: 'num' }, { key: 'minutes', label: 'Minutes', type: 'num' },

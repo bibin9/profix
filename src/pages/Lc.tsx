@@ -38,7 +38,7 @@ function DemoLcPage() {
 
   return (
     <div>
-      <PageHeader title="LCs & Trust Receipts" subtitle={<span className="muted">Imports paid through the bank. Open a letter of credit for the mill: the bank holds a cash margin. When the shipping documents arrive the bank pays the supplier, from your account or as a trust receipt loan you repay with interest later.</span>}
+      <PageHeader title="Letters of Credit (LC) & Trust Receipts" subtitle={<span className="muted">Imports paid through the bank. Open a letter of credit for the mill: the bank holds a cash margin. When the shipping documents arrive the bank pays the supplier, from your account or as a trust receipt loan you repay with interest later.</span>}
         actions={canPost && !f && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setF(blank())} data-testid="lc-new">Open an LC</Btn>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Landmark size={18} />} label="Open LCs" value={fmtAEDShort(sum.openValue)} sub={`${sum.openCount} letter${sum.openCount === 1 ? '' : 's'} of credit`} testid="lc-open" />
