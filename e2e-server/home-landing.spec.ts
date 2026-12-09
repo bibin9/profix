@@ -34,7 +34,10 @@ test('Owner lands on Home after sign-in: one search, the KPI board and big butto
   expect(await kpis(page)).toEqual(['sales', 'ar', 'cash', 'low', 'ap', 'value', 'po', 'transit'])
   expect((await tiles(page)).slice(0, 4)).toEqual(['invoices', 'quotations', 'sales-orders', 'receipts'])
   expect((await tiles(page)).length).toBe(12)
-  for (const m of ['insights', 'overview', 'library', 'transactions', 'masters']) await expect(page.getByTestId(`home-more-${m}`)).toBeVisible()
+  for (const m of ['insights', 'library', 'transactions', 'masters']) await expect(page.getByTestId(`home-more-${m}`)).toBeVisible()
+  // the role dashboard is part of Home now (owner's choice 9 Dec), so there is no separate My Dashboard button
+  await expect(page.getByTestId('home-more-overview')).toHaveCount(0)
+  await expect(page.getByTestId('home-dash')).toBeVisible()
   await shot(page, '01-owner-home-1440')
 
   // a KPI opens its report, filtered to the branch in the top bar

@@ -316,6 +316,9 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={s('email')} /></Field>
+        {/* the country sits beside the city it decides, outside More details (usability audit UX-014) */}
+        {server ? <Field label="Country"><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={v => setF(x => ({ ...x, country: v, city: x.city && listValues(idx.data, 'city', v, '').some(c => c.code === x.city) ? x.city : '' }))} testid="party-country" /></Field>
+          : <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => setF(x => ({ ...x, country: e.target.value }))} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>}
         {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
@@ -354,8 +357,6 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="Emirate / state"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} placeholder="e.g. Dubai" data-testid="party-state" /></Field>
         <Field label="PO Box"><input value={f.poBox ?? ''} onChange={e => setF(x => ({ ...x, poBox: e.target.value }))} data-testid="party-pobox" /></Field>
         <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} /></Field>
-        {server ? <Field label="Country"><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={v => setF(x => ({ ...x, country: v, city: x.city && listValues(idx.data, 'city', v, '').some(c => c.code === x.city) ? x.city : '' }))} testid="party-country" /></Field>
-          : <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => setF(x => ({ ...x, country: e.target.value }))} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>}
       </div>
       <h3 className="form-sub">Bank details</h3>
       <p className="small muted">{type === 'customers' ? 'Their bank, for refunds and to match their transfers to you.' : 'Where you pay them: printed on payment vouchers and used for bank transfers.'}</p>

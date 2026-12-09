@@ -181,6 +181,7 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   const ds = page.locator('.drawer').last()
   await ds.getByTestId('party-name').fill(`Dune Cables FZE ${n}`)
   await ds.getByTestId('party-phone').fill('+971 6 555 0142')
+  await ds.getByTestId('party-more').evaluate(e => { (e as HTMLDetailsElement).open = true }) // bank details are under More details
   await ds.getByTestId('party-iban').fill('AE460260001015555555501')
   await ds.getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New supplier created: Dune Cables FZE ${n}. Enter the next supplier.`)
