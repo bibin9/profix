@@ -177,8 +177,10 @@ test('sales: the order invoice with a new rate, a line left out and a service ad
   await signIn(page, 'aisha')
   const so = await api<{ id: string; docNo: string }>(page, 'POST', '/sales-orders', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 10, unitPrice: '38' }, { sku: 'LED-18', qty: 4, unitPrice: '49' }] })
   await api(page, 'POST', `/sales-orders/${so.id}/confirm`, {})
-  // the warehouse (owner here, Dubai) sends part of it
+  // the warehouse (owner here, Dubai) sends part of it. Goods come in first without an order, so the delivery does not
+  // depend on stock that earlier tests in the full run may have used up (combined regression, 9 Dec)
   await signIn(page, 'layla')
+  await api(page, 'POST', '/goods-receipts', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 6, unitCost: '20' }, { sku: 'LED-18', qty: 4, unitCost: '25' }] })
   await api(page, 'POST', `/sales-orders/${so.id}/deliver`, { lines: [{ lineNo: 1, qty: '6' }, { lineNo: 2, qty: '4' }] })
   await signIn(page, 'aisha')
   await fresh(page, '/#/sales/orders', 'Dubai')
