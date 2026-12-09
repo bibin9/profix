@@ -5,7 +5,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
-import { D, r2, parseDec, Decimal } from '../money.js'
+import { D, r2, parseDecIn, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -68,7 +68,7 @@ export async function assetRoutes(app: FastifyInstance) {
       branchId: z.string().min(1, 'Choose the cost centre.'), purchaseDate: z.string().regex(dateRe, 'Enter the date it was bought.'), cost: z.union([z.string(), z.number()]),
       salvage: z.union([z.string(), z.number()]).default(0), lifeMonths: z.number().int('Enter its useful life in whole months.').min(1, 'Enter its useful life in months.').max(600, 'A useful life of up to 600 months.'),
     }).parse(req.body)
-    const cost = parseDec(b.cost === '' ? 0 : b.cost, 'Cost', { min: 0, dp: 2, max: '999999999999' }), salvage = parseDec(b.salvage === '' ? 0 : b.salvage, 'Salvage value', { min: 0, dp: 2, max: '999999999999' })
+    const cost = parseDecIn(b.cost === '' ? 0 : b.cost, 'Cost', { min: 0, dp: 2, max: '999999999999' }), salvage = parseDecIn(b.salvage === '' ? 0 : b.salvage, 'Salvage value', { min: 0, dp: 2, max: '999999999999' })
     if (!cost.gt(0)) throw badRequest('Enter what the asset cost.')
     if (salvage.gte(cost)) throw badRequest('Salvage value must be less than the cost.')
     if (b.purchaseDate > today()) throw badRequest('The purchase date cannot be in the future.')
@@ -116,7 +116,7 @@ export async function assetRoutes(app: FastifyInstance) {
     requirePerm(p, 'finance', 'post')
     const { id } = req.params as { id: string }
     const b = z.object({ date: z.string().regex(dateRe, 'Enter the date.'), proceeds: z.union([z.string(), z.number()]).default(0), bankAccount: z.string().nullish() }).parse(req.body)
-    const proceeds = parseDec(b.proceeds === '' ? 0 : b.proceeds, 'Sale proceeds', { min: 0, dp: 2, max: '999999999999' })
+    const proceeds = parseDecIn(b.proceeds === '' ? 0 : b.proceeds, 'Sale proceeds', { min: 0, dp: 2, max: '999999999999' })
     if (b.date > today()) throw badRequest('The date cannot be in the future.')
     return withCompany(db, p.companyId, async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`asset:${p.companyId}:${id}`])

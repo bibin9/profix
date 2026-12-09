@@ -56,3 +56,8 @@ export function calcDocument(lines: CalcLineIn[], docDiscount: Num = 0) {
   const taxable = sum(x => x.taxable), vat = sum(x => x.vat)
   return { lines: out, gross: sum(x => x.gross), discount: sum(x => x.lineDiscount.plus(x.docDiscountShare)), taxable, vat, total: taxable.plus(vat) }
 }
+
+/** parseDec for a request: a wrong amount is the user's to fix (400 with the reason), not a server fault (full test, 9 Dec). */
+export function parseDecIn(input: unknown, field: string, opts: { min?: Num; max?: Num; dp?: number } = {}): Decimal {
+  try { return parseDec(input, field, opts) } catch (e) { throw Object.assign(new Error((e as Error).message + '.'), { statusCode: 400 }) }
+}

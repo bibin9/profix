@@ -5,7 +5,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, requireBranch, notFound, badRequest } from '../access.js'
 import { nextDocNo } from '../numbering.js'
-import { D, parseDec, type Decimal } from '../money.js'
+import { D, parseDecIn, type Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -54,7 +54,7 @@ export async function openingRoutes(app: FastifyInstance) {
     const b = Body.parse(req.body)
     if (b.date > today()) throw badRequest('The go-live date cannot be in the future.')
     requireBranch(p, b.branchId)
-    const amt = (v: string | number, what: string) => parseDec(v === '' ? 0 : v, what, { min: 0, dp: 2, max: '999999999999' })
+    const amt = (v: string | number, what: string) => parseDecIn(v === '' ? 0 : v, what, { min: 0, dp: 2, max: '999999999999' })
     const lines = b.accounts.map(l => ({ account: l.account, debit: amt(l.debit, `Debit on ${l.account}`), credit: amt(l.credit, `Credit on ${l.account}`) })).filter(l => l.debit.gt(0) || l.credit.gt(0))
     for (const l of lines) if (l.debit.gt(0) && l.credit.gt(0)) throw badRequest(`Account ${l.account}: enter a debit or a credit, not both.`)
     // rows added for every customer or supplier and left at zero (no number either) are skipped, as on the screen

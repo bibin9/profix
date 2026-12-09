@@ -5,7 +5,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
-import { D, r2, parseDec, type Decimal } from '../money.js'
+import { D, r2, parseDecIn, type Decimal } from '../money.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { customer, priceLines, postInvoice, checkCredit } from './sales.js'
@@ -129,7 +129,7 @@ export async function projectRoutes(app: FastifyInstance) {
     requirePerm(p, 'projects', 'create')
     const b = ProjectIn.parse(req.body)
     requireBranch(p, b.branchId)
-    const rate = parseDec(b.rate, 'Rate', { min: 0, dp: 2 }), value = parseDec(b.contractValue, 'Contract value', { min: 0, dp: 2 }), budget = parseDec(b.budgetCost, 'Cost budget', { min: 0, dp: 2 })
+    const rate = parseDecIn(b.rate, 'Rate', { min: 0, dp: 2 }), value = parseDecIn(b.contractValue, 'Contract value', { min: 0, dp: 2 }), budget = parseDecIn(b.budgetCost, 'Cost budget', { min: 0, dp: 2 })
     if (b.end < b.start) throw badRequest('The end date is before the start.')
     if (b.billing === 'time' && !rate.gt(0)) throw badRequest('Enter the hourly rate charged to the customer.')
     if (b.billing === 'fixed' && !value.gt(0)) throw badRequest('Enter the contract value.')
@@ -171,7 +171,7 @@ export async function projectRoutes(app: FastifyInstance) {
     requirePerm(p, 'projects', 'create')
     const { id } = req.params as { id: string }
     const b = TaskIn.parse(req.body)
-    const est = parseDec(b.estHours, 'Estimated hours', { min: 0, dp: 2 })
+    const est = parseDecIn(b.estHours, 'Estimated hours', { min: 0, dp: 2 })
     return withCompany(db, p.companyId, async tx => {
       const pr = await lockProject(tx, p, id)
       if (pr.status !== 'Open') throw conflict(`${pr.no} is ${pr.status.toLowerCase()}.`)
@@ -206,7 +206,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'projects', 'create')
     const b = TimeIn.parse(req.body)
-    const hours = parseDec(b.hours, 'Hours', { min: 0, dp: 2 })
+    const hours = parseDecIn(b.hours, 'Hours', { min: 0, dp: 2 })
     if (!hours.gt(0) || hours.gt(16)) throw badRequest('Hours must be between 0 and 16.')
     if (b.date > today()) throw badRequest('Time cannot be logged for a future day.')
     return withCompany(db, p.companyId, async tx => {
@@ -261,7 +261,7 @@ export async function projectRoutes(app: FastifyInstance) {
         hours = h.toFixed(2); open = rows.map(r => r.id)
         line = { qty: hours, price: D(pr.rate).toFixed(2), description: `${pr.name}: ${[...byTask].map(([k, v]) => `${k} ${v.toFixed()} h`).join(', ')}` }
       } else {
-        const pct = parseDec(b.percent ?? '', 'Stage %', { min: 0, max: 100, dp: 2 })
+        const pct = parseDecIn(b.percent ?? '', 'Stage %', { min: 0, max: 100, dp: 2 })
         if (!pct.gt(0)) throw badRequest('Enter the stage to bill as a percentage of the contract.')
         const billed = D((await tx.query<{ n: string }>('SELECT COALESCE(sum(net),0)::text AS n FROM project_bill WHERE company_id=$1 AND project_id=$2', [p.companyId, id])).rows[0]!.n)
         const amount = r2(D(pr.contractValue).mul(pct).div(100))

@@ -3,7 +3,7 @@ import { useExcelBar } from '../components/ReportShare'
 import { Plus, Lock, Unlock, CheckCircle2, AlertTriangle, Building2, Target, TrendingDown, Receipt, Wallet, CalendarCheck, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ServerPeriodClosePage } from './ServerClosing'
-import { depreciateOnServer } from '../lib/server'
+import { depreciateOnServer, budgetsOnServer } from '../lib/server'
 import { journalFor } from '../lib/accounting'
 import { fiscalYear } from '../lib/tax'
 import { pnlByCostCentre, budgetVsActual, setBudget, costCentres, closeChecklist, lockBooks, reopenBooks, postDepreciation, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, cashFlow } from '../lib/control'
@@ -58,7 +58,7 @@ export function CostCentresPage() {
 
 /* ---------------- budgets ---------------- */
 export function BudgetsPage() {
-  const { idx, act, busy, can } = useApp()
+  const { idx, act, busy, can, server, serverAct } = useApp()
   const t = today()
   const year = t.slice(0, 4)
   const [cc, setCc] = useState('all')
@@ -69,7 +69,10 @@ export function BudgetsPage() {
   const tBudget = exp.reduce((s, r) => s + r.toDate, 0), tAct = exp.reduce((s, r) => s + r.actual, 0)
   const over = exp.filter(r => r.over)
   const income = rows.find(r => r.type === 'Income')
-  const save = () => act(d => { for (const [code, v] of Object.entries(edit)) setBudget(d, { year, account: code, cc, amount: Number(v) || 0 }) ; setEdit({}) }, 'Budgets saved.')
+  const save = () => server
+    // on the server (full test, 9 Dec): the changed figures are saved there in one go
+    ? void serverAct(() => budgetsOnServer(year, cc, Object.entries(edit).map(([account, v]) => ({ account, amount: String(Number(v) || 0) }))), 'Budgets saved.').then(r => { if (r) setEdit({}) })
+    : act(d => { for (const [code, v] of Object.entries(edit)) setBudget(d, { year, account: code, cc, amount: Number(v) || 0 }) ; setEdit({}) }, 'Budgets saved.')
   const dirty = Object.keys(edit).length > 0
   return (
     <div>
