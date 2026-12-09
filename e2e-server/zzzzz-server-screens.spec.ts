@@ -265,3 +265,78 @@ test.describe('recurring on the server', () => {
     }
   })
 })
+
+/* ---------------- Amortization ---------------- */
+test.describe('amortization on the server', () => {
+  const ym = (back: number) => { const d = new Date(); const t = d.getFullYear() * 12 + d.getMonth() - back; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}` }
+  test('finance: rent of 900 paid from the bank for Dubai over 3 months; posts two ended months, the current month waits', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/finance/amortization')
+    await page.getByTestId('amz-new').click()
+    const name = `Showroom rent ${uniq()}`
+    await page.getByTestId('amz-name').fill(name)
+    await page.getByTestId('amz-amount').fill('900')
+    await page.getByTestId('amz-account').selectOption('6100')
+    await page.getByTestId('amz-start').fill(ym(2))
+    await page.getByTestId('amz-months').fill('3')
+    await page.getByTestId('amz-cc').selectOption('BR-DXB')
+    await expect(page.getByTestId('amz-branch')).toHaveCount(0) // a branch cost centre books in that branch
+    await page.getByTestId('amz-paid').selectOption('1110')
+    await shot(page, 'srv-amz-01-form')
+    await page.getByTestId('amz-save').click()
+    await okToast(page, 'Schedule created and the payment booked to Prepaid Expenses')
+    await noServerRefusal(page)
+    await expect(page.locator('main').getByText(name)).toBeVisible()
+    const mine = async () => (await apiGet<{ name: string; no: string; openJournalNo: string | null; posted: { month: string; amount: string }[] }[]>(page, '/amortizations')).find(a => a.name === name)!
+    expect((await mine()).openJournalNo).toBeTruthy()
+    // last month is due (the page opens on it)
+    await expect(page.getByTestId('amz-month')).toHaveValue(ym(1))
+    await page.getByTestId('amz-run').click()
+    await okToast(page, `Amortization for ${ym(1)} posted`)
+    await expect(page.getByTestId('amz-run')).toBeDisabled() // done: nothing left for that month
+    // the month before
+    await page.getByTestId('amz-month').fill(ym(2))
+    await page.getByTestId('amz-run').click()
+    await okToast(page, `Amortization for ${ym(2)} posted`)
+    // this month has not ended: the button waits and says why
+    await page.getByTestId('amz-month').fill(ym(0))
+    await expect(page.getByTestId('amz-run')).toBeDisabled()
+    await expect(page.getByTestId('amz-not-ended')).toBeVisible()
+    await shot(page, 'srv-amz-02-two-months-posted')
+    const a = await mine()
+    expect(a.posted.map(p => `${p.month} ${p.amount}`)).toEqual([`${ym(2)} 300.00`, `${ym(1)} 300.00`])
+    await expect(page.locator('main').getByText('2 of 3').first()).toBeVisible()
+  })
+
+  test('finance: Head Office licence already booked from a bill; booked in the chosen branch; no bank journal', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/finance/amortization')
+    await page.getByTestId('amz-new').click()
+    const name = `Software licence ${uniq()}`
+    await page.getByTestId('amz-name').fill(name)
+    await page.getByTestId('amz-amount').fill('1000')
+    await page.getByTestId('amz-start').fill(ym(0))
+    await page.getByTestId('amz-months').fill('12')
+    await page.getByTestId('amz-cc').selectOption('')
+    await page.getByTestId('amz-branch').selectOption('BR-AUH')
+    await page.getByTestId('amz-paid').selectOption('')
+    await shot(page, 'srv-amz-03-head-office')
+    await page.getByTestId('amz-save').click()
+    await okToast(page, 'Schedule created.')
+    const a = (await apiGet<{ name: string; branchId: string; costCentre: string | null; openJournalNo: string | null }[]>(page, '/amortizations')).find(x => x.name === name)!
+    expect(a).toMatchObject({ branchId: 'BR-AUH', costCentre: null, openJournalNo: null })
+    await expect(page.locator('main').getByText(name)).toBeVisible()
+    await expect(page.locator('main').getByText('Head office').first()).toBeVisible()
+  })
+
+  test('sales and warehouse: no amortization screen and no access', async ({ page }) => {
+    for (const who of ['aisha', 'yousuf']) {
+      await signIn(page, who)
+      const r = await page.request.get('/api/amortizations')
+      expect(r.status(), who).toBe(403)
+      await page.goto('/#/finance/amortization')
+      await expect(page.getByTestId('amz-new')).toHaveCount(0)
+    }
+    await shot(page, 'srv-amz-04-no-access')
+  })
+})
