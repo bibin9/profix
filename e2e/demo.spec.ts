@@ -1844,7 +1844,7 @@ test('small company menus: rarely used screens fold under More, Starter leaves o
   await setup(page, { edition: 'starter' })
   await page.getByTestId('topnav-insights').click()
   await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Stock on Hand & Valuation', exact: true })).toBeVisible()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Stock Aging', exact: true })).toHaveCount(0)
+  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Stock Ageing', exact: true })).toHaveCount(0)
   await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Inventory reports', exact: true })).toHaveCount(0)
   await page.getByTestId('more-reports').click()
   await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Inventory reports', exact: true })).toBeVisible()

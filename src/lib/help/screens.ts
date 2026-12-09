@@ -228,7 +228,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'reports:in-transit': report('Transfers that have left one warehouse but are not yet received at the other, and how many days they have been on the road.', { flows: ['transfer'], terms: ['In transit'] }),
   'reports:low-stock': report('Items where available stock is below the reorder level, with stock at other locations you could transfer from.', { extra: [{ do: 'Click Transfer on a row to move stock from another warehouse, or Purchase to buy more.', see: 'The new document opens with the item and warehouses already filled in.' }], flows: ['low-stock'], terms: ['Reorder level', 'Available'] }),
   'reports:procurement-status': report('Every open purchase order line: what was ordered, what has arrived and what is still to come, with late orders flagged.', { flows: ['procure-to-pay'] }),
-  'reports:receivables-aging': report('Unpaid customer invoices grouped by how late they are. Chase the oldest first.', { extra: [{ do: 'Click a customer name to see all their invoices, or an invoice number to record a payment.' }], flows: ['quote-to-cash'], terms: ['Receivables', 'Aging'] }),
+  'reports:receivables-aging': report('Unpaid customer invoices grouped by how late they are. Chase the oldest first.', { extra: [{ do: 'Click a customer name to see all their invoices, or an invoice number to record a payment.' }], flows: ['quote-to-cash'], terms: ['Receivables', 'Ageing'] }),
   'reports:stock-aging': report('How long your current stock has been sitting, in age bands. Old stock ties up money: consider a discount or a transfer to a busier branch.'),
   'reports:sales-margin': report('Delivered sales with revenue, cost of goods sold and gross margin, so you can see what really makes money.', { terms: ['Cost of goods sold (COGS)', 'Gross margin'] }),
   // ---------- Inventory ----------
@@ -559,7 +559,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose Customers or Suppliers, then click a name.' },
       { do: 'Set the dates and click Print statement, or email it.' },
     ] },
-  ], terms: ['Statement of account', 'Aging'] },
+  ], terms: ['Statement of account', 'Ageing'] },
   'finance:payment-terms': { purpose: 'Split an invoice or bill into instalments with their own due dates, such as 40% on invoice, 50% at 60 days and 10% retention at 180 days. Common in contracting, where clients pay in stages and hold back retention.', steps: [
     { title: 'Set up the terms', clicks: [
       { do: 'Click New payment terms. Name them and add each instalment with its percentage and the days after the invoice date.', see: 'The percentages must add up to 100%.' },
@@ -592,7 +592,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Send every reminder that is due', clicks: [{ do: 'Click Email all due at the top to send and record every reminder due today in one go. Accounts are never put on stop in bulk.' }] },
   ], mistakes: ['Recording a reminder you did not actually send: the next step then comes too soon.', 'Forgetting to lift the stop after the customer pays: their new orders keep waiting.', 'Sending a reminder for an invoice the customer has disputed. Sort out the dispute first, for example with a credit note.'],
-  flows: ['reminders'], terms: ['Payment reminder', 'Account on stop', 'Aging'], tips: ['Starter has no approval step, so an account on stop cannot take new orders at all until the stop is lifted.'] },
+  flows: ['reminders'], terms: ['Payment reminder', 'Account on stop', 'Ageing'], tips: ['Starter has no approval step, so an account on stop cannot take new orders at all until the stop is lifted.'] },
   'finance:bank': { purpose: 'Bank and cash balances, and bank reconciliation: matching your records to the bank statement. The AI suggests matches for you.', steps: [
     { title: 'Bring in the bank statement', clicks: [
       { do: 'Download the statement from your online banking in whatever format it offers: Excel, PDF, CSV, SWIFT MT940 or MT950, or ISO 20022 camt.053 (also camt.052 and camt.054).' },

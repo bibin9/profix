@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
+import { createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
-import { cx } from '../lib/util'
+import { cx, fmtDate } from '../lib/util'
 import { t } from '../lib/i18n'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
@@ -44,6 +44,12 @@ export function ScopeBadge() {
   return <span className="scope" title="Active branch and warehouse"><MapPin size={14} aria-hidden /> <b>{s.branch}</b><span className="scope-sep">·</span>{s.warehouse}</span>
 }
 
+/** Short forms in a screen's title, said in plain words under it (usability audit UX-009). */
+const ABBR: Record<string, string> = { LC: 'letter of credit', LCs: 'letters of credit', GRN: 'goods receipt note', RFQ: 'request for quotation', PDC: 'post-dated cheque', PDCs: 'post-dated cheques', WPS: 'Wage Protection System (salaries through the bank)', SIF: 'salary information file', NCR: 'non-conformance report', BOM: 'bill of materials', BOMs: 'bills of materials', UOM: 'unit of measure', BOQ: 'bill of quantities', FX: 'foreign exchange', TRN: 'tax registration number', CRM: 'customers, leads and follow-ups', POS: 'shop counter sales', 'Z Report': 'end-of-day till summary' }
+function abbrOf(title: string) {
+  const hits = Object.keys(ABBR).filter(k => new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`).test(title))
+  return hits.length ? hits.map(k => `${k}: ${ABBR[k]}`).join(' · ') : ''
+}
 export function PageHeader({ title, subtitle, actions, crumbs }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
   const { route, can, defaultPage } = useApp()
   const lk = `${route.module}:${route.page ?? defaultPage(route.module)}`
@@ -53,6 +59,7 @@ export function PageHeader({ title, subtitle, actions, crumbs }: { title: string
       <div>
         {crumbs && <div className="crumbs">{crumbs}</div>}
         <h1>{t(title)}</h1>
+        {abbrOf(title) && <div className="page-abbr small muted" data-testid="page-abbr">{abbrOf(title)}</div>}
         {subtitle && <div className="page-sub">{subtitle}</div>}
       </div>
       <div className="page-actions">{asReport}{actions}</div>
@@ -72,10 +79,30 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   big?: boolean
   /** Unsaved entries in it: Esc, the backdrop and Close ask before throwing them away (UAT review F13). */
   dirty?: boolean }) {
-  const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll } = useApp()
+  const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll, toasts } = useApp()
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
-  const closeDrawer = useCallback(() => { if (dirty) setAsk('top'); else closeTop() }, [dirty, closeTop])
-  const closeAllDrawers = useCallback(() => { if (dirty) setAsk('all'); else closeAll() }, [dirty, closeAll])
+  // any form: once something is typed or picked in it and not yet saved, closing asks first (usability audit UX-003).
+  // A success message after the typing counts as saved; so does moving to another record.
+  const [typed, setTyped] = useState(0)
+  const lastOk = toasts.filter(x => x.kind === 'ok').at(-1)?.at ?? 0
+  const unsaved = !!dirty || typed > 0
+  const top0 = useContext(DrawerTop)
+  const titleKey = typeof title === 'string' ? title : ''
+  const [seen, setSeen] = useState({ titleKey, lastOk })
+  if (seen.titleKey !== titleKey || seen.lastOk !== lastOk) {
+    setSeen({ titleKey, lastOk })
+    // another record opened here, or this form's own save (a "+ New …" popup saved on top of it leaves it unsaved)
+    if (typed && (seen.titleKey !== titleKey || (top0 && lastOk >= typed))) setTyped(0)
+  }
+  const onTyped = (e: React.FormEvent) => {
+    if (!e.isTrusted || typed) return
+    const el = e.target as HTMLInputElement
+    if (!el.closest?.('.drawer-body') || el.closest('[data-nodirty], .list-search') || el.type === 'search') return
+    setTyped(Date.now())
+  }
+  const closeDrawer = useCallback(() => { if (unsaved) setAsk('top'); else closeTop() }, [unsaved, closeTop])
+  const closeAllDrawers = useCallback(() => { if (unsaved) setAsk('all'); else closeAll() }, [unsaved, closeAll])
+  const discard = () => { const a = ask; setAsk(null); setTyped(0); if (a === 'all') closeAll(); else closeTop() }
   const top = useContext(DrawerTop)
   const fullCtx = useContext(DrawerFull)
   full = full || fullCtx
@@ -97,7 +124,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   return (
     <div className="drawer-wrap" role="presentation">
       <div className="drawer-backdrop" onClick={closeAllDrawers} />
-      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
+      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >
         <header className="drawer-head">
           {drawers.length > 1 && <button className="icon-btn" onClick={closeDrawer} aria-label="Back"><ChevronLeft size={20} /></button>}
@@ -116,18 +143,18 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {footer && <footer className="drawer-foot">{footer}</footer>}
       </aside>
-      {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} actions={<>
+      {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
         <Btn variant="primary" onClick={() => setAsk(null)} data-testid="discard-keep" autoFocus>Keep editing</Btn>
-        <Btn variant="danger" onClick={() => { const a = ask; setAsk(null); if (a === 'all') closeAll(); else closeTop() }} data-testid="discard-yes">Discard</Btn></>}>
-        <p>This entry has not been saved. Closing it now loses what you typed.</p>
+        <Btn variant="danger" onClick={discard} data-testid="discard-yes">Discard</Btn></>}>
+        <p>This entry has not been saved. Closing it now loses what you typed. Press Esc again to discard.</p>
       </Modal>}
     </div>
   )
 }
 
-export function Modal({ title, children, onClose, actions }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode }) {
+export function Modal({ title, children, onClose, actions, onEscape }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void }) {
   return (
-    <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
+    <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); (onEscape ?? onClose)() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
       <div className="modal" role="alertdialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
@@ -139,15 +166,52 @@ export function Modal({ title, children, onClose, actions }: { title: string; ch
 }
 
 export function Field({ label, children, hint, wide, required }: { label: string; children: ReactNode; hint?: ReactNode; wide?: boolean; required?: boolean }) {
-  return <label className={cx('field', wide && 'field-wide', required && 'field-required')}><span className="field-label">{label}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}</span>{children}{hint && <span className="field-hint">{hint}</span>}</label>
+  // a date box shows the date as the browser's language writes it (12/01/2026 in US English): the day-first date is said under it (UX-019)
+  const dp = isValidElement<{ type?: string; value?: unknown }>(children) && children.type === 'input' && children.props.type === 'date' && typeof children.props.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(children.props.value) ? children.props.value : ''
+  return <label className={cx('field', wide && 'field-wide', required && 'field-required')}><span className="field-label">{label}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
 }
 /** The labels of required fields left blank, in form order: [label, value] pairs; a blank string, undefined or null counts as missing. */
 export function missingFields(pairs: [string, unknown][]): string[] {
   return pairs.filter(([, v]) => v === undefined || v === null || (typeof v === 'string' && !v.trim())).map(([l]) => l)
 }
 
+/** After a failed save, outline the fields the message names, say why under each, and put the cursor in the first
+ *  (usability audit UX-004). The message itself still shows. Typing or picking in a field takes its mark away. */
+function markInvalidFields(text: string) {
+  const root = Array.from(document.querySelectorAll<HTMLElement>('.drawer')).at(-1) ?? document.querySelector<HTMLElement>('main')
+  if (!root) return
+  const fields = Array.from(root.querySelectorAll<HTMLElement>('label.field'))
+  const nameOf = (f: HTMLElement) => (f.querySelector('.field-label')?.textContent ?? '').replace(/\*/g, '').trim()
+  const req = /^Fill in the required fields: (.+?)\.?$/.exec(text)
+  const wanted = req ? req[1].split(', ').map(x => x.trim()) : null
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const hits = fields.filter(f => {
+    const n = nameOf(f)
+    if (!n) return false
+    if (wanted) return wanted.includes(n)
+    return f.classList.contains('field-required') && new RegExp(`(^|[^A-Za-z])${esc(n)}([^A-Za-z]|$)`).test(text)
+  })
+  hits.forEach(f => {
+    const c = f.querySelector<HTMLElement>('input, select, textarea, [role="combobox"], button')
+    if (f.classList.contains('field-invalid')) return
+    f.classList.add('field-invalid'); c?.setAttribute('aria-invalid', 'true')
+    const msg = document.createElement('span'); msg.className = 'field-error-msg'; msg.setAttribute('role', 'note')
+    msg.textContent = wanted ? 'Required' : text
+    f.appendChild(msg)
+    const clear = () => { f.classList.remove('field-invalid'); c?.removeAttribute('aria-invalid'); msg.remove(); f.removeEventListener('input', clear); f.removeEventListener('change', clear); f.removeEventListener('click', later) }
+    // a picker without a text box (city, branch) clears once something is picked in it
+    const later = () => setTimeout(() => { const v = f.querySelector<HTMLInputElement | HTMLSelectElement>('input, select'); if (!v || v.value) clear() }, 400)
+    f.addEventListener('input', clear); f.addEventListener('change', clear); f.addEventListener('click', later)
+  })
+  const first = hits[0]?.querySelector<HTMLElement>('input, select, textarea, [role="combobox"], button')
+  if (first) { first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true }) }
+}
+
 export function Toasts() {
   const { toasts, dismissToast: dismiss } = useApp()
+  const marked = useRef('')
+  const lastErr = toasts.at(-1)?.kind === 'err' ? toasts.at(-1) : undefined
+  useEffect(() => { if (lastErr && marked.current !== lastErr.id) { marked.current = lastErr.id; markInvalidFields(lastErr.text) } }, [lastErr])
   return (
     <div className="toasts" aria-live="polite">
       {toasts.map(t => (

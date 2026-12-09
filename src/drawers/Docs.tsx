@@ -530,7 +530,16 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const [invDate, setInvDate] = useState(today())
   // a cash sale is due the day it is made; Cash Sales Collection then shows how long its money took to come in
   const [saleType, setSaleType] = useState<'credit' | 'cash'>('credit')
-  const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : d.warehouses.find(w => prefs.branch === 'all' || w.branchId === prefs.branch)?.id ?? '')
+  // with "All branches": the store this user shipped from last time, else their default branch's main store, else the
+  // company's main store, never just the first store in the alphabet (usability audit UX-021)
+  const lastKey = `profix.shipFrom.${prefs.currentUser}`
+  const lastWh = (() => { try { return localStorage.getItem(lastKey) ?? '' } catch { return '' } })()
+  const homeBr = prefs.branch !== 'all' ? prefs.branch : prefs.defaultBranch && prefs.defaultBranch !== 'all' ? prefs.defaultBranch : ''
+  const pool = d.warehouses.filter(w => (!homeBr || w.branchId === homeBr) && !w.subcontractor)
+  const isMain = (w: { id: string; name: string }) => /MAIN/i.test(w.id) || /\bmain\b/i.test(w.name)
+  const [wh, setWhState] = useState(prefs.warehouse !== 'all' ? prefs.warehouse
+    : (pool.find(w => w.id === lastWh) ?? pool.find(isMain) ?? pool[0] ?? d.warehouses.find(w => prefs.branch === 'all' || w.branchId === prefs.branch))?.id ?? '')
+  const setWh = (v: string) => { setWhState(v); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
   const [lines, setLines] = useState<EditLine[]>([])
   const [discount, setDiscount] = useState('')
   const [riskReason, setRiskReason] = useState('')

@@ -298,7 +298,7 @@ function Balances() {
     const overdue = inv.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)
     return { _id: c.id, name: c.name, city: c.city, terms: `${c.creditDays} days`, invoiced: inv.reduce((s, i) => s + i.total, 0), paid: inv.reduce((s, i) => s + i.paid, 0), balance: bal, overdue }
   })
-  return <ListPage scope={false} title="Customer Balances" sub="Outstanding balance per customer. See Reports › Receivables Aging for age buckets." rows={rows} onRow={r => openDrawer({ kind: 'party', type: 'customers', id: r._id })}
+  return <ListPage scope={false} title="Customer Balances" sub="Outstanding balance per customer. See Reports › Receivables Ageing for age buckets." rows={rows} onRow={r => openDrawer({ kind: 'party', type: 'customers', id: r._id })}
     cols={[{ key: 'name', label: 'Customer' }, { key: 'city', label: 'City' }, { key: 'terms', label: 'Terms' }, { key: 'invoiced', label: 'Invoiced', type: 'aed', total: true }, { key: 'paid', label: 'Paid', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'overdue', label: 'Overdue', type: 'aed', total: true }]} />
 }
 

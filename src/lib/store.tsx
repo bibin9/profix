@@ -22,8 +22,8 @@ export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: {
     { id: 'home', label: 'Home' },
     { id: 'insights', label: 'Company Insights' }, { id: 'assist', label: 'PROfix Assist (AI)' }, { id: 'overview', label: 'Dashboard' }, { id: 'approvals', label: 'Approvals' }, { id: 'library', label: 'All Reports' }, { id: 'help', label: 'Help & User Manual' }, { id: 'builder', label: 'Report Builder' }, { id: 'stock-valuation', label: 'Stock on Hand & Valuation' },
     { id: 'ledger', label: 'Stock Movement Ledger' }, { id: 'in-transit', label: 'Stock in Transit' }, { id: 'low-stock', label: 'Low Stock' },
-    { id: 'procurement-status', label: 'Procurement Status' }, { id: 'receivables-aging', label: 'Receivables Aging' },
-    { id: 'stock-aging', label: 'Stock Aging' }, { id: 'sales-margin', label: 'Sales & Gross Margin' }, { id: 'sales-reports', label: 'Sales Reports' }, { id: 'sales-performance', label: 'Sales Performance' }, ...REPORT_GROUPS.map(g => ({ id: g.id, label: g.id === 'dashboards' ? 'Dashboards' : `${g.label} reports` }))] },
+    { id: 'procurement-status', label: 'Procurement Status' }, { id: 'receivables-aging', label: 'Receivables Ageing' },
+    { id: 'stock-aging', label: 'Stock Ageing' }, { id: 'sales-margin', label: 'Sales & Gross Margin' }, { id: 'sales-reports', label: 'Sales Reports' }, { id: 'sales-performance', label: 'Sales Performance' }, ...REPORT_GROUPS.map(g => ({ id: g.id, label: g.id === 'dashboards' ? 'Dashboards' : `${g.label} reports` }))] },
   { id: 'inventory', label: 'Inventory', optional: true, pages: [{ id: 'home', label: 'Inventory Home' }, { id: 'items', label: 'Items' }, { id: 'stock', label: 'Stock by Location' }, { id: 'transfers', label: 'Transfers' }, { id: 'pick-lists', label: 'Pick Lists' }, { id: 'back-orders', label: 'Back Orders' }, { id: 'opening-stock', label: 'Opening Stock' }, { id: 'entries', label: 'Stock Entries' }, { id: 'damage', label: 'Damage & Write-off' }, { id: 'count', label: 'Stock Count' }, { id: 'batches', label: 'Batches & Expiry' }, { id: 'serials', label: 'Serial Numbers' }, { id: 'variants', label: 'Item Variants' }, { id: 'units', label: 'Units of Measure' }, { id: 'paper', label: 'Paper & Board' }, { id: 'categories', label: 'Item Categories' }, { id: 'quality', label: 'Quality Inspections' }] },
   { id: 'procurement', label: 'Procurement', optional: true, pages: [{ id: 'home', label: 'Procurement Home' }, { id: 'orders', label: 'Purchase Orders' }, { id: 'requests', label: 'Material Requests' }, { id: 'rfqs', label: 'Supplier Quotes' }, { id: 'receipts', label: 'Goods Receipts' }, { id: 'returns', label: 'Purchase Returns' }, { id: 'landed-costs', label: 'Landed Costs' }, { id: 'lcs', label: 'LCs & Trust Receipts' }, { id: 'advances', label: 'Supplier Advances' }, { id: 'last-rates', label: 'Supplier Last Rates' }, { id: 'scorecards', label: 'Supplier Scorecards' }] },
   { id: 'sales', label: 'Sales', optional: true, pages: [{ id: 'home', label: 'Sales Home' }, { id: 'pos', label: 'Point of Sale' }, { id: 'enquiries', label: 'Enquiries' }, { id: 'quotations', label: 'Quotations' }, { id: 'orders', label: 'Sales Orders' }, { id: 'invoices', label: 'Invoices' }, { id: 'returns', label: 'Sales Returns' }, { id: 'packages', label: 'Packages & Shipments' }, { id: 'last-rates', label: 'Customer Last Rates' }, { id: 'salesman-reports', label: 'Salesman Reports' }, { id: 'cash-collection', label: 'Cash Sales Collection' }, { id: 'salesmen', label: 'Salesmen' }, { id: 'price-lists', label: 'Price Lists' }, { id: 'commissions', label: 'Sales Commissions' }, { id: 'portal', label: 'Customer Portal' }] },
@@ -158,13 +158,15 @@ interface Ctx {
   tour: boolean; setTour: (on: boolean) => void
   /** Server mode: the books live in the PROfix server's database (see lib/server.ts). */
   server: boolean; serverReady: boolean
+  /** The session ended with work open: the screen stays as it was behind the sign-in, and signing in again as the same person carries on (usability audit UX-022). */
+  sessionHeld: boolean
   /** 'change' when the user must set a new password first; then call it again with `next`. */
   serverSignIn: (email: string, password: string, next?: string) => Promise<boolean | 'change'>
   /** Run an API call for a flow moved to the server, then reload the books. Errors show as a toast. */
   serverAct: <T>(fn: () => Promise<T>, ok?: string | ((r: T) => string)) => Promise<T | undefined>
   /** Server mode: open another company of the group with the same sign-in. */
   switchCompany: (companyId: string) => Promise<boolean>
-  reload: () => Promise<void>
+  reload: () => Promise<unknown>
 }
 const C = createContext<Ctx | null>(null)
 export const useApp = () => useContext(C)!
@@ -227,6 +229,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [signedIn, setSignedIn] = useState(() => { return !SERVER && !!ss.get('qanat.auth') })
   const [serverReady, setServerReady] = useState(!SERVER)
+  const [heldFor, setHeldFor] = useState<string | null>(null)
+  const userNow = useRef(prefs.currentUser)
+  useEffect(() => { userNow.current = prefs.currentUser }, [prefs.currentUser])
   const [tour, setTour] = useState(false)
   const [demoProgress, setDemoProgress] = useState<Record<string, boolean>>(() => load('qanat.demo', () => ({}), () => true, ss))
 
@@ -347,7 +352,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRoute({ module: 'reports' })
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, prefs.tourDone])
-  const signOut = useCallback(() => { if (SERVER) { void serverLogout().catch(() => {}); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  const signOut = useCallback(() => { setHeldFor(null); if (SERVER) { void serverLogout().catch(() => {}); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
   // ---- server mode ----
   const reload = useCallback(async () => {
     const me = await serverMe()
@@ -363,6 +368,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch { /* ignore */ }
     dataRef.current = d; setData(d)
     setPrefsState(p => ({ ...p, currentUser: me.user.id, tourDone: true, demoGuide: false, ...(me.user.branches !== 'all' && !me.user.branches.includes(p.branch) ? { branch: me.user.branches[0] ?? 'all', warehouse: 'all' } : {}) }))
+    return me.user.id
   }, [])
   useEffect(() => {
     if (!SERVER) return
@@ -373,7 +379,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const r = await serverLogin(email, password)
       if (r.mustChangePassword && !next) return 'change'
       if (r.mustChangePassword && next) await serverChangePassword(password, next)
-      await reload()
+      const who = await reload()
+      // the same person signing in after their session ended carries on where they were, with the open forms as typed
+      if (heldFor && heldFor === who) { setHeldFor(null); setSignedIn(true); return true }
+      setHeldFor(null)
       setSignedIn(true); setDrawers([])
       // back to the page the link asked for, else Reports
       const h = asked.current ?? '#/reports'; asked.current = null
@@ -381,7 +390,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setRoute(parseHash('reports'))
       return true
     } catch (e) { toast('err', e instanceof ApiError ? e.message : `Could not reach the server: ${(e as Error).message}`); return false }
-  }, [reload, toast])
+  }, [reload, toast, heldFor])
   const switchCompany = useCallback(async (companyId: string) => {
     setBusy(true)
     try {
@@ -396,7 +405,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast('ok', `Now working in ${name}.`)
       return true
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { setSignedIn(false); toast('err', 'Your session ended. Sign in again.') }
+      if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }
       else toast('err', e instanceof ApiError ? e.message : plainError(e))
       return false
     } finally { setTimeout(() => setBusy(false), 300) }
@@ -410,7 +419,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (ok) toast('ok', typeof ok === 'function' ? ok(r) : ok)
       return r
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { setSignedIn(false); toast('err', 'Your session ended. Sign in again.') }
+      if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }
       else toast('err', e instanceof ApiError ? e.message : plainError(e))
       return undefined
     } finally { setTimeout(() => setBusy(false), 300) }
@@ -420,7 +429,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openDrawer, closeDrawer, closeAllDrawers,
     picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf,
     signedIn, signIn, signOut, tour, setTour,
-    server: SERVER, serverReady, serverSignIn, serverAct, reload, switchCompany,
+    server: SERVER, serverReady, sessionHeld: !!heldFor && !signedIn, serverSignIn, serverAct, reload, switchCompany,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

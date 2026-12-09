@@ -224,13 +224,13 @@ const procurement: ReportDef = {
   rowOpen: r => ({ kind: 'po', id: r._po }),
 }
 
-/* ---------- Receivables Aging ---------- */
+/* ---------- Receivables Ageing ---------- */
 export const AR_BUCKETS = ['Current', '1–30 days', '31–60 days', '61–90 days', 'Over 90 days']
 export const arBucket = (late: number) => late <= 0 ? AR_BUCKETS[0] : late <= 30 ? AR_BUCKETS[1] : late <= 60 ? AR_BUCKETS[2] : late <= 90 ? AR_BUCKETS[3] : AR_BUCKETS[4]
 const receivables: ReportDef = {
-  id: 'receivables-aging', title: 'Receivables Aging', short: 'Receivables',
+  id: 'receivables-aging', title: 'Receivables Ageing', short: 'Receivables',
   description: 'Unpaid customer invoices grouped by how far past their due date they are.',
-  method: 'Aging by days past invoice due date (invoice date + customer credit days) on the as-of date. Balances include 5% VAT (demo scope). Payments are applied in full to the invoice they were recorded against.',
+  method: 'Ageing by days past invoice due date (invoice date + customer credit days) on the as-of date. Balances include 5% VAT (demo scope). Payments are applied in full to the invoice they were recorded against.',
   filters: ['asOf', 'branch', 'customer'],
   build: ({ idx, f, open }) => {
     const rows: Row[] = idx.data.invoices.filter(i => i.date <= f.asOf && invoiceBalance(i) > 0.005 && (f.branch === 'all' || i.branchId === f.branch) && (f.customer === 'all' || i.customerId === f.customer)).map(i => {
@@ -252,11 +252,11 @@ const receivables: ReportDef = {
   rowOpen: r => ({ kind: 'invoice', id: r._inv }),
 }
 
-/* ---------- Stock Aging ---------- */
+/* ---------- Stock Ageing ---------- */
 const AGE = ['0–30 days', '31–60 days', '61–90 days', 'Over 90 days']
 const ageBand = (d: number) => d <= 30 ? AGE[0] : d <= 60 ? AGE[1] : d <= 90 ? AGE[2] : AGE[3]
 const stockAging: ReportDef = {
-  id: 'stock-aging', title: 'Stock Aging', short: 'Stock Aging',
+  id: 'stock-aging', title: 'Stock Ageing', short: 'Stock Ageing',
   description: 'How long current stock has been held at each location, split into age bands.',
   method: 'FIFO layers per warehouse: on-hand quantity is matched to the most recent inbound movements (opening, purchase receipts, transfers in), and each layer is aged from its inbound date. Valued at moving average cost.',
   filters: ['asOf', 'branch', 'warehouse', 'category', 'group', 'sku'],

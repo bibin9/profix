@@ -2316,3 +2316,53 @@ html.dark .buy-warn, [data-theme="dark"] .buy-warn { background: #3a2a14; color:
 
 /* Usability audit 9 Dec (WCAG 2.4.7 focus visible): search boxes whose input has no outline show the focus on the box. */
 .list-search:focus-within, .scan:focus-within, .pos-search:focus-within, .help-search:focus-within, .admin-search:focus-within, .slug-in:focus-within { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+
+/* usability audit UX-004: a field named in a failed save is outlined with its reason below */
+.field.field-invalid input, .field.field-invalid select, .field.field-invalid textarea { border-color: var(--red) !important; box-shadow: 0 0 0 3px var(--red-soft); }
+.field-error-msg { font-size: .82em; color: var(--red); font-weight: 500; }
+
+/* usability audit UX-022: sign in again over the held screen */
+.session-held { position: fixed; inset: 0; z-index: 70; overflow: auto; background: var(--bg, #f6f7f9); }
+
+/* usability audit UX-013: in a row that opens a document, the party opens from a small arrow, not the whole name */
+.profile-inline { display: inline-flex; align-items: center; gap: 4px; }
+.profile-link-ico { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; text-decoration: none; opacity: .55; }
+tr:hover .profile-link-ico, .profile-link-ico:focus-visible { opacity: 1; background: var(--surface-3); }
+
+/* usability audit UX-012: on a phone, a list of documents reads as cards: every column shown with its name, no sideways scrolling */
+@media (max-width: 600px) {
+  .dt-cardable .dt, .dt-cardable .dt tbody, .dt-cardable .dt tr, .dt-cardable .dt td { display: block; width: auto; }
+  .dt-cardable .dt thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .dt-cardable .dt tbody tr { border: 1px solid var(--line); border-radius: 10px; margin: 8px; padding: 6px 10px; background: var(--card); }
+  .dt-cardable .dt tbody td { position: static !important; display: flex; justify-content: space-between; gap: 12px; padding: 3px 0 !important; border: 0; text-align: end; white-space: normal; }
+  .dt-cardable .dt tbody td::before { content: attr(data-label); color: var(--muted); font-weight: 500; text-align: start; flex: none; max-width: 45%; }
+  .dt-cardable .dt tbody td:first-child { font-weight: 600; }
+  .dt-cardable .dt tbody td.acts-cell { justify-content: flex-end; }
+  .dt-cardable .dt tbody td.acts-cell::before { content: none; }
+  .dt-cardable .dt tfoot { display: block; }
+  .dt-cardable .dt tfoot tr { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .dt-cardable .dt tfoot td { display: inline; border: 0; }
+  .dt-cardable .dt tfoot td:empty { display: none; }
+}
+
+/* usability audit UX-018: every top-bar icon says what it does as soon as it is pointed at or tabbed to */
+@media (hover: hover) {
+  .topbar .btn-ghost[aria-label] { position: relative; }
+  .topbar .btn-ghost[aria-label]:not([aria-expanded="true"]):hover::after, .topbar .btn-ghost[aria-label]:not([aria-expanded="true"]):focus-visible::after {
+    content: attr(aria-label); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 40;
+    background: var(--navy, #0f1b2d); color: #fff; font-size: 12px; font-weight: 500; line-height: 1.3; white-space: nowrap;
+    padding: 4px 8px; border-radius: 6px; pointer-events: none; box-shadow: 0 4px 12px rgba(15, 27, 45, .18);
+  }
+}
+
+/* usability audit UX-009: short forms in a title explained under it */
+.page-abbr { margin-top: 2px; }
+
+/* usability audit UX-017: with a form or document open, messages sit at the bottom left, clear of its title and buttons */
+@media (min-width: 761px) {
+  body:has(.drawer-wrap) .toasts { top: auto; bottom: 20px; left: 20px; transform: none; align-items: flex-start; }
+}
+
+/* usability audit UX-011: Help links big enough to tap, and the Open link outside the fold's header */
+.help-card .link, .help-chain .link { min-height: 24px; display: inline-flex; align-items: center; }
+.help-open { margin: 4px 0 6px; }

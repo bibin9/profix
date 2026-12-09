@@ -144,7 +144,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   return (
     <div className="overview home-page" data-testid="home-page">
       <Greeting />
-      <PageHeader title={tr('Home')} subtitle={<><ScopeBadge /> <span className="muted">{longDate()}</span></>} />
+      <PageHeader title={tr('Home')} subtitle={<><ScopeBadge /> <span className="muted">{longDate()} · {tr('What needs you today, and your daily screens')}</span></>} />
       {search && <div className="home-search-wrap">{search}</div>}
       {board.length > 0 && <section aria-labelledby="home-kpi-h" className="home-sec">
         <h2 id="home-kpi-h" className="home-h">{tr('At a glance')}</h2>

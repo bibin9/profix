@@ -49,8 +49,10 @@ function ServerWait() {
     {asked > 2 && <span className="muted small" data-testid="server-wait-count"> {Math.min(done, asked)} of {asked}</span>}</div>
 }
 function Gate() {
-  const { signedIn, server, serverReady } = useApp()
-  if (server) return !serverReady ? <ServerWait /> : signedIn ? <Main /> : <><ServerLogin /><Toasts /></>
+  const { signedIn, server, serverReady, sessionHeld } = useApp()
+  // the session ended with work open: the screen stays mounted (and inert) behind the sign-in, so nothing typed is lost (UX-022)
+  if (server && serverReady && (signedIn || sessionHeld)) return <><Main held={sessionHeld} />{sessionHeld && <div className="session-held" data-testid="session-held" onKeyDown={e => e.stopPropagation()}><ServerLogin /></div>}</>
+  if (server) return !serverReady ? <ServerWait /> : <><ServerLogin /><Toasts /></>
   return <DemoGate signedIn={signedIn} />
 }
 function DemoGate({ signedIn }: { signedIn: boolean }) {
@@ -65,7 +67,7 @@ function DemoGate({ signedIn }: { signedIn: boolean }) {
   if (signedIn) return <Main />
   return picked ? <><Login onChangeIndustry={() => { ss.remove(INDUSTRY_PICKED); setPicked(false) }} /><Toasts /></> : <><IndustryPick onDone={() => setPicked(true)} /><Toasts /></>
 }
-function Main() {
+function Main({ held }: { held?: boolean } = {}) {
   const { route, prefs, shown, role, defaultPage, can, data, navigate } = useApp()
   const mobile = useMedia('(max-width: 760px)')
   const [menu, setMenu] = useState(false)
@@ -105,7 +107,7 @@ function Main() {
   else if (WORKSPACE_MODULES.includes(route.module) && (route.page ?? defaultPage(route.module)) === 'home') page = <Workspace module={route.module} />
   else page = <ModulePage key={route.module + route.page} route={route} />
   return (
-    <div className={cx('app', mobile ? 'mobile-layout' : prefs.navLayout === 'top' ? 'top-layout' : (prefs.sidebarCollapsed || prefs.presentation) && 'sb-collapsed', prefs.density === 'compact' && 'dense')}>
+    <div inert={held} aria-hidden={held || undefined} className={cx('app', mobile ? 'mobile-layout' : prefs.navLayout === 'top' ? 'top-layout' : (prefs.sidebarCollapsed || prefs.presentation) && 'sb-collapsed', prefs.density === 'compact' && 'dense')}>
       <a className="skip" href="#main">Skip to content</a>
       {mobile ? (menu && <div className="mob-sheet" onClick={e => { if (e.target === e.currentTarget) setMenu(false) }}><Sidebar mobile onNavigate={() => setMenu(false)} /></div>)
         : prefs.navLayout === 'top' ? null : <Sidebar />}
