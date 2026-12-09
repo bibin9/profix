@@ -231,3 +231,99 @@ test.describe('e-invoicing on the server (ready to send, nothing sent)', () => {
     expect((await page.request.get('/api/einvoicing')).status()).toBe(403)
   })
 })
+
+/* ---------------- E-invoicing through Tally: the voucher feed and the file ---------------- */
+test.describe('e-invoicing through TallyPrime (voucher feed for Tally)', () => {
+  test('setup (owner, by API): a Dubai customer with a good TRN, and an invoice to them today', async ({ page }) => {
+    await signIn(page, 'layla')
+    const c = await apiPost<{ id: string }>(page, '/customers', { name: 'Gulf Lights Trading LLC', trn: '100345678900003', city: 'Dubai', country: 'AE', vatTreatment: 'standard', address: 'Shop 4, Al Quoz 1' })
+    await apiPost(page, '/sales-invoices', { customerId: c.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: 3 }] })
+  })
+
+  test('Finance picks Tally: the ledger fields appear, Save shows, the banner says Tally sends', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/finance/einvoicing')
+    await page.getByTestId('einv-tab-setup').click()
+    await expect(page.getByTestId('einv-tally-sales')).toHaveCount(0)
+    await expect(page.getByTestId('einv-tally-feed')).toHaveCount(0)
+    await page.getByTestId('einv-asp').selectOption('tally')
+    await expect(page.getByTestId('einv-tally-sales')).toHaveValue('Sales')
+    await page.getByTestId('einv-tally-company').fill('Marwa Coast Trading LLC')
+    await page.getByTestId('einv-tally-sales').fill('Sales - Local')
+    await page.getByTestId('einv-tally-vat').fill('Output VAT 5%')
+    await shot(page, 'ft-13-tally-setup')
+    await page.getByTestId('einv-save').click()
+    await okToast(page, 'E-invoicing setup saved.')
+    await expect(page.getByTestId('einv-not-connected')).toContainText('Sending through TallyPrime.')
+    await expect(page.getByTestId('einv-tally-download')).toBeVisible()
+  })
+
+  test('Finance creates the feed key (shown once); Create goes and Replace and Revoke show; Tally reads the feed with it', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/finance/einvoicing')
+    await page.getByTestId('einv-tab-setup').click()
+    await expect(page.getByTestId('einv-tally-key-status')).toContainText('No key yet')
+    await expect(page.getByTestId('einv-tally-key-rotate')).toHaveCount(0)
+    await expect(page.getByTestId('einv-tally-key-revoke')).toHaveCount(0)
+    await page.getByTestId('einv-tally-key-new').click()
+    await okToast(page, 'Feed key made.')
+    const key = (await page.getByTestId('einv-tally-key-shown').locator('code').innerText()).trim()
+    expect(key.length).toBeGreaterThan(40)
+    await expect(page.getByTestId('einv-tally-key-new')).toHaveCount(0)
+    await expect(page.getByTestId('einv-tally-key-rotate')).toBeVisible()
+    await expect(page.getByTestId('einv-tally-key-revoke')).toBeVisible()
+    await expect(page.getByTestId('einv-tally-key-status')).toContainText('Not used yet')
+    await shot(page, 'ft-14-tally-feed-key')
+    // Tally calls the feed with the key, no session
+    const r = await page.request.get('/api/tally/einvoice-vouchers', { headers: { authorization: `Bearer ${key}`, cookie: '' } })
+    expect(r.status()).toBe(200)
+    const xml = await r.text()
+    expect(xml).toContain('<TALLYREQUEST>Import Data</TALLYREQUEST>')
+    expect(xml).toContain('<LEDGERNAME>Gulf Lights Trading LLC</LEDGERNAME>')
+    expect(xml).toContain('<LEDGERNAME>Sales - Local</LEDGERNAME>')
+    expect(xml).toContain('Buyer TRN 100345678900003')
+    expect((await page.request.get('/api/tally/einvoice-vouchers', { headers: { authorization: 'Bearer wrong-key-wrong-key-wrong-key' } })).status()).toBe(401)
+    // what Tally received, shown as evidence
+    const view = await page.context().newPage()
+    await view.setContent(`<pre style="font:12px/1.35 monospace;white-space:pre-wrap;margin:12px">${xml.replace(/&/g, '&amp;').replace(/</g, '&lt;').slice(0, 6000)}</pre>`)
+    await shot(view, 'ft-15-tally-feed-xml')
+    await view.close()
+    await page.reload()
+    await page.getByTestId('einv-tab-setup').click()
+    await expect(page.getByTestId('einv-tally-key-status')).toContainText('Last used by Tally')
+    await expect(page.getByTestId('einv-tally-key-shown')).toHaveCount(0) // shown once only
+  })
+
+  test('Finance downloads the vouchers for Tally from the Documents tab', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/finance/einvoicing')
+    await page.getByTestId('einv-tab-documents').click()
+    await expect(page.getByTestId('einv-tally-download')).toBeVisible()
+    const dl = page.waitForEvent('download')
+    await page.getByTestId('einv-tally-download').click()
+    expect((await dl).suggestedFilename()).toMatch(/^tally-vouchers-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.xml$/)
+    await okToast(page, /voucher/)
+    await shot(page, 'ft-16-tally-download')
+    // a range with nothing ready: the button goes
+    await page.getByTestId('einv-tally-to').fill('2020-01-01')
+    await expect(page.getByTestId('einv-tally-download')).toHaveCount(0)
+  })
+
+  test('Finance revokes the key: Tally is refused; Sales, HR and Warehouse cannot reach the feed screens', async ({ page }) => {
+    await signIn(page, 'arjun')
+    const key = (await apiPost<{ key: string }>(page, '/einvoicing/tally-key', {})).key
+    await page.goto('/#/finance/einvoicing')
+    await page.getByTestId('einv-tab-setup').click()
+    await page.getByTestId('einv-tally-key-revoke').click()
+    await okToast(page, 'Key revoked.')
+    await expect(page.getByTestId('einv-tally-key-new')).toBeVisible()
+    await expect(page.getByTestId('einv-tally-key-revoke')).toHaveCount(0)
+    expect((await page.request.get('/api/tally/einvoice-vouchers', { headers: { authorization: `Bearer ${key}` } })).status()).toBe(401)
+    await shot(page, 'ft-17-tally-key-revoked')
+    for (const who of ['aisha', 'mariam', 'yousuf']) {
+      await signIn(page, who)
+      expect((await page.request.get('/api/einvoicing/tally.xml')).status()).toBe(403)
+      expect((await page.request.post('/api/einvoicing/tally-key', { data: {} })).status()).toBe(403)
+    }
+  })
+})

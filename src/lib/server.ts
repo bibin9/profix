@@ -1466,17 +1466,29 @@ export const importPunchesOnServer = (deviceId: string, text: string, file: stri
 
 /* ---------------- e-invoicing, ready to send (full test 9 Dec): set up and checked; nothing is sent until an ASP is connected ---------------- */
 export interface SEIssue { field: string; message: string; fix: string }
-export interface SEInvSettings { asp: 'wafeq' | 'flick' | 'complyance' | 'cleartax'; appointed: boolean; licenceNo: string; licenceType: 'TL' | 'EID' | 'PAS' | 'CD'; legalName: string; address: string; city: string; emirate: string; goLive: string | null }
+export interface SEInvSettings { asp: 'wafeq' | 'flick' | 'complyance' | 'cleartax' | 'tally'; appointed: boolean; licenceNo: string; licenceType: 'TL' | 'EID' | 'PAS' | 'CD'; legalName: string; address: string; city: string; emirate: string; goLive: string | null
+  tallyCompany: string; tallySalesLedger: string; tallyVatLedger: string }
 export interface SEInvoicing { settings: SEInvSettings | null; asps: { id: SEInvSettings['asp']; name: string; price: string }[]; emirates: { code: string; name: string }[]; canEdit: boolean; connected: false; from: string
+  tallyKey: { hint: string; createdAt: string; createdBy: string; lastUsedAt: string | null } | null; tallyFeedPath: string
   docs: { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; customerId: string; customer: string; total: number; endpoint: string; pdfCopy: boolean; ready: boolean; issues: SEIssue[] }[]
   customers: { id: string; code: string; name: string; trn: string; trnOk: boolean; emirate: string; emirateOk: boolean; endpoint: string; peppol: 'Export' | 'Not yet' | 'Registered' | 'Not checked'; ready: boolean }[] }
 export const eInvoicingOnServer = () => api<SEInvoicing>('GET', '/einvoicing')
 export const eInvSettingsOnServer = (b: SEInvSettings) => api<SEInvSettings>('PUT', '/einvoicing/settings', b)
 export const customerPeppolOnServer = (id: string, value: 'yes' | 'no' | null) => api<{ ok: true }>('PUT', `/customers/${id}/peppol`, { value })
-export const eInvDocOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ configured: boolean; goLive: string | null; beforeGoLive: boolean; connected: false; asp: string | null; ready: boolean; issues: SEIssue[]; endpoint: string; pdfCopy: boolean; transactionType: string }>('GET', `/einvoicing/${kind}/${id}`)
+export const eInvDocOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ configured: boolean; goLive: string | null; beforeGoLive: boolean; connected: false; asp: string | null; tally?: boolean; ready: boolean; issues: SEIssue[]; endpoint: string; pdfCopy: boolean; transactionType: string }>('GET', `/einvoicing/${kind}/${id}`)
 export async function eInvXmlOnServer(kind: 'invoice' | 'credit-note', id: string) {
   const r = await fetch(`/api/einvoicing/${kind}/${encodeURIComponent(id)}/xml`, { credentials: 'same-origin' })
   if (!r.ok) throw new Error('The XML could not be built.')
   return r.text()
+}
+/** The Tally voucher feed: the key Tally calls it with (shown once), and the same vouchers as a file for a Finance user. */
+export const tallyKeyOnServer = () => api<{ key: string; hint: string; replaced: boolean }>('POST', '/einvoicing/tally-key', {})
+export const revokeTallyKeyOnServer = () => api<{ ok: true }>('POST', '/einvoicing/tally-key/revoke', {})
+export async function tallyVouchersOnServer(from: string, to: string) {
+  const q = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })
+  const r = await fetch(`/api/einvoicing/tally.xml?${q}`, { credentials: 'same-origin' })
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { message?: string } | null)?.message ?? 'The Tally file could not be built.')
+  const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? 'tally-vouchers.xml'
+  return { xml: await r.text(), name, count: Number(r.headers.get('x-vouchers') ?? 0), notReady: Number(r.headers.get('x-not-ready') ?? 0) }
 }
 export const renewDocOnServer = (id: string, b: { doc: 'Visa' | 'Emirates ID' | 'Passport'; expiry: string; number?: string }) => api<{ name: string; doc: string; expiry: string }>('POST', `/employees/${id}/renew`, b)

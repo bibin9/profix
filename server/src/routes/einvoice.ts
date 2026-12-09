@@ -1,8 +1,10 @@
 import type { FastifyInstance } from 'fastify'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { newToken, sha256 } from '../password.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, requirePerm, notFound, badRequest, type Principal } from '../access.js'
+import { can, canBranch, requirePerm, notFound, badRequest, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
 
 /* E-invoicing on the server (full test 9 Dec). The owner chose "ready to send, no fake sending": the server keeps the ASP the
@@ -16,6 +18,8 @@ const ASPS = [
   { id: 'flick', name: 'Flick Network', price: 'Quote only' },
   { id: 'complyance', name: 'Complyance', price: 'Quote only' },
   { id: 'cleartax', name: 'ClearTax UAE', price: 'Quote only' },
+  // sending from TallyPrime: this server hands Tally the vouchers (feed or file) and Tally's own e-invoicing service sends them
+  { id: 'tally', name: 'TallyPrime e-invoicing (Tally sends)', price: 'Under your TallyPrime licence and its e-invoicing terms' },
 ] as const
 const EMIRATES = [['DXB', 'Dubai'], ['AUH', 'Abu Dhabi'], ['SHJ', 'Sharjah'], ['AJM', 'Ajman'], ['UAQ', 'Umm Al Quwain'], ['RAK', 'Ras Al Khaimah'], ['FUJ', 'Fujairah']] as const
 const dateRe = /^\d{4}-\d{2}-\d{2}$/
@@ -35,7 +39,8 @@ const UNIT_CODES: Record<string, string> = { PCS: 'H87', BOX: 'XBX', CTN: 'XCT',
 const unitCode = (u?: string | null) => UNIT_CODES[(u ?? 'PCS').toUpperCase()] ?? 'C62'
 const r2 = (n: number) => Math.round(n * 100) / 100
 
-interface Settings { asp: string; appointed: boolean; licenceNo: string; licenceType: string; legalName: string; address: string; city: string; emirate: string; goLive: string | null }
+interface Settings { asp: string; appointed: boolean; licenceNo: string; licenceType: string; legalName: string; address: string; city: string; emirate: string; goLive: string | null
+  tallyCompany: string; tallySalesLedger: string; tallyVatLedger: string }
 interface Cust { id: string; code: string; name: string; trn: string | null; city: string; country: string; vatTreatment: string; peppol: 'yes' | 'no' | null }
 interface Issue { field: string; message: string; fix: string }
 interface Payload {
@@ -110,7 +115,54 @@ export function pintAeXml(p: Payload, uuid: string): string {
   ].join('\n')
 }
 
-const SET_SQL = `SELECT asp, appointed, licence_no AS "licenceNo", licence_type AS "licenceType", legal_name AS "legalName", address, city, emirate, to_char(go_live,'YYYY-MM-DD') AS "goLive" FROM einv_settings WHERE company_id=$1`
+const EMIRATE_NAME: Record<string, string> = Object.fromEntries(EMIRATES)
+const tallyAmt = (n: number) => n.toFixed(2)
+/** One ready document as a TallyPrime accounting voucher. Tally writes a debit as a negative amount with ISDEEMEDPOSITIVE
+    Yes and a credit as a positive one. An invoice debits the customer and credits sales and output VAT; a credit note is
+    the reverse, against the invoice's bill. REMOTEID makes a second import of the same document update it, not add it. */
+export function tallyVoucher(p: Payload, remoteId: string, ledgers: { sales: string; vat: string }): string {
+  const cn = p.kind === 'credit-note', type = cn ? 'Credit Note' : 'Sales'
+  const net = r2(p.totals.net), vat = r2(p.totals.vat), gross = r2(net + vat)
+  const sign = (dr: boolean, v: number) => dr ? `-${tallyAmt(v)}` : tallyAmt(v)
+  const entry = (ledger: string, dr: boolean, v: number, party?: { bill: string; type: 'New Ref' | 'Agst Ref' }) => [
+    '      <ALLLEDGERENTRIES.LIST>', `       <LEDGERNAME>${esc(ledger)}</LEDGERNAME>`, `       <ISDEEMEDPOSITIVE>${dr ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE>`,
+    `       <ISPARTYLEDGER>${party ? 'Yes' : 'No'}</ISPARTYLEDGER>`, `       <AMOUNT>${sign(dr, v)}</AMOUNT>`,
+    ...(party ? ['       <BILLALLOCATIONS.LIST>', `        <NAME>${esc(party.bill)}</NAME>`, `        <BILLTYPE>${party.type}</BILLTYPE>`, `        <AMOUNT>${sign(dr, v)}</AMOUNT>`, '       </BILLALLOCATIONS.LIST>'] : []),
+    '      </ALLLEDGERENTRIES.LIST>',
+  ].join('\n')
+  const b = p.buyer
+  const notes = [`PROfix ${p.number}`, b.trn ? `Buyer TRN ${b.trn}` : 'Export, no buyer TRN', b.emirate ? `Emirate ${EMIRATE_NAME[b.emirate] ?? b.emirate}` : `Country ${b.country}`,
+    `Peppol ${b.endpoint}`, `PINT AE type ${p.transactionType}`, ...(p.billingRef ? [`Against ${p.billingRef}`] : [])].join(' | ')
+  return [
+    `    <VOUCHER REMOTEID="${esc(remoteId)}" VCHTYPE="${type}" ACTION="Create" OBJVIEW="Accounting Voucher View">`,
+    `     <DATE>${p.date.replace(/-/g, '')}</DATE>`, `     <EFFECTIVEDATE>${p.date.replace(/-/g, '')}</EFFECTIVEDATE>`,
+    `     <GUID>${esc(remoteId)}</GUID>`, `     <VOUCHERTYPENAME>${type}</VOUCHERTYPENAME>`, `     <VOUCHERNUMBER>${esc(p.number)}</VOUCHERNUMBER>`,
+    `     <REFERENCE>${esc(p.billingRef ?? p.number)}</REFERENCE>`, `     <PARTYLEDGERNAME>${esc(b.name)}</PARTYLEDGERNAME>`, `     <PARTYNAME>${esc(b.name)}</PARTYNAME>`,
+    `     <BASICBUYERNAME>${esc(b.name)}</BASICBUYERNAME>`, ...(b.emirate ? [`     <PLACEOFSUPPLY>${esc(EMIRATE_NAME[b.emirate] ?? b.emirate)}</PLACEOFSUPPLY>`] : []),
+    `     <COUNTRYOFRESIDENCE>${b.country === 'AE' ? 'United Arab Emirates' : esc(b.country)}</COUNTRYOFRESIDENCE>`,
+    `     <NARRATION>${esc(notes)}</NARRATION>`, '     <ISINVOICE>No</ISINVOICE>',
+    entry(b.name, !cn, gross, cn ? { bill: p.billingRef ?? p.number, type: 'Agst Ref' } : { bill: p.number, type: 'New Ref' }),
+    entry(ledgers.sales, cn, net),
+    ...(vat ? [entry(ledgers.vat, cn, vat)] : []),
+    '    </VOUCHER>',
+  ].join('\n')
+}
+/** The import envelope TallyPrime reads (Gateway of Tally › Import › Transactions, or posted to Tally's XML port). */
+export function tallyEnvelope(company: string, vouchers: string[], skipped: { no: string; why: string }[], range: { from: string; to: string }): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<!-- PROfix e-invoicing vouchers ${range.from} to ${range.to}: ${vouchers.length} ready. Tally's e-invoicing sends them. -->`,
+    ...skipped.map(x => `<!-- Not ready, left out: ${esc(x.no)}: ${esc(x.why).replace(/--/g, '-')} -->`),
+    '<ENVELOPE>', ' <HEADER>', '  <TALLYREQUEST>Import Data</TALLYREQUEST>', ' </HEADER>', ' <BODY>', '  <IMPORTDATA>', '   <REQUESTDESC>', '    <REPORTNAME>Vouchers</REPORTNAME>',
+    ...(company ? ['    <STATICVARIABLES>', `     <SVCURRENTCOMPANY>${esc(company)}</SVCURRENTCOMPANY>`, '    </STATICVARIABLES>'] : []),
+    '   </REQUESTDESC>', '   <REQUESTDATA>',
+    ...vouchers.map(v => `   <TALLYMESSAGE xmlns:UDF="TallyUDF">\n${v}\n   </TALLYMESSAGE>`),
+    '   </REQUESTDATA>', '  </IMPORTDATA>', ' </BODY>', '</ENVELOPE>', '',
+  ].join('\n')
+}
+
+const SET_SQL = `SELECT asp, appointed, licence_no AS "licenceNo", licence_type AS "licenceType", legal_name AS "legalName", address, city, emirate, to_char(go_live,'YYYY-MM-DD') AS "goLive",
+  tally_company AS "tallyCompany", tally_sales_ledger AS "tallySalesLedger", tally_vat_ledger AS "tallyVatLedger" FROM einv_settings WHERE company_id=$1`
 const CUST_SQL = `SELECT id, code, name, trn, city, country, vat_treatment AS "vatTreatment", peppol FROM party WHERE company_id=$1 AND kind='customer'`
 const settingsOf = async (tx: Tx, companyId: string) => (await tx.query<Settings>(SET_SQL, [companyId])).rows[0] ?? null
 
@@ -150,9 +202,11 @@ async function payloads(tx: Tx, p: Principal, s: Settings | null, list: Doc[]) {
   })
 }
 
-const SettingsIn = z.object({ asp: z.enum(['wafeq', 'flick', 'complyance', 'cleartax']), appointed: z.boolean().default(false), licenceNo: z.string().trim().max(40).default(''),
+const ledgerName = z.string().trim().max(100).refine(v => !/[<>&"]/.test(v), 'A Tally name cannot hold < > & or ".')
+const SettingsIn = z.object({ asp: z.enum(['wafeq', 'flick', 'complyance', 'cleartax', 'tally']), appointed: z.boolean().default(false), licenceNo: z.string().trim().max(40).default(''),
   licenceType: z.enum(['TL', 'EID', 'PAS', 'CD']).default('TL'), legalName: z.string().trim().max(160).default(''), address: z.string().trim().max(200).default(''), city: z.string().trim().max(80).default(''),
-  emirate: z.enum(['', 'DXB', 'AUH', 'SHJ', 'AJM', 'UAQ', 'RAK', 'FUJ']).default(''), goLive: z.string().regex(dateRe).nullable().default(null) })
+  emirate: z.enum(['', 'DXB', 'AUH', 'SHJ', 'AJM', 'UAQ', 'RAK', 'FUJ']).default(''), goLive: z.string().regex(dateRe).nullable().default(null),
+  tallyCompany: ledgerName.default(''), tallySalesLedger: ledgerName.default('Sales'), tallyVatLedger: ledgerName.default('Output VAT @ 5%') })
 
 export async function eInvoiceRoutes(app: FastifyInstance) {
   const db = app.db
@@ -170,6 +224,9 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
         settings: s, asps: ASPS, emirates: EMIRATES.map(([code, name]) => ({ code, name })), canEdit: can(p, 'finance', 'post'),
         // sending needs a signed ASP account and its API key; none is connected, so the screen shows no Send button
         connected: false, from,
+        tallyKey: (await tx.query<{ hint: string; createdAt: string; createdBy: string; lastUsedAt: string | null }>(`SELECT k.hint, k.created_at AS "createdAt", COALESCE(u.name, k.created_by) AS "createdBy", k.last_used_at AS "lastUsedAt"
+          FROM tally_feed_key k LEFT JOIN app_user u ON u.company_id=k.company_id AND u.id=k.created_by WHERE k.company_id=$1 AND k.revoked_at IS NULL`, [p.companyId])).rows[0] ?? null,
+        tallyFeedPath: '/api/tally/einvoice-vouchers',
         docs: checked.map(c => ({ kind: c.doc.kind, id: c.doc.id, no: c.doc.no, date: c.doc.date, customerId: c.customer.id, customer: c.customer.name, total: c.payload.totals.total,
           endpoint: c.payload.buyer.endpoint, pdfCopy: c.payload.buyer.endpoint === NOT_ON_PEPPOL || c.payload.buyer.endpoint === EXPORT, ready: !c.issues.length, issues: c.issues })),
         customers: custs.filter(c => used.has(c.id) || custs.length <= 200).map(c => {
@@ -188,10 +245,13 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
     if (b.licenceNo && !/^[A-Za-z0-9/-]{3,40}$/.test(b.licenceNo)) throw badRequest('Enter the trade licence number as printed, for example 1234567 or CN-1234567.')
     return withCompany(db, p.companyId, async tx => {
       const before = await settingsOf(tx, p.companyId)
-      await tx.query(`INSERT INTO einv_settings (company_id, asp, appointed, licence_no, licence_type, legal_name, address, city, emirate, go_live, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      if (b.asp === 'tally' && (!b.tallySalesLedger || !b.tallyVatLedger)) throw badRequest('Enter the Tally sales ledger and output VAT ledger the vouchers post to.')
+      await tx.query(`INSERT INTO einv_settings (company_id, asp, appointed, licence_no, licence_type, legal_name, address, city, emirate, go_live, updated_by, tally_company, tally_sales_ledger, tally_vat_ledger)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
         ON CONFLICT (company_id) DO UPDATE SET asp=EXCLUDED.asp, appointed=EXCLUDED.appointed, licence_no=EXCLUDED.licence_no, licence_type=EXCLUDED.licence_type, legal_name=EXCLUDED.legal_name, address=EXCLUDED.address,
-          city=EXCLUDED.city, emirate=EXCLUDED.emirate, go_live=EXCLUDED.go_live, updated_by=EXCLUDED.updated_by, updated_at=now()`,
-        [p.companyId, b.asp, b.appointed, b.licenceNo, b.licenceType, b.legalName, b.address, b.city, b.emirate, b.goLive, p.userId])
+          city=EXCLUDED.city, emirate=EXCLUDED.emirate, go_live=EXCLUDED.go_live, updated_by=EXCLUDED.updated_by, updated_at=now(),
+          tally_company=EXCLUDED.tally_company, tally_sales_ledger=EXCLUDED.tally_sales_ledger, tally_vat_ledger=EXCLUDED.tally_vat_ledger`,
+        [p.companyId, b.asp, b.appointed, b.licenceNo, b.licenceType, b.legalName, b.address, b.city, b.emirate, b.goLive, p.userId, b.tallyCompany, b.tallySalesLedger, b.tallyVatLedger])
       await audit(tx, p, 'settings', 'einvoice', p.companyId, before, b, req.ip)
       return settingsOf(tx, p.companyId)
     })
@@ -221,7 +281,7 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
       const list = await docs(tx, p, '0001-01-01', q)
       if (!list.length) throw notFound(q.kind === 'invoice' ? 'Invoice' : 'Credit note')
       const [c] = await payloads(tx, p, s, list)
-      return { configured: !!s, goLive: s?.goLive ?? null, beforeGoLive: !!s?.goLive && c!.doc.date < s.goLive, connected: false, asp: ASPS.find(a => a.id === s?.asp)?.name ?? null,
+      return { configured: !!s, goLive: s?.goLive ?? null, beforeGoLive: !!s?.goLive && c!.doc.date < s.goLive, connected: false, asp: ASPS.find(a => a.id === s?.asp)?.name ?? null, tally: s?.asp === 'tally',
         ready: !c!.issues.length, issues: c!.issues, endpoint: c!.payload.buyer.endpoint, pdfCopy: c!.payload.buyer.endpoint === NOT_ON_PEPPOL || c!.payload.buyer.endpoint === EXPORT, transactionType: c!.payload.transactionType }
     })
   })
@@ -238,6 +298,83 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
       const uuid = (await tx.query<{ u: string }>(`SELECT md5($1 || ':' || $2)::uuid::text AS u`, [p.companyId, q.id])).rows[0]!.u
       void reply.header('content-type', 'application/xml; charset=utf-8').header('content-disposition', `attachment; filename="${c!.doc.no}.xml"`)
       return pintAeXml(c!.payload, uuid)
+    })
+  })
+
+  /* ---- The Tally voucher feed: the same ready documents, as TallyPrime import XML ---- */
+  const Range = z.object({ from: z.string().regex(dateRe).optional(), to: z.string().regex(dateRe).optional() })
+  async function tallyXml(tx: Tx, p: Principal, q: z.infer<typeof Range>) {
+    const s = await settingsOf(tx, p.companyId)
+    const today = new Date().toISOString().slice(0, 10)
+    const goLive = s?.goLive ?? null
+    // never before go-live: a document dated earlier is not an e-invoice
+    let from = q.from ?? goLive ?? new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+    if (goLive && from < goLive) from = goLive
+    const to = q.to ?? today
+    if (to < from) throw badRequest('The "to" date is before the "from" date.')
+    const checked = (await payloads(tx, p, s, (await docs(tx, p, from)).filter(d => d.date <= to)))
+      .sort((a, b) => a.doc.date.localeCompare(b.doc.date) || a.doc.no.localeCompare(b.doc.no))
+    const ready = checked.filter(c => !c.issues.length), skipped = checked.filter(c => c.issues.length)
+    const ledgers = { sales: s?.tallySalesLedger || 'Sales', vat: s?.tallyVatLedger || 'Output VAT @ 5%' }
+    const ids = ready.length ? new Map((await tx.query<{ id: string; u: string }>(`SELECT x AS id, md5($1 || ':' || x)::uuid::text AS u FROM unnest($2::text[]) x`, [p.companyId, ready.map(c => c.doc.id)])).rows.map(r => [r.id, r.u])) : new Map<string, string>()
+    return {
+      xml: tallyEnvelope(s?.tallyCompany ?? '', ready.map(c => tallyVoucher(c.payload, ids.get(c.doc.id)!, ledgers)), skipped.map(c => ({ no: c.doc.no, why: c.issues.map(i => i.field).join(', ') })), { from, to }),
+      from, to, count: ready.length, skipped: skipped.length,
+    }
+  }
+  const sendXml = (reply: import('fastify').FastifyReply, r: Awaited<ReturnType<typeof tallyXml>>, name: string) => {
+    void reply.header('content-type', 'application/xml; charset=utf-8').header('content-disposition', `attachment; filename="${name}"`)
+      .header('x-vouchers', String(r.count)).header('x-not-ready', String(r.skipped))
+    return r.xml
+  }
+
+  /** For a signed-in Finance user: the vouchers as a file, to import in TallyPrime by hand. */
+  app.get('/einvoicing/tally.xml', async (req, reply) => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const q = Range.parse(req.query)
+    return withCompany(db, p.companyId, async tx => {
+      const r = await tallyXml(tx, p, q)
+      await audit(tx, p, 'export', 'tally_vouchers', p.companyId, null, { from: r.from, to: r.to, vouchers: r.count }, req.ip)
+      return sendXml(reply, r, `tally-vouchers-${r.from}-to-${r.to}.xml`)
+    })
+  })
+
+  /** For Tally itself (a TDL, a scheduled script or Tally's own integration): no session, only the company's feed key. */
+  app.get('/tally/einvoice-vouchers', async (req, reply) => {
+    const auth = String(req.headers.authorization ?? '')
+    const key = /^Bearer\s+([A-Za-z0-9_-]{20,200})$/.exec(auth)?.[1]
+    if (!key) throw new HttpError(401, 'Send the Tally feed key as "Authorization: Bearer <key>".', 'unauthenticated')
+    const companyId = (await db.query<{ c: string | null }>('SELECT tally_feed_company($1) AS c', [sha256(key)])).rows[0]?.c
+    if (!companyId) throw new HttpError(401, 'This Tally feed key is not valid or was revoked.', 'unauthenticated')
+    const q = Range.parse(req.query)
+    // the key reads finance documents of every branch and changes nothing
+    const p: Principal = { companyId, userId: 'tally-feed', name: 'Tally feed', email: '', roleId: 'tally-feed', perms: { finance: ['view'] }, branches: 'all' }
+    return withCompany(db, companyId, async tx => sendXml(reply, await tallyXml(tx, p, q), 'tally-vouchers.xml'))
+  })
+
+  /** Finance creates the feed key, or replaces it; the key is shown once and only its hash is kept. */
+  app.post('/einvoicing/tally-key', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'post')
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`tally-key:${p.companyId}`])
+      const old = (await tx.query<{ id: string }>('UPDATE tally_feed_key SET revoked_at=now(), revoked_by=$2 WHERE company_id=$1 AND revoked_at IS NULL RETURNING id', [p.companyId, p.userId])).rows[0]
+      const key = newToken(), id = randomUUID(), hint = `…${key.slice(-4)}`
+      await tx.query('INSERT INTO tally_feed_key (company_id, id, token_hash, hint, created_by) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, sha256(key), hint, p.userId])
+      await audit(tx, p, old ? 'rotate' : 'create', 'tally_feed_key', id, old ? { replaced: old.id } : null, { hint }, req.ip)
+      return { key, hint, replaced: !!old }
+    })
+  })
+
+  app.post('/einvoicing/tally-key/revoke', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'post')
+    return withCompany(db, p.companyId, async tx => {
+      const k = (await tx.query<{ id: string; hint: string }>('UPDATE tally_feed_key SET revoked_at=now(), revoked_by=$2 WHERE company_id=$1 AND revoked_at IS NULL RETURNING id, hint', [p.companyId, p.userId])).rows[0]
+      if (!k) throw notFound('Tally feed key')
+      await audit(tx, p, 'revoke', 'tally_feed_key', k.id, { hint: k.hint }, null, req.ip)
+      return { ok: true }
     })
   })
 }
