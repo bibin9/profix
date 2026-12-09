@@ -64,7 +64,7 @@ test('supplier advance recovered from their bill: Dr Payables, Cr Advances to Su
   assert.equal(a.left, '0.00'); assert.equal(a.uses.length, 1); assert.equal(a.uses[0].docNo, bill.docNo)
   assert.match(a.applicationNo, /^ADV-/)
   const appRow = ((await ok(get('/api/advance-applications', FIN))) as Row[]).find(x => x.docNo === a.applicationNo)!
-  assert.deepEqual((await linesOf(appRow.id)).map(l => [l.account, l.dr, l.cr]), [['1280', 0, 400], ['2100', 400, 0]])
+  assert.deepEqual((await linesOf(appRow.id!)).map(l => [l.account, l.dr, l.cr]), [['1280', 0, 400], ['2100', 400, 0]])
   const after = ((await ok(get('/api/purchase-bills', FIN))) as Row[]).find(x => x.id === bill.id)!
   assert.equal(after.outstanding, '650.00')
   assert.equal((await send(`/api/supplier-advances/${sadv}/apply`, { docId: bill.id, amount: '1' }, FIN)).statusCode, 409)

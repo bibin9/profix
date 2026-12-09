@@ -46,3 +46,6 @@ BEGIN
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO profix_app', f);
   END LOOP;
 END $$;
+-- the screens moved to the server on 9 Dec: vouchers, advances and their uses are append-only; profiles are never deleted
+REVOKE UPDATE, DELETE ON landed_voucher, landed_voucher_charge, landed_voucher_alloc, party_advance, party_advance_use FROM profix_app;
+REVOKE DELETE ON recurring_profile FROM profix_app;
