@@ -5,7 +5,7 @@ import { useApp } from '../lib/store'
 import { billSubcontract, cancelSubcontract, createSubcontractOrder, needsFor, receiveFinished, receivedQty, scos, sendMaterials, toSend } from '../lib/subcontract'
 import { balance } from '../lib/engine'
 import { DataTable } from '../components/DataTable'
-import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
+import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 
@@ -18,7 +18,8 @@ export function SubcontractingPage() {
   const list = [...scos(d)].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
   const boms = (d.boms ?? []).filter(b => b.active)
   const ourWhs = d.warehouses.filter(w => !w.subcontractor)
-  const [f, setF] = useState({ supplierId: d.suppliers.find(s => s.id === 's-scw1')?.id ?? d.suppliers[0]?.id ?? '', bomId: boms[0]?.id ?? '', qty: '', rate: '', wh: 'WH-DXB-MAIN', expected: addDays(today(), 10) })
+  const scoBlank = () => ({ supplierId: d.suppliers.find(s => s.id === 's-scw1')?.id ?? d.suppliers[0]?.id ?? '', bomId: boms[0]?.id ?? '', qty: '', rate: '', wh: 'WH-DXB-MAIN', expected: addDays(today(), 10) })
+  const [f, setF] = useState(scoBlank)
   const [open, setOpen] = useState<string | null>(list[0]?.id ?? null)
   const [recv, setRecv] = useState('')
   const [ref, setRef] = useState('')
@@ -48,7 +49,7 @@ export function SubcontractingPage() {
           <Field label="Our warehouse"><select value={f.wh} onChange={e => setF({ ...f, wh: e.target.value })}>{ourWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
           <Field label="Expected back"><input type="date" value={f.expected} onChange={e => setF({ ...f, expected: e.target.value })} /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = createSubcontractOrder(dd, { supplierId: f.supplierId, bomId: f.bomId, qty: Number(f.qty), rate: Number(f.rate), wh: f.wh, expected: f.expected }, user.id).id }, 'Subcontract order created. Send the materials next.')) { setOpen(id); setF({ ...f, qty: '', rate: '' }) } }} data-testid="sco-create">Create order</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = createSubcontractOrder(dd, { supplierId: f.supplierId, bomId: f.bomId, qty: Number(f.qty), rate: Number(f.rate), wh: f.wh, expected: f.expected }, user.id).id }, 'Subcontract order created. Send the materials next.')) { setOpen(id); setF({ ...f, qty: '', rate: '' }) } }} data-testid="sco-create">Create order</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(scoBlank())} onReset={() => setF(scoBlank())} onCancel={() => setF(scoBlank())} /></div>
       </Section>}
 
       {sel && <Section title={<>{sel.no} · {sel.qty} × {sel.sku} from {sup(sel.supplierId)} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>}>

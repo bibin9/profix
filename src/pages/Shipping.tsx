@@ -5,7 +5,7 @@ import { useApp } from '../lib/store'
 import { CARRIERS, lateShipment, markDelivered, packDelivery, packages, shipPackage, toPack, trackingUrl, unpack, type Carrier, type Package } from '../lib/shipping'
 import { packageSlipHtml, printHtml } from '../lib/printDoc'
 import { DataTable } from '../components/DataTable'
-import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
+import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
 
@@ -73,7 +73,8 @@ function PackForm({ deliveryId, onClose, onSaved }: { deliveryId: string; onClos
   const { idx, act, user, busy } = useApp()
   const d = idx.data
   const x = toPack(d).find(q => q.del.id === deliveryId)
-  const [f, setF] = useState({ boxes: '1', weight: '', dims: '', notes: '', date: x?.del.date && x.del.date > today() ? x.del.date : today() })
+  const pkBlank = () => ({ boxes: '1', weight: '', dims: '', notes: '', date: x?.del.date && x.del.date > today() ? x.del.date : today() })
+  const [f, setF] = useState(pkBlank)
   if (!x) return null
   const save = () => { let id = ''; if (act(dd => { id = packDelivery(dd, { deliveryId, boxes: Number(f.boxes), weightKg: Number(f.weight), dims: f.dims, notes: f.notes, date: f.date }, user.id).id }, 'Packed. Print the package slip and stick it on the first box.')) onSaved(id) }
   return (
@@ -88,7 +89,7 @@ function PackForm({ deliveryId, onClose, onSaved }: { deliveryId: string; onClos
           <Field label="Packed on"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
           <Field label="Note for the driver (optional)" wide><input value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} placeholder="e.g. Fragile, keep upright. Gate 3, call the store keeper on arrival." /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} icon={<Box size={14} />} onClick={save} data-testid="pkg-save">Save package</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} icon={<Box size={14} />} onClick={save} data-testid="pkg-save">Save package</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(pkBlank())} onReset={() => setF(pkBlank())} onCancel={onClose} /></div>
       </div>
     </Section>
   )

@@ -4,7 +4,7 @@ import { CalendarClock, HandCoins, Receipt, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { advances, advLeft, advRecovered, applyTermsTo, assignTerms, openInstalments, payAdvance, recoverAdvance, recoverableBills, saveTerms, schedule, suggestedRecovery, termsList, type TermLine } from '../lib/terms'
 import { DataTable } from '../components/DataTable'
-import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
+import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
 import { docTermsOnServer, partyTermsOnServer, termsOnServer, partyAdvanceOnServer, applyPartyAdvanceOnServer } from '../lib/server'
@@ -21,7 +21,8 @@ export function SupplierAdvancesPage() {
   const sups = d.suppliers.filter(s => !s.internal)
   // on the server an advance without an order needs its branch: the one in view, else the user's first
   const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
-  const [f, setF] = useState({ supplierId: sups[0]?.id ?? '', poId: '', amount: '', recoveryPct: '100', bankAccount: '1110', note: '', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
+  const advBlank = () => ({ supplierId: sups[0]?.id ?? '', poId: '', amount: '', recoveryPct: '100', bankAccount: '1110', note: '', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
+  const [f, setF] = useState(advBlank)
   const paid = (id: string) => { setAdd(false); setSel(id); setF({ ...f, amount: '', note: '' }) }
   const pay = () => {
     if (server) { void serverAct(() => partyAdvanceOnServer('supplier', { partyId: f.supplierId, orderId: f.poId || undefined, branchId: f.branchId, amount: Number(f.amount), recoveryPct: Number(f.recoveryPct), bankAccount: f.bankAccount, note: f.note }),
@@ -59,7 +60,7 @@ export function SupplierAdvancesPage() {
           <Field label="Paid from"><MasterSelect kind="bank" newOnServer value={f.bankAccount} onChange={v => setF({ ...f, bankAccount: v })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</MasterSelect></Field>
           <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. Mobilisation advance, 10% of subcontract" /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={pay} data-testid="adv-save">Pay advance</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={pay} data-testid="adv-save">Pay advance</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(advBlank())} onReset={() => setF(advBlank())} /><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
 
       {a && <Section title={<>{a.no} · {sup(a.supplierId)} <Badge tone={advLeft(a) > 0 ? 'amber' : 'green'}>{advLeft(a) > 0 ? `${fmtAED(advLeft(a))} to recover` : 'Recovered'}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>

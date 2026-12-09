@@ -3,6 +3,7 @@ import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, I
 import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
 import { t } from '../lib/i18n'
+import { DrawerReset } from './drawerReset'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
 import { LIST_SOURCE, openListAsReport } from '../reports/builder'
@@ -81,6 +82,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   dirty?: boolean }) {
   const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll, toasts } = useApp()
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
+  const reset = useContext(DrawerReset)
   // any form: once something is typed or picked in it and not yet saved, closing asks first (usability audit UX-003).
   // A success message after the typing counts as saved; so does moving to another record.
   const [typed, setTyped] = useState(0)
@@ -141,7 +143,9 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         </header>
         {head && <div className="drawer-strip">{head}</div>}
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
-        {footer && <footer className="drawer-foot">{footer}</footer>}
+        {reset ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div></div></footer>
+          : footer && <footer className="drawer-foot">{footer}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
         <Btn variant="primary" onClick={() => setAsk(null)} data-testid="discard-keep" autoFocus>Keep editing</Btn>
@@ -150,6 +154,22 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
       </Modal>}
     </div>
   )
+}
+
+/** Reset and Cancel, put right after a create form's Save (9 Dec request). Reset starts the form again as it opened,
+ *  asking first when something was entered (dirty); Cancel leaves it unsaved. Leave onCancel out where the form
+ *  already has a Cancel beside Save. */
+export function FormCtl({ onReset, onCancel, dirty = true }: { onReset: () => void; onCancel?: () => void; dirty?: boolean }) {
+  const [ask, setAsk] = useState(false)
+  return <>
+    <Btn variant="ghost" onClick={() => { if (dirty) setAsk(true); else onReset() }} data-testid="form-reset">Reset</Btn>
+    {onCancel && <Btn onClick={onCancel} data-testid="form-cancel">Cancel</Btn>}
+    {ask && <Modal title="Clear what you entered?" onClose={() => setAsk(false)} actions={<>
+      <Btn variant="primary" onClick={() => setAsk(false)} data-testid="reset-keep" autoFocus>Keep editing</Btn>
+      <Btn variant="danger" onClick={() => { setAsk(false); onReset() }} data-testid="reset-yes">Clear the form</Btn></>}>
+      <p>Reset clears everything entered on this form and starts it again. Nothing has been saved.</p>
+    </Modal>}
+  </>
 }
 
 export function Modal({ title, children, onClose, actions, onEscape }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void }) {

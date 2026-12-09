@@ -8,7 +8,7 @@ import { useApp } from '../lib/store'
 import { ServerMonthlyAgeingPage } from './ServerClosing'
 import { TRANSACTIONS, TX_GROUPS, type TxGroup } from '../lib/transactions'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field, ScopeBadge } from '../components/ui'
+import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field, ScopeBadge, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { MasterSelect } from '../components/MasterSelect'
 import { DemoScope } from './Finance'
@@ -364,6 +364,7 @@ export function AmortizationPage() {
   // the server books a month only once it has ended
   const notEnded = server && month >= monthKey(today())
   const rows: Row[] = list.map(a => ({ _id: a.id, no: a.no, name: a.name, account: `${a.expenseAccount} ${d.accounts.find(x => x.code === a.expenseAccount)?.name ?? ''}`, cc: d.branches.find(b => b.id === a.cc)?.name ?? 'Head office', period: `${a.start} to ${amortEnd(a)}`, amount: a.amount, monthly: round2(a.amount / a.months), done: a.posted.length, months: a.months, left: amortLeft(a), status: amortLeft(a) <= 0 ? 'Completed' : 'Active' })).reverse()
+  const amzBlank = () => ({ name: '', expenseAccount: '6100', amount: '', start: monthKey(today()), months: '12', cc: '', paidFrom: '1110', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
   const create = () => {
     if (!f) return
     const ok = f.paidFrom ? 'Schedule created and the payment booked to Prepaid Expenses.' : 'Schedule created.'
@@ -375,7 +376,7 @@ export function AmortizationPage() {
   return (
     <div>
       <PageHeader title="Spread Prepaid Costs (Amortization)" subtitle={<span className="muted">Costs paid in advance (rent, insurance, licences, annual software) sit in {PREPAID_ACC} Prepaid Expenses and are charged to the P&L month by month.</span>}
-        actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => setF({ name: '', expenseAccount: '6100', amount: '', start: monthKey(today()), months: '12', cc: '', paidFrom: '1110', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })} data-testid="amz-new">New schedule</Btn>} />
+        actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => setF(amzBlank())} data-testid="amz-new">New schedule</Btn>} />
       <div className="kpis kpis-4">
         <Kpi label="Prepaid balance" value={fmtAEDShort(list.reduce((s, a) => s + amortLeft(a), 0))} sub={`In ${PREPAID_ACC} Prepaid Expenses`} icon={<Wallet size={18} />} />
         <Kpi label="Charged so far" value={fmtAEDShort(list.reduce((s, a) => s + a.amount - amortLeft(a), 0))} sub={`${list.length} schedules`} tone="blue" icon={<TrendingUp size={18} />} />
@@ -394,7 +395,7 @@ export function AmortizationPage() {
           <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><MasterSelect kind="bank" newOnServer value={f.paidFrom} onChange={v => setF({ ...f, paidFrom: v })} testid="amz-paid"><option value="">Already booked (from a bill)</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
         </div>
         {Number(f.amount) > 0 && Number(f.months) > 1 && <p className="small muted">{fmtAED(Number(f.amount) / Number(f.months))} a month from {f.start} to {addMonths(f.start, Number(f.months) - 1)}: debit {f.expenseAccount}, credit {PREPAID_ACC}, on the last day of each month.</p>}
-        <div className="inline-form"><Btn variant="primary" onClick={create} data-testid="amz-save">Create schedule</Btn><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" onClick={create} data-testid="amz-save">Create schedule</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(amzBlank())} onReset={() => setF(amzBlank())} /><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
       <div className="toolbar slim">
         <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="amz-month" /></Field>

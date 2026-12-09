@@ -10,7 +10,7 @@ import {
 } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, FormCtl } from '../components/ui'
 import { History } from '../components/Approvals'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
@@ -300,10 +300,11 @@ export function ServerLeavePage() {
   const l = rows.find(x => x.id === open)
   const after = (r: SLeave | undefined) => { if (r) { setNote(''); void reload() } }
   const emp = emps.find(e => e.id === form?.empId)
+  const lvBlank = () => ({ empId: emps[0]?.id ?? '', type: 'Annual', from: today(), to: today(), note: '' })
   return (
     <div>
       <PageHeader title="Leave" subtitle={<span className="muted">Annual leave comes out of the balance when approved; unpaid leave is deducted in payroll; sick leave needs the certificate noted. Nobody approves their own leave.</span>}
-        actions={d?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ empId: emps[0]?.id ?? '', type: 'Annual', from: today(), to: today(), note: '' }); setOpen(null) }} data-testid="lv-new">New leave request</Btn> : undefined} />
+        actions={d?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(lvBlank()); setOpen(null) }} data-testid="lv-new">New leave request</Btn> : undefined} />
       {form && <Section title="New leave request" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
           <Field label="Employee"><select value={form.empId} onChange={e => { if (e.target.value === '__new_employee') setNewEmp(true); else setForm({ ...form, empId: e.target.value }) }} data-testid="lv-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.empNo} · {e.name}</option>)}{newEmpOk && <option value="__new_employee">+ New employee…</option>}</select></Field>
@@ -314,7 +315,7 @@ export function ServerLeavePage() {
         </div>
         {newEmp && <div data-testid="lv-new-emp"><EmployeeForm initial={blankEmp(prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')} users={[]} onClose={() => setNewEmp(false)}
           onSaved={id => { setNewEmp(false); void employeesOnServer().then(r => { setEmps(r.rows); setForm(f => f && { ...f, empId: id }) }, () => setForm(f => f && { ...f, empId: id })) }} /></div>}
-        <div className="inline-form"><Btn variant="primary" disabled={busy || !form.empId || (form.type === 'Sick' && !form.note.trim())} onClick={() => void serverAct(() => createLeaveOnServer(form), r => `${r.docNo}: ${n(r.days)} working days of ${r.type.toLowerCase()} leave requested for ${r.name}.`).then(r => { if (r) { setForm(null); setTab('Requested'); setOpen(r.id); void reload() } })} data-testid="lv-save">Request leave</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || !form.empId || (form.type === 'Sick' && !form.note.trim())} onClick={() => void serverAct(() => createLeaveOnServer(form), r => `${r.docNo}: ${n(r.days)} working days of ${r.type.toLowerCase()} leave requested for ${r.name}.`).then(r => { if (r) { setForm(null); setTab('Requested'); setOpen(r.id); void reload() } })} data-testid="lv-save">Request leave</Btn><FormCtl dirty={JSON.stringify(form) !== JSON.stringify(lvBlank())} onReset={() => setForm(lvBlank())} onCancel={() => setForm(null)} /></div>
       </Section>}
       {l && !form && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="lv-panel">

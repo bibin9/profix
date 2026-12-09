@@ -9,7 +9,7 @@ import {
 } from '../lib/server'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, FormCtl } from '../components/ui'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 
 /* Functionality list item 6 on the server: item variants, sales commissions, packages and shipments. Each screen
@@ -179,7 +179,8 @@ export function ServerPackagesPage() {
   const [data, setData] = useState<{ queue: SPackQueue[]; packages: SPackage[]; carriers: string[]; canPack: boolean } | null>(null)
   const [tab, setTab] = useState<PTab>('queue')
   const [packFor, setPackFor] = useState<SPackQueue | null>(null)
-  const [pf, setPf] = useState({ boxes: '1', weightKg: '', dims: '', notes: '' })
+  const pfBlank = { boxes: '1', weightKg: '', dims: '', notes: '' }
+  const [pf, setPf] = useState(pfBlank)
   const [sel, setSel] = useState<string | null>(null)
   const [sf, setSf] = useState({ carrier: 'Own van', tracking: '', charge: '', expected: addDays(today(), 1), driver: '' })
   const [df, setDf] = useState({ receivedBy: '', note: '' })
@@ -220,7 +221,7 @@ export function ServerPackagesPage() {
             <Field label="Size"><input value={pf.dims} onChange={e => setPf({ ...pf, dims: e.target.value })} placeholder="e.g. 60 × 40 × 30 cm" data-testid="pkg-dims" /></Field>
             <Field label="Notes" wide><input value={pf.notes} onChange={e => setPf({ ...pf, notes: e.target.value })} placeholder="e.g. Fragile, keep upright" data-testid="pkg-notes" /></Field>
           </div>
-          <div className="inline-form"><Btn variant="primary" icon={<Box size={15} />} disabled={busy || !(Number(pf.boxes) >= 1) || !(Number(pf.weightKg) > 0)} onClick={pack} data-testid="pkg-save">Pack</Btn></div>
+          <div className="inline-form"><Btn variant="primary" icon={<Box size={15} />} disabled={busy || !(Number(pf.boxes) >= 1) || !(Number(pf.weightKg) > 0)} onClick={pack} data-testid="pkg-save">Pack</Btn><FormCtl dirty={JSON.stringify(pf) !== JSON.stringify(pfBlank)} onReset={() => setPf(pfBlank)} onCancel={() => setPackFor(null)} /></div>
         </div>
       </Section>}
 

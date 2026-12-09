@@ -9,7 +9,7 @@ import {
 import { LineEditor, type EditLine } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl } from '../components/ui'
 import { History } from '../components/Approvals'
 import { rateOn, fmtFx } from '../lib/currency'
 import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
@@ -59,7 +59,7 @@ export function ServerMaterialRequestsPage() {
           <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
         </div>
         <LineEditor side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Send for approval</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Send for approval</Btn><FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} /></div>
       </Section>}
       {mr && <Section title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="mr-panel">
@@ -120,11 +120,12 @@ export function ServerSupplierQuotesPage() {
   const notBest = !!chosen && !!rfq?.best && chosen !== rfq.best
   const save = () => form && void serverAct(() => createRfqOnServer({ wh: form.wh, dueDate: form.due, supplierIds: form.sups, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }), r => `${r.docNo} sent to ${r.supplierIds.length} suppliers.`)
     .then(r => { if (r) { setForm(null); setOpen(r.id); void reload() } })
+  const rfqBlank = () => ({ wh: whs[0]?.id ?? '', due: addDays(today(), 3), sups: idx.data.suppliers.filter(s => !s.internal).slice(0, 3).map(s => s.id), lines: [] as EditLine[] })
   const award = () => rfq && void serverAct(() => awardRfqOnServer(rfq.id, chosen, reason), r => `Awarded. Draft purchase order ${r.po.docNo} raised at the quoted prices; confirm it from Purchase Orders.`).then(r => { if (r) { setReason(''); setPick(''); void reload() } })
   return (
     <div>
       <PageHeader title="Supplier Quotes (RFQ)" subtitle={<span className="muted">Requests for quotation sent to several suppliers, with their prices compared side by side.</span>}
-        actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ wh: whs[0]?.id ?? '', due: addDays(today(), 3), sups: idx.data.suppliers.filter(s => !s.internal).slice(0, 3).map(s => s.id), lines: [] }); setOpen(null) }} data-testid="rfq-new">New request for quotation</Btn> : undefined} />
+        actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(rfqBlank()); setOpen(null) }} data-testid="rfq-new">New request for quotation</Btn> : undefined} />
       {form && <Section title="New request for quotation" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
           <Field label="Deliver to"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="rfq-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
@@ -132,7 +133,7 @@ export function ServerSupplierQuotesPage() {
           <Field label="Suppliers" wide><SupplierChips value={form.sups} onChange={sups => setForm({ ...form, sups })} testid="rfq-sups" /></Field>
         </div>
         <LineEditor side="buy" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy || form.sups.length < 2} onClick={save} data-testid="rfq-save">Send to suppliers</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || form.sups.length < 2} onClick={save} data-testid="rfq-save">Send to suppliers</Btn><FormCtl dirty={JSON.stringify(form) !== JSON.stringify(rfqBlank())} onReset={() => setForm(rfqBlank())} onCancel={() => setForm(null)} /></div>
       </Section>}
       {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="rfq-panel">
@@ -259,7 +260,7 @@ export function ServerLcPage() {
           <Field label="Incoterm"><select value={f.incoterm} onChange={set('incoterm')}>{['FOB', 'CFR', 'CIF', 'EXW', 'FCA'].map(x => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Port of discharge"><input value={f.port} onChange={set('port')} /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy || !f.supplierId || !f.bankRef.trim() || !(Number(f.amountFx) > 0)} onClick={save} data-testid="lcf-save">Open LC</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || !f.supplierId || !f.bankRef.trim() || !(Number(f.amountFx) > 0)} onClick={save} data-testid="lcf-save">Open LC</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(blank())} onReset={() => setF(blank())} onCancel={() => setF(null)} /></div>
       </Section>}
 
       {settle && lc && <Section title={`Settle ${lc.docNo}: the bank pays ${lc.supplierName}`} actions={<Btn onClick={() => setSettle(null)}>Cancel</Btn>}>

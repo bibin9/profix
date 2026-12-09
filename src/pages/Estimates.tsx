@@ -9,7 +9,7 @@ import { suggestRates } from '../lib/ai'
 import { DrawingTakeoff } from './AiTools'
 import { AiBadge, takeFocus } from '../components/AiBadge'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, PageHeader, Section, Field, StatusBadge, EmptyState } from '../components/ui'
+import { Btn, PageHeader, Section, Field, StatusBadge, EmptyState, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtNum, today, cx } from '../lib/util'
 import { estimateOnServer, saveEstimateOnServer, estimateStepOnServer } from '../lib/server'
@@ -63,7 +63,7 @@ export function EstimatesPage() {
           <Field label="Trade"><select value={nw.trade} onChange={x => setNw({ ...nw, trade: x.target.value as Trade })} data-testid="estf-trade">{TRADES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
           <Field label="Site"><input value={nw.site} onChange={x => setNw({ ...nw, site: x.target.value })} /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={create} data-testid="estf-save">Start estimate</Btn><Btn onClick={() => setNw(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={create} data-testid="estf-save">Start estimate</Btn><FormCtl dirty={!!(nw.customerId || nw.title || nw.site || nw.trade !== 'mep')} onReset={() => setNw({ customerId: '', title: '', trade: 'mep', site: '' })} /><Btn onClick={() => setNw(null)}>Cancel</Btn></div>
       </Section>}
       <Section title="Estimates">
         <DataTable compact cols={[{ key: 'no', label: 'Estimate' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'title', label: 'Job' }, { key: 'trade', label: 'Trade' }, { key: 'sell', label: 'Price', type: 'aed' }, { key: 'margin', label: 'Margin %', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]}

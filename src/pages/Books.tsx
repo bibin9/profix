@@ -7,7 +7,7 @@ import { invoiceBalance } from '../lib/engine'
 import { bankRuleOnServer, moveBankRuleOnServer, toggleBankRuleOnServer, partyAdvanceOnServer, applyPartyAdvanceOnServer, refundCustomerAdvanceOnServer, recurringOnServer, runRecurringOnServer, recurringStatusOnServer, skipRecurringOnServer } from '../lib/server'
 import { useRun } from '../lib/useRun'
 import { DataTable } from '../components/DataTable'
-import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
+import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
 
@@ -167,7 +167,8 @@ export function CustomerAdvancesPage() {
   const custs = d.customers.filter(c => !c.internal && c.id !== 'c-walkin')
   // on the server an advance not for an order needs its branch: the one in view, else the user's first
   const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
-  const [f, setF] = useState({ customerId: custs[0]?.id ?? '', amount: '', bankAccount: '1110', ref: '', note: '', soId: '', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
+  const cadvBlank = () => ({ customerId: custs[0]?.id ?? '', amount: '', bankAccount: '1110', ref: '', note: '', soId: '', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
+  const [f, setF] = useState(cadvBlank)
   const received = (id: string) => { setAdd(false); setSel(id); setF({ ...f, amount: '', ref: '', note: '' }) }
   const receive = () => {
     if (server) { void serverAct(() => partyAdvanceOnServer('customer', { partyId: f.customerId, orderId: f.soId || undefined, branchId: f.branchId, amount: Number(f.amount), bankAccount: f.bankAccount, ref: f.ref, note: f.note }),
@@ -208,7 +209,7 @@ export function CustomerAdvancesPage() {
           <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder="e.g. TT 88412 or cheque number" data-testid="cadv-ref" /></Field>
           <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. 30% deposit on the hotel order" /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={receive} data-testid="cadv-save">Record advance</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={receive} data-testid="cadv-save">Record advance</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(cadvBlank())} onReset={() => setF(cadvBlank())} /><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
       {a && <Section title={<>{a.no} · {cust(a.customerId)} <Badge tone={retLeft(a) > 0 ? 'amber' : 'green'}>{retLeft(a) > 0 ? `${fmtAED(retLeft(a))} unused` : 'Used up'}</Badge></>} actions={<Btn onClick={() => { setSel(null); setRefund(null) }}>Close</Btn>}>
         <div data-testid="cadv-detail">

@@ -8,7 +8,7 @@ import { billBalance } from '../lib/accounting'
 import { CURRENCIES, rateOn, fmtFx } from '../lib/currency'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, FormCtl } from '../components/ui'
 import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 
 type Form = { supplierId: string; poId: string; bankAccount: string; bankRef: string; currency: string; amountFx: string; rate: string; marginPct: string; charges: string; terms: 'sight' | 'usance'; usanceDays: string; lastShipment: string; expiry: string; incoterm: string; port: string }
@@ -65,7 +65,7 @@ function DemoLcPage() {
           <Field label="Incoterm"><select value={f.incoterm} onChange={set('incoterm')}>{['FOB', 'CFR', 'CIF', 'EXW', 'FCA'].map(x => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Port of discharge"><input value={f.port} onChange={set('port')} /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="lcf-save">Open LC</Btn><Btn onClick={() => setF(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="lcf-save">Open LC</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(blank())} onReset={() => setF(blank())} /><Btn onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
 
       {settle && (() => { const lc = lcFor(settle.id); const bs = billsFor(lc); const b = d.bills.find(x => x.id === settle.billId); const pay = b ? Math.min(billBalance(b), lc.amount) : 0; const rest = Math.max(0, pay - Math.min(lc.margin, pay))

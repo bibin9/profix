@@ -6,7 +6,7 @@ import { useApp } from '../lib/store'
 import { countSheet, postStockCount, tracking, expirySummary, landedReceipts } from '../lib/stock'
 import { stockCountOnServer, serialsOnServer, type SSerial } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
+import { Btn, PageHeader, Section, StatusBadge, EmptyState, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
 
@@ -55,7 +55,7 @@ export function StockCountPage() {
   return (
     <div>
       <PageHeader title="Stock Count" subtitle={<span className="muted">Count what is on the shelves; the differences become gains or losses in one posting. {last ? `Last counted ${fmtDate(last.date)} (${last.no}).` : 'Not counted yet.'}</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} disabled={busy || !entered.length} onClick={server ? postOnServer : post} data-testid="count-post">Post count ({entered.length} counted)</Btn></>} />
+        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} disabled={busy || !entered.length} onClick={server ? postOnServer : post} data-testid="count-post">Post count ({entered.length} counted)</Btn>{Object.keys(counts).length > 0 && <FormCtl onReset={() => setCounts({})} />}</>} />
       <div className="toolbar slim">
         <label className="tf"><span>Warehouse</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => { setWh(v); setCounts({}) }} testid="count-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
         <label className="tf"><span>Find or scan</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="SKU, name or barcode" /></label>
