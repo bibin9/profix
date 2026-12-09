@@ -62,9 +62,10 @@ export const editionHidesPage = (c: CompanyProfile, m: ModuleId, p: string) =>
   !(ON_SERVER && editionOf(c) === 'business' && pageKey(m, p) === 'finance:group') && EDITION_HIDES[editionOf(c)].includes(pageKey(m, p))
 /** Screens whose saving has not moved to the server yet: the server build leaves them out of every menu, list and link
  *  until each is built there, so no one fills in a form that cannot be saved (UI gap audit, the Owner's choice, 9 Dec).
- *  The offline demo keeps them all. Bank Rules stays: the client asked for that screen by name on 8 Dec. */
-export const NOT_ON_SERVER = ['procurement:landed-costs', 'procurement:advances', 'finance:customer-advances', 'finance:recurring', 'finance:amortization',
-  'hr:claims', 'hr:recruitment', 'projects:estimates', 'crm:leads', 'crm:activities', 'crm:campaigns', 'crm:contacts']
+ *  The offline demo keeps them all. Bank Rules stays: the client asked for that screen by name on 8 Dec.
+ *  Built on the server since (9 Dec) and back in the build: landed costs, supplier and customer advances, recurring,
+ *  amortization, expense claims and recruitment. */
+export const NOT_ON_SERVER = ['projects:estimates', 'crm:leads', 'crm:activities', 'crm:campaigns', 'crm:contacts']
 export const serverLacksPage = (m: ModuleId, p: string) => ON_SERVER && NOT_ON_SERVER.includes(pageKey(m, p))
 export const companyHidesPage = (c: CompanyProfile, m: ModuleId, p: string) => (c.hiddenPages ?? []).includes(pageKey(m, p)) || editionHidesPage(c, m, p) || countryHidesPage(c, pageKey(m, p)) || serverLacksPage(m, p)
 /** Screens and modules to switch off for a set of industries. */
