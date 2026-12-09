@@ -10,6 +10,7 @@ import type { CustomerAdvance, RecurringProfile, RecurKind, Frequency, RecurInpu
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
+import type { JobOpening, Applicant } from './talent'
 import { DEFAULT_UNITS } from './units'
 import type { JournalEntry, SourceKind } from './accounting'
 
@@ -261,6 +262,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     recurring: safe(api<SRecurring[]>('GET', '/recurring'), []),
     amortizations: safe(api<SAmortization[]>('GET', '/amortizations'), []),
     claims: safe(api<SClaim[]>('GET', '/expense-claims'), []),
+    recruit: safe(api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
   }
@@ -437,11 +439,31 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.recurring = (await early.recurring).map(mapRecurring)
   d.amortizations = (await early.amortizations).map(mapAmortization)
   d.claims = (await early.claims).map(mapClaim)
+  const recruit = await early.recruit
+  if (recruit) { d.jobOpenings = recruit.openings.map(mapJob); d.applicants = recruit.applicants.map(mapApplicant) }
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- recruitment ---------------- */
+export interface SJob { id: string; no: string; title: string; department: string; branchId: string; positions: number; payMin: string; payMax: string; minYears: number; skills: string[]; description: string
+  status: JobOpening['status']; opened: string; createdBy: string | null; hired: number }
+export interface SApplicant { id: string; jobId: string; name: string; nationality: string; email: string; phone: string; source: Applicant['source']; applied: string; years: number; skills: string[]; expected: string
+  stage: Applicant['stage']; ivDate: string | null; ivWith: string | null; ivScore: number | null; ivNote: string | null; offerBasic: string | null; offerHousing: string | null; offerTransport: string | null
+  offerJoin: string | null; offerSent: string | null; rejectReason: string | null; empId: string | null; empNo: string | null }
+export const mapJob = (j: SJob): JobOpening => ({ id: j.id, no: j.no, title: j.title, department: j.department, branchId: j.branchId, positions: j.positions, payMin: n(j.payMin), payMax: n(j.payMax), minYears: j.minYears,
+  skills: j.skills, description: j.description, status: j.status, opened: j.opened, by: j.createdBy ?? '' })
+export const mapApplicant = (a: SApplicant): Applicant => ({ id: a.id, jobId: a.jobId, name: a.name, nationality: a.nationality, email: a.email, phone: a.phone, source: a.source, applied: a.applied, years: a.years,
+  skills: a.skills, expected: n(a.expected), stage: a.stage,
+  ...(a.ivDate ? { interview: { date: a.ivDate, with: a.ivWith ?? '', ...(a.ivScore ? { score: a.ivScore } : {}), ...(a.ivNote ? { note: a.ivNote } : {}) } } : {}),
+  ...(a.offerJoin ? { offer: { basic: n(a.offerBasic), housing: n(a.offerHousing), transport: n(a.offerTransport), joinDate: a.offerJoin, sentOn: a.offerSent ?? '' } } : {}),
+  ...(a.rejectReason ? { rejectReason: a.rejectReason } : {}), ...(a.empId ? { empId: a.empId } : {}) })
+export const jobOnServer = (b: Omit<JobOpening, 'id' | 'no' | 'status' | 'opened' | 'by'>) => api<SJob>('POST', '/job-openings', { ...b, payMin: dec(b.payMin, 2), payMax: dec(b.payMax, 2) })
+export const jobStatusOnServer = (id: string, status: JobOpening['status']) => api<SJob>('POST', `/job-openings/${id}/status`, { status })
+export const applicantOnServer = (jobId: string, b: Omit<Applicant, 'id' | 'jobId' | 'stage' | 'applied'>) => api<SApplicant>('POST', `/job-openings/${jobId}/applicants`, { ...b, expected: dec(b.expected, 2) })
+export const applicantStepOnServer = (id: string, step: 'shortlist' | 'interview' | 'score' | 'offer' | 'hire' | 'reject', body: object = {}) => api<SApplicant>('POST', `/applicants/${id}/${step}`, body)
 
 /* ---------------- expense claims ---------------- */
 export interface SClaim { id: string; no: string; empId: string; empName: string; branchId: string; date: string; status: ExpenseClaim['status']; subtotal: string; vat: string; total: string; createdBy: string | null
