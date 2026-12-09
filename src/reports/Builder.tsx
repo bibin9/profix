@@ -320,11 +320,15 @@ export function ReportLibrary() {
     else if ('preset' in t) builderLink({ ...t.preset, name: e.name })
   }
   const match = (e: LibEntry) => !q || `${e.name} ${e.erp ?? ''} ${e.what}`.toLowerCase().includes(q.toLowerCase())
-  const total = LIBRARY.reduce((s, a) => s + a.reports.length, 0)
-  const ready = LIBRARY.reduce((s, a) => s + a.reports.filter(r => !('later' in r.target)).length, 0)
+  // counts come from the same areas and entries the page shows: an entry that is "later" or switched off is not ready (UAT-003)
+  const isReady = (e: LibEntry) => !('later' in e.target) && !('page' in e.target && !pageOk(e.target.page[0], e.target.page[1]))
+  const areas = LIBRARY.filter(a => ok(a.module))
+  const shownAll = areas.flatMap(a => a.reports.filter(match))
+  const total = shownAll.length
+  const ready = shownAll.filter(isReady).length
   return (
     <div className="report library">
-      <PageHeader title="All reports" subtitle={<span className="muted">{ready} of {total} standard reports ready, by area. Anything not here can be built in the report builder.</span>}
+      <PageHeader title="All reports" subtitle={<span className="muted" data-testid="lib-count">{ready} of {total} {q ? 'matching ' : ''}standard reports ready{total > ready ? `, ${total - ready} off` : ''}, by area. Anything not here can be built in the report builder.</span>}
         actions={<><input className="lib-search" placeholder="Find a report…" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a report" data-testid="lib-search" />
           <Btn variant="primary" icon={<Wand2 size={16} />} onClick={() => builderLink({ source: 'sales-invoices', columns: sourceById('sales-invoices')!.defaults, conds: [], groupBy: '', chart: 'none' })} data-testid="lib-builder">Report builder</Btn></>} />
       {saved.length > 0 && (
@@ -338,14 +342,14 @@ export function ReportLibrary() {
         </section>
       )}
       <div className="lib-grid">
-        {LIBRARY.filter(a => ok(a.module)).map(a => {
+        {areas.map(a => {
           const all = a.reports.filter(match)
           if (!all.length) return null
           const folded = !q && all.length > MAIN_REPORTS + 1 && !more.includes(a.area)
           const list = folded ? all.slice(0, MAIN_REPORTS) : all
           return (
             <section key={a.area} className="card lib-area" data-testid={`lib-area-${a.module}`}>
-              <h3>{a.area} <span className="small muted">{a.reports.filter(r => !('later' in r.target)).length} ready</span></h3>
+              <h3>{a.area} <span className="small muted" data-testid={`lib-area-count-${a.module}`}>{all.filter(isReady).length} ready{all.some(r => !isReady(r)) ? ` · ${all.filter(r => !isReady(r)).length} off` : ''}</span></h3>
               <ul className="lib-list">
                 {list.map(e => {
                   const later = 'later' in e.target ? e.target.later : ''
