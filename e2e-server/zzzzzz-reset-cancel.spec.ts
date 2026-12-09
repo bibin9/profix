@@ -46,7 +46,7 @@ const PANELS: [string, string, string, string][] = [
   ['layla', 'inventory/transfers', 'New transfer', 'transfer-owner'], ['yousuf', 'inventory/transfers', 'New transfer', 'transfer-warehouse'],
   ['layla', 'inventory/entries', 'Material issue', 'material-issue-owner'], ['yousuf', 'inventory/entries', 'Material issue', 'material-issue-warehouse'],
   ['layla', 'inventory/damage', 'New damage entry', 'damage-owner'], ['yousuf', 'inventory/damage', 'New damage entry', 'damage-warehouse'],
-  ['layla', 'projects/timesheets', 'Log time', 'timesheet-owner'], ['mariam', 'projects/timesheets', 'Log time', 'timesheet-hr'],
+  ['layla', 'projects/list', 'New project', 'project-owner'], ['layla', 'projects/service', 'New service call', 'service-call-owner'],
 ]
 
 for (const [who, path, entry, name] of PANELS) {
@@ -98,6 +98,32 @@ for (const [who, path, entry, name] of PANELS) {
     await expect(page.locator('aside.drawer')).toHaveCount(0)
   })
 }
+
+test('owner, then HR: Log time has Reset and Cancel once there is an open project to log against', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/projects/list')
+  await page.getByTestId('project-new').click()
+  await page.getByTestId('project-name').fill('Reset check fit-out')
+  await page.getByTestId('project-customer').selectOption({ index: 2 })
+  await page.getByTestId('project-value').fill('12000')
+  await page.getByTestId('project-save').click()
+  await expect(page.locator('.toast').last()).not.toHaveClass(/err/)
+  await page.keyboard.press('Escape')
+  for (const who of ['layla', 'mariam']) {
+    await signIn(page, who)
+    await page.goto('/#/projects/timesheets')
+    await page.getByTestId('time-new').click()
+    const foot = top(page).locator('.drawer-foot')
+    expect((await foot.locator('button').allInnerTexts()).slice(-3)).toEqual(['Save', 'Reset', 'Cancel'])
+    await top(page).getByTestId('time-hours').fill('3')
+    await shot(page, `rc-timesheet-${who}-filled`)
+    await foot.getByTestId('form-reset').click()
+    await page.getByTestId('reset-yes').click()
+    await expect(top(page).getByTestId('time-hours')).toHaveValue('8') // back to the form's starting value
+    await top(page).getByTestId('form-cancel').click()
+    await expect(page.locator('aside.drawer')).toHaveCount(0)
+  }
+})
 
 test('saved documents and "+ New" master popups do not get Reset or Cancel', async ({ page }) => {
   await signIn(page, 'layla')
