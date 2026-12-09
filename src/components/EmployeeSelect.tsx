@@ -26,12 +26,17 @@ export function EmployeeSelect({ value, onChange, employees, none, testid, branc
       {value && !employees.some(e => e.id === value) && <option value={value}>Just added…</option>}
       {ok && <option value={NEW_EMPLOYEE}>+ New employee…</option>}
     </select>
-    {adding && createPortal(
-      <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') setAdding(false) }}>
-        <div className="drawer-backdrop" onClick={() => setAdding(false)} />
-        <div className="modal emp-modal" role="dialog" aria-modal="true" aria-label="New employee" data-testid={`${testid}-new-emp`}>
-          <EmployeeForm initial={blankEmp(branch)} users={[]} onClose={() => setAdding(false)} onSaved={id => { setAdding(false); onChange(id) }} />
-        </div>
-      </div>, document.body)}
+    {adding && <EmployeePopup branch={branch} testid={`${testid}-new-emp`} onClose={() => setAdding(false)} onSaved={id => { setAdding(false); onChange(id) }} />}
   </>
+}
+
+/** The full new-employee form as a popup over the document (UI gap audit, 9 Dec): what was typed underneath stays. */
+export function EmployeePopup({ branch, testid, onClose, onSaved }: { branch: string; testid: string; onClose: () => void; onSaved: (id: string) => void }) {
+  return createPortal(
+    <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+      <div className="drawer-backdrop" onClick={onClose} />
+      <div className="modal emp-modal" role="dialog" aria-modal="true" aria-label="New employee" data-testid={testid}>
+        <EmployeeForm initial={blankEmp(branch)} users={[]} onClose={onClose} onSaved={onSaved} />
+      </div>
+    </div>, document.body)
 }

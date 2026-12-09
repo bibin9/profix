@@ -359,7 +359,7 @@ export function OpeningBalancesPage() {
       <PageHeader title="Opening Balances" subtitle={<span className="muted">Moving from another system? Enter balances on your go-live date: bank, assets, loans and equity by account, and what each customer owes you and you owe each supplier (party-wise, or invoice by invoice).</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={post} data-testid="ob-post">Post opening balances</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>Go-live date</span><input type="date" value={p.date} max={server ? today() : undefined} onChange={e => setP(x => ({ ...x, date: e.target.value }))} data-testid="ob-date" /></label>
-        {server && myBranches.length > 1 && <label className="tf"><span>Branch</span><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+        {server && myBranches.length > 1 && <label className="tf"><span>Branch</span><MasterSelect kind="branch" newOnServer value={branchId} onChange={v => setBranchId(v)} testid="ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></label>}
         <div className={cx('ob-check', chk.toEquity === 0 ? 'ok' : 'warn')} data-testid="ob-check"><span>Debits {fmtAED(chk.dr)}</span><span>Credits {fmtAED(chk.cr)}</span><b>{chk.toEquity === 0 ? 'Balanced' : `${fmtAED(Math.abs(chk.toEquity))} goes to Opening Balance Equity`}</b></div></div>
       <div className="two-col">
         <Section title="Account balances" className="ob-accounts">

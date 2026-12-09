@@ -9,8 +9,7 @@ import { WorkflowBar } from '../components/Customize'
 import { addAsset, disposeAsset, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, submitClaim, decideClaim, payClaim } from '../lib/control'
 import { ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2 } from '../lib/util'
-import { EmployeeForm } from '../pages/ServerHr'
-import { blankEmp } from '../lib/empform'
+import { EmployeePopup } from '../components/EmployeeSelect'
 import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer, assetOnServer, disposeAssetOnServer } from '../lib/server'
 
 export function AssetView({ id }: { id: string }) {
@@ -144,12 +143,12 @@ export function ClaimNew() {
       footer={<Actions><span>Total {fmtAED(total)}</span><Btn perm={['hr', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="claim-save">Submit claim</Btn></Actions>}>
       <Field label="Employee" hint={server && srvEmps && !srvEmps.length ? (newEmpOk ? 'No current employees in your branches yet: choose + New employee.' : 'No current employees in your branches yet: add them under HR › Employees.') : undefined}><select value={empId} onChange={e => { if (e.target.value === NEW_EMP) setNewEmp(true); else setEmp(e.target.value) }} data-testid="claim-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}{newEmpOk && <option value={NEW_EMP}>+ New employee…</option>}</select></Field>
       {/* a new employee is added right here, over the claim: the lines typed so far stay, and the new employee is picked (UI gap audit, 9 Dec) */}
-      {newEmp && <div data-testid="claim-new-emp"><EmployeeForm initial={blankEmp(prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')} users={[]} onClose={() => setNewEmp(false)}
-        onSaved={id => { setNewEmp(false); void claimEmployeesOnServer().then(r => { setSrvEmps(r); setEmp(id) }, () => setEmp(id)) }} /></div>}
+      {newEmp && <EmployeePopup testid="claim-new-emp" branch={prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''} onClose={() => setNewEmp(false)}
+        onSaved={id => { setNewEmp(false); void claimEmployeesOnServer().then(r => { setSrvEmps(r); setEmp(id) }, () => setEmp(id)) }} />}
       <table className="dt jv-table"><thead><tr><th>What for</th><th>Account</th><th className="num">Amount (before VAT)</th><th>Tax invoice</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
           <td><input value={l.description} onChange={e => set(i, 'description', e.target.value)} placeholder="Taxi to customs" data-testid={`claim-desc-${i}`} aria-label={`Description line ${i + 1}`} /></td>
-          <td><select value={l.account} onChange={e => set(i, 'account', e.target.value)} aria-label={`Account line ${i + 1}`} data-testid={`claim-acc-${i}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
+          <td><MasterSelect kind="account" accountType="Expense" newOnServer noOpen value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`} testid={`claim-acc-${i}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
           <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.amount} onChange={e => set(i, 'amount', e.target.value)} data-testid={`claim-amt-${i}`} aria-label={`Amount line ${i + 1}`} /></td>
           <td><input type="checkbox" checked={l.withVat} onChange={e => set(i, 'withVat', e.target.checked)} aria-label={`VAT line ${i + 1}`} data-testid={`claim-vat-${i}`} /></td>
           <td>{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>

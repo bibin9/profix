@@ -75,11 +75,13 @@ export const DrawerTop = createContext(true)
 export const DrawerFull = createContext(false)
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
   /** With quick: a larger popup, for the full form of a record opened from a document (More details). */
   big?: boolean
   /** Unsaved entries in it: Esc, the backdrop and Close ask before throwing them away (UAT review F13). */
-  dirty?: boolean }) {
+  dirty?: boolean
+  /** A master's own New form (not a "+ New" popup): Cancel beside its Save, which asks first if something was typed (audit 9 Dec). */
+  cancel?: boolean }) {
   const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll, toasts } = useApp()
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
   const reset = useContext(DrawerReset)
@@ -145,6 +147,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
           <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div></div></footer>
+          : cancel ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
+            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div></div></footer>
           : footer && <footer className="drawer-foot">{footer}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
