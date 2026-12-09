@@ -6,6 +6,8 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, notFound, badRequest, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
+import { today as localToday } from '../stock.js'
+const daysBefore = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10)
 
 /* E-invoicing on the server (full test 9 Dec). The owner chose "ready to send, no fake sending": the server keeps the ASP the
    company appointed, the seller details every PINT AE e-invoice needs (trade licence, legal name, address, emirate), the
@@ -216,7 +218,7 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
     requirePerm(p, 'finance', 'view')
     return withCompany(db, p.companyId, async tx => {
       const s = await settingsOf(tx, p.companyId)
-      const from = s?.goLive ?? new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+      const from = s?.goLive ?? daysBefore(localToday(), 30)
       const checked = await payloads(tx, p, s, await docs(tx, p, from))
       const used = new Set(checked.map(c => c.customer.id))
       const custs = (await tx.query<Cust>(`${CUST_SQL} AND active ORDER BY name`, [p.companyId])).rows
@@ -305,10 +307,11 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
   const Range = z.object({ from: z.string().regex(dateRe).optional(), to: z.string().regex(dateRe).optional() })
   async function tallyXml(tx: Tx, p: Principal, q: z.infer<typeof Range>) {
     const s = await settingsOf(tx, p.companyId)
-    const today = new Date().toISOString().slice(0, 10)
+    // the company's own date (Dubai), not UTC: from midnight to 4 am the UTC date is still yesterday, and today's invoices were left out
+    const today = localToday()
     const goLive = s?.goLive ?? null
     // never before go-live: a document dated earlier is not an e-invoice
-    let from = q.from ?? goLive ?? new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+    let from = q.from ?? goLive ?? daysBefore(today, 30)
     if (goLive && from < goLive) from = goLive
     const to = q.to ?? today
     if (to < from) throw badRequest('The "to" date is before the "from" date.')
