@@ -14,6 +14,7 @@ import { Btn, PageHeader, Section, Field, Badge, StatusBadge, FormCtl } from '..
 import { History } from '../components/Approvals'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
+import { EmployeePopup } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
 
 /* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
@@ -313,8 +314,8 @@ export function ServerLeavePage() {
           <Field label="Last day"><input type="date" value={form.to} min={form.from} onChange={e => setForm({ ...form, to: e.target.value })} data-testid="lv-to" /></Field>
           <Field label={form.type === 'Sick' ? 'Medical certificate' : 'Note'} wide required={form.type === 'Sick'}><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} data-testid="lv-note" /></Field>
         </div>
-        {newEmp && <div data-testid="lv-new-emp"><EmployeeForm initial={blankEmp(prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')} users={[]} onClose={() => setNewEmp(false)}
-          onSaved={id => { setNewEmp(false); void employeesOnServer().then(r => { setEmps(r.rows); setForm(f => f && { ...f, empId: id }) }, () => setForm(f => f && { ...f, empId: id })) }} /></div>}
+        {newEmp && <EmployeePopup testid="lv-new-emp" branch={prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''} onClose={() => setNewEmp(false)}
+          onSaved={id => { setNewEmp(false); void employeesOnServer().then(r => { setEmps(r.rows); setForm(f => f && { ...f, empId: id }) }, () => setForm(f => f && { ...f, empId: id })) }} />}
         <div className="inline-form"><Btn variant="primary" disabled={busy || !form.empId || (form.type === 'Sick' && !form.note.trim())} onClick={() => void serverAct(() => createLeaveOnServer(form), r => `${r.docNo}: ${n(r.days)} working days of ${r.type.toLowerCase()} leave requested for ${r.name}.`).then(r => { if (r) { setForm(null); setTab('Requested'); setOpen(r.id); void reload() } })} data-testid="lv-save">Request leave</Btn><FormCtl dirty={JSON.stringify(form) !== JSON.stringify(lvBlank())} onReset={() => setForm(lvBlank())} onCancel={() => setForm(null)} /></div>
       </Section>}
       {l && !form && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>

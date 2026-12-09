@@ -15,6 +15,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-submit').click()
   await expect(page.getByTestId('user-menu')).toBeVisible()
 }
+const post = async (page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<Record<string, unknown>> }
 const top = (page: Page) => page.locator('aside.drawer').last()
 const MARK = 'Reset check 4417'
 const NUM = '4417.25'
@@ -33,7 +34,7 @@ const PANELS: [string, string, string, string][] = [
   ['layla', 'sales/quotations', 'New quotation', 'quotation-owner'], ['aisha', 'sales/quotations', 'New quotation', 'quotation-sales'],
   ['layla', 'sales/orders', 'New sales order', 'sales-order-owner'], ['aisha', 'sales/orders', 'New sales order', 'sales-order-sales'],
   ['layla', 'sales/invoices', 'New invoice', 'invoice-owner'], ['aisha', 'sales/invoices', 'New invoice', 'invoice-sales'],
-  ['layla', 'sales/returns', 'New sales return', 'sales-return-owner'], ['yousuf', 'sales/returns', 'New sales return', 'sales-return-warehouse'],
+  ['layla', 'sales/returns', 'New sales return', 'sales-return-owner'], ['arjun', 'sales/returns', 'New sales return', 'sales-return-finance'],
   ['layla', 'crm/pipeline', 'New deal', 'deal-owner'], ['aisha', 'crm/pipeline', 'New deal', 'deal-sales'],
   ['layla', 'procurement/orders', 'New purchase order', 'po-owner'], ['arjun', 'procurement/orders', 'New purchase order', 'po-finance'],
   ['layla', 'procurement/returns', 'New purchase return', 'purchase-return-owner'], ['yousuf', 'procurement/returns', 'New purchase return', 'purchase-return-warehouse'],
@@ -58,7 +59,16 @@ for (const [who, path, entry, name] of PANELS) {
     const pick = page.getByTestId('pick-list')
     const picker = top(page).getByTestId('pick-filter')
     if (await picker.isVisible({ timeout: 1500 }).catch(() => false)) {
-      test.skip(!(await pick.isVisible()), 'nothing to return in this database yet (the full run makes invoices and orders first)')
+      if (!(await pick.isVisible())) {
+        // nothing to return yet in this database: the Owner posts a delivered invoice, or receives a Sharjah PO, then the role opens the return again
+        await signIn(page, 'layla')
+        if (path === 'sales/returns') await post(page, '/sales-invoices', { customerId: 'c4', wh: 'WH-SHJ', deliver: true, lines: [{ sku: 'LED-12', qty: 2 }] })
+        else { const po = await post(page, '/purchase-orders', { supplierId: 's1', wh: 'WH-SHJ', lines: [{ sku: 'LED-18', qty: 5, unitPrice: '29' }] }); await post(page, `/purchase-orders/${po.id}/confirm`, {}); await post(page, `/purchase-orders/${po.id}/receive`, {}) }
+        await signIn(page, who)
+        await page.goto('/#/' + path)
+        await page.locator('main').getByRole('button', { name: entry, exact: true }).first().click()
+      }
+      await expect(pick).toBeVisible()
       await pick.locator('tbody tr').first().click()
     }
     const foot = top(page).locator('.drawer-foot')
@@ -242,10 +252,13 @@ test('warehouse: stock count offers Reset only once something is counted', async
 })
 
 test('warehouse: packing a delivery has Reset and Cancel', async ({ page }) => {
+  // a Sharjah delivery waiting to be packed, made here so the check never depends on what ran before
+  await signIn(page, 'layla')
+  const inv = await post(page, '/sales-invoices', { customerId: 'c4', wh: 'WH-SHJ', deliver: true, lines: [{ sku: 'LED-12', qty: 1 }] }) as { delivery: { docNo: string } }
   await signIn(page, 'yousuf')
   await page.goto('/#/sales/packages')
-  const pack = page.getByTestId('pkg-queue').locator('[data-testid^="pkg-pack-"]').first()
-  test.skip(!(await pack.isVisible({ timeout: 3000 }).catch(() => false)), 'no delivery waiting to be packed in this database')
+  const pack = page.getByTestId(`pkg-pack-${inv.delivery.docNo}`)
+  await expect(pack).toBeVisible()
   await pack.click()
   await page.getByTestId('pkg-notes').fill(MARK)
   await page.getByTestId('pkg-weight').fill('4')
@@ -258,15 +271,18 @@ test('warehouse: packing a delivery has Reset and Cancel', async ({ page }) => {
   await expect(page.getByTestId('pkg-save')).toHaveCount(0)
 })
 
-test('owner: a new inter-company charge has Reset beside Cancel and Raise charge', async ({ page }) => {
+test('owner: a new inter-company charge has Raise charge, Reset and Cancel in the same order as every panel', async ({ page }) => {
   await signIn(page, 'layla')
+  // a sister company the Owner may post to, made here if the group has none yet
+  const g = await (await page.request.get('/api/interco')).json() as { companies: { actions: string[] }[] }
+  if (!g.companies.some(c => c.actions.includes('charge'))) await post(page, '/companies', { name: `Marwa Coast Logistics ${Date.now().toString(36).slice(-4)}`, branch: { code: 'jaf', name: 'Jebel Ali', city: 'Dubai' } })
   await page.goto('/#/finance/group')
   const nw = page.getByTestId('icx-new')
-  test.skip(!(await nw.isVisible({ timeout: 3000 }).catch(() => false)), 'no other company in the group in this database')
+  await expect(nw).toBeVisible()
   await nw.click()
   await page.getByTestId('icx-memo').fill(MARK)
   await page.getByTestId('icx-net').fill('100')
-  await expect(page.locator('.modal-actions').first().locator('button')).toHaveText(['Cancel', 'Reset', 'Raise charge'])
+  await expect(page.locator('.modal-actions').first().locator('button')).toHaveText(['Raise charge', 'Reset', 'Cancel']) // the same order as every side panel: Save, Reset, Cancel (9 Dec)
   await page.getByTestId('form-reset').click()
   await page.getByTestId('reset-yes').click()
   await expect(page.getByTestId('icx-memo')).toHaveValue('')

@@ -51,7 +51,8 @@ test('finance: a receipt dated before the invoice it ticks is refused with the r
   expect(r.status(), await r.text()).toBe(200)
   const inv = await r.json() as { docNo: string }
   await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
-  await page.keyboard.press('F6')
+  // right after a reload the books are still loading and the voucher keys wait for them: press F6 until the receipt opens
+  await expect(async () => { await page.keyboard.press('F6'); await expect(page.getByTestId('rcpt-customer')).toBeVisible({ timeout: 1500 }) }).toPass({ timeout: 20_000 })
   await page.getByTestId('rcpt-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId(`rcpt-tick-${inv.docNo}`).check()
   const date = page.getByRole('dialog').locator('input[type=date]').first()

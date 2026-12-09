@@ -36,7 +36,9 @@ for (const [who, role] of [['layla', 'owner'], ['arjun', 'finance'], ['aisha', '
     const problems: string[] = []
     for (const path of screens()) {
       errors.length = 0
-      await page.goto(`/#/${path}`)
+      // move the way a person does, through the menu address, not a full reload: a reload refetches the whole books
+      // (about 63 requests), and 120 reloads in three minutes run past the server's per-session request budget (429)
+      await page.evaluate(h => { location.hash = h }, `#/${path}`)
       await page.locator('main h1, main .empty, main [data-testid]').first().waitFor({ timeout: 8000 }).catch(() => { /* a screen the role cannot open */ })
       await page.waitForTimeout(250)
       const old: string[] = []

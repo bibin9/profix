@@ -12,6 +12,7 @@ import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { AiBadge } from '../components/AiBadge'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { MasterSelect } from '../components/MasterSelect'
 import { jobOnServer, jobStatusOnServer, applicantOnServer, applicantStepOnServer, appraisalsOnServer, appraisalCycleOnServer, closeAppraisalCycleOnServer, appraisalGoalsOnServer, appraisalSelfOnServer, appraisalManagerOnServer, appraisalRiseOnServer, employeesOnServer, type SApprCycle, type SAppraisal, type SEmployeeRow } from '../lib/server'
 
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean)
@@ -59,7 +60,7 @@ export function RecruitmentPage() {
         <div className="form-grid" data-testid="rec-job-form">
           <Field label="Job title"><input value={jf.title} onChange={e => setJf({ ...jf, title: e.target.value })} placeholder="e.g. Accountant" data-testid="rec-job-title" /></Field>
           <Field label="Department"><select value={jf.department} onChange={e => setJf({ ...jf, department: e.target.value })}>{DEPARTMENTS.map(x => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Branch"><select value={jf.branchId} onChange={e => setJf({ ...jf, branchId: e.target.value })} data-testid="rec-job-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Branch"><MasterSelect kind="branch" newOnServer value={jf.branchId} onChange={v => setJf({ ...jf, branchId: v })} testid="rec-job-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="People to hire"><input value={jf.positions} onChange={e => setJf({ ...jf, positions: e.target.value })} inputMode="numeric" /></Field>
           <Field label="Monthly package from (AED)" hint="Basic plus allowances"><input value={jf.payMin} onChange={e => setJf({ ...jf, payMin: e.target.value })} inputMode="decimal" data-testid="rec-job-min" /></Field>
           <Field label="Up to (AED)"><input value={jf.payMax} onChange={e => setJf({ ...jf, payMax: e.target.value })} inputMode="decimal" data-testid="rec-job-max" /></Field>

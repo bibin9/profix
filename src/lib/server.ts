@@ -73,6 +73,13 @@ async function send<T>(method: string, path: string, body?: unknown, key?: strin
       await new Promise(res => setTimeout(res, 800))
       r = await fetch('/api' + path, init)
     }
+    // "Too many requests" (429) is refused before the server does anything, so the same request is safe to send again:
+    // wait as the server asks and retry, instead of treating it as a lost session (audit 9 Dec: quick reloads signed people out)
+    for (let tries = 0; r.status === 429 && tries < 4; tries++) {
+      const wait = Math.min(8, Number(r.headers.get('retry-after')) || 2) * 1000 + Math.random() * 500
+      await new Promise(res => setTimeout(res, wait))
+      r = await fetch('/api' + path, init)
+    }
     text = await r.text()
   } finally {
     loadStats.done++
