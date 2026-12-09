@@ -122,7 +122,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   }
   // a quantity shows its unit (UAT 8 Dec: UOM in reports), unless the table already has a unit column
   const unitCol = cols.some(c => c.key === 'uom')
-  const cell = (c: Col, r: Row) => { if (c.render) return c.render(r); const pf = profileOf(c, r); const v = cellValue(c, r); const shown = c.type === 'qty' && r._uom && !unitCol && v != null && v !== '' ? `${fmtQty(v)} ${r._uom}` : fmtCell(c, v); return pf ? <ProfileLink type={pf.type} id={pf.id}>{shown}</ProfileLink> : shown }
+  const cell = (c: Col, r: Row) => { if (c.render) return c.render(r); const pf = profileOf(c, r); const v = cellValue(c, r); const shown = c.type === 'qty' && r._uom && !unitCol && v != null && v !== '' ? `${fmtQty(v)} ${r._uom}` : fmtCell(c, v); return pf ? <ProfileLink type={pf.type} id={pf.id} compact={!!onRowClick}>{shown}</ProfileLink> : shown }
   const groups = useMemo(() => {
     if (!groupBy) return null
     const gc = cols.find(c => c.key === groupBy)
@@ -140,7 +140,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const renderRow = (r: Row) => (
     <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl')} onClick={onRowClick ? () => onRowClick(r) : undefined}
       tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter') onRowClick(r) } : undefined}>
-      {cols.map(c => <td key={c.key} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r')}>{cell(c, r)}</td>)}
+      {cols.map(c => <td key={c.key} data-label={t(c.label)} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r')}>{cell(c, r)}</td>)}
       {rowActions && <td className="acts-cell"><span className="row-acts">{rowActions.filter(a => !a.show || a.show(r)).map(a => (
         <button key={a.label} type="button" className="row-act" title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
       ))}</span></td>}
@@ -152,7 +152,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
       {dateCol && <select value={preset} onChange={e => setPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.filter(p => p !== 'Custom').map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
       {(q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
     </div>}
-    <div className={cx('table-wrap', compact && 'compact')}>
+    <div className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && 'dt-cardable')}>
       <table className="dt">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>

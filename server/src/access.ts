@@ -58,5 +58,12 @@ export function defaultRoles(): { id: string; name: string; description: string;
       perms: { reports: V, inventory: V, procurement: [], sales: ['view', 'create'], finance: [], crm: ['view', 'create', 'post'], hr: [], projects: ['view', 'create'], manufacturing: V, branches: [], settings: [] } },
     { id: 'hr', name: 'HR & Payroll Officer', description: 'Employees, documents, attendance, leave and monthly payroll. Finance approves and pays salaries.',
       perms: { reports: V, inventory: [], procurement: [], sales: [], finance: [], crm: [], hr: ['view', 'create', 'export'], projects: ['view', 'create'], manufacturing: [], branches: V, settings: [] } },
+    // usability audit UX-020: three more starting roles a trading company asks for
+    { id: 'branch_manager', name: 'Branch Manager', description: 'Runs the branches assigned: sells, buys, moves stock and follows up customers there. Sees finance figures; does not post accounts or manage users.',
+      perms: { reports: VE, inventory: ALL, procurement: ALL, sales: ALL, finance: VE, crm: ALL, hr: V, projects: ALL, manufacturing: V, branches: V, settings: [] } },
+    { id: 'purchaser', name: 'Purchaser', description: 'Suppliers, material requests, supplier quotes and purchase orders. The warehouse receives the goods; Finance pays.',
+      perms: { reports: V, inventory: V, procurement: ['view', 'create', 'export'], sales: [], finance: [], crm: [], hr: [], projects: V, manufacturing: [], branches: V, settings: [] } },
+    { id: 'user_admin', name: 'User Administrator', description: 'Users, roles and settings only. Sees no sales, stock or accounts.',
+      perms: { reports: [], inventory: [], procurement: [], sales: [], finance: [], crm: [], hr: [], projects: [], manufacturing: [], branches: V, settings: ['view', 'create'] } },
   ]
 }

@@ -143,7 +143,7 @@ export function HelpPage() {
           </section>}
           {mods.length > 0 && <section id="help-screens"><h2>3. Screen by screen</h2>
             {mods.map(x => <div key={x.m.id} id={'help-mod-' + x.m.id}><h3>{t(x.m.label)}</h3>
-              {x.keys.map(k => <details key={k} id={'help-screen-' + k} className="help-card" open={!!s} data-testid={`manual-screen-${k}`}><summary><b>{t(labelOf(k).page)}</b> <button className="link small" onClick={e => { e.preventDefault(); go(k) }}>Open</button></summary><ScreenBody h={SCREEN_HELP[k]} /></details>)}</div>)}
+              {x.keys.map(k => <details key={k} id={'help-screen-' + k} className="help-card" open={!!s} data-testid={`manual-screen-${k}`}><summary><b>{t(labelOf(k).page)}</b></summary><button className="link small help-open" onClick={() => go(k)}>Open {t(labelOf(k).page)}</button><ScreenBody h={SCREEN_HELP[k]} /></details>)}</div>)}
           </section>}
           {terms.length > 0 && <section id="help-glossary"><h2>4. Glossary</h2><dl className="help-glossary">{terms.map(g => <div key={g.term}><dt>{g.term}</dt><dd>{g.meaning}</dd></div>)}</dl></section>}
         </div>

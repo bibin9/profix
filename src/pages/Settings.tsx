@@ -140,9 +140,10 @@ export function DemoSettings() {
             <tbody><tr><td><b>{DEMO.barcode}</b></td><td>LED-12 LED Panel 12W</td></tr><tr><td>100003</td><td>LED-18 LED Panel 18W</td></tr><tr><td>200010</td><td>CBL-25 Copper Cable 2.5mm²</td></tr><tr><td>300011</td><td>SKT-13A Switched Socket</td></tr></tbody></table>
           <p className="muted small">Type a barcode into global search or any scan box and press Enter. A keyboard-style scanner works anywhere on the page.</p>
         </Section>
-        <Section title="What reset does">
+        {/* the server has no reset, so nothing to explain there (usability audit leftover) */}
+        {!SERVER && <>        <Section title="What reset does">
           <p className="small">Reloads the fictional master data and about four months of transactions, dated relative to today, and removes saved views. LED-12 returns to 84 units in Dubai Main and 6 in Sharjah, with nothing in transit between them.</p>
-        </Section>
+        </Section></>}
       </div>
       {confirm && <Modal title="Reset demo data?" onClose={() => setConfirm(false)}
         actions={<><Btn onClick={() => setConfirm(false)}>Cancel</Btn><Btn variant="danger" data-testid="confirm-reset" onClick={() => { resetDemo(withPrefs); setConfirm(false); navigate({ module: 'reports', page: 'overview' }) }}>Reset demo data</Btn></>}>

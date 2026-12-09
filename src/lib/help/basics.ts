@@ -172,7 +172,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Pay rise', meaning: 'An increase in basic salary, usually after an appraisal. It shows from the next payroll.' },
   { term: 'Receivables', meaning: 'Money customers owe you.' },
   { term: 'Payables', meaning: 'Money you owe suppliers.' },
-  { term: 'Aging', meaning: 'Grouping unpaid invoices by how late they are: current, 1 to 30 days, 31 to 60 days and so on.' },
+  { term: 'Ageing', meaning: 'Grouping unpaid invoices by how late they are: current, 1 to 30 days, 31 to 60 days and so on.' },
   { term: 'PDC', meaning: 'Post-dated cheque: a cheque dated in the future. Common in the UAE. It is held until its date, then deposited.' },
   { term: 'Bounced cheque', meaning: 'A cheque the bank refused. The invoice it paid becomes unpaid again.' },
   { term: 'Statement of account', meaning: 'Everything with one customer or supplier in date order, with a running balance.' },

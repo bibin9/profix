@@ -1,0 +1,131 @@
+import { test, expect, type Page } from '@playwright/test'
+
+/* Usability audit, round 2 (9 Dec, server build): every form asks before throwing typing away; a failed save marks the
+   fields it names; a session that ends keeps the open work; a row opens its document; phone lists read as cards; three
+   more starting roles; plain words for short forms; day-first dates; the employee form as a popup; "Ageing";
+   the numbers before the AI tiles. Runs last; it makes its own records. */
+const PW = 'Profix-e2e-2026'
+const SHOTS = process.env.SHOTS_DIR
+const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
+const signIn = async (page: Page, who: string) => {
+  await page.context().clearCookies()
+  await page.goto('/')
+  await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+}
+const drawer = (page: Page) => page.locator('.drawer').last()
+
+test('UX-003 and UX-004: a typed form asks before closing; a failed save outlines the missing fields and puts the cursor in the first', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/masters/customers')
+  // untouched: closes at once
+  await page.getByRole('button', { name: /New customer/ }).click()
+  await expect(drawer(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('discard-keep')).toHaveCount(0)
+  await expect(page.locator('.drawer')).toHaveCount(0)
+  // a failed save: the missing fields are outlined and the first has the cursor
+  await page.getByRole('button', { name: /New customer/ }).click()
+  await page.getByTestId('party-save').click()
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields')
+  const name = drawer(page).getByTestId('party-name')
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await expect(name).toBeFocused()
+  await expect(drawer(page).locator('.field-invalid')).toHaveCount(2) // company name and phone; the city starts filled in
+  await shot(page, 'ub-01-required-fields-marked')
+  // typing takes the mark away
+  await name.fill('Round Two Trading')
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true')
+  // typed and not saved: Esc asks; Keep editing keeps the text
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('discard-keep')).toBeVisible()
+  await shot(page, 'ub-02-discard-question')
+  await page.getByTestId('discard-keep').click()
+  await expect(name).toHaveValue('Round Two Trading')
+  // Esc twice discards
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.drawer')).toHaveCount(0)
+})
+
+test('UX-022: the session ends while a quotation is open: sign in again over it, and the typed quotation is still there to save', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
+  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  // the session ends (signed out elsewhere, or timed out)
+  await page.context().clearCookies()
+  await page.getByTestId('inv-save').click()
+  await expect(page.getByTestId('session-held')).toBeVisible()
+  await expect(page.locator('.toast').last()).toContainText('Your session ended')
+  await shot(page, 'ub-03-session-ended-sign-in-over-work')
+  await page.getByTestId('login-email').fill('layla@marwacoast.example')
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('session-held')).toHaveCount(0)
+  await expect(page.getByTestId('so-customer')).toHaveValue('c2')
+  await expect(drawer(page)).toContainText('LED-12')
+  await shot(page, 'ub-04-work-kept-after-sign-in')
+  await page.getByTestId('inv-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
+})
+
+test('UX-013 and UX-012: a click on the customer in an invoice row opens the invoice; the arrow opens the customer; on a phone the list reads as cards', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/sales/invoices')
+  const row = page.locator('tr.clickable', { hasText: 'Desert Rose Interiors' }).first()
+  await row.locator('.profile-inline').click()
+  await expect(drawer(page)).toContainText(/INV-/)
+  await expect(page.locator('.drawer')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await row.getByTestId('profile-link-customers').click()
+  await expect(drawer(page)).toContainText('Desert Rose Interiors')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#/sales/invoices')
+  const td = page.locator('.dt-cardable tbody tr').first().locator('td').first()
+  await expect(td).toBeVisible()
+  expect(await td.evaluate(el => getComputedStyle(el).display)).toBe('flex')
+  const wrap = page.locator('.dt-cardable').first()
+  expect(await wrap.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await shot(page, 'ub-05-phone-invoices-as-cards')
+})
+
+test('UX-020, UX-009, UX-027, UX-016, UX-024: three more roles; short forms explained; Ageing; enquiry funnel; numbers before AI tiles', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/settings/users')
+  for (const r of ['Branch Manager', 'Purchaser', 'User Administrator']) await expect(page.locator('.role-tabs')).toContainText(r)
+  await shot(page, 'ub-06-new-roles')
+  await page.goto('/#/procurement/lcs')
+  await expect(page.getByTestId('page-abbr')).toContainText('letters of credit')
+  await page.goto('/#/reports/library')
+  await expect(page.locator('main')).not.toContainText(/\bAging\b/)
+  await page.goto('/#/reports/insights')
+  await expect(page.locator('main')).toContainText('Enquiry funnel')
+  const order = await page.evaluate(() => {
+    const k = document.querySelector('main .kpis'); const a = document.querySelector('main [data-testid="ai-highlights"]')
+    return k && a ? !!(k.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) : null
+  })
+  expect(order).toBe(true)
+  await shot(page, 'ub-07-insights-numbers-first')
+})
+
+test('UX-025, UX-019, UX-021: the employee form is a popup with day-first dates; the invoice ships from the main Dubai store for the owner', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/hr/employees')
+  await page.getByTestId('emp-new').click()
+  await expect(page.getByTestId('emp-pop')).toBeVisible()
+  await page.getByTestId('emp-join').fill('2026-12-01')
+  await expect(page.getByTestId('emp-pop').getByTestId('field-date').first()).toHaveText('01 Dec 2026')
+  await shot(page, 'ub-08-employee-popup-day-first')
+  await page.getByTestId('emp-pop').getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByTestId('emp-pop')).toHaveCount(0)
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await expect(page.getByTestId('so-wh')).toHaveValue('WH-DXB-MAIN')
+})

@@ -101,16 +101,17 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
       <Greeting />
       <PageHeader title={warehouse ? 'Warehouse Dashboard' : 'Operations Overview'} subtitle={<><ScopeBadge /> <span className="muted">Live position as of today, {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}. Click any figure to see the numbers behind it.</span></>}
         actions={<span className="muted small">Change branch or warehouse in the top bar</span>} />
-      {!warehouse && <AiHighlights />}
       <div className="kpis">
         <Kpi testid="kpi-value" label="Inventory value" value={fmtAEDShort(k.value)} sub={`${k.skus} SKUs on hand · Stock Valuation`} icon={<Boxes size={18} />} onClick={() => goReport('stock-valuation')} />
         <Kpi testid="kpi-low" label="Items low on stock" value={String(k.lowSkus)} sub={`${k.low.length} location${k.low.length === 1 ? '' : 's'} below reorder · Low Stock`} tone={k.low.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} onClick={() => goReport('low-stock')} />
         <Kpi testid="kpi-transit" label="Stock in transit" value={fmtAEDShort(k.transitValue)} sub={`${k.transitDocs} transfer${k.transitDocs === 1 ? '' : 's'} · ${fmtQty(k.transit.reduce((s, r) => s + r.outstanding, 0))} units`} tone="blue" icon={<Truck size={18} />} onClick={() => goReport('in-transit')} />
         {seePO && <Kpi testid="kpi-po" label={warehouse ? 'POs to receive' : 'Open purchase orders'} value={String(k.poCount)} sub={`${fmtAEDShort(k.poValue)} outstanding${k.poOverdue ? ` · ${k.poOverdue} overdue` : ''}`} tone="navy" icon={<ClipboardList size={18} />} onClick={() => goReport('procurement-status')} />}
         {seeAR && !warehouse
-          ? <Kpi testid="kpi-ar" label="Overdue receivables" value={fmtAEDShort(k.overdueValue)} sub={`of ${fmtAEDShort(k.arTotal)} unpaid · Aging`} tone={k.overdueValue ? 'amber' : 'green'} icon={<Wallet size={18} />} onClick={() => goReport('receivables-aging')} />
+          ? <Kpi testid="kpi-ar" label="Overdue receivables" value={fmtAEDShort(k.overdueValue)} sub={`of ${fmtAEDShort(k.arTotal)} unpaid · Ageing`} tone={k.overdueValue ? 'amber' : 'green'} icon={<Wallet size={18} />} onClick={() => goReport('receivables-aging')} />
           : <Kpi testid="kpi-deliver" label="Orders to deliver" value={String(k.pending.length)} sub={`${fmtAEDShort(k.pending.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} at selling price · Sales Orders`} tone="amber" icon={<PackageCheck size={18} />} onClick={() => navigate({ module: 'sales', page: 'orders' })} />}
       </div>
+      {/* the numbers first, the AI tools after them (usability audit UX-024) */}
+      {!warehouse && <AiHighlights />}
       <div className="ov-grid">
         <div className="card">
           <div className="card-head"><h3>{tr('Stock movement trend')}</h3><span className="card-actions"><span className="muted small">Weekly value at cost · click a week to open the ledger</span><PeriodSelect value={weeks} onChange={setWeeks} options={[{ v: 8, label: 'Last 8 weeks' }, { v: 12, label: 'Last 12 weeks' }, { v: 26, label: 'Last 26 weeks' }]} testid="period-weeks" /></span></div>

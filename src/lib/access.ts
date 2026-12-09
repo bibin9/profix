@@ -16,6 +16,13 @@ export function seedRoles(): Role[] {
       perms: { reports: V, inventory: V, procurement: none, sales: ['view', 'create'], finance: none, crm: ['view', 'create', 'post'], hr: none, projects: ['view', 'create'], manufacturing: V, branches: none, settings: none } },
     { id: 'hr', name: 'HR & Payroll Officer', description: 'Employees, documents, attendance, leave and monthly payroll. Finance approves and pays salaries.',
       perms: { reports: V, inventory: none, procurement: none, sales: none, finance: none, crm: none, hr: ['view', 'create', 'export'], projects: ['view', 'create'], manufacturing: none, branches: V, settings: none } },
+    // usability audit UX-020: three more starting roles a trading company asks for
+    { id: 'branch_manager', name: 'Branch Manager', description: 'Runs the branches assigned: sells, buys, moves stock and follows up customers there. Sees finance figures; does not post accounts or manage users.',
+      perms: { reports: VE, inventory: ALL, procurement: ALL, sales: ALL, finance: VE, crm: ALL, hr: V, projects: ALL, manufacturing: V, branches: V, settings: none } },
+    { id: 'purchaser', name: 'Purchaser', description: 'Suppliers, material requests, supplier quotes and purchase orders. The warehouse receives the goods; Finance pays.',
+      perms: { reports: V, inventory: V, procurement: ['view', 'create', 'export'], sales: none, finance: none, crm: none, hr: none, projects: V, manufacturing: none, branches: V, settings: none } },
+    { id: 'user_admin', name: 'User Administrator', description: 'Users, roles and settings only. Sees no sales, stock or accounts.',
+      perms: { reports: none, inventory: none, procurement: none, sales: none, finance: none, crm: none, hr: none, projects: none, manufacturing: none, branches: V, settings: ['view', 'create'] } },
   ]
 }
 export function seedUsers(): AppUser[] {

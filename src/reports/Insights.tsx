@@ -100,9 +100,8 @@ export function Insights() {
   return (
     <div className="overview insights">
       <Greeting />
-      <PageHeader title="Company Insights" subtitle={<><ScopeBadge /> <span className="muted">{P.label} compared with the {days} days before</span></>}
+      <PageHeader title="Company Insights" subtitle={<><ScopeBadge /> <span className="muted">{P.label} compared with the {days} days before · {tr('the whole company on one page')}</span></>}
         actions={<div className="seg" role="tablist" aria-label="Period">{PERIODS.map(p => <button key={p.id} role="tab" aria-selected={p.id === period} className={cx('seg-btn', p.id === period && 'on')} onClick={() => setPeriod(p.id)} data-testid={`period-${p.id}`}>{tr(p.label)}</button>)}</div>} />
-      <AiHighlights />
       <div className={cx('kpis', stock ? 'kpis-6' : 'kpis-4')}>
         <Kpi testid="ins-sales" label="Sales" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries`} icon={<Banknote size={18} />} spark={m.months.map(x => x.revenue)} delta={<Delta value={dS} />} onClick={() => goReport('sales-margin', salesRange)} />
         <Kpi testid="ins-margin" label="Gross margin" value={pct(m.cur.pct)} sub={`${fmtAEDShort(m.cur.margin)} gross profit`} tone="green" icon={<Percent size={18} />} spark={m.months.map(x => x.margin)} delta={<Delta value={dM} points />} onClick={() => goReport('sales-margin', salesRange)} />
@@ -111,6 +110,8 @@ export function Insights() {
         {stock && <><Kpi testid="ins-inv" label="Inventory value" value={fmtAEDShort(m.inv.value)} sub={`${fmtAEDShort(m.inv.transitValue)} in transit`} tone="blue" icon={<Boxes size={18} />} delta={<Delta value={change(m.inv.value, m.invPrev.value)} good={false} label="vs period start" />} onClick={() => goReport('stock-valuation')} />
         <Kpi testid="kpi-low" label="Items low on stock" value={String(m.inv.lowSkus)} sub={`${m.inv.low} location${m.inv.low === 1 ? '' : 's'} below reorder`} tone={m.inv.low ? 'red' : 'green'} icon={<AlertTriangle size={18} />} onClick={() => goReport('low-stock')} /></>}
       </div>
+      {/* the numbers first, the AI tools after them (usability audit UX-024) */}
+      <AiHighlights />
       <div className="ov-grid q-executive">
         <div className="card">
           <div className="card-head"><h3>{tr('Sales and gross profit')}</h3><span className="card-actions"><span className="muted small">Click a month to open sales</span><PeriodSelect value={months} onChange={setMonths} options={[{ v: 3, label: 'Last 3 months' }, { v: 6, label: 'Last 6 months' }, { v: 12, label: 'Last 12 months' }]} testid="period-months" /></span></div>
@@ -152,7 +153,7 @@ export function Insights() {
         </div>}
       </div>
       {funnel && <div className="card">
-        <div className="card-head"><h3>{tr('Sales funnel')}</h3><span className="muted small">{P.label} · {tr('enquiries received, followed to quotation, order, invoice and payment')}</span></div>
+        <div className="card-head"><h3>{tr('Enquiry funnel')}</h3><span className="muted small">{P.label} · {tr('enquiries received, followed to quotation, order, invoice and payment')} · {tr('direct quotations are not counted here')}</span></div>
         <SalesFunnel from={from} to={t} branch={branch} testid="ins-funnel" />
       </div>}
       <div className="card">
@@ -180,7 +181,7 @@ export function Insights() {
   )
 }
 
-const RISK_TITLES: Record<string, string> = { ar: 'Overdue customer balances', low: 'Stock below reorder level', po: 'Overdue purchase orders', ap: 'Supplier bills', aged: 'Aging stock', docs: 'Employee documents', payroll: 'Payroll due', late: 'Deals past close date', sales: 'Sales trend', margin: 'Gross margin', pl: 'Net result' }
+const RISK_TITLES: Record<string, string> = { ar: 'Overdue customer balances', low: 'Stock below reorder level', po: 'Overdue purchase orders', ap: 'Supplier bills', aged: 'Ageing stock', docs: 'Employee documents', payroll: 'Payroll due', late: 'Deals past close date', sales: 'Sales trend', margin: 'Gross margin', pl: 'Net result' }
 const PRIORITY = ['ar', 'low', 'po']
 const rank = (id: string) => (PRIORITY.includes(id) ? PRIORITY.indexOf(id) : 3)
 

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Banknote, CalendarDays, Check, Download, FileText, IdCard, Pencil, Plus, RefreshCw, Trash2, UserMinus, Users, Wallet, X } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -181,7 +182,11 @@ export function ServerEmployeesPage() {
         <Kpi testid="hr-docs" label="Documents expiring" value={String(alerts.length)} sub="visa, Emirates ID or passport within 60 days" tone={alerts.some(e => e.docs[0]!.days < 15) ? 'red' : 'amber'} icon={<IdCard size={18} />} />
         <Kpi testid="hr-leave" label="On leave today" value={String(rows.filter(e => e.onLeave).length)} sub={`${data?.leaveWaiting ?? 0} requests waiting`} tone="navy" icon={<CalendarDays size={18} />} />
       </div>}
-      {form && <EmployeeForm key={form.id ?? 'new'} initial={form.initial} id={form.id} users={data?.users ?? []} onClose={() => setForm(null)} onSaved={id => { setForm(null); setOpen(id); void reload() }} />}
+      {/* the employee form opens as a popup over the list, like every other master form (usability audit UX-025) */}
+      {form && createPortal(<div className="drawer-wrap emp-pop" role="presentation" data-testid="emp-pop"><div className="drawer-backdrop" />
+        <aside className="drawer drawer-quick drawer-quick-big" role="dialog" aria-modal="true" aria-label={form.id ? 'Edit employee' : 'New employee'}><div className="drawer-body">
+          <EmployeeForm key={form.id ?? 'new'} initial={form.initial} id={form.id} users={data?.users ?? []} onClose={() => setForm(null)} onSaved={id => { setForm(null); setOpen(id); void reload() }} />
+        </div></aside></div>, document.body)}
       {open && !form && <EmployeePanel id={open} users={data?.users ?? []} onClose={() => setOpen(null)} onChanged={() => void reload()}
         onEdit={e => setForm({ id: e.id, initial: { name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, email: e.email, phone: e.phone,
           basic: String(n(e.basic)), housing: String(n(e.housing)), transport: String(n(e.transport)), other: String(n(e.other)), visaType: e.visaType, visaExpiry: e.visaExpiry, eidNo: e.eidNo, eidExpiry: e.eidExpiry, passportNo: e.passportNo,
