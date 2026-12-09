@@ -1356,3 +1356,15 @@ export interface SPortalAccess { id: string; customerId: string; customerName: s
 export const portalAccessOnServer = () => api<SPortalAccess[]>('GET', '/portal-access')
 export const invitePortalOnServer = (customerId: string, email: string) => api<SPortalAccess>('POST', '/portal-access', { customerId, email })
 export const revokePortalOnServer = (id: string) => api<{ ok: boolean }>('POST', `/portal-access/${id}/revoke`, {})
+
+/* ---------------- appraisals (full test 9 Dec) ---------------- */
+export interface SApprCycle { id: string; no: string; name: string; from: string; to: string; status: 'Open' | 'Closed' }
+export interface SAppraisal { id: string; cycleId: string; empId: string; empName: string; designation: string; reviewer: string; goals: { title: string; weight: number; self?: number; manager?: number }[]
+  status: 'Goals set' | 'Manager review' | 'Completed'; selfNote: string | null; managerNote: string | null; score: string | null; rating: string | null; increment: string | null; appliedOn: string | null; basic: string }
+export const appraisalsOnServer = () => api<{ cycles: SApprCycle[]; appraisals: SAppraisal[]; canEdit: boolean }>('GET', '/appraisals')
+export const appraisalCycleOnServer = (b: { name: string; from: string; to: string }) => api<SApprCycle>('POST', '/appraisal-cycles', b)
+export const closeAppraisalCycleOnServer = (id: string) => api<SApprCycle>('POST', `/appraisal-cycles/${id}/close`, {})
+export const appraisalGoalsOnServer = (b: { cycleId: string; empId: string; reviewer: string; goals: { title: string; weight: number }[] }) => api<SAppraisal>('POST', '/appraisals', b)
+export const appraisalSelfOnServer = (id: string, scores: number[], note: string) => api<SAppraisal>('POST', `/appraisals/${id}/self`, { scores, note })
+export const appraisalManagerOnServer = (id: string, scores: number[], note: string) => api<SAppraisal>('POST', `/appraisals/${id}/manager`, { scores, note })
+export const appraisalRiseOnServer = (id: string, pct: number) => api<SAppraisal>('POST', `/appraisals/${id}/increment`, { pct })

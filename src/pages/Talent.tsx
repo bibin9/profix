@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Award, Briefcase, CalendarCheck, ClipboardCheck, TrendingUp, UserPlus, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
@@ -11,7 +11,7 @@ import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { AiBadge } from '../components/AiBadge'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
-import { jobOnServer, jobStatusOnServer, applicantOnServer, applicantStepOnServer } from '../lib/server'
+import { jobOnServer, jobStatusOnServer, applicantOnServer, applicantStepOnServer, appraisalsOnServer, appraisalCycleOnServer, closeAppraisalCycleOnServer, appraisalGoalsOnServer, appraisalSelfOnServer, appraisalManagerOnServer, appraisalRiseOnServer, employeesOnServer, type SApprCycle, type SAppraisal, type SEmployeeRow } from '../lib/server'
 
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean)
 const stageTone = (s: ApplicantStage) => (s === 'Hired' ? 'green' : s === 'Rejected' ? 'red' : s === 'Offer' ? 'teal' : s === 'Interview' ? 'blue' : 'neutral') as 'green' | 'red' | 'teal' | 'blue' | 'neutral'
@@ -156,6 +156,10 @@ export function RecruitmentPage() {
 
 /** HR › Appraisals: yearly reviews with weighted goals, a self review, a manager review, a rating and a pay rise. */
 export function AppraisalsPage() {
+  return useApp().server ? <ServerAppraisalsPage /> : <DemoAppraisalsPage />
+}
+
+function DemoAppraisalsPage() {
   const { idx, act, user, busy, can } = useApp()
   const d = idx.data
   const t = today()
@@ -266,6 +270,132 @@ export function AppraisalsPage() {
           { key: 'rise', label: 'Pay rise', render: r => r.rise === '' ? '—' : <span>{String(r.rise)}%{r.applied ? ' applied' : ' suggested'}</span> },
           { key: 'status', label: 'Status', render: r => <Badge tone={tone(String(r.status))}>{String(r.status)}</Badge> },
         ]} rows={rows.map(a => ({ _id: a.id, name: emp(a.empId)?.name ?? '', dept: emp(a.empId)?.department ?? '', reviewer: a.reviewer, self: selfScore(a) ?? '', score: a.score ?? '', rating: a.rating ?? '', rise: a.increment ?? '', applied: !!a.appliedOn, status: a.status }))}
+          onRowClick={r => pick(String(r._id))} empty="No reviews in this cycle yet. Set goals for each person above." /></div>
+      </Section>
+    </div>
+  )
+}
+
+/** HR › Appraisals on the server (full test, 9 Dec): the same steps as above, saved by the server. */
+function ServerAppraisalsPage() {
+  const { idx, busy, serverAct, user } = useApp()
+  const t = today()
+  const [d, setD] = useState<{ cycles: SApprCycle[]; appraisals: SAppraisal[]; canEdit: boolean } | null>(null)
+  const [emps, setEmps] = useState<SEmployeeRow[]>([])
+  const [cycleId, setCycleId] = useState('')
+  const reload = () => appraisalsOnServer().then(r => { setD(r); setCycleId(c => c && r.cycles.some(x => x.id === c) ? c : (r.cycles.find(x => x.status === 'Open')?.id ?? r.cycles[0]?.id ?? '')) }, () => setD({ cycles: [], appraisals: [], canEdit: false }))
+  useEffect(() => { void reload(); employeesOnServer('Active').then(r => setEmps(r.rows), () => setEmps([])) }, [idx.data])
+  const cyc = [...(d?.cycles ?? [])].sort((x, y) => y.from.localeCompare(x.from))
+  const cycle = cyc.find(c => c.id === cycleId)
+  const rows = (d?.appraisals ?? []).filter(a => a.cycleId === cycleId)
+  const [sel, setSel] = useState<string | null>(null)
+  const ap = rows.find(a => a.id === sel)
+  const emp = (id: string) => emps.find(e => e.id === id)
+  const [newCyc, setNewCyc] = useState(false)
+  const [cf, setCf] = useState({ name: `${Number(t.slice(0, 4)) + 1} annual review`, from: `${Number(t.slice(0, 4)) + 1}-01-01`, to: `${Number(t.slice(0, 4)) + 1}-12-31` })
+  const without = emps.filter(e => e.status !== 'Left' && !rows.some(a => a.empId === e.id))
+  const [gEmp, setGEmp] = useState('')
+  const [goals, setGoalsF] = useState<Goal[]>([])
+  const [reviewer, setReviewer] = useState(user.name)
+  const [scores, setScores] = useState<number[]>([])
+  const [note, setNote] = useState('')
+  const [rise, setRise] = useState('')
+  const canEdit = !!d?.canEdit
+  const num = (s: string | null | undefined) => (s === null || s === undefined || s === '' ? undefined : Number(s))
+  const selfOf = (a: SAppraisal) => a.goals.every(g => g.self) ? a.goals.reduce((s, g) => s + (g.self ?? 0) * g.weight, 0) / 100 : null
+  const done = rows.filter(a => a.status === 'Completed')
+  const avg = done.length ? done.reduce((s, a) => s + (num(a.score) ?? 0), 0) / done.length : 0
+  const pick = (id: string, list = rows) => { const x = list.find(a => a.id === id); setSel(id); setScores(x ? x.goals.map(g => (x.status === 'Manager review' ? g.self : undefined) ?? 3) : []); setNote(''); setRise(x?.increment !== null && x?.increment !== undefined ? String(Number(x.increment)) : '') }
+  const after = (r: SAppraisal | undefined) => { if (r) void appraisalsOnServer().then(x => { setD(x); pick(r.id, x.appraisals) }) }
+  const startGoals = (empId: string) => { setGEmp(empId); setGoalsF(goalsFor(emp(empId)?.department ?? '')) }
+  const pickScore = (i: number, who: string, tid: string) => <select value={scores[i] ?? 3} onChange={ev => setScores(scores.map((x, k) => k === i ? Number(ev.target.value) : x))} aria-label={`${who} score ${i + 1}`} data-testid={`${tid}-${i}`}>{[5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{n}</option>)}</select>
+  const sum = goals.reduce((s, g) => s + (Number(g.weight) || 0), 0)
+  const tone = (s: string) => (s === 'Completed' ? 'green' : s === 'Manager review' ? 'blue' : 'amber') as 'green' | 'blue' | 'amber'
+  if (!d) return <div><PageHeader title="Appraisals" /><p className="muted">Loading…</p></div>
+
+  return (
+    <div>
+      <PageHeader title="Appraisals" subtitle={<span className="muted">Once a year, agree a few goals with each person, let them score themselves, then the manager scores them. The weighted score gives a rating and a suggested pay rise, which you can apply to next month's payroll.</span>}
+        actions={canEdit && !newCyc && !cyc.some(c => c.status === 'Open') ? <Btn onClick={() => setNewCyc(true)} data-testid="apr-new-cycle">New review cycle</Btn> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi icon={<ClipboardCheck size={18} />} label="Reviews" value={String(rows.length)} sub={cycle ? cycle.name : 'No cycle yet'} />
+        <Kpi icon={<CalendarCheck size={18} />} label="Waiting for the manager" value={String(rows.filter(a => a.status === 'Manager review').length)} sub={`${rows.filter(a => a.status === 'Goals set').length} waiting for a self review`} tone="amber" />
+        <Kpi icon={<Award size={18} />} label="Completed" value={String(done.length)} sub={done.length ? `average ${avg.toFixed(2)} of 5, ${ratingFor(avg).rating.toLowerCase()}` : 'none yet'} tone="green" testid="apr-done" />
+        <Kpi icon={<TrendingUp size={18} />} label="Pay rises applied" value={String(rows.filter(a => a.appliedOn).length)} sub={`${done.filter(a => !a.appliedOn && (num(a.increment) ?? 0) > 0).length} suggested, not applied`} />
+      </div>
+
+      {newCyc && <Section title="New review cycle">
+        <div className="inline-form">
+          <label className="tf"><span>Name *</span><input value={cf.name} onChange={e => setCf({ ...cf, name: e.target.value })} data-testid="apr-cycle-name" /></label>
+          <label className="tf"><span>From *</span><input type="date" value={cf.from} onChange={e => setCf({ ...cf, from: e.target.value })} /></label>
+          <label className="tf"><span>To *</span><input type="date" value={cf.to} onChange={e => setCf({ ...cf, to: e.target.value })} /></label>
+          <Btn variant="primary" disabled={busy || !cf.name.trim() || !cf.from || cf.to < cf.from} onClick={() => void serverAct(() => appraisalCycleOnServer(cf), 'Review cycle started.').then(r => { if (r) { setNewCyc(false); setCycleId(r.id); setSel(null); void reload() } })} data-testid="apr-cycle-save">Start cycle</Btn>
+          <Btn onClick={() => setNewCyc(false)}>Cancel</Btn>
+        </div>
+      </Section>}
+
+      <div className="toolbar slim">
+        <div className="seg" role="tablist" aria-label="Review cycles">{cyc.map(c => <button key={c.id} role="tab" aria-selected={c.id === cycleId} className={c.id === cycleId ? 'on' : ''} onClick={() => { setCycleId(c.id); setSel(null) }}>{c.name} <span className="muted">· {c.status}</span></button>)}</div>
+        {canEdit && cycle?.status === 'Open' && <Btn onClick={() => void serverAct(() => closeAppraisalCycleOnServer(cycle.id), 'Review cycle closed.').then(r => { if (r) void reload() })} data-testid="apr-close">Close cycle</Btn>}
+      </div>
+      {!cyc.length && <p className="muted" data-testid="apr-empty">No review cycle yet.{canEdit ? ' Start one with New review cycle.' : ''}</p>}
+
+      {canEdit && cycle?.status === 'Open' && without.length > 0 && <Section title="Set goals">
+        <div className="inline-form">
+          <label className="tf"><span>Employee *</span><select value={gEmp} onChange={e => startGoals(e.target.value)} data-testid="apr-goal-emp"><option value="">Choose…</option>{without.map(e => <option key={e.id} value={e.id}>{e.name}, {e.designation}</option>)}</select></label>
+          <label className="tf"><span>Reviewed by *</span><input value={reviewer} onChange={e => setReviewer(e.target.value)} /></label>
+        </div>
+        {gEmp && <div data-testid="apr-goal-form">
+          {goals.map((g, i) => <div key={i} className="inline-form">
+            <input value={g.title} onChange={e => setGoalsF(goals.map((x, k) => k === i ? { ...x, title: e.target.value } : x))} aria-label={`Goal ${i + 1}`} style={{ flex: 1 }} />
+            <label className="tf"><span>Weight %</span><input value={String(g.weight)} onChange={e => setGoalsF(goals.map((x, k) => k === i ? { ...x, weight: Number(e.target.value) || 0 } : x))} inputMode="numeric" aria-label={`Weight ${i + 1}`} /></label>
+            <button className="link small" onClick={() => setGoalsF(goals.filter((_, k) => k !== i))}>Remove</button>
+          </div>)}
+          <div className="inline-form">
+            <button className="link small" onClick={() => setGoalsF([...goals, { title: '', weight: 0 }])}>Add a goal</button>
+            <span className={`small ${sum === 100 ? 'muted' : 'text-red'}`}>Weights add up to {sum}%{sum === 100 ? '' : ' (must be 100%)'}</span>
+            <Btn variant="primary" disabled={busy || sum !== 100 || !reviewer.trim() || goals.some(g => !g.title.trim())} onClick={() => void serverAct(() => appraisalGoalsOnServer({ cycleId, empId: gEmp, reviewer, goals: goals.map(g => ({ title: g.title, weight: Number(g.weight) })) }), 'Goals set.').then(r => { if (r) { setGEmp(''); after(r) } })} data-testid="apr-goal-save">Save goals</Btn>
+          </div>
+        </div>}
+      </Section>}
+
+      {ap && (() => { const e = emp(ap.empId); const self = selfOf(ap); const score = num(ap.score); const sug = score !== undefined ? ratingFor(score) : null; const basic = Number(ap.basic) || (e ? Number(e.basic) : 0); return (
+        <Section title={<>{ap.empName} · {ap.designation} <Badge tone={tone(ap.status)}>{ap.status}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
+          <div data-testid="apr-detail">
+            <p className="small muted">Reviewed by {ap.reviewer} · {cycle?.name}</p>
+            <DataTable compact cols={[
+              { key: 'title', label: 'Goal' }, { key: 'weight', label: 'Weight %', type: 'num' },
+              { key: 'self', label: 'Self (1 to 5)', render: r => ap.status === 'Goals set' && canEdit ? pickScore(Number(r._id), 'Self', 'apr-self') : (r.self ? String(r.self) : '—') },
+              { key: 'mgr', label: 'Manager (1 to 5)', render: r => ap.status === 'Manager review' && canEdit ? pickScore(Number(r._id), 'Manager', 'apr-mgr') : (r.mgr ? String(r.mgr) : '—') },
+            ]} rows={ap.goals.map((g, i) => ({ _id: String(i), title: g.title, weight: g.weight, self: g.self, mgr: g.manager }))} />
+            {ap.selfNote && <p className="small"><b>Employee:</b> {ap.selfNote}</p>}
+            {ap.managerNote && <p className="small"><b>Manager:</b> {ap.managerNote}</p>}
+            {self !== null && <p className="small muted">Self score {self.toFixed(2)} of 5.</p>}
+            {ap.status === 'Completed' && sug && <p data-testid="apr-result"><b>{score?.toFixed(2)} of 5: {ap.rating}.</b> Suggested pay rise {sug.rise}%{ap.appliedOn ? `; ${Number(ap.increment)}% applied on ${fmtDate(ap.appliedOn)}, basic is now ${fmtAED(basic)}.` : '.'}</p>}
+            {canEdit && cycle?.status === 'Open' && ap.status === 'Goals set' && <div className="inline-form">
+              <span className="small muted">The employee scores each goal in the Self column above.</span>
+              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder="Their comments (optional)" aria-label="Employee comments" />
+              <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => appraisalSelfOnServer(ap.id, scores, note), 'Self review saved.').then(after)} data-testid="apr-self-save">Save self review</Btn>
+            </div>}
+            {canEdit && cycle?.status === 'Open' && ap.status === 'Manager review' && <div className="inline-form">
+              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder="What went well, and what to work on *" aria-label="Manager comments" style={{ flex: 1 }} data-testid="apr-mgr-note" />
+              <Btn variant="primary" disabled={busy || !note.trim()} onClick={() => void serverAct(() => appraisalManagerOnServer(ap.id, scores, note), 'Review completed.').then(after)} data-testid="apr-mgr-save">Complete review</Btn>
+            </div>}
+            {canEdit && ap.status === 'Completed' && !ap.appliedOn && <div className="inline-form">
+              <label className="tf"><span>Pay rise %</span><input value={rise} onChange={ev => setRise(ev.target.value)} inputMode="decimal" data-testid="apr-rise" /></label>
+              <span className="small muted">On basic {fmtAED(basic)}: {fmtAED(basic * (Number(rise) || 0) / 100)} more a month</span>
+              <Btn variant="primary" disabled={busy || !(Number(rise) >= 0 && Number(rise) <= 20) || rise.trim() === ''} onClick={() => void serverAct(() => appraisalRiseOnServer(ap.id, Number(rise)), 'Pay rise applied. It shows in the next payroll.').then(r => { after(r); if (r) void employeesOnServer('Active').then(x => setEmps(x.rows), () => undefined) })} data-testid="apr-apply">Apply pay rise</Btn>
+            </div>}
+          </div>
+        </Section>) })()}
+
+      <Section title="Reviews in this cycle">
+        <div data-testid="apr-list"><DataTable compact cols={[
+          { key: 'name', label: 'Employee' }, { key: 'dept', label: 'Department' }, { key: 'reviewer', label: 'Reviewer' },
+          { key: 'self', label: 'Self score', type: 'num' }, { key: 'score', label: 'Final score', type: 'num' }, { key: 'rating', label: 'Rating' },
+          { key: 'rise', label: 'Pay rise', render: r => r.rise === '' ? '—' : <span>{String(r.rise)}%{r.applied ? ' applied' : ' suggested'}</span> },
+          { key: 'status', label: 'Status', render: r => <Badge tone={tone(String(r.status))}>{String(r.status)}</Badge> },
+        ]} rows={rows.map(a => ({ _id: a.id, name: a.empName, dept: emp(a.empId)?.department ?? '', reviewer: a.reviewer, self: selfOf(a) ?? '', score: num(a.score) ?? '', rating: a.rating ?? '', rise: num(a.increment) ?? '', applied: !!a.appliedOn, status: a.status }))}
           onRowClick={r => pick(String(r._id))} empty="No reviews in this cycle yet. Set goals for each person above." /></div>
       </Section>
     </div>
