@@ -8,7 +8,7 @@ import type { DocFx,
 } from './types'
 import { approvalsOn } from './industry'
 import { applyDiscounts, checkBottomPrice, controlsOf, overdueInvoices, salesmanForCustomer } from './trade'
-import { addDays, round2, round4, today, uid } from './util'
+import { addDays, round2, round4, today, uid, currencyCode } from './util'
 
 export let VAT_RATE = 0.05
 /** Set from the company's country pack; documents already issued keep the VAT they were issued with. */
@@ -17,7 +17,7 @@ export class PostingError extends Error {}
 export const fail = (msg: string): never => { throw new PostingError(msg) }
 /** A document's chosen currency, checked: nothing for AED (or none chosen), else a known currency with a rate above zero. */
 export function docFx(fx?: { currency?: string; rate?: number }): { fx?: DocFx } {
-  if (!fx?.currency || fx.currency === 'AED') return {}
+  if (!fx?.currency || fx.currency === currencyCode()) return {}
   if (!CURRENCIES.some(c => c.code === fx.currency)) fail(`Currency ${fx.currency} is not set up. Add it in Finance › Currencies & Rates.`)
   if (!(Number(fx.rate) > 0)) fail(`Enter the exchange rate: how many AED one ${fx.currency} is worth.`)
   return { fx: { currency: fx.currency, rate: Math.round(Number(fx.rate) * 1e6) / 1e6 } }
@@ -25,7 +25,7 @@ export function docFx(fx?: { currency?: string; rate?: number }): { fx?: DocFx }
 /** The currency an order or quotation is made in. AED chosen for a party that bills in another currency is kept, so
  *  its invoices or bills stay in AED; with nothing chosen, the invoices take the party's currency as before. */
 export function orderFx(fx: { currency?: string; rate?: number } | undefined, party: Party | undefined): { fx?: DocFx; inAed?: boolean } {
-  if (fx?.currency === 'AED' && party?.currency && party.currency !== 'AED') return { inAed: true }
+  if (fx?.currency === currencyCode() && party?.currency && party.currency !== currencyCode()) return { inAed: true }
   return docFx(fx)
 }
 /** The currency an invoice or bill takes from its order: the order's own, AED if AED was chosen, else the party's. */
@@ -631,7 +631,7 @@ export function acceptQuote(d: Data, id: string, date = today()): SalesOrder {
   if (q.soId) fail(`${q.no} has already been converted. A duplicate sales order was blocked.`)
   if (q.status !== 'Sent') fail(q.status === 'Draft' || q.status === 'Awaiting approval' ? `${q.no} has not been sent to the customer yet.` : `${q.no} is ${q.status.toLowerCase()} and cannot be converted.`)
   if (q.validUntil < date) fail(`${q.no} expired on ${q.validUntil}. Issue a new quotation.`)
-  const so = createSO(d, { customerId: q.customerId, wh: q.wh, lines: q.lines, date, by: q.createdBy ?? q.owner, ...(q.fx ? { fx: q.fx } : q.inAed ? { fx: { currency: 'AED' } } : {}) })
+  const so = createSO(d, { customerId: q.customerId, wh: q.wh, lines: q.lines, date, by: q.createdBy ?? q.owner, ...(q.fx ? { fx: q.fx } : q.inAed ? { fx: { currency: currencyCode() } } : {}) })
   so.quoteId = q.id
   q.status = 'Accepted'; q.decidedOn = date; q.soId = so.id
   const c = d.customers.find(x => x.id === q.customerId)

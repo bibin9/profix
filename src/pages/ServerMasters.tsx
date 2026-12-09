@@ -8,7 +8,8 @@ import { Badge, Btn, Drawer, Field, FormCtl, Modal, PageHeader, Section, missing
 import { ListSelect, listDef, listName } from '../components/ListSelect'
 import { bankAccountOnServer, bankAccountUpdateOnServer, costCentreReportOnServer, intercoOnServer, intercoChargeOnServer, intercoNetOnServer, type IntercoPeer, type IntercoCharge, type IntercoNetting, listDefOnServer, listDefUpdateOnServer, listValueOnServer, listValueUpdateOnServer, type BankIn, type CostCentreRow } from '../lib/server'
 import type { BankAccountRec, ListValue } from '../lib/types'
-import { fmtAED, today } from '../lib/util'
+import { fmtAED, today, currencyCode } from '../lib/util'
+import { fmtFx } from '../lib/currency'
 import { MasterSelect } from '../components/MasterSelect'
 
 const tid = (s: string) => s.replace(/\W+/g, '-').toLowerCase()
@@ -175,7 +176,7 @@ export function OwnListsPage() {
   )
 }
 
-const blankBank = (): BankIn & { account: string; openingBalance: string; openingDate: string } => ({ bankName: '', accountName: '', accountNo: '', iban: '', swift: '', bankBranch: '', currency: 'AED', branchId: '', costCentre: '', account: '', openingBalance: '', openingDate: today() })
+const blankBank = (): BankIn & { account: string; openingBalance: string; openingDate: string; openingRate: string } => ({ bankName: '', accountName: '', accountNo: '', iban: '', swift: '', bankBranch: '', currency: currencyCode(), branchId: '', costCentre: '', account: '', openingBalance: '', openingDate: today(), openingRate: '' })
 
 /** The bank account fields that must be filled in before it is saved. */
 const bankMissing = (f: ReturnType<typeof blankBank>) => missingFields([['Bank', f.bankName], ['Account name', f.accountName], ['Account number', f.accountNo], ['Currency', f.currency]])
@@ -192,9 +193,9 @@ export function BankAccountsPage() {
     if (!form) return
     const miss = bankMissing(form.f)
     if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
-    const { account, openingBalance, openingDate, ...b } = form.f
+    const { account, openingBalance, openingDate, openingRate, ...b } = form.f
     if (form.cur) { void serverAct(() => bankAccountUpdateOnServer(form.cur!, { ...b, active: form.active }), 'Bank account saved.').then(r => { if (r) setForm(null) }); return }
-    void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate }), r => `Bank account added as ledger ${r.account}${r.openingDocNo ? `; opening balance posted (${r.openingDocNo})` : ''}.`).then(r => { if (r) setForm(null) })
+    void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate, openingRate }), r => `Bank account added as ledger ${r.account}${r.openingDocNo ? `; opening balance posted (${r.openingDocNo})` : ''}.`).then(r => { if (r) setForm(null) })
   }
   const unlinked = d.accounts.filter(a => a.bank && !banks.some(b => b.account === a.code) && !/cash|till/i.test(a.name))
   return (
@@ -203,9 +204,9 @@ export function BankAccountsPage() {
         actions={edit ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setForm({ f: blankBank(), active: true })} data-testid="bank-new">New bank account</Btn> : undefined} />
       <Section title="Bank accounts">
         <div data-testid="bank-list"><DataTable tools cols={[{ key: 'bank', label: 'Bank' }, { key: 'no', label: 'Account no.' }, { key: 'iban', label: 'IBAN' }, { key: 'cur', label: 'Currency' }, { key: 'ledger', label: 'Ledger account' },
-          { key: 'cc', label: 'Cost centre' }, { key: 'bal', label: 'Balance', type: 'aed' }, { key: 'status', label: 'Status', render: r => r.active ? <Badge tone="green">Active</Badge> : <Badge>Closed</Badge> },
+          { key: 'cc', label: 'Cost centre' }, { key: 'bal', label: `Balance (${currencyCode()})`, type: 'aed' }, { key: 'fx', label: 'Balance in its currency' }, { key: 'status', label: 'Status', render: r => r.active ? <Badge tone="green">Active</Badge> : <Badge>Closed</Badge> },
           ...(edit ? [{ key: 'del', label: '', noSort: true, noCsv: true, render: (r: Record<string, unknown>) => <span onClick={e => e.stopPropagation()}><DeleteRecord lazy type="bank_account" id={String(r._id)} /></span> }] : [])]}
-          rows={banks.map(b => ({ _id: b.id, bank: `${b.bankName}${b.bankBranch ? `, ${b.bankBranch}` : ''}`, no: b.accountNo, iban: b.iban ?? '', cur: b.currency, ledger: `${b.account} · ${b.ledgerName}`, cc: b.costCentre ? listName(d, 'cost_centre', b.costCentre) : '', bal: Number(b.balance), status: b.active ? 'Active' : 'Closed', active: b.active }))}
+          rows={banks.map(b => ({ _id: b.id, bank: `${b.bankName}${b.bankBranch ? `, ${b.bankBranch}` : ''}`, no: b.accountNo, iban: b.iban ?? '', cur: b.currency, ledger: `${b.account} · ${b.ledgerName}`, cc: b.costCentre ? listName(d, 'cost_centre', b.costCentre) : '', bal: Number(b.balance), fx: b.balanceFx != null && b.currency !== currencyCode() ? fmtFx(Number(b.balanceFx), b.currency) : '', status: b.active ? 'Active' : 'Closed', active: b.active }))}
           onRowClick={edit ? r => { const b = banks.find(x => x.id === r._id)!; setForm({ cur: b, active: b.active, f: { ...blankBank(), bankName: b.bankName, accountName: b.accountName, accountNo: b.accountNo, iban: b.iban ?? '', swift: b.swift ?? '', bankBranch: b.bankBranch, currency: b.currency, branchId: b.branchId ?? '', costCentre: b.costCentre ?? '' } }) } : undefined}
           empty="No bank accounts yet." /></div>
         {!banks.length && <p className="small muted">Total {fmtAED(0)}</p>}
@@ -247,7 +248,8 @@ function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed, required
       <Field label="Cost centre"><ListSelect list="cost_centre" value={f.costCentre} onChange={v => setF({ costCentre: v })} testid="bank-cc" /></Field>
       {isNew && <Field label="Ledger account" hint="Blank: a new one is made"><select value={f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">New ledger account</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
       {isNew && can('finance', 'post') && <>
-        <Field label="Opening balance" hint="Overdrawn: enter it as minus"><input type="number" step={0.01} value={f.openingBalance} onChange={set('openingBalance')} data-testid="bank-ob" /></Field>
+        <Field label={f.currency && f.currency !== currencyCode() ? `Opening balance (${f.currency})` : 'Opening balance'} hint="Overdrawn: enter it as minus"><input type="number" step={0.01} value={f.openingBalance} onChange={set('openingBalance')} data-testid="bank-ob" /></Field>
+        {Number(f.openingBalance) !== 0 && f.currency && f.currency !== currencyCode() && <Field label={`Rate (${currencyCode()} for 1 ${f.currency})`} required hint={Number(f.openingRate) > 0 ? `Booked as ${fmtAED(Math.round(Number(f.openingBalance) * Number(f.openingRate) * 100) / 100)}` : 'The rate on the opening date'}><input type="number" min={0} step={0.0001} value={f.openingRate} onChange={set('openingRate')} data-testid="bank-ob-rate" /></Field>}
         {Number(f.openingBalance) !== 0 && <Field label="As on"><input type="date" value={f.openingDate} max={today()} onChange={set('openingDate')} data-testid="bank-ob-date" /></Field>}
       </>}
       {!isNew && <label className="check-row"><input type="checkbox" checked={closed} onChange={e => setClosed?.(e.target.checked)} data-testid="bank-closed" /> Account closed</label>}
@@ -263,8 +265,8 @@ export function BankDrawer({ pick, typed }: { pick?: string; typed?: string }) {
   const save = () => {
     const miss = bankMissing(f)
     if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
-    const { account, openingBalance, openingDate, ...b } = f
-    void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate }), r => `Bank account added as ledger ${r.account}.`)
+    const { account, openingBalance, openingDate, openingRate, ...b } = f
+    void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate, openingRate }), r => `Bank account added as ledger ${r.account}.`)
       .then(r => { if (r) { if (pick) setPicked(pick, r.account); closeDrawer() } })
   }
   // from a document's "+ New bank account…": the required fields first, the rest behind More details

@@ -67,10 +67,10 @@ async function bankAccount(tx: Tx, companyId: string, code: string, what: string
 }
 
 async function party(tx: Tx, companyId: string, id: string, kind: Kind) {
-  const r = (await tx.query<{ id: string; name: string; active: boolean; currency: string }>('SELECT id, name, active, currency FROM party WHERE company_id=$1 AND id=$2 AND kind=$3', [companyId, id, kind])).rows[0]
+  const r = (await tx.query<{ id: string; name: string; active: boolean; currency: string; base: string }>('SELECT id, name, active, currency, (SELECT base_currency FROM company WHERE id=$1) AS base FROM party WHERE company_id=$1 AND id=$2 AND kind=$3', [companyId, id, kind])).rows[0]
   if (!r) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
   if (!r.active) throw badRequest(`${r.name} is inactive.`)
-  if (r.currency !== 'AED') throw badRequest(`${r.name} deals in ${r.currency}. Advances in foreign currency come in a later step.`)
+  if (r.currency !== r.base) throw badRequest(`${r.name} deals in ${r.currency}. Advances in foreign currency come in a later step.`)
   return r
 }
 

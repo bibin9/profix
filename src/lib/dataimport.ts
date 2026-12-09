@@ -11,7 +11,7 @@ import { audit } from './approvals'
 import { ACC } from './accounting'
 import { CURRENCIES } from './currency'
 import { addUnit, simpleUnits } from './units'
-import { addDays, round2, round4, today, uid } from './util'
+import { addDays, round2, round4, today, uid, currencyCode } from './util'
 
 export type ImportKind = 'items' | 'opening-stock' | 'customers' | 'suppliers' | 'employees' | 'accounts' | 'ledger-balances'
 export interface ImportCol { key: string; label: string; required?: boolean; hint: string; example: string; aliases?: string[] }
@@ -332,7 +332,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       else { firstOf.set(key, c); existing(c, !!p, p?.name ?? '') }
       if (v.trn && !/^\d{15}$/.test(v.trn.replace(/[\s-]/g, ''))) c.errors.push('TRN must be 15 digits.')
       if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) c.errors.push(`Email “${v.email}” does not look right.`)
-      if (v.currency && v.currency.toUpperCase() !== 'AED' && !CURRENCIES.some(x => x.code === v.currency.toUpperCase())) c.errors.push(`Currency ${v.currency} is not set up.`)
+      if (v.currency && v.currency.toUpperCase() !== currencyCode() && !CURRENCIES.some(x => x.code === v.currency.toUpperCase())) c.errors.push(`Currency ${v.currency} is not set up.`)
       num(c, 'creditDays', 'Credit days', { int: true }); if (cust) num(c, 'creditLimit', 'Credit limit')
       const ob = parseNum(v.openingBalance)
       if (ob === null) c.errors.push(`Opening balance “${v.openingBalance}” is not a number.`)
@@ -470,7 +470,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
       const key = lc(p0?.id ?? name)
       let pid = idOf.get(key) ?? idOf.get(lc(name))
       if (!pid) {
-        const patch: Partial<Party> = set({} as Partial<Party>, { name, contact: v.contact, phone: v.phone, email: v.email, city: v.city, trn: v.trn?.replace(/[\s-]/g, ''), creditDays: n(v.creditDays), currency: v.currency && v.currency.toUpperCase() !== 'AED' ? v.currency.toUpperCase() : undefined, ...(cust ? { creditLimit: n(v.creditLimit), category: v.category } : {}) })
+        const patch: Partial<Party> = set({} as Partial<Party>, { name, contact: v.contact, phone: v.phone, email: v.email, city: v.city, trn: v.trn?.replace(/[\s-]/g, ''), creditDays: n(v.creditDays), currency: v.currency && v.currency.toUpperCase() !== currencyCode() ? v.currency.toUpperCase() : undefined, ...(cust ? { creditLimit: n(v.creditLimit), category: v.category } : {}) })
         if (p0) { if (r.status === 'update') { updateParty(d, kind, p0.id, patch); res.updated++ } pid = p0.id }
         else if (r.status === 'new') { pid = addParty(d, kind, { name, contact: '', phone: '', email: '', city: '', trn: '', creditDays: 30, ...(cust ? { stage: 'Customer' as const } : {}), ...patch }).id; res.created++ }
         if (pid) { idOf.set(key, pid); idOf.set(lc(name), pid) }
@@ -562,7 +562,7 @@ export function exportRows(d: Data, k: ImportKind): string[][] {
   const S = (v: unknown) => (v == null ? '' : String(v))
   const yn = (b?: boolean) => (b ? 'Yes' : 'No')
   if (k === 'items') return d.items.filter(i => !i.hasVariants).map(i => [i.sku, i.name, i.barcode, i.uom, i.category, i.group, S(i.cost), S(i.price), S(i.reorderLevel), S(i.minPrice), S(i.brand), S(i.hsCode), S(i.origin), yn(i.batchTracked), S(i.shelfLifeDays || ''), yn(i.serialTracked), '', '', ''])
-  if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? 'AED', '', '', '', ''])
+  if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? currencyCode(), '', '', '', ''])
   if (k === 'employees') return d.employees.map(e => [e.no, e.name, e.nationality, e.department, e.designation, d.branches.find(b => b.id === e.branchId)?.code ?? '', e.joinDate, e.email, e.phone, S(e.basic), S(e.housing), S(e.transport), S(e.other), S(e.eidNo), e.eidExpiry, e.visaExpiry, e.passportExpiry, e.laborCardNo, e.bank, e.iban, e.routingCode, S(e.leaveBalance), e.status])
   if (k === 'accounts') return d.accounts.map(a => [a.code, a.name, allGroups(d).find(g => g.id === a.groupId)?.name ?? ''])
   return []

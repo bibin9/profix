@@ -15,7 +15,7 @@ import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
 import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
-import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn } from '../fx.js'
+import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -53,12 +53,12 @@ function requireSalesView(p: Principal) { if (!can(p, 'sales', 'view') && !can(p
 
 /** A customer to sell to. `settle`: an inactive customer may still pay what they owe. */
 export async function customer(tx: Tx, companyId: string, id: string, settle = false) {
-  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean }>(
-    `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
+  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; base: string }>(
+    `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, (SELECT base_currency FROM company WHERE id=$1) AS base FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
   const c = r.rows[0]
   if (!c) throw notFound('Customer')
   if (!c.active && !settle) throw badRequest(`${c.name} is inactive.`)
-  if (c.currency !== 'AED') throw badRequest(`${c.name} is billed in ${c.currency}. Foreign currency sales come in a later step; set the customer to AED for now.`)
+  if (c.currency !== c.base) throw badRequest(`${c.name} is billed in ${c.currency}. Foreign currency sales come in a later step; set the customer to ${c.base} for now.`)
   return c
 }
 
@@ -399,6 +399,7 @@ async function receiveWithInvoice(tx: Tx, p: Principal, f: { date: string; custo
   payment: { bankAccount: string; amount: Decimal; reference: string } }) {
   const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, f.payment.bankAccount])).rows[0]
   if (!bank || !bank.active || !bank.bank) throw badRequest('Receive into a bank or cash account.')
+  await checkBankCurrency(tx, p.companyId, f.payment.bankAccount, null)
   if (f.payment.amount.gt(f.total)) throw badRequest(`The amount received (${f.payment.amount.toFixed(2)}) is more than the invoice (${f.total.toFixed(2)}). Record any extra as a separate receipt.`)
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'RCT', f.date)
@@ -1275,6 +1276,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const c = await customer(tx, p.companyId, b.customerId, true)
       const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
       if (!bank || !bank.active || !bank.bank) throw badRequest('Receive into a bank or cash account.')
+      await checkBankCurrency(tx, p.companyId, b.bankAccount, null)
       let allocated = D(0)
       let branchId = b.branchId
       const seen = new Set<string>()
@@ -1330,11 +1332,12 @@ export async function salesRoutes(app: FastifyInstance) {
       const inv = (await tx.query<{ doc_no: string; customer_id: string; total: string; paid: string; credited: string; branch_id: string; currency: string | null; fx_rate: string | null }>(
         'SELECT doc_no, customer_id, total, paid, credited, branch_id, currency, fx_rate FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.invoiceId])).rows[0]
       if (!inv) throw notFound('Invoice')
-      if (!inv.currency || !inv.fx_rate) throw badRequest(`${inv.doc_no} is in AED. Use the normal receipt.`)
+      if (!inv.currency || !inv.fx_rate) throw badRequest(`${inv.doc_no} is in ${await baseCurrency(tx, p.companyId)}. Use the normal receipt.`)
       requireBranch(p, inv.branch_id)
       const c = await customer(tx, p.companyId, inv.customer_id, true)
       const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
       if (!bank || !bank.active || !bank.bank) throw badRequest('Receive into a bank or cash account.')
+      await checkBankCurrency(tx, p.companyId, b.bankAccount, inv.currency)
       const open = D(inv.total).minus(inv.paid).minus(inv.credited)
       if (!open.gt(0)) throw conflict(`${inv.doc_no} is already settled.`)
       const s = foreignSettle(open, D(inv.fx_rate), b.amount, b.rate, inv.currency, inv.doc_no)
@@ -1346,7 +1349,7 @@ export async function salesRoutes(app: FastifyInstance) {
         [p.companyId, id, docNo, b.date, c.id, b.bankAccount, s.cash.toFixed(2), b.reference, inv.branch_id, p.userId, inv.currency, b.rate.toFixed(6), b.amount.toFixed(2), s.diff.toFixed(2)])
       await tx.query('INSERT INTO customer_receipt_allocation (company_id, receipt_id, invoice_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, b.invoiceId, s.settle.toFixed(2)])
       await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, b.invoiceId, s.settle.toFixed(2)])
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: inv.branch_id, sourceType: 'customer_receipt', sourceId: id,
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: inv.branch_id, sourceType: 'customer_receipt', sourceId: id, bankCurrency: inv.currency,
         narration: `Receipt ${docNo} from ${c.name}: ${inv.currency} ${b.amount.toFixed(2)} at ${b.rate.toFixed()} for ${inv.doc_no}${b.reference ? ` (${b.reference})` : ''}`,
         lines: [{ account: b.bankAccount, debit: s.cash }, { purpose: 'ar', credit: s.settle, partyId: c.id },
           s.diff.gt(0) ? { purpose: 'fx', credit: s.diff } : { purpose: 'fx', debit: s.diff.neg() }] })

@@ -10,7 +10,7 @@ import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '..
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
 import { partyTerms } from './pricing.js'
-import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn } from '../fx.js'
+import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
 
@@ -32,12 +32,12 @@ const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00
 
 /** A supplier to buy from. `settle`: an inactive supplier may still be paid what we owe. */
 async function supplier(tx: Tx, companyId: string, id: string, settle = false) {
-  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; vat_treatment: string; currency: string }>(
-    `SELECT id, name, active, credit_days, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='supplier'`, [companyId, id])
+  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; vat_treatment: string; currency: string; base: string }>(
+    `SELECT id, name, active, credit_days, vat_treatment, currency, (SELECT base_currency FROM company WHERE id=$1) AS base FROM party WHERE company_id=$1 AND id=$2 AND kind='supplier'`, [companyId, id])
   const s = r.rows[0]
   if (!s) throw notFound('Supplier')
   if (!s.active && !settle) throw badRequest(`${s.name} is inactive.`)
-  if (s.currency !== 'AED') throw badRequest(`${s.name} is billed in ${s.currency}. Foreign currency purchasing comes in a later step; set the supplier to AED for now.`)
+  if (s.currency !== s.base) throw badRequest(`${s.name} is billed in ${s.currency}. Foreign currency purchasing comes in a later step; set the supplier to ${s.base} for now.`)
   return s
 }
 
@@ -986,6 +986,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const s = await supplier(tx, p.companyId, b.supplierId, true)
       const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
       if (!bank || !bank.active || !bank.bank) throw badRequest('Pay from a bank or cash account.')
+      await checkBankCurrency(tx, p.companyId, b.bankAccount, null)
       let allocated = D(0)
       const seen = new Set<string>()
       let branchId = b.branchId
@@ -1036,11 +1037,12 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string; currency: string | null; fx_rate: string | null }>(
         'SELECT doc_no, supplier_id, total, paid, branch_id, currency, fx_rate FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.billId])).rows[0]
       if (!bill) throw notFound('Bill')
-      if (!bill.currency || !bill.fx_rate) throw badRequest(`${bill.doc_no} is in AED. Use the normal payment.`)
+      if (!bill.currency || !bill.fx_rate) throw badRequest(`${bill.doc_no} is in ${await baseCurrency(tx, p.companyId)}. Use the normal payment.`)
       requireBranch(p, bill.branch_id)
       const s = await supplier(tx, p.companyId, bill.supplier_id, true)
       const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.bankAccount])).rows[0]
       if (!bank || !bank.active || !bank.bank) throw badRequest('Pay from a bank or cash account.')
+      await checkBankCurrency(tx, p.companyId, b.bankAccount, bill.currency)
       const open = D(bill.total).minus(bill.paid)
       if (!open.gt(0)) throw conflict(`${bill.doc_no} is already paid.`)
       const st = foreignSettle(open, D(bill.fx_rate), b.amount, b.rate, bill.currency, bill.doc_no)
@@ -1054,7 +1056,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         [p.companyId, id, docNo, b.date, s.id, b.bankAccount, st.cash.toFixed(2), b.reference, bill.branch_id, p.userId, bill.currency, b.rate.toFixed(6), b.amount.toFixed(2), gain.toFixed(2)])
       await tx.query('INSERT INTO supplier_payment_allocation (company_id, payment_id, bill_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, b.billId, st.settle.toFixed(2)])
       await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, b.billId, st.settle.toFixed(2)])
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: bill.branch_id, sourceType: 'supplier_payment', sourceId: id,
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: bill.branch_id, sourceType: 'supplier_payment', sourceId: id, bankCurrency: bill.currency,
         narration: `Payment ${docNo} to ${s.name}: ${bill.currency} ${b.amount.toFixed(2)} at ${b.rate.toFixed()} for ${bill.doc_no}${b.reference ? ` (${b.reference})` : ''}`,
         lines: [{ purpose: 'ap', debit: st.settle, partyId: s.id }, { account: b.bankAccount, credit: st.cash },
           gain.gt(0) ? { purpose: 'fx', credit: gain } : { purpose: 'fx', debit: gain.neg() }] })

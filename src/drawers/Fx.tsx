@@ -10,7 +10,7 @@ import { rateOn, fmtFx } from '../lib/currency'
 import type { Data, DocFx } from '../lib/types'
 import { billBalance } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
-import { fmtAED, round2, today, cx } from '../lib/util'
+import { fmtAED, round2, today, cx, currencyCode } from '../lib/util'
 import { CurrencySelect } from '../components/CurrencySelect'
 
 /** Foreign-currency block for a bill or an invoice: amounts in the party's currency, and settling at the day's rate. */
@@ -59,11 +59,11 @@ export function ForeignPanel({ kind, id }: { kind: 'bill' | 'invoice'; id: strin
 export interface FxPick { currency: string; rate: string }
 /** Start a form in the party's billing currency at the rate of the day (AED when the party has none). */
 export const fxPick = (d: Data, currency: string | undefined, date: string): FxPick =>
-  !currency || currency === 'AED' ? { currency: 'AED', rate: '' } : { currency, rate: String(rateOn(d, currency, date) || '') }
+  !currency || currency === currencyCode() ? { currency: currencyCode(), rate: '' } : { currency, rate: String(rateOn(d, currency, date) || '') }
 /** What to save: nothing for AED, else the currency and rate. */
-export const fxOfPick = (p: FxPick): DocFx | undefined => (p.currency === 'AED' ? undefined : { currency: p.currency, rate: Number(p.rate) })
+export const fxOfPick = (p: FxPick): DocFx | undefined => (p.currency === currencyCode() ? undefined : { currency: p.currency, rate: Number(p.rate) })
 /** The rate to show amounts with: 1 for AED, or the typed rate when it is above zero. */
-export const pickRate = (p: FxPick) => (p.currency === 'AED' ? 1 : Number(p.rate) > 0 ? Number(p.rate) : 0)
+export const pickRate = (p: FxPick) => (p.currency === currencyCode() ? 1 : Number(p.rate) > 0 ? Number(p.rate) : 0)
 
 /** Currency and exchange rate on a new transaction. The books stay in AED; amounts typed in the currency are converted at the rate. */
 export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 'doc', compact }: {
@@ -72,17 +72,17 @@ export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 
   const { idx } = useApp()
   const pick = (c: string) => onChange(fxPick(idx.data, c, date))
   const sel = <CurrencySelect value={value.currency} onChange={pick} base={{ value: 'AED', label: 'AED · UAE Dirham' }} aria-label="Currency" testid={`${testid}-currency`} />
-  const rate = value.currency !== 'AED' && <input type="number" min={0} step={0.0001} value={value.rate} onChange={e => onChange({ ...value, rate: e.target.value })} aria-label={`AED for 1 ${value.currency}`} data-testid={`${testid}-rate`} />
-  const note = value.currency !== 'AED' && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || 'AED'}</span> : null
+  const rate = value.currency !== currencyCode() && <input type="number" min={0} step={0.0001} value={value.rate} onChange={e => onChange({ ...value, rate: e.target.value })} aria-label={`${currencyCode()} for 1 ${value.currency}`} data-testid={`${testid}-rate`} />
+  const note = value.currency !== currencyCode() && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || currencyCode()}</span> : null
   if (compact) return <span className="fx-pick" data-testid={`${testid}-fx`}>{sel}{rate && <span className="fx-rate">{rate}<small className="muted">AED for 1 {value.currency}</small></span>}</span>
   return <>
-    <Field label="Currency" hint={value.currency === 'AED' ? 'Books are kept in AED' : note ?? `Rate on ${date}; change it if your bank gave another`}>{sel}</Field>
+    <Field label="Currency" hint={value.currency === currencyCode() ? `Books are kept in ${currencyCode()}` : note ?? `Rate on ${date}; change it if your bank gave another`}>{sel}</Field>
     {rate && <Field label={`Rate (AED for 1 ${value.currency})`}>{rate}</Field>}
   </>
 }
 /** A total in the document's currency with its AED value, e.g. "USD 1,000.00 = AED 3,672.50". */
 export function FxTotal({ fx, aed, label = 'Total', testid = 'fx-total' }: { fx?: DocFx | FxPick; aed: number; label?: string; testid?: string }) {
-  if (!fx || fx.currency === 'AED') return null
+  if (!fx || fx.currency === currencyCode()) return null
   const r = Number(fx.rate)
   if (!(r > 0)) return <span className="neg small" data-testid={testid}>Enter the rate for {fx.currency}</span>
   return <span className="fx-total" data-testid={testid}>{label} <b>{fmtFx(round2(aed / r), fx.currency)}</b> <span className="muted">= {fmtAED(aed)} at {r}</span></span>

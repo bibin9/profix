@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Lock, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { createCompanyOnServer, groupCompaniesOnServer, groupSummaryOnServer, type SGroupCompany } from '../lib/server'
-import { fmtAED } from '../lib/util'
+import { fmtAED, currencyCode } from '../lib/util'
+import { BASE_CURRENCIES } from '../lib/currency'
 import { Btn, Field, Modal, PageHeader, Section } from './ui'
 import { CompanyLogo } from './LogoField'
 
-const empty = { name: '', trn: '', branchCode: '', branchName: '', city: '', ownerName: '', email: '', password: '', other: false }
+const empty = { name: '', trn: '', baseCurrency: '', branchCode: '', branchName: '', city: '', ownerName: '', email: '', password: '', other: false }
 
 /** Server mode: the companies in this group, like WB ERP's company list. Each company keeps its own books, users
  *  and numbering; an Owner adds a sister company from a small popup, with that company's own first Owner. */
@@ -24,16 +25,16 @@ export function ServerCompaniesPage() {
   }, [can])
   useEffect(load, [load])
   const isOwner = role.id === 'owner'
-  const set = (k: Exclude<keyof typeof empty, 'other'>) => (e: React.ChangeEvent<HTMLInputElement>) => { setErr(''); setF({ ...f, [k]: e.target.value }) }
+  const set = (k: Exclude<keyof typeof empty, 'other'>) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setErr(''); setF({ ...f, [k]: e.target.value }) }
   const save = async () => {
     const problem = f.name.trim().length < 2 ? 'Enter the company name.' : f.other && !f.ownerName.trim() ? "Enter the new company's Owner." : f.other && !/^\S+@\S+\.\S+$/.test(f.email) ? 'Enter a valid email for the Owner.'
       : f.other && f.password.length < 10 || f.other && (!/[A-Za-z]/.test(f.password) || !/\d/.test(f.password)) ? 'The password needs at least 10 characters, with letters and a number.'
       : f.trn && !/^\d{15}$/.test(f.trn) ? 'A UAE TRN has 15 digits.' : (f.branchCode || f.branchName) && !(f.branchCode && f.branchName) ? 'Give the first branch a code and a name, or leave both empty.' : ''
     if (problem) { setErr(problem); return }
     const r = await serverAct(() => createCompanyOnServer({
-      name: f.name.trim(), trn: f.trn || undefined, ...(f.other ? { owner: { name: f.ownerName.trim(), email: f.email.trim(), password: f.password } } : {}),
+      name: f.name.trim(), trn: f.trn || undefined, baseCurrency: f.baseCurrency || currencyCode(), ...(f.other ? { owner: { name: f.ownerName.trim(), email: f.email.trim(), password: f.password } } : {}),
       ...(f.branchCode ? { branch: { code: f.branchCode.trim(), name: f.branchName.trim(), city: f.city.trim() } } : {}),
-    }), r => r.sameSignIn ? `${f.name.trim()} created with its own books. You own it: pick it under Company at the top to work in it.` : `${f.name.trim()} created with its own books. ${f.ownerName.trim()} signs in with ${r.ownerEmail}.`)
+    }), r => `${r.sameSignIn ? `${f.name.trim()} created with its own books. You own it: pick it under Company at the top to work in it.` : `${f.name.trim()} created with its own books. ${f.ownerName.trim()} signs in with ${r.ownerEmail}.`} Its books are kept in ${r.baseCurrency ?? (f.baseCurrency || currencyCode())}.`)
     if (r) { setAdding(false); setF(empty); load() }
   }
   return (
@@ -71,6 +72,9 @@ export function ServerCompaniesPage() {
         <div className="form-grid flat" data-testid="co-form">
           <Field label="Company name"><input autoFocus value={f.name} onChange={set('name')} placeholder="e.g. Marwa Coast Electricals" data-testid="co-name" /></Field>
           <Field label="TRN (optional)" hint="15 digits"><input value={f.trn} onChange={set('trn')} inputMode="numeric" data-testid="co-trn" /></Field>
+          <Field label="Base currency" required hint="The books, reports and every amount are kept in it. Documents and bank accounts can still be in other currencies. It locks after the first posting.">
+            <select value={f.baseCurrency || currencyCode()} onChange={set('baseCurrency')} data-testid="co-base-currency">
+              {BASE_CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
           <Field label="First branch code (optional)"><input value={f.branchCode} onChange={set('branchCode')} placeholder="AJM" data-testid="co-branch-code" /></Field>
           <Field label="Branch name"><input value={f.branchName} onChange={set('branchName')} placeholder="Ajman" data-testid="co-branch-name" /></Field>
           <Field label="City"><input value={f.city} onChange={set('city')} data-testid="co-city" /></Field>

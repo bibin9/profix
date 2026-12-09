@@ -9,6 +9,7 @@ import { parseDec, D } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { baseCurrency } from '../fx.js'
 
 /** IBAN check (ISO 13616): country, check digits, then mod 97 of the rearranged number is 1. UAE IBANs are 23 characters. */
 export function ibanOk(iban: string) {
@@ -28,15 +29,26 @@ const BankIn = z.object({
   iban: z.string().nullish().transform(v => clean(v) || null),
   swift: z.string().nullish().transform(v => clean(v) || null),
   bankBranch: z.string().trim().max(120).default(''),
-  currency: z.string().trim().toUpperCase().length(3).default('AED'),
+  // left out: the company's base currency for a new bank, unchanged for an existing one
+  currency: z.string().trim().toUpperCase().refine(v => v === '' || v.length === 3, 'Choose a currency.').default(''),
   branchId: z.string().trim().nullish().transform(v => v || null),
   costCentre: z.string().trim().max(40).nullish().transform(v => v || null),
 })
 const COLS = `b.id, b.account, a.name AS "ledgerName", b.bank_name AS "bankName", b.account_name AS "accountName", b.account_no AS "accountNo", b.iban, b.swift,
   b.bank_branch AS "bankBranch", b.currency, b.branch_id AS "branchId", b.cost_centre AS "costCentre", b.active, b.version,
-  COALESCE((SELECT sum(l.debit - l.credit) FROM journal_line l WHERE l.company_id=b.company_id AND l.account=b.account), 0) AS balance`
+  COALESCE((SELECT sum(l.debit - l.credit) FROM journal_line l WHERE l.company_id=b.company_id AND l.account=b.account), 0) AS balance,
+  (SELECT base_currency FROM company WHERE id=b.company_id) AS "baseCurrency",
+  CASE WHEN b.currency <> (SELECT base_currency FROM company WHERE id=b.company_id) THEN
+    COALESCE((SELECT sum(r.fx_amount) FROM customer_receipt r WHERE r.company_id=b.company_id AND r.bank_account=b.account AND r.currency=b.currency), 0)
+    - COALESCE((SELECT sum(s.fx_amount) FROM supplier_payment s WHERE s.company_id=b.company_id AND s.bank_account=b.account AND s.currency=b.currency), 0)
+    + COALESCE((SELECT sum(round((l.debit - l.credit) / j.fx_rate, 2)) FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
+                 WHERE l.company_id=b.company_id AND l.account=b.account AND j.currency=b.currency AND j.source_type NOT IN ('customer_receipt', 'supplier_payment')), 0)
+  END AS "balanceFx"`
+// balanceFx: for a bank kept in a foreign currency, its balance in that currency (receipts and payments in it at their own
+// amounts, and journals made in it, such as its opening balance); balance stays the base-currency value in the books
 
-async function check(tx: Tx, companyId: string, b: z.infer<typeof BankIn>, id: string | null, before?: { costCentre: string | null }) {
+async function check(tx: Tx, companyId: string, b: z.infer<typeof BankIn>, id: string | null, before?: { costCentre: string | null; currency?: string }) {
+  if (!b.currency) b.currency = before?.currency ?? await baseCurrency(tx, companyId)
   if (b.iban && !ibanOk(b.iban)) throw badRequest(`${b.iban} is not a valid IBAN. A UAE IBAN is AE, two check digits and 19 digits (23 characters).`)
   if (b.swift && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(b.swift)) throw badRequest('A SWIFT (BIC) code is 8 or 11 letters and digits, such as EBILAEAD.')
   if (b.iban) {
@@ -72,6 +84,11 @@ export async function bankRoutes(app: FastifyInstance) {
       // an existing bank ledger account without details, or a new code (blank: the next free 11xx code)
       account: z.string().trim().regex(/^\d{3,8}$/, 'Account code: 3 to 8 digits').optional(),
       openingBalance: money.optional(), openingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      // a bank kept in a foreign currency: the opening balance is in that currency, at this rate (base currency for 1 unit)
+      openingRate: z.union([z.string(), z.number()]).optional().transform((v, ctx) => {
+        if (v === undefined || v === '') return undefined
+        try { return parseDec(v, 'Exchange rate', { min: '0.000001', dp: 6 }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+      }),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       await check(tx, p.companyId, b, null)
@@ -105,9 +122,14 @@ export async function bankRoutes(app: FastifyInstance) {
         requireBranch(p, obBranch)
         const date = b.openingDate ?? today()
         if (date > today()) throw badRequest('The date cannot be in the future.')
-        const amt = b.openingBalance.abs(), dr = b.openingBalance.gt(0)
+        const base = await baseCurrency(tx, p.companyId)
+        const foreign = b.currency !== base
+        if (foreign && !b.openingRate) throw badRequest(`Enter the exchange rate for the opening balance: how many ${base} one ${b.currency} buys.`)
+        const fxAmt = b.openingBalance.abs(), dr = b.openingBalance.gt(0)
+        const amt = foreign ? fxAmt.mul(b.openingRate!).toDecimalPlaces(2) : fxAmt
         opening = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: obBranch, sourceType: 'bank_opening', sourceId: randomUUID(),
-          narration: `Opening balance ${b.bankName}${b.accountNo ? ' ' + b.accountNo : ''}`,
+          ...(foreign ? { fx: { currency: b.currency, rate: b.openingRate!.toFixed(6) } } : {}),
+          narration: `Opening balance ${b.bankName}${b.accountNo ? ' ' + b.accountNo : ''}${foreign ? `: ${b.currency} ${fxAmt.toFixed(2)} at ${b.openingRate!.toFixed()}` : ''}`,
           lines: [{ account: code!, debit: dr ? amt : D(0), credit: dr ? D(0) : amt, costCentre: b.costCentre }, { purpose: 'opening', debit: dr ? D(0) : amt, credit: dr ? amt : D(0) }] })
       }
       await audit(tx, p, 'create', 'bank_account', id, null, { ...b, account: code, openingBalance: b.openingBalance?.toFixed(2) }, req.ip)
@@ -126,6 +148,9 @@ export async function bankRoutes(app: FastifyInstance) {
       const before = (await tx.query(`SELECT ${COLS} FROM bank_account b JOIN account a ON a.company_id=b.company_id AND a.code=b.account WHERE b.company_id=$1 AND b.id=$2`, [p.companyId, id])).rows[0]
       if (!before) throw notFound('Bank account')
       await check(tx, p.companyId, b, id, before)
+      // money already booked through the bank is in its currency, so the currency stays once anything is posted
+      if (b.currency !== before.currency && (await tx.query('SELECT 1 FROM journal_line WHERE company_id=$1 AND account=$2 LIMIT 1', [p.companyId, before.account])).rowCount)
+        throw conflict(`${before.bankName} already has postings in ${before.currency}, so its currency cannot change. Add a new bank account for ${b.currency}.`)
       const r = await tx.query(`UPDATE bank_account SET bank_name=$3, account_name=$4, account_no=$5, iban=$6, swift=$7, bank_branch=$8, currency=$9, branch_id=$10, cost_centre=$11, active=$12, version=version+1
                                  WHERE company_id=$1 AND id=$2 AND version=$13`,
         [p.companyId, id, b.bankName, b.accountName, b.accountNo, b.iban, b.swift, b.bankBranch, b.currency, b.branchId, b.costCentre, b.active, b.version])

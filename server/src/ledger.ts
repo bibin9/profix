@@ -78,13 +78,16 @@ export async function partyCostCentre(tx: Tx, companyId: string, partyId: string
 /** Documents that carry VAT: none may be dated inside a filed VAT period. */
 const VAT_DOCS = new Set(['sales_invoice', 'credit_note', 'purchase_bill', 'purchase_return', 'interco_charge'])
 
-export async function postJournal(tx: Tx, j: { companyId: string; userId: string | null; date: string; branchId: string; sourceType: string; sourceId: string; narration: string; lines: PostLine[]; fx?: { currency: string; rate: string }; costCentre?: string | null }) {
+export async function postJournal(tx: Tx, j: { companyId: string; userId: string | null; date: string; branchId: string; sourceType: string; sourceId: string; narration: string; lines: PostLine[]; fx?: { currency: string; rate: string }; costCentre?: string | null; bankCurrency?: string | null }) {
   const merged = new Map<string, { account: string; debit: Decimal; credit: Decimal; partyId: string | null; branchId: string; narration?: string; costCentre: string | null }>()
+  // accounts that may be a bank: named directly, or the bank or cash purpose (other purposes are never banks)
+  const maybeBank = new Set<string>()
   for (const l of j.lines) {
     const debit = D(l.debit ?? 0).toDecimalPlaces(2), credit = D(l.credit ?? 0).toDecimalPlaces(2)
     if (debit.isZero() && credit.isZero()) continue
     if (debit.isNeg() || credit.isNeg()) throw new Error('Journal amounts must not be negative')
     const account = l.account ?? await accountFor(tx, j.companyId, l.purpose!)
+    if (l.account || l.purpose === 'bank' || l.purpose === 'cash' || l.purpose === 'till') maybeBank.add(account)
     const branchId = l.branchId ?? j.branchId
     // a cost centre given on the line is kept; an income or expense line otherwise takes its item's, the journal's (customer or supplier), then its branch's
     const cc = l.costCentre ?? (await isPl(tx, j.companyId, account) ? (l.ccDefault ?? j.costCentre ?? await branchCostCentre(tx, j.companyId, branchId)) : null)
@@ -101,6 +104,15 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
   if (j.sourceType !== 'vat_return' && (VAT_DOCS.has(j.sourceType) || (await tx.query(`SELECT 1 FROM account WHERE company_id=$1 AND code = ANY($2) AND purpose IN ('vat_out','vat_in')`, [j.companyId, lines.map(l => l.account)])).rowCount)) {
     const f = (await tx.query<{ label: string }>(`SELECT label FROM vat_return WHERE company_id=$1 AND $2::date BETWEEN period_from AND period_to`, [j.companyId, j.date])).rows[0]
     if (f) throw new HttpError(409, `The VAT return for ${f.label} is filed, so nothing with VAT can be dated ${j.date}. Date it after the period.`, 'conflict')
+  }
+  // a bank account kept in a foreign currency takes only money in that currency: a foreign receipt or payment
+  // (bankCurrency), or a journal made in that currency (fx). Anything in the base currency goes through a base bank.
+  const foreignBanks = !maybeBank.size ? [] : (await tx.query<{ account: string; currency: string; bank_name: string; base: string }>(
+    `SELECT b.account, b.currency, b.bank_name, c.base_currency AS base FROM bank_account b JOIN company c ON c.id=b.company_id
+      WHERE b.company_id=$1 AND b.account = ANY($2) AND b.currency <> c.base_currency`, [j.companyId, [...maybeBank]])).rows
+  for (const b of foreignBanks) {
+    const money = j.bankCurrency ?? j.fx?.currency ?? b.base
+    if (money !== b.currency) throw new HttpError(409, `${b.bank_name} is kept in ${b.currency}, so it only takes ${b.currency}. Use a ${money !== b.base ? `${money} or ${b.base}` : b.base} bank account for this ${money} amount, or record it in ${b.currency}.`, 'conflict')
   }
   const dr = lines.reduce((s, l) => s.plus(l.debit), D(0)), cr = lines.reduce((s, l) => s.plus(l.credit), D(0))
   if (!dr.eq(cr)) throw new Error(`Journal does not balance (debit ${dr.toFixed(2)}, credit ${cr.toFixed(2)})`)

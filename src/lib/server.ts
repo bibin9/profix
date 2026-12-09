@@ -18,6 +18,7 @@ import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
 import { DEFAULT_UNITS } from './units'
 import type { JournalEntry, SourceKind } from './accounting'
+import { currencyCode } from './util'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
 export const SERVER = import.meta.env?.VITE_SERVER === '1'
@@ -191,7 +192,7 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}), ...(i.paper ? { paper: i.paper } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
-  ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
+  ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== currencyCode() ? { currency: p.currency } : {}),
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
   ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
   ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}),
@@ -210,7 +211,7 @@ function poReceipts(p: SPO) {
 
 /** The company row on the server: profile, letterhead and its group. */
 export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
-export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: CompanyFeatures | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string }
+export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: CompanyFeatures | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'> & Partial<Pick<CompanyProfile, 'printBank' | 'printNotes' | 'signature' | 'docFooter'>>) {
@@ -220,14 +221,16 @@ export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'lega
   return r
 }
 /** Change the stock valuation method (the Owner). Once stock has moved, only from 1 January of a year with no movements yet. */
+/** Change the base currency (the Owner); refused once anything has been posted. */
+export const setBaseCurrencyOnServer = (currency: string) => api<SCompany>('PUT', '/company/base-currency', { currency })
 export const setValuationOnServer = (method: 'average' | 'fifo', from?: string) => api<SCompany>('PUT', '/company/valuation', { method, ...(from ? { from } : {}) })
 export interface SGroupCompany { id: string; name: string; logoUrl: string; active: boolean; createdAt: string; current: boolean }
 /** The companies in this group. */
 export const groupCompaniesOnServer = () => api<SGroupCompany[]>('GET', '/companies')
 /** An Owner adds a sister company: with its own first Owner (who signs in with their own email), or, with no
  *  owner given, owned by the Owner adding it, who then switches to it with the same sign-in. */
-export const createCompanyOnServer = (b: { name: string; trn?: string; owner?: { name: string; email: string; password: string }; branch?: { code: string; name: string; city: string } }) =>
-  api<{ id: string; groupId: string; ownerEmail: string; sameSignIn?: boolean }>('POST', '/companies', b)
+export const createCompanyOnServer = (b: { name: string; trn?: string; baseCurrency?: string; owner?: { name: string; email: string; password: string }; branch?: { code: string; name: string; city: string } }) =>
+  api<{ id: string; groupId: string; ownerEmail: string; sameSignIn?: boolean; baseCurrency?: string }>('POST', '/companies', b)
 /** The group's companies this person may open with their one sign-in. */
 export const myCompaniesOnServer = () => api<NonNullable<Data['myCompanies']>>('GET', '/auth/companies')
 /** Open another company of the group; the session moves there. */
@@ -343,7 +346,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
-    d.company = { ...d.company, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}),
+    d.company = { ...d.company, currency: co.baseCurrency || d.company.currency, baseCurrencyLocked: co.baseCurrencyLocked ?? true, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}),
       printBank: co.printBank ?? '', printNotes: co.printNotes ?? '', ...(co.signatureUrl ? { signature: co.signatureUrl } : {}), ...(co.docFooter ? { docFooter: co.docFooter } : {}) }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
@@ -743,7 +746,7 @@ function mapQuote(q: SQuote, wh: string): Quotation {
 }
 /** A quotation to a customer, from the branch of the warehouse chosen. */
 export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price?: number; disc?: number }[]; fx?: { currency: string; rate: number } }) =>
-  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: q.lines.map(l => l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc }) : { sku: l.sku, qty: dec(l.qty) }), ...(q.fx && q.fx.currency !== 'AED' ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
+  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: q.lines.map(l => l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc }) : { sku: l.sku, qty: dec(l.qty) }), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
 export const enquiryOnServer = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number }[] }) =>
@@ -931,7 +934,7 @@ function netLine(l: { qty: string; unitPrice: string; discount: string }) {
 }
 type DFx = { currency: string; rate: number } | undefined
 /** A document's currency for the server: nothing for AED. */
-const fxBody = (fx: DFx) => (fx && fx.currency !== 'AED' && fx.rate > 0 ? { fx: { currency: fx.currency, rate: String(fx.rate) } } : {})
+const fxBody = (fx: DFx) => (fx && fx.currency !== currencyCode() && fx.rate > 0 ? { fx: { currency: fx.currency, rate: String(fx.rate) } } : {})
 /** Lines as sent to the server since the financial review (9 Dec): the list price with the line discount % as given; the server works out every amount. */
 const pctLine = (l: { sku: string; qty: number; price: number; disc?: number }) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}) })
 const saleBody = (ls: SaleLine[], docDisc = 0) => ({ lines: ls.map(pctLine), ...(docDisc > 0 ? { docDiscount: dec(docDisc, 2) } : {}) })
@@ -1104,8 +1107,8 @@ export const listDefUpdateOnServer = (d: ListDef, ch: { label?: string; appliesT
   api('PUT', `/list-defs/${d.list}`, { label: (ch.label ?? d.label).trim(), appliesTo: ch.appliesTo ?? d.appliesTo, active: ch.active ?? d.active, version: d.version })
 export interface BankIn { bankName: string; accountName: string; accountNo: string; iban: string; swift: string; bankBranch: string; currency: string; branchId: string; costCentre: string }
 /** A bank account: its ledger account is created with it, and the opening balance posted when given. */
-export const bankAccountOnServer = (b: BankIn & { account?: string; openingBalance?: number; openingDate?: string }) =>
-  api<BankAccountRec & { openingDocNo: string | null }>('POST', '/bank-accounts', { ...b, account: b.account || undefined, ...(b.openingBalance ? { openingBalance: dec(b.openingBalance, 2), openingDate: b.openingDate } : {}) })
+export const bankAccountOnServer = (b: BankIn & { account?: string; openingBalance?: number; openingDate?: string; openingRate?: string }) =>
+  api<BankAccountRec & { openingDocNo: string | null }>('POST', '/bank-accounts', { ...b, account: b.account || undefined, ...(b.openingBalance ? { openingBalance: dec(b.openingBalance, 2), openingDate: b.openingDate, ...(b.openingRate ? { openingRate: b.openingRate } : {}) } : {}) })
 export const bankAccountUpdateOnServer = (cur: BankAccountRec, b: BankIn & { active: boolean }) => api<BankAccountRec>('PUT', `/bank-accounts/${encodeURIComponent(cur.id)}`, { ...b, version: cur.version })
 export interface CostCentreRow { costCentre: string | null; name: string | null; income: string; expense: string; net: string }
 export const costCentreReportOnServer = (from?: string, to?: string) => api<CostCentreRow[]>('GET', `/reports/cost-centres?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`)

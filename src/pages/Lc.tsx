@@ -9,7 +9,7 @@ import { CURRENCIES, rateOn, fmtFx } from '../lib/currency'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, FormCtl } from '../components/ui'
-import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
 
 type Form = { supplierId: string; poId: string; bankAccount: string; bankRef: string; currency: string; amountFx: string; rate: string; marginPct: string; charges: string; terms: 'sight' | 'usance'; usanceDays: string; lastShipment: string; expiry: string; incoterm: string; port: string }
 const tone = (s: LetterOfCredit['status']) => (s === 'Open' ? 'blue' : s === 'Documents received' ? 'amber' : s === 'Settled' ? 'green' : 'neutral') as 'blue' | 'amber' | 'green' | 'neutral'
@@ -27,14 +27,14 @@ function DemoLcPage() {
   const [f, setF] = useState<Form | null>(null)
   const [settle, setSettle] = useState<{ id: string; billId: string; mode: 'cash' | 'tr'; days: string; rate: string } | null>(null)
   const sup = (id: string) => idx.suppliers.get(id)?.name ?? id
-  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => x && ({ ...x, [k]: e.target.value, ...(k === 'currency' ? { rate: String(rateOn(d, e.target.value, t) || (e.target.value === 'AED' ? 1 : '')) } : {}) }))
+  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => x && ({ ...x, [k]: e.target.value, ...(k === 'currency' ? { rate: String(rateOn(d, e.target.value, t) || (e.target.value === currencyCode() ? 1 : '')) } : {}) }))
   const save = () => f && act(dd => openLc(dd, { supplierId: f.supplierId, poId: f.poId || undefined, bankAccount: f.bankAccount, bankRef: f.bankRef, currency: f.currency, amountFx: Number(f.amountFx), rate: Number(f.rate), marginPct: Number(f.marginPct), charges: Number(f.charges || 0),
     terms: f.terms, usanceDays: Number(f.usanceDays), lastShipment: f.lastShipment, expiry: f.expiry, incoterm: f.incoterm, port: f.port }, user.id), 'Letter of credit opened: margin and charges booked from the bank.') && setF(null)
   const lcFor = (id: string) => lcs(d).find(l => l.id === id)!
   const billsFor = (lc: LetterOfCredit) => d.bills.filter(b => b.supplierId === lc.supplierId && billBalance(b) > 0 && !b.hold && (!lc.poId || !b.poId || b.poId === lc.poId))
   const doSettle = () => settle && act(dd => settleLc(dd, settle.id, { billId: settle.billId, mode: settle.mode, trDays: Number(settle.days), trRatePct: Number(settle.rate) }, user.id),
     settle.mode === 'tr' ? 'Bill paid by the bank; trust receipt loan opened.' : 'Bill paid under the LC.') && setSettle(null)
-  const amt = Number(f?.amountFx) * (f?.currency === 'AED' ? 1 : Number(f?.rate))
+  const amt = Number(f?.amountFx) * (f?.currency === currencyCode() ? 1 : Number(f?.rate))
 
   return (
     <div>
@@ -55,7 +55,7 @@ function DemoLcPage() {
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>
           <Field label="Currency"><select value={f.currency} onChange={set('currency')} data-testid="lcf-cur"><option>AED</option>{CURRENCIES.map(c => <option key={c.code}>{c.code}</option>)}</select></Field>
           <Field label={`Amount (${f.currency})`}><input type="number" min={0} step={0.01} value={f.amountFx} onChange={set('amountFx')} data-testid="lcf-amount" /></Field>
-          {f.currency !== 'AED' && <Field label="Rate (AED for 1)"><input type="number" min={0} step={0.0001} value={f.rate} onChange={set('rate')} data-testid="lcf-rate" /></Field>}
+          {f.currency !== currencyCode() && <Field label={`Rate (${currencyCode()} for 1)`}><input type="number" min={0} step={0.0001} value={f.rate} onChange={set('rate')} data-testid="lcf-rate" /></Field>}
           <Field label="Cash margin %" hint={amt > 0 ? `${fmtAED(amt * Number(f.marginPct) / 100)} held from the account` : 'Share of the LC the bank blocks'}><input type="number" min={0} max={100} value={f.marginPct} onChange={set('marginPct')} data-testid="lcf-margin" /></Field>
           <Field label="Bank charges (AED)" hint="Opening commission, SWIFT"><input type="number" min={0} step={0.01} value={f.charges} onChange={set('charges')} data-testid="lcf-charges" /></Field>
           <Field label="Payment"><select value={f.terms} onChange={set('terms')} data-testid="lcf-terms"><option value="sight">At sight</option><option value="usance">Usance (deferred)</option></select></Field>
