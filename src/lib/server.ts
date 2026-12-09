@@ -12,6 +12,7 @@ import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
+import type { Contact, Campaign, Lead, Activity } from './crm'
 import { DEFAULT_UNITS } from './units'
 import type { JournalEntry, SourceKind } from './accounting'
 
@@ -213,6 +214,8 @@ export async function loadServerData(me: Me): Promise<Data> {
     amortizations: safe(api<SAmortization[]>('GET', '/amortizations'), []),
     claims: safe(api<SClaim[]>('GET', '/expense-claims'), []),
     estimates: safe(api<SEstimate[]>('GET', '/estimates'), null),
+    crmContacts: safe(api<Contact[]>('GET', '/contacts'), null), crmCampaigns: safe(api<SCampaign[]>('GET', '/campaigns'), null),
+    crmLeads: safe(api<SLead[]>('GET', '/leads'), null), crmActs: safe(api<SActivity[]>('GET', '/activities'), null),
     recruit: safe(api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
@@ -390,6 +393,12 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.recurring = (await early.recurring).map(mapRecurring)
   d.amortizations = (await early.amortizations).map(mapAmortization)
   d.claims = (await early.claims).map(mapClaim)
+  // CRM: contacts, campaigns, leads and their follow-ups (only for roles that see CRM)
+  const [cons, cmps, lds, acts] = await Promise.all([early.crmContacts, early.crmCampaigns, early.crmLeads, early.crmActs])
+  if (cons) d.contacts = cons.map(c => ({ ...c, ...(c.lastContact ? {} : { lastContact: undefined }), ...(c.note ? {} : { note: undefined }) }))
+  if (cmps) d.campaigns = cmps.map(mapCampaign)
+  if (lds) d.leads = lds.map(mapLead)
+  if (acts) d.activities = acts.map(mapActivity)
   const ests = await early.estimates
   if (ests) d.estimates = ests.map(mapEstimate)
   const recruit = await early.recruit
@@ -399,6 +408,40 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- CRM: contacts, campaigns, leads, tasks, calls and meetings ---------------- */
+export interface SCampaign { id: string; no: string; name: string; channel: Campaign['channel']; start: string; end: string; budget: number; spent: number; stages: string[]; cities: string[]; message: string; sentOn: string | null; reached: number | null; by: string | null }
+export const mapCampaign = (c: SCampaign): Campaign => ({ id: c.id, no: c.no, name: c.name, channel: c.channel, start: c.start, end: c.end, budget: c.budget, spent: c.spent, stages: c.stages, cities: c.cities, message: c.message, by: c.by ?? '',
+  ...(c.sentOn ? { sentOn: c.sentOn } : {}), ...(c.reached != null ? { reached: c.reached } : {}) })
+export interface SLead { id: string; no: string; name: string; company: string; designation: string; email: string; phone: string; city: string; industry: string; source: string; status: Lead['status']; rating: Lead['rating']; owner: string
+  assignedBy: string | null; estValue: number; campaignId: string | null; notes: string | null; created: string; lastActivity: string | null; disqualifyReason: string | null; convertedOn: string | null; customerId: string | null; contactId: string | null; dealId: string | null; version: number }
+export const mapLead = (l: SLead): Lead & { version: number } => ({ id: l.id, no: l.no, name: l.name, company: l.company, email: l.email, phone: l.phone, city: l.city, source: l.source, status: l.status, rating: l.rating, owner: l.owner, estValue: l.estValue, created: l.created, version: l.version,
+  ...(l.designation ? { designation: l.designation } : {}), ...(l.industry ? { industry: l.industry } : {}), ...(l.assignedBy ? { assignedBy: l.assignedBy } : {}), ...(l.campaignId ? { campaignId: l.campaignId } : {}), ...(l.notes ? { notes: l.notes } : {}),
+  ...(l.lastActivity ? { lastActivity: l.lastActivity } : {}), ...(l.disqualifyReason ? { disqualifyReason: l.disqualifyReason } : {}), ...(l.convertedOn ? { convertedOn: l.convertedOn } : {}),
+  ...(l.customerId ? { customerId: l.customerId } : {}), ...(l.contactId ? { contactId: l.contactId } : {}), ...(l.dealId ? { dealId: l.dealId } : {}) })
+export interface SActivity { id: string; no: string; type: Activity['type']; subject: string; due: string; time: string | null; owner: string; priority: Activity['priority']; status: Activity['status']; relKind: Activity['related']['kind']; relId: string
+  direction: 'Outbound' | 'Inbound' | null; minutes: number | null; location: string | null; notes: string | null; outcome: string | null; doneOn: string | null; created: string; by: string | null }
+export const mapActivity = (a: SActivity): Activity => ({ id: a.id, no: a.no, type: a.type, subject: a.subject, due: a.due, owner: a.owner, priority: a.priority, status: a.status, related: { kind: a.relKind, id: a.relId }, created: a.created, by: a.by ?? '',
+  ...(a.time ? { time: a.time } : {}), ...(a.direction ? { direction: a.direction } : {}), ...(a.minutes != null ? { minutes: a.minutes } : {}), ...(a.location ? { location: a.location } : {}), ...(a.notes ? { notes: a.notes } : {}),
+  ...(a.outcome ? { outcome: a.outcome } : {}), ...(a.doneOn ? { doneOn: a.doneOn } : {}) })
+export const contactOnServer = (b: Omit<Contact, 'id'>) => api<Contact>('POST', '/contacts', { name: b.name, partyId: b.partyId, role: b.role, email: b.email, phone: b.phone, optIn: b.optIn, primary: !!b.primary })
+export const contactStepOnServer = (id: string, step: 'primary' | 'opt-in' | 'touch', body: object = {}) => api<Contact>('POST', `/contacts/${id}/${step}`, body)
+export const campaignOnServer = (b: { name: string; channel: Campaign['channel']; start: string; end: string; budget: number; stages: string[]; cities: string[]; message: string }) => api<SCampaign>('POST', '/campaigns', b)
+export const campaignStepOnServer = (id: string, step: 'send' | 'spend', body: object = {}) => api<SCampaign>('POST', `/campaigns/${id}/${step}`, body)
+export const leadOnServer = (b: Omit<Lead, 'id' | 'no' | 'status' | 'created'> & { id?: string; version?: number }) => {
+  const body = { name: b.name, company: b.company, designation: b.designation ?? '', email: b.email, phone: b.phone, city: b.city, industry: b.industry ?? '', source: b.source, rating: b.rating, owner: b.owner, assignedBy: b.assignedBy ?? null,
+    estValue: b.estValue || 0, campaignId: b.campaignId ?? null, notes: b.notes ?? null }
+  return b.id ? api<SLead>('PUT', `/leads/${b.id}`, { ...body, version: b.version ?? 1 }) : api<SLead>('POST', '/leads', body)
+}
+export const leadStatusOnServer = (id: string, status: Lead['status'], reason = '') => api<SLead>('POST', `/leads/${id}/status`, { status, reason })
+export const convertLeadOnServer = (id: string, b: { customerId?: string; deal?: { title: string; amount: number; stage: string; expectedClose: string; wh: string } }) =>
+  api<{ customerId: string; dealId: string | null; dealNo: string | null }>('POST', `/leads/${id}/convert`, b)
+export const activityOnServer = (b: { id?: string; type: Activity['type']; subject: string; due: string; time?: string; owner: string; priority: Activity['priority']; related: Activity['related']; direction?: string; minutes?: number; location?: string; notes?: string; done?: boolean; outcome?: string }) => {
+  const body = { type: b.type, subject: b.subject, due: b.due, time: b.time || null, owner: b.owner, priority: b.priority, related: b.related, direction: b.direction ?? null, minutes: b.minutes ?? null, location: b.location || null, notes: b.notes || null, done: !!b.done, outcome: b.outcome || null }
+  return b.id ? api<SActivity>('PUT', `/activities/${b.id}`, body) : api<SActivity>('POST', '/activities', body)
+}
+export const completeActivityOnServer = (id: string, outcome: string, followUp?: { type: Activity['type']; subject: string; due: string }) => api<{ activity: SActivity }>('POST', `/activities/${id}/complete`, { outcome, followUp: followUp ?? null })
+export const cancelActivityOnServer = (id: string) => api<SActivity>('POST', `/activities/${id}/cancel`, {})
 
 /* ---------------- estimates and BOQ ---------------- */
 export interface SEstimate { id: string; no: string; rev: number; parentId: string | null; date: string; branchId: string; customerId: string; title: string; trade: Estimate['trade']; site: string; supply: Estimate['supply']

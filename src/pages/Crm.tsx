@@ -6,6 +6,8 @@ import { leadScore } from '../lib/crmplus'
 import { dealValue } from '../lib/engine'
 import { DEAL_STAGES, STAGE_PROBABILITY } from '../lib/types'
 import { useApp } from '../lib/store'
+import { useRun } from '../lib/useRun'
+import { contactOnServer, contactStepOnServer, campaignOnServer, campaignStepOnServer, cancelActivityOnServer } from '../lib/server'
 import { CAMPAIGN_CHANNELS, addContact, audience, campaignResults, campaignStatus, campaigns, contacts, createCampaign, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type CampaignChannel, type Contact } from '../lib/crm'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
@@ -14,7 +16,8 @@ import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 
 /** CRM › Contacts: the people at each customer and supplier. */
 export function ContactsPage() {
-  const { idx, act, user, busy, can, openDrawer } = useApp()
+  const { idx, user, busy, can, openDrawer } = useApp()
+  const run = useRun()
   const d = idx.data
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<'all' | 'customer' | 'supplier'>('all')
@@ -46,11 +49,11 @@ export function ContactsPage() {
           <Field label="Marketing" wide><label className="check"><input type="checkbox" checked={f.optIn} onChange={e => setF({ ...f, optIn: e.target.checked })} /> Agreed to receive offers and news</label></Field>
           <Field label="Main contact"><label className="check"><input type="checkbox" checked={!!f.primary} onChange={e => setF({ ...f, primary: e.target.checked })} /> The person to address documents to</label></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => addContact(dd, f, user.id), 'Contact added.')) { setAdd(false); setF({ ...f, name: '', role: '', email: '', phone: '', primary: false }) } }} data-testid="con-save">Save contact</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void run(dd => addContact(dd, f, user.id), () => contactOnServer(f), 'Contact added.').then(done => { if (done) { setAdd(false); setF({ ...f, name: '', role: '', email: '', phone: '', primary: false }) } })} data-testid="con-save">Save contact</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
       {touch && <div className="inline-form" data-testid="con-touch">
         <input value={touch.note} onChange={e => setTouch({ ...touch, note: e.target.value })} placeholder="What did you talk about?" aria-label="Note" data-testid="con-touch-note" />
-        <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => logTouch(dd, touch.id, touch.note, user.id), 'Saved.')) setTouch(null) }} data-testid="con-touch-save">Save</Btn><Btn onClick={() => setTouch(null)}>Cancel</Btn>
+        <Btn variant="primary" disabled={busy} onClick={() => void run(dd => logTouch(dd, touch.id, touch.note, user.id), () => contactStepOnServer(touch.id, 'touch', { note: touch.note }), 'Saved.').then(done => { if (done) setTouch(null) })} data-testid="con-touch-save">Save</Btn><Btn onClick={() => setTouch(null)}>Cancel</Btn>
       </div>}
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['all', 'customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)}>{o === 'all' ? 'All' : o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
@@ -59,11 +62,11 @@ export function ContactsPage() {
       <div className="card table-card" data-testid="con-list"><DataTable cols={[
         { key: 'name', label: 'Name', render: r => <span>{String(r.name)}{r.primary ? <> <Badge tone="teal">Main</Badge></> : null}</span> },
         { key: 'company', label: 'Company' }, { key: 'role', label: 'Job title' }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' },
-        { key: 'optIn', label: 'Marketing', render: r => canEdit ? <label className="check small"><input type="checkbox" checked={!!r.optIn} onChange={e => act(dd => setOptIn(dd, String(r._id), e.target.checked, user.id))} aria-label={`Marketing for ${r.name}`} data-testid={`con-opt-${r._id}`} /> {r.optIn ? 'Yes' : 'No'}</label> : (r.optIn ? 'Yes' : 'No') },
+        { key: 'optIn', label: 'Marketing', render: r => canEdit ? <label className="check small"><input type="checkbox" checked={!!r.optIn} onChange={e => { const on = e.target.checked; void run(dd => setOptIn(dd, String(r._id), on, user.id), () => contactStepOnServer(String(r._id), 'opt-in', { on })) }} aria-label={`Marketing for ${r.name}`} data-testid={`con-opt-${r._id}`} /> {r.optIn ? 'Yes' : 'No'}</label> : (r.optIn ? 'Yes' : 'No') },
         { key: 'last', label: 'Last contact', type: 'date' },
         { key: 'act', label: '', noSort: true, noCsv: true, render: r => <span className="rem-acts">
           {canEdit && <button className="link small" onClick={() => setTouch({ id: String(r._id), note: '' })} data-testid={`con-log-${r._id}`}>Log a call</button>}
-          {canEdit && !r.primary && <button className="link small" onClick={() => act(dd => makePrimary(dd, String(r._id), user.id), 'Main contact changed.')}>Make main</button>}
+          {canEdit && !r.primary && <button className="link small" onClick={() => void run(dd => makePrimary(dd, String(r._id), user.id), () => contactStepOnServer(String(r._id), 'primary'), 'Main contact changed.')} data-testid={`con-main-${r._id}`}>Make main</button>}
           <button className="link small" onClick={() => openDrawer({ kind: 'party', type: r.pt === 'customer' ? 'customers' : 'suppliers', id: String(r.pid) })}>Company</button></span> },
       ]} rows={rows.map(c => ({ _id: c.id, name: c.name, primary: !!c.primary, company: partyOf(d, c)?.name ?? '', role: c.role, email: c.email, phone: c.phone, optIn: c.optIn, last: c.lastContact, pt: c.partyType, pid: c.partyId }))} empty="No contacts match." /></div>
     </div>
@@ -72,7 +75,8 @@ export function ContactsPage() {
 
 /** CRM › Campaigns: what each marketing push cost and what it brought in. */
 export function CampaignsPage() {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, user, busy, can, server } = useApp()
+  const run = useRun()
   const d = idx.data
   const t = today()
   const list = [...campaigns(d)].sort((a, b) => b.start.localeCompare(a.start))
@@ -113,7 +117,7 @@ export function CampaignsPage() {
           <Field label="Message" wide><textarea value={f.message} onChange={e => setF({ ...f, message: e.target.value })} rows={3} placeholder="What you are offering, and how to reply" data-testid="cmp-message" /></Field>
           <Field label="Will reach">{audience(d, f).length} contacts who agreed to marketing</Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = createCampaign(dd, { ...f, budget: Number(f.budget) || 0 }, user.id).id }, 'Campaign created.')) { setAdd(false); setOpen(id) } }} data-testid="cmp-save">Create campaign</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; const b = { ...f, budget: Number(f.budget) || 0 }; void run(dd => { id = createCampaign(dd, b, user.id).id }, async () => { id = (await campaignOnServer(b)).id }, 'Campaign created.').then(done => { if (done) { setAdd(false); setOpen(id) } }) }} data-testid="cmp-save">Create campaign</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
 
       {sel && res && <Section title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, t))}>{campaignStatus(sel, t)}</Badge></>}>
@@ -124,9 +128,9 @@ export function CampaignsPage() {
             {([['Reached', sel.reached ?? (sel.channel === 'Email' || sel.channel === 'WhatsApp' ? 0 : '—')], ['Enquiries', res.enquiries], ['Quotations', res.quotes], ['Orders', res.orders], ['Won', fmtAED(res.won)], ['Spent', `${fmtAED(sel.spent)} of ${fmtAED(sel.budget)}`], ['Return', res.roi === null ? '—' : `${res.roi.toFixed(1)} ×`], ['Cost per enquiry', res.costPerEnquiry === null ? '—' : fmtAED(res.costPerEnquiry)]] as [string, string | number][]).map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}
           </div>
           {canEdit && <div className="inline-form">
-            {(sel.channel === 'Email' || sel.channel === 'WhatsApp') && !sel.sentOn && <Btn variant="primary" disabled={busy} onClick={() => act(dd => sendCampaign(dd, sel.id, user.id), () => `Sent to ${audience(d, sel).length} contacts. (In the demo nothing leaves the browser.)`)} data-testid="cmp-send">Send to {audience(d, sel).length} contacts</Btn>}
+            {(sel.channel === 'Email' || sel.channel === 'WhatsApp') && !sel.sentOn && <Btn variant="primary" disabled={busy} onClick={() => void run(dd => sendCampaign(dd, sel.id, user.id), () => campaignStepOnServer(sel.id, 'send'), () => server ? `Sent to ${audience(d, sel).length} contacts.` : `Sent to ${audience(d, sel).length} contacts. (In the demo nothing leaves the browser.)`)} data-testid="cmp-send">Send to {audience(d, sel).length} contacts</Btn>}
             <label className="tf"><span>Add spend (AED)</span><input value={spend} onChange={e => setSpend(e.target.value)} inputMode="decimal" data-testid="cmp-spend" /></label>
-            <Btn disabled={busy} onClick={() => { if (act(dd => recordSpend(dd, sel.id, Number(spend), user.id), 'Spend recorded.')) setSpend('') }} data-testid="cmp-spend-save">Record spend</Btn>
+            <Btn disabled={busy} onClick={() => void run(dd => recordSpend(dd, sel.id, Number(spend), user.id), () => campaignStepOnServer(sel.id, 'spend', { amount: Number(spend) }), 'Spend recorded.').then(done => { if (done) setSpend('') })} data-testid="cmp-spend-save">Record spend</Btn>
           </div>}
           <DataTable compact cols={[
             { key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'subject', label: 'Asked for' }, { key: 'status', label: 'Status' },
@@ -191,7 +195,8 @@ export function LeadsPage() {
 
 /* =================== Activities =================== */
 export function ActivitiesPage() {
-  const { idx, openDrawer, act, user, can } = useApp()
+  const { idx, openDrawer, user, can } = useApp()
+  const run = useRun()
   const d = idx.data
   const [tab, setTab] = useState<'Open' | 'Overdue' | 'Today' | 'Upcoming' | 'Done' | 'All'>('Open')
   const [type, setType] = useState<'all' | ActivityType>('all')
@@ -223,7 +228,7 @@ export function ActivitiesPage() {
         rowName={r => String(r.no)} onRowClick={r => { const a = activities(d).find(x => x.id === r._id); if (a) openRel(a) }}
         rowActions={can('crm', 'create') ? [{ label: 'Mark done', icon: <CheckCircle2 size={15} />, onClick: r => setClosing(String(r._id)), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' },
           { label: 'Edit', icon: <Pencil size={15} />, onClick: r => openDrawer({ kind: 'activity-new', id: String(r._id) }), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' },
-          { label: 'Cancel', icon: <XCircle size={15} />, onClick: r => act(x => cancelActivity(x, String(r._id), user.id), 'Cancelled.'), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' }] : undefined}
+          { label: 'Cancel', icon: <XCircle size={15} />, onClick: r => void run(x => cancelActivity(x, String(r._id), user.id), () => cancelActivityOnServer(String(r._id)), 'Cancelled.'), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' }] : undefined}
         empty={<span>Nothing here. Book the next follow-up with New task.</span>}
         cols={[{ key: 'type', label: 'Type' }, { key: 'subject', label: 'Subject' }, { key: 'about', label: 'About', render: r => <span>{String(r.about)} <span className="muted small">({String(r.aboutKind)})</span></span> },
           { key: 'due', label: 'Date', type: 'date' }, { key: 'time', label: 'Time' }, { key: 'owner', label: 'Owner' }, { key: 'priority', label: 'Priority' }, { key: 'outcome', label: 'Outcome' },

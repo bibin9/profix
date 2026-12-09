@@ -3,12 +3,14 @@ import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { CheckCircle2, Phone, Users, UserCheck, ListTodo, XCircle, Pencil, Ban, RotateCcw } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { useRun } from '../lib/useRun'
+import { leadOnServer, leadStatusOnServer, convertLeadOnServer, activityOnServer, completeActivityOnServer, cancelActivityOnServer } from '../lib/server'
 import {
   ACTIVITY_TYPES, LEAD_INDUSTRIES, LEAD_RATINGS, LEAD_SOURCES, CRM_OWNERS, activities, activitiesFor, activityBucket, cancelActivity, campaigns, completeActivity, convertLead, leads,
   relatedLabel, saveActivity, saveLead, setLeadStatus, type Activity, type ActivityType, type Lead, type LeadStatus, type RelatedKind,
 } from '../lib/crm'
 import { DEAL_STAGES, type DealStage } from '../lib/types'
-import { leadScore, routing } from '../lib/crmplus'
+import { leadScore, routing, assignOwner } from '../lib/crmplus'
 import { Drawer, Field, KV, Section, Badge, Btn } from '../components/ui'
 import { Actions } from './common'
 import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
@@ -22,7 +24,8 @@ const firstName = (n: string) => n.split(' ')[0]
 
 /* ---------------- lead ---------------- */
 export function LeadView({ id }: { id: string }) {
-  const { idx, act, user, busy, openDrawer, can, prefs } = useApp()
+  const { idx, user, busy, openDrawer, can, prefs, server } = useApp()
+  const run = useRun()
   const d = idx.data
   const l = leads(d).find(x => x.id === id)
   const [conv, setConv] = useState<null | { mode: 'new' | 'existing'; customerId: string; deal: boolean; title: string; amount: number; stage: DealStage; expectedClose: string }>(null)
@@ -30,11 +33,13 @@ export function LeadView({ id }: { id: string }) {
   if (!l) return <Drawer title="Lead not found"><p>This lead no longer exists.</p></Drawer>
   const camp = campaigns(d).find(c => c.id === l.campaignId)
   const closed = l.status === 'Converted'
-  const status = (s: LeadStatus) => act(x => setLeadStatus(x, l.id, s, user.id), `${l.no} marked ${s.toLowerCase()}.`)
+  const status = (s: LeadStatus) => void run(x => setLeadStatus(x, l.id, s, user.id), () => leadStatusOnServer(l.id, s), `${l.no} marked ${s.toLowerCase()}.`)
   const convert = () => {
     if (!conv) return
     let cid = ''
-    if (act(x => { cid = convertLead(x, l.id, { customerId: conv.mode === 'existing' ? conv.customerId : undefined, deal: conv.deal ? { title: conv.title, amount: conv.amount, stage: conv.stage, expectedClose: conv.expectedClose, wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' } : undefined }, user.id).customer.id }, () => `${l.no} converted: customer, contact${conv.deal ? ' and deal' : ''} created.`)) { setConv(null); openDrawer({ kind: 'party', type: 'customers', id: cid }) }
+    const o = { customerId: conv.mode === 'existing' ? conv.customerId : undefined, deal: conv.deal ? { title: conv.title, amount: conv.amount, stage: conv.stage, expectedClose: conv.expectedClose, wh: prefs.warehouse !== 'all' ? prefs.warehouse : server ? '' : 'WH-DXB-MAIN' } : undefined }
+    void run(x => { cid = convertLead(x, l.id, o, user.id).customer.id }, async () => { cid = (await convertLeadOnServer(l.id, o)).customerId }, () => `${l.no} converted: customer, contact${conv.deal ? ' and deal' : ''} created.`)
+      .then(done => { if (done) { setConv(null); openDrawer({ kind: 'party', type: 'customers', id: cid }) } })
   }
   const startConvert = () => setConv({ mode: d.customers.some(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase()) ? 'existing' : 'new', customerId: d.customers.find(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase())?.id ?? '', deal: l.estValue > 0, title: `${l.company || l.name}: ${l.industry ?? 'new business'}`, amount: l.estValue, stage: l.status === 'Qualified' ? 'Qualified' : 'Lead', expectedClose: addDays(today(), 30) })
   return (
@@ -65,7 +70,7 @@ export function LeadView({ id }: { id: string }) {
       </Section>}
       {unq !== null && <Section title="Why is this lead not qualified?">
         <div className="inline-form"><input value={unq} onChange={e => setUnq(e.target.value)} placeholder="e.g. No budget this year, wrong contact, only buys abroad" aria-label="Reason" data-testid="lead-unq-reason" style={{ minWidth: 320 }} />
-          <Btn variant="primary" disabled={busy} onClick={() => { if (act(x => setLeadStatus(x, l.id, 'Unqualified', user.id, unq), `${l.no} marked not qualified.`)) setUnq(null) }} data-testid="lead-unq-save">Save</Btn><Btn variant="ghost" onClick={() => setUnq(null)}>Cancel</Btn></div>
+          <Btn variant="primary" disabled={busy} onClick={() => void run(x => setLeadStatus(x, l.id, 'Unqualified', user.id, unq), () => leadStatusOnServer(l.id, 'Unqualified', unq), `${l.no} marked not qualified.`).then(done => { if (done) setUnq(null) })} data-testid="lead-unq-save">Save</Btn><Btn variant="ghost" onClick={() => setUnq(null)}>Cancel</Btn></div>
       </Section>}
       {conv && <Section title="Convert lead" className="card pad">
         <p className="small muted">Converting makes {l.company ? <b>{l.company}</b> : 'the lead'} a customer, adds <b>{l.name}</b> as its contact and, if you tick it, opens a deal in the pipeline. Open tasks and calls move with it.</p>
@@ -83,21 +88,30 @@ export function LeadView({ id }: { id: string }) {
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={convert} data-testid="conv-save">Convert</Btn><Btn variant="ghost" onClick={() => setConv(null)}>Cancel</Btn></div>
       </Section>}
       {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
-      <ActivityPanel kind="lead" id={l.id} />
+      <ActivityPanel kind="lead" id={l.id} closed={closed} />
     </Drawer>
   )
 }
 
 const blankLead = (owner: string): Omit<Lead, 'id' | 'no' | 'status' | 'created'> & { status?: LeadStatus } => ({ name: '', company: '', designation: '', email: '', phone: '', city: 'Dubai', industry: 'Contracting', source: 'Website', rating: 'Warm', owner, estValue: 0, notes: '' })
 export function LeadForm({ id }: { id?: string }) {
-  const { idx, act, user, openDrawer, busy } = useApp()
+  const { idx, user, openDrawer, busy } = useApp()
+  const run = useRun()
   const d = idx.data
   const existing = id ? leads(d).find(x => x.id === id) : undefined
   const owners = [...new Set([firstName(user.name), ...CRM_OWNERS(d)])]
   const auto = routing(d).mode !== 'manual'
   const [f, setF] = useState(existing ? { ...existing } : blankLead(auto ? '' : firstName(user.name)))
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }))
-  const save = () => { let lid = ''; if (act(x => { lid = saveLead(x, { ...f, id: existing?.id }, user.id).id }, existing ? 'Lead saved.' : 'Lead added.')) openDrawer({ kind: 'lead', id: lid }, true) }
+  const save = () => {
+    let lid = ''
+    // the assignment rules pick the owner of a new lead left unassigned (the same rules as the demo), then the server keeps it
+    const srv = async () => {
+      const r = !existing && (!f.owner?.trim() || f.owner === 'Unassigned') ? assignOwner(d, f.city.trim()) : null
+      lid = (await leadOnServer({ ...f, ...(r ? { owner: r.owner, assignedBy: r.why } : {}), id: existing?.id })).id
+    }
+    void run(x => { lid = saveLead(x, { ...f, id: existing?.id }, user.id).id }, srv, existing ? 'Lead saved.' : 'Lead added.').then(done => { if (done) openDrawer({ kind: 'lead', id: lid }, true) })
+  }
   return (
     <Drawer wide title={existing ? `Edit ${existing.no}` : 'New lead'} subtitle="A person who may buy. Qualify them, then convert into a customer, contact and deal."
       footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="lead-save">{existing ? 'Save lead' : 'Add lead'}</Btn></Actions>}>
@@ -123,7 +137,8 @@ export function LeadForm({ id }: { id?: string }) {
 /* ---------------- activities ---------------- */
 type ActForm = { id?: string; type: ActivityType; subject: string; due: string; time: string; owner: string; priority: Activity['priority']; related: { kind: RelatedKind; id: string }; direction: 'Outbound' | 'Inbound'; minutes: number; location: string; notes: string; done: boolean; outcome: string }
 export function ActivityForm({ id, type, related }: { id?: string; type?: ActivityType; related?: { kind: RelatedKind; id: string } }) {
-  const { idx, act, user, closeDrawer, busy } = useApp()
+  const { idx, user, closeDrawer, busy } = useApp()
+  const run = useRun()
   const d = idx.data
   const existing = id ? activities(d).find(a => a.id === id) : undefined
   const owners = [...new Set([firstName(user.name), ...CRM_OWNERS(d)])]
@@ -133,7 +148,7 @@ export function ActivityForm({ id, type, related }: { id?: string; type?: Activi
   const set = <K extends keyof ActForm>(k: K, v: ActForm[K]) => setF(x => ({ ...x, [k]: v }))
   const options = f.related.kind === 'lead' ? leads(d).filter(l => l.status !== 'Converted' || l.id === f.related.id).map(l => [l.id, `${l.no} · ${l.name}${l.company ? `, ${l.company}` : ''}`])
     : f.related.kind === 'deal' ? d.deals.filter(x => (x.stage !== 'Won' && x.stage !== 'Lost') || x.id === f.related.id).map(x => [x.id, `${x.no} · ${x.title}`]) : d.customers.filter(c => !c.internal).map(c => [c.id, c.name])
-  const save = () => { if (act(x => saveActivity(x, { ...f, minutes: f.type === 'Task' ? undefined : f.minutes }, user.id), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`)) closeDrawer() }
+  const save = () => { void run(x => saveActivity(x, { ...f, minutes: f.type === 'Task' ? undefined : f.minutes }, user.id), () => activityOnServer({ ...f, minutes: f.type === 'Task' ? undefined : f.minutes }), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`).then(done => { if (done) closeDrawer() }) }
   const verb = f.type === 'Call' ? 'call' : f.type === 'Meeting' ? 'meeting' : 'task'
   return (
     <Drawer title={existing ? `Edit ${existing.no}` : f.done ? `Log a ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
@@ -160,10 +175,11 @@ export function ActivityForm({ id, type, related }: { id?: string; type?: Activi
 
 /** Close an open activity with its outcome, and book the next one in the same step. */
 export function ActivityDone({ a, onDone }: { a: Activity; onDone?: () => void }) {
-  const { act, user, busy } = useApp()
+  const { user, busy } = useApp()
+  const run = useRun()
   const [outcome, setOutcome] = useState('')
   const [next, setNext] = useState({ on: false, type: 'Call' as ActivityType, subject: '', due: addDays(today(), 3) })
-  const done = () => { if (act(x => completeActivity(x, a.id, outcome, user.id, next.on ? next : undefined), next.on ? 'Done. Next follow-up scheduled.' : 'Marked done.')) onDone?.() }
+  const done = () => { void run(x => completeActivity(x, a.id, outcome, user.id, next.on ? next : undefined), () => completeActivityOnServer(a.id, outcome, next.on ? next : undefined), next.on ? 'Done. Next follow-up scheduled.' : 'Marked done.').then(ok => { if (ok) onDone?.() }) }
   return (
     <div className="act-done card pad" data-testid={`act-done-form-${a.id}`}>
       <div className="form-grid">
@@ -181,14 +197,16 @@ export function ActivityDone({ a, onDone }: { a: Activity; onDone?: () => void }
 }
 
 /** The activity timeline on a lead, deal or customer: open follow-ups first, then what has happened. */
-export function ActivityPanel({ kind, id }: { kind: RelatedKind; id: string }) {
-  const { idx, openDrawer, act, user, can } = useApp()
+/** closed: the record takes no new follow-ups (a converted lead: they go on its customer or deal). */
+export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: string; closed?: boolean }) {
+  const { idx, openDrawer, user, can } = useApp()
+  const run = useRun()
   const d = idx.data
   const list = activitiesFor(d, kind, id)
   const [closing, setClosing] = useState<string | null>(null)
   const edit = can('crm', 'create')
   return (
-    <Section title={`Activities · ${list.filter(a => a.status === 'Open').length} open`} actions={edit ? <>
+    <Section title={`Activities · ${list.filter(a => a.status === 'Open').length} open`} actions={edit && !closed ? <>
       <Btn size="sm" icon={<ListTodo size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Task', related: { kind, id } })} data-testid="ap-task">Task</Btn>
       <Btn size="sm" icon={<Phone size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Call', related: { kind, id } })} data-testid="ap-call">Call</Btn>
       <Btn size="sm" icon={<Users size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Meeting', related: { kind, id } })} data-testid="ap-meeting">Meeting</Btn></> : undefined}>
@@ -206,7 +224,7 @@ export function ActivityPanel({ kind, id }: { kind: RelatedKind; id: string }) {
             {a.status === 'Open' && edit && closing !== a.id && <span className="rem-acts">
               <button className="link small" onClick={() => setClosing(a.id)} data-testid={`ap-done-${a.no}`}><CheckCircle2 size={13} /> Done</button>
               <button className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })}>Edit</button>
-              <button className="link small" onClick={() => act(x => cancelActivity(x, a.id, user.id), 'Cancelled.')}><XCircle size={13} /> Cancel</button></span>}
+              <button className="link small" onClick={() => void run(x => cancelActivity(x, a.id, user.id), () => cancelActivityOnServer(a.id), 'Cancelled.')} data-testid={`ap-cancel-${a.no}`}><XCircle size={13} /> Cancel</button></span>}
           </li> })}
         </ul>)}
     </Section>
