@@ -249,7 +249,9 @@ export interface StockEntry {
 export interface LandedCost {
   id: string; no: string; date: string; poId: string; receiptNo: string; supplierId: string; billId: string; supplierRef: string
   charges: { label: string; amount: number; vat: boolean }[]; method: 'value' | 'qty'
-  alloc: { movementId: string; sku: string; qty: number; perUnit: number }[]; by: string
+  alloc: { movementId: string; sku: string; qty: number; perUnit: number; unitCost?: number }[]; by: string
+  /** on the server: the goods receipt's id */
+  receiptId?: string
 }
 
 /** Server value lists: built-in ones (stock categories and groups, cost centres, countries …) and the company's own. */
@@ -285,6 +287,8 @@ export interface Data {
   inactiveItems?: Item[]; inactiveCustomers?: Party[]; inactiveSuppliers?: Party[]
   pdcs?: PDC[]; vatReturns?: VatReturn[]; ct?: CtSettings; openingBatches?: OpeningBatch[]
   stockEntries?: StockEntry[]; landedCosts?: LandedCost[]
+  /** on the server: goods receipts that can still take a landed cost */
+  landedReceipts?: { id: string; no: string; date: string; poId: string }[]
   budgets?: Budget[]; assets?: Asset[]; claims?: ExpenseClaim[]
   projects?: Project[]; tasks?: ProjectTask[]; timesheets?: TimeEntry[]; shiftTypes?: ShiftType[]; shifts?: ShiftAssignment[]; serviceCalls?: ServiceCall[]
   boms?: BOM[]; workOrders?: WorkOrder[]
@@ -454,6 +458,8 @@ export interface Asset {
 /** Employee expense claim: petty spends paid personally, approved and reimbursed. */
 export interface ExpenseClaim {
   id: string; no: string; empId: string; date: string; lines: { account: string; description: string; amount: number; vat: number }[]
+  /** Server books: the employee's name and branch come with the claim (the employee list is HR's). */
+  empName?: string; branchId?: string
   status: 'Submitted' | 'Approved' | 'Rejected' | 'Paid'; decidedBy?: string; decidedOn?: string; note?: string; paidOn?: string; bankAccount?: string; journalId?: string
 }
 export interface BankRec { statementDate: string; statementBalance: number; cleared: string[] }

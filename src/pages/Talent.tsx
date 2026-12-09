@@ -11,6 +11,7 @@ import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { AiBadge } from '../components/AiBadge'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { jobOnServer, jobStatusOnServer, applicantOnServer, applicantStepOnServer } from '../lib/server'
 
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean)
 const stageTone = (s: ApplicantStage) => (s === 'Hired' ? 'green' : s === 'Rejected' ? 'red' : s === 'Offer' ? 'teal' : s === 'Interview' ? 'blue' : 'neutral') as 'green' | 'red' | 'teal' | 'blue' | 'neutral'
@@ -18,15 +19,18 @@ const matchTone = (n: number) => (n >= 75 ? 'green' : n >= 50 ? 'amber' : 'red')
 
 /** HR › Recruitment: job openings and the applicants for each, from application to a new employee. */
 export function RecruitmentPage() {
-  const { idx, act, user, busy, can, navigate } = useApp()
+  const { idx, act, user, busy, can, navigate, server, serverAct, branchesAllowed } = useApp()
   const d = idx.data
   const t = today()
   const jobs = openings(d)
+  const myBranches = server ? d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id)) : d.branches
+  /** The same step in the demo (on the local data) or on the server; true once it is done. */
+  const run = async (local: (dd: typeof d) => unknown, srv: () => Promise<unknown>, ok: string) => server ? (await serverAct(async () => { await srv(); return true }, ok)) === true : act(dd => { local(dd) }, ok)
   const [jobId, setJobId] = useState(jobs.find(o => o.status === 'Open')?.id ?? jobs[0]?.id ?? '')
   const job = jobs.find(o => o.id === jobId)
   const [sel, setSel] = useState<string | null>(null)
   const [newJob, setNewJob] = useState(false)
-  const [jf, setJf] = useState({ title: '', department: 'Sales', branchId: d.branches[0]?.id ?? '', positions: '1', payMin: '', payMax: '', minYears: '2', skills: '', description: '' })
+  const [jf, setJf] = useState({ title: '', department: 'Sales', branchId: myBranches[0]?.id ?? '', positions: '1', payMin: '', payMax: '', minYears: '2', skills: '', description: '' })
   const [newApp, setNewApp] = useState(false)
   const [af, setAf] = useState({ name: '', nationality: '', email: '', phone: '', source: 'LinkedIn' as Applicant['source'], years: '', skills: '', expected: '' })
   const [iv, setIv] = useState({ date: addDays(t, 3), with: user.name })
@@ -54,7 +58,7 @@ export function RecruitmentPage() {
         <div className="form-grid" data-testid="rec-job-form">
           <Field label="Job title"><input value={jf.title} onChange={e => setJf({ ...jf, title: e.target.value })} placeholder="e.g. Accountant" data-testid="rec-job-title" /></Field>
           <Field label="Department"><select value={jf.department} onChange={e => setJf({ ...jf, department: e.target.value })}>{DEPARTMENTS.map(x => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Branch"><select value={jf.branchId} onChange={e => setJf({ ...jf, branchId: e.target.value })}>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Branch"><select value={jf.branchId} onChange={e => setJf({ ...jf, branchId: e.target.value })} data-testid="rec-job-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           <Field label="People to hire"><input value={jf.positions} onChange={e => setJf({ ...jf, positions: e.target.value })} inputMode="numeric" /></Field>
           <Field label="Monthly package from (AED)" hint="Basic plus allowances"><input value={jf.payMin} onChange={e => setJf({ ...jf, payMin: e.target.value })} inputMode="decimal" data-testid="rec-job-min" /></Field>
           <Field label="Up to (AED)"><input value={jf.payMax} onChange={e => setJf({ ...jf, payMax: e.target.value })} inputMode="decimal" data-testid="rec-job-max" /></Field>
@@ -62,7 +66,8 @@ export function RecruitmentPage() {
           <Field label="Skills (comma separated)" wide><input value={jf.skills} onChange={e => setJf({ ...jf, skills: e.target.value })} placeholder="e.g. VAT, Reconciliations, Excel" data-testid="rec-job-skills" /></Field>
           <Field label="About the job" wide><textarea rows={2} value={jf.description} onChange={e => setJf({ ...jf, description: e.target.value })} /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = addOpening(dd, { title: jf.title, department: jf.department, branchId: jf.branchId, positions: Number(jf.positions), payMin: Number(jf.payMin) || 0, payMax: Number(jf.payMax) || 0, minYears: Number(jf.minYears) || 0, skills: list(jf.skills), description: jf.description }, user.id).id }, 'Job opening created.')) { setNewJob(false); setJobId(id); setSel(null) } }} data-testid="rec-job-save">Create opening</Btn><Btn onClick={() => setNewJob(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { const p = { title: jf.title, department: jf.department, branchId: jf.branchId, positions: Number(jf.positions), payMin: Number(jf.payMin) || 0, payMax: Number(jf.payMax) || 0, minYears: Number(jf.minYears) || 0, skills: list(jf.skills), description: jf.description }; let id = ''
+          void run(dd => { id = addOpening(dd, p, user.id).id }, async () => { id = (await jobOnServer(p)).id }, 'Job opening created.').then(done => { if (done) { setNewJob(false); setJobId(id); setSel(null) } }) }} data-testid="rec-job-save">Create opening</Btn><Btn onClick={() => setNewJob(false)}>Cancel</Btn></div>
       </Section>}
 
       <div className="toolbar slim">
@@ -72,9 +77,9 @@ export function RecruitmentPage() {
       {job && <Section title={<>{job.no} · {job.title} <Badge tone={job.status === 'Open' ? 'green' : job.status === 'Filled' ? 'teal' : 'neutral'}>{job.status}</Badge></>}
         actions={canEdit ? <>
           {job.status === 'Open' && <Btn onClick={() => setNewApp(!newApp)} data-testid="rec-new-app">Add applicant</Btn>}
-          {job.status === 'Open' && <Btn onClick={() => act(dd => setOpeningStatus(dd, job.id, 'On hold', user.id), 'Opening on hold.')}>Put on hold</Btn>}
-          {(job.status === 'On hold' || job.status === 'Closed') && <Btn onClick={() => act(dd => setOpeningStatus(dd, job.id, 'Open', user.id), 'Opening reopened.')}>Reopen</Btn>}
-          {job.status !== 'Closed' && job.status !== 'Filled' && <Btn onClick={() => act(dd => setOpeningStatus(dd, job.id, 'Closed', user.id), 'Opening closed.')}>Close</Btn>}
+          {job.status === 'Open' && <Btn onClick={() => void run(dd => setOpeningStatus(dd, job.id, 'On hold', user.id), () => jobStatusOnServer(job.id, 'On hold'), 'Opening on hold.')} data-testid="rec-job-hold">Put on hold</Btn>}
+          {(job.status === 'On hold' || job.status === 'Closed') && <Btn onClick={() => void run(dd => setOpeningStatus(dd, job.id, 'Open', user.id), () => jobStatusOnServer(job.id, 'Open'), 'Opening reopened.')} data-testid="rec-job-reopen">Reopen</Btn>}
+          {job.status !== 'Closed' && job.status !== 'Filled' && <Btn onClick={() => void run(dd => setOpeningStatus(dd, job.id, 'Closed', user.id), () => jobStatusOnServer(job.id, 'Closed'), 'Opening closed.')} data-testid="rec-job-close">Close</Btn>}
         </> : undefined}>
         <p className="small muted" data-testid="rec-job-info">{job.department} · {d.branches.find(b => b.id === job.branchId)?.name} · {hiredFor(d, job.id)} of {job.positions} hired · {fmtAED(job.payMin)} to {fmtAED(job.payMax)} a month · {job.minYears}+ years · skills: {job.skills.join(', ') || 'none listed'}{job.description ? ` · ${job.description}` : ''}</p>
 
@@ -87,7 +92,8 @@ export function RecruitmentPage() {
           <Field label="Years of experience"><input value={af.years} onChange={e => setAf({ ...af, years: e.target.value })} inputMode="numeric" data-testid="rec-app-years" /></Field>
           <Field label="Expected monthly package (AED)"><input value={af.expected} onChange={e => setAf({ ...af, expected: e.target.value })} inputMode="decimal" data-testid="rec-app-expected" /></Field>
           <Field label="Skills (comma separated)" wide><input value={af.skills} onChange={e => setAf({ ...af, skills: e.target.value })} placeholder={job.skills.join(', ')} data-testid="rec-app-skills" /></Field>
-          <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = addApplicant(dd, { jobId: job.id, name: af.name, nationality: af.nationality, email: af.email, phone: af.phone, source: af.source, years: Number(af.years) || 0, skills: list(af.skills), expected: Number(af.expected) || 0 }, user.id).id }, 'Applicant added.')) { setNewApp(false); setSel(id); setAf({ ...af, name: '', email: '', phone: '', skills: '', years: '', expected: '' }) } }} data-testid="rec-app-save">Save applicant</Btn><Btn onClick={() => setNewApp(false)}>Cancel</Btn></div>
+          <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { const p = { name: af.name, nationality: af.nationality, email: af.email, phone: af.phone, source: af.source, years: Number(af.years) || 0, skills: list(af.skills), expected: Number(af.expected) || 0 }; let id = ''
+            void run(dd => { id = addApplicant(dd, { jobId: job.id, ...p }, user.id).id }, async () => { id = (await applicantOnServer(job.id, p)).id }, 'Applicant added.').then(done => { if (done) { setNewApp(false); setSel(id); setAf({ ...af, name: '', email: '', phone: '', skills: '', years: '', expected: '' }) } }) }} data-testid="rec-app-save">Save applicant</Btn><Btn onClick={() => setNewApp(false)}>Cancel</Btn></div>
         </div>}
 
         <p className="small muted"><AiBadge label="AI match" /> compares each applicant's skills, experience and expected pay with the job. It helps you sort; you still decide.</p>
@@ -120,27 +126,27 @@ export function RecruitmentPage() {
             {a.stage === 'Rejected' && <p className="small">Not taken forward: {a.rejectReason}</p>}
             {a.stage === 'Hired' && a.empId && <p className="small">Now an employee. <button className="link" onClick={() => navigate({ module: 'hr', page: 'employees' })}>Open Employees</button></p>}
             {canEdit && a.stage !== 'Hired' && a.stage !== 'Rejected' && <div className="inline-form">
-              {a.stage === 'Applied' && <Btn variant="primary" disabled={busy} onClick={() => act(dd => shortlist(dd, a.id, user.id), 'Shortlisted.')} data-testid="rec-shortlist">Shortlist</Btn>}
+              {a.stage === 'Applied' && <Btn variant="primary" disabled={busy} onClick={() => void run(dd => shortlist(dd, a.id, user.id), () => applicantStepOnServer(a.id, 'shortlist'), 'Shortlisted.')} data-testid="rec-shortlist">Shortlist</Btn>}
               {(a.stage === 'Screening' || (a.stage === 'Interview' && !a.interview?.score)) && <>
                 <label className="tf"><span>Interview on</span><input type="date" value={iv.date} onChange={e => setIv({ ...iv, date: e.target.value })} data-testid="rec-iv-date" /></label>
                 <label className="tf"><span>With</span><input value={iv.with} onChange={e => setIv({ ...iv, with: e.target.value })} data-testid="rec-iv-with" /></label>
-                <Btn variant={a.stage === 'Screening' ? 'primary' : 'default'} disabled={busy} onClick={() => act(dd => scheduleInterview(dd, a.id, iv.date, iv.with, user.id), 'Interview booked.')} data-testid="rec-iv-book">{a.stage === 'Interview' ? 'Move interview' : 'Book interview'}</Btn>
+                <Btn variant={a.stage === 'Screening' ? 'primary' : 'default'} disabled={busy} onClick={() => void run(dd => scheduleInterview(dd, a.id, iv.date, iv.with, user.id), () => applicantStepOnServer(a.id, 'interview', { date: iv.date, with: iv.with }), 'Interview booked.')} data-testid="rec-iv-book">{a.stage === 'Interview' ? 'Move interview' : 'Book interview'}</Btn>
               </>}
               {a.stage === 'Interview' && !a.interview?.score && <>
                 <label className="tf"><span>Score</span><select value={sc.score} onChange={e => setSc({ ...sc, score: e.target.value })} data-testid="rec-score">{[5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{n} of 5</option>)}</select></label>
                 <label className="tf"><span>Notes</span><input value={sc.note} onChange={e => setSc({ ...sc, note: e.target.value })} /></label>
-                <Btn variant="primary" disabled={busy} onClick={() => act(dd => scoreInterview(dd, a.id, Number(sc.score), sc.note, user.id), 'Interview scored.')} data-testid="rec-score-save">Save score</Btn>
+                <Btn variant="primary" disabled={busy} onClick={() => void run(dd => scoreInterview(dd, a.id, Number(sc.score), sc.note, user.id), () => applicantStepOnServer(a.id, 'score', { score: Number(sc.score), note: sc.note }), 'Interview scored.')} data-testid="rec-score-save">Save score</Btn>
               </>}
               {a.stage === 'Interview' && !!a.interview?.score && <>
                 <label className="tf"><span>Basic</span><input value={of.basic} onChange={e => setOf({ ...of, basic: e.target.value })} inputMode="decimal" data-testid="rec-offer-basic" /></label>
                 <label className="tf"><span>Housing</span><input value={of.housing} onChange={e => setOf({ ...of, housing: e.target.value })} inputMode="decimal" data-testid="rec-offer-housing" /></label>
                 <label className="tf"><span>Transport</span><input value={of.transport} onChange={e => setOf({ ...of, transport: e.target.value })} inputMode="decimal" /></label>
                 <label className="tf"><span>Joins on</span><input type="date" value={of.joinDate} onChange={e => setOf({ ...of, joinDate: e.target.value })} /></label>
-                <Btn variant="primary" disabled={busy} onClick={() => act(dd => makeOffer(dd, a.id, { basic: Number(of.basic), housing: Number(of.housing) || 0, transport: Number(of.transport) || 0, joinDate: of.joinDate }, user.id), 'Offer recorded.')} data-testid="rec-offer">Make offer</Btn>
+                <Btn variant="primary" disabled={busy} onClick={() => void run(dd => makeOffer(dd, a.id, { basic: Number(of.basic), housing: Number(of.housing) || 0, transport: Number(of.transport) || 0, joinDate: of.joinDate }, user.id), () => applicantStepOnServer(a.id, 'offer', { basic: of.basic, housing: of.housing || '0', transport: of.transport || '0', joinDate: of.joinDate }), 'Offer recorded.')} data-testid="rec-offer">Make offer</Btn>
               </>}
-              {a.stage === 'Offer' && <Btn variant="primary" disabled={busy} onClick={() => act(dd => { hire(dd, a.id, user.id) }, `${a.name} hired and added to Employees.`)} data-testid="rec-hire">Offer accepted: hire</Btn>}
+              {a.stage === 'Offer' && <Btn variant="primary" disabled={busy} onClick={() => void run(dd => { hire(dd, a.id, user.id) }, () => applicantStepOnServer(a.id, 'hire'), `${a.name} hired and added to Employees.`)} data-testid="rec-hire">Offer accepted: hire</Btn>}
               <label className="tf"><span>Reason</span><input value={why} onChange={e => setWhy(e.target.value)} placeholder="Why not" data-testid="rec-reject-why" /></label>
-              <Btn variant="danger" disabled={busy} onClick={() => { if (act(dd => reject(dd, a.id, why, user.id), 'Applicant rejected.')) setWhy('') }} data-testid="rec-reject">Reject</Btn>
+              <Btn variant="danger" disabled={busy} onClick={() => void run(dd => reject(dd, a.id, why, user.id), () => applicantStepOnServer(a.id, 'reject', { reason: why }), 'Applicant rejected.').then(done => { if (done) setWhy('') })} data-testid="rec-reject">Reject</Btn>
             </div>}
           </div>
         </Section>) })()}

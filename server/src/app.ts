@@ -42,10 +42,19 @@ import { crmRoutes } from './routes/crm.js'
 import { contraRoutes } from './routes/contra.js'
 import { intercoRoutes } from './routes/interco.js'
 import { settleRoutes } from './routes/settle.js'
+import { advanceRoutes } from './routes/advances.js'
+import { recurringRoutes } from './routes/recurring.js'
+import { amortizationRoutes } from './routes/amortization.js'
+import { claimRoutes } from './routes/claims.js'
+import { recruitmentRoutes } from './routes/recruitment.js'
+import { estimateRoutes } from './routes/estimates.js'
+import { crmPlusRoutes } from './routes/crmplus.js'
+import { bankFeedRoutes } from './routes/bankfeed.js'
 import { reportRoutes } from './routes/reports.js'
 import { companyRoutes } from './routes/company.js'
 import { pricingRoutes } from './routes/pricing.js'
 import { bankingRoutes } from './routes/banking.js'
+import { registerSaveOnce } from './once.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -164,6 +173,9 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     return reply.status(500).send({ error: 'server_error', message: 'Something went wrong. It has been logged.' })
   })
 
+  // a save sent twice is posted once (financial review 9 Dec)
+  registerSaveOnce(app, db)
+
   app.get('/api/health', async () => {
     await db.query('SELECT 1')
     // the deployed build, so a tester can see that the latest push is live
@@ -195,6 +207,14 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(contraRoutes, { prefix: '/api' })
   await app.register(intercoRoutes, { prefix: '/api' })
   await app.register(settleRoutes, { prefix: '/api' })
+  await app.register(advanceRoutes, { prefix: '/api' })
+  await app.register(recurringRoutes, { prefix: '/api' })
+  await app.register(amortizationRoutes, { prefix: '/api' })
+  await app.register(claimRoutes, { prefix: '/api' })
+  await app.register(recruitmentRoutes, { prefix: '/api' })
+  await app.register(estimateRoutes, { prefix: '/api' })
+  await app.register(crmPlusRoutes, { prefix: '/api' })
+  await app.register(bankFeedRoutes, { prefix: '/api' })
   await app.register(attachmentRoutes, { prefix: '/api' })
   await app.register(reportDataRoutes, { prefix: '/api' })
   await app.register(searchRoutes, { prefix: '/api' })

@@ -77,7 +77,7 @@ export const CHART: Account[] = [
   { code: '6970', name: 'Inter-company Charges', type: 'Expense', system: true },
 ]
 
-export type SourceKind = 'po' | 'transfer' | 'so' | 'srn' | 'bill' | 'payment' | 'payroll' | 'journal' | 'opening' | 'pdc' | 'ste' | 'invoice' | 'wo' | 'sco' | 'advance' | 'cadvance' | 'lc' | 'prn'
+export type SourceKind = 'po' | 'transfer' | 'so' | 'srn' | 'bill' | 'payment' | 'payroll' | 'journal' | 'opening' | 'pdc' | 'ste' | 'invoice' | 'wo' | 'sco' | 'advance' | 'cadvance' | 'lc' | 'prn' | 'claim'
 export interface JournalLine { account: string; debit: number; credit: number; cc?: string; br?: string }
 /** Journal lines of one branch (server books tag each line with its branch); 'all' or untagged books keep every line. */
 export function entriesForBranch(entries: JournalEntry[], branch: string): JournalEntry[] {

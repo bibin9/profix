@@ -35,6 +35,8 @@ export interface Estimate {
   supply: 'turnkey' | 'foc'; overheadPct: number; contingencyPct: number; markupPct: number; validDays: number
   lines: BoqLine[]; status: 'Draft' | 'Submitted' | 'Approved' | 'Sent' | 'Won' | 'Lost' | 'Superseded'
   approvedBy?: string; projectId?: string; mrId?: string; lostReason?: string; parentId?: string; notes?: string
+  /** Server books: the branch, the version a draft is saved against, and on award the customer's PO and the material request raised. */
+  branchId?: string; version?: number; customerPo?: string; mrNo?: string
 }
 
 /* ---------------- the build-up ---------------- */

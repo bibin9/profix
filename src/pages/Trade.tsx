@@ -19,7 +19,7 @@ import {
   type OpeningLine, type Salesman, type TradeControls,
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
-import { SERVER, salesmanOnServer, salesmanNewOnServer, openingStockOnServer } from '../lib/server'
+import { SERVER, salesmanOnServer, salesmanNewOnServer, openingStockOnServer, amortizationOnServer, postAmortizationOnServer } from '../lib/server'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
 
 /* =================== Transactions hub =================== */
@@ -350,20 +350,29 @@ function DemoMonthlyAgeingPage() {
 
 /* =================== Amortization =================== */
 export function AmortizationPage() {
-  const { idx, act, user, busy } = useApp()
+  const { idx, act, user, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
+  const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const prev = addMonths(monthKey(today()), -1)
   const [month, setMonth] = useState(prev)
-  const [f, setF] = useState<{ name: string; expenseAccount: string; amount: string; start: string; months: string; cc: string; paidFrom: string } | null>(null)
+  const [f, setF] = useState<{ name: string; expenseAccount: string; amount: string; start: string; months: string; cc: string; paidFrom: string; branchId: string } | null>(null)
   const list = d.amortizations ?? []
   const due = amortDue(d, month)
+  // the server books a month only once it has ended
+  const notEnded = server && month >= monthKey(today())
   const rows: Row[] = list.map(a => ({ _id: a.id, no: a.no, name: a.name, account: `${a.expenseAccount} ${d.accounts.find(x => x.code === a.expenseAccount)?.name ?? ''}`, cc: d.branches.find(b => b.id === a.cc)?.name ?? 'Head office', period: `${a.start} to ${amortEnd(a)}`, amount: a.amount, monthly: round2(a.amount / a.months), done: a.posted.length, months: a.months, left: amortLeft(a), status: amortLeft(a) <= 0 ? 'Completed' : 'Active' })).reverse()
-  const create = () => { if (f && act(dd => createAmortization(dd, { name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), cc: f.cc || undefined, paidFrom: f.paidFrom || undefined }, user.id), f.paidFrom ? 'Schedule created and the payment booked to Prepaid Expenses.' : 'Schedule created.')) setF(null) }
+  const create = () => {
+    if (!f) return
+    const ok = f.paidFrom ? 'Schedule created and the payment booked to Prepaid Expenses.' : 'Schedule created.'
+    if (server) { void serverAct(() => amortizationOnServer({ name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), costCentre: f.cc || undefined, branchId: f.cc || f.branchId, paidFrom: f.paidFrom || undefined }), ok).then(r => { if (r) setF(null) }); return }
+    if (act(dd => createAmortization(dd, { name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), cc: f.cc || undefined, paidFrom: f.paidFrom || undefined }, user.id), ok)) setF(null)
+  }
+  const runMonth = () => server ? void serverAct(() => postAmortizationOnServer(month), `Amortization for ${month} posted.`) : act(dd => postAmortization(dd, month, user.id), `Amortization for ${month} posted.`)
   const expenses = d.accounts.filter(a => a.type === 'Expense' && !a.system)
   return (
     <div>
       <PageHeader title="Amortization" subtitle={<span className="muted">Costs paid in advance (rent, insurance, licences, annual software) sit in {PREPAID_ACC} Prepaid Expenses and are charged to the P&L month by month.</span>}
-        actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => setF({ name: '', expenseAccount: '6100', amount: '', start: monthKey(today()), months: '12', cc: '', paidFrom: '1110' })} data-testid="amz-new">New schedule</Btn>} />
+        actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => setF({ name: '', expenseAccount: '6100', amount: '', start: monthKey(today()), months: '12', cc: '', paidFrom: '1110', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })} data-testid="amz-new">New schedule</Btn>} />
       <div className="kpis kpis-4">
         <Kpi label="Prepaid balance" value={fmtAEDShort(list.reduce((s, a) => s + amortLeft(a), 0))} sub={`In ${PREPAID_ACC} Prepaid Expenses`} icon={<Wallet size={18} />} />
         <Kpi label="Charged so far" value={fmtAEDShort(list.reduce((s, a) => s + a.amount - amortLeft(a), 0))} sub={`${list.length} schedules`} tone="blue" icon={<TrendingUp size={18} />} />
@@ -377,7 +386,8 @@ export function AmortizationPage() {
           <Field label="Charge each month to"><MasterSelect kind="account" value={f.expenseAccount} onChange={v => setF({ ...f, expenseAccount: v })} testid="amz-account">{expenses.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
           <Field label="First month"><input type="month" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} data-testid="amz-start" /></Field>
           <Field label="Months"><input type="number" min={2} max={120} value={f.months} onChange={e => setF({ ...f, months: e.target.value })} data-testid="amz-months" /></Field>
-          <Field label="Cost centre"><select value={f.cc} onChange={e => setF({ ...f, cc: e.target.value })}><option value="">Head office</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Cost centre"><select value={f.cc} onChange={e => setF({ ...f, cc: e.target.value })} data-testid="amz-cc"><option value="">Head office</option>{(server ? myBranches : d.branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          {server && !f.cc && myBranches.length > 1 && <Field label="Booked in branch" hint="Head office costs are recorded in the branch you work in"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })} data-testid="amz-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><MasterSelect kind="bank" newOnServer value={f.paidFrom} onChange={v => setF({ ...f, paidFrom: v })} testid="amz-paid"><option value="">Already booked (from a bill)</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
         </div>
         {Number(f.amount) > 0 && Number(f.months) > 1 && <p className="small muted">{fmtAED(Number(f.amount) / Number(f.months))} a month from {f.start} to {addMonths(f.start, Number(f.months) - 1)}: debit {f.expenseAccount}, credit {PREPAID_ACC}, on the last day of each month.</p>}
@@ -385,7 +395,8 @@ export function AmortizationPage() {
       </Section>}
       <div className="toolbar slim">
         <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="amz-month" /></Field>
-        <Btn perm={['finance', 'post']} disabled={busy || !due.length} onClick={() => act(dd => postAmortization(dd, month, user.id), `Amortization for ${month} posted.`)} data-testid="amz-run">Post amortization for {month}</Btn>
+        <Btn perm={['finance', 'post']} disabled={busy || !due.length || notEnded} onClick={runMonth} data-testid="amz-run">Post amortization for {month}</Btn>
+        {notEnded && due.length > 0 && <span className="muted small" data-testid="amz-not-ended">{month} can be posted once the month has ended.</span>}
         {due.length > 0 && <span className="muted small">{due.map(a => `${a.no} ${fmtAED(amortFor(a, month))}`).join(' · ')}</span>}
       </div>
       <div className="card table-card"><DataTable rows={rows} empty={<EmptyState title="No schedules">Add rent, insurance or a licence paid in advance.</EmptyState>}

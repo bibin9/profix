@@ -20,7 +20,9 @@ export const FREQUENCIES = ['Weekly', 'Monthly', 'Quarterly', 'Half-yearly', 'Ye
 export type Frequency = typeof FREQUENCIES[number]
 export type RecurKind = 'invoice' | 'bill' | 'journal'
 export type RecurStatus = 'Active' | 'Paused' | 'Ended'
-export interface RecurLine { description: string; qty: number; price: number }
+export interface RecurLine { description: string; qty: number; price: number
+  /** on the server: the item or service the line is billed as */
+  sku?: string }
 export interface RecurringProfile {
   id: string; no: string; name: string; kind: RecurKind; frequency: Frequency
   start: string; end?: string; nextRun: string; status: RecurStatus; branchId: string
@@ -237,7 +239,7 @@ export function refundAdvance(d: Data, advId: string, p: { amount: number; bankA
 
 /* ================= bank rules ================= */
 export type RuleDirection = 'Money out' | 'Money in' | 'Either'
-export interface BankRule { id: string; name: string; contains: string[]; direction: RuleDirection; account: string; vat: boolean; memo: string; active: boolean; priority: number; used: number }
+export interface BankRule { id: string; name: string; contains: string[]; direction: RuleDirection; account: string; vat: boolean; memo: string; active: boolean; priority: number; used: number; version?: number }
 export const bankRules = (d: Data) => [...(d.bankRules ?? [])].sort((a, b) => a.priority - b.priority)
 /** The first active rule whose words all appear in the narrative and whose direction fits the amount. */
 export function ruleFor(d: Data, narrative: string, amount: number): BankRule | undefined {

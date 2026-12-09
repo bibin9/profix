@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import type { Data } from '../lib/types'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileScan, Upload, CheckCircle2, AlertTriangle, Ruler, Landmark, LineChart } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -7,6 +8,8 @@ import { parseDxf, takeoff, addTakeoffToEstimate, sampleDxf, RULES, type DxfMode
 import { suggestMatches, acceptMatch, acceptSure, importLines, sampleStatementLines, cashForecast } from '../lib/cashai'
 import { ACCEPT, STATEMENT_FORMATS, readStatement, writeCamt, writeCsv, writeMt94x, writePdf, writeXlsx, type ParsedStatement, type StatementLine } from '../lib/bankformats'
 import { buildIndex, PostingError } from '../lib/engine'
+import { importFeedOnServer, matchFeedOnServer } from '../lib/server'
+import { useRun } from '../lib/useRun'
 import { industriesOf, INDUSTRIES } from '../lib/industry'
 import { DataTable } from '../components/DataTable'
 import { Btn, Section, Field, Badge } from '../components/ui'
@@ -102,7 +105,7 @@ export function DocReader() {
 }
 
 /* ---------------- drawing take-off (estimates) ---------------- */
-export function DrawingTakeoff({ estimateId }: { estimateId: string }) {
+export function DrawingTakeoff({ estimateId, save }: { estimateId: string; save?: (fn: (dd: Data) => unknown, ok?: string) => Promise<boolean> }) {
   const { act, user, busy, markDemo } = useApp()
   const [name, setName] = useState('')
   const [model, setModel] = useState<DxfModel | null>(null)
@@ -133,7 +136,9 @@ export function DrawingTakeoff({ estimateId }: { estimateId: string }) {
         <div>
           <DataTable compact cols={[{ key: 'source', label: 'In the drawing' }, { key: 'qty', label: 'Qty', type: 'num' }, { key: 'unit', label: 'Unit' }, { key: 'line', label: 'BOQ line', render: r => r.line ? String(r.line) : <Badge tone="amber">Not mapped</Badge> }]}
             rows={rows.map(r => ({ _id: r.key, source: r.source, qty: r.qty, unit: r.rule?.unit ?? (r.by === 'layer' ? 'm' : 'No'), line: r.rule?.description ?? '' }))} />
-          <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => addTakeoffToEstimate(dd, estimateId, rows, name, user.id), `${rows.filter(r => r.rule).length} BOQ lines added from the drawing.`)) { setModel(null); markDemo('ai:takeoff') } }} data-testid="takeoff-add">Add {rows.filter(r => r.rule).length} lines to the BOQ</Btn>
+          <Btn variant="primary" disabled={busy} onClick={() => { const fn = (dd: Data) => addTakeoffToEstimate(dd, estimateId, rows, name, user.id), ok = `${rows.filter(r => r.rule).length} BOQ lines added from the drawing.`
+            const done = () => { setModel(null); markDemo('ai:takeoff') }
+            if (save) void save(fn, ok).then(x => { if (x) done() }); else if (act(fn, ok)) done() }} data-testid="takeoff-add">Add {rows.filter(r => r.rule).length} lines to the BOQ</Btn>
         </div>
       </div>}
     </div>
@@ -142,7 +147,8 @@ export function DrawingTakeoff({ estimateId }: { estimateId: string }) {
 
 /* ---------------- bank matching (shown on Finance › Bank & Cash) ---------------- */
 export function BankMatch({ account = '1110' }: { account?: string }) {
-  const { idx, act, user, busy, markDemo, can } = useApp()
+  const { idx, act, user, busy, markDemo, can, server, serverAct } = useApp()
+  const run = useRun()
   const list = useMemo(() => suggestMatches(idx, account), [idx, account])
   const done = (idx.data.bankFeed ?? []).filter(f => f.matched && (f.account ?? '1110') === account)
   const sure = list.filter(x => (x.best?.kind === 'ledger' || x.best?.kind === 'rule') && x.best.score >= 0.9).length
@@ -155,6 +161,10 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
     let st: ParsedStatement
     try { st = await readStatement(name, bytes) } catch (e) { toast('err', (e as Error).message); return }
     let r = { added: 0, skipped: 0 }
+    if (server) {
+      await serverAct(() => importFeedOnServer(account, st.lines, st.format, st.skipped), x => `${st.format} statement read${st.account ? ` for ${st.account}` : ''}: ${x.added} new line${x.added === 1 ? '' : 's'}${x.skipped ? `, ${x.skipped} skipped` : ''}. Suggestions are ready.`)
+      return
+    }
     act(dd => { r = importLines(dd, account, st.lines, st.format, user.id, st.skipped); if (!r.added) throw new PostingError(`${st.format} statement read, but nothing new: ${r.skipped} line${r.skipped === 1 ? ' was' : 's were'} blank or already imported.`) },
       () => `${st.format} statement read${st.account ? ` for ${st.account}` : ''}: ${r.added} new line${r.added === 1 ? '' : 's'}${r.skipped ? `, ${r.skipped} skipped` : ''}. Suggestions are ready.`)
   }
@@ -175,7 +185,8 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
       actions={editable && <>
         <label className="btn btn-sm"><Upload size={14} aria-hidden /> Import bank statement<input type="file" accept={ACCEPT} hidden onChange={e => { void onFile(e.target.files?.[0]); e.target.value = '' }} data-testid="bank-import" /></label>
         <select className="btn btn-sm" value="" onChange={e => void trySample(e.target.value)} aria-label="Try a sample statement" data-testid="bm-sample"><option value="">Try a sample file…</option>{STATEMENT_FORMATS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}</select>
-        {sure > 0 && <Btn size="sm" variant="primary" disabled={busy} onClick={() => { if (act(dd => acceptSure(dd, buildIndex(dd), account, user.id), `${sure} sure matches accepted and ticked.`)) markDemo('ai:bank') }} data-testid="bm-accept-sure">Accept {sure} sure matches</Btn>}
+        {sure > 0 && <Btn size="sm" variant="primary" disabled={busy} onClick={() => { const items = list.filter(x => (x.best?.kind === 'ledger' || x.best?.kind === 'rule') && x.best.score >= 0.9).map(x => ({ lineId: x.line.id, s: x.best! }))
+          void run(dd => acceptSure(dd, buildIndex(dd), account, user.id), () => matchFeedOnServer(items), `${sure} sure matches accepted and ticked.`).then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid="bm-accept-sure">Accept {sure} sure matches</Btn>}
       </>}>
       <p className="small muted">Each line from the bank is paired with a book entry by amount, date and the words in the narrative. A line with nothing in the books gets a proposed entry: record the customer's transfer against the invoice it quotes, or book the bank charge. Accepting ticks the entry as cleared in the reconciliation above.</p>
       <p className="small muted" data-testid="bm-formats">Reads the file the bank gives you and works out the format itself: <b>CSV</b>, <b>Excel (.xlsx)</b>, <b>PDF</b> statements, <b>SWIFT MT940 and MT950</b>, and <b>ISO 20022 camt.053, camt.052 and camt.054</b> (MX). PDFs that hold real text are read here; a scanned or photographed PDF needs the AI document reader, which runs in production, not in this demo.{sample && <> Sample used: <a href={sample.url} download={sample.name} data-testid="bm-sample-download">{sample.name}</a>.</>}</p>
@@ -183,7 +194,7 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
         { key: 'narrative', label: 'Bank narrative' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed' },
         { key: 'sug', label: 'Suggestion', render: r => r.kind ? <span><Badge tone={r.kind === 'ledger' ? 'green' : 'blue'}>{r.kind === 'ledger' ? 'Match' : r.kind === 'receipt' ? 'Record receipt' : r.kind === 'rule' ? 'Book by rule' : 'Book charge'}</Badge> <b>{String(r.doc)}</b> <span className="small muted">{String(r.why)}</span></span> : <span className="muted small">No suggestion; tick the book entry below by hand</span> },
         { key: 'score', label: 'Confidence', render: r => r.kind ? `${Math.round(Number(r.score) * 100)}%` : '' },
-        { key: 'go', label: '', noSort: true, render: r => r.kind && editable ? <button className="link small" disabled={busy} onClick={() => { const x = list.find(l => l.line.id === r._id)!; if (act(dd => acceptMatch(dd, x.line.id, x.best!, user.id), x.best!.kind === 'ledger' ? 'Matched and ticked as cleared.' : x.best!.kind === 'receipt' ? 'Receipt recorded and ticked as cleared.' : 'Bank charge booked and ticked as cleared.')) markDemo('ai:bank') }} data-testid={`bm-accept-${r.i}`}>{r.kind === 'ledger' ? 'Accept' : 'Record and match'}</button> : null },
+        { key: 'go', label: '', noSort: true, render: r => r.kind && editable ? <button className="link small" disabled={busy} onClick={() => { const x = list.find(l => l.line.id === r._id)!; void run(dd => acceptMatch(dd, x.line.id, x.best!, user.id), () => matchFeedOnServer([{ lineId: x.line.id, s: x.best! }]), x.best!.kind === 'ledger' ? 'Matched and ticked as cleared.' : x.best!.kind === 'receipt' ? 'Receipt recorded and ticked as cleared.' : x.best!.kind === 'rule' ? 'Booked by the rule and ticked as cleared.' : 'Bank charge booked and ticked as cleared.').then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid={`bm-accept-${r.i}`}>{r.kind === 'ledger' ? 'Accept' : 'Record and match'}</button> : null },
       ]} rows={list.map((x, i) => ({ _id: x.line.id, i, date: x.line.date, narrative: x.line.narrative, amount: x.line.amount, kind: x.best?.kind ?? '', doc: x.best?.docNo ?? '', why: x.best?.why ?? '', score: x.best?.score ?? 0 }))} empty={(idx.data.bankFeed ?? []).some(f => (f.account ?? '1110') === account) ? 'Every statement line is matched.' : 'No statement lines yet for this account. Import the bank statement file.'} /></div>
       {done.length > 0 && <p className="small muted"><CheckCircle2 size={13} aria-hidden /> {done.length} matched: {done.map(f => f.matched!.docNo).join(', ')}</p>}
     </Section>
