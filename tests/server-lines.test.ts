@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { serverSaleLines } from '../src/lib/server'
+import { serverSaleLines, serverPreview } from '../src/lib/server'
 
 // the server's sum: net = round2(qty × unit price) − discount (AED), per line
 const r2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100
@@ -26,4 +26,16 @@ test('line discounts and a document discount: the saved lines add up to the prev
 
 test('no discount: nothing extra is sent', () => {
   assert.deepEqual(serverSaleLines([{ sku: 'A', qty: 4, list: 22 }]), [{ sku: 'A', qty: '4', unitPrice: '22' }])
+})
+
+// the screen preview mirrors the server's own sum (the same hand-worked cases as server/tests/sales-discounts.test.ts)
+test('preview = server: 2 × 38 less 10% → net 68.40, VAT 3.42', () => {
+  assert.deepEqual(serverPreview([{ sku: 'A', qty: 2, list: 38, disc: 10 }]), { net: 68.40, vat: 3.42 })
+})
+test('preview = server at rounding boundaries: 3 × 3.335 less 12.5% → net 8.76, VAT 0.44', () => {
+  assert.deepEqual(serverPreview([{ sku: 'A', qty: 3, list: 3.335, disc: 12.5 }]), { net: 8.76, vat: 0.44 })
+})
+test('preview = server with a document discount: fils left on the last line', () => {
+  assert.deepEqual(serverPreview([{ sku: 'A', qty: 1, list: 33.33 }, { sku: 'B', qty: 1, list: 33.33 }, { sku: 'C', qty: 1, list: 33.34 }], 10), { net: 90, vat: 4.5 })
+  assert.deepEqual(serverPreview([{ sku: 'A', qty: 4, list: 25, disc: 15 }, { sku: 'B', qty: 1, list: 15 }], 5), { net: 95, vat: 4.75 })
 })
