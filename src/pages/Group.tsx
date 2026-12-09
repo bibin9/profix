@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useExcelBar } from '../components/ReportShare'
-import { Plus, Building, ArrowRightLeft, Download, Building2, TrendingUp, Scissors, Scale } from 'lucide-react'
+import { useOnReportBar } from '../lib/exportActions'
+import { usePageExport } from '../lib/exportActions'
+import { Plus, Building, ArrowRightLeft, Building2, TrendingUp, Scissors, Scale } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { PostingError, addBranch } from '../lib/engine'
 import { journalFor } from '../lib/accounting'
@@ -14,7 +15,7 @@ import { Kpi } from '../components/Kpi'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 
 export function GroupPage() {
-  const excelBar = useExcelBar()
+  const onBar = useOnReportBar()
   const { idx, act, user, busy, can, openDrawer } = useApp()
   const d = idx.data
   const t = today()
@@ -40,6 +41,7 @@ export function GroupPage() {
   const csv = () => downloadText(`consolidated-pnl-${from}-${to}.csv`, ['Account,' + list.map(e => e.name).join(',') + ',Eliminations,Group',
     ...g.lines.map(l => `"${l.code} ${l.name}",${list.map(e => (l.by[e.id] ?? 0).toFixed(2)).join(',')},${l.elim.toFixed(2)},${l.group.toFixed(2)}`),
     `Net profit,${list.map(e => g.profit[e.id].toFixed(2)).join(',')},${g.elimProfit.toFixed(2)},${g.groupProfit.toFixed(2)}`].join('\n'), 'text/csv')
+  const exportBtn = usePageExport({ own: { csv }, allow: true, onBar, testid: 'grp-export' })
   const charge = () => { if (act(dd => interCompanyCharge(dd, { fromId: ic.fromId, toId: ic.toId, net: Number(ic.net), memo: ic.memo }, user.id), 'Charge raised: invoice in one company, bill in the other.')) setIc({ ...ic, net: '', memo: '' }) }
   const CAPITAL: Partial<Record<CountryId, string>> = { ae: 'Dubai', qa: 'Doha', sa: 'Riyadh', om: 'Muscat', in: 'Mumbai', gb: 'London' }
   const addCo = () => { if (nc && act(dd => {
@@ -58,7 +60,7 @@ export function GroupPage() {
   return (
     <div>
       <PageHeader title="Group Companies" subtitle={<span className="muted">Each legal company owns its branches and keeps its own TRN. Charges between companies raise an invoice and a matching bill; the consolidated P&L removes them.</span>}
-        actions={<>{!excelBar && <Btn icon={<Download size={16} />} onClick={csv}>Export CSV</Btn>}{canPost && !nc && <Btn icon={<Plus size={16} />} onClick={() => setNc({ name: '', legalName: '', trn: '', branch: '__new', country: 'ae' })} data-testid="grp-new">Add company</Btn>}</>} />
+        actions={<>{exportBtn}{canPost && !nc && <Btn icon={<Plus size={16} />} onClick={() => setNc({ name: '', legalName: '', trn: '', branch: '__new', country: 'ae' })} data-testid="grp-new">Add company</Btn>}</>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Building2 size={18} />} label="Companies" value={String(list.length)} sub={`${d.branches.length} branches`} />
         <Kpi icon={<TrendingUp size={18} />} label="Group net profit" value={fmtAEDShort(g.groupProfit)} sub={`${fmtDate(from)} to ${fmtDate(to)}`} testid="grp-profit" />

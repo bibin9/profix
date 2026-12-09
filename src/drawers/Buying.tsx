@@ -4,7 +4,9 @@ import { scorecards } from '../lib/quality'
 import { VAT_LABEL, SERVER, purchaseReturnOnServer } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
-import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail, Download } from 'lucide-react'
+import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
+import { ExportButton } from '../components/ExportMenu'
+import { rowsReport } from '../lib/share'
 import { useApp } from '../lib/store'
 import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow, Badge } from '../components/ui'
 import { Btn, LineEditor, Actions, Postings, type EditLine } from './common'
@@ -137,12 +139,14 @@ export function RFQView({ id }: { id: string }) {
   const notBest = !!chosen && !!c.best && chosen !== c.best
   const po = idx.data.pos.find(p => p.id === rfq.poId)
   const mr = idx.data.materialRequests.find(m => m.id === rfq.mrId)
-  const exportCsv = () => csv(`${rfq.no}-comparison.csv`, [
+  const comparison = (): (string | number)[][] => [
     ['Item', 'Qty', ...c.suppliers.map(s => s.name)],
     ...rfq.lines.map(l => [l.sku, l.qty, ...c.suppliers.map(s => c.offer(s.supplierId, l.sku)?.price ?? '')]),
     ['Total', '', ...c.suppliers.map(s => (s.complete ? s.total : 'incomplete'))],
     ['Lead days', '', ...c.suppliers.map(s => s.lead)],
-  ])
+  ]
+  const exportCsv = () => csv(`${rfq.no}-comparison.csv`, comparison())
+  const comparisonReport = () => rowsReport(`${rfq.no} comparison`, `Deliver to ${idx.whs.get(rfq.wh)?.name ?? ''} · quotes due ${fmtDate(rfq.dueDate)}`, idx.data.company.legalName, comparison())
   const mail = () => { openMail(`mailto:?subject=${encodeURIComponent(`Request for quotation ${rfq.no}`)}&body=${encodeURIComponent(`Please quote your best price and lead time for delivery to ${idx.whs.get(rfq.wh)?.name} by ${fmtDate(rfq.dueDate)}:\n\n${rfq.lines.map(l => `${l.qty} x ${l.sku} ${idx.items.get(l.sku)?.name}`).join('\n')}\n\nThank you,\n${idx.data.company.name}`)}`) }
   return (
     <Drawer wide title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
@@ -168,9 +172,9 @@ export function RFQView({ id }: { id: string }) {
           <Btn perm={['procurement', 'create']} variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen} onClick={() => { let pid = ''; if (act(d => { pid = awardRFQ(d, rfq.id, chosen, reason, user.id).id }, 'Awarded. Purchase order raised at the quoted prices.')) openDrawer({ kind: 'po', id: pid }) }} data-testid="rfq-award">Award and raise PO</Btn>
           <Btn variant="ghost" icon={<X size={15} />} onClick={() => act(d => cancelRFQ(d, rfq.id, user.id), `${rfq.no} cancelled.`)}>Cancel RFQ</Btn>
         </>}
-        <Btn variant="ghost" icon={<Download size={15} />} onClick={exportCsv} data-testid="rfq-csv">Excel (CSV)</Btn>
+        <ExportButton own={{ csv: exportCsv }} read={comparisonReport} testid="rfq-export" />
         <Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email to suppliers</Btn>
-        <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => window.print()}>Print / PDF</Btn>
+        <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => window.print()}>Print</Btn>
       </Actions>}>
       <Section title="Supplier quotes side by side">
         <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">

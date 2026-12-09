@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { strFromU8, unzipSync } from 'fflate'
-import { fileStem, parseCell, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../src/lib/share'
+import { fileStem, parseCell, reportCsv, reportHtml, reportXlsx, rowsReport, whatsAppLink, whatsAppText, type ShareReport } from '../src/lib/share'
 import { isReportPage } from '../src/components/ReportShare'
 import { LIBRARY } from '../src/reports/builder'
 import { MODULES } from '../src/lib/store'
@@ -67,4 +67,32 @@ test('business types: every customer who buys has one, and the report says which
   const items = segmentMatrix(idx, from, today(), 'category', 'item', 'all', 6)
   assert.equal(items.cols.length, 6); assert.equal(items.cols.at(-1), 'All other')
   for (const r of items.rows) assert.equal(round2(Object.values(r.cells).reduce((a, b) => a + b, 0)), r.total, r.key)
+})
+
+test('one Export menu: CSV keeps numbers as numbers, every table, and formulas stay text', () => {
+  const csv = reportCsv(R)
+  assert.ok(csv.startsWith('\uFEFF'))
+  const lines = csv.slice(1).split('\r\n')
+  assert.equal(lines[0], 'Business type,Net sales,Share,Customers')
+  assert.equal(lines[1], 'Contractor,412300.5,31.2%,5')
+  assert.ok(lines.includes('What each business type buys'))
+  const bad = reportCsv(rowsReport('x', '', 'c', [['Name'], ['=HYPERLINK("http://bad")']]))
+  assert.ok(bad.includes(`"'=HYPERLINK(""http://bad"")"`))
+})
+
+test('one Export menu: HTML is one page with every table, escaped, numbers right-aligned, no script', () => {
+  const html = reportHtml({ ...R, title: 'Sales <b>& more' })
+  assert.ok(html.startsWith('<!DOCTYPE html>'))
+  assert.ok(html.includes('<title>Sales &lt;b&gt;&amp; more</title>'))
+  assert.ok(html.includes('<td class="n">AED 412,300.50</td>'))
+  assert.ok(html.includes('<h2>What each business type buys</h2>'))
+  assert.ok(html.includes('<tr class="b">'))
+  assert.ok(!/<script/i.test(html))
+})
+
+test('one Export menu: rows given by a screen become one table, totals bold', () => {
+  const r = rowsReport('RFQ-1 comparison', 'Deliver to Dubai', 'Co', [['Item', 'Qty', 'Al Noor'], ['SKU-1', 5, 12.5], ['Total', '', 62.5]])
+  assert.deepEqual(r.tables[0].header, ['Item', 'Qty', 'Al Noor'])
+  assert.deepEqual(r.tables[0].rows.map(x => x.bold), [false, true])
+  assert.equal(r.tables[0].rows[0].cells[2], '12.5')
 })

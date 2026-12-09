@@ -1,7 +1,7 @@
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, BookOpen, Calendar, CalendarRange, Columns3, Filter, GripVertical, Hash, Rows3, Sigma, Type, ChevronDown, ChevronUp, Download, Search, FileSpreadsheet, Mail, Plus, Printer, Save, Trash2, X, Wand2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, BookOpen, Calendar, CalendarRange, Columns3, Filter, GripVertical, Hash, Rows3, Sigma, Type, ChevronDown, ChevronUp, Download, Search, Mail, Plus, Printer, Save, Trash2, X, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { Agg, ModuleId } from '../lib/types'
 import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
@@ -12,6 +12,8 @@ import { BUILDER_KEY as KEY, LIBRARY, MONTHS, reportsInGroup, SOURCES, builderLi
 import { outTable, tableXlsx } from './outTable'
 import { downloadBytes } from '../lib/xlsx'
 import { REPORT_GROUPS } from '../lib/transactions'
+import { PageExport } from '../components/ExportMenu'
+import { useOnReportBar } from '../lib/exportActions'
 
 const PIE = ['#0f766e', '#2a9d8f', '#5eb8ad', '#1e3a5f', '#8aa1bd', '#e9a23b', '#c2410c', '#7c3aed', '#64748b', '#99e0d6']
 const OPS: { op: Op; label: string }[] = [{ op: '=', label: 'is' }, { op: '!=', label: 'is not' }, { op: 'contains', label: 'contains' }, { op: '>', label: '>' }, { op: '>=', label: '≥' }, { op: '<', label: '<' }, { op: '<=', label: '≤' }]
@@ -39,6 +41,7 @@ export function ReportBuilder() {
   useEffect(() => { const h = () => setSpecRaw(initial()); window.addEventListener('qanat-builder', h); return () => window.removeEventListener('qanat-builder', h) }, [])
   const src = sourceById(spec.source)
   const out = useMemo(() => (src ? runSpec(idx, spec) : null), [idx, spec, src])
+  const onBar = useOnReportBar()
   if (!src || !out) return <EmptyState art="lock" title="No data you can report on">Your role cannot view any of the report sources.</EmptyState>
   const fmap = new Map(src.fields.map(f => [f.key, f]))
   const mine = (r: BuilderSpec) => r.visibility !== 'private' || r.createdBy === user.id
@@ -102,6 +105,8 @@ export function ReportBuilder() {
   const exportCsv = () => { downloadText(`${fileName}-${today()}.csv`, toCsv(tableCols, tableRows)); toast('ok', `Exported ${tableRows.length} rows to CSV. It opens in Excel.`) }
   const subtitle = `${src.label}${spec.from || spec.to ? ` · ${spec.from ?? '…'} to ${spec.to ?? '…'}` : ''}${spec.conds.length ? ' · ' + spec.conds.map(c => `${fmap.get(c.field)?.label} ${OPS.find(o => o.op === c.op)?.label} ${c.value}`).join(', ') : ''}`
   const exportXlsx = () => { downloadBytes(`${fileName}-${today()}.xlsx`, tableXlsx(title, [`${idx.data.company.legalName} · ${title}`, subtitle, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${tableRows.length} rows to Excel.`) }
+  // the formatted Excel and the CSV of this table go to the one Export button (9 Dec 2026)
+  const files = tableRows.length ? { excel: exportXlsx, csv: exportCsv } : {}
   const setPivot = (patch: Partial<NonNullable<BuilderSpec['pivot']>> | null) => setSpec(s => ({ ...s, pivot: patch === null ? null : { by: '', measure: numCols[0]?.key ?? '', ...(s.pivot ?? {}), ...patch } }))
   const email = () => {
     const lines = [`${title} (${src.label}), ${today()}`, `${out.rows.length} records.`, ...Object.entries(out.totals).map(([k, v]) => `${fmap.get(k)?.label}: ${fmap.get(k)?.type === 'aed' ? fmtAED(v) : fmtQty(v)}`), '', 'The Excel export is attached separately.']
@@ -124,9 +129,8 @@ export function ReportBuilder() {
         actions={<>
           <Btn icon={<Plus size={16} />} onClick={() => setSpec(() => blank(spec.source))} data-testid="rb-new">New</Btn>
           <Btn icon={<Save size={16} />} variant="primary" onClick={() => setSaving(true)} data-testid="rb-save">Save</Btn>
-          <Btn perm={['reports', 'export']} icon={<FileSpreadsheet size={16} />} onClick={exportXlsx} disabled={!tableRows.length} data-testid="rb-xlsx">Export to Excel</Btn>
-          <Btn perm={['reports', 'export']} icon={<Download size={16} />} onClick={exportCsv} disabled={!tableRows.length} data-testid="rb-csv">CSV</Btn>
-          <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print / PDF</Btn>
+          <PageExport own={files} allow={can('reports', 'export')} onBar={onBar} testid="rb-export" />
+          <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Mail size={16} />} onClick={email} data-testid="rb-email">Email</Btn>
         </>} />
       <div className="print-header">

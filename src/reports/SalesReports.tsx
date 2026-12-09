@@ -1,7 +1,7 @@
 /* Sales Reports: every sales report on one screen, the way the old ERP lists them.
    Pick a report on the left, Detailed or Summary, dates and filters at the top. */
 import { useMemo, useState } from 'react'
-import { Download, FileSpreadsheet, Printer, Wand2 } from 'lucide-react'
+import { Printer, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable, toCsv } from '../components/DataTable'
 import { Btn, PageHeader } from '../components/ui'
@@ -10,6 +10,8 @@ import { downloadBytes } from '../lib/xlsx'
 import { MONTHS, builderLink, runSpec } from './builder'
 import { outTable, tableXlsx } from './outTable'
 import { SALES_REPORTS, salesSpec, type SalesFilters } from './salesReports'
+import { usePageExport } from '../lib/exportActions'
+import { useOnReportBar } from '../lib/exportActions'
 
 const AREAS = ['Sales', 'Targets, areas and customers', 'Profit and analysis', 'Month wise'] as const
 const firstOfYear = () => today().slice(0, 4) + '-01-01'
@@ -31,6 +33,7 @@ export function SalesReportsPage() {
   const file = `${def.name.replace(/[^a-z0-9]+/gi, '-')}-${today()}`
   const xlsx = () => { downloadBytes(`${file}.xlsx`, tableXlsx(def.name, [`${idx.data.company.legalName} · ${def.name}${def.fixed || !spec.groupBy ? '' : f.detail ? ' (Detailed)' : ' (Summary)'}`, period, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${def.name} to Excel.`) }
   const csv = () => { downloadText(`${file}.csv`, toCsv(table.cols, table.rows)); toast('ok', `Exported ${def.name} to CSV.`) }
+  const exportBtn = usePageExport({ own: table.rows.length ? { excel: xlsx, csv } : {}, allow: can('reports', 'export'), onBar: useOnReportBar(), testid: 'sr-export' })
   const text = (k: keyof SalesFilters, label: string, field: string) => (
     <label className="field"><span className="field-label">{label}</span>
       <input list={`sr-${k}`} value={String(f[k] ?? '')} onChange={e => set({ [k]: e.target.value })} data-testid={`sr-${k}`} placeholder="All" />
@@ -40,9 +43,8 @@ export function SalesReportsPage() {
     <div className="report sales-reports">
       <PageHeader title="Sales Reports" subtitle={<span className="muted">Every sales report in one place. Pick one, choose Detailed or Summary, then filter.</span>}
         actions={<>
-          {can('reports', 'export') && <Btn icon={<FileSpreadsheet size={16} />} variant="primary" onClick={xlsx} disabled={!table.rows.length} data-testid="sr-xlsx">Export to Excel</Btn>}
-          {can('reports', 'export') && <Btn icon={<Download size={16} />} onClick={csv} disabled={!table.rows.length}>CSV</Btn>}
-          <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print / PDF</Btn>
+          {exportBtn}
+          <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} onClick={() => builderLink(spec)} data-testid="sr-builder">Customise</Btn>
         </>} />
       <div className="print-header">

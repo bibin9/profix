@@ -1,38 +1,29 @@
-/* PDF, Excel and WhatsApp on every report, next to Help above the page. */
+/* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
 import { useState } from 'react'
-import { FileSpreadsheet, FileText, MessageCircle, Send } from 'lucide-react'
+import { MessageCircle, Send } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { LIBRARY } from '../reports/builder'
-import { fileStem, readReport, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../lib/share'
+import { fileStem, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../lib/share'
 import { downloadBytes } from '../lib/xlsx'
 import { fmtDate, today } from '../lib/util'
 import { Btn, Modal } from './ui'
+import { ExportMenu } from './ExportMenu'
+import { useExportActions, useScreenReport, usePageExportOverride, type ExportFormat } from '../lib/exportActions'
 
 const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home'])
 /** Every Reports screen, and every screen All Reports points at in another module. */
 const REPORT_PAGES = new Set(LIBRARY.flatMap(a => a.reports.flatMap(r => 'page' in r.target ? [r.target.page.join(':')] : [])))
 export const isReportPage = (module: string, page?: string) => module === 'reports' ? !NOT_REPORTS.has(page ?? 'insights') : REPORT_PAGES.has(`${module}:${page ?? 'home'}`)
 
-/** True where the page already has the PDF / Excel / WhatsApp bar with Excel, so a separate Export CSV button would repeat it. */
+/** True where the page already has the Export / WhatsApp bar with Excel, so a separate export button would repeat it. */
 export function useExcelBar() {
   const { route, can } = useApp()
   return isReportPage(route.module, route.page) && can('reports', 'export')
 }
 
-function useReport() {
-  const { idx, prefs } = useApp()
-  return (): ShareReport => {
-    const main = document.getElementById('main') ?? document.body
-    const title = main.querySelector('.page-anim h1')?.textContent?.trim() || document.title
-    const own = main.querySelector('.page-anim .print-header > div:last-child')?.textContent?.trim()
-    const branch = prefs.branch === 'all' ? 'All branches' : idx.branches.get(prefs.branch)?.name ?? ''
-    return readReport(main.querySelector('.page-anim') ?? main, title, [own || branch, `printed ${fmtDate(today())}`].filter(Boolean).join(' · '), idx.data.company.legalName)
-  }
-}
-
 export function ReportShare() {
   const { toast, can, idx } = useApp()
-  const read = useReport()
+  const read = useScreenReport()
   const [wa, setWa] = useState<{ r: ShareReport; text: string; phone: string; attach: boolean } | null>(null)
   const canExport = can('reports', 'export')
   const excel = (r = read()) => {
@@ -40,8 +31,11 @@ export function ReportShare() {
     const bytes = reportXlsx(r); const name = `${fileStem(r.title, today())}.xlsx`
     return { bytes, name }
   }
-  const toExcel = () => { const f = excel(); if (!f) return; downloadBytes(f.name, f.bytes); toast('ok', `Exported ${f.name}.`) }
-  const toPdf = () => { toast('info', 'Choose "Save as PDF" as the printer to save the report as a PDF.'); setTimeout(() => window.print(), 150) }
+  // the page's own files (for example the report builder's formatted Excel) win; the rest are read off the screen
+  const page = usePageExportOverride()
+  const fromScreen = useExportActions(read)
+  const pick = (f: ExportFormat) => { if (page?.has.includes(f)) page.pick(f); else fromScreen(f) }
+  const files = canExport || page?.allow
   const openWa = () => { const r = read(); setWa({ r, text: whatsAppText(r), phone: '', attach: true }) }
   const send = async () => {
     if (!wa) return
@@ -59,8 +53,7 @@ export function ReportShare() {
   const phones = [...new Map([...idx.data.customers, ...idx.data.suppliers].filter(p => p.phone && !p.internal).map(p => [p.phone, `${p.contact || p.name} · ${p.name}`])).entries()]
   return (
     <span className="report-share" role="group" aria-label="Share this report" data-testid="report-share">
-      <button onClick={toPdf} title="Print or save as PDF" data-testid="share-pdf"><FileText size={14} /> PDF</button>
-      {canExport && <button onClick={toExcel} title="Download as an Excel workbook" data-testid="share-excel"><FileSpreadsheet size={14} /> Excel</button>}
+      <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
       {canExport && <button onClick={openWa} className="wa" title="Send on WhatsApp" data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
       {wa && <Modal title={`Send "${wa.r.title}" on WhatsApp`} onClose={() => setWa(null)} actions={<>
         <Btn onClick={() => setWa(null)}>Cancel</Btn>
@@ -71,7 +64,7 @@ export function ReportShare() {
         <label className="field"><span className="field-label">Message</span>
           <textarea rows={10} value={wa.text} onChange={e => setWa({ ...wa, text: e.target.value })} data-testid="wa-text" /></label>
         <label className="check"><input type="checkbox" checked={wa.attach} onChange={e => setWa({ ...wa, attach: e.target.checked })} data-testid="wa-attach" /> Attach the report as an Excel file</label>
-        <p className="small muted">On a phone or tablet the file goes straight into the chat. On a computer WhatsApp opens with the message and the file is downloaded for you to attach. For a PDF, click PDF and choose Save as PDF.</p>
+        <p className="small muted">On a phone or tablet the file goes straight into the chat. On a computer WhatsApp opens with the message and the file is downloaded for you to attach. For a PDF, click Export, then PDF, and choose Save as PDF.</p>
       </Modal>}
     </span>
   )

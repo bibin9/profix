@@ -1,10 +1,11 @@
 import { DensityToggle } from '../components/TableBits'
-import { useExcelBar } from '../components/ReportShare'
+import { useOnReportBar } from '../lib/exportActions'
+import { usePageExport } from '../lib/exportActions'
 import { chartAnim } from '../lib/motion'
 import { chart as C } from '../lib/theme'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Columns3, Download, Printer, Save, X, Info, Layers, SlidersHorizontal } from 'lucide-react'
+import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal } from 'lucide-react'
 import { useMedia } from '../Shell'
 import { useApp, defaultFilters, type ReportState } from '../lib/store'
 import type { Filters, SavedView } from '../lib/types'
@@ -36,7 +37,7 @@ export function filterChips(def: ReportDef, f: Filters, names: { branch: string;
 }
 
 export function ReportView({ id }: { id: string }) {
-  const excelBar = useExcelBar()
+  const onBar = useOnReportBar()
   const def = reportById(id)!
   const app = useApp()
   const { idx, prefs, setPrefs, setReportState, openDrawer, views, setViews, toast, markDemo } = app
@@ -74,6 +75,7 @@ export function ReportView({ id }: { id: string }) {
     downloadText(`${name}-${today()}.csv`, csv)
     toast('ok', `Exported ${rows.length} rows and ${cols.filter(c => !c.noCsv).length} columns to CSV.`)
   }
+  const exportBtn = usePageExport({ own: rows.length ? { csv: exportCsv } : {}, allow: app.can('reports', 'export'), onBar, testid: 'rv-export' })
   const saveView = (name: string) => {
     const existing = views.find(v => v.report === id && v.name.toLowerCase() === name.toLowerCase())
     const v: SavedView = { id: existing?.id ?? uid('view'), name, report: id, filters: f, columns: visibleKeys, sort: rs.sort, groupBy: rs.groupBy, createdAt: new Date().toISOString() }
@@ -95,7 +97,7 @@ export function ReportView({ id }: { id: string }) {
         subtitle={<><ScopeBadge /> <span className="muted">{def.description}</span></>}
         actions={<>
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
-          {!excelBar && <Btn perm={['reports', 'export']} icon={<Download size={16} />} onClick={exportCsv} disabled={!rows.length}>Export CSV</Btn>}
+          {exportBtn}
           <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
         </>} />
 

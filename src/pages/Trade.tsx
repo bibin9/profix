@@ -1,5 +1,6 @@
 import { ls } from '../lib/tenants'
-import { useExcelBar } from '../components/ReportShare'
+import { useOnReportBar } from '../lib/exportActions'
+import { usePageExport } from '../lib/exportActions'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Plus, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -115,7 +116,7 @@ export function SalesmenPage() {
 /* =================== Salesman reports =================== */
 type SmTab = 'Summary' | 'By customer' | 'By item' | 'By month' | 'Invoices'
 export function SalesmanReportsPage() {
-  const excelBar = useExcelBar()
+  const onBar = useOnReportBar()
   const { idx, prefs, openDrawer } = useApp()
   const d = idx.data
   const [from, setFrom] = useState(addDays(today(), -89))
@@ -157,10 +158,11 @@ export function SalesmanReportsPage() {
     const csv = [cols.map(c => c.label).join(','), ...rows.map(r => cols.map(c => { const v = c.value ? c.value(r) : r[c.key] ?? ''; return typeof v === 'number' ? String(v) : csvEscape(String(v)) }).join(','))].join('\n')
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `salesman-${tab.toLowerCase().replace(/ /g, '-')}.csv`; a.click()
   }
+  const exportBtn = usePageExport({ own: rows.length ? { csv: exportCsv } : {}, allow: true, onBar, testid: 'trade-export' })
   return (
     <div>
       <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
-        actions={<>{!excelBar && <Btn onClick={exportCsv}>Export CSV</Btn>}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
+        actions={<>{exportBtn}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
       <div className="kpis kpis-4">
         <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtDate(from)} to ${fmtDate(to)}`} icon={<TrendingUp size={18} />} />
         <Kpi label="Gross margin" value={fmtAEDShort(tot.margin)} sub={tot.net ? `${(tot.margin / tot.net * 100).toFixed(1)}% of sales` : ''} tone="blue" icon={<CircleDollarSign size={18} />} />

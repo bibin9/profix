@@ -3,6 +3,7 @@
    device can share files, otherwise downloaded to attach by hand). Works from what the screen shows, so every report
    gets the same three buttons without each one writing its own export. */
 import { writeSheet, type XCell, type XRow } from './xlsx'
+import { csvEscape } from './util'
 
 export interface ShareTable { caption: string; header: string[]; rows: { cells: string[]; bold?: boolean }[] }
 export interface ShareReport { title: string; subtitle: string; company: string; tables: ShareTable[] }
@@ -53,7 +54,9 @@ export const fileStem = (title: string, date: string) => `${title.replace(/[^a-z
 export function readReport(root: ParentNode, title: string, subtitle: string, company: string): ShareReport {
   const tables: ShareTable[] = []
   for (const tb of Array.from(root.querySelectorAll('table'))) {
-    if ((tb as HTMLElement).closest('.drawer-wrap, .modal, nav, .print-only, [data-share-skip]')) continue
+    // a side panel, popup or menu inside the part being read is left out; reading a side panel itself still works
+    const skip = (tb as HTMLElement).closest('.drawer-wrap, .modal, nav, .print-only, [data-share-skip]')
+    if (skip && (root as Node).contains(skip)) continue
     if (!(tb as HTMLElement).offsetParent && typeof (tb as HTMLElement).offsetParent !== 'undefined') continue
     const text = (el: Element) => {
       const c = el.cloneNode(true) as HTMLElement
@@ -81,4 +84,37 @@ export function readReport(root: ParentNode, title: string, subtitle: string, co
   const main = (t: ShareTable) => ((t as ShareTable & { main?: boolean }).main ? 1 : 0)
   tables.sort((a, b) => main(b) - main(a) || b.rows.length - a.rows.length)
   return { title, subtitle, company, tables: tables.map(({ caption, header, rows }) => ({ caption, header, rows })) }
+}
+
+/** The report as CSV: the main table with its header, then each further table after a blank line and its caption.
+    Cells go through csvEscape, so text a spreadsheet would run as a formula stays text. */
+export function reportCsv(r: ShareReport): string {
+  const line = (cells: string[]) => cells.map(c => { const v = parseCell(c); return csvEscape(typeof v === 'number' ? v : c) }).join(',')
+  const out: string[] = []
+  r.tables.forEach((t, i) => {
+    if (i > 0) out.push('', csvEscape(t.caption))
+    if (t.header.some(Boolean)) out.push(t.header.map(h => csvEscape(h)).join(','))
+    for (const x of t.rows) out.push(line(x.cells))
+  })
+  return '﻿' + out.join('\r\n')
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+/** The report as one self-contained HTML page: title lines, then each table, numbers right-aligned, totals in bold. No scripts. */
+export function reportHtml(r: ShareReport): string {
+  const table = (t: ShareTable, first: boolean) => `${first ? '' : `<h2>${esc(t.caption)}</h2>`}<table>${t.header.some(Boolean) ? `<thead><tr>${t.header.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>` : ''}<tbody>${
+    t.rows.map(x => `<tr${x.bold ? ' class="b"' : ''}>${x.cells.map(c => `<td${typeof parseCell(c) === 'number' ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f1b2d;margin:24px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 6px}
+.sub{color:#555;font-size:13px;margin-bottom:14px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #d9dee5;padding:5px 8px;text-align:left}
+th{background:#f3f5f8}td.n{text-align:right;font-variant-numeric:tabular-nums}tr.b td{font-weight:700;background:#fafbfc}</style></head><body>
+<h1>${esc(r.title)}</h1><div class="sub">${esc([r.company, r.subtitle].filter(Boolean).join(' · '))}</div>
+${r.tables.map((t, i) => table(t, i === 0)).join('\n')}
+</body></html>`
+}
+
+/** Rows given as arrays (the way a screen builds its own CSV) as a report with one table. */
+export function rowsReport(title: string, subtitle: string, company: string, rows: (string | number)[][]): ShareReport {
+  const [header = [], ...body] = rows.map(r => r.map(c => String(c ?? '')))
+  return { title, subtitle, company, tables: [{ caption: title, header, rows: body.map(cells => ({ cells, bold: /^total\b/i.test(cells[0] ?? '') })) }] }
 }

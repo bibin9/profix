@@ -1982,7 +1982,20 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 
 /* Share bar on every report: PDF, Excel, WhatsApp */
 .crumbs-help { display: inline-flex; align-items: center; gap: 10px; }
-.report-share { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+.report-share { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.report-share > button:first-child, .report-share > .export-menu:first-child > .export-trigger { border-start-start-radius: 7px; border-end-start-radius: 7px; }
+.report-share > button:last-of-type { border-start-end-radius: 7px; border-end-end-radius: 7px; }
+/* one Export button with a menu: Excel, PDF, CSV, HTML (9 Dec 2026) */
+.export-menu { display: inline-flex; }
+.export-menu.in-bar { border-inline-end: 1px solid var(--line); }
+.export-menu.in-bar:last-child { border-inline-end: 0; }
+.export-menu.in-bar > .export-trigger { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 4px 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.export-menu.in-bar > .export-trigger:hover, .export-menu > .export-trigger[aria-expanded="true"] { background: var(--surface-3); color: var(--text); }
+.export-pop { width: 180px; min-width: 0; z-index: 1000; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.export-pop .export-item { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: none; padding: 7px 10px; border-radius: 7px; font: inherit; font-size: 13.5px; color: var(--text); cursor: pointer; text-align: start; }
+.export-pop .export-item:hover, .export-pop .export-item:focus-visible { background: var(--surface-3); }
+.export-pop .export-item svg { color: var(--text-2); }
+@media print { .export-menu { display: none !important; } }
 .report-share > button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 4px 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; border-inline-end: 1px solid var(--line); }
 .report-share > button:last-of-type { border-inline-end: 0; }
 .report-share > button:hover { background: var(--surface-3); color: var(--text); }

@@ -62,7 +62,7 @@ export const AR: Record<string, string> = {
   'Avg cost': 'متوسط التكلفة', 'List price': 'سعر القائمة', 'Reorder level': 'حد إعادة الطلب', 'On hand (scope)': 'المتوفر (النطاق)', 'On hand (all)': 'المتوفر (الكل)',
   Transfer: 'تحويل', Created: 'تاريخ الإنشاء', From: 'من', To: 'إلى', Lines: 'البنود', Status: 'الحالة', Date: 'التاريخ', Total: 'الإجمالي',
   'New item': 'صنف جديد', 'Filter this list…': 'تصفية هذه القائمة…', 'Scan barcode…': 'امسح الباركود…', records: 'سجل', Open: 'فتح',
-  'Edit': 'تعديل', Save: 'حفظ', Cancel: 'إلغاء', Close: 'إغلاق', 'Export CSV': 'تصدير CSV', Print: 'طباعة', 'Save view': 'حفظ العرض',
+  'Edit': 'تعديل', Save: 'حفظ', Cancel: 'إلغاء', Close: 'إغلاق', 'Export CSV': 'تصدير CSV', Export: 'تصدير', Print: 'طباعة', 'Save view': 'حفظ العرض',
   'No access': 'لا توجد صلاحية', 'Page not found': 'الصفحة غير موجودة',
   // sign-in and tour
   'Sign in': 'تسجيل الدخول', 'Welcome back': 'مرحباً بعودتك', 'Choose a demo account to continue': 'اختر حساباً تجريبياً للمتابعة',

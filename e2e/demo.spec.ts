@@ -111,10 +111,12 @@ test('three-minute client demo: LED-12 low stock to resolved transfer', async ({
   await page.getByLabel('View name').fill('Sharjah Operations')
   await page.getByRole('button', { name: 'Save view' }).last().click()
   await expect(page.getByRole('heading', { name: 'Sharjah Operations' })).toBeVisible()
-  // one export bar (PDF, Excel, WhatsApp): the separate Export CSV button is gone from report pages (8 Dec 2026)
+  // one Export button (Excel, PDF, CSV, HTML in its menu): no separate PDF, Excel or CSV buttons (9 Dec 2026)
   await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Export/ })).toHaveCount(1)
   const dl = page.waitForEvent('download')
-  await page.getByTestId('share-excel').click()
+  await page.getByTestId('share-export').click()
+  await page.getByTestId('share-export-excel').click()
   const file = await dl
   expect(file.suggestedFilename()).toMatch(/^Sharjah-Operations-\d{4}-\d{2}-\d{2}\.xlsx$/)
   const zip = unzipSync(readFileSync((await file.path())!))
@@ -960,6 +962,17 @@ test('buying: material request is approved, part transferred, rest quoted, compa
   }
   await expect(matrix.getByText('Lowest').first()).toBeVisible()
   await shot(page, `89-supplier-quote-comparison-${info.project.name}`)
+  // one Export (Excel, PDF, CSV, HTML) in place of Excel (CSV) and Print / PDF (9 Dec 2026)
+  await expect(page.getByTestId('rfq-csv')).toHaveCount(0)
+  await page.getByTestId('rfq-export').click()
+  await expect(page.getByTestId('rfq-export-menu').getByRole('menuitem')).toHaveText(['Excel', 'PDF', 'CSV', 'HTML'])
+  await shot(page, `89b-rfq-export-menu-${info.project.name}`)
+  for (const [f, ext] of [['csv', /-comparison\.csv$/], ['excel', /comparison.*\.xlsx$/], ['html', /comparison.*\.html$/]] as const) {
+    if (!(await page.getByTestId('rfq-export-menu').count())) await page.getByTestId('rfq-export').click()
+    const dl = page.waitForEvent('download')
+    await page.getByTestId(`rfq-export-${f}`).click()
+    expect((await dl).suggestedFilename()).toMatch(ext)
+  }
   // pick a supplier that is not the lowest: a reason is required
   const pick = page.getByTestId('rfq-pick')
   const opts = await pick.locator('option').allTextContents()
