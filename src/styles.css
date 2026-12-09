@@ -2569,3 +2569,6 @@ html[data-theme="daylight"] .kpi:nth-child(2n), html[data-theme="midnight"] .kpi
 /* combined regression 9 Dec: with "Find a process" in the top bar, the bar ran 27px past a 1440px screen (Present cut off).
    Up to 1600px the button shows its icon only; the name stays as its tooltip and accessible label. */
 @media (max-width: 1600px) { .fp-btn span { display: none; } }
+/* Factory reset (Company Profile, server only) */
+.danger-zone { border-color: #f0b8b2; }
+.danger-zone .card-head h3 { color: var(--red); }
