@@ -7,7 +7,7 @@ import { requirePerm, requireBranch, notFound, badRequest, conflict, type Princi
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
-import { stockOut, warehouse, checkQty, stockItem, today, valuationOf, addCostToLayers } from '../stock.js'
+import { stockOut, warehouse, checkQty, stockItem, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
@@ -152,6 +152,7 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
     if (!cost || D(cost.qty).lte(0) || D(cost.avg_cost).mul(cost.qty).minus(gap).lt(0)) continue
     if (fifo) await addCostToLayers(tx, p.companyId, r.l.sku, gap.neg(), D(cost.qty))
     else await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, r.l.sku, D(cost.avg_cost).minus(gap.div(cost.qty)).toDecimalPlaces(4).toFixed(4)])
+    await addBookValue(tx, p.companyId, r.l.sku, gap.neg())
     adjust = adjust.plus(gap)
   }
   const stockValue = rows.reduce((s, r) => s.plus(r.value), D(0)).plus(adjust)

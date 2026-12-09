@@ -37,7 +37,13 @@ export function checkQty(qty: Decimal, decimals: number, sku: string) {
 
 async function lockCost(tx: Tx, companyId: string, sku: string) {
   await tx.query('INSERT INTO item_cost (company_id, sku) VALUES ($1,$2) ON CONFLICT DO NOTHING', [companyId, sku])
-  return (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [companyId, sku])).rows[0]!
+  return (await tx.query<{ qty: string; avg_cost: string; book_value: string }>('SELECT qty, avg_cost, book_value FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [companyId, sku])).rows[0]!
+}
+/** Move an item's book value (what the Inventory account holds for it) by an amount posted to Inventory outside a stock move:
+ *  a landed cost, a price difference, a purchase return gap. The caller has already locked the item's cost row. */
+export async function addBookValue(tx: Tx, companyId: string, sku: string, delta: Decimal) {
+  if (delta.isZero()) return
+  await tx.query('UPDATE item_cost SET book_value = book_value + $3 WHERE company_id=$1 AND sku=$2', [companyId, sku, r2(delta).toFixed(2)])
 }
 async function lockBalance(tx: Tx, companyId: string, sku: string, wh: string) {
   await tx.query('INSERT INTO stock_balance (company_id, sku, wh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [companyId, sku, wh])
@@ -231,6 +237,8 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
   const onHand = D(bal.on_hand).plus(f.qty)
   await tx.query('UPDATE stock_balance SET on_hand=$4, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3', [d.companyId, f.sku, f.wh, onHand.toFixed(4)])
   const value = r2(f.qty.mul(f.unitCost))
+  // new stock is debited to Inventory at this value; a transfer receipt only moves it from transit, which is still the company's
+  if (f.newStock) await addBookValue(tx, d.companyId, f.sku, value)
   // stock coming in goes to orders waiting for it first (back orders): the line it was bought or moved for, then the oldest
   await fillBackOrders(tx, d.companyId, f.sku, f.wh, [d.docId, d.sourceId ?? ''])
   if (!f.batches?.length) {
@@ -314,7 +322,15 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
   const onHand = D(bal.on_hand).minus(f.qty)
   await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3',
     [d.companyId, f.sku, f.wh, onHand.toFixed(4), f.fromReserved ? f.qty.toFixed(4) : '0'])
-  const value = fifoTotal ? r2(fifoTotal) : r2(f.qty.mul(unit))
+  let value = fifoTotal ? r2(fifoTotal) : r2(f.qty.mul(unit))
+  if (f.leavesCompany) {
+    // The last unit out takes what is left in the books, so the fils of rounding from averaging and per-move rounding go to
+    // cost of sales with it instead of staying in Inventory with no stock behind them. A gap larger than rounding can explain
+    // (over 1.00 and over 1% of the value) is left alone, so it shows up in the reconciliation rather than being hidden.
+    const book = D(cost.book_value)
+    if (D(cost.qty).minus(f.qty).isZero() && book.gte(0) && book.minus(value).abs().lte(Decimal.max(D(1), r2(value.mul('0.01'))))) value = book
+    await addBookValue(tx, d.companyId, f.sku, value.neg())
+  }
   if (!picked.length) {
     await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: f.qty, unitCost: unit, value, balance: onHand })
     return { value, unitCost: unit, batches: [] as { batchNo: string; qty: Decimal; expiryDate: string | null }[] }
