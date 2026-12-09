@@ -181,7 +181,7 @@ export function ClaimsPage() {
   const { idx, openDrawer } = useApp()
   const [status, setStatus] = useState('Open')
   const claims = idx.data.claims ?? []
-  const emp = (id: string) => idx.data.employees.find(e => e.id === id)?.name ?? id
+  const emp = (id: string) => idx.data.employees.find(e => e.id === id)?.name ?? claims.find(c => c.empId === id)?.empName ?? id
   const rows: Row[] = claims.filter(c => status === 'All' || (status === 'Open' ? c.status === 'Submitted' || c.status === 'Approved' : c.status === status))
     .map(c => ({ _id: c.id, no: c.no, emp: emp(c.empId), date: c.date, what: c.lines.map(l => l.description).join('; '), vat: c.lines.reduce((s, l) => s + l.vat, 0), total: claimTotal(c), status: c.status })).sort((a, b) => String(b.date).localeCompare(String(a.date)))
   const sum = (s: string) => claims.filter(c => c.status === s).reduce((t, c) => t + claimTotal(c), 0)

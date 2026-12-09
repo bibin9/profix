@@ -82,7 +82,7 @@ export const DemoScope = ({ children }: { children?: React.ReactNode }) => (SERV
 export function openSource(openDrawer: (d: DrawerSpec) => void, s: JournalEntry['source']) {
   if (!s) return
   const map: Record<string, DrawerSpec> = { po: { kind: 'po', id: s.id }, transfer: { kind: 'transfer', id: s.id }, so: { kind: 'so', id: s.id }, srn: { kind: 'srn', id: s.id }, bill: { kind: 'bill', id: s.id },
-    payment: { kind: 'payment', id: s.id }, pdc: { kind: 'pdc', id: s.id }, ste: { kind: 'ste', id: s.id }, payroll: { kind: 'payroll', id: s.id }, journal: { kind: 'journal', id: s.id }, opening: { kind: 'opening', id: s.id }, invoice: { kind: 'invoice', id: s.id }, wo: { kind: 'wo', id: s.id }, prn: { kind: 'prn', id: s.id } }
+    payment: { kind: 'payment', id: s.id }, pdc: { kind: 'pdc', id: s.id }, ste: { kind: 'ste', id: s.id }, payroll: { kind: 'payroll', id: s.id }, journal: { kind: 'journal', id: s.id }, opening: { kind: 'opening', id: s.id }, invoice: { kind: 'invoice', id: s.id }, wo: { kind: 'wo', id: s.id }, prn: { kind: 'prn', id: s.id }, claim: { kind: 'claim', id: s.id } }
   if (map[s.kind]) openDrawer(map[s.kind])
 }
 

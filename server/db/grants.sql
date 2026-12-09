@@ -50,3 +50,5 @@ END $$;
 REVOKE UPDATE, DELETE ON landed_voucher, landed_voucher_charge, landed_voucher_alloc, party_advance, party_advance_use FROM profix_app;
 REVOKE DELETE ON recurring_profile FROM profix_app;
 REVOKE UPDATE, DELETE ON amortization, amortization_post FROM profix_app;
+REVOKE DELETE ON expense_claim FROM profix_app;
+REVOKE UPDATE, DELETE ON expense_claim_line FROM profix_app;

@@ -3,7 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
-import type { PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost } from './types'
+import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import type { SupplierAdvance } from './terms'
 import type { CustomerAdvance, RecurringProfile, RecurKind, Frequency, RecurInput } from './books'
@@ -209,6 +209,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     pdcs: safe(api<SPdc[]>('GET', '/pdcs'), []), vatReturns: safe(api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: safe(api<SBankRec[]>('GET', '/bank-recs'), []),
     recurring: safe(api<SRecurring[]>('GET', '/recurring'), []),
     amortizations: safe(api<SAmortization[]>('GET', '/amortizations'), []),
+    claims: safe(api<SClaim[]>('GET', '/expense-claims'), []),
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
   }
@@ -384,11 +385,24 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.customerAdvances = cadvs.map(mapCustomerAdvance)
   d.recurring = (await early.recurring).map(mapRecurring)
   d.amortizations = (await early.amortizations).map(mapAmortization)
+  d.claims = (await early.claims).map(mapClaim)
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- expense claims ---------------- */
+export interface SClaim { id: string; no: string; empId: string; empName: string; branchId: string; date: string; status: ExpenseClaim['status']; subtotal: string; vat: string; total: string; createdBy: string | null
+  decidedBy: string | null; decidedOn: string | null; note: string; journalNo: string | null; paidOn: string | null; bankAccount: string | null; payJournalNo: string | null; lines: { account: string; description: string; amount: string; vat: string }[] }
+export const mapClaim = (c: SClaim): ExpenseClaim => ({ id: c.id, no: c.no, empId: c.empId, empName: c.empName, branchId: c.branchId, date: c.date, status: c.status,
+  lines: c.lines.map(l => ({ account: l.account, description: l.description, amount: n(l.amount), vat: n(l.vat) })),
+  ...(c.decidedBy ? { decidedBy: c.decidedBy } : {}), ...(c.decidedOn ? { decidedOn: c.decidedOn } : {}), ...(c.note ? { note: c.note } : {}), ...(c.paidOn ? { paidOn: c.paidOn } : {}), ...(c.bankAccount ? { bankAccount: c.bankAccount } : {}) })
+export const claimEmployeesOnServer = () => api<{ id: string; name: string; branchId: string }[]>('GET', '/expense-claims/employees')
+export const claimOnServer = (b: { empId: string; lines: { account: string; description: string; amount: number; withVat: boolean }[] }) =>
+  api<SClaim>('POST', '/expense-claims', { empId: b.empId, lines: b.lines.filter(l => l.description.trim() || l.amount).map(l => ({ account: l.account, description: l.description.trim(), amount: dec(l.amount, 2), withVat: l.withVat })) })
+export const decideClaimOnServer = (id: string, approve: boolean, note: string) => api<SClaim>('POST', `/expense-claims/${id}/${approve ? 'approve' : 'reject'}`, { note })
+export const payClaimOnServer = (id: string, bankAccount: string) => api<SClaim>('POST', `/expense-claims/${id}/pay`, { bankAccount })
 
 /* ---------------- amortization of costs paid in advance ---------------- */
 export interface SAmortization { id: string; no: string; name: string; expenseAccount: string; prepaidAccount: string; amount: string; start: string; months: number; branchId: string; costCentre: string | null
@@ -465,7 +479,7 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
 
 /* ---------------- the general ledger ---------------- */
 interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string }[] }
-const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc', supplier_advance: 'advance', customer_advance: 'cadvance' }
+const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc', supplier_advance: 'advance', customer_advance: 'cadvance', expense_claim: 'claim' }
 /** A server journal as the finance screens use it; the cost centre of a line is its own, else its branch. */
 const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.sourceNo || j.docNo, memo: j.narration,
   source: GL_SOURCE[j.sourceType] ? { kind: GL_SOURCE[j.sourceType]!, id: j.sourceId } : null, ...(j.sourceType === 'manual' ? { manual: true } : {}), cc: j.branchId,
