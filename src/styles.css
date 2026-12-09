@@ -2532,3 +2532,40 @@ html[data-theme="daylight"] .kpi:nth-child(2n), html[data-theme="midnight"] .kpi
 /* the warehouse picker inside a screen's location badge */
 .scope .scope-wh { border: 0; background: transparent; color: inherit; font: inherit; padding: 0 2px; cursor: pointer; max-width: 220px; }
 .scope .scope-wh:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; border-radius: 4px; }
+/* Find a process (top bar): type what you want to do, get the process steps and the screen to start, in one popup */
+.fp-btn svg { color: var(--teal-2); }
+.fp-btn.btn-on svg { color: #fff; }
+.fp-btn span { margin-inline-start: 4px; }
+.fp-wrap { position: fixed; inset: 0; z-index: 46; background: rgba(15, 27, 45, .32); display: flex; justify-content: center; align-items: flex-start; padding: 8vh 12px 12px; }
+.fp { width: min(680px, 100%); max-height: 84vh; display: flex; flex-direction: column; background: var(--card); border-radius: 14px; box-shadow: 0 24px 60px rgba(15, 27, 45, .3); animation: pop-in .14s ease-out; overflow: hidden; }
+.fp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
+.fp-head h2 { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 1.15em; }
+.fp-head h2 svg { color: var(--teal-2); }
+.fp-search { margin: 0 16px 8px; }
+.fp-hint { margin: 0 16px 4px; }
+.fp-list { overflow-y: auto; padding: 4px 10px 12px; }
+.fp-row { display: flex; align-items: center; gap: 6px; border-radius: 9px; padding-inline-end: 6px; }
+.fp-row.on { background: var(--surface-2); }
+.fp-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; text-align: start; padding: 8px; cursor: pointer; color: var(--text); font: inherit; }
+.fp-main > svg { color: var(--muted); flex: none; }
+.fp-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fp-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-kind { flex: none; width: 64px; text-align: center; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 0; background: var(--teal-soft); color: var(--teal-2); }
+.fp-kind.fp-process { background: #ede9fe; color: #5b21b6; }
+.fp-kind.fp-howto { background: #fef3c7; color: #92400e; }
+.fp-empty { padding: 12px; }
+.fp-detail { overflow-y: auto; padding: 0 18px 16px; }
+.fp-detail h3 { margin: 0 0 2px; }
+.fp-steps { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.fp-steps li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.fp-steps li.fp-other { opacity: .72; border-style: dashed; }
+.fp-step-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.fp-steps p { margin: 4px 0 6px; }
+.fp-step-a, .fp-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.fp-actions { margin-top: 10px; }
+.fp-detail .link { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 700px) { .fp-wrap { padding-top: 10px; } .fp-btn span { display: none; } }
+.mobile-layout .top-actions .layout-toggle.fp-btn.fp-btn { display: inline-flex; }
+/* combined regression 9 Dec: with "Find a process" in the top bar, the bar ran 27px past a 1440px screen (Present cut off).
+   Up to 1600px the button shows its icon only; the name stays as its tooltip and accessible label. */
+@media (max-width: 1600px) { .fp-btn span { display: none; } }

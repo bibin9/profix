@@ -23,6 +23,7 @@ import { DemoGuide } from './components/DemoGuide'
 import { HelpButton } from './components/Help'
 import { ReportShare, isReportPage } from './components/ReportShare'
 import { QuickActions } from './components/QuickActions'
+import { FindProcess } from './components/FindProcess'
 export { DemoGuide }
 
 export const MODULE_ICON: Record<ModuleId, React.ReactNode> = {
@@ -552,6 +553,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
         <Notifications />
         <button className="btn btn-ghost layout-toggle lang-btn" onClick={() => setPrefs(p => ({ ...p, lang: p.lang === 'ar' ? 'en' : 'ar' }))} data-testid="lang-toggle"
           title={prefs.lang === 'ar' ? 'English' : 'العربية'} aria-label={prefs.lang === 'ar' ? 'Switch to English' : 'Switch to Arabic'}><Languages size={17} /><span>{prefs.lang === 'ar' ? 'EN' : 'ع'}</span></button>
+        <FindProcess />
         <QuickActions />
         <TallyKeys />
         {/* the user asked for the corner Quick Create to go (9 Dec): on a computer its choices are under Transactions › Start new;

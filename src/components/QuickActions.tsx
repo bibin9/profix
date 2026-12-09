@@ -20,7 +20,8 @@ const SETUP: ModuleId[] = ['settings', 'branches']
 const QA_DEFAULT_FAV = ['tx:delivery-invoice', 'tx:quotation', 'tx:receipt', 'tx:purchase-order', 'master:items']
 
 /** Every screen the signed-in user can open, grouped like the Transactions and Masters menus, then reports and setup. */
-function useQuickEntries(close: () => void): { entries: QaEntry[]; groups: string[] } {
+// oxlint-disable-next-line react/only-export-components -- shared with Find a process
+export function useQuickEntries(close: () => void): { entries: QaEntry[]; groups: string[] } {
   const app = useApp()
   const { pagesOf, shown, can, navigate, openDrawer } = app
   return useMemo(() => {
