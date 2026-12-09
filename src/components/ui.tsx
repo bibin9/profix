@@ -179,6 +179,7 @@ export function FormCtl({ onReset, onCancel, dirty = true }: { onReset: () => vo
 /** A popup takes the cursor when it opens, so Esc closes it and typing goes into it (combined regression, 9 Dec): the first
     field, or the popup itself when it has none (never a button, so Enter cannot confirm by accident). A field that focused
     itself (autoFocus) keeps the cursor. */
+// oxlint-disable-next-line react/only-export-components -- a hook shared by every popup here
 export function useFocusInside(ref: { current: HTMLElement | null }) {
   useEffect(() => {
     const el = ref.current; if (!el || el.contains(document.activeElement)) return
