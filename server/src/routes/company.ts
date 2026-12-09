@@ -9,6 +9,8 @@ import { chosenPasswordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
 import { today, valuationName } from '../stock.js'
 import { D } from '../money.js'
+import { currencyName } from '../fx.js'
+import { ensureListValue } from '../lists.js'
 
 /** A logo is a data URI of an image, or an https URL; anything else is refused, because a printed document
  *  goes outside the business and a src the browser fetches must be one the company chose. About 400 KB at most. */
@@ -28,6 +30,8 @@ const CompanyIn = z.object({
 })
 const NewCompanyIn = z.object({
   name: text(120).min(2), trn: text(20).default(''),
+  // the currency its books are kept in; every amount and report is in it (AED when left out)
+  baseCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Choose the base currency.').default('AED'),
   // left out: the Owner adding it is its Owner too, and switches to it with the same sign-in
   owner: z.object({ name: text(120).min(1), email: z.string().trim().email().max(200), password: z.string().min(1).max(200) }).optional(),
   branch: z.object({ code: z.string().trim().min(1).max(10).regex(/^[A-Za-z0-9-]+$/), name: text(120).min(1), city: text(80).default('') }).optional(),
@@ -47,9 +51,32 @@ export async function companyRoutes(app: FastifyInstance) {
   /** The signed-in company's profile and letterhead. */
   app.get('/company', async req => {
     const p = me(req)
-    const r = await withCompany(db, p.companyId, tx => tx.query<Row>('SELECT * FROM company WHERE id=$1', [p.companyId]))
+    const r = await withCompany(db, p.companyId, tx => tx.query<Row & { posted: boolean }>(
+      'SELECT c.*, EXISTS (SELECT 1 FROM journal j WHERE j.company_id=c.id) AS posted FROM company c WHERE c.id=$1', [p.companyId]))
     if (!r.rows[0]) throw notFound('Company')
-    return out(r.rows[0])
+    return { ...out(r.rows[0]), baseCurrencyLocked: r.rows[0].posted }
+  })
+
+  /** The base currency, chosen when the company was created. The Owner may still change it until the first posting;
+   *  after that it is locked (the database refuses too), because every amount already booked is in it. */
+  app.put('/company/base-currency', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const b = z.object({ currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Choose the base currency.') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const cur = (await tx.query<Row>('SELECT * FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
+      if (!cur) throw notFound('Company')
+      if (cur.base_currency === b.currency) throw badRequest(`The books are already kept in ${b.currency}.`)
+      if ((await tx.query('SELECT 1 FROM journal WHERE company_id=$1 LIMIT 1', [p.companyId])).rowCount)
+        throw conflict(`The books are kept in ${cur.base_currency} and entries have already been posted, so the base currency is locked.`)
+      await ensureListValue(tx, p.companyId, 'currency', b.currency, currencyName(b.currency))
+      const r = await tx.query<Row>('UPDATE company SET base_currency=$2, version=version+1 WHERE id=$1 RETURNING *', [p.companyId, b.currency])
+      // nothing is posted yet, so bank accounts and parties kept in the old base currency follow the new one
+      await tx.query('UPDATE bank_account SET currency=$3, version=version+1 WHERE company_id=$1 AND currency=$2', [p.companyId, cur.base_currency, b.currency])
+      await tx.query('UPDATE party SET currency=$3, version=version+1 WHERE company_id=$1 AND currency=$2', [p.companyId, cur.base_currency, b.currency])
+      await audit(tx, p, 'update', 'company', p.companyId, { baseCurrency: cur.base_currency }, { baseCurrency: b.currency }, req.ip)
+      return { ...out(r.rows[0]!), baseCurrencyLocked: false }
+    })
   })
 
   /** Change the profile or the logo. Needs the settings right (the Owner by default). */
@@ -200,7 +227,7 @@ export async function companyRoutes(app: FastifyInstance) {
     while (ids.has(id)) id = `${base}-${i++}`
     const code = b.branch?.code.toUpperCase()
     const tryCreate = (cid: string) => createGroupCompany(db, sha256(token), {
-      id: cid, name: b.name, trn: b.trn || undefined, owner,
+      id: cid, name: b.name, trn: b.trn || undefined, owner, baseCurrency: b.baseCurrency,
       branches: b.branch ? [{ code: code!, name: b.branch.name, city: b.branch.city, warehouses: [{ code: `${code}-MAIN`, name: `${b.branch.name} main store` }] }] : [],
     })
     let res
@@ -211,7 +238,7 @@ export async function companyRoutes(app: FastifyInstance) {
       id = `${base}-${Date.now().toString(36)}` // the id is taken by a company outside this group
       res = await tryCreate(id)
     }
-    await withCompany(db, p.companyId, tx => audit(tx, p, 'create', 'company', id, null, { name: b.name, owner: owner.email }, req.ip))
-    return { id, groupId: res.groupId, ownerEmail: owner.email.toLowerCase(), sameSignIn: !b.owner }
+    await withCompany(db, p.companyId, tx => audit(tx, p, 'create', 'company', id, null, { name: b.name, owner: owner.email, baseCurrency: b.baseCurrency }, req.ip))
+    return { id, groupId: res.groupId, ownerEmail: owner.email.toLowerCase(), sameSignIn: !b.owner, baseCurrency: b.baseCurrency }
   })
 }

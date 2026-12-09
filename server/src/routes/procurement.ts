@@ -9,6 +9,7 @@ import { D, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { stockItem, warehouse, checkQty, today } from '../stock.js'
 import { me } from '../app.js'
+import { baseCurrency } from '../fx.js'
 import { createPO, openPOLines } from './purchase.js'
 
 /* Functionality list, item 5: material requests (approve, then transfer what another warehouse can spare or ask
@@ -508,8 +509,9 @@ export async function procurementRoutes(app: FastifyInstance) {
       const t = today()
       if (!b.bankRef) throw badRequest("Enter the bank's LC number.")
       if ((await tx.query(`SELECT 1 FROM letter_of_credit WHERE company_id=$1 AND lower(bank_ref)=lower($2) AND status <> 'Cancelled'`, [p.companyId, b.bankRef])).rowCount) throw conflict(`LC ${b.bankRef} is already recorded.`)
-      const rate = b.currency === 'AED' ? D(1) : b.rate
-      if (!rate.gt(0)) throw badRequest('Enter the exchange rate: how many AED one unit buys.')
+      const base = await baseCurrency(tx, p.companyId)
+      const rate = b.currency === base ? D(1) : b.rate
+      if (!rate.gt(0)) throw badRequest(`Enter the exchange rate: how many ${base} one unit buys.`)
       if (b.terms === 'usance' && !b.usanceDays) throw badRequest('Enter the usance days, such as 90.')
       if (b.lastShipment < t) throw badRequest('The latest shipment date is before the LC date.')
       if (b.expiry < b.lastShipment) throw badRequest('The LC must expire on or after the latest shipment date.')

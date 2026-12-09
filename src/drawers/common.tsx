@@ -4,7 +4,7 @@ import { ScanLine, Trash2, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { journalFor } from '../lib/accounting'
 import { Btn } from '../components/ui'
-import { fmtAED, fmtDate, fmtQty } from '../lib/util'
+import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import type { Item } from '../lib/types'
 import { compound, compoundHint, docUnit, factorOf, findByCode, nestedLabel, parseQty, unitDef, unitPrice, unitsOf } from '../lib/units'
@@ -42,8 +42,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   /** The document is in a foreign currency: prices are typed and shown in it, and kept in AED at the rate. */
   fx?: { currency: string; rate: number }
 }) {
-  const fr = fx && fx.rate > 0 ? fx.rate : 1, cur = fx && fx.rate > 0 ? fx.currency : 'AED'
-  const money = (aed: number) => (cur === 'AED' ? fmtAED(aed) : fmtFx(aed / fr, cur))
+  const fr = fx && fx.rate > 0 ? fx.rate : 1, cur = fx && fx.rate > 0 ? fx.currency : currencyCode()
+  const money = (aed: number) => (cur === currencyCode() ? fmtAED(aed) : fmtFx(aed / fr, cur))
   const { idx, toast } = useApp()
   const [code, setCode] = useState('')
   const [draft, setDraft] = useState<Record<string, string>>({})

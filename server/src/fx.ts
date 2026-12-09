@@ -1,8 +1,9 @@
-/* Multi-currency: the books are kept in the company's base currency (AED). A document may be made in another currency;
+/* Multi-currency: the books are kept in the company's base currency (chosen when the company is created; AED by default). A document may be made in another currency;
    it stores that currency and the rate (base currency for 1 unit) of the day, and all its amounts in the base currency. */
 import { z } from 'zod'
 import { parseDec, r2, type Decimal } from './money.js'
 import type { Tx } from './db.js'
+import { conflict } from './access.js'
 
 export const FxIn = z.object({
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Choose a currency.'),
@@ -16,6 +17,27 @@ export type FxVal = z.infer<typeof FxIn>
 export async function baseCurrency(tx: Tx, companyId: string): Promise<string> {
   return (await tx.query<{ base_currency: string }>('SELECT base_currency FROM company WHERE id=$1', [companyId])).rows[0]?.base_currency ?? 'AED'
 }
+const NAMES: Record<string, string> = { AED: 'UAE Dirham', USD: 'US Dollar', EUR: 'Euro', GBP: 'Pound Sterling', SAR: 'Saudi Riyal', OMR: 'Omani Rial',
+  QAR: 'Qatari Riyal', KWD: 'Kuwaiti Dinar', BHD: 'Bahraini Dinar', INR: 'Indian Rupee', CNY: 'Chinese Yuan', JPY: 'Japanese Yen', PKR: 'Pakistani Rupee',
+  EGP: 'Egyptian Pound', TRY: 'Turkish Lira', CHF: 'Swiss Franc', AUD: 'Australian Dollar', CAD: 'Canadian Dollar', SGD: 'Singapore Dollar', ZAR: 'South African Rand' }
+/** A currency's name for the Currencies list (its code when unknown). */
+export const currencyName = (code: string) => NAMES[code] ?? code
+/** Base currencies offered when a company is created. */
+export const BASE_CURRENCIES = Object.keys(NAMES)
+
+/**
+ * Money moving through a bank account in its own currency: a bank kept in a foreign currency takes only receipts and
+ * payments in that currency (the bank converts anything else before it reaches the account). `currency` is the
+ * money's currency, null for the base currency. A bank in the base currency takes any currency (converted at the rate).
+ */
+export async function checkBankCurrency(tx: Tx, companyId: string, account: string, currency: string | null) {
+  const r = (await tx.query<{ currency: string; bank_name: string; base: string }>(
+    `SELECT b.currency, b.bank_name, c.base_currency AS base FROM bank_account b JOIN company c ON c.id=b.company_id WHERE b.company_id=$1 AND b.account=$2`, [companyId, account])).rows[0]
+  if (!r || r.currency === r.base) return
+  if ((currency ?? r.base) !== r.currency)
+    throw conflict(`${r.bank_name} is kept in ${r.currency}, so it only takes ${r.currency}. Use a ${currency && currency !== r.base ? `${currency} or ${r.base}` : r.base} bank account for this ${currency ?? r.base} amount.`)
+}
+
 /** [currency, rate] columns for a document: both null when it is in the base currency. */
 export async function fxCols(tx: Tx, companyId: string, fx: FxVal): Promise<[string | null, string | null]> {
   if (!fx || fx.currency === await baseCurrency(tx, companyId)) return [null, null]

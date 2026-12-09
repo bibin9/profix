@@ -7,6 +7,7 @@ import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Princ
 import { nextCode } from '../numbering.js'
 import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
+import { baseCurrency } from '../fx.js'
 import { checkListValue, ensureListValue, customDef, type Entity } from '../lists.js'
 import { requireBranch, canBranch } from '../access.js'
 import { nextDocNo } from '../numbering.js'
@@ -127,7 +128,8 @@ const PartyIn = z.object({
   country: z.string().trim().toUpperCase().length(2).default('AE'), trn: trn.nullish().or(z.literal('').transform(() => null)),
   creditDays: z.number().int().min(0).max(365).default(0), creditLimit: dec('Credit limit', 2).default('0'),
   vatTreatment: z.enum(['standard', 'zero', 'overseas']).default('standard'),
-  currency: z.string().trim().toUpperCase().length(3).default('AED'),
+  // left out: the company's base currency for a new party, unchanged for an existing one
+  currency: z.string().trim().toUpperCase().refine(v => v === '' || v.length === 3, 'Choose a currency.').default(''),
   stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
   // customers' report attributes: left out = unchanged
   category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(),
@@ -245,6 +247,7 @@ async function oldCodeFree(tx: Tx, companyId: string, oldCode: string | null, sk
 /** Country, currency and city must be on their lists. */
 async function partyLists(tx: Tx, companyId: string, b: { country: string; currency: string; city: string }, before?: { country: string; currency: string; city: string }) {
   b.country = (await checkListValue(tx, companyId, 'country', b.country, before?.country)).code
+  if (!b.currency) b.currency = before?.currency ?? await baseCurrency(tx, companyId)
   b.currency = (await checkListValue(tx, companyId, 'currency', b.currency, before?.currency)).code
   if (b.city) b.city = (await checkListValue(tx, companyId, 'city', b.city, before?.city)).code
 }

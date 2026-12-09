@@ -11,7 +11,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, EmptyState, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
-import { addDays, fmtAED, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
+import { addDays, fmtAED, fmtAEDShort, fmtDate, today, cx, currencyCode } from '../lib/util'
 
 export function CurrenciesPage() {
   const { idx, act, user, busy, can, server, serverAct } = useApp()
@@ -28,7 +28,7 @@ export function CurrenciesPage() {
       parties: [...d.customers, ...d.suppliers].filter(p => p.currency === c.code).map(p => p.name).join(', '), open: open(c.code) }
   })
   const history: Row[] = (d.fxRates ?? []).filter(r => r.currency === cur).sort((a, b) => b.date.localeCompare(a.date)).map(r => ({ _id: r.id, date: r.date, rate: r.rate }))
-  const foreignParties = [...d.customers, ...d.suppliers].filter(p => p.currency && p.currency !== 'AED').length
+  const foreignParties = [...d.customers, ...d.suppliers].filter(p => p.currency && p.currency !== currencyCode()).length
   const realised = d.payments.filter(p => p.fx).reduce((s, p) => s + p.fx!.diff, 0)
   return (
     <div>

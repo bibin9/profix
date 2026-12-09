@@ -4,6 +4,7 @@ import { listValueOnServer } from '../lib/server'
 import { currencyOptions } from '../lib/currency'
 import type { ListValue } from '../lib/types'
 import { Btn, Field, Modal } from './ui'
+import { currencyCode } from '../lib/util'
 
 const NEW = '__new__'
 /**
@@ -29,7 +30,7 @@ export function CurrencySelect({ value, onChange, base, label, testid, ...rest }
   const save = () => {
     if (!adding) return
     const code = adding.code.trim().toUpperCase()
-    if (opts.some(c => c.code === code) || code === 'AED') { onChange(code); close(); return }
+    if (opts.some(c => c.code === code) || code === currencyCode()) { onChange(code); close(); return }
     void serverAct(() => listValueOnServer('currency', { name: adding.name, code }), (r: ListValue) => `${r.name} (${r.code}) added to currencies.`)
       .then(r => { if (r) { onChange(r.code); close() } })
   }

@@ -5,9 +5,12 @@ import { hashPassword, passwordProblem } from './password.js'
 import { audit } from './audit.js'
 import { DEFAULT_UOMS, DEFAULT_TAX_CODES, DEFAULT_ACCOUNTS } from './defaults.js'
 import { DEFAULT_LIST_VALUES, ensureListValue } from './lists.js'
+import { currencyName } from './fx.js'
 
 export interface NewCompany {
   id: string; name: string; trn?: string; groupId?: string
+  /** The currency the books are kept in (ISO code); AED when left out. */
+  baseCurrency?: string
   owner: { email: string; name: string; password: string; passwordHash?: string }
   branches?: { code: string; name: string; city: string; warehouses: { code: string; name: string }[] }[]
 }
@@ -18,7 +21,7 @@ export async function createCompany(db: Db, c: NewCompany): Promise<{ ownerId: s
   if (problem) throw new Error(problem)
   const ownerId = randomUUID()
   await withTx(db, async tx => {
-    await tx.query('INSERT INTO company (id, name, trn, group_id) VALUES ($1,$2,$3,$4)', [c.id, c.name, c.trn ?? null, c.groupId ?? c.id])
+    await tx.query('INSERT INTO company (id, name, trn, group_id, base_currency) VALUES ($1,$2,$3,$4,$5)', [c.id, c.name, c.trn ?? null, c.groupId ?? c.id, c.baseCurrency ?? 'AED'])
     await seedCompany(tx, c, ownerId)
   })
   return { ownerId }
@@ -40,9 +43,12 @@ async function seedCompany(tx: Tx, c: NewCompany, ownerId: string) {
     await tx.query('INSERT INTO account (company_id, code, name, type, bank, system, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [c.id, a.code, a.name, a.type, a.bank ?? false, !!a.purpose, a.purpose ?? null])
   // the main bank ledger account gets its bank master, to fill in the IBAN and the rest
+  const base = c.baseCurrency ?? 'AED'
   for (const a of DEFAULT_ACCOUNTS.filter(x => x.purpose === 'bank'))
-    await tx.query('INSERT INTO bank_account (company_id, id, account, bank_name, account_name) VALUES ($1,$2,$3,$4,$4)', [c.id, `BA-${a.code}`, a.code, a.name])
+    await tx.query('INSERT INTO bank_account (company_id, id, account, bank_name, account_name, currency) VALUES ($1,$2,$3,$4,$4,$5)', [c.id, `BA-${a.code}`, a.code, a.name, base])
   for (const [list, code, name, parent] of DEFAULT_LIST_VALUES) await ensureListValue(tx, c.id, list, code, name, parent)
+  // the base currency is always in the Currencies list, even one the defaults do not carry
+  await ensureListValue(tx, c.id, 'currency', base, currencyName(base))
   for (const b of c.branches ?? []) {
     const bid = `BR-${b.code}`
     await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [c.id, bid, b.code, b.name, b.city])
@@ -63,6 +69,7 @@ export async function createGroupCompany(db: Db, tokenHash: string, c: NewCompan
   const groupId = await withTx(db, async tx => {
     const g = await tx.query<{ g: string }>('SELECT company_create($1,$2,$3,$4) AS g', [tokenHash, c.id, c.name, c.trn ?? null])
     await tx.query(`SELECT set_config('app.company_id', $1, true)`, [c.id])
+    if (c.baseCurrency && c.baseCurrency !== 'AED') await tx.query('UPDATE company SET base_currency=$2 WHERE id=$1', [c.id, c.baseCurrency])
     await seedCompany(tx, c, ownerId)
     return g.rows[0]!.g
   })

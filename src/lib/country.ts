@@ -75,7 +75,8 @@ export const activePack = () => ACTIVE
 export function applyCountry(c: CompanyProfile) {
   const p = countryOf(c)
   ACTIVE = p
-  setCurrencyCode(p.currency)
+  // the company's base currency (chosen when it was created) wins over the country's usual one
+  setCurrencyCode(c.currency || p.currency)
   setVatRate(p.tax.rate)
 }
 export function setCountry(d: Data, id: CountryId) {

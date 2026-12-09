@@ -2,10 +2,11 @@ import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { SERVER, saveCompanyOnServer, setValuationOnServer, companyFeaturesOnServer, ApiError } from '../lib/server'
+import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
-import { cx } from '../lib/util'
+import { cx, currencyCode } from '../lib/util'
+import { BASE_CURRENCIES } from '../lib/currency'
 import { ArrowDown, ArrowUp, RotateCcw, Pin, Eye, EyeOff, Lock } from 'lucide-react'
 import { updateCompany } from '../lib/engine'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, defaultPrefs, moduleById } from '../lib/store'
@@ -178,12 +179,13 @@ export function CompanySettings() {
             <Field label="Phone"><input value={f.phone} onChange={s('phone')} /></Field>
             <Field label="Email"><input type="email" value={f.email} onChange={s('email')} /></Field>
             <Field label="Fiscal year starts (DD-MM)"><input value={f.fiscalYearStart} onChange={s('fiscalYearStart')} /></Field>
+{server && <ServerBaseCurrency />}
 {server ? <ServerValuation /> :             <Field label="Stock valuation" hint="Changes every cost from the first movement on; the books follow."><select value={data.company.valuation ?? 'average'} onChange={e => act(d => { d.company.valuation = e.target.value as 'average' | 'fifo' }, e.target.value === 'fifo' ? 'Stock is now valued first in, first out.' : 'Stock is now valued at moving average cost.')} data-testid="company-valuation">
               <option value="average">Moving average</option><option value="fifo">First in, first out (FIFO)</option></select></Field>}
             <Field label="Address" wide><input value={f.address} onChange={s('address')} /></Field>
             <Field label="Document footer" wide><input value={f.docFooter} onChange={s('docFooter')} /></Field>
           </div>
-          <p className="muted small">Currency is AED and VAT is shown at {Math.round(data.company.vatRate * 100)}% for illustration. VAT returns, corporate tax and post-dated cheques are under Finance.</p>
+          <p className="muted small">Currency is {currencyCode()} and VAT is shown at {Math.round(data.company.vatRate * 100)}% for illustration. VAT returns, corporate tax and post-dated cheques are under Finance.</p>
         </Section>
         <Section title="Company logo">
           <LogoField value={f.logo} name={f.name} onChange={v => setF({ ...f, logo: v || undefined })} testid="company-logo" />
@@ -308,6 +310,18 @@ function ThemePicker() {
       </div>
     </Section>
   )
+}
+
+/** Server mode: the base currency the books are kept in, chosen when the company was created. The Owner may still
+ *  change it until the first posting; after that it is locked and shown read-only. */
+function ServerBaseCurrency() {
+  const { data, serverAct } = useApp()
+  const cur = data.company.currency || 'AED'
+  const locked = data.company.baseCurrencyLocked !== false
+  const opts = BASE_CURRENCIES.some(c => c.code === cur) ? BASE_CURRENCIES : [{ code: cur, name: cur }, ...BASE_CURRENCIES]
+  return <Field label="Base currency" hint={locked ? 'Locked: entries have been posted in it. Other currencies can still be used on documents and bank accounts.' : 'Every amount and report is kept in it. It locks after the first posting.'}>
+    <select value={cur} disabled={locked} onChange={e => void serverAct(() => setBaseCurrencyOnServer(e.target.value), `The books are now kept in ${e.target.value}.`)} data-testid="company-base-currency">
+      {opts.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
 }
 
 /** Server mode: the valuation method. Before any stock moves it changes straight away; after that only from

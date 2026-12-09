@@ -19,7 +19,7 @@ import { InlineNumber } from '../components/TableBits'
 import { audit, quoteChecks, sendQuote, setQuotePrice, rulesOf } from '../lib/approvals'
 import type { Data, LineUnit } from '../lib/types'
 const rulesMin = (d: Data) => rulesOf(d).minMarginPct / 100
-import { fmtAED, fmtDate, today } from '../lib/util'
+import { fmtAED, fmtDate, today, currencyCode } from '../lib/util'
 import { fail } from '../lib/engine'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForQuote } from '../lib/whatsapp'
@@ -139,7 +139,7 @@ export function QuoteNew() {
   const custOf = (m: 'enquiry' | 'direct', enqId: string, custId: string) => m === 'enquiry' ? idx.data.enquiries.find(x => x.id === enqId)?.customerId : custId
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
   const resetFx = (custId?: string) => setFxp(fxPick(idx.data, idx.data.customers.find(c => c.id === custId)?.currency, today()))
-  const lineFx = fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
+  const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   const save = () => {
     if (server && mode === 'enquiry') {
       const e = open.find(x => x.id === enq)
@@ -177,7 +177,7 @@ export function QuoteNew() {
         </div>
         {pick && <Section title="Lines from the enquiry"><table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th></tr></thead>
           <tbody>{pick.lines.map(l => <tr key={l.sku}><td>{l.sku} <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
-          {fxp.currency !== 'AED' && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(pick.lines) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
+          {fxp.currency !== currencyCode() && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(pick.lines) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
       </> : <>
         <div className="form-grid" style={{ marginTop: 12 }}>
@@ -187,7 +187,7 @@ export function QuoteNew() {
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
         </div>
         <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} fx={lineFx} />
-        {fxp.currency !== 'AED' && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
+        {fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}
       {att.picker}
     </Drawer>

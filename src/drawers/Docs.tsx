@@ -26,7 +26,7 @@ import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown } from './common'
 import { ApprovalBox, History } from '../components/Approvals'
 import { audit, createPOWithApproval } from '../lib/approvals'
-import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today, currencyCode } from '../lib/util'
 import { tracking } from '../lib/stock'
 import { belowBottom, controlsOf, discountSummary, lastPurchaseRate, lastSaleRate, overdueInvoices, retagInvoice, salesmanForCustomer, salesmanName, salesmenOf } from '../lib/trade'
 import { customerExposure } from '../lib/engine'
@@ -378,7 +378,7 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
   const save = () => {
     setConfirming(false)
     if (server) {
-      void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })), fx: fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.status === 'open' ? `Purchase order ${r.docNo} issued.` : `Purchase order ${r.docNo} saved and waiting for approval.`)
+      void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })), fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.status === 'open' ? `Purchase order ${r.docNo} issued.` : `Purchase order ${r.docNo} saved and waiting for approval.`)
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
@@ -394,8 +394,8 @@ export function PONew({ preset }: { preset?: { sku?: string; wh?: string; qty?: 
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />
       </div>
-      <LineEditor side="buy" fx={fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></div> }} />
-      <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== 'AED' && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
+      <LineEditor side="buy" fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></div> }} />
+      <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
       {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
         actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">Issue purchase order anyway</Btn></>}>
@@ -545,7 +545,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const [discount, setDiscount] = useState('')
   const [riskReason, setRiskReason] = useState('')
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
-  const lineFx = fxp.currency === 'AED' ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
+  const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   const pickCustomer = (v: string) => { setCust(v); setSalesman(salesmanForCustomer(d, v) ?? ''); setFxp(fxPick(d, d.customers.find(c => c.id === v)?.currency, direct ? invDate : today())) }
   const afterLine = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0)
   const docDisc = Math.max(0, Number(discount) || 0)
@@ -667,7 +667,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
             <div className="pt-row"><span>Net</span><span>{fmtAED(net)}</span></div>
             <div className="pt-row"><span>{VAT_LABEL}</span><span>{fmtAED(vatAmt)}</span></div>
             <div className="pt-row pt-grand"><span>Total</span><b>{fmtAED((net + vatAmt))}</b></div>
-            {fxp.currency !== 'AED' && <div className="pt-row"><FxTotal fx={fxp} aed={round2((net + vatAmt))} label={`Total in ${fxp.currency}`} testid="so-fx-total" /></div>}
+            {fxp.currency !== currencyCode() && <div className="pt-row"><FxTotal fx={fxp} aed={round2((net + vatAmt))} label={`Total in ${fxp.currency}`} testid="so-fx-total" /></div>}
           </div>
         </div>
       </div>

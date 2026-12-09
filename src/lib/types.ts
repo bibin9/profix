@@ -261,7 +261,9 @@ export interface LandedCost {
 export interface ListDef { list: string; label: string; parent: string | null; enterCode: boolean; canCreate: boolean; custom: boolean; appliesTo: string[]; active: boolean; version?: number }
 export interface ListValue { list: string; code: string; name: string; parent: string | null; active: boolean; sort: number; version: number }
 /** Server: a bank account's details behind its bank ledger account. */
-export interface BankAccountRec { id: string; account: string; ledgerName: string; bankName: string; accountName: string; accountNo: string; iban: string | null; swift: string | null; bankBranch: string; currency: string; branchId: string | null; costCentre: string | null; active: boolean; version: number; balance: string }
+export interface BankAccountRec { id: string; account: string; ledgerName: string; bankName: string; accountName: string; accountNo: string; iban: string | null; swift: string | null; bankBranch: string; currency: string; branchId: string | null; costCentre: string | null; active: boolean; version: number; balance: string
+  /** A bank kept in a foreign currency: its balance in that currency (null for a base-currency bank). */
+  balanceFx?: string | null }
 export interface Data {
   version: number; seededOn: string; company: CompanyProfile
   /** Server only. */
@@ -507,6 +509,8 @@ export interface Deal {
 export interface CompanyProfile {
   name: string; legalName: string; trn: string; address: string; phone: string; email: string
   currency: string; vatRate: number;
+  /** Server mode: the base currency (currency) is locked because something has been posted. */
+  baseCurrencyLocked?: boolean
   /** Server mode: batch and expiry tracking switched on for the company. */
   batchTracking?: boolean
   /** Days a cash sale may stay unpaid before it shows as late on Cash Sales Collection (default 1). */

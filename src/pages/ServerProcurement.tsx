@@ -12,7 +12,7 @@ import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl } from '../components/ui'
 import { History } from '../components/Approvals'
 import { rateOn, fmtFx } from '../lib/currency'
-import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
 import { CurrencySelect } from '../components/CurrencySelect'
 import { MasterSelect } from '../components/MasterSelect'
 
@@ -217,11 +217,11 @@ export function ServerLcPage() {
   const [settle, setSettle] = useState<{ id: string; billId: string; mode: 'cash' | 'tr'; days: string; rate: string } | null>(null)
   const [cancel, setCancel] = useState<{ id: string; reason: string } | null>(null)
   const lcs = data?.lcs ?? [], trs = data?.trs ?? []
-  const set = (k: keyof LcForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => x && ({ ...x, [k]: e.target.value, ...(k === 'currency' ? { rate: e.target.value === 'AED' ? '1' : String(rateOn(d, e.target.value, t) || '') } : {}) }))
-  const amt = f ? Number(f.amountFx) * (f.currency === 'AED' ? 1 : Number(f.rate)) : 0
+  const set = (k: keyof LcForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => x && ({ ...x, [k]: e.target.value, ...(k === 'currency' ? { rate: e.target.value === currencyCode() ? '1' : String(rateOn(d, e.target.value, t) || '') } : {}) }))
+  const amt = f ? Number(f.amountFx) * (f.currency === currencyCode() ? 1 : Number(f.rate)) : 0
   const open = lcs.filter(l => l.status === 'Open' || l.status === 'Documents received'), owed = trs.filter(x => !x.repaidOn)
   const soon = owed.filter(x => x.dueDate <= addDays(t, 14)).length + open.filter(l => l.expiry <= addDays(t, 14)).length
-  const save = () => f && void serverAct(() => openLcOnServer({ supplierId: f.supplierId, poId: f.poId || undefined, bankAccount: f.bankAccount, bankRef: f.bankRef, currency: f.currency, amountFx: f.amountFx, rate: f.currency === 'AED' ? '1' : f.rate,
+  const save = () => f && void serverAct(() => openLcOnServer({ supplierId: f.supplierId, poId: f.poId || undefined, bankAccount: f.bankAccount, bankRef: f.bankRef, currency: f.currency, amountFx: f.amountFx, rate: f.currency === currencyCode() ? '1' : f.rate,
     marginPct: f.marginPct || '0', charges: f.charges || '0', terms: f.terms, usanceDays: f.terms === 'usance' ? Number(f.usanceDays) : undefined, lastShipment: f.lastShipment, expiry: f.expiry, incoterm: f.incoterm, port: f.port }),
     r => `${r.docNo} opened: margin ${fmtAED(n(r.margin))} and charges booked from the bank.`).then(r => { if (r) { setF(null); void reload() } })
   const lc = settle ? lcs.find(l => l.id === settle.id) : undefined
@@ -248,9 +248,9 @@ export function ServerLcPage() {
           <Field label="Purchase order" hint="Optional"><select value={f.poId} onChange={set('poId')}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account"><MasterSelect kind="bank" value={f.bankAccount} onChange={v => setF(x => x && ({ ...x, bankAccount: v }))} testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>
-          <Field label="Currency"><CurrencySelect value={f.currency} onChange={c => setF(x => x && ({ ...x, currency: c, rate: c === 'AED' ? '1' : String(rateOn(d, c, t) || '') }))} base={{ value: 'AED', label: 'AED' }} label="code" testid="lcf-cur" /></Field>
+          <Field label="Currency"><CurrencySelect value={f.currency} onChange={c => setF(x => x && ({ ...x, currency: c, rate: c === currencyCode() ? '1' : String(rateOn(d, c, t) || '') }))} base={{ value: 'AED', label: 'AED' }} label="code" testid="lcf-cur" /></Field>
           <Field label={`Amount (${f.currency})`}><input type="number" min={0} step={0.01} value={f.amountFx} onChange={set('amountFx')} data-testid="lcf-amount" /></Field>
-          {f.currency !== 'AED' && <Field label="Rate (AED for 1)"><input type="number" min={0} step={0.0001} value={f.rate} onChange={set('rate')} data-testid="lcf-rate" /></Field>}
+          {f.currency !== currencyCode() && <Field label={`Rate (${currencyCode()} for 1)`}><input type="number" min={0} step={0.0001} value={f.rate} onChange={set('rate')} data-testid="lcf-rate" /></Field>}
           <Field label="Cash margin %" hint={amt > 0 ? `${fmtAED(amt * Number(f.marginPct) / 100)} held from the account` : 'Share of the LC the bank blocks'}><input type="number" min={0} max={100} value={f.marginPct} onChange={set('marginPct')} data-testid="lcf-margin" /></Field>
           <Field label="Bank charges (AED)" hint="Opening commission, SWIFT"><input type="number" min={0} step={0.01} value={f.charges} onChange={set('charges')} data-testid="lcf-charges" /></Field>
           <Field label="Payment"><select value={f.terms} onChange={set('terms')} data-testid="lcf-terms"><option value="sight">At sight</option><option value="usance">Usance (deferred)</option></select></Field>

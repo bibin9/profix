@@ -11,7 +11,7 @@ import type { Data, Account } from './types'
 import { PostingError, nextNo, assertVatOpen } from './engine'
 import { billBalance } from './accounting'
 import { audit } from './approvals'
-import { addDays, round2, today, uid } from './util'
+import { addDays, round2, today, uid, currencyCode } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 export const LC_ACC = { margin: '1285', tr: '2180', interest: '6620', charges: '6600' } as const
@@ -60,7 +60,7 @@ export function openLc(d: Data, p: { supplierId: string; poId?: string; bankAcco
   if (!p.bankRef.trim()) fail("Enter the bank's LC number.")
   if (lcs(d).some(l => l.bankRef.trim().toLowerCase() === p.bankRef.trim().toLowerCase() && l.status !== 'Cancelled')) fail(`LC ${p.bankRef} is already recorded.`)
   if (!(p.amountFx > 0)) fail('Enter the LC amount.')
-  const rate = p.currency === 'AED' ? 1 : p.rate
+  const rate = p.currency === currencyCode() ? 1 : p.rate
   if (!(rate > 0)) fail('Enter the exchange rate: how many AED one unit buys.')
   if (!(p.marginPct >= 0 && p.marginPct <= 100)) fail('The cash margin is between 0% and 100%.')
   if (p.charges < 0) fail('Bank charges cannot be negative.')
@@ -71,7 +71,7 @@ export function openLc(d: Data, p: { supplierId: string; poId?: string; bankAcco
   if (p.poId) { const po = d.pos.find(x => x.id === p.poId) ?? fail('Purchase order not found.'); if (po.supplierId !== sup.id) fail(`${po.no} is with another supplier.`) }
   const amount = round2(p.amountFx * rate), margin = round2(amount * p.marginPct / 100)
   const lc: LetterOfCredit = { id: uid('lc'), no: nextNo(d, 'LC'), date, bankAccount: p.bankAccount, supplierId: sup.id, poId: p.poId || undefined, bankRef: p.bankRef.trim(),
-    currency: p.currency || 'AED', amountFx: round2(p.amountFx), rate, amount, marginPct: p.marginPct, margin, charges: round2(p.charges), terms: p.terms, usanceDays: p.terms === 'usance' ? p.usanceDays : undefined,
+    currency: p.currency || currencyCode(), amountFx: round2(p.amountFx), rate, amount, marginPct: p.marginPct, margin, charges: round2(p.charges), terms: p.terms, usanceDays: p.terms === 'usance' ? p.usanceDays : undefined,
     lastShipment: p.lastShipment, expiry: p.expiry, incoterm: (p.incoterm ?? 'CFR').trim(), port: (p.port ?? 'Jebel Ali').trim(), status: 'Open', by }
   ;(d.lcs ??= []).push(lc)
   audit(d, by, lc.id, lc.no, 'Letter of credit opened', `${sup.name} · ${lc.currency} ${lc.amountFx.toFixed(2)} · margin AED ${margin.toFixed(2)} · ${lc.bankRef}`)
