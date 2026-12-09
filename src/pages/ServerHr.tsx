@@ -28,12 +28,12 @@ const HrNote = () => <p className="small muted">UAE rules, simplified: check cur
 const docText = (d: { doc: string; days: number }) => `${d.doc} ${d.days < 0 ? `expired ${-d.days} days ago` : `in ${d.days} days`}`
 
 /* ---------------- employees ---------------- */
-type EmpForm = Omit<SEmployeeIn, 'leaveBalance'> & { leaveBalance: string }
-const blankEmp = (branchId: string): EmpForm => ({ name: '', nationality: '', department: '', designation: '', branchId, joinDate: today(), email: '', phone: '', basic: '', housing: '', transport: '', other: '',
+export type EmpForm = Omit<SEmployeeIn, 'leaveBalance'> & { leaveBalance: string }
+export const blankEmp = (branchId: string): EmpForm => ({ name: '', nationality: '', department: '', designation: '', branchId, joinDate: today(), email: '', phone: '', basic: '', housing: '', transport: '', other: '',
   visaType: 'Employment', visaExpiry: null, eidNo: '', eidExpiry: null, passportNo: '', passportExpiry: null, laborCardNo: '', payMethod: 'bank', bankName: '', iban: '', routingCode: '', leaveBalance: '0', userId: null })
 const toIn = (f: EmpForm): SEmployeeIn => ({ ...f, housing: f.housing || '0', transport: f.transport || '0', other: f.other || '0', leaveBalance: Number(f.leaveBalance) || 0, visaExpiry: f.visaExpiry || null, eidExpiry: f.eidExpiry || null, passportExpiry: f.passportExpiry || null, userId: f.userId || null })
 
-function EmployeeForm({ initial, id, users, onClose, onSaved }: { initial: EmpForm; id?: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: (id: string) => void }) {
+export function EmployeeForm({ initial, id, users, onClose, onSaved }: { initial: EmpForm; id?: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: (id: string) => void }) {
   const { idx, busy, serverAct, branchesAllowed } = useApp()
   const [f, setF] = useState(initial)
   const set = (k: keyof EmpForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
