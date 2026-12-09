@@ -26,7 +26,9 @@ type ImportInT = z.infer<typeof ImportIn>
 
 const ACCOUNT_BASE = { Asset: 1700, Liability: 2500, Equity: 3500, Income: 4600, Expense: 7000 } as const
 const lc = (s: string) => s.trim().toLowerCase()
-const S = (n: number) => r2(D(n)).toFixed(2)
+const S = (n: number | Decimal) => r2(D(n)).toFixed(2)
+/** Sum amounts read from Tally in exact decimals (adding them as binary numbers can be off by a fil on large files). */
+const dsum = (xs: (number | string)[]) => xs.reduce<Decimal>((t, x) => t.plus(D(x)), D(0))
 
 /**
  * Work out everything an import would do, without changing anything: which masters are new and which already
@@ -78,7 +80,7 @@ async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
       const existing = parties.find(x => x.kind === root.party && lc(x.name) === lc(l.name))?.id ?? null
       const raw = l.bills.length ? l.bills : l.opening ? [{ ref: '', date: '', amount: l.opening, days: undefined }] : []
       const bills = raw.filter(x => sign * x.amount > 0).map(x => ({ ref: x.ref || 'Opening balance', date: x.date && x.date <= date ? x.date : date, amount: S(sign * x.amount), dueDays: x.days ?? l.creditDays ?? 0 }))
-      const advance = raw.filter(x => sign * x.amount < 0).reduce((s, x) => s - sign * x.amount, 0)
+      const advance = dsum(raw.filter(x => sign * x.amount < 0).map(x => -sign * x.amount))
       ;(cust ? customers : suppliers).push({ name: l.name, existing, ledger: l, bills, advance: S(advance) })
       continue
     }
@@ -94,7 +96,7 @@ async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
   const oldCodes = new Set(items.filter(i => i.old_code).map(i => lc(i.old_code!)))
   const plannedItems = t.items.map(it => {
     const existing = items.find(x => lc(x.name) === lc(it.name))?.sku ?? null
-    const qty = it.lots.reduce((s, l) => s + l.qty, 0), val = it.lots.reduce((s, l) => s + l.value, 0)
+    const qty = dsum(it.lots.map(l => l.qty)).toNumber(), val = dsum(it.lots.map(l => l.value)).toNumber()
     const oldCode = it.alias && !oldCodes.has(lc(it.alias)) ? it.alias : null
     if (it.alias && !oldCode) warnings.push(`${it.name}: old code ${it.alias} is already used by another item; left blank.`)
     if (oldCode) oldCodes.add(lc(oldCode))
@@ -114,12 +116,12 @@ async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
   if (branch && !whs.some(w => w.branch_id === branch)) errors.push(`Branch ${branch} has no active warehouse.`)
   if (branch && !canBranch(p, branch)) errors.push(`You cannot post to branch ${branch}.`)
   // Totals: what the books will show, and the difference Tally's own opening trial balance carries.
-  const stockValue = plannedItems.reduce((s, i) => s + i.lots.reduce((a, l) => a + l.value, 0), 0)
-  const receivables = customers.reduce((s, c) => s + c.bills.reduce((a, x) => a + Number(x.amount), 0), 0)
-  const payables = suppliers.reduce((s, c) => s + c.bills.reduce((a, x) => a + Number(x.amount), 0), 0)
-  const advancesIn = customers.reduce((s, c) => s + Number(c.advance), 0), advancesOut = suppliers.reduce((s, c) => s + Number(c.advance), 0)
-  const dr = balances.reduce((s, x) => s + Number(x.debit), 0), cr = balances.reduce((s, x) => s + Number(x.credit), 0)
-  const difference = r2(D(stockValue + receivables + advancesOut + dr - payables - advancesIn - cr)).toFixed(2)
+  const stockValue = dsum(plannedItems.flatMap(i => i.lots.map(l => l.value)))
+  const receivables = dsum(customers.flatMap(c => c.bills.map(x => x.amount)))
+  const payables = dsum(suppliers.flatMap(c => c.bills.map(x => x.amount)))
+  const advancesIn = dsum(customers.map(c => c.advance)), advancesOut = dsum(suppliers.map(c => c.advance))
+  const dr = dsum(balances.map(x => x.debit)), cr = dsum(balances.map(x => x.credit))
+  const difference = r2(stockValue.plus(receivables).plus(advancesOut).plus(dr).minus(payables).minus(advancesIn).minus(cr)).toFixed(2)
   if (!D(difference).isZero()) warnings.push(`Opening balances differ by AED ${difference}: it stays in Opening Balance Equity until corrected.`)
   return {
     tallyCompany: t.company, date, branchId: branch ?? null, godowns, units, newAccounts, balances, customers, suppliers, items: plannedItems, errors, warnings,

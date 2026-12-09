@@ -856,6 +856,8 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
       await tx.query('SELECT 1 FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
       const v = (await readInvoice(tx, p.companyId, id))!
+      // a credit note cannot come before the invoice it reduces (financial review 9 Dec): the customer's balance would dip below what they owed
+      if (b.date < v.date) throw badRequest(`The credit note cannot be dated before invoice ${v.docNo} (${v.date}).`)
       const seen = new Set<number>()
       const rows = []
       for (const w of b.lines) {
@@ -969,9 +971,11 @@ export async function salesRoutes(app: FastifyInstance) {
       for (const a of [...b.allocations].sort((x, y) => x.invoiceId < y.invoiceId ? -1 : 1)) {
         if (seen.has(a.invoiceId)) throw badRequest('An invoice is listed twice.')
         seen.add(a.invoiceId)
-        const inv = (await tx.query<{ doc_no: string; customer_id: string; total: string; paid: string; credited: string; branch_id: string }>(
-          'SELECT doc_no, customer_id, total, paid, credited, branch_id FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, a.invoiceId])).rows[0]
+        const inv = (await tx.query<{ doc_no: string; customer_id: string; total: string; paid: string; credited: string; branch_id: string; date: string }>(
+          `SELECT doc_no, customer_id, total, paid, credited, branch_id, to_char(doc_date,'YYYY-MM-DD') AS date FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, a.invoiceId])).rows[0]
         if (!inv || inv.customer_id !== c.id) throw badRequest('An invoice does not belong to this customer.')
+        // money received before the invoice existed settles it only once it exists: keep it as an advance and apply it then (financial review 9 Dec)
+        if (b.date < inv.date) throw badRequest(`Invoice ${inv.doc_no} is dated ${inv.date}, after this receipt. Leave it unallocated (it is kept as an advance) and apply it to the invoice from there.`)
         // each invoice settled must be in a branch the user works in, not only the receipt (security review B17)
         requireBranch(p, inv.branch_id)
         const open = D(inv.total).minus(inv.paid).minus(inv.credited)

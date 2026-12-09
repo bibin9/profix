@@ -805,9 +805,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
       for (const a of [...b.allocations].sort((x, y) => x.billId < y.billId ? -1 : 1)) {
         if (seen.has(a.billId)) throw badRequest('A bill is listed twice.')
         seen.add(a.billId)
-        const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string }>(
-          'SELECT doc_no, supplier_id, total, paid, branch_id FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, a.billId])).rows[0]
+        const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string; date: string }>(
+          `SELECT doc_no, supplier_id, total, paid, branch_id, to_char(doc_date,'YYYY-MM-DD') AS date FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, a.billId])).rows[0]
         if (!bill || bill.supplier_id !== s.id) throw badRequest('A bill does not belong to this supplier.')
+        // paid before the bill was dated: that money is an advance until the bill exists (financial review 9 Dec)
+        if (b.date < bill.date) throw badRequest(`Bill ${bill.doc_no} is dated ${bill.date}, after this payment. Leave it unallocated (it is kept as an advance) and apply it to the bill from there.`)
         // each bill paid must be in a branch the user works in, not only the payment (security review B17)
         requireBranch(p, bill.branch_id)
         const open = D(bill.total).minus(bill.paid)
