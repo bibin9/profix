@@ -139,6 +139,8 @@ test.describe('customer advance on the server', () => {
   let cadvNo = '', invNo = ''
   test('finance: receives a general advance for Dubai, applies part to an invoice, refunds the rest', async ({ page }) => {
     await signIn(page, 'arjun')
+    // other tests leave advances on c3 too (gl-fixes leaves 290): this one must leave the balance where it found it
+    const before = (await apiGet<{ customer: string }>(page, '/advances/c3')).customer
     await page.goto('/#/finance/customer-advances')
     await page.getByTestId('cadv-new').click()
     await page.getByTestId('cadv-customer').selectOption('c3')
@@ -169,7 +171,7 @@ test.describe('customer advance on the server', () => {
     await expect(page.locator('main').getByText('Used up')).toBeVisible()
     await expect(page.getByTestId('cadv-refund')).toHaveCount(0) // nothing left: no refund button
     await shot(page, 'srv-cadv-03-refunded')
-    expect((await apiGet<{ customer: string }>(page, '/advances/c3')).customer).toBe('0.00')
+    expect((await apiGet<{ customer: string }>(page, '/advances/c3')).customer).toBe(before)
   })
 
   test('sales: no customer advances screen and no access to them', async ({ page }) => {
