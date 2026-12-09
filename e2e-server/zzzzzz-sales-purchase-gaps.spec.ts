@@ -172,6 +172,8 @@ test('enquiry to quotation: the message says the quotation is issued (it opens a
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await page.getByTestId('enq-save').click()
   await page.getByTestId('enq-quote').click()
+  // the quotation opens as a copy of the enquiry to change before it is issued (9 Dec)
+  await page.getByTestId('qn-save').click()
   await expect(toast(page)).toContainText(/Quotation QT-\S+ issued from ENQ-\S+, valid until/)
   await expect(drawer(page)).toContainText('Sent')
   await expect(page.getByTestId('quote-accept')).toBeVisible()

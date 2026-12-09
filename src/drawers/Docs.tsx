@@ -538,6 +538,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote }: { direct?: bo
   // accepting a quotation (server): the order starts as a copy of it, every line can be changed, added or removed, and
   // the quotation itself stays as it was (9 Dec)
   const quote = fromQuote ? d.quotations.find(x => x.id === fromQuote) : undefined
+  // the order differs from the quotation it came from (a line changed, added or removed)
+  const changedFromQuote = () => !!quote && (lines.length !== quote.lines.length || lines.some(l => { const x = quote.lines.find(y => y.sku === l.sku); return !x || x.qty !== l.qty || Math.abs(x.price - (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)) > 0.001 }))
   const preCust = quote?.customerId ?? preCust0
   const [customerId, setCust] = useState(preCust ?? '')
   const [salesmanId, setSalesman] = useState(preCust ? salesmanForCustomer(d, preCust) ?? '' : '')
@@ -606,7 +608,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote }: { direct?: bo
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
     if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }),
-      r => r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the lines as you set them; the quotation is unchanged.`)
+      r => r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx, saleType }), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })

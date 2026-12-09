@@ -123,7 +123,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     ...shown.map(r => isItem ? [fmtDate(r.date), r.kind, r.no, r.party ?? '', fmtQty(r.qty ?? 0)] : [fmtDate(r.date), r.kind, r.no, r.amount != null ? fmtAED(r.amount) : '', r.balance != null ? fmtAED(r.balance) : '', r.status ?? ''])])
   const kindLabel = of.type === 'customers' ? 'Customer' : of.type === 'suppliers' ? 'Supplier' : 'Item'
   return (
-    <Drawer full title={<>{title} <StatusBadge status={kindLabel} /></>} subtitle={sub}
+    <Drawer full del={{ type: of.type === 'customers' ? 'customer' : of.type === 'suppliers' ? 'supplier' : 'item', id: of.id }} title={<>{title} <StatusBadge status={kindLabel} /></>} subtitle={sub}
       footer={<Actions>{actions}
         <Btn icon={<Pencil size={16} />} perm={isItem ? ['inventory', 'create'] : [of.type === 'customers' ? 'sales' : 'procurement', 'create']} onClick={() => edit && openDrawer(edit)} data-testid="profile-edit">Edit</Btn>
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>

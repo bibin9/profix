@@ -57,7 +57,7 @@ async function purchaseTax(tx: Tx, companyId: string, vatTreatment: string, give
 }
 
 interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string; returned: string }
-interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; createdBy?: string | null; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string; unitCost?: string; onOrder?: boolean }[] }[] }
+interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; createdBy?: string | null; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 
 async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
   const r = await tx.query(
@@ -71,15 +71,15 @@ async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | nu
             l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned
        FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no`, [companyId, id])
   // each goods receipt as it was posted (its own number, date, store and quantities), not one cumulative line (UAT retest R02)
-  const g = await tx.query<{ id: string; docNo: string; date: string; wh: string; deliveryNote: string; sku: string; qty: string; unitCost: string; onOrder: boolean }>(
-    `SELECT g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty, gl.unit_cost AS "unitCost", gl.po_line_no IS NOT NULL AS "onOrder"
+  const g = await tx.query<{ id: string; docNo: string; date: string; wh: string; deliveryNote: string; sku: string; qty: string }>(
+    `SELECT g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty
        FROM goods_receipt g JOIN goods_receipt_line gl ON gl.company_id=g.company_id AND gl.receipt_id=g.id
       WHERE g.company_id=$1 AND g.po_id=$2 ORDER BY g.doc_date, g.doc_no, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, id])
-  const grns: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string; unitCost?: string; onOrder?: boolean }[] }[] = []
+  const grns: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] = []
   for (const x of g.rows) {
     let d = grns.find(y => y.id === x.id)
     if (!d) grns.push(d = { id: x.id, docNo: x.docNo, date: x.date, wh: x.wh, deliveryNote: x.deliveryNote, lines: [] })
-    d.lines.push({ sku: x.sku, qty: x.qty, unitCost: x.unitCost, onOrder: x.onOrder })
+    d.lines.push({ sku: x.sku, qty: x.qty })
   }
   return { ...r.rows[0], lines: l.rows, grns }
 }
@@ -98,18 +98,18 @@ async function readPOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
     `SELECT l.po_id AS "poId", l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
             l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned
        FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id = ANY($2) ORDER BY l.po_id, l.line_no`, [companyId, ids])
-  const g = await tx.query<{ poId: string; id: string; docNo: string; date: string; wh: string; deliveryNote: string; sku: string; qty: string; unitCost: string; onOrder: boolean }>(
-    `SELECT g.po_id AS "poId", g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty, gl.unit_cost AS "unitCost", gl.po_line_no IS NOT NULL AS "onOrder"
+  const g = await tx.query<{ poId: string; id: string; docNo: string; date: string; wh: string; deliveryNote: string; sku: string; qty: string }>(
+    `SELECT g.po_id AS "poId", g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty
        FROM goods_receipt g JOIN goods_receipt_line gl ON gl.company_id=g.company_id AND gl.receipt_id=g.id
       WHERE g.company_id=$1 AND g.po_id = ANY($2) ORDER BY g.po_id, g.doc_date, g.doc_no, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, ids])
   const lines = new Map<string, POLine[]>()
   for (const { poId, ...x } of l.rows) { const a = lines.get(poId) ?? []; a.push(x as POLine); lines.set(poId, a) }
-  const grns = new Map<string, { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string; unitCost?: string; onOrder?: boolean }[] }[]>()
+  const grns = new Map<string, { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[]>()
   for (const { poId, ...x } of g.rows) {
     const list = grns.get(poId) ?? []; grns.set(poId, list)
     let d = list.find(y => y.id === x.id)
     if (!d) list.push(d = { id: x.id, docNo: x.docNo, date: x.date, wh: x.wh, deliveryNote: x.deliveryNote, lines: [] })
-    d.lines.push({ sku: x.sku, qty: x.qty, unitCost: x.unitCost, onOrder: x.onOrder })
+    d.lines.push({ sku: x.sku, qty: x.qty })
   }
   for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [], grns: grns.get(row.id) ?? [] })
   return out

@@ -1,16 +1,29 @@
 // Start a purchase or a return at any stage (9 Dec): a goods receipt without a purchase order, the bill for goods
 // received that way, and returns to a supplier or from a customer without their order or invoice. Server mode only:
 // the demo keeps its documents-from-documents flow.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PackageCheck, Undo2, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Drawer, Field, Section, KV } from '../components/ui'
-import { Btn, LineEditor, Actions, Postings, type EditLine } from './common'
+import { Btn, LineEditor, Actions, type EditLine } from './common'
 import { MasterSelect } from '../components/MasterSelect'
 import { ProfileLink } from '../components/ProfileLink'
-import { goodsReceiptOnServer, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
+import { api, goodsReceiptOnServer, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
+
+/** The ledger entry a server document posted, read from the server. */
+export function ServerPostings({ sourceId }: { sourceId: string }) {
+  const { idx } = useApp()
+  const [rows, setRows] = useState<{ docNo: string; date: string; narration: string; account: string; debit: string; credit: string }[] | null>(null)
+  useEffect(() => { let on = true; api<typeof rows>('GET', `/journals?sourceId=${encodeURIComponent(sourceId)}`).then(r => { if (on) setRows(r ?? []) }).catch(() => { if (on) setRows([]) }); return () => { on = false } }, [sourceId, idx])
+  if (!rows) return <p className="muted small">Loading…</p>
+  if (!rows.length) return <p className="muted small">No finance postings for this document.</p>
+  const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
+  return <div className="postings"><div className="posting"><div className="posting-head"><b>{rows[0]!.docNo}</b> · {fmtDate(String(rows[0]!.date).slice(0, 10))} · {rows[0]!.narration}</div>
+    <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
+      <tbody>{rows.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div></div>
+}
 
 /** The stores this user may work in, with the one in view first. */
 function useMyStores() {
@@ -86,7 +99,7 @@ export function GRNView({ id }: { id: string }) {
         <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0} onClick={bill} data-testid="grn-bill-post">Post bill</Btn></Actions>
         <p className="muted small">A price above or below the receipt cost is posted as a price difference.</p>
       </Section>}
-      <Section title="Finance posting"><Postings sourceId={g.id} /></Section>
+      <Section title="Finance posting"><ServerPostings sourceId={g.id} /></Section>
     </Drawer>
   )
 }
@@ -158,12 +171,11 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
   return (
     <Section title="Invoice with changes">
       <p className="muted small" data-testid="so-inv-edit-note">Change the quantity (up to what is delivered and not invoiced), the rate or the description, leave lines out, or add items the order did not have. The order keeps its own lines; what is still to invoice on it stays right.</p>
-      <table className="dt" data-testid="so-inv-edit"><thead><tr><th>Item</th><th className="num">Delivered, not invoiced</th><th className="num">Invoice now</th><th className="num">Rate</th><th>Description</th><th /></tr></thead>
-        <tbody>{rows.map(r => <tr key={r.lineNo} className={gone[r.lineNo] ? 'muted' : undefined}><td><b>{r.sku}</b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><td className="num">{fmtQty(r.toInvoice)}</td>
+      <table className="dt" data-testid="so-inv-edit"><thead><tr><th>Item</th><th className="num">Delivered, not invoiced</th><th className="num">Invoice now</th><th className="num">Rate</th><th>Description</th></tr></thead>
+        <tbody>{rows.map(r => <tr key={r.lineNo} className={gone[r.lineNo] ? 'muted' : undefined}><td><b>{r.sku}</b> <span className="muted">{idx.items.get(r.sku)?.name}</span><div><button className="link small" onClick={() => setGone(x => ({ ...x, [r.lineNo]: !x[r.lineNo] }))} data-testid={`so-inv-remove-${r.sku}`}>{gone[r.lineNo] ? 'Put back' : 'Leave out'}</button></div></td><td className="num">{fmtQty(r.toInvoice)}</td>
           <td className="num"><input type="number" className="amt" min={0} max={r.toInvoice} disabled={gone[r.lineNo]} value={gone[r.lineNo] ? 0 : qty[r.lineNo] ?? r.toInvoice} onChange={e => setQty(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Invoice quantity for ${r.sku}`} data-testid={`so-inv-qty-${r.sku}`} /></td>
           <td className="num"><input type="number" className="amt" min={0} step={0.01} disabled={gone[r.lineNo]} value={price[r.lineNo] ?? r.line?.price ?? 0} onChange={e => setPrice(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Rate for ${r.sku}`} data-testid={`so-inv-price-${r.sku}`} /></td>
-          <td><input value={desc[r.lineNo] ?? ''} placeholder={idx.items.get(r.sku)?.name} disabled={gone[r.lineNo]} onChange={e => setDesc(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Description for ${r.sku}`} data-testid={`so-inv-desc-${r.sku}`} /></td>
-          <td><button className="link" onClick={() => setGone(x => ({ ...x, [r.lineNo]: !x[r.lineNo] }))} data-testid={`so-inv-remove-${r.sku}`}>{gone[r.lineNo] ? 'Put back' : 'Leave out'}</button></td></tr>)}</tbody></table>
+          <td><input style={{ width: '100%', minWidth: 120 }} value={desc[r.lineNo] ?? ''} placeholder={idx.items.get(r.sku)?.name} disabled={gone[r.lineNo]} onChange={e => setDesc(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Description for ${r.sku}`} data-testid={`so-inv-desc-${r.sku}`} /></td></tr>)}</tbody></table>
       {over && <p className="error small">{over.sku}: only {fmtQty(over.toInvoice)} is delivered and not yet invoiced.</p>}
       <h4 className="small">Items not on the order</h4>
       <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" defaultAmount={it => it.price} />

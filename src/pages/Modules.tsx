@@ -1,3 +1,4 @@
+import { DeleteRecord } from '../components/DeleteRecord'
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
@@ -331,7 +332,7 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
 
 /* ---------------- Branches ---------------- */
 function Locations() {
-  const { idx, openDrawer, setPrefs, navigate } = useApp()
+  const { idx, openDrawer, setPrefs, navigate, server, can } = useApp()
   return (
     <div>
       <PageHeader title="Branches & Warehouses" subtitle={<span className="muted">Locations that hold stock. Select one to view its stock.</span>}
@@ -349,6 +350,7 @@ function Locations() {
                   <div key={w.id} className="wh-row">
                     <div><b>{w.name}</b><div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
                     <Btn size="sm" onClick={() => { setPrefs(p => ({ ...p, branch: b.id, warehouse: w.id })); navigate({ module: 'inventory', page: 'stock' }) }}>View stock</Btn>
+                    {server && can('branches', 'create') && <DeleteRecord type="warehouse" id={w.id} lazy />}
                   </div>
                 )
               })}

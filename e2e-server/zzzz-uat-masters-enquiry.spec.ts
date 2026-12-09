@@ -326,6 +326,8 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   // send and accept: the sales order
   if (await page.getByTestId('quote-send').count()) { await page.getByTestId('quote-send').click(); await expect(toast(page)).toContainText(/sent/) }
   await page.getByTestId('quote-accept').click()
+  // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
+  await page.getByTestId('so-save').click()
   await expect(toast(page)).toContainText(/accepted\. Sales order SO-/)
   const soNo = (await toast(page).innerText()).match(/(SO-[\w-]+)/)![1]!
   await shot(page, 'uat-22-quotation-accepted')

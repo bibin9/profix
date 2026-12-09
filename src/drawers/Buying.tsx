@@ -1,3 +1,4 @@
+import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
@@ -240,7 +241,7 @@ export function PRNView({ id }: { id: string }) {
         <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Value</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
-      <Section title="Finance posting"><Postings sourceId={SERVER ? r.id : r.poId} /></Section>
+      <Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
       <History docId={r.id} kind="purchase_return" />
     </Drawer>
   )

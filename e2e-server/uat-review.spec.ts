@@ -74,6 +74,8 @@ test('F03 and F04: a quote from Dubai Main becomes an order from Dubai Main, con
   const q = (await apiGet<{ id: string; docNo: string }[]>(page, '/quotations')).find(x => x.docNo === qno)!
   expect((await apiGet<{ wh: string }>(page, `/quotations/${q.id}`)).wh).toBe('WH-DXB-MAIN')
   await page.getByTestId('quote-accept').click()
+  // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
+  await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText(new RegExp(`${qno} accepted. Sales order SO-\\S+ confirmed`))
   const soNo = (await page.locator('.toast').last().innerText()).match(/Sales order (SO-\S+) confirmed/)![1]!
   const so0 = (await apiGet<{ id: string; docNo: string }[]>(page, '/sales-orders')).find(o => o.docNo === soNo)!
@@ -100,6 +102,8 @@ test('F04: an order truly over the limit is held, and the Owner sees the release
   await page.getByTestId('qn-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ issued/)
   await page.getByTestId('quote-accept').click()
+  // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
+  await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText(/saved on credit hold/)
   await expect(page.getByTestId('so-release')).toBeVisible()
   await page.getByTestId('so-release-reason').fill('Customer paid by transfer today')
