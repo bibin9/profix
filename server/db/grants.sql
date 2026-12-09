@@ -71,3 +71,5 @@ REVOKE DELETE ON punch_device, checkin, muster_sheet FROM profix_app;
 REVOKE UPDATE, DELETE ON punch_import FROM profix_app;
 REVOKE DELETE ON einv_settings FROM profix_app;
 REVOKE DELETE ON tally_feed_key FROM profix_app;
+-- factory reset backups are written only by factory_reset() (owner rights) and never changed or deleted by the app
+REVOKE INSERT, UPDATE, DELETE ON company_backup FROM profix_app;

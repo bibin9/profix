@@ -66,6 +66,7 @@ import { reportRoutes } from './routes/reports.js'
 import { companyRoutes } from './routes/company.js'
 import { pricingRoutes } from './routes/pricing.js'
 import { bankingRoutes } from './routes/banking.js'
+import { factoryResetRoutes } from './routes/factoryreset.js'
 import { registerSaveOnce } from './once.js'
 
 declare module 'fastify' {
@@ -249,6 +250,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(companyRoutes, { prefix: '/api' })
   await app.register(pricingRoutes, { prefix: '/api' })
   await app.register(bankingRoutes, { prefix: '/api' })
+  await app.register(factoryResetRoutes, { prefix: '/api' })
   if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)
   return app
 }

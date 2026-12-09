@@ -1,0 +1,129 @@
+import { test, expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+/* 9 Dec request: a Factory reset for the admin to clear a test company's transactions and the masters that go with
+   them. Owner only; the company name is typed and the password entered again; a backup is kept first and can be
+   downloaded. It runs on a sister company made here, so the sample company's books stay for every other test,
+   and the sample company is checked to be untouched afterwards. */
+const PW = 'Profix-e2e-2026'
+const SHOTS = process.env.SHOTS_DIR
+const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
+const signIn = async (page: Page, who: string) => {
+  await page.context().clearCookies()
+  await page.goto('/')
+  await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+}
+const NAME = 'Reset Test Trading'
+
+for (const who of ['arjun', 'aisha', 'yousuf', 'mariam']) {
+  test(`${who}: no Factory reset on Company Profile, and the server refuses it`, async ({ page }) => {
+    await signIn(page, who)
+    await page.goto('/#/settings/company')
+    await expect(page.locator('main')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByTestId('factory-reset')).toHaveCount(0)
+    await shot(page, `fr-01-no-factory-reset-${who}`)
+    const r = await page.request.post('/api/company/factory-reset', { data: { password: PW, confirmName: 'Marwa Coast Trading LLC' } })
+    expect(r.status()).toBe(403)
+  })
+}
+
+test('Owner: factory reset of a test company, with typed name, password, backup and download; other company untouched', async ({ page }) => {
+  await signIn(page, 'layla')
+  const api = page.request
+  const count = async (path: string) => { const j = await (await api.get(path)).json(); return Array.isArray(j) ? j.length : (j.rows ?? j.items ?? []).length }
+  const marwa = { customers: await count('/api/customers'), items: await count('/api/items'), invoices: await count('/api/sales-invoices') }
+  expect(marwa.customers).toBeGreaterThan(0); expect(marwa.items).toBeGreaterThan(0)
+  // a test company with its own branch, then some real business in it
+  const co = await api.post('/api/companies', { data: { name: NAME, branch: { code: 'RT', name: 'Reset Branch', city: 'Dubai' } } })
+  expect(co.status(), await co.text()).toBe(200)
+  const coId = (await co.json()).id
+  expect((await api.post('/api/auth/switch', { data: { companyId: coId } })).status()).toBe(200)
+  const ok = async (p: Promise<import('@playwright/test').APIResponse>) => { const r = await p; expect(r.status(), await r.text()).toBe(200); return r.json() }
+  const cust = await ok(api.post('/api/customers', { data: { name: 'Gulf Fitout Test LLC', city: 'Dubai' } }))
+  const sup = await ok(api.post('/api/suppliers', { data: { name: 'Jebel Ali Lighting Test', city: 'Dubai' } }))
+  await ok(api.post('/api/items', { data: { sku: 'RT-LED', name: 'Test LED panel', uom: 'PCS', salePrice: '80', stdCost: '50', opening: [{ wh: 'WH-RT-MAIN', qty: 20, unitCost: '50' }] } }))
+  await ok(api.post('/api/items', { data: { sku: 'RT-SVC', name: 'Test installation service', uom: 'PCS', salePrice: '150', stdCost: '0', kind: 'service' } }))
+  // a stock item and a service on one invoice, part of a PO received
+  await ok(api.post('/api/sales-invoices', { data: { customerId: cust.id, wh: 'WH-RT-MAIN', lines: [{ sku: 'RT-LED', qty: 3 }, { sku: 'RT-SVC', qty: 1 }] } }))
+  const po = await ok(api.post('/api/purchase-orders', { data: { supplierId: sup.id, wh: 'WH-RT-MAIN', lines: [{ sku: 'RT-LED', qty: 10, unitPrice: 45 }] } }))
+  await ok(api.post(`/api/purchase-orders/${po.id}/confirm`, { data: {} }))
+  await ok(api.post(`/api/purchase-orders/${po.id}/receive`, { data: { lines: [{ lineNo: 1, qty: 4 }] } }))
+
+  // the screens open in the test company
+  await page.goto('/')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.goto('/#/settings/company')
+  const box = page.getByTestId('factory-reset')
+  await expect(box).toBeVisible()
+  await expect(page.getByTestId('factory-reset-areas')).toContainText('Customers and suppliers')
+  await expect(page.getByTestId('factory-reset-areas')).toContainText('Sales')
+  await box.scrollIntoViewIfNeeded()
+  await shot(page, 'fr-10-owner-sees-factory-reset')
+
+  // the popup: Clear stays off until the name matches and a password is entered
+  await page.getByTestId('factory-reset-open').click()
+  const confirm = page.getByTestId('factory-reset-confirm')
+  await expect(confirm).toBeDisabled()
+  await page.getByTestId('factory-reset-name').fill('Reset Test')
+  await page.getByTestId('factory-reset-password').fill(PW)
+  await expect(confirm).toBeDisabled()
+  await shot(page, 'fr-11-name-not-matching')
+  await page.getByTestId('factory-reset-name').fill(NAME.toLowerCase())
+  await page.getByTestId('factory-reset-password').fill('wrong-password')
+  await expect(confirm).toBeEnabled()
+  await confirm.click()
+  await expect(page.getByTestId('factory-reset-error')).toContainText('password is not right')
+  await shot(page, 'fr-12-wrong-password')
+  // nothing was cleared
+  expect(await count('/api/sales-invoices')).toBe(1)
+  // Cancel keeps everything
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(page.getByTestId('factory-reset-name')).toHaveCount(0)
+
+  await page.getByTestId('factory-reset-open').click()
+  await page.getByTestId('factory-reset-name').fill(NAME)
+  await page.getByTestId('factory-reset-password').fill(PW)
+  await shot(page, 'fr-13-ready-to-reset')
+  await page.getByTestId('factory-reset-confirm').click()
+  await expect(page.getByText(/Factory reset done/)).toBeVisible()
+  await expect(page.getByTestId('factory-reset-empty')).toBeVisible()
+  await expect(page.getByTestId('factory-reset-open')).toHaveCount(0)
+  await expect(page.getByTestId('factory-reset-backups')).toContainText('Layla Haddad')
+  await page.getByTestId('factory-reset-backups').scrollIntoViewIfNeeded()
+  await shot(page, 'fr-14-reset-done-backup-listed')
+
+  // the backup downloads, with what was there
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('factory-reset-download').first().click()])
+  const path = await dl.path()
+  const bk = JSON.parse(readFileSync(path!, 'utf8'))
+  expect(bk.data.sales_invoice.length).toBe(1)
+  expect(bk.data.party.length).toBe(2)
+  expect(bk.data.item.length).toBe(2)
+
+  // the lists are empty; users, branches and the chart of accounts stay
+  expect(await count('/api/sales-invoices')).toBe(0)
+  expect(await count('/api/customers')).toBe(0)
+  expect(await count('/api/items')).toBe(0)
+  expect((await (await api.get('/api/accounts')).json()).length).toBeGreaterThan(20)
+  await page.goto('/#/sales/customers')
+  await page.waitForLoadState('networkidle')
+  await shot(page, 'fr-15-customers-empty-after-reset')
+
+  // the company works again from empty
+  const c2 = await ok(api.post('/api/customers', { data: { name: 'After Reset Customer', city: 'Dubai' } }))
+  await ok(api.post('/api/items', { data: { sku: 'RT-NEW', name: 'New after reset', uom: 'PCS', salePrice: '10', stdCost: '5', opening: [{ wh: 'WH-RT-MAIN', qty: 5, unitCost: '5' }] } }))
+  const inv = await ok(api.post('/api/sales-invoices', { data: { customerId: c2.id, wh: 'WH-RT-MAIN', lines: [{ sku: 'RT-NEW', qty: 1 }] } }))
+  expect(inv.docNo).toMatch(/-00001$/)
+
+  // the sample company is untouched
+  expect((await api.post('/api/auth/switch', { data: { companyId: 'marwa' } })).status()).toBe(200)
+  expect({ customers: await count('/api/customers'), items: await count('/api/items'), invoices: await count('/api/sales-invoices') }).toEqual(marwa)
+  await page.goto('/')
+  await page.goto('/#/sales/customers')
+  await page.waitForLoadState('networkidle')
+  await shot(page, 'fr-16-sample-company-untouched')
+})

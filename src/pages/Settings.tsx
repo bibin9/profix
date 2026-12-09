@@ -1,5 +1,6 @@
 import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
+import { FactoryReset } from '../components/FactoryReset'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
 import { SERVER, saveCompanyOnServer, setValuationOnServer, companyFeaturesOnServer, ApiError } from '../lib/server'
@@ -210,6 +211,7 @@ export function CompanySettings() {
         <Section title="Locations">
           <p className="small">{idx.data.branches.length} branches and {idx.data.warehouses.length} warehouses. Manage them under Branches.</p>
         </Section>
+        {server && <FactoryReset />}
       </div>
     </div>
   )
