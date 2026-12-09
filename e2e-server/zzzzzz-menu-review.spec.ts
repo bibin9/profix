@@ -95,3 +95,22 @@ test('master cards: "+ New" on every list the role may add to, and it opens that
   await expect(page.locator('.modal:visible, .drawer:visible').first()).toBeVisible()
   await shot(page, 'mr-05-sales-new-price-list')
 })
+
+test('finance screens that were in no default menu are under Transactions › Finance, and a long menu scrolls to its last entry', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await signIn(page, 'arjun')
+  await page.getByTestId('topnav-transactions').click()
+  await page.getByTestId('tnav-finance').click()
+  for (const x of ['bank', 'statements', 'vat', 'einvoicing', 'corporate-tax']) await expect(page.getByTestId(`tnav-item-${x}`)).toHaveCount(1)
+  const last = page.getByTestId('tnav-item-corporate-tax')
+  await last.scrollIntoViewIfNeeded()
+  expect(await last.evaluate(e => e.getBoundingClientRect().bottom <= innerHeight)).toBe(true)
+  await shot(page, 'mr-06-finance-menu-scrolled')
+  await page.getByTestId('tnav-item-einvoicing').click()
+  await expect(page).toHaveURL(/#\/finance\/einvoicing/)
+  await expect(page.getByRole('heading', { name: 'E-Invoicing' }).first()).toBeVisible()
+  // the storekeeper still has no Finance area
+  await signIn(page, 'yousuf')
+  await page.getByTestId('topnav-transactions').click()
+  await expect(page.getByTestId('tnav-finance')).toHaveCount(0)
+})
