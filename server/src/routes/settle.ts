@@ -34,6 +34,41 @@ export async function lockAdvance(tx: Tx, companyId: string, partyId: string, ki
   await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`advance|${companyId}|${kind}|${partyId}`])
 }
 
+/**
+ * Money a party holds with us that did not come in as a deposit: a credit note above what its invoice still owed, a
+ * receipt above the invoices it settled, a debit note above what the bill still owed. The ledger already holds it in the
+ * advance account; this lists it on Customer (or Supplier) Advances too, so it can be applied or refunded from there
+ * (sales and purchase flow check, 9 Dec). bankAccount is where the money came in, or '' when none did (a credit note).
+ */
+export async function recordHeldCredit(tx: Tx, p: Principal, x: { kind: 'customer' | 'supplier'; partyId: string; branchId: string; date: string; amount: Decimal; bankAccount: string; ref: string; note: string }) {
+  if (!x.amount.gt(0)) return null
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, x.kind === 'supplier' ? 'SADV' : 'CADV', x.date)
+  await tx.query(`INSERT INTO party_advance (company_id, id, doc_no, kind, doc_date, party_id, branch_id, amount, bank_account, recovery_pct, ref, note, posted_by)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    [p.companyId, id, docNo, x.kind, x.date, x.partyId, x.branchId, x.amount.toFixed(2), x.bankAccount, x.kind === 'supplier' ? '100' : null, x.ref.slice(0, 60), x.note.slice(0, 300), p.userId])
+  return { id, docNo }
+}
+
+/**
+ * "Apply advance" on an invoice or bill takes from the party's advance account as a whole. Mark the same amount used on
+ * their advances, oldest first, so the Advances screens show what is really left.
+ */
+export async function markAdvancesUsed(tx: Tx, p: Principal, x: { kind: 'customer' | 'supplier'; partyId: string; amount: Decimal; docId: string; applicationId: string; date: string }) {
+  const open = (await tx.query<{ id: string; left: string }>(
+    `SELECT a.id, a.amount - COALESCE((SELECT sum(u.amount) FROM party_advance_use u WHERE u.company_id=a.company_id AND u.advance_id=a.id), 0) AS left
+       FROM party_advance a WHERE a.company_id=$1 AND a.kind=$2 AND a.party_id=$3 ORDER BY a.doc_date, a.doc_no`, [p.companyId, x.kind, x.partyId])).rows
+  let need = x.amount
+  for (const a of open) {
+    if (!need.gt(0)) break
+    const q = Decimal.min(need, D(a.left))
+    if (!q.gt(0)) continue
+    need = need.minus(q)
+    await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_id, application_id, doc_date, amount, posted_by) VALUES ($1,$2,$3,'apply',$4,$5,$6,$7,$8)`,
+      [p.companyId, randomUUID(), a.id, x.docId, x.applicationId, x.date, q.toFixed(2), p.userId])
+  }
+}
+
 /** What a party holds in an advance account (customer_advance: credit balance; supplier_advance: debit balance), by branch. */
 export async function advanceByBranch(tx: Tx, companyId: string, partyId: string, kind: 'customer' | 'supplier') {
   const purpose = kind === 'customer' ? 'customer_advance' : 'supplier_advance'
@@ -169,6 +204,8 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
   ]
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: po.branch_id, sourceType: 'purchase_return', sourceId: id,
     narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name} on ${po.doc_no}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, po.supplier_id), lines: jl })
+  await recordHeldCredit(tx, p, { kind: 'supplier', partyId: po.supplier_id, branchId: po.branch_id, date: doc.date, amount: left, bankAccount: '',
+    ref: `Debit note ${dnNo}`, note: `Debit note ${dnNo} on ${po.doc_no} above what its bills still owed` })
   await audit(tx, p, 'post', 'purchase_return', id, null, { docNo, debitNote: dnNo, poId: b.poId, total: debit.plus(grniValue).toFixed(2), lines: rows.map(r => ({ sku: r.l.sku, qty: r.qty.toFixed() })) }, ip)
   return { id, docNo, debitNoteNo: dnNo, left, journal: j?.docNo ?? null }
 }
@@ -221,6 +258,7 @@ export async function settleRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO advance_application (company_id, id, doc_no, kind, party_id, doc_id, doc_date, branch_id, amount, posted_by) VALUES ($1,$2,$3,'customer',$4,$5,$6,$7,$8,$9)`,
         [p.companyId, aid, docNo, inv.customer_id, id, date, inv.branch_id, amount.toFixed(2), p.userId])
       await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, amount.toFixed(2)])
+      await markAdvancesUsed(tx, p, { kind: 'customer', partyId: inv.customer_id, amount, docId: id, applicationId: aid, date })
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: inv.branch_id, sourceType: 'advance_application', sourceId: aid,
         narration: `Advance applied to invoice ${inv.doc_no} (${docNo})`,
         lines: [...takeAdvance(held, inv.branch_id, amount, 'customer', inv.customer_id), { purpose: 'ar', credit: amount, partyId: inv.customer_id }] })
@@ -255,6 +293,7 @@ export async function settleRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO advance_application (company_id, id, doc_no, kind, party_id, doc_id, doc_date, branch_id, amount, posted_by) VALUES ($1,$2,$3,'supplier',$4,$5,$6,$7,$8,$9)`,
         [p.companyId, aid, docNo, bill.supplier_id, id, date, bill.branch_id, amount.toFixed(2), p.userId])
       await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, amount.toFixed(2)])
+      await markAdvancesUsed(tx, p, { kind: 'supplier', partyId: bill.supplier_id, amount, docId: id, applicationId: aid, date })
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: bill.branch_id, sourceType: 'advance_application', sourceId: aid,
         narration: `Advance applied to bill ${bill.doc_no} (${docNo})`,
         lines: [{ purpose: 'ap', debit: amount, partyId: bill.supplier_id }, ...takeAdvance(held, bill.branch_id, amount, 'supplier', bill.supplier_id)] })

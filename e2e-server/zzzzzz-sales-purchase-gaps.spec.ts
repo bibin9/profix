@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 
 /* Sales and purchase flow check (9 Dec): only the valid next step shows, and messages say what really happened.
    The storekeeper and the sales role get no dead forms (sales return, customer payment); Finance, who issues credit
-   notes, gets the button; a credit note above what the invoice still owes says the rest is
-   held as the customer's credit. Runs last; it makes its own records. */
+   notes, gets the button; a credit note, receipt or debit note above what is still owed is listed on Customer or
+   Supplier Advances, where it can be applied or refunded. Runs last; it makes its own records. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
@@ -88,7 +88,8 @@ test('sales returns: the storekeeper is not offered a return it cannot save; Fin
   await shot(page, 'spg-03-finance-return-from-list')
 })
 
-test('a credit note on a paid invoice says the rest is held as the customer\'s credit, and the next invoice offers it', async ({ page }) => {
+test('a credit note on a paid invoice: the rest is held as the customer\'s credit, listed on Customer Advances, refunded from a bank Finance picks; the next invoice uses what is left', async ({ page }) => {
+  type Adv = { id: string; docNo: string; partyId: string; ref: string; amount: string; left: string; bankAccount: string }
   await signIn(page, 'layla')
   const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c9', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 4 }], deliver: true } })).json() as { id: string; docNo: string; total: string }
   expect((await page.request.post('/api/customer-receipts', { data: { customerId: 'c9', bankAccount: '1110', amount: inv.total, allocations: [{ invoiceId: inv.id, amount: inv.total }] } })).status()).toBe(200)
@@ -96,18 +97,68 @@ test('a credit note on a paid invoice says the rest is held as the customer\'s c
   await openInvoice(page, inv.docNo)
   await expect(page.getByTestId('inv-pay')).toHaveCount(0)
   await page.getByTestId('inv-return').click()
-  await page.getByTestId('srn-qty-LED-12').fill('1')
-  await page.getByTestId('srn-reason').fill('One panel cracked')
+  await page.getByTestId('srn-qty-LED-12').fill('2')
+  await page.getByTestId('srn-reason').fill('Two panels cracked')
   await page.getByTestId('srn-save').click()
-  await expect(toast(page)).toContainText(/Credit note CN-\S+ issued. AED 39.90 more than the invoice still owed is held as the customer's credit/)
+  await expect(toast(page)).toContainText(/Credit note (CN-\S+) issued. AED 79.80 more than the invoice still owed is held as the customer's credit/)
+  const cn = (await toast(page).innerText()).match(/(CN-[\w-]+)/)![1]!
   await shot(page, 'spg-04-credit-held-for-customer')
   await closeAll(page)
-  // the next invoice for the customer offers the credit
+  // it is on Customer Advances, with what came in and what is left
+  let adv = (await (await page.request.get('/api/customer-advances')).json() as Adv[]).find(a => a.ref === `Credit note ${cn}`)!
+  expect(adv.partyId).toBe('c9'); expect(adv.amount).toBe('79.80'); expect(adv.left).toBe('79.80'); expect(adv.bankAccount).toBe('')
+  await page.goto('/#/finance/customer-advances')
+  await expect(page.locator('main')).toContainText(`Credit note ${cn}`)
+  await expect(page.locator('main')).toContainText('Credit left from a credit note')
+  await page.locator('main').getByText(`Credit note ${cn}`).first().click()
+  // part refunded in cash: no bank came in with a credit note, so Finance chooses one
+  await page.getByTestId('cadv-refund').click()
+  await expect(page.getByTestId('cadv-refund-bank')).toBeVisible()
+  await page.getByTestId('cadv-refund-amt').fill('30')
+  await page.getByTestId('cadv-refund-reason').fill('Customer asked for part back')
+  await page.getByTestId('cadv-refund-save').click()
+  await expect(toast(page)).toContainText('Refund recorded')
+  await shot(page, 'spg-05-customer-credit-refunded')
+  adv = (await (await page.request.get('/api/customer-advances')).json() as Adv[]).find(a => a.id === adv.id)!
+  expect(adv.left).toBe('49.80')
+  // the next invoice: Apply advance uses the rest, and the advance shows used up
   await signIn(page, 'layla')
   const next = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c9', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 2 }], deliver: true } })).json() as { docNo: string }
   await signIn(page, 'arjun')
   await openInvoice(page, next.docNo)
-  await expect(drawer(page)).toContainText('AED 39.90 paid in advance')
+  await expect(page.getByTestId('adv-held')).toContainText('AED 49.80')
+  await page.getByTestId('adv-apply').click()
+  await expect(toast(page)).toContainText(/Advance ADV-\S+ of AED 49.80 applied/)
+  adv = (await (await page.request.get('/api/customer-advances')).json() as Adv[]).find(a => a.id === adv.id)!
+  expect(adv.left).toBe('0.00')
+  // a receipt above the invoices it settles is listed too, with the bank it came into
+  const r = await (await page.request.post('/api/customer-receipts', { data: { customerId: 'c9', bankAccount: '1110', amount: '100', branchId: 'BR-DXB', reference: 'Overpaid' } })).json() as { docNo: string; advance: string }
+  expect(r.advance).toBe('100.00')
+  const over = (await (await page.request.get('/api/customer-advances')).json() as Adv[]).find(a => a.ref === `Receipt ${r.docNo}`)!
+  expect(over.left).toBe('100.00'); expect(over.bankAccount).toBe('1110')
+})
+
+test('a debit note above what the bills still owe is listed on Supplier Advances; landed costs are not offered where they cannot be saved', async ({ page }) => {
+  type Adv = { ref: string; amount: string; left: string; partyId: string }
+  await signIn(page, 'layla')
+  const po = await (await page.request.post('/api/purchase-orders', { data: { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku: 'SWT-1G', qty: 10, unitPrice: '6.50' }] } })).json() as { id: string; docNo: string }
+  expect((await page.request.post(`/api/purchase-orders/${po.id}/confirm`, { data: {} })).status()).toBe(200)
+  expect((await page.request.post(`/api/purchase-orders/${po.id}/receive`, { data: { lines: [{ lineNo: 1, qty: 10 }] } })).status()).toBe(200)
+  const billed = await page.request.post('/api/purchase-bills', { data: { supplierId: 's3', poId: po.id, supplierInvoiceNo: `NG-${Date.now() % 100000}`, lines: [{ poLineNo: 1, qty: '10' }] } })
+  expect(billed.status()).toBe(200)
+  const bill = await billed.json() as { id: string; total: string }
+  expect((await page.request.post('/api/supplier-payments', { data: { supplierId: 's3', bankAccount: '1110', amount: bill.total, allocations: [{ billId: bill.id, amount: bill.total }] } })).status()).toBe(200)
+  const pr = await (await page.request.post('/api/purchase-returns', { data: { poId: po.id, reason: 'Broken plates', lines: [{ lineNo: 1, qty: 2 }] } })).json() as { debitNoteNo: string }
+  const sa = (await (await page.request.get('/api/supplier-advances')).json() as Adv[]).find(a => a.ref === `Debit note ${pr.debitNoteNo}`)!
+  expect(sa.partyId).toBe('s3'); expect(sa.amount).toBe('13.65'); expect(sa.left).toBe('13.65')
+  // Finance has no landed cost entry in Transactions (the form saves only for the receiving side)
+  await signIn(page, 'arjun')
+  await page.goto('/#/transactions')
+  await expect(page.getByTestId('tx-landed-cost')).toBeVisible()
+  await expect(page.getByTestId('tx-new-landed-cost')).toHaveCount(0)
+  await signIn(page, 'layla')
+  await page.goto('/#/transactions')
+  await expect(page.getByTestId('tx-new-landed-cost')).toBeVisible()
 })
 
 test('enquiry to quotation: the message says the quotation is issued (it opens as Sent, not as a draft)', async ({ page }) => {

@@ -14,6 +14,7 @@ import { partyTerms } from './pricing.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
 import { HttpError } from '../access.js'
+import { recordHeldCredit } from './settle.js'
 import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn } from '../fx.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
@@ -945,6 +946,8 @@ export async function salesRoutes(app: FastifyInstance) {
       ]
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'credit_note', sourceId: cid,
         narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId), lines: jl })
+      await recordHeldCredit(tx, p, { kind: 'customer', partyId: v.customerId, branchId: v.branchId, date: b.date, amount: total.minus(applied), bankAccount: '',
+        ref: `Credit note ${docNo}`, note: `Credit note ${docNo} on invoice ${v.docNo} above what the invoice still owed` })
       await audit(tx, p, 'credit', 'sales_invoice', id, null, { creditNote: docNo, total: total.toFixed(2), reason: b.reason }, req.ip)
       const after = (await readInvoice(tx, p.companyId, id))!
       return { ...after, actions: invoiceActions(p, after), creditNote: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.minus(applied).toFixed(2) }, journal: j?.docNo ?? null }
@@ -1000,6 +1003,8 @@ export async function salesRoutes(app: FastifyInstance) {
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'customer_receipt', sourceId: id,
         narration: `Receipt ${docNo} from ${c.name}${b.reference ? ` (${b.reference})` : ''}`,
         lines: [{ account: b.bankAccount, debit: b.amount }, { purpose: 'ar', credit: allocated, partyId: c.id }, { purpose: 'customer_advance', credit: advance, partyId: c.id }] })
+      await recordHeldCredit(tx, p, { kind: 'customer', partyId: c.id, branchId, date: b.date, amount: advance, bankAccount: b.bankAccount,
+        ref: `Receipt ${docNo}`, note: `Receipt ${docNo} above the invoices it settled` })
       await audit(tx, p, 'post', 'customer_receipt', id, null, { docNo, customerId: c.id, amount: b.amount.toFixed(2) }, req.ip)
       return { id, docNo, allocated: allocated.toFixed(2), advance: advance.toFixed(2), journal: j?.docNo ?? null }
     })

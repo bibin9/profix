@@ -183,15 +183,17 @@ export function CustomerAdvancesPage() {
     if (act(dd => { refundAdvance(dd, advId, { amount: Number(r.amount), reason: r.reason, bankAccount }, user.id) }, 'Refund recorded and paid from the bank.')) setRefund(null)
   }
   const [amt, setAmt] = useState<Record<string, string>>({})
-  const [refund, setRefund] = useState<{ amount: string; reason: string } | null>(null)
+  const [refund, setRefund] = useState<{ amount: string; reason: string; bank?: string } | null>(null)
   const a = list.find(x => x.id === sel)
+  // a credit from a credit note came in through no bank: Finance picks the account the refund is paid from
+  const banks = d.accounts.filter(x => x.bank)
   const canPost = can('finance', 'post')
   const cust = (id: string) => d.customers.find(c => c.id === id)?.name ?? id
   const sos = d.salesOrders.filter(s => s.customerId === f.customerId && s.status !== 'Delivered' && s.status !== 'Cancelled')
   const unused = list.reduce((s, x) => s + retLeft(x), 0)
   return (
     <div>
-      <PageHeader title="Customer Advances" subtitle={<span className="muted">Money a customer pays before the invoice: a deposit on an order, an advance on a project. It sits in 2170 Advances from Customers (it is owed back to them until invoiced), then is set against their invoices, or refunded if the order is cancelled.</span>}
+      <PageHeader title="Customer Advances" subtitle={<span className="muted">Money a customer pays before the invoice: a deposit on an order, an advance on a project. It sits in 2170 Advances from Customers (it is owed back to them until invoiced), then is set against their invoices, or refunded if the order is cancelled.{server ? ' Credit left from a credit note or a receipt above the invoices it paid is listed here too.' : ''}</span>}
         actions={canPost ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setAdd(!add)} data-testid="cadv-new">Receive an advance</Btn> : undefined} />
       <div className="kpis kpis-4">
         <Kpi icon={<HandCoins size={18} />} label="Unused advances" value={fmtAED(unused)} sub={`${list.filter(x => retLeft(x) > 0).length} customers`} tone="amber" testid="cadv-unused" />
@@ -228,9 +230,10 @@ export function CustomerAdvancesPage() {
             {canPost && (refund ? <div className="inline-form" data-testid="cadv-refund-form">
               <input inputMode="decimal" value={refund.amount} onChange={e => setRefund({ ...refund, amount: e.target.value })} aria-label="Refund amount" style={{ width: 110 }} data-testid="cadv-refund-amt" />
               <input value={refund.reason} onChange={e => setRefund({ ...refund, reason: e.target.value })} placeholder="Why, e.g. Order cancelled" aria-label="Refund reason" data-testid="cadv-refund-reason" />
-              <Btn variant="primary" disabled={busy} onClick={() => doRefund(a.id, refund, a.bankAccount)} data-testid="cadv-refund-save">Refund</Btn>
+              {!a.bankAccount && <select value={refund.bank ?? ''} onChange={e => setRefund({ ...refund, bank: e.target.value })} aria-label="Pay the refund from" data-testid="cadv-refund-bank">{banks.map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}</select>}
+              <Btn variant="primary" disabled={busy || !(a.bankAccount || refund.bank)} onClick={() => doRefund(a.id, refund, a.bankAccount || refund.bank || '')} data-testid="cadv-refund-save">Refund</Btn>
               <Btn onClick={() => setRefund(null)}>Cancel</Btn></div>
-              : <Btn variant="ghost" icon={<Undo2 size={14} />} onClick={() => setRefund({ amount: String(retLeft(a)), reason: '' })} data-testid="cadv-refund">Refund unused amount</Btn>)}
+              : <Btn variant="ghost" icon={<Undo2 size={14} />} onClick={() => setRefund({ amount: String(retLeft(a)), reason: '', bank: banks[0]?.code })} data-testid="cadv-refund">Refund unused amount</Btn>)}
           </>}
         </div>
       </Section>}
