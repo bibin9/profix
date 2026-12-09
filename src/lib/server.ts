@@ -1350,3 +1350,9 @@ export const assetOnServer = (b: { name: string; category: string; account: stri
   api<SAsset>('POST', '/assets', { ...b, name: b.name.trim(), cost: dec(b.cost, 2), salvage: dec(b.salvage || 0, 2) })
 export const depreciateOnServer = (month: string) => api<{ month: string; date: string; posted: { no: string; amount: string }[] }>('POST', '/assets/depreciate', { month })
 export const disposeAssetOnServer = (id: string, b: { date: string; proceeds: number; bankAccount?: string }) => api<SAsset>('POST', `/assets/${id}/dispose`, { date: b.date, proceeds: dec(b.proceeds || 0, 2), bankAccount: b.bankAccount || null })
+
+/* ---------------- customer portal access (full test 9 Dec) ---------------- */
+export interface SPortalAccess { id: string; customerId: string; customerName: string; email: string; invitedOn: string; invitedByName: string | null }
+export const portalAccessOnServer = () => api<SPortalAccess[]>('GET', '/portal-access')
+export const invitePortalOnServer = (customerId: string, email: string) => api<SPortalAccess>('POST', '/portal-access', { customerId, email })
+export const revokePortalOnServer = (id: string) => api<{ ok: boolean }>('POST', `/portal-access/${id}/revoke`, {})

@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
+import { portalAccessOnServer, invitePortalOnServer, revokePortalOnServer, type SPortalAccess } from '../lib/server'
 import { Globe, UserPlus, Lock, CreditCard, FileText, Package, LifeBuoy, MessageSquarePlus, Download, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { portalUsers, portalUserFor, inviteToPortal, revokePortal, portalView, portalPay, portalAccept, portalRequestQuote, portalTicket } from '../lib/portal'
@@ -13,9 +15,23 @@ const TABS: { id: Tab; label: string; icon: typeof Package }[] = [
 ]
 
 export function PortalPage() {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, act, user, busy, can, server, serverAct } = useApp()
   const d = idx.data
-  const users = portalUsers(d)
+  // on the server, who has access is kept there (full test, 9 Dec)
+  const [srv, setSrv] = useState<SPortalAccess[] | null>(null)
+  const reload = () => portalAccessOnServer().then(setSrv, () => setSrv([]))
+  useEffect(() => { if (server) void reload() }, [server, d]) // eslint-disable-line react-hooks/exhaustive-deps
+  const users = server ? (srv ?? []).map(a => ({ customerId: a.customerId, email: a.email, invitedOn: a.invitedOn, invitedBy: a.invitedByName ?? '', lastSeen: undefined as string | undefined, id: a.id })) : portalUsers(d)
+  const hasAccess = (cid: string) => server ? users.some(u => u.customerId === cid) : !!portalUserFor(d, cid)
+  const invite = () => {
+    if (server) { void serverAct(() => invitePortalOnServer(inv.customerId, inv.email), r => `${r.customerName} invited as ${r.email}.`).then(r => { if (r) { setWho(r.customerId); setInv({ customerId: '', email: '' }); void reload() } }); return }
+    if (act(dd => inviteToPortal(dd, inv.customerId, inv.email, user.id), 'Invitation sent (demo: no email leaves the browser).')) { setWho(inv.customerId); setInv({ customerId: '', email: '' }) }
+  }
+  const revoke = (cid: string) => {
+    const a = (srv ?? []).find(x => x.customerId === cid)
+    if (server) { if (a) void serverAct(() => revokePortalOnServer(a.id), 'Access removed.').then(r => { if (r) void reload() }); return }
+    act(dd => revokePortal(dd, cid, user.id), 'Access removed.')
+  }
   const [who, setWho] = useState(users[0]?.customerId ?? '')
   const [inv, setInv] = useState({ customerId: '', email: '' })
   const canManage = can('sales', 'create')
@@ -28,18 +44,34 @@ export function PortalPage() {
         <div>
           <Section title="Who has access">
             <DataTable compact cols={[{ key: 'cust', label: 'Customer' }, { key: 'email', label: 'Sign-in email' },
-              ...(canManage ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => <button className="link small" onClick={e => { e.stopPropagation(); act(dd => revokePortal(dd, String(r._id), user.id), 'Access removed.') }} aria-label={`Remove access for ${r.cust}`}>Remove</button> }] : [])]}
+              ...(canManage ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => <button className="link small" onClick={e => { e.stopPropagation(); revoke(String(r._id)) }} aria-label={`Remove access for ${r.cust}`}>Remove</button> }] : [])]}
               rows={rows} onRowClick={r => setWho(String(r._id))} highlight={r => r._id === who} empty="Nobody has portal access yet." />
             {canManage && <div className="inline-form portal-invite" data-testid="portal-invite">
-              <select value={inv.customerId} onChange={e => setInv({ ...inv, customerId: e.target.value })} aria-label="Customer" data-testid="pi-customer"><option value="">Customer…</option>
-                {d.customers.filter(c => !c.internal && c.stage === 'Customer' && !portalUserFor(d, c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              <MasterSelect kind="customer" newOnServer noOpen value={inv.customerId} onChange={v => setInv(x => ({ ...x, customerId: v }))} aria-label="Customer" testid="pi-customer"><option value="">Customer…</option>
+                {d.customers.filter(c => !c.internal && (server || c.stage === 'Customer') && !hasAccess(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>
               <input value={inv.email} onChange={e => setInv({ ...inv, email: e.target.value })} placeholder="buyer@customer.com" aria-label="Email" data-testid="pi-email" />
-              <Btn variant="primary" icon={<UserPlus size={16} />} disabled={busy} onClick={() => { if (act(dd => inviteToPortal(dd, inv.customerId, inv.email, user.id), 'Invitation sent (demo: no email leaves the browser).')) { setWho(inv.customerId); setInv({ customerId: '', email: '' }) } }} data-testid="pi-send">Invite</Btn>
+              <Btn variant="primary" icon={<UserPlus size={16} />} disabled={busy} onClick={invite} data-testid="pi-send">Invite</Btn>
             </div>}
           </Section>
         </div>
-        {who && portalUserFor(d, who) ? <PortalPreview customerId={who} key={who} /> : <EmptyState title="Choose a customer to preview their portal" />}
+        {who && hasAccess(who) ? (server ? <ServerPortalPreview access={users.find(u => u.customerId === who)!} key={who} /> : <PortalPreview customerId={who} key={who} />) : <EmptyState title="Choose a customer to preview their portal" />}
       </div>
+    </div>
+  )
+}
+
+/** On the server: what the customer's buyer will see. Paying, accepting and requesting are the customer's own steps,
+ *  taken when they sign in, so the staff preview shows them without buttons (full test, 9 Dec). */
+function ServerPortalPreview({ access }: { access: { customerId: string; email: string; invitedOn: string; invitedBy: string } }) {
+  const { idx } = useApp()
+  const v = useMemo(() => portalView(idx, access.customerId), [idx, access.customerId])
+  const c = idx.data.customers.find(x => x.id === access.customerId)
+  return (
+    <div className="portal-frame" data-testid="portal-frame">
+      <Section title={`${c?.name ?? access.customerId} · portal preview`}>
+        <p className="small muted" data-testid="portal-srv-note">{access.email} was invited on {fmtDate(access.invitedOn)}{access.invitedBy ? ` by ${access.invitedBy}` : ''}. When they sign in they see their open invoices, orders and quotations, and pay, accept or ask for a quote themselves.</p>
+        <p className="small"><b>{fmtAED(v.owed)}</b> owed on {v.invoices.length} invoices.</p>
+      </Section>
     </div>
   )
 }
