@@ -2690,7 +2690,8 @@ test('masters menu: Accounts, Inventory, HR & Payroll and CRM open in place in t
   await page.getByTestId('mnav-crm').click()
   await expect(page.getByTestId('mnav-item-customers')).toHaveCount(0)
   await page.getByTestId('mnav-finance').click()
-  await expect(page.getByTestId('mgroup-finance')).toContainText('Chart of Accounts')
+  // the top menu shows the open group's screens beside the groups (menu restyle 9 Dec), not under its heading; the left menu still nests them
+  await expect(page.locator('.tn-menu [role="group"][aria-label="Accounts"]')).toContainText('Chart of Accounts')
   await page.getByTestId('mnav-item-accounts').click()
   await expect(page.getByRole('heading', { name: 'Chart of Accounts', level: 1 })).toBeVisible()
   await shot(page, `240-masters-top-menu-${info.project.name}`)
