@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, 
 import { useApp } from '../lib/store'
 import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
 import { invoiceBalance } from '../lib/engine'
+import { partyAdvanceOnServer, applyPartyAdvanceOnServer, refundCustomerAdvanceOnServer } from '../lib/server'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -140,13 +141,28 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
 
 /* ================= Finance › Customer Advances ================= */
 export function CustomerAdvancesPage() {
-  const { idx, act, user, busy, can, openDrawer } = useApp()
+  const { idx, act, user, busy, can, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   const list = [...retainers(d)].sort((a, b) => b.date.localeCompare(a.date))
   const [sel, setSel] = useState<string | null>(list.find(a => retLeft(a) > 0)?.id ?? null)
   const [add, setAdd] = useState(false)
   const custs = d.customers.filter(c => !c.internal && c.id !== 'c-walkin')
-  const [f, setF] = useState({ customerId: custs[0]?.id ?? '', amount: '', bankAccount: '1110', ref: '', note: '', soId: '' })
+  // on the server an advance not for an order needs its branch: the one in view, else the user's first
+  const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [f, setF] = useState({ customerId: custs[0]?.id ?? '', amount: '', bankAccount: '1110', ref: '', note: '', soId: '', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
+  const received = (id: string) => { setAdd(false); setSel(id); setF({ ...f, amount: '', ref: '', note: '' }) }
+  const receive = () => {
+    if (server) { void serverAct(() => partyAdvanceOnServer('customer', { partyId: f.customerId, orderId: f.soId || undefined, branchId: f.branchId, amount: Number(f.amount), bankAccount: f.bankAccount, ref: f.ref, note: f.note }),
+      r => `Advance ${r.docNo} received. It is held for the customer until their invoice.`).then(r => { if (r) received(r.id) }); return }
+    let id = ''; if (act(dd => { id = receiveAdvance(dd, { customerId: f.customerId, amount: Number(f.amount), bankAccount: f.bankAccount, ref: f.ref, note: f.note, soId: f.soId }, user.id).id }, 'Advance received. It is held for the customer until their invoice.')) received(id)
+  }
+  const apply = (advId: string, invoiceId: string, amount: number) => server
+    ? void serverAct(() => applyPartyAdvanceOnServer('customer', advId, invoiceId, amount), 'Advance applied. The invoice needs that much less.')
+    : act(dd => { applyAdvance(dd, advId, invoiceId, amount, user.id) }, 'Advance applied. The invoice needs that much less.')
+  const doRefund = (advId: string, r: { amount: string; reason: string }, bankAccount: string) => {
+    if (server) { void serverAct(() => refundCustomerAdvanceOnServer(advId, { amount: Number(r.amount), reason: r.reason, bankAccount }), 'Refund recorded and paid from the bank.').then(x => { if (x) setRefund(null) }); return }
+    if (act(dd => { refundAdvance(dd, advId, { amount: Number(r.amount), reason: r.reason, bankAccount }, user.id) }, 'Refund recorded and paid from the bank.')) setRefund(null)
+  }
   const [amt, setAmt] = useState<Record<string, string>>({})
   const [refund, setRefund] = useState<{ amount: string; reason: string } | null>(null)
   const a = list.find(x => x.id === sel)
@@ -169,11 +185,12 @@ export function CustomerAdvancesPage() {
           <Field label="Customer"><MasterSelect kind="customer" newOnServer noOpen value={f.customerId} onChange={v => setF(x => ({ ...x, customerId: v, soId: '' }))} testid="cadv-customer">{custs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
           <Field label="For order (optional)"><select value={f.soId} onChange={e => setF({ ...f, soId: e.target.value })} data-testid="cadv-so"><option value="">General advance</option>{sos.map(s => <option key={s.id} value={s.id}>{s.no} · {s.status}</option>)}</select></Field>
           <Field label="Amount received (AED)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="cadv-amount" /></Field>
+          {server && !f.soId && myBranches.length > 1 && <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })} data-testid="cadv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           <Field label="Received into"><MasterSelect kind="bank" newOnServer value={f.bankAccount} onChange={v => setF({ ...f, bankAccount: v })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</MasterSelect></Field>
           <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder="e.g. TT 88412 or cheque number" data-testid="cadv-ref" /></Field>
           <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. 30% deposit on the hotel order" /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = receiveAdvance(dd, { customerId: f.customerId, amount: Number(f.amount), bankAccount: f.bankAccount, ref: f.ref, note: f.note, soId: f.soId }, user.id).id }, 'Advance received. It is held for the customer until their invoice.')) { setAdd(false); setSel(id); setF({ ...f, amount: '', ref: '', note: '' }) } }} data-testid="cadv-save">Record advance</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={receive} data-testid="cadv-save">Record advance</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
       {a && <Section title={<>{a.no} · {cust(a.customerId)} <Badge tone={retLeft(a) > 0 ? 'amber' : 'green'}>{retLeft(a) > 0 ? `${fmtAED(retLeft(a))} unused` : 'Used up'}</Badge></>} actions={<Btn onClick={() => { setSel(null); setRefund(null) }}>Close</Btn>}>
         <div data-testid="cadv-detail">
@@ -186,13 +203,13 @@ export function CustomerAdvancesPage() {
               { key: 'no', label: 'Invoice' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'total', label: 'Total', type: 'aed' }, { key: 'left', label: 'Left to pay', type: 'aed' },
               { key: 'act', label: 'Apply', noSort: true, noCsv: true, render: x => canPost ? <span className="rem-acts">
                 <input value={amt[String(x._id)] ?? String(x.sug)} onChange={e => setAmt({ ...amt, [String(x._id)]: e.target.value })} inputMode="decimal" aria-label={`Apply to ${x.no}`} style={{ width: 100 }} data-testid={`cadv-amt-${x.no}`} />
-                <Btn size="sm" variant="primary" disabled={busy} onClick={() => act(dd => { applyAdvance(dd, a.id, String(x._id), Number(amt[String(x._id)] ?? x.sug), user.id) }, 'Advance applied. The invoice needs that much less.')} data-testid={`cadv-apply-${x.no}`}>Apply</Btn>
+                <Btn size="sm" variant="primary" disabled={busy} onClick={() => apply(a.id, String(x._id), Number(amt[String(x._id)] ?? x.sug))} data-testid={`cadv-apply-${x.no}`}>Apply</Btn>
                 <button className="link small" onClick={() => openDrawer({ kind: 'invoice', id: String(x._id) })}>Open</button></span> : null },
             ]} rows={invoicesForAdvance(d, a).map(i => ({ _id: i.id, no: i.no, date: i.date, total: i.total, left: invoiceBalance(i), sug: Math.min(retLeft(a), invoiceBalance(i)) }))} empty="No open invoices for this customer yet. When their invoice is posted, apply the advance here." />
             {canPost && (refund ? <div className="inline-form" data-testid="cadv-refund-form">
               <input inputMode="decimal" value={refund.amount} onChange={e => setRefund({ ...refund, amount: e.target.value })} aria-label="Refund amount" style={{ width: 110 }} data-testid="cadv-refund-amt" />
               <input value={refund.reason} onChange={e => setRefund({ ...refund, reason: e.target.value })} placeholder="Why, e.g. Order cancelled" aria-label="Refund reason" data-testid="cadv-refund-reason" />
-              <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => { refundAdvance(dd, a.id, { amount: Number(refund.amount), reason: refund.reason, bankAccount: a.bankAccount }, user.id) }, 'Refund recorded and paid from the bank.')) setRefund(null) }} data-testid="cadv-refund-save">Refund</Btn>
+              <Btn variant="primary" disabled={busy} onClick={() => doRefund(a.id, refund, a.bankAccount)} data-testid="cadv-refund-save">Refund</Btn>
               <Btn onClick={() => setRefund(null)}>Cancel</Btn></div>
               : <Btn variant="ghost" icon={<Undo2 size={14} />} onClick={() => setRefund({ amount: String(retLeft(a)), reason: '' })} data-testid="cadv-refund">Refund unused amount</Btn>)}
           </>}

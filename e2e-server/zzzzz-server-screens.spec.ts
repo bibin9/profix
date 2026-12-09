@@ -82,3 +82,99 @@ test.describe('landed cost on the server', () => {
     expect((await page.request.get('/api/landed-costs')).status()).toBe(403)
   })
 })
+
+/* ---------------- Supplier advance ---------------- */
+test.describe('supplier advance on the server', () => {
+  let po = '', poNo = '', billNo = ''
+  test('setup (owner, by API): a confirmed order with a supplier in Sharjah', async ({ page }) => {
+    await signIn(page, 'layla')
+    const o = await apiPost<{ id: string; docNo: string }>(page, '/purchase-orders', { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku: 'MCB-32', qty: 20, unitPrice: '25' }] })
+    po = o.id; poNo = o.docNo
+    await apiPost(page, `/purchase-orders/${po}/confirm`, {})
+    await apiPost(page, `/purchase-orders/${po}/receive`, {}) // the goods came in; finance bills them after paying the advance
+  })
+
+  test('finance: pays a 50% recovery advance against the order, then recovers it from the bill', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/procurement/advances')
+    await page.getByTestId('adv-new').click()
+    await page.getByTestId('adv-supplier').selectOption('s3')
+    await page.getByTestId('adv-po').selectOption(po)
+    await expect(page.getByTestId('adv-branch')).toHaveCount(0) // the order gives the branch
+    await page.getByTestId('adv-amount').fill('200')
+    await page.getByTestId('adv-pct').selectOption('50')
+    await shot(page, 'srv-sadv-01-form')
+    await page.getByTestId('adv-save').click()
+    await okToast(page, /Advance SADV-\d{4}-\d{5} paid/)
+    await noServerRefusal(page)
+    await expect(page.getByTestId('adv-detail')).toContainText(`against ${poNo}`)
+    await expect(page.getByTestId('adv-detail')).toContainText('50% of each bill')
+    await shot(page, 'srv-sadv-02-paid')
+    // the goods are billed (by API), then the advance is recovered on the screen
+    billNo = (await apiPost<{ docNo: string }>(page, '/purchase-bills', { supplierId: 's3', supplierInvoiceNo: `E2E-ADV-${uniq()}`, poId: po, lines: [{ poLineNo: 1, qty: 20 }] })).docNo
+    await page.reload()
+    await page.getByTestId('adv-list').getByText(poNo).first().click()
+    await expect(page.getByTestId(`adv-amt-${billNo}`)).toHaveValue('200')
+    await page.getByTestId(`adv-recover-${billNo}`).click()
+    await okToast(page, 'Advance recovered')
+    await noServerRefusal(page)
+    await expect(page.locator('.badge', { hasText: /^Recovered$/ }).first()).toBeVisible()
+    await expect(page.getByTestId(`adv-recover-${billNo}`)).toHaveCount(0) // nothing left: the button goes
+    await shot(page, 'srv-sadv-03-recovered')
+    const bill = (await apiGet<{ docNo: string; outstanding: string }[]>(page, '/purchase-bills')).find(b => b.docNo === billNo)!
+    expect(bill.outstanding).toBe('325.00') // 525 less 200
+  })
+
+  test('warehouse (Sharjah): sees the advances on its branch, cannot pay or recover', async ({ page }) => {
+    await signIn(page, 'yousuf')
+    await page.goto('/#/procurement/advances')
+    await expect(page.getByTestId('adv-list')).toContainText(poNo)
+    await expect(page.getByTestId('adv-new')).toHaveCount(0)
+    await shot(page, 'srv-sadv-04-warehouse-view')
+  })
+})
+
+/* ---------------- Customer advance ---------------- */
+test.describe('customer advance on the server', () => {
+  let cadvNo = '', invNo = ''
+  test('finance: receives a general advance for Dubai, applies part to an invoice, refunds the rest', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/finance/customer-advances')
+    await page.getByTestId('cadv-new').click()
+    await page.getByTestId('cadv-customer').selectOption('c3')
+    await page.getByTestId('cadv-branch').selectOption('BR-DXB')
+    await page.getByTestId('cadv-amount').fill('500')
+    await page.getByTestId('cadv-ref').fill('TT 88412')
+    await shot(page, 'srv-cadv-01-form')
+    await page.getByTestId('cadv-save').click()
+    await okToast(page, /Advance CADV-\d{4}-\d{5} received/)
+    await noServerRefusal(page)
+    cadvNo = (await page.locator('.toast').last().textContent())!.match(/CADV-\d{4}-\d{5}/)![0]
+    await expect(page.getByTestId('cadv-detail')).toContainText('TT 88412')
+    invNo = (await apiPost<{ docNo: string }>(page, '/sales-invoices', { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 2, unitPrice: '100' }] })).docNo
+    await page.reload()
+    await page.getByTestId('cadv-list').getByText(cadvNo).click()
+    await expect(page.getByTestId(`cadv-amt-${invNo}`)).toHaveValue('210')
+    await page.getByTestId(`cadv-apply-${invNo}`).click()
+    await okToast(page, 'Advance applied')
+    await expect(page.getByTestId('cadv-detail')).toContainText(`Invoice ${invNo}`)
+    await expect(page.getByTestId(`cadv-apply-${invNo}`)).toHaveCount(0)
+    await shot(page, 'srv-cadv-02-applied')
+    await page.getByTestId('cadv-refund').click()
+    await expect(page.getByTestId('cadv-refund-amt')).toHaveValue('290')
+    await page.getByTestId('cadv-refund-reason').fill('Order cancelled')
+    await page.getByTestId('cadv-refund-save').click()
+    await okToast(page, 'Refund recorded')
+    await noServerRefusal(page)
+    await expect(page.locator('main').getByText('Used up')).toBeVisible()
+    await expect(page.getByTestId('cadv-refund')).toHaveCount(0) // nothing left: no refund button
+    await shot(page, 'srv-cadv-03-refunded')
+    expect((await apiGet<{ customer: string }>(page, '/advances/c3')).customer).toBe('0.00')
+  })
+
+  test('sales: no customer advances screen and no access to them', async ({ page }) => {
+    await signIn(page, 'aisha')
+    expect((await page.request.get('/api/customer-advances')).status()).toBe(403)
+    expect((await page.request.post('/api/customer-advances', { data: { partyId: 'c3', amount: '1', bankAccount: '1110', branchId: 'BR-DXB' } })).status()).toBe(403)
+  })
+})

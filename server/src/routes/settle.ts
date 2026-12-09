@@ -25,7 +25,7 @@ const decIn = (field: string, dp: number, positive: boolean) => z.union([z.strin
 })
 
 /** What a party holds in an advance account (customer_advance: credit balance; supplier_advance: debit balance), by branch. */
-async function advanceByBranch(tx: Tx, companyId: string, partyId: string, kind: 'customer' | 'supplier') {
+export async function advanceByBranch(tx: Tx, companyId: string, partyId: string, kind: 'customer' | 'supplier') {
   const purpose = kind === 'customer' ? 'customer_advance' : 'supplier_advance'
   const sign = kind === 'customer' ? 'l.credit - l.debit' : 'l.debit - l.credit'
   const r = await tx.query<{ branch_id: string; bal: string }>(
@@ -38,7 +38,7 @@ async function advanceByBranch(tx: Tx, companyId: string, partyId: string, kind:
  * Lines that take `amount` out of the party's advance, the document's branch first, then other branches; an advance
  * held on another branch moves over through inter-branch clearing so every branch still balances.
  */
-function takeAdvance(held: { branchId: string; amount: Decimal }[], docBranch: string, amount: Decimal, kind: 'customer' | 'supplier', partyId: string) {
+export function takeAdvance(held: { branchId: string; amount: Decimal }[], docBranch: string, amount: Decimal, kind: 'customer' | 'supplier', partyId: string) {
   const purpose = kind === 'customer' ? 'customer_advance' : 'supplier_advance'
   const order = [...held].sort((a, b) => (a.branchId === docBranch ? -1 : b.branchId === docBranch ? 1 : a.branchId.localeCompare(b.branchId)))
   const lines: PostLine[] = []
