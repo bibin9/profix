@@ -62,3 +62,4 @@ REVOKE DELETE ON portal_access FROM profix_app;
 REVOKE DELETE ON appraisal_cycle, appraisal FROM profix_app;
 REVOKE DELETE ON project, project_task, time_entry FROM profix_app;
 REVOKE UPDATE, DELETE ON project_bill FROM profix_app;
+REVOKE DELETE ON lead_routing FROM profix_app;

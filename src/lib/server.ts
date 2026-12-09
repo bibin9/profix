@@ -303,7 +303,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     claims: safe(api<SClaim[]>('GET', '/expense-claims'), []),
     estimates: safe(api<SEstimate[]>('GET', '/estimates'), null),
     crmContacts: safe(api<Contact[]>('GET', '/contacts'), null), crmCampaigns: safe(api<SCampaign[]>('GET', '/campaigns'), null),
-    crmLeads: safe(api<SLead[]>('GET', '/leads'), null), crmActs: safe(api<SActivity[]>('GET', '/activities'), null),
+    crmLeads: safe(api<SLead[]>('GET', '/leads'), null), leadRouting: safe(api<LeadRoutingS>('GET', '/lead-routing'), null), crmActs: safe(api<SActivity[]>('GET', '/activities'), null),
     bankRules: safe(api<BankRule[]>('GET', '/bank-rules'), null), bankFeed: safe(api<SFeedLine[]>('GET', '/bank-feed'), null),
     recruit: safe(api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
@@ -488,6 +488,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   if (cons) d.contacts = cons.map(c => ({ ...c, ...(c.lastContact ? {} : { lastContact: undefined }), ...(c.note ? {} : { note: undefined }) }))
   if (cmps) d.campaigns = cmps.map(mapCampaign)
   if (lds) d.leads = lds.map(mapLead)
+  { const lr = await early.leadRouting; if (lr) d.leadRouting = { mode: lr.mode, owners: lr.owners, cityOwners: lr.cityOwners, next: lr.next } }
   if (acts) d.activities = acts.map(mapActivity)
   // bank rules and the bank statement lines read on Bank & Cash (finance)
   const [brs, feed] = await Promise.all([early.bankRules, early.bankFeed])
@@ -1392,3 +1393,7 @@ export const billProjectOnServer = (id: string, b: { percent?: string }) => api<
 export interface SDeptRow { name: string; people: number; pay: string; departments: string[] }
 export const departmentsOnServer = () => api<{ departments: SDeptRow[]; titles: SDeptRow[]; canEdit: boolean }>('GET', '/departments')
 export const renameDeptOnServer = (kind: 'department' | 'designation', from: string, to: string) => api<{ moved: number }>('POST', '/departments/rename', { kind, from, to })
+
+/* ---------------- lead assignment rules (full test 9 Dec) ---------------- */
+export interface LeadRoutingS { mode: 'manual' | 'round-robin' | 'by-city'; owners: string[]; cityOwners: Record<string, string>; next: number; canEdit: boolean }
+export const leadRoutingOnServer = (b: { mode: LeadRoutingS['mode']; owners: string[]; cityOwners: Record<string, string> }) => api<LeadRoutingS>('PUT', '/lead-routing', b)

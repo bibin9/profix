@@ -10,7 +10,7 @@ import {
   relatedLabel, saveActivity, saveLead, setLeadStatus, type Activity, type ActivityType, type Lead, type LeadStatus, type RelatedKind,
 } from '../lib/crm'
 import { DEAL_STAGES, type DealStage } from '../lib/types'
-import { leadScore, routing, assignOwner } from '../lib/crmplus'
+import { leadScore, routing } from '../lib/crmplus'
 import { Drawer, Field, KV, Section, Badge, Btn } from '../components/ui'
 import { Actions } from './common'
 import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
@@ -105,10 +105,9 @@ export function LeadForm({ id }: { id?: string }) {
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }))
   const save = () => {
     let lid = ''
-    // the assignment rules pick the owner of a new lead left unassigned (the same rules as the demo), then the server keeps it
+    // a new lead left unassigned: the server applies the assignment rules and moves the turn on (full test, 9 Dec)
     const srv = async () => {
-      const r = !existing && (!f.owner?.trim() || f.owner === 'Unassigned') ? assignOwner(d, f.city.trim()) : null
-      lid = (await leadOnServer({ ...f, ...(r ? { owner: r.owner, assignedBy: r.why } : {}), id: existing?.id })).id
+      lid = (await leadOnServer({ ...f, ...(!existing && (!f.owner?.trim() || f.owner === 'Unassigned') ? { owner: '', assignedBy: undefined } : {}), id: existing?.id })).id
     }
     void run(x => { lid = saveLead(x, { ...f, id: existing?.id }, user.id).id }, srv, existing ? 'Lead saved.' : 'Lead added.').then(done => { if (done) openDrawer({ kind: 'lead', id: lid }, true) })
   }

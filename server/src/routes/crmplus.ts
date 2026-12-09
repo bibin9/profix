@@ -56,6 +56,26 @@ async function touch(tx: Tx, companyId: string, kind: Act['relKind'], id: string
   if (cid) await tx.query('UPDATE crm_contact SET last_contact=$3 WHERE company_id=$1 AND party_id=$2 AND is_primary', [companyId, cid, on])
 }
 
+
+/* Lead assignment rules (full test 9 Dec): who a new lead with no owner goes to, and why. Moves the turn on. */
+interface Routing { mode: 'manual' | 'round-robin' | 'by-city'; owners: string[]; cityOwners: Record<string, string>; next: number }
+async function routingOf(tx: Tx, companyId: string): Promise<Routing> {
+  const r = (await tx.query<{ mode: Routing['mode']; owners: string[]; city_owners: Record<string, string>; next: number }>('SELECT mode, owners, city_owners, next FROM lead_routing WHERE company_id=$1', [companyId])).rows[0]
+  return r ? { mode: r.mode, owners: r.owners, cityOwners: r.city_owners, next: r.next } : { mode: 'manual', owners: [], cityOwners: {}, next: 0 }
+}
+async function assignOwner(tx: Tx, companyId: string, city: string): Promise<{ owner: string; why: string } | null> {
+  await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`lead_routing:${companyId}`])
+  const r = await routingOf(tx, companyId)
+  if (r.mode === 'manual' || !r.owners.length) return null
+  if (r.mode === 'by-city') {
+    const hit = Object.entries(r.cityOwners).find(([c]) => c.toLowerCase() === city.trim().toLowerCase())
+    if (hit) return { owner: hit[1], why: `${hit[0]} leads go to ${hit[1]}` }
+  }
+  const owner = r.owners[r.next % r.owners.length]!
+  await tx.query('UPDATE lead_routing SET next=$2 WHERE company_id=$1', [companyId, (r.next + 1) % r.owners.length])
+  return { owner, why: r.mode === 'by-city' ? `no rule for ${city || 'this city'}, so in turn` : 'in turn (round robin)' }
+}
+
 const LeadIn = z.object({
   name: z.string().trim().max(120).default(''), company: z.string().trim().max(160).default(''), designation: z.string().trim().max(80).default(''), email: z.string().trim().max(120).default(''),
   phone: z.string().trim().max(40).default(''), city: z.string().trim().max(60).default(''), industry: z.string().trim().max(60).default(''), source: z.string().trim().min(1, 'Choose where the lead came from.').max(60),
@@ -199,12 +219,38 @@ export async function crmPlusRoutes(app: FastifyInstance) {
     }
     if (b.campaignId && !(await tx.query('SELECT 1 FROM crm_campaign WHERE company_id=$1 AND id=$2', [p.companyId, b.campaignId])).rowCount) throw badRequest('Choose the campaign.')
   }
+  app.get('/lead-routing', async req => {
+    const p = me(req)
+    requirePerm(p, 'crm', 'view')
+    return withCompany(db, p.companyId, async tx => ({ ...(await routingOf(tx, p.companyId)), canEdit: can(p, 'crm', 'post') }))
+  })
+  app.put('/lead-routing', async req => {
+    const p = me(req)
+    requirePerm(p, 'crm', 'post')
+    const b = z.object({ mode: z.enum(['manual', 'round-robin', 'by-city']), owners: z.array(z.string().trim().max(80)).max(50), cityOwners: z.record(z.string().max(60), z.string().max(80)).default({}) }).parse(req.body)
+    const owners = [...new Set(b.owners.filter(Boolean))]
+    if (b.mode !== 'manual' && !owners.length) throw badRequest('Pick at least one salesperson to receive new leads.')
+    const cityOwners = Object.fromEntries(Object.entries(b.cityOwners).filter(([c, o]) => c.trim() && o.trim()).map(([c, o]) => [c.trim(), o.trim()]))
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`lead_routing:${p.companyId}`])
+      const before = await routingOf(tx, p.companyId)
+      const next = Math.min(before.next, Math.max(0, owners.length - 1))
+      await tx.query(`INSERT INTO lead_routing (company_id, mode, owners, city_owners, next, updated_by) VALUES ($1,$2,$3,$4,$5,$6)
+                      ON CONFLICT (company_id) DO UPDATE SET mode=$2, owners=$3, city_owners=$4, next=$5, updated_by=$6, updated_at=now()`,
+        [p.companyId, b.mode, JSON.stringify(owners), JSON.stringify(cityOwners), next, p.userId])
+      await audit(tx, p, 'update', 'lead_routing', p.companyId, before, { mode: b.mode, owners, cityOwners }, req.ip)
+      return { mode: b.mode, owners, cityOwners, next, canEdit: true }
+    })
+  })
+
   app.post('/leads', async req => {
     const p = me(req); edit(p)
     const b = LeadIn.parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       await checkLead(tx, p, b)
       const id = randomUUID(), t = today(), no = await nextDocNo(tx, p.companyId, 'LD', t)
+      // no owner given: the assignment rules pick one, and say why
+      if (!b.owner || b.owner === 'Unassigned') { const a = await assignOwner(tx, p.companyId, b.city); if (a) { b.owner = a.owner; b.assignedBy = a.why } }
       await tx.query(`INSERT INTO crm_lead (company_id, id, doc_no, name, company, designation, email, phone, city, industry, source, rating, owner, assigned_by, est_value, campaign_id, notes, created, created_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
         [p.companyId, id, no, b.name, b.company, b.designation, b.email, b.phone, b.city, b.industry, b.source, b.rating, b.owner || 'Unassigned', b.assignedBy || null, round2(b.estValue), b.campaignId || null, b.notes || null, t, p.userId])
