@@ -33,12 +33,37 @@ export class ApiError extends Error {
 /** One kind of record in a global search answer (GET /api/search). */
 export interface SearchGroup { type: string; label: string; hits: { id: string; title: string; sub: string; date: string | null; ref: string | null }[] }
 export const loadStats = { asked: 0, done: 0, timings: [] as { path: string; ms: number; kb: number }[] }
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+/** Changes on their way to the server, by what they send: a second press of Save while the first is still on its way
+ *  waits for the first one's answer instead of sending the change again (financial review 9 Dec). */
+const inFlight = new Map<string, Promise<unknown>>()
+const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`)
+export function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method === 'GET') return send<T>(method, path, body)
+  const sig = `${method} ${path} ${body === undefined ? '' : JSON.stringify(body)}`
+  const running = inFlight.get(sig)
+  if (running) return running as Promise<T>
+  // one save key per change, kept for its retry: the server posts it once however often it arrives
+  const p = send<T>(method, path, body, newKey()).finally(() => inFlight.delete(sig))
+  inFlight.set(sig, p)
+  return p
+}
+async function send<T>(method: string, path: string, body?: unknown, key?: string): Promise<T> {
   const t0 = performance.now(); loadStats.asked++
   let text = ''
   let r: Response
   try {
-    r = await fetch('/api' + path, { method, credentials: 'same-origin', headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    const headers: Record<string, string> = body === undefined ? {} : { 'content-type': 'application/json' }
+    if (key) headers['idempotency-key'] = key
+    const init: RequestInit = { method, credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) }
+    try {
+      r = await fetch('/api' + path, init)
+    } catch (e) {
+      // the connection dropped: a change is sent once more with the same key (if the first one was saved, the server
+      // answers with it rather than saving it again)
+      if (!key) throw e
+      await new Promise(res => setTimeout(res, 800))
+      r = await fetch('/api' + path, init)
+    }
     text = await r.text()
   } finally {
     loadStats.done++

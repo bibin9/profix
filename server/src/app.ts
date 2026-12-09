@@ -54,6 +54,7 @@ import { reportRoutes } from './routes/reports.js'
 import { companyRoutes } from './routes/company.js'
 import { pricingRoutes } from './routes/pricing.js'
 import { bankingRoutes } from './routes/banking.js'
+import { registerSaveOnce } from './once.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -171,6 +172,9 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     if (status && status < 500) return reply.status(status).send({ error: 'bad_request', message: err instanceof Error ? err.message : 'Bad request' })
     return reply.status(500).send({ error: 'server_error', message: 'Something went wrong. It has been logged.' })
   })
+
+  // a save sent twice is posted once (financial review 9 Dec)
+  registerSaveOnce(app, db)
 
   app.get('/api/health', async () => {
     await db.query('SELECT 1')

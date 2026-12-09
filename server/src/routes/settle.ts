@@ -24,6 +24,16 @@ const decIn = (field: string, dp: number, positive: boolean) => z.union([z.strin
   } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
 })
 
+/**
+ * One use of an advance at a time per customer or supplier (financial review 9 Dec): two invoices of the same customer
+ * applied together each locked only their own invoice, both read the whole advance and both used it, leaving the advance
+ * below zero. Take this lock before reading what is held; it is kept until the posting commits, so the next one reads
+ * what the first left.
+ */
+export async function lockAdvance(tx: Tx, companyId: string, partyId: string, kind: 'customer' | 'supplier') {
+  await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`advance|${companyId}|${kind}|${partyId}`])
+}
+
 /** What a party holds in an advance account (customer_advance: credit balance; supplier_advance: debit balance), by branch. */
 export async function advanceByBranch(tx: Tx, companyId: string, partyId: string, kind: 'customer' | 'supplier') {
   const purpose = kind === 'customer' ? 'customer_advance' : 'supplier_advance'
@@ -197,6 +207,7 @@ export async function settleRoutes(app: FastifyInstance) {
       requireBranch(p, inv.branch_id)
       const open = D(inv.total).minus(inv.paid).minus(inv.credited)
       if (!open.gt(0)) throw conflict(`${inv.doc_no} has nothing left to pay.`)
+      await lockAdvance(tx, p.companyId, inv.customer_id, 'customer')
       const held = await advanceByBranch(tx, p.companyId, inv.customer_id, 'customer')
       const avail = held.reduce((s, h) => s.plus(h.amount), D(0))
       if (!avail.gt(0)) throw conflict('This customer has no advance to apply.')
@@ -230,6 +241,7 @@ export async function settleRoutes(app: FastifyInstance) {
       requireBranch(p, bill.branch_id)
       const open = D(bill.total).minus(bill.paid)
       if (!open.gt(0)) throw conflict(`${bill.doc_no} is already paid.`)
+      await lockAdvance(tx, p.companyId, bill.supplier_id, 'supplier')
       const held = await advanceByBranch(tx, p.companyId, bill.supplier_id, 'supplier')
       const avail = held.reduce((s, h) => s.plus(h.amount), D(0))
       if (!avail.gt(0)) throw conflict('There is no advance with this supplier to apply.')

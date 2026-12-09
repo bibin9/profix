@@ -9,7 +9,7 @@ import { D, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
-import { advanceByBranch, takeAdvance } from './settle.js'
+import { advanceByBranch, lockAdvance, takeAdvance } from './settle.js'
 
 /* Supplier advances (Procurement > Supplier Advances) and customer advances (Finance > Customer Advances).
    Paying or receiving one posts it to the party's advance account; it is then set off against their bills or invoices
@@ -163,6 +163,8 @@ export async function advanceRoutes(app: FastifyInstance) {
         if (!open.gt(0)) throw conflict(`${doc.doc_no} has nothing left to pay.`)
         if (b.amount.gt(a.left)) throw conflict(`Only AED ${D(a.left).toFixed(2)} of ${a.docNo} is left.`)
         if (b.amount.gt(open)) throw conflict(`${doc.doc_no} has only AED ${open.toFixed(2)} left to pay.`)
+        // and one use of the party's advance account at a time, whichever screen it is used from (financial review 9 Dec)
+        await lockAdvance(tx, p.companyId, a.partyId, kind)
         const held = await advanceByBranch(tx, p.companyId, a.partyId, kind)
         const avail = held.reduce((s, h) => s.plus(h.amount), D(0))
         if (b.amount.gt(avail)) throw conflict(`The ${kind}'s advance account holds only AED ${avail.toFixed(2)}.`)
@@ -198,6 +200,7 @@ export async function advanceRoutes(app: FastifyInstance) {
       if (!a || !canBranch(p, a.branchId)) throw notFound('Advance')
       await bankAccount(tx, p.companyId, b.bankAccount, 'paid from')
       if (b.amount.gt(a.left)) throw conflict(`Only AED ${D(a.left).toFixed(2)} of ${a.docNo} is left to refund.`)
+      await lockAdvance(tx, p.companyId, a.partyId, 'customer')
       const held = await advanceByBranch(tx, p.companyId, a.partyId, 'customer')
       const avail = held.reduce((s, h) => s.plus(h.amount), D(0))
       if (b.amount.gt(avail)) throw conflict(`The customer's advance account holds only AED ${avail.toFixed(2)}.`)
