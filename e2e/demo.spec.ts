@@ -500,7 +500,7 @@ test('role dashboards follow the signed-in user and hide what the role cannot se
   await page.getByTestId('layout-toggle').click()
   await as('warehouse')
   await expect(page.getByRole('heading', { name: 'Warehouse Dashboard' })).toBeVisible()
-  await expect(page.getByTestId('branch-select')).toHaveValue('BR-SHJ')
+  await expect(page.getByTestId('branch-fixed')).toHaveText('Sharjah') // one branch: named, no picker
   await expect(page.getByTestId('kpi-ar')).toHaveCount(0)
   await expect(page.getByTestId('kpi-deliver')).toBeVisible()
   await expect(page.getByTestId('nav-finance')).toHaveCount(0)

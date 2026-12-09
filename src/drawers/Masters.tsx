@@ -428,7 +428,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
 
 export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }) {
   const { idx, act, closeDrawer, prefs, setPicked, server, serverAct, toast } = useApp()
-  const [f, setF] = useState({ code: '', name: typed?.trim() ?? '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0].id })
+  const [f, setF] = useState({ code: '', name: typed?.trim() ?? '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0]?.id ?? '' })
   const saveOnServer = () => { const miss = missingFields([['Branch', f.branchId], ['Warehouse code', f.code], ['Warehouse name', f.name]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return } return saveWh() }
   const saveWh = () => void serverAct(() => warehouseOnServer(f), `Warehouse ${f.name} created.`).then(r => { if (r) { if (pick) setPicked(pick, r.id); closeDrawer() } })
   return (

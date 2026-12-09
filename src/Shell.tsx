@@ -412,9 +412,11 @@ function UserMenu() {
 
 export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch?: boolean } = {}) {
   useRecordRecent()
-  const { idx, prefs, setPrefs, navigate, route, branchesAllowed, shown, server, switchCompany, busy } = useApp()
+  const { idx, prefs, setPrefs, navigate, route, branchesAllowed, shown, server, switchCompany, busy, openDrawer, can } = useApp()
   const cos = server ? idx.data.myCompanies ?? [] : []
   const whs = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
+  // a picker with only one choice is not shown: the one branch or warehouse is named instead, and the forms fill it in
+  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const pins = (prefs.pinned.map(id => SHORTCUTS.find(s => s.id === id)).filter(Boolean) as typeof SHORTCUTS).filter(s => shown(s.route.module))
   return (
     <header className="topbar">
@@ -425,14 +427,26 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
           <select value={cos.find(c => c.current)?.id ?? ''} disabled={busy} onChange={e => void switchCompany(e.target.value)} data-testid="company-select" aria-label={t('Company')}>
             {cos.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></label>}
-        <label className="ctx-sel"><span>{t('Branch')}</span>
-          <select value={prefs.branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))} data-testid="branch-select">
-            {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select></label>
-        <label className="ctx-sel"><span>{t('Warehouse')}</span>
-          <select value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))} data-testid="warehouse-select">
-            <option value="all">{t('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select></label>
+        {myBranches.length === 0
+          ? <div className="ctx-sel"><span>{t('Branch')}</span>
+            {can('branches', 'create')
+              ? <button type="button" className="btn btn-ghost btn-sm ctx-setup" onClick={() => openDrawer({ kind: 'branch-new' })} data-testid="branch-setup"><Plus size={14} aria-hidden /> {t('Set up your first branch')}</button>
+              : <b className="ctx-fixed" data-testid="branch-none">{t('No branch yet')}</b>}</div>
+          : myBranches.length === 1
+            ? <div className="ctx-sel"><span>{t('Branch')}</span><b className="ctx-fixed" data-testid="branch-fixed">{myBranches[0]!.name}</b></div>
+            : <label className="ctx-sel"><span>{t('Branch')}</span>
+              <select value={prefs.branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))} data-testid="branch-select">
+                {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select></label>}
+        {whs.length === 1
+          ? <div className="ctx-sel"><span>{t('Warehouse')}</span><b className="ctx-fixed" data-testid="warehouse-fixed">{whs[0]!.name}</b></div>
+          : whs.length === 0
+            ? myBranches.length > 0 && can('branches', 'create') && <div className="ctx-sel"><span>{t('Warehouse')}</span>
+              <button type="button" className="btn btn-ghost btn-sm ctx-setup" onClick={() => openDrawer({ kind: 'warehouse-new' })} data-testid="warehouse-setup"><Plus size={14} aria-hidden /> {t('Add a warehouse')}</button></div>
+            : <label className="ctx-sel"><span>{t('Warehouse')}</span>
+            <select value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))} data-testid="warehouse-select">
+              <option value="all">{t('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select></label>}
       </div>
       {!hideSearch && <GlobalSearch />}
       <div className="pins" role="group" aria-label="Pinned shortcuts">
