@@ -5,4 +5,11 @@ import { defineConfig } from 'vite'
 // server serves this build itself, on the same origin. The demo build is unchanged.
 const api = process.env.PROFIX_API ?? 'http://localhost:4000'
 const proxy = process.env.VITE_SERVER === '1' ? { '/api': { target: api, changeOrigin: true } } : undefined
-export default defineConfig({ plugins: [react()], base: './', build: { chunkSizeWarningLimit: 1200 }, server: { proxy }, preview: { proxy } })
+// The libraries go in their own files, which change only when a library is upgraded: after a deploy a browser that has
+// them already downloads only the app's own code again (speed review 9 Dec), instead of the whole 3.4 MB each time.
+const vendor = [
+  { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+  { name: 'vendor-charts', test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|@reduxjs|react-redux|redux|redux-thunk|reselect|immer|es-toolkit|decimal\.js-light|eventemitter3|use-sync-external-store|tiny-invariant|internmap|clsx)[\\/]/ },
+  { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist)/ },
+]
+export default defineConfig({ plugins: [react()], base: './', build: { chunkSizeWarningLimit: 1200, rolldownOptions: { output: { codeSplitting: { groups: vendor } } } }, server: { proxy }, preview: { proxy } })

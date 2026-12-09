@@ -118,6 +118,21 @@ async function readLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string
        FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.doc_kind=$2 AND l.doc_id=$3 ORDER BY l.line_no`, [companyId, kind, id])).rows
 }
 
+/** readLines for many documents at once (one query, the same rows and order per document). */
+async function readLinesMany(tx: Tx, companyId: string, kind: 'q' | 'so', ids: string[]): Promise<Map<string, SLine[]>> {
+  const out = new Map<string, SLine[]>(ids.map(id => [id, []]))
+  if (!ids.length) return out
+  const r = await tx.query<SLine & { docId: string }>(
+    `SELECT l.doc_id AS "docId", l.line_no AS "lineNo", l.sku, i.name, i.kind, l.description, l.qty, l.unit_price AS "unitPrice", l.discount, l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
+            l.net, l.vat, l.reserved_qty AS reserved, l.invoiced_qty AS invoiced, l.qty - l.invoiced_qty AS "toInvoice",
+            l.back_ordered_qty AS "backOrdered", to_char(l.bo_expected, 'YYYY-MM-DD') AS "boExpected",
+            CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_type END AS "boSourceType", CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_id END AS "boSourceId",
+            CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_no END AS "boSourceNo"
+       FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.doc_kind=$2 AND l.doc_id = ANY($3) ORDER BY l.doc_id, l.line_no`, [companyId, kind, ids])
+  for (const { docId, ...l } of r.rows) out.get(docId)!.push(l as SLine)
+  return out
+}
+
 interface SODoc { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string; lines: { sku: string; qty: string }[] }[] }
 async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
   const r = await tx.query(
@@ -139,6 +154,33 @@ async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | nu
     d.lines.push({ sku: x.sku, qty: x.qty })
   }
   return { ...r.rows[0], lines: await readLines(tx, companyId, 'so', id), deliveries }
+}
+
+/** readSO for many orders at once: three queries in all instead of three per order (the order list with ?full=1).
+ *  Each order comes out exactly as readSO gives it (server test perf-batch checks this). */
+async function readSOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map<string, SODoc>> {
+  const out = new Map<string, SODoc>()
+  if (!ids.length) return out
+  const r = await tx.query(
+    `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
+            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate"
+       FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
+      WHERE o.company_id=$1 AND o.id = ANY($2)`, [companyId, ids])
+  const dn = await tx.query<{ soId: string; id: string; docNo: string; date: string; invoiceId: string; sku: string; qty: string }>(
+    `SELECT v.so_id AS "soId", d.id, d.doc_no AS "docNo", d.doc_date AS date, d.invoice_id AS "invoiceId", l.sku, l.qty
+       FROM delivery_note d JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
+       JOIN delivery_note_line l ON l.company_id=d.company_id AND l.delivery_id=d.id
+      WHERE d.company_id=$1 AND v.so_id = ANY($2) ORDER BY v.so_id, d.doc_date, d.doc_no, l.invoice_line_no`, [companyId, ids])
+  const lines = await readLinesMany(tx, companyId, 'so', ids)
+  const dels = new Map<string, NonNullable<SODoc['deliveries']>>()
+  for (const { soId, ...x } of dn.rows) {
+    const list = dels.get(soId) ?? []; dels.set(soId, list)
+    let d = list.find(y => y.id === x.id)
+    if (!d) list.push(d = { id: x.id, docNo: x.docNo, date: x.date, invoiceId: x.invoiceId, lines: [] })
+    d.lines.push({ sku: x.sku, qty: x.qty })
+  }
+  for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [], deliveries: dels.get(row.id) ?? [] })
+  return out
 }
 
 function soActions(p: Principal, o: SODoc) {
@@ -428,6 +470,19 @@ export async function salesRoutes(app: FastifyInstance) {
     if (!r.rows[0]) return null
     return { ...r.rows[0], lines: await readLines(tx, companyId, 'q', id) }
   }
+  /** readQuote for many quotations at once (the list with ?full=1): each one exactly as readQuote gives it. */
+  const readQuoteMany = async (tx: Tx, companyId: string, ids: string[]) => {
+    const out = new Map<string, Record<string, unknown> & { lines: SLine[] }>()
+    if (!ids.length) return out
+    const r = await tx.query(
+      `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
+              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.wh,
+              (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1) AS "salesOrderId"
+         FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id = ANY($2)`, [companyId, ids])
+    const lines = await readLinesMany(tx, companyId, 'q', ids)
+    for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [] })
+    return out
+  }
   const quoteActions = (p: Principal, q: { status: string; branchId: string; validUntil: string }) =>
     q.status === 'draft' && can(p, 'sales', 'create') && canBranch(p, q.branchId) ? (q.validUntil >= today() ? ['edit', 'convert', 'lost'] : ['edit', 'lost']) : []
 
@@ -445,7 +500,8 @@ export async function salesRoutes(app: FastifyInstance) {
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      for (const r of rows.slice(0, 300)) { const o = await readQuote(tx, p.companyId, r.id); if (o) out.push({ ...r, ...o, actions: quoteActions(p, o) }) }
+      const docs = await readQuoteMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
+      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id) as Awaited<ReturnType<typeof readQuote>>; if (o) out.push({ ...r, ...o, actions: quoteActions(p, o) }) }
       return [...out, ...rows.slice(300)]
     })
   })
@@ -543,7 +599,8 @@ export async function salesRoutes(app: FastifyInstance) {
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      for (const r of rows.slice(0, 300)) { const o = await readSO(tx, p.companyId, r.id); if (o) out.push({ ...r, ...o, actions: soActions(p, o) }) }
+      const docs = await readSOMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
+      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: soActions(p, o) }) }
       return [...out, ...rows.slice(300)]
     })
   })

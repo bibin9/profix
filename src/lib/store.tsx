@@ -14,7 +14,7 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
-import { SERVER, ApiError, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, switchCompanyOnServer } from './server'
+import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, switchCompanyOnServer } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -339,7 +339,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRoute({ module: 'reports' })
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, prefs.tourDone])
-  const signOut = useCallback(() => { if (SERVER) void serverLogout().catch(() => {}); ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  const signOut = useCallback(() => { if (SERVER) { void serverLogout().catch(() => {}); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
   // ---- server mode ----
   const reload = useCallback(async () => {
     const me = await serverMe()

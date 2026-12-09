@@ -187,14 +187,65 @@ export interface SGroupRow { id: string; name: string; logoUrl: string; role: st
 /** The group at a glance, over the companies this person may see with finance rights. */
 export const groupSummaryOnServer = () => api<{ month: string; companies: SGroupRow[]; total: Record<'receivable' | 'payable' | 'cash' | 'stock' | 'monthIncome' | 'monthProfit', string>; hidden: number }>('GET', '/group/summary')
 
+/* ---------------- the ledger and stock moves, refreshed by what is new ----------------
+ * Journals and stock moves never change once posted (the database refuses any update or delete), so after a save the
+ * screens ask only for those posted since the last read and add them to what they hold (speed review 9 Dec: the whole
+ * ledger and every stock move came down again after each save, 4.3 MB compressed for a year of a mid-size trader).
+ * The server sends the count of all of them too: when the count does not match (anything missed or out of scope), the
+ * full list is read again, so the screens always hold exactly what a full read would give, in the same order. */
+const books: { key: string; gl?: { rows: SGl[]; asOf: string }; moves?: SMove[] } = { key: '' }
+/** Forget what was read (sign-out); a different company, user, role or branch access starts afresh by itself. */
+export function forgetBooks() { books.key = ''; books.gl = undefined; books.moves = undefined }
+const glOrder = (a: SGl, b: SGl) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.docNo < b.docNo ? 1 : a.docNo > b.docNo ? -1 : 0)
+const moveOrder = (a: SMove, b: SMove) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(a.id) - Number(b.id))
+type GlRead = { rows: SGl[]; total: number; asOf: string }
+async function readGl(): Promise<SGl[]> {
+  const held = books.gl
+  if (held) {
+    // ten minutes back, so a save still being written when the last read ran is picked up too
+    const since = new Date(Date.parse(held.asOf) - 10 * 60_000).toISOString()
+    const r = await api<GlRead>('GET', `/gl?postedSince=${encodeURIComponent(since)}`)
+    const byId = new Map(held.rows.map(j => [j.id, j]))
+    for (const j of r.rows) byId.set(j.id, j)
+    if (byId.size === r.total) {
+      const rows = r.rows.length ? [...byId.values()].sort(glOrder) : held.rows
+      books.gl = { rows, asOf: r.asOf }
+      return rows
+    }
+  }
+  const r = await api<GlRead>('GET', '/gl?postedSince=1970-01-01T00:00:00.000Z')
+  books.gl = { rows: r.rows, asOf: r.asOf }
+  return r.rows
+}
+async function readMoves(): Promise<SMove[]> {
+  const held = books.moves
+  if (held?.length) {
+    // the last thousand again as well, for a save that was still being written when the last read ran
+    const after = Math.max(0, held.reduce((m, x) => Math.max(m, Number(x.id)), 0) - 1000)
+    const r = await api<{ rows: SMove[]; total: number }>('GET', `/stock-moves?afterId=${after}`)
+    const byId = new Map(held.map(m => [m.id, m]))
+    for (const m of r.rows) byId.set(m.id, m)
+    if (byId.size === r.total) {
+      const rows = [...byId.values()].sort(moveOrder)
+      books.moves = rows
+      return rows
+    }
+  }
+  const rows = (await api<{ rows: SMove[] }>('GET', '/stock-moves')).rows
+  books.moves = rows
+  return rows
+}
+
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
+  const key = JSON.stringify([me.company.id, me.user.id, me.user.roleId, me.user.branches, me.perms])
+  if (books.key !== key) { forgetBooks(); books.key = key }
   // Every list is asked for at once, so the books arrive in one round trip instead of eight one after another
   // (on a distant server each round trip costs seconds: UAT "Loading your books…").
   const early = {
     lists: safe(api<ListDef[]>('GET', '/lists'), []), listValues: safe(api<ListValue[]>('GET', '/list-values'), []), banks: safe(api<BankAccountRec[]>('GET', '/bank-accounts'), []),
-    gl: safe(api<SGl[]>('GET', '/gl'), null),
+    gl: safe(readGl(), null),
     groups: safe(api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), compounds: safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), []),
     batches: safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null),
     pos: safe(api<{ terminals: PosTerminal[]; shifts: PosShift[]; sales: PosSale[] }>('GET', '/pos'), null),
@@ -213,7 +264,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null }[]>('GET', '/accounts'), []),
     safe(api<{ id: string; email: string; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     safe(api<Role[]>('GET', '/roles'), []),
-    safe(api<{ rows: SMove[] }>('GET', '/stock-moves').then(r => r.rows), []),
+    safe(readMoves(), []),
     safe(api<SInvList[]>('GET', '/sales-invoices'), []),
     safe(api<SSO[]>('GET', '/sales-orders?full=1'), []),
     safe(api<SPO[]>('GET', '/purchase-orders?full=1'), []),

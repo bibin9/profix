@@ -4,7 +4,7 @@
    the "Ask" box and the explanations would call a language model on top of the same functions. */
 import type { Data } from './types'
 import type { Index } from './engine'
-import { balance, invoiceBalance, createEnquiry, quoteEnquiry, createPO, PostingError } from './engine'
+import { invoiceBalance, createEnquiry, quoteEnquiry, createPO, PostingError } from './engine'
 import { projectSummary } from './projects'
 import { industriesOf, type IndustryId } from './industry'
 import { addDays, daysBetween, fmtAED, round2, today } from './util'
@@ -13,14 +13,23 @@ import { addDays, daysBetween, fmtAED, round2, today } from './util'
 /** Weekly issues for the last 12 weeks, a trend-adjusted forecast for the next 4, and what to order. */
 export function demandForecast(d: Data, on = today()) {
   const from = addDays(on, -84)
+  // one pass over the stock moves instead of one per item and warehouse (speed review 9 Dec: 5 s for 2,000 items and a
+  // year of moves); sums are added in the same order as before, so every figure is the same
+  const weeksOf = new Map<string, number[]>(), qtyAt = new Map<string, number>()
+  for (const m of d.movements) {
+    if (m.kind === 'ISSUE' && m.date > from && m.date <= on) {
+      let w = weeksOf.get(m.sku); if (!w) weeksOf.set(m.sku, w = Array(12).fill(0) as number[])
+      w[Math.min(11, Math.floor(daysBetween(from, m.date) / 7))] += -m.qty
+    }
+    const k = `${m.sku}\u0000${m.wh}`; qtyAt.set(k, (qtyAt.get(k) ?? 0) + m.qty)
+  }
   const out = d.items.map(it => {
-    const weeks = Array(12).fill(0) as number[]
-    for (const m of d.movements) if (m.sku === it.sku && m.kind === 'ISSUE' && m.date > from && m.date <= on) weeks[Math.min(11, Math.floor(daysBetween(from, m.date) / 7))] += -m.qty
+    const weeks = weeksOf.get(it.sku) ?? Array(12).fill(0) as number[]
     const first = weeks.slice(0, 6).reduce((s, x) => s + x, 0) / 6, last = weeks.slice(6).reduce((s, x) => s + x, 0) / 6
     const trend = first ? (last - first) / first : last ? 1 : 0
     const weekly = round2(last * (1 + Math.max(-0.5, Math.min(0.5, trend)) / 2))
     const next4 = Math.ceil(weekly * 4)
-    const stock = d.warehouses.reduce((s, w) => s + balance(d, it.sku, w.id), 0)
+    const stock = d.warehouses.reduce((s, w) => s + (qtyAt.get(`${it.sku}\u0000${w.id}`) ?? 0), 0)
     const cover = weekly > 0 ? round2(stock / weekly) : Infinity
     const order = Math.max(0, Math.ceil(next4 + it.reorderLevel - stock))
     return { sku: it.sku, name: it.name, weeks, weekly, trend: round2(trend * 100), next4, stock, cover, order, value: round2(order * it.cost) }
@@ -31,11 +40,20 @@ export function demandForecast(d: Data, on = today()) {
 /* ---------------- late-payment risk ---------------- */
 /** Each customer's habit (average days paid after due), open balance and a 0–100 risk score. */
 export function paymentRisk(d: Data, on = today()) {
+  // invoices by customer and receipt dates by invoice, looked up instead of searched for each one (speed review 9 Dec),
+  // in the same order as before
+  const invsOf = new Map<string, typeof d.invoices>()
+  for (const i of d.invoices) { const a = invsOf.get(i.customerId); if (a) a.push(i); else invsOf.set(i.customerId, [i]) }
+  const paidOn = new Map<string, string[]>()
+  for (const p of d.payments) {
+    if (p.kind !== 'receipt') continue
+    for (const id of new Set(p.allocations.map(a => a.docId))) { const a = paidOn.get(id); if (a) a.push(p.date); else paidOn.set(id, [p.date]) }
+  }
   return d.customers.filter(c => !c.internal).map(c => {
-    const invs = d.invoices.filter(i => i.customerId === c.id)
+    const invs = invsOf.get(c.id) ?? []
     const lates: number[] = []
     for (const i of invs) {
-      const pays = d.payments.filter(p => p.kind === 'receipt' && p.allocations.some(a => a.docId === i.id)).map(p => p.date).sort()
+      const pays = [...(paidOn.get(i.id) ?? [])].sort()
       if (invoiceBalance(i) <= 0.005 && pays.length) lates.push(daysBetween(i.dueDate, pays[pays.length - 1]))
     }
     const open = invs.filter(i => invoiceBalance(i) > 0.005)

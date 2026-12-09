@@ -84,6 +84,37 @@ async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | nu
   return { ...r.rows[0], lines: l.rows, grns }
 }
 
+/** readPO for many orders at once: three queries in all instead of three per order (the order list with ?full=1).
+ *  Each order comes out exactly as readPO gives it (server test perf-batch checks this). */
+async function readPOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map<string, PODoc>> {
+  const out = new Map<string, PODoc>()
+  if (!ids.length) return out
+  const r = await tx.query(
+    `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.supplier_id AS "supplierId", s.name AS "supplierName", o.wh, w.name AS "whName",
+            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate", o.created_by AS "createdBy"
+       FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
+      WHERE o.company_id=$1 AND o.id = ANY($2)`, [companyId, ids])
+  const l = await tx.query<POLine & { poId: string }>(
+    `SELECT l.po_id AS "poId", l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
+            l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned
+       FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id = ANY($2) ORDER BY l.po_id, l.line_no`, [companyId, ids])
+  const g = await tx.query<{ poId: string; id: string; docNo: string; date: string; wh: string; deliveryNote: string; sku: string; qty: string }>(
+    `SELECT g.po_id AS "poId", g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty
+       FROM goods_receipt g JOIN goods_receipt_line gl ON gl.company_id=g.company_id AND gl.receipt_id=g.id
+      WHERE g.company_id=$1 AND g.po_id = ANY($2) ORDER BY g.po_id, g.doc_date, g.doc_no, gl.po_line_no`, [companyId, ids])
+  const lines = new Map<string, POLine[]>()
+  for (const { poId, ...x } of l.rows) { const a = lines.get(poId) ?? []; a.push(x as POLine); lines.set(poId, a) }
+  const grns = new Map<string, { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[]>()
+  for (const { poId, ...x } of g.rows) {
+    const list = grns.get(poId) ?? []; grns.set(poId, list)
+    let d = list.find(y => y.id === x.id)
+    if (!d) list.push(d = { id: x.id, docNo: x.docNo, date: x.date, wh: x.wh, deliveryNote: x.deliveryNote, lines: [] })
+    d.lines.push({ sku: x.sku, qty: x.qty })
+  }
+  for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [], grns: grns.get(row.id) ?? [] })
+  return out
+}
+
 /** The next valid steps on an order for this user, so screens show only buttons that will work. */
 function poActions(p: Principal, o: PODoc) {
   const a: string[] = []
@@ -258,7 +289,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      for (const r of rows.slice(0, 300)) { const o = await readPO(tx, p.companyId, r.id); if (o) out.push({ ...r, ...o, actions: poActions(p, o) }) }
+      const docs = await readPOMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
+      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: poActions(p, o) }) }
       return [...out, ...rows.slice(300)]
     })
   })

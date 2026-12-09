@@ -25,17 +25,20 @@ const month = (d?: string) => (d ? d.slice(0, 7) : '')
 const status = (outstanding: number, total: number, due: string) =>
   outstanding <= 0.005 ? 'Paid' : outstanding < total - 0.005 ? (due < today() ? 'Partly paid, overdue' : 'Partly paid') : due < today() ? 'Overdue' : 'Unpaid'
 const F = (key: string, label: string, type?: FieldType, noSum?: boolean): Field => ({ key, label, type, ...(noSum ? { noSum } : {}) })
+/** Records by id, the first one kept when an id repeats (as Array.find would pick): looked up per row instead of searched (speed review 9 Dec). */
+function byId<T extends { id: string }>(xs: T[]): Map<string, T> { const m = new Map<string, T>(); for (const x of xs) if (!m.has(x.id)) m.set(x.id, x); return m }
 /** Point of sale or direct invoice, and how it was paid: cash or card at the till, cash the same day, or on credit. */
 export function salesCtx(idx: Index) {
   const d = idx.data
   const pos = new Map((d.posSales ?? []).map(p => [p.invoiceId, p]))
   const cash = new Set(d.accounts.filter(a => a.bank && /cash|till/i.test(a.name)).map(a => a.code))
   const paidCash = new Map<string, number>()
-  for (const p of d.payments) if (p.kind === 'receipt' && cash.has(p.bankAccount)) for (const a of p.allocations) { const inv = d.invoices.find(i => i.id === a.docId); if (inv && p.date === inv.date) paidCash.set(a.docId, (paidCash.get(a.docId) ?? 0) + a.amount) }
+  const invById = byId(d.invoices)
+  for (const p of d.payments) if (p.kind === 'receipt' && cash.has(p.bankAccount)) for (const a of p.allocations) { const inv = invById.get(a.docId); if (inv && p.date === inv.date) paidCash.set(a.docId, (paidCash.get(a.docId) ?? 0) + a.amount) }
   // server invoices: paid on the day into a card account (card terminal, card settlements) is a card sale
   const card = new Set(d.accounts.filter(a => a.bank && /card|terminal|network/i.test(a.name)).map(a => a.code))
   const paidCard = new Map<string, number>()
-  if (card.size) for (const p of d.payments) if (p.kind === 'receipt' && card.has(p.bankAccount)) for (const a of p.allocations) { const inv = d.invoices.find(i => i.id === a.docId); if (inv?.saleType && p.date === inv.date) paidCard.set(a.docId, (paidCard.get(a.docId) ?? 0) + a.amount) }
+  if (card.size) for (const p of d.payments) if (p.kind === 'receipt' && card.has(p.bankAccount)) for (const a of p.allocations) { const inv = invById.get(a.docId); if (inv?.saleType && p.date === inv.date) paidCard.set(a.docId, (paidCard.get(a.docId) ?? 0) + a.amount) }
   const sm = new Map((d.salesmen ?? []).map(s => [s.id, s]))
   const head = (inv: Invoice) => {
     const p = pos.get(inv.id); const c = idx.customers.get(inv.customerId); const br = idx.branches.get(inv.branchId)
@@ -54,10 +57,10 @@ export const SOURCES: Source[] = [
       F('salesman', 'Salesman'), F('salesmanArea', 'Salesman area'), F('branch', 'Branch'), F('so', 'Sales order'),
       F('net', 'Net', 'aed'), F('vat', 'VAT 5%', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('overdueDays', 'Days overdue', 'num')],
     defaults: ['no', 'date', 'customer', 'branch', 'net', 'vat', 'total', 'outstanding', 'status'],
-    rows: idx => { const x = salesCtx(idx); return idx.data.invoices.map(i => {
+    rows: idx => { const x = salesCtx(idx); const soById = byId(idx.data.salesOrders); return idx.data.invoices.map(i => {
       const out = invoiceBalance(i); const c = idx.customers.get(i.customerId)
       return { ...x.head(i), _id: i.id, _open: { kind: 'invoice', id: i.id }, no: i.no, date: i.date, month: month(i.date), dueDate: i.dueDate, customer: c?.name, customerTrn: c?.trn, branch: idx.branches.get(i.branchId)?.name,
-        so: idx.data.salesOrders.find(s => s.id === i.soId)?.no ?? '', net: i.net, vat: i.vat, total: i.total, paid: i.paid, outstanding: out, status: status(out, i.total, i.dueDate), overdueDays: out > 0 ? Math.max(0, daysBetween(i.dueDate, today())) : 0 }
+        so: (i.soId ? soById.get(i.soId) : undefined)?.no ?? '', net: i.net, vat: i.vat, total: i.total, paid: i.paid, outstanding: out, status: status(out, i.total, i.dueDate), overdueDays: out > 0 ? Math.max(0, daysBetween(i.dueDate, today())) : 0 }
     }) },
   },
   {
@@ -71,9 +74,9 @@ export const SOURCES: Source[] = [
       F('cost', 'Cost', 'aed'), F('margin', 'Gross profit', 'aed'), F('marginPct', 'Margin %', 'pct')],
     defaults: ['invoice', 'date', 'customer', 'sku', 'item', 'qty', 'rate', 'amount', 'vat'],
     rows: idx => {
-      const x = salesCtx(idx)
+      const x = salesCtx(idx); const soById = byId(idx.data.salesOrders)
       return idx.data.invoices.flatMap(inv => {
-        const so = idx.data.salesOrders.find(s => s.id === inv.soId)
+        const so = inv.soId ? soById.get(inv.soId) : undefined
         const h = x.head(inv)
         return invoiceLines(idx.data, inv).map((l, n) => {
           const it = idx.items.get(l.sku); const amount = round2(l.qty * l.price); const cost = round2(l.qty * avgCostAsOf(idx, l.sku, inv.date))
@@ -93,11 +96,11 @@ export const SOURCES: Source[] = [
     fields: [F('no', 'Bill'), F('supplierRef', 'Supplier invoice no.'), F('date', 'Date', 'date'), F('month', 'Month'), F('dueDate', 'Due date', 'date'), F('supplier', 'Supplier'), F('supplierTrn', 'Supplier TRN'), F('branch', 'Branch'), F('po', 'Purchase order'), F('kind', 'Type'),
       F('net', 'Net', 'aed'), F('vat', 'Input VAT', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('credits', 'Debit notes', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('hold', 'On hold')],
     defaults: ['no', 'supplierRef', 'date', 'supplier', 'net', 'vat', 'total', 'outstanding', 'status'],
-    rows: idx => idx.data.bills.map(b => {
+    rows: idx => { const poById = byId(idx.data.pos); return idx.data.bills.map(b => {
       const out = billBalance(b); const s = idx.suppliers.get(b.supplierId)
       return { _id: b.id, _open: { kind: 'bill', id: b.id }, no: b.no, supplierRef: b.supplierRef, date: b.date, month: month(b.date), dueDate: b.dueDate, supplier: s?.name, supplierTrn: s?.trn, branch: idx.branches.get(b.branchId)?.name,
-        po: idx.data.pos.find(p => p.id === b.poId)?.no ?? '', kind: b.poId ? 'Stock purchase' : 'Expense', net: b.net, vat: b.vat, total: b.total, paid: b.paid, credits: b.credits ?? 0, outstanding: out, status: b.hold && !b.releasedBy ? 'On hold' : status(out, b.total, b.dueDate), hold: b.hold && !b.releasedBy ? 'Yes' : 'No' }
-    }),
+        po: (b.poId ? poById.get(b.poId) : undefined)?.no ?? '', kind: b.poId ? 'Stock purchase' : 'Expense', net: b.net, vat: b.vat, total: b.total, paid: b.paid, credits: b.credits ?? 0, outstanding: out, status: b.hold && !b.releasedBy ? 'On hold' : status(out, b.total, b.dueDate), hold: b.hold && !b.releasedBy ? 'Yes' : 'No' }
+    }) },
   },
   {
     id: 'po-items', label: 'Purchase order items', module: 'procurement', doc: 'Purchase Order Item', dateField: 'date',
@@ -345,7 +348,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
   let groups: BuilderOut['groups'] = null
   const levels = [spec.groupBy, ...(spec.thenBy ?? [])].filter((k, i, a) => k && fmap.has(k) && a.indexOf(k) === i).map(k => fmap.get(k)!)
   const ordered = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => f.type === 'date' || f.key === 'month' || f.key === 'year' ? a[0].localeCompare(b[0]) : nums[0] ? sum(b[1])[nums[0].key] - sum(a[1])[nums[0].key] : b[1].length - a[1].length)
-  const bucket = (rs: Row[], f: Field) => { const m = new Map<string, Row[]>(); for (const r of rs) { const g = String(r[f.key] ?? '') || '(blank)'; m.set(g, [...(m.get(g) ?? []), r]) } return m }
+  const bucket = (rs: Row[], f: Field) => { const m = new Map<string, Row[]>(); for (const r of rs) { const g = String(r[f.key] ?? '') || '(blank)'; const a = m.get(g); if (a) a.push(r); else m.set(g, [r]) } return m }
   if (spec.groupBy && fmap.has(spec.groupBy)) {
     groups = ordered(fmap.get(spec.groupBy)!, bucket(rows, fmap.get(spec.groupBy)!)).map(([name, rs]) => ({ name, count: rs.length, sums: sum(rs), rows: rs }))
   }

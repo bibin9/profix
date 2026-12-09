@@ -486,7 +486,11 @@ export function avgCostAsOf(idx: Index, sku: string, asOf: string): number {
   const tl = idx.avgTimeline.get(sku)
   let v = idx.items.get(sku)?.cost ?? 0
   if (!tl) return v
-  for (const e of tl) { if (e.date > asOf) break; v = e.avg }
+  // the timeline is in date order (built from the sorted moves): find the first entry after asOf by halving instead of
+  // walking it from the start for every line of every invoice (speed review 9 Dec); the entry before it is the answer
+  let lo = 0, hi = tl.length
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (tl[mid]!.date > asOf) hi = mid; else lo = mid + 1 }
+  if (lo > 0) v = tl[lo - 1]!.avg
   return v
 }
 export function stockAsOf(idx: Index, asOf: string): Map<string, number> {

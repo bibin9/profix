@@ -58,6 +58,25 @@ async function readTransfer(tx: Tx, companyId: string, id: string): Promise<TDoc
   return { ...t.rows[0], lines: l.rows }
 }
 
+/** readTransfer for many transfers at once (the list with ?full=1): two queries in all, each transfer exactly as readTransfer gives it. */
+async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promise<Map<string, TDoc>> {
+  const out = new Map<string, TDoc>()
+  if (!ids.length) return out
+  const t = await tx.query(
+    `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch",
+            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt"
+       FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
+      WHERE t.company_id=$1 AND t.id = ANY($2)`, [companyId, ids])
+  const l = await tx.query<TLine & { transferId: string }>(
+    `SELECT l.transfer_id AS "transferId", l.line_no AS "lineNo", l.sku, i.name, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
+            l.dispatched_qty - l.received_qty AS "inTransit", l.unit_cost AS "unitCost"
+       FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id = ANY($2) ORDER BY l.transfer_id, l.line_no`, [companyId, ids])
+  const lines = new Map<string, TLine[]>()
+  for (const { transferId, ...x } of l.rows) { const a = lines.get(transferId) ?? []; a.push(x as TLine); lines.set(transferId, a) }
+  for (const row of t.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [] })
+  return out
+}
+
 /** The next valid steps for this user on a transfer, so screens show only buttons that will work. */
 function transferActions(p: Principal, t: { status: string; fromBranch: string; toBranch: string }) {
   const post = (p.perms.inventory ?? []).includes('post')
@@ -224,7 +243,10 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/stock-moves', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
-    const q = z.object({ sku: z.string().optional(), wh: z.string().optional(), branch: z.string().optional(), from: dateStr.optional(), to: dateStr.optional(), docId: z.string().optional() }).parse(req.query)
+    // afterId: only the moves after that one, with the count of all of them (stock moves never change once posted), so a
+    // screen refreshing after a save takes what is new instead of every move again
+    const q = z.object({ sku: z.string().optional(), wh: z.string().optional(), branch: z.string().optional(), from: dateStr.optional(), to: dateStr.optional(), docId: z.string().optional(),
+      afterId: z.string().regex(/^\d{1,18}$/).optional() }).parse(req.query)
     if (q.branch) requireBranch(p, q.branch)
     const branches = p.branches === 'all' ? null : p.branches
     const params = [p.companyId, q.sku?.toUpperCase() ?? null, q.wh ?? null, q.branch ?? null, branches, q.docId ?? null]
@@ -238,13 +260,16 @@ export async function inventoryRoutes(app: FastifyInstance) {
         `SELECT m.id, m.move_date AS date, m.sku, i.name, m.wh, w.name AS "whName", m.kind, m.qty_in AS "qtyIn", m.qty_out AS "qtyOut",
                 m.unit_cost AS "unitCost", m.value, m.balance_qty AS "balanceAtWh", m.doc_type AS "docType", m.doc_id AS "docId", m.doc_no AS "docNo", m.batch_no AS "batchNo"
            FROM stock_move m JOIN warehouse w ON w.company_id=m.company_id AND w.id=m.wh JOIN item i ON i.company_id=m.company_id AND i.sku=m.sku
-          WHERE ${where} AND ($7::date IS NULL OR m.move_date >= $7) AND ($8::date IS NULL OR m.move_date <= $8)
-          ORDER BY m.move_date, m.id`, [...params, q.from ?? null, q.to ?? null])).rows
+          WHERE ${where} AND ($7::date IS NULL OR m.move_date >= $7) AND ($8::date IS NULL OR m.move_date <= $8) AND ($9::bigint IS NULL OR m.id > $9)
+          ORDER BY m.move_date, m.id`, [...params, q.from ?? null, q.to ?? null, q.afterId ?? null])).rows
       const receipts = rows.reduce((s, r) => s.plus(r.qtyIn), D(0)), issues = rows.reduce((s, r) => s.plus(r.qtyOut), D(0))
       // cost and value only for those who may see stock value, as on the stock screen (security review B18)
       const cost = seesCost(p)
+      const total = q.afterId ? { total: (await tx.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM stock_move m JOIN warehouse w ON w.company_id=m.company_id AND w.id=m.wh WHERE ${where} AND ($7::date IS NULL OR m.move_date >= $7) AND ($8::date IS NULL OR m.move_date <= $8)`,
+        [...params, q.from ?? null, q.to ?? null])).rows[0]!.n } : {}
       return { opening: D(opening).toFixed(), receipts: receipts.toFixed(), issues: issues.toFixed(), closing: D(opening).plus(receipts).minus(issues).toFixed(),
-        rows: cost ? rows : rows.map(r => ({ ...r, unitCost: null, value: null })) }
+        rows: cost ? rows : rows.map(r => ({ ...r, unitCost: null, value: null })), ...total }
     })
   })
 
@@ -344,7 +369,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      for (const r of rows.slice(0, 300)) { const o = await readTransfer(tx, p.companyId, r.id); if (o) out.push({ ...r, ...o, actions: transferActions(p, o) }) }
+      const docs = await readTransferMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
+      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: transferActions(p, o) }) }
       return [...out, ...rows.slice(300)]
     })
   })
@@ -632,40 +658,57 @@ export async function inventoryRoutes(app: FastifyInstance) {
    * balance, profit and loss, balance sheet, general ledger, chart of accounts balances, cost centres) are built from it,
    * so they show exactly what the server posted.
    */
-  // the number of the document a journal came from (invoice, bill, receipt …), for the Reference column
-  const SOURCE_NO = `CASE j.source_type
-      WHEN 'sales_invoice' THEN (SELECT doc_no FROM sales_invoice x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'purchase_bill' THEN (SELECT doc_no FROM purchase_bill x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'customer_receipt' THEN (SELECT doc_no FROM customer_receipt x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'supplier_payment' THEN (SELECT doc_no FROM supplier_payment x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'delivery_note' THEN (SELECT doc_no FROM delivery_note x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'credit_note' THEN (SELECT doc_no FROM credit_note x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'goods_receipt' THEN (SELECT doc_no FROM goods_receipt x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'transfer_dispatch' THEN (SELECT doc_no FROM transfer x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'transfer_receipt' THEN (SELECT doc_no FROM transfer x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'adjustment' THEN (SELECT doc_no FROM stock_adjustment x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'contra' THEN (SELECT doc_no FROM contra x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'interco_charge' THEN (SELECT doc_no FROM interco_charge x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'interco_netting' THEN (SELECT doc_no FROM interco_netting x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'pos_shift' THEN (SELECT doc_no FROM pos_shift x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'pos_float' THEN (SELECT doc_no FROM pos_shift x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'purchase_return' THEN (SELECT debit_note_no FROM purchase_return x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'advance_application' THEN (SELECT doc_no FROM advance_application x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'pdc' THEN (SELECT doc_no FROM pdc x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'vat_return' THEN (SELECT doc_no FROM vat_return x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      WHEN 'vat_payment' THEN (SELECT doc_no FROM vat_return x WHERE x.company_id=j.company_id AND x.id=j.source_id)
-      ELSE NULL END`
+  // the number of the document a journal came from (invoice, bill, receipt …), for the Reference column: source type, table, number column
+  const SOURCE_DOCS: [string, string, string][] = [
+    ['sales_invoice', 'sales_invoice', 'doc_no'],
+    ['purchase_bill', 'purchase_bill', 'doc_no'],
+    ['customer_receipt', 'customer_receipt', 'doc_no'],
+    ['supplier_payment', 'supplier_payment', 'doc_no'],
+    ['delivery_note', 'delivery_note', 'doc_no'],
+    ['credit_note', 'credit_note', 'doc_no'],
+    ['goods_receipt', 'goods_receipt', 'doc_no'],
+    ['transfer_dispatch', 'transfer', 'doc_no'],
+    ['transfer_receipt', 'transfer', 'doc_no'],
+    ['adjustment', 'stock_adjustment', 'doc_no'],
+    ['contra', 'contra', 'doc_no'],
+    ['interco_charge', 'interco_charge', 'doc_no'],
+    ['interco_netting', 'interco_netting', 'doc_no'],
+    ['pos_shift', 'pos_shift', 'doc_no'],
+    ['pos_float', 'pos_shift', 'doc_no'],
+    ['purchase_return', 'purchase_return', 'debit_note_no'],
+    ['advance_application', 'advance_application', 'doc_no'],
+    ['pdc', 'pdc', 'doc_no'],
+    ['vat_return', 'vat_return', 'doc_no'],
+    ['vat_payment', 'vat_return', 'doc_no'],
+  ]
+  // every source document's number in one list, joined to the journals once (was one lookup per journal: 3 s for a year's ledger)
+  const SOURCE_NOS = SOURCE_DOCS.map(([t, table, col]) => `SELECT '${t}'::text AS source_type, x.id, x.${col} AS no FROM ${table} x WHERE x.company_id=$1`).join(' UNION ALL ')
   app.get('/gl', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
-    const q = z.object({ from: dateStr.optional(), to: dateStr.optional() }).parse(req.query)
-    return (await cq(db, p.companyId,
-      `SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
-              ${SOURCE_NO} AS "sourceNo",
-              json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id) ORDER BY l.id) AS lines
-         FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id
+    // postedSince (a time the screens got from an earlier answer): only the journals posted since then, with the count of
+    // all of them, so a screen refreshing after a save takes what is new instead of the whole ledger again. Journals never
+    // change once posted (append-only in the database), so what the screen holds stays right.
+    const q = z.object({ from: dateStr.optional(), to: dateStr.optional(), postedSince: z.string().datetime({ offset: true }).optional() }).parse(req.query)
+    const sql =
+      `WITH src AS (${SOURCE_NOS}),
+            ln AS (SELECT l.journal_id, json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id) ORDER BY l.id) AS lines
+                     FROM journal_line l WHERE l.company_id=$1 AND ($4::timestamptz IS NULL OR l.journal_id IN (SELECT id FROM journal WHERE company_id=$1 AND posted_at >= $4)) GROUP BY l.journal_id)
+       SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
+              s.no AS "sourceNo", ln.lines
+         FROM journal j JOIN ln ON ln.journal_id=j.id LEFT JOIN src s ON s.source_type=j.source_type AND s.id=j.source_id
         WHERE j.company_id=$1 AND ($2::date IS NULL OR j.journal_date >= $2) AND ($3::date IS NULL OR j.journal_date <= $3)
-        GROUP BY j.company_id, j.id ORDER BY j.journal_date DESC, j.doc_no DESC`, [p.companyId, q.from ?? null, q.to ?? null])).rows
+          AND ($4::timestamptz IS NULL OR j.posted_at >= $4)
+        ORDER BY j.journal_date DESC, j.doc_no DESC`
+    const args = [p.companyId, q.from ?? null, q.to ?? null, q.postedSince ?? null]
+    if (!q.postedSince) return (await cq(db, p.companyId, sql, args)).rows
+    return withCompany(db, p.companyId, async tx => {
+      const rows = (await tx.query(sql, args)).rows
+      const c = await tx.query<{ total: number; asOf: string }>(
+        `SELECT count(*)::int AS total, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "asOf" FROM journal j
+          WHERE j.company_id=$1 AND EXISTS (SELECT 1 FROM journal_line l WHERE l.company_id=j.company_id AND l.journal_id=j.id)`, [p.companyId])
+      return { rows, total: c.rows[0]!.total, asOf: c.rows[0]!.asOf }
+    })
   })
 
   app.get('/trial-balance', async req => {

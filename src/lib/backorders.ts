@@ -39,19 +39,27 @@ export function liveSource(d: Data, s?: BackOrderSource): BackOrderSource | null
 export function demoAllocation(d: Data): Map<string, Map<string, LineAlloc>> {
   const out = new Map<string, Map<string, LineAlloc>>()
   const want: { so: SalesOrder; sku: string; ordered: number; delivered: number; left: number; first: boolean }[] = []
+  // items looked up, not searched for each line (the first one kept, as find picks it)
+  const items = new Map<string, Data['items'][number]>()
+  for (const i of d.items) if (!items.has(i.sku)) items.set(i.sku, i)
   for (const so of d.salesOrders) {
     if (!soReserves(so)) continue
     for (const l of so.lines) {
-      if (!stockItem(d, l.sku)) continue
+      const it = items.get(l.sku)
+      if (!(!!it && !it.kind)) continue
       const delivered = deliveredQty(so, l.sku)
       want.push({ so, sku: l.sku, ordered: l.qty, delivered, left: Math.max(0, l.qty - delivered), first: sourceArrived(d, so.boSources?.[l.sku]) })
     }
   }
   want.sort((a, b) => Number(b.first) - Number(a.first) || a.so.date.localeCompare(b.so.date) || a.so.no.localeCompare(b.so.no))
   const pool = new Map<string, number>()
+  // what is on hand, in one pass over the stock moves instead of one per item and store (speed review 9 Dec), added up in
+  // the same order as balance() does, so each figure is the same
+  const onHand = new Map<string, number>()
+  if (want.length) for (const m of d.movements) { const k = `${m.sku}\u0000${m.wh}`; onHand.set(k, (onHand.get(k) ?? 0) + m.qty) }
   for (const w of want) {
     const k = `${w.sku}|${w.so.wh}`
-    if (!pool.has(k)) pool.set(k, Math.max(0, balance(d, w.sku, w.so.wh)))
+    if (!pool.has(k)) pool.set(k, Math.max(0, onHand.get(`${w.sku}\u0000${w.so.wh}`) ?? 0))
     const allocated = Math.min(w.left, pool.get(k)!)
     pool.set(k, pool.get(k)! - allocated)
     const m = out.get(w.so.id) ?? new Map<string, LineAlloc>()

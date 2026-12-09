@@ -305,7 +305,11 @@ function Balances() {
 /* ---------------- CRM ---------------- */
 function Parties({ type }: { type: 'customers' | 'suppliers' }) {
   const { idx, openDrawer, navigate, can } = useApp()
-  const rows: Row[] = idx.data[type].map(p => ({ _id: p.id, ...p, ...cfRow(idx.data, type === 'customers' ? 'customer' : 'supplier', p.id), balance: type === 'customers' ? idx.data.invoices.filter(i => i.customerId === p.id).reduce((s, i) => s + invoiceBalance(i), 0) : 0 }))
+  // each customer's open balance, adding up their invoices in the same order as before, with the invoices grouped once
+  // instead of searched for each customer (speed review 9 Dec)
+  const invsOf = new Map<string, typeof idx.data.invoices>()
+  if (type === 'customers') for (const i of idx.data.invoices) { const a = invsOf.get(i.customerId); if (a) a.push(i); else invsOf.set(i.customerId, [i]) }
+  const rows: Row[] = idx.data[type].map(p => ({ _id: p.id, ...p, ...cfRow(idx.data, type === 'customers' ? 'customer' : 'supplier', p.id), balance: type === 'customers' ? (invsOf.get(p.id) ?? []).reduce((s, i) => s + invoiceBalance(i), 0) : 0 }))
   const stages = ['Lead', 'Qualified', 'Customer', 'Inactive']
   return (
     <>
