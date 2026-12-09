@@ -1125,8 +1125,12 @@ test('selling: price lists, credit hold and release, part delivery, return with 
   await page.getByTestId('inv-return').click()
   await page.getByTestId('srn-qty-LED-12').fill('1')
   await page.getByTestId('srn-reason').fill('Cracked diffuser')
-  await page.getByTestId('srn-save').click()
-  await expect(page.getByRole('dialog').first()).toContainText('Cracked diffuser')
+  // under a full parallel run the drawer can still be sliding in when Save is clicked and the click is lost; the demo
+  // saves at once, so while the Save button is still there the return has not been made and it is safe to click again
+  await expect(async () => {
+    if (await page.getByTestId('srn-save').isVisible()) await page.getByTestId('srn-save').click()
+    await expect(page.getByRole('dialog').first()).toContainText('Cracked diffuser', { timeout: 2000 })
+  }).toPass({ timeout: 15000 })
   await shot(page, `99-credit-note-${info.project.name}`)
   await page.goto('/#/sales/returns')
   await expect(page.getByRole('cell', { name: 'Cracked diffuser' })).toBeVisible()

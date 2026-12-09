@@ -5,7 +5,7 @@ import { ApplyAdvancePanel } from './Advance'
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { VAT_LABEL, confirmPOOnServer, productWording, cancelPOOnServer, serverSaleLines, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
+import { VAT_LABEL, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -549,10 +549,12 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const afterLine = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0)
   const docDisc = Math.max(0, Number(discount) || 0)
   const sum = discountSummary(lines.map(l => ({ qty: l.qty, list: l.amount ?? 0, disc: l.disc, price: (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) * (afterLine ? (afterLine - docDisc) / afterLine : 1) })), docDisc)
-  const net = sum.net
+  // in the server version the totals are the server's own sum (whole fils, half up), so what is shown is what is saved
+  const preview = server ? serverPreview(lines.map(l => ({ sku: l.sku, qty: l.qty, list: l.amount ?? 0, disc: l.disc })), docDisc, VAT_RATE) : undefined
+  const net = preview ? preview.net : sum.net
   const factor = afterLine ? (afterLine - docDisc) / afterLine : 1
   // VAT as it will be saved: on the server each line's VAT is rounded on its own, so the preview adds them up the same way
-  const vatAmt = server ? round2(serverSaleLines(lines.map(l => ({ sku: l.sku, qty: l.qty, list: l.amount ?? 0, disc: l.disc })), docDisc).reduce((t, l) => t + round2((round2(Number(l.qty) * Number(l.unitPrice)) - Number(l.discount ?? 0)) * VAT_RATE), 0)) : net * VAT_RATE
+  const vatAmt = preview ? preview.vat : net * VAT_RATE
   const cust = d.customers.find(c => c.id === customerId)
   const late = customerId && ctl.creditDays !== 'off' ? overdueInvoices(d, customerId) : []
   const exposure = customerId ? customerExposure(d, customerId) : 0
