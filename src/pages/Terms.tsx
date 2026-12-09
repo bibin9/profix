@@ -7,19 +7,30 @@ import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
-import { docTermsOnServer, partyTermsOnServer, termsOnServer } from '../lib/server'
+import { docTermsOnServer, partyTermsOnServer, termsOnServer, partyAdvanceOnServer, applyPartyAdvanceOnServer } from '../lib/server'
 
 const sTone = (s: string) => (s === 'Paid' ? 'green' : s === 'Overdue' ? 'red' : s === 'Part paid' ? 'amber' : 'blue') as 'green' | 'red' | 'amber' | 'blue'
 
 /** Procurement › Supplier Advances: money paid before the bill, and what is left to recover from later bills. */
 export function SupplierAdvancesPage() {
-  const { idx, act, user, busy, can, openDrawer } = useApp()
+  const { idx, act, user, busy, can, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   const list = [...advances(d)].sort((a, b) => b.date.localeCompare(a.date))
   const [sel, setSel] = useState<string | null>(list.find(a => advLeft(a) > 0)?.id ?? null)
   const [add, setAdd] = useState(false)
   const sups = d.suppliers.filter(s => !s.internal)
-  const [f, setF] = useState({ supplierId: sups[0]?.id ?? '', poId: '', amount: '', recoveryPct: '100', bankAccount: '1110', note: '' })
+  // on the server an advance without an order needs its branch: the one in view, else the user's first
+  const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [f, setF] = useState({ supplierId: sups[0]?.id ?? '', poId: '', amount: '', recoveryPct: '100', bankAccount: '1110', note: '', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
+  const paid = (id: string) => { setAdd(false); setSel(id); setF({ ...f, amount: '', note: '' }) }
+  const pay = () => {
+    if (server) { void serverAct(() => partyAdvanceOnServer('supplier', { partyId: f.supplierId, orderId: f.poId || undefined, branchId: f.branchId, amount: Number(f.amount), recoveryPct: Number(f.recoveryPct), bankAccount: f.bankAccount, note: f.note }),
+      r => `Advance ${r.docNo} paid. It sits in Advances to Suppliers until it is recovered.`).then(r => { if (r) paid(r.id) }); return }
+    let id = ''; if (act(dd => { id = payAdvance(dd, { supplierId: f.supplierId, poId: f.poId, amount: Number(f.amount), recoveryPct: Number(f.recoveryPct), bankAccount: f.bankAccount, note: f.note }, user.id).id }, 'Advance paid. It sits in Advances to Suppliers until it is recovered.')) paid(id)
+  }
+  const recover = (advId: string, billId: string, amount: number) => server
+    ? void serverAct(() => applyPartyAdvanceOnServer('supplier', advId, billId, amount), 'Advance recovered. The bill needs that much less cash.')
+    : act(dd => { recoverAdvance(dd, advId, billId, amount, user.id) }, 'Advance recovered. The bill needs that much less cash.')
   const [amt, setAmt] = useState<Record<string, string>>({})
   const a = list.find(x => x.id === sel)
   const canPay = can('finance', 'post')
@@ -44,10 +55,11 @@ export function SupplierAdvancesPage() {
           <Field label="Against order (optional)"><select value={f.poId} onChange={e => setF({ ...f, poId: e.target.value })} data-testid="adv-po"><option value="">No order: a contract or mobilisation advance</option>{pos.map(p => <option key={p.id} value={p.id}>{p.no} · {fmtAED(p.lines.reduce((s, l) => s + l.qty * l.cost, 0))}</option>)}</select></Field>
           <Field label="Amount (AED)"><input value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} inputMode="decimal" data-testid="adv-amount" /></Field>
           <Field label="Recover from each bill" hint="100% recovers it from the next bill; 20% holds back a fifth of each progress bill"><select value={f.recoveryPct} onChange={e => setF({ ...f, recoveryPct: e.target.value })} data-testid="adv-pct">{[100, 50, 25, 20, 10].map(n => <option key={n} value={n}>{n}%</option>)}</select></Field>
+          {server && !f.poId && myBranches.length > 1 && <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })} data-testid="adv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           <Field label="Paid from"><MasterSelect kind="bank" newOnServer value={f.bankAccount} onChange={v => setF({ ...f, bankAccount: v })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</MasterSelect></Field>
           <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. Mobilisation advance, 10% of subcontract" /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = payAdvance(dd, { supplierId: f.supplierId, poId: f.poId, amount: Number(f.amount), recoveryPct: Number(f.recoveryPct), bankAccount: f.bankAccount, note: f.note }, user.id).id }, 'Advance paid. It sits in Advances to Suppliers until it is recovered.')) { setAdd(false); setSel(id); setF({ ...f, amount: '', note: '' }) } }} data-testid="adv-save">Pay advance</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={pay} data-testid="adv-save">Pay advance</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
 
       {a && <Section title={<>{a.no} · {sup(a.supplierId)} <Badge tone={advLeft(a) > 0 ? 'amber' : 'green'}>{advLeft(a) > 0 ? `${fmtAED(advLeft(a))} to recover` : 'Recovered'}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
@@ -61,7 +73,7 @@ export function SupplierAdvancesPage() {
               { key: 'no', label: 'Bill' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'memo', label: 'For' }, { key: 'total', label: 'Total', type: 'aed' }, { key: 'left', label: 'Left to pay', type: 'aed' },
               { key: 'act', label: 'Recover', noSort: true, noCsv: true, render: r => canPay ? <span className="rem-acts">
                 <input value={amt[String(r._id)] ?? String(r.sug)} onChange={e => setAmt({ ...amt, [String(r._id)]: e.target.value })} inputMode="decimal" aria-label={`Recover from ${r.no}`} style={{ width: 100 }} data-testid={`adv-amt-${r.no}`} />
-                <Btn size="sm" variant="primary" disabled={busy} onClick={() => act(dd => { recoverAdvance(dd, a.id, String(r._id), Number(amt[String(r._id)] ?? r.sug), user.id) }, 'Advance recovered. The bill needs that much less cash.')} data-testid={`adv-recover-${r.no}`}>Recover</Btn>
+                <Btn size="sm" variant="primary" disabled={busy} onClick={() => recover(a.id, String(r._id), Number(amt[String(r._id)] ?? r.sug))} data-testid={`adv-recover-${r.no}`}>Recover</Btn>
                 <button className="link small" onClick={() => openDrawer({ kind: 'bill', id: String(r._id) })}>Open</button></span> : null },
             ]} rows={recoverableBills(d, a).map(b => ({ _id: b.id, no: b.no, date: b.date, memo: b.memo, total: b.total, left: Math.round((b.total - b.paid - (b.credits ?? 0)) * 100) / 100, sug: suggestedRecovery(a, b) }))} empty="No open bills from this supplier yet. When their bill is booked, recover the advance here before paying the rest." />
           </>}

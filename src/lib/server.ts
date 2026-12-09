@@ -5,6 +5,8 @@
    in server mode (see store.act), so nothing is ever kept only in one browser. */
 import type { PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
+import type { SupplierAdvance } from './terms'
+import type { CustomerAdvance } from './books'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import { DEFAULT_UNITS } from './units'
@@ -204,6 +206,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     preturns: safe(api<SPReturn[]>('GET', '/purchase-returns'), []),
     priceLists: safe(api<SPriceList[]>('GET', '/price-lists'), []), terms: safe(api<STerms[]>('GET', '/payment-terms'), []),
     pdcs: safe(api<SPdc[]>('GET', '/pdcs'), []), vatReturns: safe(api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: safe(api<SBankRec[]>('GET', '/bank-recs'), []),
+    sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
@@ -372,11 +375,31 @@ export async function loadServerData(me: Me): Promise<Data> {
   const [landed, landedOpen] = await Promise.all([early.landed, early.landedOpen])
   d.landedCosts = landed.map(mapLanded)
   d.landedReceipts = landedOpen.map(r => ({ id: r.id, no: r.docNo, date: r.date, poId: r.poId }))
+  // supplier and customer advances as their own documents, with what was set against bills and invoices or refunded
+  const [sadvs, cadvs] = await Promise.all([early.sadvs, early.cadvs])
+  d.supplierAdvances = sadvs.map(mapSupplierAdvance)
+  d.customerAdvances = cadvs.map(mapCustomerAdvance)
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- supplier and customer advances ---------------- */
+export interface SAdvance { id: string; docNo: string; kind: 'customer' | 'supplier'; date: string; partyId: string; branchId: string; amount: string; bankAccount: string; recoveryPct: string | null; orderId: string | null; orderNo: string | null
+  ref: string; note: string; postedBy: string | null; left: string; uses: { id: string; kind: 'apply' | 'refund'; docId: string | null; docNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }[] }
+export const mapSupplierAdvance = (a: SAdvance): SupplierAdvance => ({ id: a.id, no: a.docNo, date: a.date, supplierId: a.partyId, ...(a.orderId ? { poId: a.orderId } : {}), amount: n(a.amount), bankAccount: a.bankAccount,
+  recoveryPct: n(a.recoveryPct ?? 100), note: a.note, by: a.postedBy ?? '', recoveries: a.uses.filter(u => u.kind === 'apply').map(u => ({ id: u.id, billId: u.docId ?? '', date: u.date, amount: n(u.amount) })) })
+export const mapCustomerAdvance = (a: SAdvance): CustomerAdvance => ({ id: a.id, no: a.docNo, date: a.date, customerId: a.partyId, amount: n(a.amount), bankAccount: a.bankAccount, ref: a.ref, note: a.note, by: a.postedBy ?? '',
+  ...(a.orderId ? { soId: a.orderId } : {}), applied: a.uses.filter(u => u.kind === 'apply').map(u => ({ id: u.id, invoiceId: u.docId ?? '', date: u.date, amount: n(u.amount) })),
+  refunds: a.uses.filter(u => u.kind === 'refund').map(u => ({ id: u.id, date: u.date, amount: n(u.amount), bankAccount: u.bankAccount ?? '', reason: u.reason })) })
+/** Pay an advance to a supplier, or receive one from a customer. Against an order it takes the order's branch. */
+export const partyAdvanceOnServer = (kind: 'supplier' | 'customer', b: { partyId: string; amount: number; bankAccount: string; branchId?: string; orderId?: string; recoveryPct?: number; ref?: string; note?: string }) =>
+  api<SAdvance>('POST', `/${kind}-advances`, { partyId: b.partyId, amount: dec(b.amount, 2), bankAccount: b.bankAccount, ...(b.orderId ? { orderId: b.orderId } : { branchId: b.branchId }),
+    ...(kind === 'supplier' ? { recoveryPct: b.recoveryPct ?? 100 } : {}), ref: (b.ref ?? '').trim(), note: (b.note ?? '').trim() })
+/** Set part of an advance against one of the party's open bills (supplier) or invoices (customer). */
+export const applyPartyAdvanceOnServer = (kind: 'supplier' | 'customer', id: string, docId: string, amount: number) => api<SAdvance>('POST', `/${kind}-advances/${id}/apply`, { docId, amount: dec(amount, 2) })
+export const refundCustomerAdvanceOnServer = (id: string, b: { amount: number; bankAccount: string; reason: string }) => api<SAdvance>('POST', `/customer-advances/${id}/refund`, { amount: dec(b.amount, 2), bankAccount: b.bankAccount, reason: b.reason.trim() })
 
 /* ---------------- landed cost vouchers ---------------- */
 export interface SLandedReceipt { id: string; docNo: string; date: string; poId: string; poNo: string; supplierId: string; wh: string; branchId: string }
@@ -409,7 +432,7 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
 
 /* ---------------- the general ledger ---------------- */
 interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string }[] }
-const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc' }
+const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc', supplier_advance: 'advance', customer_advance: 'cadvance' }
 /** A server journal as the finance screens use it; the cost centre of a line is its own, else its branch. */
 const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.sourceNo || j.docNo, memo: j.narration,
   source: GL_SOURCE[j.sourceType] ? { kind: GL_SOURCE[j.sourceType]!, id: j.sourceId } : null, ...(j.sourceType === 'manual' ? { manual: true } : {}), cc: j.branchId,
