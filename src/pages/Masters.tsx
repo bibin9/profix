@@ -14,6 +14,41 @@ export const MASTER_NEW: Record<string, { spec: DrawerSpec; perm: [ModuleId, Per
   accounts: { spec: { kind: 'account-new' }, perm: ['finance', 'create'] },
   boms: { spec: { kind: 'bom-new' }, perm: ['manufacturing', 'create'] },
   locations: { spec: { kind: 'warehouse-new' }, perm: ['branches', 'create'] },
+  // menu review 9 Dec: "+ New" on every master card the role may add to; these open their popup over this page
+  units: { spec: { kind: 'unit-new' }, perm: ['inventory', 'create'] },
+  'bank-accounts': { spec: { kind: 'bank-new' }, perm: ['finance', 'create'] },
+}
+/** Masters whose New form lives on their own screen: "+ New" opens that screen with its New form already open.
+ *  testid: the screen's own New button (or, with option, the list whose "+ New …" opens the popup). Every perm must hold,
+ *  the same rule the screen itself uses, so the card never offers a New the screen would not. */
+const MASTER_GO: Record<string, { testid: string; perm: [ModuleId, PermAction][]; option?: string }> = {
+  'payment-terms': { testid: 'pt-new', perm: [['finance', 'post']] },
+  'bank-rules': { testid: 'br-new', perm: [['finance', 'post']] },
+  currencies: { testid: 'fx-cur', option: '__new__', perm: [['finance', 'create'], ['finance', 'post']] },
+  'cost-centre-master': { testid: 'lm-cost_centre-new', perm: [['finance', 'create']] },
+  variants: { testid: 'var-new', perm: [['inventory', 'create']] },
+  categories: { testid: 'lm-item_category-new', perm: [['inventory', 'create']] },
+  'price-lists': { testid: 'pl-new', perm: [['sales', 'create']] },
+  'item-lists': { testid: 'lm-brand-new', perm: [['inventory', 'create']] },
+  employees: { testid: 'emp-new', perm: [['hr', 'create']] },
+  salesmen: { testid: 'sm-new', perm: [['sales', 'create'], ['sales', 'post']] },
+  contacts: { testid: 'con-new', perm: [['crm', 'create']] },
+  places: { testid: 'lm-country-new', perm: [['crm', 'create']] },
+  'own-lists': { testid: 'ol-new', perm: [['settings', 'create']] },
+}
+/** Wait for the screen to draw, then press its New button (or pick "+ New …" in its list). Gives up quietly after 6 s. */
+function pressNewOn(go: { testid: string; option?: string }) {
+  const t0 = Date.now()
+  const tick = () => {
+    const el = document.querySelector<HTMLElement>(`main [data-testid="${go.testid}"]`)
+    if (el && go.option && el instanceof HTMLSelectElement) {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, go.option)
+      el.dispatchEvent(new Event('change', { bubbles: true })); return
+    }
+    if (el && !go.option) { el.click(); return }
+    if (Date.now() - t0 < 6000) setTimeout(tick, 120)
+  }
+  setTimeout(tick, 60)
 }
 
 /** Masters › All Masters, or one group (Sales, Purchase, Inventory…): every master list grouped like Transactions, with how many records each holds. */
@@ -34,7 +69,8 @@ export function MastersHome({ group }: { group?: string }) {
         <Section key={g.id} title={g.label}>
           <div className="ms-grid tx-grid" data-testid={`ms-group-${g.id}`}>
             {mine.map(m => {
-              const nw = MASTER_NEW[m.id]
+              const nw = MASTER_NEW[m.id], go = MASTER_GO[m.id]
+              const canGo = !nw && go && go.perm.every(([mm, a]) => can(mm, a))
               return (
                 <div key={m.id} className="ms-card card" data-testid={`ms-${m.id}`}>
                   <button className="ms-open" onClick={() => navigate({ module: m.module, page: m.page })} data-testid={`ms-open-${m.id}`}>
@@ -42,6 +78,7 @@ export function MastersHome({ group }: { group?: string }) {
                   </button>
                   <p className="small muted">{m.blurb}</p>
                   {nw && can(nw.perm[0], nw.perm[1]) && <button className="link small" onClick={() => openDrawer(nw.spec)} data-testid={`ms-new-${m.id}`}><Plus size={13} /> New</button>}
+                  {canGo && <button className="link small" onClick={() => { navigate({ module: m.module, page: m.page }); pressNewOn(go) }} data-testid={`ms-new-${m.id}`}><Plus size={13} /> New</button>}
                 </div>)
             })}
           </div>

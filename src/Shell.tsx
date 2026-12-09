@@ -5,7 +5,7 @@ import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Database, LayoutGrid, BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText } from 'lucide-react'
 import { Notifications } from './components/Notifications'
-import { companyHidesPage, isAdvanced } from './lib/industry'
+import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
 import { cx, fmtDate } from './lib/util'
@@ -54,27 +54,38 @@ function curIn(route: Route, defaultPage: (m: ModuleId) => string, id: ModuleId)
  * list its master screens, so a master is two clicks away without leaving the menu. The group the current screen
  * belongs to starts open.
  */
-function MasterSubmenu({ variant, here, onGo }: { variant: 'sb' | 'tn'; here: string | null; onGo: (r: Route) => void }) {
+function MasterSubmenu({ variant, here, onGo, edit }: { variant: 'sb' | 'tn'; here: string | null; onGo: (r: Route) => void; edit?: MenuEdit }) {
   const app = useApp()
-  const pages = app.pagesOf('masters')
+  // Edit menu (menu review 9 Dec): the same groups that open in place, every list with its eye, so a click does the same in both modes
+  const pages = edit ? app.allPagesOf('masters') : app.pagesOf('masters')
+  const off = (pg: string) => !!edit && edit.pageHidden('masters', pg)
+  const homeShown = edit || app.pagesOf('masters').some(p => p.id === 'home')
   const masters = pages.map(p => masterById(p.id)).filter(x => !!x)
   const groups = MASTER_GROUPS.filter(g => masters.some(m => m.group === g.id))
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const isOpen = (g: string) => open[g] ?? here === g
   const cur = (m: { module: ModuleId; page: string }) => app.route.module === m.module && (app.route.page ?? app.defaultPage(m.module)) === m.page
   const item = variant === 'sb' ? 'sb-subitem' : 'tn-page', role = variant === 'tn' ? 'menuitem' : undefined
+  const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
   return <>
-    <div className={variant === 'sb' ? 'sb-subrow' : 'tn-row'}>
+    {homeShown && <div className={cx(row, off('home') && 'menu-off')}>
       <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'masters', page: 'home' })} data-testid="mnav-home">{t('All Masters')}</button>
-    </div>
+      {edit && <Eye_ hidden={off('home')} label="All Masters" onClick={() => edit.togglePage('masters', 'home')} testid="eye-masters-home" />}
+    </div>}
     {groups.map(g => {
       const o = isOpen(g.id)
+      const mine = masters.filter(m => m.group === g.id)
+      const gOff = !!edit && mine.every(m => off(m.id))
       return <div key={g.id} className={cx('msub', o && 'open')} data-testid={`mgroup-${g.id}`}>
+        <div className={cx(edit && row, gOff && 'menu-off')}>
         <button role={role} className={cx(item, 'msub-head', here === g.id && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [g.id]: !o }))} data-testid={`mnav-${g.id}`}>
           <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden />{t(g.label)}</button>
+        {edit && <Eye_ hidden={gOff} label={g.label} onClick={() => edit.setPagesHidden('masters', [g.id, ...mine.map(m => m.id)], !gOff)} testid={`eye-masters-${g.id}`} />}
+        </div>
         {o && <div className="msub-list" role={variant === 'tn' ? 'group' : undefined} aria-label={g.label}>
-          {masters.filter(m => m.group === g.id).map(m => <button key={m.id} role={role} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
-            onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-item-${m.id}`}>{t(m.label)}</button>)}
+          {mine.map(m => { const b = <button key={m.id} role={role} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
+            onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-item-${m.id}`}>{t(m.label)}</button>
+            return edit ? <div key={m.id} className={cx(row, off(m.id) && 'menu-off')}>{b}<Eye_ hidden={off(m.id)} label={m.label} onClick={() => edit.togglePage('masters', m.id)} testid={`eye-masters-${m.id}`} /></div> : b })}
         </div>}
       </div>
     })}
@@ -86,10 +97,19 @@ function MasterSubmenu({ variant, here, onGo }: { variant: 'sb' | 'tn'; here: st
  * HR & Payroll, Production & Projects and CRM. Each area opens in place to list its entry screens (only those the
  * company uses and the user may open). The area of the current screen starts open.
  */
-function TxSubmenu({ variant, onGo }: { variant: 'sb' | 'tn'; onGo: (r: Route) => void }) {
+/** Entry screens that need view access to another module as well: letters of credit and trust receipts are kept by Finance. */
+const TX_NEEDS: Record<string, ModuleId> = { 'procurement:lcs': 'finance' }
+function TxSubmenu({ variant, onGo, edit }: { variant: 'sb' | 'tn'; onGo: (r: Route) => void; edit?: MenuEdit }) {
   const app = useApp()
   const rp = app.route.page ?? app.defaultPage(app.route.module)
-  const shown = (m: ModuleId, pg: string) => app.pagesOf(m).some(p => p.id === pg)
+  // Edit menu (menu review 9 Dec): every entry screen is listed, hidden ones greyed with their eye shut
+  // only screens this role may open in a module the company uses (menu review 9 Dec: the storekeeper was offered Journal
+  // Voucher, Payroll Run and the rest, which open "No access"; Work Order opened "Switched off")
+  const co = app.data.company
+  const shown = (m: ModuleId, pg: string) => app.available(m) && !editionHidesPage(co, m, pg) && !serverLacksPage(m, pg) && !companyHidesPage(co, m, pg)
+    && (!TX_NEEDS[`${m}:${pg}`] || app.can(TX_NEEDS[`${m}:${pg}`]!, 'view')) && (edit ? app.allPagesOf(m) : app.pagesOf(m)).some(p => p.id === pg)
+  const off = (m: ModuleId, pg: string) => !!edit && edit.pageHidden(m, pg)
+  const homeShown = edit || app.pagesOf('transactions').some(p => p.id === 'home')
   const txs = TRANSACTIONS.filter(x => shown(x.module, x.page))
   const groups = TX_GROUPS.filter(g => txs.some(x => x.group === g.id))
   const hereTx = txs.find(x => x.module === app.route.module && x.page === rp)
@@ -98,23 +118,36 @@ function TxSubmenu({ variant, onGo }: { variant: 'sb' | 'tn'; onGo: (r: Route) =
   const isOpen = (g: string) => open[g] ?? here === g
   const item = variant === 'sb' ? 'sb-subitem' : 'tn-page', role = variant === 'tn' ? 'menuitem' : undefined
   const approvals = shown('reports', 'approvals')
+  const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
   return <>
-    <div className={variant === 'sb' ? 'sb-subrow' : 'tn-row'}>
+    {homeShown && <div className={cx(row, off('transactions', 'home') && 'menu-off')}>
       <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'transactions', page: 'home' })} data-testid="tnav-home">{t('All Transactions')}</button>
-    </div>
-    {approvals && <div className={variant === 'sb' ? 'sb-subrow' : 'tn-row'}>
+      {edit && <Eye_ hidden={off('transactions', 'home')} label="All Transactions" onClick={() => edit.togglePage('transactions', 'home')} testid="eye-transactions-home" />}
+    </div>}
+    {approvals && <div className={cx(row, off('reports', 'approvals') && 'menu-off')}>
       <button role={role} className={cx(item, app.route.module === 'reports' && rp === 'approvals' && 'active')} onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="tnav-approvals">{t('Approvals')}</button>
+      {edit && <Eye_ hidden={off('reports', 'approvals')} label="Approvals" onClick={() => edit.togglePage('reports', 'approvals')} testid="eye-reports-approvals" />}
     </div>}
     {groups.map(g => {
       const o = isOpen(g.id)
+      const mine = txs.filter(x => x.group === g.id)
+      const gOff = !!edit && mine.every(x => off(x.module, x.page))
+      const allShown = edit || app.pagesOf('transactions').some(p => p.id === g.id)
       return <div key={g.id} className={cx('msub', o && 'open')} data-testid={`tgroup-${g.id}`}>
+        <div className={cx(edit && row, gOff && 'menu-off')}>
         <button role={role} className={cx(item, 'msub-head', here === g.id && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [g.id]: !o }))} data-testid={`tnav-${g.id}`}>
           <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden />{t(g.label)}</button>
+        {edit && <Eye_ hidden={gOff} label={g.label} onClick={() => edit.setGroupHidden([['transactions', g.id], ...mine.map(x => [x.module, x.page] as [ModuleId, string])], !gOff)} testid={`eye-transactions-${g.id}`} />}
+        </div>
         {o && <div className="msub-list" role={variant === 'tn' ? 'group' : undefined} aria-label={g.label}>
+          {allShown && <div className={cx(edit && row, off('transactions', g.id) && 'menu-off')}>
           <button role={role} className={cx(item, 'msub-item', app.route.module === 'transactions' && rp === g.id && 'active')} onClick={() => onGo({ module: 'transactions', page: g.id })} data-testid={`tnav-all-${g.id}`}>{t('All')} {t(g.label)}</button>
-          {txs.filter(x => x.group === g.id).map(x => { const cur = hereTx?.id === x.id
-            return <button key={x.id} role={role} className={cx(item, 'msub-item', cur && 'active')} aria-current={cur ? 'page' : undefined}
-              onClick={() => onGo({ module: x.module, page: x.page })} data-testid={`tnav-item-${x.id}`}>{t(x.label)}</button> })}
+          {edit && <Eye_ hidden={off('transactions', g.id)} label={`All ${g.label}`} onClick={() => edit.togglePage('transactions', g.id)} testid={`eye-transactions-all-${g.id}`} />}
+          </div>}
+          {mine.map(x => { const cur = hereTx?.id === x.id
+            const b = <button key={x.id} role={role} className={cx(item, 'msub-item', cur && 'active')} aria-current={cur ? 'page' : undefined}
+              onClick={() => onGo({ module: x.module, page: x.page })} data-testid={`tnav-item-${x.id}`}>{t(x.label)}</button>
+            return edit ? <div key={x.id} className={cx(row, off(x.module, x.page) && 'menu-off')}>{b}<Eye_ hidden={off(x.module, x.page)} label={x.label} onClick={() => edit.togglePage(x.module, x.page)} testid={`eye-tx-${x.id}`} /></div> : b })}
         </div>}
       </div>
     })}
@@ -183,7 +216,7 @@ export function Sidebar({ mobile, onNavigate }: { mobile?: boolean; onNavigate?:
                     </button>
                     {open && !collapsed && (
                       <div className="sb-sub">
-                        {id === 'masters' && !editing ? <MasterSubmenu variant="sb" here={here} onGo={r => { navigate(r); onNavigate?.() }} /> : id === 'transactions' && !editing ? <TxSubmenu variant="sb" onGo={r => { navigate(r); onNavigate?.() }} /> : (() => { const f = editing ? null : fold(id, kids, here, false); const list = f ? [...f.main, ...(f.shown ? f.more : [])] : kids; return <>{list.map((p, pi) => {
+                        {id === 'masters' ? <MasterSubmenu variant="sb" here={here} onGo={r => { navigate(r); onNavigate?.() }} edit={editing ? me : undefined} /> : id === 'transactions' ? <TxSubmenu variant="sb" onGo={r => { navigate(r); onNavigate?.() }} edit={editing ? me : undefined} /> : (() => { const f = editing ? null : fold(id, kids, here, false); const list = f ? [...f.main, ...(f.shown ? f.more : [])] : kids; return <>{list.map((p, pi) => {
                           const cur = here === p.id
                           const hd = reportHead(id, p.id, list[pi - 1]?.id)
                           const off = editing && me.pageHidden(id, p.id)
@@ -233,8 +266,15 @@ function useMenuEdit() {
   const pages = (id: ModuleId) => (editing ? app.allPagesOf(id) : app.pagesOf(id))
   const hiddenCount = prefs.hidden.length + (prefs.hiddenPages ?? []).length
   const setEditing = (on: boolean) => setPrefs(p => ({ ...p, menuEdit: on }))
-  return { editing, modHidden, pageHidden, toggleMod, togglePage, mods, pages, hiddenCount, setEditing }
+  /** Hide or show several screens at once: a whole Masters or Transactions group from its heading's eye. */
+  const setGroupHidden = (keys: [ModuleId, string][], hide: boolean) => setPrefs(p => {
+    const ks = keys.map(([m, pg]) => `${m}:${pg}`), cur = (p.hiddenPages ?? []).filter(x => !ks.includes(x))
+    return { ...p, hiddenPages: hide ? [...cur, ...ks] : cur }
+  })
+  const setPagesHidden = (id: ModuleId, pgs: string[], hide: boolean) => setGroupHidden(pgs.map(pg => [id, pg]), hide)
+  return { editing, modHidden, pageHidden, toggleMod, togglePage, mods, pages, hiddenCount, setEditing, setGroupHidden, setPagesHidden }
 }
+type MenuEdit = ReturnType<typeof useMenuEdit>
 function Eye_({ hidden, label, onClick, testid }: { hidden: boolean; label: string; onClick: () => void; testid?: string }) {
   return <button className={cx('menu-eye', hidden && 'off')} onClick={e => { e.stopPropagation(); onClick() }} aria-pressed={!hidden} aria-label={`${hidden ? 'Show' : 'Hide'} ${label}`} title={`${hidden ? 'Show' : 'Hide'} ${label}`} data-testid={testid}>{hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
 }
@@ -545,9 +585,9 @@ export function TopNav() {
                       <div key={id} className={cx('tn-col', modOff && 'menu-off')}>
                         <div className="tn-row"><button role="menuitem" className={cx('tn-mod', curIn(route, app.defaultPage, id) !== null && 'active')} onClick={() => go({ module: id })}>{MODULE_ICON[id]}{t(m.label)}</button>
                           {me.editing && m.optional && <Eye_ hidden={modOff} label={m.label} onClick={() => me.toggleMod(id)} testid={`eye-${id}`} />}</div>
-                        {!modOff && id === 'masters' && !me.editing && <MasterSubmenu variant="tn" here={curIn(route, app.defaultPage, id)} onGo={go} />}
-                        {!modOff && id === 'transactions' && !me.editing && <TxSubmenu variant="tn" onGo={go} />}
-                        {!modOff && !((id === 'masters' || id === 'transactions') && !me.editing) && (() => { const all = menuPages(id, me.pages(id)); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
+                        {!modOff && id === 'masters' && <MasterSubmenu variant="tn" here={curIn(route, app.defaultPage, id)} onGo={go} edit={me.editing ? me : undefined} />}
+                        {!modOff && id === 'transactions' && <TxSubmenu variant="tn" onGo={go} edit={me.editing ? me : undefined} />}
+                        {!modOff && !(id === 'masters' || id === 'transactions') && (() => { const all = menuPages(id, me.pages(id)); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                           <button role="menuitem" className={cx('tn-page', here === p.id && 'active')} onClick={() => go(pageRoute(id, p.id))}>{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</button>
                           {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}</div></Fragment> })}
                           {f && f.more.length > 0 && <div className="tn-row"><button className="tn-page menu-more" onClick={f.toggle} aria-expanded={f.shown} data-testid={`more-${id}`}>{f.shown ? t('Fewer') : `${t('More')} (${f.more.length})`}</button></div>}</> })()}
