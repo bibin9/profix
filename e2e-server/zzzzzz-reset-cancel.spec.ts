@@ -271,7 +271,7 @@ test('warehouse: packing a delivery has Reset and Cancel', async ({ page }) => {
   await expect(page.getByTestId('pkg-save')).toHaveCount(0)
 })
 
-test('owner: a new inter-company charge has Reset beside Cancel and Raise charge', async ({ page }) => {
+test('owner: a new inter-company charge has Raise charge, Reset and Cancel in the same order as every panel', async ({ page }) => {
   await signIn(page, 'layla')
   // a sister company the Owner may post to, made here if the group has none yet
   const g = await (await page.request.get('/api/interco')).json() as { companies: { actions: string[] }[] }
@@ -282,7 +282,7 @@ test('owner: a new inter-company charge has Reset beside Cancel and Raise charge
   await nw.click()
   await page.getByTestId('icx-memo').fill(MARK)
   await page.getByTestId('icx-net').fill('100')
-  await expect(page.locator('.modal-actions').first().locator('button')).toHaveText(['Cancel', 'Reset', 'Raise charge'])
+  await expect(page.locator('.modal-actions').first().locator('button')).toHaveText(['Raise charge', 'Reset', 'Cancel']) // the same order as every side panel: Save, Reset, Cancel (9 Dec)
   await page.getByTestId('form-reset').click()
   await page.getByTestId('reset-yes').click()
   await expect(page.getByTestId('icx-memo')).toHaveValue('')

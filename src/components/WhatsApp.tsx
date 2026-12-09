@@ -106,8 +106,8 @@ export function WhatsAppSend({ draft, onClose, onSent }: { draft: WaDraft; onClo
           {sent ? <>
             {sent.status === 'Failed' && <Btn onClick={() => setSentId(null)} data-testid="wa-retry">Change number</Btn>}
             <Btn variant="primary" onClick={onClose} data-testid="wa-close">Done</Btn></>
-            : <><Btn onClick={onClose}>Cancel</Btn>
-              <Btn variant="primary" icon={<Send size={15} />} disabled={!canSend} onClick={send} data-testid="wa-send">{cloud ? 'Send on WhatsApp' : 'Open in WhatsApp'}</Btn></>}
+            : <><Btn variant="primary" icon={<Send size={15} />} disabled={!canSend} onClick={send} data-testid="wa-send">{cloud ? 'Send on WhatsApp' : 'Open in WhatsApp'}</Btn>
+              <Btn onClick={onClose}>Cancel</Btn></>}
         </div>
       </div>
     </div>, document.body)

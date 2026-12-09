@@ -166,3 +166,29 @@ test('quick reloads: refreshing over and over waits when the server says too man
   await shot(page, 'gapfix-f3-still-signed-in-after-reloads')
   test.info().annotations.push({ type: 'refused then retried', description: String(refused) })
 })
+
+test('one button order everywhere: popups put Save first and Cancel last, as the side panels do (Save, Reset, Cancel)', async ({ page }) => {
+  await signIn(page, 'layla')
+  const lastIsCancel = async (name: string) => {
+    const btns = (await page.locator('.modal-actions').last().locator('button').allInnerTexts()).map(t => t.trim())
+    expect(btns.at(-1), `${name}: ${btns.join(', ')}`).toBe('Cancel')
+    expect(btns.indexOf('Cancel')).toBe(btns.length - 1)
+    await shot(page, `gapfix-g7-${name}`)
+    await page.keyboard.press('Escape')
+  }
+  // the side panel: Save, Reset, Cancel
+  await page.goto('/#/sales/invoices')
+  await page.locator('main').getByRole('button', { name: 'New invoice', exact: true }).first().click()
+  const foot = (await page.locator('aside.drawer').last().locator('.drawer-foot button').allInnerTexts()).map(t => t.trim())
+  expect(foot.slice(-2)).toEqual(['Reset', 'Cancel'])
+  // a "+ New" popup over it
+  await page.getByTestId('so-currency').selectOption('__new__')
+  await expect(page.locator('.modal')).toContainText('New currency')
+  await lastIsCancel('new-currency-over-invoice')
+  await page.keyboard.press('Escape')
+  // a popup form on a screen
+  await page.goto('/#/sales/price-lists')
+  await page.locator('main').getByRole('button', { name: 'New price list', exact: true }).first().click()
+  await expect(page.locator('.modal')).toContainText('New price list')
+  await lastIsCancel('new-price-list')
+})

@@ -1,4 +1,4 @@
-import { createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
+import { Children, Fragment, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
@@ -183,10 +183,20 @@ export function Modal({ title, children, onClose, actions, onEscape }: { title: 
       <div className="modal" role="alertdialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         <div className="modal-body">{children}</div>
-        <div className="modal-actions">{actions}</div>
+        <div className="modal-actions">{saveFirst(actions)}</div>
       </div>
     </div>
   )
+}
+
+/** One button order on every popup and panel (owner's choice, 9 Dec): Save first, then Reset, then Cancel last.
+ *  A popup whose buttons were written Cancel-first gets its Cancel moved to the end. */
+function saveFirst(actions: ReactNode): ReactNode {
+  if (!isValidElement<{ children?: ReactNode }>(actions) || actions.type !== Fragment) return actions
+  const kids = Children.toArray(actions.props.children)
+  const isCancel = (k: ReactNode) => isValidElement<{ children?: ReactNode }>(k) && k.props.children === 'Cancel'
+  if (!kids.some(isCancel)) return actions
+  return <>{kids.filter(k => !isCancel(k))}{kids.filter(isCancel)}</>
 }
 
 export function Field({ label, children, hint, wide, required }: { label: string; children: ReactNode; hint?: ReactNode; wide?: boolean; required?: boolean }) {
