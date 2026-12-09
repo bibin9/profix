@@ -458,6 +458,8 @@ export interface Asset {
 /** Employee expense claim: petty spends paid personally, approved and reimbursed. */
 export interface ExpenseClaim {
   id: string; no: string; empId: string; date: string; lines: { account: string; description: string; amount: number; vat: number }[]
+  /** Server books: the employee's name and branch come with the claim (the employee list is HR's). */
+  empName?: string; branchId?: string
   status: 'Submitted' | 'Approved' | 'Rejected' | 'Paid'; decidedBy?: string; decidedOn?: string; note?: string; paidOn?: string; bankAccount?: string; journalId?: string
 }
 export interface BankRec { statementDate: string; statementBalance: number; cleared: string[] }

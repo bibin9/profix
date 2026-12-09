@@ -340,3 +340,82 @@ test.describe('amortization on the server', () => {
     await shot(page, 'srv-amz-04-no-access')
   })
 })
+
+/* ---------------- Expense claims ---------------- */
+test.describe('expense claims on the server', () => {
+  let emp = '', empName = '', claimNo = ''
+  test('HR: the employee list is filled; submits taxi and a parking tax invoice for a Dubai employee', async ({ page }) => {
+    await signIn(page, 'mariam')
+    const M = new Date().toISOString().slice(0, 7), u = uniq()
+    empName = `Ravi Menon ${u}`
+    emp = (await apiPost<{ id: string }>(page, '/employees', { name: empName, nationality: 'Indian', department: 'Sales', designation: 'Sales Executive', branchId: 'BR-DXB', joinDate: `${M}-01`, basic: '4000', housing: '1000', transport: '500',
+      visaExpiry: '2027-10-01', eidNo: `784-1991-12${String(Date.now()).slice(-5)}-1`, eidExpiry: '2027-10-01', passportNo: `P${u}`, passportExpiry: '2030-01-01', laborCardNo: `1000000${String(Date.now()).slice(-7)}`, payMethod: 'cash', leaveBalance: 0 })).id
+    await page.goto('/#/hr/claims')
+    await page.getByTestId('claim-new').click()
+    await expect(page.getByTestId('claim-emp').locator('option', { hasText: empName })).toHaveCount(1)
+    await page.getByTestId('claim-emp').selectOption(emp)
+    await page.getByTestId('claim-desc-0').fill('Taxi to customs')
+    await page.getByTestId('claim-acc-0').selectOption('6200')
+    await page.getByTestId('claim-amt-0').fill('85')
+    await page.getByRole('button', { name: 'Add line' }).click()
+    await page.getByTestId('claim-desc-1').fill('Parking')
+    await page.getByTestId('claim-acc-1').selectOption('6700')
+    await page.getByTestId('claim-amt-1').fill('40')
+    await page.getByTestId('claim-vat-1').check()
+    await expect(page.locator('.drawer')).toContainText('127.00')
+    await shot(page, 'srv-exc-01-new-claim')
+    await page.getByTestId('claim-save').click()
+    await okToast(page, 'Claim submitted for approval')
+    await noServerRefusal(page)
+    // the claim opens; HR cannot approve or pay
+    await expect(page.locator('.drawer')).toContainText(empName)
+    await expect(page.getByTestId('claim-approve')).toHaveCount(0)
+    await expect(page.getByTestId('claim-pay')).toHaveCount(0)
+    claimNo = (await page.locator('.drawer h2, .drawer .drawer-title').first().innerText()).match(/EXC-[\w-]+/)?.[0] ?? ''
+    expect(claimNo).toMatch(/^EXC-/)
+    await shot(page, 'srv-exc-02-submitted')
+  })
+
+  test('finance: approves (the expense is booked), then reimburses from the bank; each button goes once used', async ({ page }) => {
+    await signIn(page, 'arjun')
+    await page.goto('/#/hr/claims')
+    await expect(page.getByTestId('claim-new')).toHaveCount(0) // Finance decides, HR raises
+    await page.locator('main').getByText(claimNo).click()
+    await expect(page.locator('.drawer')).toContainText(empName)
+    await expect(page.getByTestId('claim-pay')).toHaveCount(0) // only once approved
+    await page.getByTestId('claim-approve').click()
+    await okToast(page, `${claimNo} approved`)
+    await expect(page.getByTestId('claim-approve')).toHaveCount(0)
+    await expect(page.getByTestId('claim-reject')).toHaveCount(0)
+    await expect(page.locator('.drawer .postings')).toContainText('2310')
+    await shot(page, 'srv-exc-03-approved')
+    await page.getByTestId('claim-bank').selectOption('1110')
+    await page.getByTestId('claim-pay').click()
+    await okToast(page, `${claimNo} reimbursed`)
+    await expect(page.getByTestId('claim-pay')).toHaveCount(0)
+    await expect(page.locator('.drawer')).toContainText('Paid')
+    await shot(page, 'srv-exc-04-paid')
+  })
+
+  test('finance: rejecting needs a reason', async ({ page }) => {
+    await signIn(page, 'layla')
+    const c = await apiPost<{ id: string; no: string }>(page, '/expense-claims', { empId: emp, lines: [{ account: '6700', description: 'Dinner with friends', amount: '300' }] })
+    await page.goto('/#/hr/claims')
+    await page.locator('main').getByText(c.no).click()
+    await page.getByTestId('claim-reject').click()
+    await expect(page.locator('.toast').last()).toContainText('Say why the claim is rejected')
+    await page.getByTestId('claim-note').fill('Not a business expense')
+    await page.getByTestId('claim-reject').click()
+    await okToast(page, `${c.no} rejected`)
+    await expect(page.locator('.drawer')).toContainText('Rejected: Not a business expense')
+    await expect(page.getByTestId('claim-approve')).toHaveCount(0)
+    await shot(page, 'srv-exc-05-rejected')
+  })
+
+  test('sales and warehouse: no claims and no access', async ({ page }) => {
+    for (const who of ['aisha', 'yousuf']) {
+      await signIn(page, who)
+      expect((await page.request.get('/api/expense-claims')).status(), who).toBe(403)
+    }
+  })
+})

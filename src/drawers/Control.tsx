@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
-import { Btn, Actions } from './common'
+import { Btn, Actions, Postings } from './common'
 import { History } from '../components/Approvals'
 import { WorkflowBar } from '../components/Customize'
 import { addAsset, disposeAsset, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, submitClaim, decideClaim, payClaim } from '../lib/control'
 import { ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2 } from '../lib/util'
+import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer } from '../lib/server'
 
 export function AssetView({ id }: { id: string }) {
   const { idx, act, user, busy, openDrawer } = useApp()
@@ -67,12 +68,14 @@ export function AssetNew() {
 }
 
 export function ClaimView({ id }: { id: string }) {
-  const { idx, act, user, busy, openDrawer } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct, can } = useApp()
   const [note, setNote] = useState('')
   const [bank, setBank] = useState<string>(ACC.cash)
   const c = (idx.data.claims ?? []).find(x => x.id === id)
   if (!c) return <Drawer title="Claim not found"><p>This claim no longer exists.</p></Drawer>
-  const emp = idx.data.employees.find(e => e.id === c.empId)
+  const emp = idx.data.employees.find(e => e.id === c.empId) ?? (c.empName ? { name: c.empName, branchId: c.branchId ?? '' } : undefined)
+  const decide = (approve: boolean, ok: string) => server ? void serverAct(() => decideClaimOnServer(c.id, approve, note), ok) : act(d => decideClaim(d, c.id, approve, user.id, note), ok)
+  const pay = () => server ? void serverAct(() => payClaimOnServer(c.id, bank), `${c.no} reimbursed.`) : act(d => payClaim(d, c.id, bank, user.id), `${c.no} reimbursed.`)
   const name = (u?: string) => idx.data.users?.find(x => x.id === u)?.name ?? u ?? ''
   const vat = round2(c.lines.reduce((s, l) => s + l.vat, 0))
   const steps = [{ label: 'Submitted', sub: fmtDate(c.date), state: 'done' as const },
@@ -82,9 +85,9 @@ export function ClaimView({ id }: { id: string }) {
     <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{emp?.name} · {fmtDate(c.date)}</>} head={c.status === 'Rejected' ? undefined : <DocStepper steps={steps} />}
       aside={<AsideBlock title="Claim"><AsideRow label="Expenses">{fmtAED(claimTotal(c) - vat)}</AsideRow><AsideRow label="VAT recoverable">{fmtAED(vat)}</AsideRow><AsideRow label="Total">{fmtAED(claimTotal(c))}</AsideRow>{c.decidedBy ? <AsideRow label="Decided by">{name(c.decidedBy)}</AsideRow> : null}</AsideBlock>}
       footer={c.status === 'Submitted' || c.status === 'Approved' ? <Actions>
-        {c.status === 'Submitted' && <><Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => act(d => decideClaim(d, c.id, false, user.id, note), `${c.no} rejected.`)} data-testid="claim-reject">Reject</Btn>
-          <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => decideClaim(d, c.id, true, user.id, note), `${c.no} approved. The expense is booked and ${fmtAED(claimTotal(c))} is owed to ${emp?.name}.`)} data-testid="claim-approve">Approve</Btn></>}
-        {c.status === 'Approved' && <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => payClaim(d, c.id, bank, user.id), `${c.no} reimbursed.`)} data-testid="claim-pay">Reimburse {fmtAED(claimTotal(c))}</Btn>}
+        {c.status === 'Submitted' && <><Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => decide(false, `${c.no} rejected.`)} data-testid="claim-reject">Reject</Btn>
+          <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => decide(true, `${c.no} approved. The expense is booked and ${fmtAED(claimTotal(c))} is owed to ${emp?.name}.`)} data-testid="claim-approve">Approve</Btn></>}
+        {c.status === 'Approved' && <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={pay} data-testid="claim-pay">Reimburse {fmtAED(claimTotal(c))}</Btn>}
       </Actions> : undefined}>
       <WorkflowBar doctype="claim" id={c.id} />
       {c.status === 'Rejected' && <p className="banner warn small">Rejected: {c.note}</p>}
@@ -92,6 +95,7 @@ export function ClaimView({ id }: { id: string }) {
         <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{fmtAED(l.amount)}</td><td className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
       {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Receipt missing, not a business expense…" data-testid="claim-note" /></Field>}
       {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
+      {server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected' && <Postings sourceId={c.id} />}
       {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>See the expense journal</button></p>}
       <KV items={[['Employee', emp?.name ?? ''], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} />
       <History docId={c.id} />
@@ -100,24 +104,35 @@ export function ClaimView({ id }: { id: string }) {
 }
 
 export function ClaimNew() {
-  const { idx, act, user, busy, openDrawer } = useApp()
-  const emps = idx.data.employees.filter(e => e.status !== 'Left')
-  const exp = idx.data.accounts.filter(a => a.type === 'Expense' && !['5000', '5100', '6900', '6950', '6960'].includes(a.code))
+  const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
+  // server books: the employees HR may claim for come from the server (the demo keeps them in the data)
+  const [srvEmps, setSrvEmps] = useState<{ id: string; name: string }[] | null>(null)
+  const emps = server ? srvEmps ?? [] : idx.data.employees.filter(e => e.status !== 'Left')
+  const exp = idx.data.accounts.filter(a => a.type === 'Expense' && (server ? !a.system : !['5000', '5100', '6900', '6950', '6960'].includes(a.code)))
   const [empId, setEmp] = useState(emps[0]?.id ?? '')
+  useEffect(() => {
+    if (!server) return
+    let live = true
+    void claimEmployeesOnServer().then(r => { if (!live) return; setSrvEmps(r); setEmp(e => e || r[0]?.id || '') }, () => { if (live) setSrvEmps([]) })
+    return () => { live = false }
+  }, [server])
   const [lines, setLines] = useState([{ account: '6200', description: '', amount: '', withVat: false }])
   const set = (i: number, k: string, v: string | boolean) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
   const total = round2(lines.reduce((s, l) => s + (Number(l.amount) || 0) * (l.withVat ? 1.05 : 1), 0))
-  const save = () => { let id = ''; if (act(d => { id = submitClaim(d, { empId, lines: lines.map(l => ({ ...l, amount: Number(l.amount) || 0 })) }, user.id).id }, 'Claim submitted for approval.')) openDrawer({ kind: 'claim', id }, true) }
+  const save = () => {
+    if (server) { void serverAct(() => claimOnServer({ empId, lines: lines.map(l => ({ ...l, amount: Number(l.amount) || 0 })) }), 'Claim submitted for approval.').then(r => { if (r) openDrawer({ kind: 'claim', id: r.id }, true) }); return }
+    let id = ''; if (act(d => { id = submitClaim(d, { empId, lines: lines.map(l => ({ ...l, amount: Number(l.amount) || 0 })) }, user.id).id }, 'Claim submitted for approval.')) openDrawer({ kind: 'claim', id }, true)
+  }
   return (
     <Drawer wide title="New expense claim" subtitle="One line per receipt. Tick VAT when the receipt is a tax invoice, so the 5% can be recovered."
       footer={<Actions><span>Total {fmtAED(total)}</span><Btn perm={['hr', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="claim-save">Submit claim</Btn></Actions>}>
-      <Field label="Employee"><select value={empId} onChange={e => setEmp(e.target.value)} data-testid="claim-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+      <Field label="Employee" hint={server && srvEmps && !srvEmps.length ? 'No current employees in your branches yet: add them under HR › Employees.' : undefined}><select value={empId} onChange={e => setEmp(e.target.value)} data-testid="claim-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
       <table className="dt jv-table"><thead><tr><th>What for</th><th>Account</th><th className="num">Amount (before VAT)</th><th>Tax invoice</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
           <td><input value={l.description} onChange={e => set(i, 'description', e.target.value)} placeholder="Taxi to customs" data-testid={`claim-desc-${i}`} aria-label={`Description line ${i + 1}`} /></td>
-          <td><select value={l.account} onChange={e => set(i, 'account', e.target.value)} aria-label={`Account line ${i + 1}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
+          <td><select value={l.account} onChange={e => set(i, 'account', e.target.value)} aria-label={`Account line ${i + 1}`} data-testid={`claim-acc-${i}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>
           <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.amount} onChange={e => set(i, 'amount', e.target.value)} data-testid={`claim-amt-${i}`} aria-label={`Amount line ${i + 1}`} /></td>
-          <td><input type="checkbox" checked={l.withVat} onChange={e => set(i, 'withVat', e.target.checked)} aria-label={`VAT line ${i + 1}`} /></td>
+          <td><input type="checkbox" checked={l.withVat} onChange={e => set(i, 'withVat', e.target.checked)} aria-label={`VAT line ${i + 1}`} data-testid={`claim-vat-${i}`} /></td>
           <td>{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
       <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', description: '', amount: '', withVat: false }])}><Plus size={13} /> Add line</button>
     </Drawer>

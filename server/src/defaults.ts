@@ -42,6 +42,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?
   { code: '2200', name: 'VAT Output (Payable)', type: 'Liability', purpose: 'vat_out' },
   { code: '2210', name: 'VAT Due to FTA', type: 'Liability', purpose: 'vat_due' },
   { code: '2300', name: 'Salaries Payable', type: 'Liability', purpose: 'salaries_payable' },
+  { code: '2310', name: 'Expense Claims Payable', type: 'Liability', purpose: 'claims_payable' },
   { code: '2400', name: 'End-of-Service Provision', type: 'Liability', purpose: 'eosb_provision' },
   { code: '3000', name: 'Share Capital', type: 'Equity', purpose: 'capital' },
   { code: '3100', name: 'Opening Balance Equity', type: 'Equity', purpose: 'opening' },
