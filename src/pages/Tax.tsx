@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, type SVatReturn } from '../lib/server'
+import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -245,8 +245,13 @@ export function CorporateTaxPage() {
 /* ---------------- opening balances ---------------- */
 const blank = (): OpeningInput => ({ date: today(), accounts: [], invoices: [], bills: [] })
 export function OpeningBalancesPage() {
-  const { idx, act, user, busy, toast } = useApp()
+  const { idx, act, user, busy, toast, server, serverAct, prefs, branchesAllowed } = useApp()
   const [p, setP] = useState<OpeningInput>(blank)
+  // the server keeps what was posted; the batches are read from it (full test, 9 Dec)
+  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [branchId, setBranchId] = useState(() => prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '')
+  const [srvBatches, setSrvBatches] = useState<SOpeningBatch[]>([])
+  useEffect(() => { if (server) openingBatchesOnServer().then(setSrvBatches, () => setSrvBatches([])) }, [server, idx.data])
   const [paste, setPaste] = useState<{ kind: 'customer' | 'supplier'; text: string } | null>(null)
   const accounts = idx.data.accounts.filter(a => ![ACC.ar, ACC.ap, ACC.inventory, ACC.opening, ACC.grni, ACC.transit].includes(a.code as '1200'))
   const chk = openingCheck(p)
@@ -271,7 +276,7 @@ export function OpeningBalancesPage() {
       <table className="dt line-table"><thead><tr><th>{kind === 'customer' ? 'Customer' : 'Supplier'}</th><th>{kind === 'customer' ? 'Invoice no.' : 'Supplier invoice no.'} <span className="muted small">(optional)</span></th><th>Date</th><th>Due</th><th className="num">{kind === 'customer' ? 'Receivable, Dr (AED)' : 'Payable, Cr (AED)'}</th><th aria-label="Remove" /></tr></thead><tbody>
         {list.length === 0 && <tr><td colSpan={6} className="empty-cell">None yet. Add a row, add every {kind} at once, or paste from a spreadsheet.</td></tr>}
         {list.map((r, i) => { const pid = 'customerId' in r ? r.customerId : (r as { supplierId: string }).supplierId; return <tr key={i}>
-          <td><select value={pid} onChange={e => upd(i, kind === 'customer' ? { customerId: e.target.value } : { supplierId: e.target.value })} data-testid={`ob-${kind}-party-${i}`} className={cx(!pid && 'bad')}><option value="">Choose…</option>{parties.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
+          <td><MasterSelect kind={kind} newOnServer noOpen value={pid} onChange={v => upd(i, kind === 'customer' ? { customerId: v } : { supplierId: v })} testid={`ob-${kind}-party-${i}`} className={cx(!pid && 'bad')}><option value="">Choose…</option>{parties.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</MasterSelect></td>
           <td><input value={r.ref} onChange={e => upd(i, { ref: e.target.value })} data-testid={`ob-${kind}-ref-${i}`} /></td>
           <td><input type="date" value={r.date} onChange={e => upd(i, { date: e.target.value })} /></td>
           <td><input type="date" value={r.dueDate} onChange={e => upd(i, { dueDate: e.target.value })} /></td>
@@ -280,12 +285,16 @@ export function OpeningBalancesPage() {
       </tbody></table>
     )
   }
-  const post = () => { let no = ''; if (act(d => { no = postOpeningBalances(d, p, user.id).no }, () => `${no} posted. Customers and suppliers now show their opening balances.`)) setP(blank()) }
+  const post = () => {
+    if (server) { void serverAct(() => openingBalancesOnServer({ ...p, branchId }), r => `${r.no} posted. Customers and suppliers now show their opening balances.`).then(r => { if (r) { setP(blank()); void openingBatchesOnServer().then(setSrvBatches, () => {}) } }); return }
+    let no = ''; if (act(d => { no = postOpeningBalances(d, p, user.id).no }, () => `${no} posted. Customers and suppliers now show their opening balances.`)) setP(blank())
+  }
   return (
     <div>
       <PageHeader title="Opening Balances" subtitle={<span className="muted">Moving from another system? Enter balances on your go-live date: bank, assets, loans and equity by account, and what each customer owes you and you owe each supplier (party-wise, or invoice by invoice).</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={post} data-testid="ob-post">Post opening balances</Btn>} />
-      <div className="toolbar slim"><label className="tf"><span>Go-live date</span><input type="date" value={p.date} onChange={e => setP(x => ({ ...x, date: e.target.value }))} data-testid="ob-date" /></label>
+      <div className="toolbar slim"><label className="tf"><span>Go-live date</span><input type="date" value={p.date} max={server ? today() : undefined} onChange={e => setP(x => ({ ...x, date: e.target.value }))} data-testid="ob-date" /></label>
+        {server && myBranches.length > 1 && <label className="tf"><span>Branch</span><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
         <div className={cx('ob-check', chk.toEquity === 0 ? 'ok' : 'warn')} data-testid="ob-check"><span>Debits {fmtAED(chk.dr)}</span><span>Credits {fmtAED(chk.cr)}</span><b>{chk.toEquity === 0 ? 'Balanced' : `${fmtAED(Math.abs(chk.toEquity))} goes to Opening Balance Equity`}</b></div></div>
       <div className="two-col">
         <Section title="Account balances" className="ob-accounts">
@@ -309,7 +318,8 @@ export function OpeningBalancesPage() {
           </Section>)}
         </div>
       </div>
-      {(idx.data.openingBatches ?? []).length > 0 && <Section title="Posted">{idx.data.openingBatches!.map(b => <div key={b.id} className="wh-row"><span><b>{b.no}</b> · go-live {fmtDate(b.date)} · {b.invoiceIds.length} invoices, {b.billIds.length} bills</span><span>{idx.data.users.find(u => u.id === b.by)?.name}</span></div>)}</Section>}
+      {server && srvBatches.length > 0 && <Section title="Posted"><div data-testid="ob-posted">{srvBatches.map(b => <div key={b.id} className="wh-row"><span><b>{b.no}</b> · go-live {fmtDate(b.date)} · {b.accounts} accounts, {b.invoices} invoices, {b.bills} bills{b.journalNo ? ` · ${b.journalNo}` : ''}</span><span>{b.postedByName}</span></div>)}</div></Section>}
+      {!server && (idx.data.openingBatches ?? []).length > 0 && <Section title="Posted">{idx.data.openingBatches!.map(b => <div key={b.id} className="wh-row"><span><b>{b.no}</b> · go-live {fmtDate(b.date)} · {b.invoiceIds.length} invoices, {b.billIds.length} bills</span><span>{idx.data.users.find(u => u.id === b.by)?.name}</span></div>)}</Section>}
     </div>
   )
 }

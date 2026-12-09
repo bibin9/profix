@@ -268,9 +268,12 @@ export function ServerAttendancePage() {
 
 /* ---------------- leave ---------------- */
 export function ServerLeavePage() {
-  const { idx, busy, serverAct } = useApp()
+  const { idx, busy, serverAct, can, prefs, branchesAllowed } = useApp()
   const [d, setD] = useState<{ rows: SLeave[]; canCreate: boolean } | null>(null)
   const [emps, setEmps] = useState<SEmployeeRow[]>([])
+  // + New employee on the request, over it: what was typed stays and the new employee is picked (full test, 9 Dec)
+  const [newEmp, setNewEmp] = useState(false)
+  const newEmpOk = can('hr', 'create')
   const [tab, setTab] = useState('Requested')
   const [open, setOpen] = useState<string | null>(null)
   const [form, setForm] = useState<{ empId: string; type: string; from: string; to: string; note: string } | null>(null)
@@ -288,12 +291,14 @@ export function ServerLeavePage() {
         actions={d?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ empId: emps[0]?.id ?? '', type: 'Annual', from: today(), to: today(), note: '' }); setOpen(null) }} data-testid="lv-new">New leave request</Btn> : undefined} />
       {form && <Section title="New leave request" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
-          <Field label="Employee"><select value={form.empId} onChange={e => setForm({ ...form, empId: e.target.value })} data-testid="lv-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.empNo} · {e.name}</option>)}</select></Field>
+          <Field label="Employee"><select value={form.empId} onChange={e => { if (e.target.value === '__new_employee') setNewEmp(true); else setForm({ ...form, empId: e.target.value }) }} data-testid="lv-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.empNo} · {e.name}</option>)}{newEmpOk && <option value="__new_employee">+ New employee…</option>}</select></Field>
           <Field label="Type" hint={emp && form.type === 'Annual' ? `${n(emp.leaveBalance)} days of annual leave left` : undefined}><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} data-testid="lv-type">{['Annual', 'Sick', 'Unpaid'].map(t => <option key={t}>{t}</option>)}</select></Field>
           <Field label="First day"><input type="date" value={form.from} onChange={e => setForm({ ...form, from: e.target.value, to: form.to < e.target.value ? e.target.value : form.to })} data-testid="lv-from" /></Field>
           <Field label="Last day"><input type="date" value={form.to} min={form.from} onChange={e => setForm({ ...form, to: e.target.value })} data-testid="lv-to" /></Field>
           <Field label={form.type === 'Sick' ? 'Medical certificate' : 'Note'} wide required={form.type === 'Sick'}><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} data-testid="lv-note" /></Field>
         </div>
+        {newEmp && <div data-testid="lv-new-emp"><EmployeeForm initial={blankEmp(prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')} users={[]} onClose={() => setNewEmp(false)}
+          onSaved={id => { setNewEmp(false); void employeesOnServer().then(r => { setEmps(r.rows); setForm(f => f && { ...f, empId: id }) }, () => setForm(f => f && { ...f, empId: id })) }} /></div>}
         <div className="inline-form"><Btn variant="primary" disabled={busy || !form.empId || (form.type === 'Sick' && !form.note.trim())} onClick={() => void serverAct(() => createLeaveOnServer(form), r => `${r.docNo}: ${n(r.days)} working days of ${r.type.toLowerCase()} leave requested for ${r.name}.`).then(r => { if (r) { setForm(null); setTab('Requested'); setOpen(r.id); void reload() } })} data-testid="lv-save">Request leave</Btn></div>
       </Section>}
       {l && !form && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>

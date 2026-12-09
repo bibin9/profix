@@ -24,9 +24,10 @@ import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, t
 
 /* =================== Transactions hub =================== */
 export function TransactionsHub({ group }: { group?: string }) {
-  const { data, pagesOf, navigate, openDrawer, can } = useApp()
+  const { data, pagesOf, navigate, openDrawer, can, shown } = useApp()
   const [q, setQ] = useState('')
-  const open = TRANSACTIONS.filter(x => pagesOf(x.module).some(p => p.id === x.page))
+  // only screens the role can open: a module it cannot see, or one switched off, is not offered (full test, 9 Dec)
+  const open = TRANSACTIONS.filter(x => shown(x.module) && pagesOf(x.module).some(p => p.id === x.page))
   const s = q.trim().toLowerCase()
   const groups = TX_GROUPS.filter(g => !group || group === 'home' || g.id === group)
   const hits = (g: TxGroup) => open.filter(x => x.group === g && (!s || x.label.toLowerCase().includes(s) || x.blurb.toLowerCase().includes(s)))
@@ -96,7 +97,7 @@ export function SalesmenPage() {
           {SERVER && <Field label="Code"><input value={f.code ?? ''} onChange={e => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SM-01" data-testid="sm-code" /></Field>}
           {!SERVER && <Field label="Employee record" hint="Leave blank for an outside agent"><select value={f.empId ?? ''} onChange={e => { const emp = d.employees.find(x => x.id === e.target.value); setF({ ...f, empId: e.target.value || undefined, ...(emp && !f.name ? { name: emp.name, phone: emp.phone, email: emp.email, branchId: emp.branchId } : {}) }) }} data-testid="sm-emp"><option value="">None (agent)</option>{d.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>}
           <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder="Dubai projects, Sharjah counter…" data-testid="sm-area" /></Field>
-          <Field label="Branch"><select value={f.branchId ?? ''} onChange={e => setF({ ...f, branchId: e.target.value || undefined })}><option value="">All branches</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Branch"><MasterSelect kind="branch" newOnServer value={f.branchId ?? ''} onChange={v => setF(x => x && ({ ...x, branchId: v || undefined }))} testid="sm-branch"><option value="">All branches</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="Monthly target (AED, before VAT)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) })} data-testid="sm-target" /></Field>
           <Field label="Phone"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></Field>
           {!(SERVER && srvNew && who === 'person') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}

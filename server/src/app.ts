@@ -45,6 +45,7 @@ import { settleRoutes } from './routes/settle.js'
 import { advanceRoutes } from './routes/advances.js'
 import { recurringRoutes } from './routes/recurring.js'
 import { amortizationRoutes } from './routes/amortization.js'
+import { openingRoutes } from './routes/opening.js'
 import { claimRoutes } from './routes/claims.js'
 import { recruitmentRoutes } from './routes/recruitment.js'
 import { estimateRoutes } from './routes/estimates.js'
@@ -210,6 +211,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(advanceRoutes, { prefix: '/api' })
   await app.register(recurringRoutes, { prefix: '/api' })
   await app.register(amortizationRoutes, { prefix: '/api' })
+  await app.register(openingRoutes, { prefix: '/api' })
   await app.register(claimRoutes, { prefix: '/api' })
   await app.register(recruitmentRoutes, { prefix: '/api' })
   await app.register(estimateRoutes, { prefix: '/api' })

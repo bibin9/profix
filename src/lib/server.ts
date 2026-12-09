@@ -1326,3 +1326,13 @@ export const importFeedOnServer = (account: string, lines: StatementLine[], form
   api<{ added: number; skipped: number }>('POST', '/bank-feed/import', { account, format, skipped, lines: lines.map(l => ({ date: l.date, narrative: l.narrative, amount: l.amount })) })
 export const matchFeedOnServer = (items: { lineId: string; s: Suggestion }[]) =>
   api<{ matched: { lineId: string; kind: string; docNo: string }[] }>('POST', '/bank-feed/match', { items: items.map(({ lineId, s }) => ({ lineId, kind: s.kind, key: s.key, invoiceId: s.invoiceId, ruleId: s.ruleId })) })
+
+/* ---------------- opening balances on the go-live date (full test 9 Dec) ---------------- */
+export interface SOpeningBatch { id: string; no: string; date: string; branchId: string; journalNo: string | null; accounts: number; invoices: number; bills: number; toEquity: string; postedByName: string | null; postedOn: string }
+export const openingBatchesOnServer = () => api<SOpeningBatch[]>('GET', '/opening-balances')
+export const openingBalancesOnServer = (b: { date: string; branchId: string; accounts: { account: string; debit: number; credit: number }[]
+  invoices: { customerId: string; ref: string; date: string; dueDate: string; amount: number }[]; bills: { supplierId: string; ref: string; date: string; dueDate: string; amount: number }[] }) =>
+  api<SOpeningBatch>('POST', '/opening-balances', { date: b.date, branchId: b.branchId,
+    accounts: b.accounts.filter(l => l.debit || l.credit).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2) })),
+    invoices: b.invoices.map(i => ({ partyId: i.customerId, ref: i.ref, date: i.date, dueDate: i.dueDate, amount: dec(i.amount || 0, 2) })),
+    bills: b.bills.map(i => ({ partyId: i.supplierId, ref: i.ref, date: i.date, dueDate: i.dueDate, amount: dec(i.amount || 0, 2) })) })
