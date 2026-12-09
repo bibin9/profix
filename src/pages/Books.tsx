@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, 
 import { useApp } from '../lib/store'
 import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
 import { invoiceBalance } from '../lib/engine'
-import { partyAdvanceOnServer, applyPartyAdvanceOnServer, refundCustomerAdvanceOnServer } from '../lib/server'
+import { partyAdvanceOnServer, applyPartyAdvanceOnServer, refundCustomerAdvanceOnServer, recurringOnServer, runRecurringOnServer, recurringStatusOnServer, skipRecurringOnServer } from '../lib/server'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -15,7 +15,7 @@ const stTone = (s: string) => (s === 'Active' ? 'green' : s === 'Paused' ? 'ambe
 
 /* ================= Finance › Recurring Transactions ================= */
 export function RecurringPage() {
-  const { idx, act, user, busy, can, openDrawer } = useApp()
+  const { idx, act, user, busy, can, openDrawer, server, serverAct } = useApp()
   const d = idx.data
   const T = today()
   const list = [...recurring(d)].sort((a, b) => (a.status === 'Ended' ? 1 : 0) - (b.status === 'Ended' ? 1 : 0) || a.nextRun.localeCompare(b.nextRun))
@@ -24,6 +24,13 @@ export function RecurringPage() {
   const [sel, setSel] = useState<string | null>(null)
   const [form, setForm] = useState<null | { id?: string }>(null)
   const r = list.find(x => x.id === sel)
+  // on the server each step posts there (the documents are real invoices, bills and journals); the demo keeps them in the browser
+  const made = (r: { made: unknown[] }) => `${r.made.length} document${r.made.length === 1 ? '' : 's'} created.`
+  const runAllDue = () => server ? void serverAct(() => runRecurringOnServer(), made) : act(dd => { runDue(dd, user.id) }, () => `${due.length} due profile${due.length > 1 ? 's' : ''} run: documents created.`)
+  const runOneDue = (id: string) => server ? void serverAct(() => runRecurringOnServer(id, 'due'), made) : act(dd => { runDue(dd, user.id, T, id) }, 'Created for every date that was due.')
+  const runEarly = (id: string) => server ? void serverAct(() => runRecurringOnServer(id, 'now'), 'Next one created early, dated today.') : act(dd => { runNow(dd, id, user.id) }, 'Next one created early, dated today.')
+  const skip = (id: string) => server ? void serverAct(() => skipRecurringOnServer(id), 'Next date skipped.') : act(dd => skipNext(dd, id, user.id), 'Next date skipped.')
+  const status = (id: string, st: 'Active' | 'Paused' | 'Ended', ok: string) => server ? void serverAct(() => recurringStatusOnServer(id, st), ok) : act(dd => setRecurStatus(dd, id, st, user.id), ok)
   const openDoc = (kind: RecurKind, id: string) => openDrawer(kind === 'invoice' ? { kind: 'invoice', id } : kind === 'bill' ? { kind: 'bill', id } : { kind: 'journal', id })
   const monthly = list.filter(x => x.status === 'Active').reduce((s, x) => s + recurAmount(d, x) * (x.frequency === 'Weekly' ? 52 / 12 : x.frequency === 'Monthly' ? 1 : x.frequency === 'Quarterly' ? 1 / 3 : x.frequency === 'Half-yearly' ? 1 / 6 : 1 / 12), 0)
   const inMonthly = list.filter(x => x.status === 'Active' && x.kind === 'invoice').reduce((s, x) => s + recurAmount(d, x) * (x.frequency === 'Weekly' ? 52 / 12 : x.frequency === 'Monthly' ? 1 : x.frequency === 'Quarterly' ? 1 / 3 : x.frequency === 'Half-yearly' ? 1 / 6 : 1 / 12), 0)
@@ -31,7 +38,7 @@ export function RecurringPage() {
   return (
     <div>
       <PageHeader title="Recurring Transactions" subtitle={<span className="muted">Invoices, bills and journals that repeat on a schedule: rent, maintenance contracts (AMC), subscriptions, monthly accruals. Set them up once; each one is created on its date with the period in the description, and never twice for the same date.</span>}
-        actions={canPost ? <>{due.length > 0 && <Btn variant="primary" disabled={busy} icon={<Play size={16} />} onClick={() => act(dd => { runDue(dd, user.id) }, () => `${due.length} due profile${due.length > 1 ? 's' : ''} run: documents created.`)} data-testid="rec-run-due">Create {due.length} due now</Btn>}
+        actions={canPost ? <>{due.length > 0 && <Btn variant="primary" disabled={busy} icon={<Play size={16} />} onClick={runAllDue} data-testid="rec-run-due">Create {due.length} due now</Btn>}
           <Btn variant={due.length ? 'default' : 'primary'} icon={<Plus size={16} />} onClick={() => { setForm({}); setSel(null) }} data-testid="rec-new">New recurring profile</Btn></> : undefined} />
       <div className="kpis kpis-4">
         <Kpi icon={<CalendarClock size={18} />} label="Due now" value={String(due.length)} sub={due.length ? due.map(x => x.name).slice(0, 2).join(', ') : 'nothing waiting'} tone={due.length ? 'amber' : 'green'} testid="rec-due" />
@@ -56,12 +63,12 @@ export function RecurringPage() {
           <h4>Next dates</h4>
           <p data-testid="rec-upcoming">{upcoming(r).length ? upcoming(r).map(x => <Badge key={x} tone={x <= T ? 'amber' : 'blue'}>{fmtDate(x)}</Badge>) : <span className="muted">No more dates: the profile has ended.</span>}</p>
           {canPost && <div className="inline-form">
-            {isDue(r, T) && <Btn variant="primary" disabled={busy} icon={<Play size={14} />} onClick={() => act(dd => { runDue(dd, user.id, T, r.id) }, 'Created for every date that was due.')} data-testid="rec-run-one">Create what is due</Btn>}
-            {r.status === 'Active' && !isDue(r, T) && <Btn disabled={busy} icon={<Play size={14} />} onClick={() => act(dd => { runNow(dd, r.id, user.id) }, 'Next one created early, dated today.')} data-testid="rec-run-now">Create next one now</Btn>}
-            {r.status !== 'Ended' && <Btn disabled={busy} icon={<SkipForward size={14} />} onClick={() => act(dd => skipNext(dd, r.id, user.id), 'Next date skipped.')} data-testid="rec-skip">Skip {fmtDate(r.nextRun)}</Btn>}
-            {r.status === 'Active' && <Btn disabled={busy} icon={<Pause size={14} />} onClick={() => act(dd => setRecurStatus(dd, r.id, 'Paused', user.id), 'Paused. Nothing is created until you resume it.')} data-testid="rec-pause">Pause</Btn>}
-            {r.status === 'Paused' && <Btn disabled={busy} icon={<Play size={14} />} onClick={() => act(dd => setRecurStatus(dd, r.id, 'Active', user.id), 'Resumed.')} data-testid="rec-resume">Resume</Btn>}
-            {r.status !== 'Ended' && <Btn variant="ghost" disabled={busy} onClick={() => act(dd => setRecurStatus(dd, r.id, 'Ended', user.id), 'Stopped. Documents already created stay as they are.')} data-testid="rec-stop">Stop for good</Btn>}
+            {isDue(r, T) && <Btn variant="primary" disabled={busy} icon={<Play size={14} />} onClick={() => runOneDue(r.id)} data-testid="rec-run-one">Create what is due</Btn>}
+            {r.status === 'Active' && !isDue(r, T) && <Btn disabled={busy} icon={<Play size={14} />} onClick={() => runEarly(r.id)} data-testid="rec-run-now">Create next one now</Btn>}
+            {r.status !== 'Ended' && <Btn disabled={busy} icon={<SkipForward size={14} />} onClick={() => skip(r.id)} data-testid="rec-skip">Skip {fmtDate(r.nextRun)}</Btn>}
+            {r.status === 'Active' && <Btn disabled={busy} icon={<Pause size={14} />} onClick={() => status(r.id, 'Paused', 'Paused. Nothing is created until you resume it.')} data-testid="rec-pause">Pause</Btn>}
+            {r.status === 'Paused' && <Btn disabled={busy} icon={<Play size={14} />} onClick={() => status(r.id, 'Active', 'Resumed.')} data-testid="rec-resume">Resume</Btn>}
+            {r.status !== 'Ended' && <Btn variant="ghost" disabled={busy} onClick={() => status(r.id, 'Ended', 'Stopped. Documents already created stay as they are.')} data-testid="rec-stop">Stop for good</Btn>}
             <Btn onClick={() => setForm({ id: r.id })} data-testid="rec-edit">Edit</Btn>
           </div>}
           <h4>Created so far ({r.created.length})</h4>
@@ -83,7 +90,7 @@ export function RecurringPage() {
 }
 
 function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => void; onSaved: (id: string) => void }) {
-  const { idx, act, user, busy } = useApp()
+  const { idx, act, user, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   const ex = recurring(d).find(x => x.id === id)
   const [kind, setKind] = useState<RecurKind>(ex?.kind ?? 'invoice')
@@ -94,7 +101,15 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
   const [jl, setJl] = useState<{ account: string; debit: number; credit: number }[]>(ex?.journal ?? [{ account: '6700', debit: 0, credit: 0 }, { account: '1450', debit: 0, credit: 0 }])
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v })
   const prev = upcoming({ nextRun: ex?.created.length ? ex.nextRun : f.start, frequency: f.frequency, end: f.end || undefined, status: 'Active' }, 5)
-  const save = () => { let nid = ''; if (act(dd => { nid = saveRecurring(dd, { id, name: f.name, kind, frequency: f.frequency, start: f.start, end: f.end || undefined, memo: f.memo, customerId: f.customerId, lines, supplierId: f.supplierId, account: f.account, net: Number(f.net), supplierRef: f.supplierRef, journal: jl }, user.id).id }, id ? 'Profile saved.' : 'Recurring profile created. It runs on each date from the first one.')) onSaved(nid) }
+  // on the server a profile belongs to a branch (its documents post there) and each invoice line is billed as an item or service
+  const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [branchId, setBranchId] = useState(ex?.branchId ?? (prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? ''))
+  const sellable = d.items.filter(i => !i.hasVariants)
+  const save = () => {
+    const input = { id, name: f.name, kind, frequency: f.frequency, start: f.start, end: f.end || undefined, memo: f.memo, customerId: f.customerId, lines, supplierId: f.supplierId, account: f.account, net: Number(f.net), supplierRef: f.supplierRef, journal: jl }
+    if (server) { void serverAct(() => recurringOnServer(id, { ...input, branchId }), id ? 'Profile saved.' : 'Recurring profile created. It runs on each date from the first one.').then(r => { if (r) onSaved(r.id) }); return }
+    let nid = ''; if (act(dd => { nid = saveRecurring(dd, input, user.id).id }, id ? 'Profile saved.' : 'Recurring profile created. It runs on each date from the first one.')) onSaved(nid)
+  }
   const accs = d.accounts.filter(a => !a.bank)
   return (
     <Section title={id ? `Edit ${ex?.no}` : 'New recurring profile'} actions={<Btn onClick={onClose}>Cancel</Btn>}>
@@ -105,6 +120,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
           <Field label="Repeats"><select value={f.frequency} onChange={e => set('frequency', e.target.value)} data-testid="rec-freq">{FREQUENCIES.map(x => <option key={x}>{x}</option>)}</select></Field>
           <Field label="First date"><input type="date" value={f.start} onChange={e => set('start', e.target.value)} data-testid="rec-start" /></Field>
           <Field label="End date (optional)" hint="Leave empty to repeat until you stop it"><input type="date" value={f.end} onChange={e => set('end', e.target.value)} data-testid="rec-end" /></Field>
+          {server && myBranches.length > 1 && <Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="rec-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           {kind === 'invoice' && <Field label="Customer"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={v => set('customerId', v)} testid="rec-customer">{d.customers.filter(c => !c.internal && c.id !== 'c-walkin').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>}
           {kind === 'bill' && <>
             <Field label="Supplier"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => set('supplierId', v)} testid="rec-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
@@ -114,15 +130,16 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
           </>}
           {kind === 'journal' && <Field label="Description" wide><input value={f.memo} onChange={e => set('memo', e.target.value)} placeholder="e.g. Monthly share of the annual insurance premium" /></Field>}
         </div>
-        {kind === 'invoice' && <table className="dt line-table" data-testid="rec-lines"><thead><tr><th>What is billed</th><th className="num">Qty</th><th className="num">Price (AED)</th><th className="num">Amount</th><th aria-label="Remove" /></tr></thead><tbody>
+        {kind === 'invoice' && <table className="dt line-table" data-testid="rec-lines"><thead><tr>{server && <th>Item or service</th>}<th>What is billed</th><th className="num">Qty</th><th className="num">Price (AED)</th><th className="num">Amount</th><th aria-label="Remove" /></tr></thead><tbody>
           {lines.map((l, i) => <tr key={i}>
+            {server && <td><MasterSelect kind="item" newOnServer noOpen value={l.sku ?? ''} onChange={v => { const it = d.items.find(x => x.sku === v); setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: v, description: x.description || it?.name || '', price: x.price || it?.price || 0 } : x)) }} testid={`rec-item-${i}`}><option value="">Choose…</option>{sellable.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</MasterSelect></td>}
             <td><input value={l.description} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} placeholder="e.g. Monthly maintenance visit" aria-label={`Line ${i + 1}`} data-testid={`rec-line-${i}`} style={{ width: '100%' }} /></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: Number(e.target.value) } : x))} aria-label={`Quantity ${i + 1}`} /></td>
             <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.price || ''} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: Number(e.target.value) } : x))} aria-label={`Price ${i + 1}`} data-testid={`rec-price-${i}`} /></td>
             <td className="num">{fmtAED(l.qty * l.price)}</td>
             <td>{lines.length > 1 && <button className="link small" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label="Remove line"><Trash2 size={14} /></button>}</td>
           </tr>)}
-          <tr><td colSpan={5}><button className="link small" onClick={() => setLines([...lines, { description: '', qty: 1, price: 0 }])}>+ Add line</button></td></tr>
+          <tr><td colSpan={server ? 6 : 5}><button className="link small" onClick={() => setLines([...lines, { description: '', qty: 1, price: 0 }])}>+ Add line</button></td></tr>
         </tbody></table>}
         {kind === 'journal' && <table className="dt line-table" data-testid="rec-journal"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead><tbody>
           {jl.map((l, i) => <tr key={i}>

@@ -20,7 +20,9 @@ export const FREQUENCIES = ['Weekly', 'Monthly', 'Quarterly', 'Half-yearly', 'Ye
 export type Frequency = typeof FREQUENCIES[number]
 export type RecurKind = 'invoice' | 'bill' | 'journal'
 export type RecurStatus = 'Active' | 'Paused' | 'Ended'
-export interface RecurLine { description: string; qty: number; price: number }
+export interface RecurLine { description: string; qty: number; price: number
+  /** on the server: the item or service the line is billed as */
+  sku?: string }
 export interface RecurringProfile {
   id: string; no: string; name: string; kind: RecurKind; frequency: Frequency
   start: string; end?: string; nextRun: string; status: RecurStatus; branchId: string
