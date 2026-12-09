@@ -27,7 +27,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm }: { type: string
     let live = true
     api<DeleteCheck>('GET', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}/dependents`).then(r => { if (live) setC(r) }).catch(() => { if (live) setC(null) })
     return () => { live = false }
-  }, [server, type, id])
+  }, [server, type, id, lazy])
   const blockList = (x: DeleteCheck) => x.blockers.slice(0, 8).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{b.label}{' '}
     {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => { setAsk(false); openDrawer({ kind: b.kind, id: b.id } as DrawerSpec) }}>{b.no}</button> : <b>{b.no}</b>}</li>)
   if (lazy) {
