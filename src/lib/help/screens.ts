@@ -1253,10 +1253,10 @@ const GROUPS: [string, string, string, string][] = [
 ]
 /* Masters come in four groups, each opening in place in the menu. */
 const MASTER_HELP: [string, string, string][] = [
-  ['finance', 'Accounts', 'the chart of accounts, payment terms, bank rules and currencies'],
+  ['finance', 'Accounts', 'customers, suppliers, salesmen, the chart of accounts, payment terms, bank rules and currencies'],
   ['inventory', 'Inventory', 'items, variants, units, paper, categories, price lists, bills of materials, and branches and warehouses'],
   ['hr', 'HR & Payroll', 'employees, departments and punching machines'],
-  ['crm', 'CRM', 'customers, suppliers, contacts, salesmen and lead scoring'],
+  ['crm', 'CRM', 'contacts, countries and cities, and lead scoring'],
 ]
 for (const [id, label, masters] of MASTER_HELP) {
   SCREEN_HELP[`masters:${id}`] = { purpose: `${label} masters in one place: ${masters}. In the menu, click ${label} under Masters to open the list in place.`, steps: [

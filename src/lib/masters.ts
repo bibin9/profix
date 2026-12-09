@@ -3,7 +3,7 @@ import { isReportGroup } from './transactions'
 
 /** Master data: the lists every transaction picks from. Each one still lives in its own module (same address, same
  *  permissions, same industry and edition switches) but the menu shows them together under Masters. */
-export interface MasterDef { id: string; label: string; module: ModuleId; page: string; blurb: string; count: (d: Data) => number; /** The menu group it is listed under: Accounts, Inventory, HR & Payroll or CRM. */ group: MasterGroup }
+export interface MasterDef { id: string; label: string; module: ModuleId; page: string; blurb: string; count: (d: Data) => number; /** The menu group it is listed under: Accounts, Inventory, HR & Payroll or CRM. Customers, Suppliers and Salesmen are under Accounts. */ group: MasterGroup }
 /** The server build (VITE_SERVER=1); the GitHub Pages demo never sets it, so server-only masters stay out of the demo. */
 const SERVER_BUILD = import.meta.env?.VITE_SERVER === '1'
 /** Masters that exist only on the server (kept in its value lists and bank master). */
@@ -21,14 +21,15 @@ export const MASTERS: MasterDef[] = [
   { id: 'paper', group: 'inventory', label: 'Paper & Board', module: 'inventory', page: 'paper', blurb: 'Paper items with GSM and sheet size, and the sheets, reams, kilos and tonnes calculator.', count: d => d.items.filter(i => i.paper).length },
   { id: 'categories', group: 'inventory', label: 'Item Categories', module: 'inventory', page: 'categories', blurb: 'The categories and groups items are filed and reported under.', count: d => new Set(d.items.map(i => i.group)).size },
   { id: 'price-lists', group: 'inventory', label: 'Price Lists', module: 'sales', page: 'price-lists', blurb: 'Selling prices for trade, wholesale or project customers.', count: d => (d.priceLists ?? []).length },
-  { id: 'salesmen', group: 'crm', label: 'Salesmen', module: 'sales', page: 'salesmen', blurb: 'Who sells: name, area, branch and monthly target. Tagged on every order and invoice.', count: d => (d.salesmen ?? []).filter(s => s.active).length },
-  { id: 'customers', group: 'crm', label: 'Customers', module: 'crm', page: 'customers', blurb: 'Who you sell to: contact details, TRN, credit days and limit.', count: d => d.customers.filter(c => !c.internal).length },
-  { id: 'suppliers', group: 'crm', label: 'Suppliers', module: 'crm', page: 'suppliers', blurb: 'Who you buy from, including subcontractors and overseas suppliers.', count: d => d.suppliers.filter(s => !s.internal).length },
   { id: 'contacts', group: 'crm', label: 'Contacts', module: 'crm', page: 'contacts', blurb: 'The people at your customers and suppliers.', count: d => (d.contacts ?? []).length },
   { id: 'lead-rules', group: 'crm', label: 'Lead Scoring & Assignment', module: 'crm', page: 'lead-rules', blurb: 'Who gets each new lead (by city or in turn), and how leads are scored A to D.', count: d => (d.leadRouting?.owners ?? []).length },
   { id: 'employees', group: 'hr', label: 'Employees', module: 'hr', page: 'employees', blurb: 'Your staff: pay, visa, bank and joining details.', count: d => d.employees.filter(e => e.status !== 'Left').length },
   { id: 'devices', group: 'hr', label: 'Punching Machines', module: 'hr', page: 'devices', blurb: 'Attendance devices, staff device IDs and punch log imports.', count: d => (d.punchDevices ?? []).length },
   { id: 'departments', group: 'hr', label: 'Departments', module: 'hr', page: 'departments', blurb: 'Departments and job titles, with headcount.', count: d => new Set(d.employees.filter(e => e.status !== 'Left').map(e => e.department)).size },
+  // Customers, suppliers and salesmen are listed under Accounts (the user's ask, 9 Dec); their screens, addresses and permissions stay in CRM and Sales
+  { id: 'customers', group: 'finance', label: 'Customers', module: 'crm', page: 'customers', blurb: 'Who you sell to: contact details, TRN, credit days and limit.', count: d => d.customers.filter(c => !c.internal).length },
+  { id: 'suppliers', group: 'finance', label: 'Suppliers', module: 'crm', page: 'suppliers', blurb: 'Who you buy from, including subcontractors and overseas suppliers.', count: d => d.suppliers.filter(s => !s.internal).length },
+  { id: 'salesmen', group: 'finance', label: 'Salesmen', module: 'sales', page: 'salesmen', blurb: 'Who sells: name, area, branch and monthly target. Tagged on every order and invoice.', count: d => (d.salesmen ?? []).filter(s => s.active).length },
   { id: 'accounts', group: 'finance', label: 'Chart of Accounts', module: 'finance', page: 'accounts', blurb: 'The ledger accounts every posting goes to.', count: d => d.accounts.length },
   { id: 'payment-terms', group: 'finance', label: 'Payment Terms', module: 'finance', page: 'payment-terms', blurb: 'Instalment templates for invoices and bills.', count: d => (d.paymentTerms ?? []).length },
   { id: 'bank-rules', group: 'finance', label: 'Bank Rules', module: 'finance', page: 'bank-rules', blurb: 'Words on a bank statement line and the account they book to: DEWA to utilities, ENOC to fuel.', count: d => (d.bankRules ?? []).length },

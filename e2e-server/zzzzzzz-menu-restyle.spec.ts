@@ -229,3 +229,35 @@ test('keyboard: arrow down opens a menu, arrows move, Enter opens an area, Escap
   await expect(page.locator('.tn-menu')).toHaveCount(0)
   await expect(page.getByTestId('topnav-transactions')).toBeFocused()
 })
+
+test('Masters: Customers, Suppliers and Salesmen are under Accounts, not CRM, in the menu and on the Masters page; same address and rights', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.getByTestId('topnav-masters').click()
+  await page.getByTestId('mnav-finance').click()
+  for (const m of ['customers', 'suppliers', 'salesmen', 'accounts']) await expect(page.getByTestId(`mnav-item-${m}`)).toBeVisible()
+  await shot(page, 'rs-11-owner-accounts-masters')
+  await page.getByTestId('mnav-crm').click()
+  await expect(page.getByTestId('mnav-item-contacts')).toBeVisible()
+  for (const m of ['customers', 'suppliers', 'salesmen']) await expect(page.getByTestId(`mnav-item-${m}`)).toHaveCount(0)
+  await page.getByTestId('mnav-finance').click()
+  await page.getByTestId('mnav-item-customers').click()
+  await expect(page).toHaveURL(/#\/crm\/customers/)
+  // the Masters page shows them in the Accounts block
+  await page.goto('/#/masters/home')
+  for (const m of ['customers', 'suppliers', 'salesmen']) {
+    await expect(page.getByTestId('ms-group-finance').getByTestId(`ms-${m}`)).toBeVisible()
+    await expect(page.getByTestId('ms-group-crm').getByTestId(`ms-${m}`)).toHaveCount(0)
+  }
+  await shot(page, 'rs-12-owner-masters-page')
+  await page.goto('/#/masters/finance')
+  await expect(page.getByTestId('ms-customers')).toBeVisible()
+  // Sales keeps adding customers (now under Accounts); Finance still may not
+  await signIn(page, 'aisha')
+  await page.goto('/#/masters/home')
+  await expect(page.getByTestId('ms-group-finance').getByTestId('ms-new-customers')).toBeVisible()
+  await shot(page, 'rs-13-sales-masters-page')
+  await signIn(page, 'arjun')
+  await page.goto('/#/masters/home')
+  await expect(page.getByTestId('ms-group-finance').getByTestId('ms-customers')).toBeVisible()
+  await expect(page.getByTestId('ms-new-customers')).toHaveCount(0)
+})
