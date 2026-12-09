@@ -129,6 +129,10 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
          JOIN sales_invoice_line il ON il.company_id=n.company_id AND il.invoice_id=n.invoice_id AND il.line_no=cl.invoice_line_no
         WHERE n.company_id=$1 AND n.doc_date BETWEEN $2 AND $3
        UNION ALL
+       -- credit notes raised without an invoice carry their own VAT code and branch
+       SELECT n.branch_id, cl.tax_code, -cl.net, -cl.vat FROM credit_note n JOIN credit_note_line cl ON cl.company_id=n.company_id AND cl.credit_id=n.id
+        WHERE n.company_id=$1 AND n.invoice_id IS NULL AND n.doc_date BETWEEN $2 AND $3
+       UNION ALL
        -- inter-company charges with VAT (sister companies with their own TRNs) are standard-rated supplies
        SELECT c.branch_id, 'SR', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='out' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
        JOIN branch b ON b.company_id=$1 AND b.id=x.branch_id JOIN tax_code t ON t.company_id=$1 AND t.code=x.tax_code
@@ -148,6 +152,13 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
          JOIN tax_code t ON t.company_id=r.company_id AND t.code=ol.tax_code
          JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
         WHERE r.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 AND rl.qty > rl.unbilled_qty
+       UNION ALL
+       -- returns without an order carry their own VAT code
+       SELECT CASE WHEN s.vat_treatment = 'overseas' THEN 'reverse' ELSE t.kind END, -rl.net, -rl.vat
+         FROM purchase_return r JOIN purchase_return_line rl ON rl.company_id=r.company_id AND rl.return_id=r.id
+         JOIN tax_code t ON t.company_id=r.company_id AND t.code=rl.tax_code
+         JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
+        WHERE r.company_id=$1 AND r.po_id IS NULL AND r.doc_date BETWEEN $2 AND $3
        UNION ALL
        SELECT 'standard', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
       GROUP BY kind`, [companyId, from, to])).rows

@@ -63,7 +63,7 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
 
 /** Pick the document a receipt or return is made against, then open it. */
 export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, server, can } = useApp()
   const d = idx.data
   const [q, setQ] = useState('')
   const s = q.trim().toLowerCase()
@@ -79,6 +79,11 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
   const hint = kind === 'grn' ? 'Choose the purchase order the goods came in on. Its receive form opens with what is still to come.' : kind === 'prn' ? 'Choose the purchase order whose goods go back. The return raises a debit note.' : 'Choose the invoice the goods were sold on. The return puts stock back and issues a credit note.'
   return (
     <Drawer wide title={title} subtitle={hint}>
+      {/* start at any stage (9 Dec): the source document is optional */}
+      {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && <div className="info-note" data-testid="pick-without">
+        {kind === 'grn' ? 'Goods came with no purchase order?' : kind === 'prn' ? 'Goods going back that were not bought on a purchase order?' : 'Goods coming back that are not on an invoice here?'}{' '}
+        <button className="link" onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
+          {kind === 'grn' ? 'Receive without a purchase order' : kind === 'prn' ? 'Return without a purchase order' : 'Return without an invoice'}</button></div>}
       <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{matched.length} to choose from{matched.length > shown.length ? ` · the newest ${shown.length} shown: type to find another` : ''}</span></div>
       {shown.length ? <table className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>Date</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>
         <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>

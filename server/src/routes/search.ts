@@ -60,8 +60,8 @@ export const SOURCES: Source[] = [
            WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('COALESCE(v.branch_id, o.branch_id)')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'credit-notes', label: 'Credit notes', allowed: SALES,
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, 'against ' || v.doc_no) AS sub, d.doc_date AS date, NULL AS ref
-            FROM credit_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
-           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('v.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+            FROM credit_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('COALESCE(v.branch_id, d.branch_id)')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'receipts', label: 'Customer receipts', allowed: p => can(p, 'finance', 'view') || can(p, 'sales', 'view'),
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, NULLIF(d.reference, ''), 'AED ' || to_char(d.amount, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
             FROM customer_receipt d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
@@ -80,7 +80,7 @@ export const SOURCES: Source[] = [
            WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.supplier_ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'goods-receipts', label: 'Goods receipts', allowed: p => can(p, 'procurement', 'view') || can(p, 'inventory', 'view'),
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, 'for ' || o.doc_no, NULLIF(d.delivery_note, '')) AS sub, d.doc_date AS date, d.po_id AS ref
-            FROM goods_receipt d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id JOIN purchase_order o ON o.company_id=d.company_id AND o.id=d.po_id
+            FROM goods_receipt d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id LEFT JOIN purchase_order o ON o.company_id=d.company_id AND o.id=d.po_id
            WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.delivery_note ILIKE $2) AND ${WH_BR('d.wh')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'bills', label: 'Purchase bills', allowed: p => can(p, 'finance', 'view'),
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, NULLIF(d.supplier_invoice_no, ''), 'AED ' || to_char(d.total, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref

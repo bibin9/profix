@@ -60,7 +60,7 @@ async function readAll(tx: Tx, p: Principal) {
     `SELECT r.id AS "receiptId", r.doc_no AS "receiptNo", to_char(r.doc_date,'YYYY-MM-DD') AS date, r.po_id AS "poId", o.doc_no AS "poNo", r.supplier_id AS "supplierId", s.name AS supplier,
             r.wh, l.sku, i.name, i.category, sum(l.qty) AS qty
        FROM goods_receipt r JOIN goods_receipt_line l ON l.company_id=r.company_id AND l.receipt_id=r.id
-       JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
+       LEFT JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
        JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku JOIN warehouse w ON w.company_id=r.company_id AND w.id=r.wh
       WHERE r.company_id=$1 AND r.doc_date >= $2 AND i.category = ANY($3) AND ($4::text[] IS NULL OR w.branch_id = ANY($4))
         AND NOT EXISTS (SELECT 1 FROM qc_inspection q WHERE q.company_id=r.company_id AND q.receipt_id=r.id AND q.sku=l.sku)
@@ -173,7 +173,7 @@ export async function qualityRoutes(app: FastifyInstance) {
         if (!can(p, 'procurement', 'post')) throw forbidden('Your role cannot return goods to a supplier.')
         const ins = n.inspection_id ? (await tx.query<{ po_id: string | null; receipt_id: string | null }>('SELECT po_id, receipt_id FROM qc_inspection WHERE company_id=$1 AND id=$2', [p.companyId, n.inspection_id])).rows[0] : null
         if (!ins?.po_id) throw conflict('Only goods received on a purchase order can go back to the supplier.')
-        const line = (await tx.query<{ po_line_no: number }>('SELECT po_line_no FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 AND sku=$3 ORDER BY po_line_no LIMIT 1', [p.companyId, ins.receipt_id, n.sku])).rows[0]
+        const line = (await tx.query<{ po_line_no: number }>('SELECT po_line_no FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 AND sku=$3 AND po_line_no IS NOT NULL ORDER BY po_line_no LIMIT 1', [p.companyId, ins.receipt_id, n.sku])).rows[0]
         if (!line) throw conflict('The receipt line for these goods was not found.')
         const r = await postPurchaseReturn(tx, p, { poId: ins.po_id, date: b.date, reason: `${n.doc_no}: ${n.problem}`.slice(0, 300), lines: [{ lineNo: line.po_line_no, qty: D(n.qty) }] }, req.ip)
         outDoc = r.docNo

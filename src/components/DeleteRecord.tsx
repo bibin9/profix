@@ -9,7 +9,7 @@ export interface DeleteCheck { type: string; id: string; name: string; allowed: 
   blockers: { label: string; no: string; kind?: string; id?: string; count?: number }[] }
 
 /** Screens that a blocking document opens in. */
-const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment'])
+const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment', 'grn'])
 
 /**
  * Delete on a master or document (9 Dec). Server mode only: the server decides. Offered only to a role that may delete it.

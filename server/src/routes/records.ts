@@ -33,7 +33,7 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   credit_note: { label: 'Credit note', kind: 'srn' }, credit_note_line: { label: 'Credit note', kind: 'srn', parent: { table: 'credit_note', fk: 'credit_id' } },
   customer_receipt: { label: 'Customer receipt' }, supplier_payment: { label: 'Supplier payment', kind: 'payment' },
   purchase_order: { label: 'Purchase order', kind: 'po' }, purchase_order_line: { label: 'Purchase order', kind: 'po', parent: { table: 'purchase_order', fk: 'po_id' } },
-  goods_receipt: { label: 'Goods receipt' }, goods_receipt_line: { label: 'Goods receipt', parent: { table: 'goods_receipt', fk: 'receipt_id' } },
+  goods_receipt: { label: 'Goods receipt', kind: 'grn' }, goods_receipt_line: { label: 'Goods receipt', kind: 'grn', parent: { table: 'goods_receipt', fk: 'receipt_id' } },
   purchase_bill: { label: 'Purchase bill', kind: 'bill' }, purchase_bill_line: { label: 'Purchase bill', kind: 'bill', parent: { table: 'purchase_bill', fk: 'bill_id' } },
   purchase_return: { label: 'Purchase return', kind: 'prn' }, purchase_return_line: { label: 'Purchase return', kind: 'prn', parent: { table: 'purchase_return', fk: 'return_id' } },
   material_request: { label: 'Material request', kind: 'mr' }, material_request_line: { label: 'Material request', kind: 'mr', parent: { table: 'material_request', fk: 'mr_id' } },
@@ -168,7 +168,10 @@ const DOCS: Record<string, DocSpec> = {
     } },
   deal: { table: 'deal', label: 'Deal', module: 'crm', branchSql: `(SELECT branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.wh)`,
     draft: () => null, refs: [{ table: 'sales_order', col: 'id', label: 'Sales order', kind: 'so', where: `id = (SELECT so_id FROM deal WHERE company_id=$1 AND id=$2)` }],
-    remove: async (tx, p, row) => { await tx.query('DELETE FROM deal_line WHERE company_id=$1 AND deal_id=$2', [p.companyId, row.id]) } },
+    remove: async (tx, p, row) => {
+      await tx.query('DELETE FROM deal_stage_log WHERE company_id=$1 AND deal_id=$2', [p.companyId, row.id])
+      await tx.query('DELETE FROM deal_line WHERE company_id=$1 AND deal_id=$2', [p.companyId, row.id])
+    } },
 }
 
 const cols = new Map<string, Set<string>>()

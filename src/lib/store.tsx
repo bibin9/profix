@@ -119,7 +119,8 @@ export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'asset'; id: string } | { kind: 'asset-new' } | { kind: 'claim'; id: string } | { kind: 'claim-new' }
   | { kind: 'employee'; id: string } | { kind: 'leave-new'; empId?: string } | { kind: 'payroll'; id: string } | { kind: 'payslip'; runId: string; empId: string }
   | { kind: 'lead'; id: string } | { kind: 'lead-new'; id?: string } | { kind: 'activity-new'; id?: string; type?: import('./crm').ActivityType; related?: { kind: import('./crm').RelatedKind; id: string } }
-  | { kind: 'invoice-new'; customerId?: string } | { kind: 'receipt-new'; customerId?: string } | { kind: 'doc-pick'; for: 'grn' | 'srn' | 'prn' })
+  | { kind: 'invoice-new'; customerId?: string } | { kind: 'receipt-new'; customerId?: string } | { kind: 'doc-pick'; for: 'grn' | 'srn' | 'prn' }
+  | { kind: 'grn'; id: string } | { kind: 'grn-new' } | { kind: 'ret-direct'; for: 'prn' | 'srn' })
 
 export interface ReportState { filters: Omit<Filters, 'branch' | 'warehouse'>; columns: string[] | null; sort: SavedView['sort']; groupBy: string; viewId: string | null }
 export interface Toast { id: string; kind: 'ok' | 'err' | 'info'; text: string; /** when it was shown, ms */ at?: number }

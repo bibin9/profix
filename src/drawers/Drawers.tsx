@@ -16,6 +16,7 @@ import { DealView, DealNew } from './Deals'
 import { ProfileView } from './Profile'
 import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { ReceiptNew, DocPick } from './Direct'
+import { GRNNew, GRNView, DirectReturnNew } from './AnyStage'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew } from './Books'
@@ -68,6 +69,9 @@ function one(d: DrawerSpec, k: string) {
     case 'invoice-new': return <SONew key={k} direct customerId={d.customerId} />
     case 'receipt-new': return <ReceiptNew key={k} customerId={d.customerId} />
     case 'doc-pick': return <DocPick key={k} kind={d.for} />
+    case 'grn': return <GRNView key={k} id={d.id} />
+    case 'grn-new': return <GRNNew key={k} />
+    case 'ret-direct': return <DirectReturnNew key={k} kind={d.for} />
     case 'lead': return <LeadView key={k} id={d.id} />
     case 'lead-new': return <LeadForm key={k} id={d.id} />
     case 'activity-new': return <ActivityForm key={k} id={d.id} type={d.type} related={d.related} />
