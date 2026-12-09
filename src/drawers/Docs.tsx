@@ -6,7 +6,7 @@ import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } fr
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
 import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, type SInvDetail } from '../lib/server'
-import { VAT_LABEL, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
+import { VAT_LABEL, convertQuoteOnServer, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -520,12 +520,16 @@ function useUpstream(soId?: string): FlowStep[] {
   ]
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
-export function SONew({ direct, customerId: preCust }: { direct?: boolean; customerId?: string } = {}) {
+export function SONew({ direct, customerId: preCust0, fromQuote }: { direct?: boolean; customerId?: string; fromQuote?: string } = {}) {
   const att = usePendingFiles()
   const { idx, prefs, act, openDrawer, user, can, server, serverAct } = useApp()
   const st = useStock()
   const d = idx.data
   const ctl = controlsOf(d)
+  // accepting a quotation (server): the order starts as a copy of it, every line can be changed, added or removed, and
+  // the quotation itself stays as it was (9 Dec)
+  const quote = fromQuote ? d.quotations.find(x => x.id === fromQuote) : undefined
+  const preCust = quote?.customerId ?? preCust0
   const [customerId, setCust] = useState(preCust ?? '')
   const [salesmanId, setSalesman] = useState(preCust ? salesmanForCustomer(d, preCust) ?? '' : '')
   const [invDate, setInvDate] = useState(today())
@@ -538,10 +542,10 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const homeBr = prefs.branch !== 'all' ? prefs.branch : prefs.defaultBranch && prefs.defaultBranch !== 'all' ? prefs.defaultBranch : ''
   const pool = d.warehouses.filter(w => (!homeBr || w.branchId === homeBr) && !w.subcontractor)
   const isMain = (w: { id: string; name: string }) => /MAIN/i.test(w.id) || /\bmain\b/i.test(w.name)
-  const [wh, setWhState] = useState(prefs.warehouse !== 'all' ? prefs.warehouse
+  const [wh, setWhState] = useState(quote?.wh && d.warehouses.some(w => w.id === quote.wh) ? quote.wh : prefs.warehouse !== 'all' ? prefs.warehouse
     : (pool.find(w => w.id === lastWh) ?? pool.find(isMain) ?? pool[0] ?? d.warehouses.find(w => prefs.branch === 'all' || w.branchId === prefs.branch))?.id ?? '')
   const setWh = (v: string) => { setWhState(v); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
-  const [lines, setLines] = useState<EditLine[]>([])
+  const [lines, setLines] = useState<EditLine[]>(() => quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : [])
   const [discount, setDiscount] = useState('')
   const [riskReason, setRiskReason] = useState('')
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
@@ -592,6 +596,9 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}) }))
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
+    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }),
+      r => r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the lines as you set them; the quotation is unchanged.`)
+      .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx, saleType }), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
     void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: lineFx }),
@@ -613,16 +620,17 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
     <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : 'New sales order'} subtitle={direct ? <>Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted. <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         <Btn perm={['sales', 'create']} variant="primary" onClick={() => save2(false)} data-testid={direct ? 'inv-save' : 'so-save'}>{direct ? 'Post sales invoice' : 'Confirm sales order'}</Btn>
-        {!direct && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} onClick={() => save2(true)} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
+        {!direct && !quote && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} onClick={() => save2(true)} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt))}</b></> : null}</span>
       </Actions>}>
       {!direct && <FlowStrip steps={server ? [{ label: 'Sales order', doc: 'Being written', done: false }, { label: 'Delivery note', doc: 'From this order', done: false }, { label: 'Tax invoice', doc: 'For what was delivered', done: false }, { label: 'Delivery receipt', doc: 'Signed by the customer', done: false }]
         : [{ label: 'Sales order', doc: `${nextDoc('SO')} · being written`, done: false }, { label: 'Tax invoice', doc: 'From this order', done: false }, { label: 'Delivery note', doc: 'From the invoice', done: false }]} />}
+      {quote && <p className="info-note" data-testid="so-from-quote">From quotation <b>{quote.no}</b>: change any quantity, price or description, add items or remove lines. The quotation stays as it was.</p>}
       <div className="paper" data-testid="so-paper">
         <div className="paper-head">
           <div className="paper-bill">
             <span className="paper-lbl">Bill to</span>
-            <MasterSelect kind="customer" value={customerId} onChange={pickCustomer} testid="so-customer"><option value="">Choose customer…</option>{d.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.stage !== 'Customer' ? ` (${c.stage})` : ''}</option>)}</MasterSelect>
+            <MasterSelect kind="customer" value={customerId} onChange={pickCustomer} testid="so-customer" disabled={!!quote}><option value="">Choose customer…</option>{d.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.stage !== 'Customer' ? ` (${c.stage})` : ''}</option>)}</MasterSelect>
             {cust ? <div className="paper-cust" data-testid="so-cust-card">
               <b>{cust.name}</b>
               <span>{[cust.contact, cust.phone].filter(Boolean).join(' · ')}</span>

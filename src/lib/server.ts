@@ -759,8 +759,9 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
 /** Accepted: a sales order with the quoted lines, from the quoted warehouse, then confirmed like any new order (stock
  *  reserved). Only an order over the customer's credit limit stays on credit hold (UAT review F04): a customer with no
  *  limit is never held. */
-export async function convertQuoteOnServer(id: string, wh?: string) {
-  const so = await api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, wh ? { wh } : {})
+export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }) {
+  // edited: the order as changed on accepting (lines edited, added or left out); the quotation stays as it was
+  const so = await api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}) })
   try { await api('POST', `/sales-orders/${so.id}/confirm`, {}) }
   catch (e) {
     if (e instanceof ApiError && e.code === 'credit_limit') return { ...so, held: e.message }

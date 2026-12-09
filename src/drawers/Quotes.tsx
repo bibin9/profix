@@ -79,6 +79,8 @@ export function EnquiryView({ id }: { id: string }) {
   if (!e) return <Drawer title="Enquiry not found"><p>This enquiry no longer exists.</p></Drawer>
   const q = idx.data.quotations.find(x => x.id === e.quoteId)
   const quote = () => {
+    // the quotation opens as a copy of the enquiry to change before it is issued (9 Dec)
+    if (server) return openDrawer({ kind: 'quote-new', fromEnquiry: e.id })
     if (server) return void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}), lines: e.lines }),
       r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
@@ -126,13 +128,18 @@ export function EnquiryNew() {
 }
 
 /** New quotation: start from an open enquiry, or quote straight away (an enquiry is recorded behind it so the sales funnel stays whole). */
-export function QuoteNew() {
+export function QuoteNew({ fromEnquiry }: { fromEnquiry?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   const att = usePendingFiles()
   // open enquiries can be quoted from here too, on the server as well (UAT 8 Dec); there a quotation still starts direct
   const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
-  const [mode, setMode] = useState<'enquiry' | 'direct'>(open.length && !server ? 'enquiry' : 'direct')
-  const [enq, setEnq] = useState(open[0]?.id ?? '')
+  const [mode, setMode] = useState<'enquiry' | 'direct'>(fromEnquiry || (open.length && !server) ? 'enquiry' : 'direct')
+  const [enq, setEnqState] = useState(fromEnquiry ?? open[0]?.id ?? '')
+  // on the server the enquiry's lines are a starting point (9 Dec): change quantities and prices, add items or remove
+  // lines before the quotation is issued; the enquiry itself stays as it was
+  const seed = (id: string): EditLine[] => (open.find(x => x.id === id)?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.uom ? { uom: l.uom } : {}) }))
+  const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
+  const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
   const [f, setF] = useState({ customerId: '', source: 'Email' as EnquirySource, wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>([])
   const owner = user.name.split(' ')[0]
@@ -144,7 +151,8 @@ export function QuoteNew() {
     if (server && mode === 'enquiry') {
       const e = open.find(x => x.id === enq)
       if (!e) return
-      void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}), lines: e.lines }),
+      void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}),
+        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}) })) }),
         r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
@@ -165,7 +173,7 @@ export function QuoteNew() {
   }
   const pick = open.find(e => e.id === enq)
   return (
-    <Drawer wide dirty={server && mode === 'direct' && lines.length > 0} title="New quotation" subtitle="Quote from a customer's enquiry, or start a direct quote." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="qn-save">Prepare quotation</Btn></Actions>}>
+    <Drawer wide dirty={server && (mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title="New quotation" subtitle="Quote from a customer's enquiry, or start a direct quote." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="qn-save">Prepare quotation</Btn></Actions>}>
       <div className="seg" role="radiogroup" aria-label="Start from">
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">From an enquiry ({open.length} open)</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">Direct quote</button>
@@ -175,7 +183,9 @@ export function QuoteNew() {
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency} testid="qn" />
           <Field label="Enquiry" wide><select value={enq} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
         </div>
-        {pick && <Section title="Lines from the enquiry"><table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th></tr></thead>
+        {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
+          <LineEditor side="sell" lines={elines} onChange={setElines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, pick.customerId, i.sku)} fx={lineFx} /></>}
+        {pick && !server && <Section title="Lines from the enquiry"><table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th></tr></thead>
           <tbody>{pick.lines.map(l => <tr key={l.sku}><td>{l.sku} <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
           {fxp.currency !== 'AED' && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(pick.lines) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
@@ -205,6 +215,8 @@ export function QuoteView({ id }: { id: string }) {
   // server mode: only the steps the server offers this user
   const may = (a: string) => !server || !!q.actions?.includes(a)
   const accept = () => {
+    // the order opens as a copy of the quotation to check and change before it is confirmed (9 Dec)
+    if (server) return openDrawer({ kind: 'so-new', fromQuote: q.id })
     if (server) { void serverAct(() => convertQuoteOnServer(q.id, q.wh), r => r.held ? `${q.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${q.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines.`).then(r => { if (r) openDrawer({ kind: 'so', id: r.id }, true) }); return }
     let soId = ''; if (act(d => { const so = acceptQuote(d, q.id); soId = so.id; audit(d, user.id, q.id, q.no, 'Accepted by customer', so.no); audit(d, user.id, so.id, so.no, 'Created from ' + q.no) }, `${q.no} accepted. Sales order created with the quoted lines.`)) openDrawer({ kind: 'so', id: soId }, true) }
   const checks = quoteChecks(idx.data, q, q.createdBy ?? user.id)
