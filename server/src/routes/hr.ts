@@ -35,7 +35,7 @@ export function workingDays(from: string, to: string) {
 }
 /** Service by calendar anniversary: whole years, months and days, and as decimal years for the gratuity formula. */
 export function serviceLength(join: string, last: string) {
-  if (last < join) return { years: 0, months: 0, days: 0, decimal: 0, text: '0y 0m 0d' }
+  if (last < join) return { years: 0, months: 0, days: 0, decimal: 0, exact: D(0), text: '0y 0m 0d' }
   const [jy, jm, jd] = join.split('-').map(Number) as [number, number, number], [ly, lm, ld] = last.split('-').map(Number) as [number, number, number]
   let years = ly - jy, months = lm - jm, days = ld - jd
   if (days < 0) { months -= 1; days += new Date(Date.UTC(ly, lm - 1, 0)).getUTCDate() }
@@ -43,15 +43,41 @@ export function serviceLength(join: string, last: string) {
   const pad = (n: number) => String(n).padStart(2, '0')
   const since = `${jy + years}-${pad(jm)}-${pad(jd)}`, until = `${jy + years + 1}-${pad(jm)}-${pad(jd)}`
   const decimal = years + Math.min(1, daysBetween(since, last) / Math.max(1, daysBetween(since, until)))
-  return { years, months, days, decimal, text: `${years}y ${months}m ${days}d` }
+  // the same in exact decimals, for money (gratuity)
+  const exact = D(years).plus(Decimal.min(1, D(daysBetween(since, last)).div(Math.max(1, daysBetween(since, until)))))
+  return { years, months, days, decimal, exact, text: `${years}y ${months}m ${days}d` }
 }
-/** End-of-service gratuity (UAE): 21 days of basic pay a year for the first 5 years, 30 days after; none under a year; at most 2 years' basic pay. */
-export function gratuityOf(basic: Decimal.Value, join: string, asOf: string) {
+/**
+ * End-of-service gratuity, UAE rule (Federal Decree-Law 33 of 2021, Article 51): on the last basic wage, 21 days' wage
+ * for each of the first 5 years and 30 days' wage for each year after; parts of a year in proportion once a full year
+ * is served; none under a year; days of absence without pay are left out of the service; never more than 2 years' wage.
+ * A day's wage is the basic wage / 30 (the owner confirmed the UAE rule on 9 Dec). Worked in exact decimals.
+ */
+export function gratuityOf(basic: Decimal.Value, join: string, asOf: string, unpaidDays: Decimal.Value = 0) {
   const s = serviceLength(join, asOf)
-  if (s.decimal < 1) return { years: D(s.decimal).toDecimalPlaces(2), days: D(0), amount: D(0), text: s.text }
-  const days = D(Math.min(s.decimal, 5) * 21 + Math.max(0, s.decimal - 5) * 30)
+  const unpaid = D(unpaidDays)
+  // service in years, less the unpaid days (a year of service is 365 days for that)
+  const years = Decimal.max(0, s.exact.minus(unpaid.div(365)))
+  const text = unpaid.gt(0) ? `${s.text}, less ${unpaid.toFixed()} unpaid day${unpaid.eq(1) ? '' : 's'}` : s.text
+  if (years.lt(1)) return { years: years.toDecimalPlaces(2), days: D(0), amount: D(0), text }
+  const days = Decimal.min(years, 5).mul(21).plus(Decimal.max(0, years.minus(5)).mul(30))
   const raw = days.mul(basic).div(30)
-  return { years: D(s.decimal).toDecimalPlaces(2), days: days.toDecimalPlaces(2), amount: r2(Decimal.min(raw, D(basic).mul(24))), text: s.text }
+  return { years: years.toDecimalPlaces(2), days: days.toDecimalPlaces(2), amount: r2(Decimal.min(raw, D(basic).mul(24))), text }
+}
+
+/** Days of absence without pay up to a date, by employee: absences entered in attendance (months up to and including the
+ *  date's month) and approved unpaid leave (working days, as payroll deducts them), up to the date. */
+export async function unpaidDaysTo(tx: Tx, companyId: string, empIds: string[], asOf: string) {
+  const out = new Map<string, Decimal>(empIds.map(id => [id, D(0)]))
+  if (!empIds.length) return out
+  for (const r of (await tx.query<{ emp_id: string; n: string }>(
+    `SELECT emp_id, sum(absent) AS n FROM attendance WHERE company_id=$1 AND emp_id = ANY($2) AND month <= $3 GROUP BY emp_id`, [companyId, empIds, asOf.slice(0, 7)])).rows)
+    out.set(r.emp_id, out.get(r.emp_id)!.plus(r.n))
+  for (const l of (await tx.query<{ emp_id: string; from: string; to: string }>(
+    `SELECT emp_id, to_char(from_date,'YYYY-MM-DD') AS from, to_char(to_date,'YYYY-MM-DD') AS to FROM leave_request
+      WHERE company_id=$1 AND emp_id = ANY($2) AND status='Approved' AND type='Unpaid' AND from_date <= $3`, [companyId, empIds, asOf])).rows)
+    out.set(l.emp_id, out.get(l.emp_id)!.plus(workingDays(l.from, l.to < asOf ? l.to : asOf)))
+  return out
 }
 
 interface Emp {
@@ -109,6 +135,9 @@ async function computeLines(tx: Tx, companyId: string, month: string): Promise<L
     `SELECT emp_id, to_char(from_date,'YYYY-MM-DD') AS from, to_char(to_date,'YYYY-MM-DD') AS to FROM leave_request WHERE company_id=$1 AND status='Approved' AND type='Unpaid' AND from_date <= $3 AND to_date >= $2`, [companyId, ms, me])).rows
   const comm = (await tx.query<{ run_id: string; user_id: string; commission: string }>(
     `SELECT l.run_id, l.user_id, l.commission FROM commission_run_line l JOIN commission_run r ON r.company_id=l.company_id AND r.id=l.run_id WHERE l.company_id=$1 AND l.paid_run_id IS NULL AND r.month <= $2`, [companyId, month])).rows
+  // service for gratuity leaves out days of absence without pay (Article 51), up to each month end
+  const prevEnd = monthEnd(prevMonth(month))
+  const unpaidTo = await unpaidDaysTo(tx, companyId, emps.map(e => e.id), me), unpaidPrev = await unpaidDaysTo(tx, companyId, emps.map(e => e.id), prevEnd)
   return emps.map(e => {
     const share = e.joinDate > ms ? D(Math.max(0, daysBetween(e.joinDate, me) + 1)).div(calDays) : D(1)
     const basic = r2(D(e.basic).mul(share)), housing = r2(D(e.housing).mul(share)), transport = r2(D(e.transport).mul(share)), other = r2(D(e.other).mul(share))
@@ -122,7 +151,7 @@ async function computeLines(tx: Tx, companyId: string, month: string): Promise<L
     const commission = mine.reduce((s, c) => s.plus(c.commission), D(0))
     const gross = earned.minus(absenceDeduction).plus(commission)
     const advanceDeduction = Decimal.min(D(e.advance), D(1000), gross)
-    const gratuityAccrual = Decimal.max(0, gratuityOf(e.basic, e.joinDate, me).amount.minus(gratuityOf(e.basic, e.joinDate, monthEnd(prevMonth(month))).amount))
+    const gratuityAccrual = Decimal.max(0, gratuityOf(e.basic, e.joinDate, me, unpaidTo.get(e.id)).amount.minus(gratuityOf(e.basic, e.joinDate, prevEnd, unpaidPrev.get(e.id)).amount))
     return { empId: e.id, branchId: e.branchId, basic, housing, transport, other, overtime, commission, unpaidDays, absenceDeduction, advanceDeduction, gross, net: gross.minus(advanceDeduction), gratuityAccrual,
       commissionLines: mine.map(c => ({ runId: c.run_id, userId: c.user_id })) }
   })
@@ -181,8 +210,9 @@ export async function hrRoutes(app: FastifyInstance) {
         [p.companyId, branchesOf(p), q.status])).rows
       const onLeave = new Set((await tx.query<{ emp_id: string }>(`SELECT emp_id FROM leave_request WHERE company_id=$1 AND status='Approved' AND $2::date BETWEEN from_date AND to_date`, [p.companyId, t])).rows.map(r => r.emp_id))
       const waiting = (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM leave_request l JOIN employee e ON e.company_id=l.company_id AND e.id=l.emp_id WHERE l.company_id=$1 AND l.status='Requested' AND ($2::text[] IS NULL OR e.branch_id = ANY($2))`, [p.companyId, branchesOf(p)])).rows[0]!.n
+      const unpaid = await unpaidDaysTo(tx, p.companyId, rows.map(e => e.id), t)
       return {
-        rows: rows.map(e => ({ ...e, monthlyPay: fixedPay(e).toFixed(2), onLeave: onLeave.has(e.id), docs: e.status === 'Active' ? docAlert(e, t, q.within) : [], gratuity: gratuityOf(e.basic, e.joinDate, e.leftOn ?? t).amount.toFixed(2) })),
+        rows: rows.map(e => ({ ...e, monthlyPay: fixedPay(e).toFixed(2), onLeave: onLeave.has(e.id), docs: e.status === 'Active' ? docAlert(e, t, q.within) : [], gratuity: gratuityOf(e.basic, e.joinDate, e.leftOn ?? t, unpaid.get(e.id)).amount.toFixed(2) })),
         leaveWaiting: waiting, canCreate: can(p, 'hr', 'create'),
         users: can(p, 'hr', 'create') ? (await tx.query<{ id: string; name: string }>(`SELECT u.id, u.name FROM app_user u WHERE u.company_id=$1 AND u.active AND NOT EXISTS (SELECT 1 FROM employee e WHERE e.company_id=u.company_id AND e.user_id=u.id) ORDER BY u.name`, [p.companyId])).rows : [],
       }
@@ -201,7 +231,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const advances = (await tx.query(`SELECT doc_no AS "docNo", to_char(doc_date,'YYYY-MM-DD') AS date, amount, note FROM staff_advance WHERE company_id=$1 AND emp_id=$2 ORDER BY doc_date DESC`, [p.companyId, e.id])).rows
       const settlement = (await tx.query(`SELECT doc_no AS "docNo", to_char(doc_date,'YYYY-MM-DD') AS date, to_char(last_day,'YYYY-MM-DD') AS "lastDay", reason, years, gratuity_days AS "gratuityDays", gratuity, leave_days AS "leaveDays", leave_pay AS "leavePay", advance, net
         FROM final_settlement WHERE company_id=$1 AND emp_id=$2`, [p.companyId, e.id])).rows[0] ?? null
-      const g = gratuityOf(e.basic, e.joinDate, asOf)
+      const g = gratuityOf(e.basic, e.joinDate, asOf, (await unpaidDaysTo(tx, p.companyId, [e.id], asOf)).get(e.id))
       return { ...e, monthlyPay: fixedPay(e).toFixed(2), docs: docAlert(e, t, 3650), service: g.text, gratuity: { years: g.years.toFixed(2), days: g.days.toFixed(2), amount: g.amount.toFixed(2), accrued: (await accrued(tx, p.companyId, e.id)).toFixed(2) },
         leaves, payslips: pay, advances, settlement, actions: empActions(p, e) }
     })
@@ -273,7 +303,7 @@ export async function hrRoutes(app: FastifyInstance) {
 
   /** What the employee would get on leaving on a date: gratuity, unused annual leave, less any advance still owed. */
   const settlementFor = async (tx: Tx, p: Principal, e: Emp, lastDay: string) => {
-    const g = gratuityOf(e.basic, e.joinDate, lastDay)
+    const g = gratuityOf(e.basic, e.joinDate, lastDay, (await unpaidDaysTo(tx, p.companyId, [e.id], lastDay)).get(e.id))
     const leaveDays = Decimal.max(0, e.leaveBalance)
     const leavePay = r2(D(e.basic).div(30).mul(leaveDays))
     const gross = g.amount.plus(leavePay)
@@ -617,8 +647,9 @@ export async function hrRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const emps = (await tx.query<Emp>(`SELECT ${EMP_COLS} ${EMP_FROM} WHERE e.company_id=$1 AND e.status='Active' AND ($2::text[] IS NULL OR e.branch_id = ANY($2)) ORDER BY e.emp_no`, [p.companyId, branchesOf(p)])).rows
       const rows: { empId: string; empNo: string; name: string; branchName: string; joinDate: string; basic: string; service: string; years: string; days: string; amount: string; accrued: string; actions: string[] }[] = []
+      const unpaid = await unpaidDaysTo(tx, p.companyId, emps.map(e => e.id), asOf)
       for (const e of emps) {
-        const g = gratuityOf(e.basic, e.joinDate, asOf), acc = await accrued(tx, p.companyId, e.id)
+        const g = gratuityOf(e.basic, e.joinDate, asOf, unpaid.get(e.id)), acc = await accrued(tx, p.companyId, e.id)
         rows.push({ empId: e.id, empNo: e.empNo, name: e.name, branchName: e.branchName, joinDate: e.joinDate, basic: e.basic, service: g.text, years: g.years.toFixed(2), days: g.days.toFixed(2), amount: g.amount.toFixed(2), accrued: acc.toFixed(2), actions: empActions(p, e).filter(a => a === 'settle') })
       }
       const sum = (k: 'amount' | 'accrued') => rows.reduce((s, r) => s.plus(r[k]), D(0)).toFixed(2)

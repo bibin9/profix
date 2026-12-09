@@ -383,7 +383,7 @@ export function ServerGratuityPage() {
   const gap = d ? n(d.total) - n(d.accrued) : 0
   return (
     <div>
-      <PageHeader title="Gratuity (End of Service)" subtitle={<span className="muted">21 days of basic pay a year for the first five years, 30 days after; nothing under one year; at most two years of basic. Payroll provides for it every month; the final settlement pays it.</span>}
+      <PageHeader title="Gratuity (End of Service)" subtitle={<span className="muted">21 days of basic pay a year for the first five years, 30 days after; nothing under one year; days absent without pay do not count; at most two years of basic. Payroll provides for it every month; the final settlement pays it.</span>}
         actions={<label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value)} data-testid="gr-asof" /></label>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Banknote size={18} />} label="Gratuity earned" value={fmtAED(n(d?.total))} sub={`${d?.rows.length ?? 0} employees, as of ${fmtDate(asOf)}`} testid="gr-total" />
