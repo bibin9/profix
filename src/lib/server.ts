@@ -1387,3 +1387,8 @@ export const projectTaskOnServer = (id: string, b: { title: string; empId?: stri
 export const taskStatusOnServer = (id: string, status: SProjTask['status']) => api<{ id: string }>('POST', `/project-tasks/${id}/status`, { status })
 export const logTimeOnServer = (b: { projectId: string; taskId?: string; empId: string; date: string; hours: string; billable: boolean; note: string }) => api<{ id: string; hours: string }>('POST', '/timesheets', b)
 export const billProjectOnServer = (id: string, b: { percent?: string }) => api<{ invoiceId: string; invoiceNo: string; total: string; hours: string | null; percent: string | null }>('POST', `/projects/${id}/bill`, b)
+
+/* ---------------- departments and job titles (full test 9 Dec) ---------------- */
+export interface SDeptRow { name: string; people: number; pay: string; departments: string[] }
+export const departmentsOnServer = () => api<{ departments: SDeptRow[]; titles: SDeptRow[]; canEdit: boolean }>('GET', '/departments')
+export const renameDeptOnServer = (kind: 'department' | 'designation', from: string, to: string) => api<{ moved: number }>('POST', '/departments/rename', { kind, from, to })
