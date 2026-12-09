@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp } from '../lib/store'
 import { blankEmp } from '../lib/empform'
 import { EmployeeForm } from '../pages/ServerHr'
+import { useFocusInside } from './ui'
 
 export const NEW_EMPLOYEE = '__new_employee'
 
@@ -32,10 +33,12 @@ export function EmployeeSelect({ value, onChange, employees, none, testid, branc
 
 /** The full new-employee form as a popup over the document (UI gap audit, 9 Dec): what was typed underneath stays. */
 export function EmployeePopup({ branch, testid, onClose, onSaved }: { branch: string; testid: string; onClose: () => void; onSaved: (id: string) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useFocusInside(box)
   return createPortal(
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal emp-modal" role="dialog" aria-modal="true" aria-label="New employee" data-testid={testid}>
+      <div className="modal emp-modal" role="dialog" aria-modal="true" aria-label="New employee" data-testid={testid} ref={box} tabIndex={-1}>
         <EmployeeForm initial={blankEmp(branch)} users={[]} onClose={onClose} onSaved={onSaved} />
       </div>
     </div>, document.body)

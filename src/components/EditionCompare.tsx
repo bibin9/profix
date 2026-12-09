@@ -1,9 +1,10 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { Check, Minus, Printer, X } from 'lucide-react'
 import { EDITIONS, type EditionId } from '../lib/industry'
 import { differs, editionGroups, editionSheetHtml, indNames } from '../lib/editions'
 import { printHtml } from '../lib/printDoc'
 import { AiBadge } from './AiBadge'
+import { useFocusInside } from './ui'
 import { cx } from '../lib/util'
 
 /** Starter, Business and Enterprise side by side, feature by feature. */
@@ -11,10 +12,12 @@ export function EditionCompare({ onClose, current }: { onClose: () => void; curr
   const [diffOnly, setDiffOnly] = useState(false)
   const groups = editionGroups().map(g => ({ ...g, rows: diffOnly ? g.rows.filter(differs) : g.rows })).filter(g => g.rows.length)
   const v = (x: boolean | string) => x === true ? <Check size={16} aria-label="Included" /> : x === false ? <Minus size={14} aria-label="Not included" /> : <span className="small">{x}</span>
+  const box = useRef<HTMLDivElement>(null)
+  useFocusInside(box)
   return (
-    <div className="modal-wrap" role="dialog" aria-modal="true" aria-label="Compare editions" data-testid="ed-compare">
+    <div className="modal-wrap" role="dialog" aria-modal="true" aria-label="Compare editions" data-testid="ed-compare" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal ed-modal">
+      <div className="modal ed-modal" ref={box} tabIndex={-1}>
         <div className="ed-top"><h2>Compare editions</h2>
           <label className="small ed-diff"><input type="checkbox" checked={diffOnly} onChange={e => setDiffOnly(e.target.checked)} data-testid="ed-diff" /> Only what differs</label>
           <button className="btn" onClick={() => printHtml(editionSheetHtml(), 'editions')} data-testid="ed-print"><Printer size={15} /> Print or save as PDF</button>

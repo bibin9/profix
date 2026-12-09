@@ -176,11 +176,23 @@ export function FormCtl({ onReset, onCancel, dirty = true }: { onReset: () => vo
   </>
 }
 
+/** A popup takes the cursor when it opens, so Esc closes it and typing goes into it (combined regression, 9 Dec): the first
+    field, or the popup itself when it has none (never a button, so Enter cannot confirm by accident). A field that focused
+    itself (autoFocus) keeps the cursor. */
+export function useFocusInside(ref: { current: HTMLElement | null }) {
+  useEffect(() => {
+    const el = ref.current; if (!el || el.contains(document.activeElement)) return
+    const f = el.querySelector<HTMLElement>('input:not([disabled]):not([type=hidden]):not([type=checkbox]):not([type=radio]), select:not([disabled]), textarea:not([disabled])')
+    ;(f ?? el).focus()
+  }, [ref])
+}
 export function Modal({ title, children, onClose, actions, onEscape }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useFocusInside(box)
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); (onEscape ?? onClose)() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal" role="alertdialog" aria-modal="true" aria-label={title}>
+      <div className="modal" role="alertdialog" aria-modal="true" aria-label={title} ref={box} tabIndex={-1}>
         <h2>{title}</h2>
         <div className="modal-body">{children}</div>
         <div className="modal-actions">{saveFirst(actions)}</div>

@@ -192,3 +192,28 @@ test('one button order everywhere: popups put Save first and Cancel last, as the
   await expect(page.locator('.modal')).toContainText('New price list')
   await lastIsCancel('new-price-list')
 })
+
+/* Combined regression (final), 9 Dec: a popup opened from a dropdown left the cursor on the panel under it, so Esc did
+   nothing and the popup stayed over every screen after it. Popups now take the cursor (the first field, or the popup). */
+test('popups take the cursor: "+ New employee" on a new project closes with Esc and the project form stays; Compare editions closes with Esc', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/projects/list')
+  await page.locator('main').first().locator('button:visible').filter({ hasText: /^(\+\s*)?New\b/ }).first().click()
+  const drawer = page.locator('.drawer').last()
+  await expect(drawer).toBeVisible()
+  await page.getByTestId('project-manager').selectOption('__new_employee')
+  const pop = page.getByTestId('project-manager-new-emp')
+  await expect(pop).toBeVisible()
+  await expect(pop.getByTestId('emp-name')).toBeFocused()
+  await shot(page, 'gapfix-g8-new-employee-popup-has-cursor')
+  await page.keyboard.press('Escape')
+  await expect(pop).toHaveCount(0)
+  await expect(drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.drawer')).toHaveCount(0)
+  await page.goto('/#/settings/company')
+  await page.getByTestId('settings-compare').click()
+  await expect(page.getByTestId('ed-compare')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('ed-compare')).toHaveCount(0)
+})
