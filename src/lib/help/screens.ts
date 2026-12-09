@@ -205,6 +205,38 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Customise to open it in the report builder, add columns such as colour, size, substance or customer slab, and save it for the company.' },
     ] },
   ], terms: ['Transaction mode', 'POS'] },
+  'reports:report-hub': { purpose: 'Every report in eight business categories (Executive MIS, sales, profitability, purchasing, inventory, finance, HR, projects), with what each one answers. Find a report by name or purpose, star the ones you use and reopen recent ones.', steps: [
+    { title: 'Find a report', clicks: [
+      { do: 'Pick a category on the left (on a phone, tap a category to open it).', see: 'Its reports in the middle, each with one line on what it shows.' },
+      { do: 'Or type in the search box, for example margin, overdue or stock.', see: 'Matching reports from every category.' },
+      { do: 'Click the report.', see: 'It opens. Reports marked Needs data open with what the books are missing instead of figures.' },
+    ] },
+    { title: 'Keep your reports close', clicks: [
+      { do: 'Click the star next to a report.', see: 'It is added to Favourites, on the left and on the right.' },
+      { do: 'Use Recently opened on the right to go back to a report.' },
+    ] },
+  ], tips: ['Favourites and recent reports are kept for you in this browser.', 'The classic list of all reports is still under All Reports.'] },
+  'reports:mis': { purpose: 'The company on one page: net sales, cost of goods sold, gross profit and margin, operating expenses and profit for a period from the general ledger, compared with the previous period, beside receivables, payables, cash and stock on the end date, and what needs attention.', steps: [
+    { title: 'Read it', clicks: [
+      { do: 'Choose the period, Compare with and the branch at the top.', see: 'Figures marked Period add up the activity in the dates; figures marked Balance are what was open or held on the end date.' },
+      { do: 'Read the arrow under each figure.', see: 'The change against the comparison period. Margins change in percentage points (pp).' },
+      { do: 'Click Table on any chart.', see: 'The exact figures behind it.' },
+    ] },
+    { title: 'Go deeper', clicks: [
+      { do: 'Click a branch bar, a balance card or an item under Needs attention.', see: 'The report behind it opens, with the same period.' },
+      { do: 'Click Export or Print.', see: 'Every figure, with the period, branch and definitions.' },
+    ] },
+  ], tips: ['A figure the books cannot support shows Not available, never zero.', 'It needs view access to Finance.'] },
+  'reports:profitability': { purpose: 'Every profitability report in one workspace: profit and loss, branch, item, category, brand, customer, salesperson, channel, invoice, discount, returns, below-cost sales, project, inventory economics, concentration, margin erosion, the profit bridge and what-if scenarios.', steps: [
+    { title: 'Pick a report and a period', clicks: [
+      { do: 'Choose a report on the left (on a phone, from the Report list).' },
+      { do: 'Set the period, Compare with and branch. Use More filters for customer, salesperson, category, brand, item, channel or customer type.', see: 'Every filter in use is shown as a chip; Reset filters clears them.' },
+    ] },
+    { title: 'Drill down', clicks: [
+      { do: 'Click a bar or a row.', see: 'The invoice lines behind it, with the filter kept. Back returns to the report you came from.' },
+      { do: 'Click Export.', see: 'The full filtered result, with the period, filters and definitions.' },
+    ] },
+  ], mistakes: ['Margin is gross profit ÷ net sales; markup is gross profit ÷ cost. They are different numbers.', 'Lines whose goods have not left stock yet have no cost, so they are kept out of the margin and listed as Not costed yet.'], tips: ['Cost is the cost posted when the goods left stock, never today\'s purchase price.', 'Reports marked needs data show what the books are missing instead of figures.'] },
   'reports:sales-performance': { purpose: 'How sales are going against target and where they come from: monthly targets per salesman, the salesman leaderboard, revenue by region and area with the top salesman in each, what each type of customer buys, and new, returning and slipping customers.', steps: [
     { title: 'Set and track targets', clicks: [
       { do: 'Open the Targets tab and pick a month.', see: 'Each salesman\'s target, what they have sold, the month-end forecast at the current pace, what is still to sell and how much is needed per day.' },

@@ -1,0 +1,126 @@
+/* The report library: every report in eight business categories, with what it answers.
+   Existing reports keep their own screens and addresses; this only lists them. */
+import type { ModuleId } from '../../lib/types'
+import { LIBRARY, type LibEntry, type LibTarget } from '../builder'
+import { ss, ls } from '../../lib/tenants'
+
+export type CatId = 'executive' | 'sales' | 'profit' | 'purchasing' | 'inventory' | 'finance' | 'hr' | 'projects'
+export const CATEGORIES: { id: CatId; label: string; blurb: string; icon: string }[] = [
+  { id: 'executive', label: 'Executive MIS', blurb: 'The company on one page: sales, margin, cash, receivables, payables and stock, with what needs attention.', icon: 'gauge' },
+  { id: 'sales', label: 'Sales and customers', blurb: 'What sold, to whom, by whom and through which channel.', icon: 'cart' },
+  { id: 'profit', label: 'Profitability and margins', blurb: 'Gross profit by product, customer, branch and salesperson, the P&L and margin exceptions.', icon: 'percent' },
+  { id: 'purchasing', label: 'Purchasing and suppliers', blurb: 'Orders, receipts, supplier spend and purchase prices.', icon: 'truck' },
+  { id: 'inventory', label: 'Inventory and warehouses', blurb: 'Stock on hand, value, ageing, movements and shortages.', icon: 'boxes' },
+  { id: 'finance', label: 'Finance and accounts', blurb: 'Ledgers, statements, receivables, payables, VAT and cash.', icon: 'landmark' },
+  { id: 'hr', label: 'HR and payroll', blurb: 'Headcount, attendance, payroll cost and end of service.', icon: 'users' },
+  { id: 'projects', label: 'Projects and operations', blurb: 'Project margin, hours, service calls and production.', icon: 'kanban' },
+]
+
+/** What a report needs and whether the books hold it. */
+export type Readiness = 'ready' | 'limited' | 'needs-data'
+export interface HubEntry {
+  id: string; name: string; what: string; cat: CatId; module: ModuleId
+  /** An existing screen, a builder preset, or a view of the Profitability & Margins hub. */
+  target: LibTarget | { mis: string }
+  readiness?: Readiness; needs?: string; keywords?: string
+}
+
+const AREA_CAT: Record<string, CatId> = { Dashboards: 'executive', Accounts: 'finance', Selling: 'sales', Buying: 'purchasing', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'projects', Projects: 'projects' }
+/** Existing library reports that answer a profitability question are also listed under Profitability. */
+const ALSO_PROFIT = new Set(['Gross Profit', 'Profit and Loss Statement', 'Profit and Loss by Cost Centre', 'Budget Variance Report', 'Profit Report', 'Sales with Cost', 'Sales Profit Analysis Report', 'Project Summary'])
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+/* The Profitability & Margins hub's own views (see Profitability.tsx), by report family A to I. */
+export interface MisView { id: string; family: string; name: string; what: string; module: ModuleId; readiness: Readiness; needs?: string; finance?: boolean }
+export const FAMILIES = [
+  'A · Company financial performance', 'B · Organisational profitability', 'C · Product profitability', 'D · Customer profitability',
+  'E · Sales team and channel', 'F · Transaction profitability', 'G · Projects and services', 'H · Inventory and procurement economics', 'I · Management analysis',
+]
+const V = (family: number, id: string, name: string, what: string, o: Partial<MisView> = {}): MisView => ({ id, family: FAMILIES[family], name, what, module: 'sales', readiness: 'ready', ...o })
+export const MIS_VIEWS: MisView[] = [
+  V(0, 'pnl', 'Profit and loss', 'Revenue, cost of sales, gross profit, expenses and net profit from the general ledger, with the previous period.', { module: 'finance', finance: true }),
+  V(0, 'trend', 'Profitability by period', 'Net sales, gross profit and margin month by month, quarter or year.'),
+  V(0, 'budget', 'Actual against budget', 'Income and expense accounts against their budget for the year, by account.', { module: 'finance', finance: true }),
+  V(0, 'expenses', 'Expense breakdown', 'Operating expenses by account and their share of net sales.', { module: 'finance', finance: true }),
+  V(0, 'ebitda', 'EBITDA and EBIT', 'Earnings before interest, tax, depreciation and amortisation.', { module: 'finance', finance: true, readiness: 'needs-data', needs: 'The chart of accounts does not tag accounts as depreciation, amortisation, interest or income tax. Needed: an account classification for each of these (for example an account purpose), so EBIT and EBITDA can be added back without guessing from account names.' }),
+  V(1, 'branch', 'Branch profitability', 'Net sales, cost, gross profit and margin for each branch.'),
+  V(1, 'cost-centre', 'Profit by cost centre', 'Income, costs and profit for each cost centre from the ledger (opens the existing Finance screen).', { module: 'finance', finance: true }),
+  V(1, 'division', 'Division and department', 'Gross profit by the item\'s division and department.'),
+  V(1, 'region', 'Region and area', 'Gross profit by the customer\'s region and area.'),
+  V(1, 'warehouse', 'Warehouse-related gross profit', 'Gross profit of sales shipped from each warehouse (sales-order deliveries only).', { readiness: 'limited', needs: 'Direct invoices and point-of-sale sales do not carry a warehouse in the report data, so they show as "Not set".' }),
+  V(2, 'item', 'Item (SKU) gross profit', 'Quantity, net sales, cost, gross profit, margin and markup per item.'),
+  V(2, 'category', 'Category gross profit', 'Gross profit per item category.'),
+  V(2, 'group', 'Stock group gross profit', 'Gross profit per stock group.'),
+  V(2, 'brand', 'Brand gross profit', 'Gross profit per brand.'),
+  V(2, 'variant', 'Variant profitability', 'Gross profit of item variants rolled up to their template.', { readiness: 'limited', needs: 'Only items set up as variants of a template are grouped; other items show as "Not a variant".' }),
+  V(2, 'extremes', 'Highest and lowest margin items', 'Items ranked by gross margin, with sales so small items do not mislead.'),
+  V(2, 'mix', 'Sales mix and contribution', 'Each item\'s share of net sales against its share of gross profit, as a scatter.'),
+  V(2, 'item-trend', 'Product profitability trend', 'Gross profit of the top items, month by month.'),
+  V(3, 'customer', 'Customer gross profit', 'Net sales, gross profit and margin per customer.'),
+  V(3, 'customer-type', 'Customer type and business type', 'Gross profit by customer type (key account, project, trade…) and business type.'),
+  V(3, 'customer-item', 'Customer by product', 'What each customer bought and the margin on it.'),
+  V(3, 'new-returning', 'New and returning customers', 'Gross profit from customers buying for the first time in the period against those who bought before.'),
+  V(3, 'ranking', 'Customer ranking and concentration', 'Customers ranked by net sales and gross profit, with the share the top customers hold.'),
+  V(3, 'customer-net', 'Customer net profitability', 'Profit after service costs or allocated expenses per customer.', { readiness: 'needs-data', needs: 'No approved cost-to-serve or expense allocation basis exists (delivery, credit, rebate or service cost per customer). Gross profit per customer is shown instead.' }),
+  V(4, 'salesman', 'Salesperson gross profit', 'Net sales, gross profit and margin per salesperson.'),
+  V(4, 'salesman-customer', 'Salesperson by customer', 'Each salesperson\'s customers and the margin on them.'),
+  V(4, 'salesman-item', 'Salesperson by item', 'What each salesperson sold and at what margin.'),
+  V(4, 'channel', 'Sales channel', 'Point of sale, direct invoice, project billing and service calls. Payment mode is not a channel.'),
+  V(4, 'targets', 'Targets and achievement', 'Each salesperson\'s monthly target against net sales and gross profit.'),
+  V(4, 'team', 'Sales team', 'Gross profit by sales team.', { readiness: 'needs-data', needs: 'Salespeople are not grouped into teams in the masters. Needed: a sales team on each salesperson.' }),
+  V(5, 'invoice', 'Invoice gross profit', 'Gross profit and margin per invoice, with credit notes.'),
+  V(5, 'line', 'Invoice line gross profit', 'Every sold and returned line with its cost basis.'),
+  V(5, 'order', 'Sales order profitability', 'Each order\'s billed value and margin, and the estimated margin on what is not billed yet.'),
+  V(5, 'discount', 'Discount impact', 'List value, discounts given and what they did to gross profit.'),
+  V(5, 'returns', 'Returns and credit notes', 'Revenue and cost reversed by credit notes, by reason and customer.'),
+  V(5, 'below-cost', 'Below-cost and low-margin sales', 'Lines sold below cost or below a margin you choose.'),
+  V(5, 'quote', 'Quotation margin (estimated)', 'Each quotation\'s margin at the estimated cost on its date, and its actual margin once invoiced.'),
+  V(6, 'projects', 'Project profitability', 'Billed, unbilled, labour and material cost, margin and budget used per project.', { module: 'projects', readiness: 'limited', needs: 'Labour cost is estimated from each person\'s monthly salary ÷ 208 hours, not posted payroll.' }),
+  V(6, 'service', 'Service call billing', 'Charges billed on service calls.', { module: 'projects', readiness: 'limited', needs: 'Engineer time and parts are not linked to service calls, so only the billed side is shown.' }),
+  V(7, 'gmroi', 'Gross margin return on inventory (GMROI)', 'Gross profit for each unit of currency of average stock held at cost.', { module: 'inventory' }),
+  V(7, 'write-offs', 'Write-offs and adjustments', 'Stock taken out as damage, issue or count difference, at the cost posted.', { module: 'inventory' }),
+  V(7, 'ppv', 'Purchase price trend and variance', 'What each item cost on purchase orders month by month, against its earlier average.', { module: 'procurement' }),
+  V(7, 'landed', 'Landed cost impact', 'Freight, duty and clearing added to receipts, and how much they add to unit cost.', { module: 'procurement' }),
+  V(8, 'concentration', 'Revenue and profit concentration', 'How much of net sales and gross profit the top customers and items hold.'),
+  V(8, 'erosion', 'Margin erosion', 'Items and customers whose margin fell against the comparison period, in percentage points.'),
+  V(8, 'bridge', 'Profit bridge', 'Gross profit change between two periods split into volume, mix, price and cost.'),
+  V(8, 'heatmap', 'Gross profit heatmap', 'Gross profit by month and branch or category.'),
+  V(8, 'whatif', 'What-if scenarios', 'Try a price, cost, discount or volume change on the period\'s sales. Nothing is saved.'),
+  V(8, 'breakeven', 'Break-even and contribution', 'Contribution margin and the sales needed to cover fixed costs.', { module: 'finance', finance: true, readiness: 'needs-data', needs: 'Expense accounts are not classified as fixed or variable. Needed: a fixed/variable flag on each expense account (or an approved split).' }),
+]
+export const misView = (id: string) => MIS_VIEWS.find(v => v.id === id)
+
+/** Library reports placed in the eight categories, plus the MIS views. */
+export function hubEntries(): HubEntry[] {
+  const out: HubEntry[] = [
+    { id: 'mis-executive', name: 'Executive MIS', what: 'Sales, margin, profit, cash, receivables, payables and stock on one page, against the previous period.', cat: 'executive', module: 'finance', target: { page: ['reports', 'mis'] }, keywords: 'dashboard kpi summary management' },
+    { id: 'mis-profit-hub', name: 'Profitability & Margins', what: 'Every profitability report in one workspace: P&L, branch, item, customer, salesperson, invoice and more.', cat: 'profit', module: 'sales', target: { page: ['reports', 'profitability'] }, keywords: 'gross profit margin markup' },
+  ]
+  for (const v of MIS_VIEWS) out.push({ id: `mis-${v.id}`, name: v.name, what: v.what, cat: 'profit', module: v.module, target: { mis: v.id }, readiness: v.readiness, needs: v.needs, keywords: v.family })
+  for (const a of LIBRARY) for (const e of a.reports as LibEntry[]) {
+    const cat = /CRM|Pipeline|Opportunity|Forecast/.test(e.name) ? 'sales' : AREA_CAT[a.area] ?? 'executive'
+    const base = { name: e.name, what: e.what, module: a.module, target: e.target, keywords: `${a.area} ${e.erp ?? ''}`, ...('later' in e.target ? { readiness: 'needs-data' as const, needs: e.target.later } : {}) }
+    out.push({ id: `lib-${slug(a.area)}-${slug(e.name)}`, cat, ...base })
+    if (ALSO_PROFIT.has(e.name)) out.push({ id: `lib-profit-${slug(e.name)}`, cat: 'profit', ...base })
+  }
+  return out
+}
+
+/* ---------- favourites and recently opened (per user, per company, in this browser) ---------- */
+const FAV = 'qanat.reportFavs', RECENT = 'qanat.reportRecent'
+const read = (k: string, user: string): string[] => { try { const v = JSON.parse(ls.get(`${k}.${user}`) ?? '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [] } catch { return [] } }
+export const favourites = (user: string) => read(FAV, user)
+export function toggleFavourite(user: string, id: string) {
+  const cur = favourites(user); const next = cur.includes(id) ? cur.filter(x => x !== id) : [id, ...cur].slice(0, 30)
+  ls.set(`${FAV}.${user}`, JSON.stringify(next)); return next
+}
+export const recents = (user: string) => read(RECENT, user)
+export function noteRecent(user: string, id: string) { ls.set(`${RECENT}.${user}`, JSON.stringify([id, ...recents(user).filter(x => x !== id)].slice(0, 8))) }
+
+/* ---------- opening a hub view with its context ---------- */
+export const MIS_NAV = 'qanat.misNav'
+export function openMisView(view: string, patch: Record<string, unknown> = {}) {
+  try { ss.set(MIS_NAV, JSON.stringify({ view, ...patch })) } catch { /* ignore */ }
+  if (location.hash !== '#/reports/profitability') location.hash = '#/reports/profitability'
+  window.dispatchEvent(new Event('qanat-mis-nav'))
+}

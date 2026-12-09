@@ -59,10 +59,11 @@ test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening 
   await expect(page.getByRole('heading', { name: 'Inventory masters', level: 1 })).toBeVisible()
   await expect(page.getByTestId('ms-items')).toBeVisible()
   await expect(page.getByTestId('ms-customers')).toHaveCount(0)
-  // reports: six main reports, then More with the areas and tools
+  // reports: Report Library, Executive MIS and Profitability & Margins, the six main reports, then More with the areas and tools
   await page.getByTestId('topnav-insights').click()
   const rows = page.locator('.tn-menu .tn-page:not(.menu-more)')
-  await expect(rows).toHaveCount(6)
+  await expect(rows).toHaveCount(9)
+  await expect(rows.first()).toContainText('Report Library')
   await shot(page, `193-reports-menu-${info.project.name}`)
   await page.getByTestId('more-reports').click()
   await expect(page.locator('.tn-menu')).toContainText(/by area/i)

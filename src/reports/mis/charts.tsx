@@ -1,0 +1,145 @@
+/* Chart wrappers for the MIS screens (Recharts, two-dimensional, zero-based value axes). Loaded with the lazy screens. */
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
+import { chartAnim } from '../../lib/motion'
+import { currencyCode } from '../../lib/util'
+import { MEASURE, money, pct } from './fmt'
+
+const axis = { fontSize: 12, fill: MEASURE.axis }
+/** Axis numbers without the currency, which is named once at the top of the axis (no wrapped tick labels). */
+const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
+const unitTop = () => ({ value: currencyCode(), position: 'top' as const, offset: 10, fontSize: 11, fill: MEASURE.axis })
+const short = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+
+type Fmt = 'aed' | 'pct' | 'num'
+const fmt = (v: number, f: Fmt) => (f === 'aed' ? money(v) : f === 'pct' ? pct(v) : v.toLocaleString('en-GB'))
+function Tip({ active, payload, label, f, labels }: { active?: boolean; payload?: { name?: string; value?: number; color?: string; dataKey?: string; payload?: Record<string, unknown> }[]; label?: string; f: Record<string, Fmt>; labels: Record<string, string> }) {
+  if (!active || !payload?.length) return null
+  const name = label ?? String(payload[0]?.payload?.name ?? '')
+  return (
+    <div className="mis-tooltip"><b>{name}</b>
+      {payload.filter(p => p.value != null).map(p => <div key={String(p.dataKey)}><span>{labels[String(p.dataKey)] ?? p.name}</span><span>{fmt(Number(p.value), f[String(p.dataKey)] ?? 'aed')}</span></div>)}
+    </div>
+  )
+}
+
+/** Time trend: one line per measure; comparison series dashed. */
+export function TrendChart({ data, series, height = 260 }: { data: Record<string, string | number | null>[]; series: { key: string; label: string; color: string; dashed?: boolean; fmt?: Fmt; right?: boolean }[]; height?: number }) {
+  const f = Object.fromEntries(series.map(s => [s.key, s.fmt ?? 'aed'])) as Record<string, Fmt>
+  const labels = Object.fromEntries(series.map(s => [s.key, s.label]))
+  const hasRight = series.some(s => s.right)
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <LineChart data={data} margin={{ top: 22, right: hasRight ? 8 : 16, bottom: 4, left: 4 }}>
+        <CartesianGrid vertical={false} stroke={MEASURE.grid} />
+        <XAxis dataKey="name" tick={axis} />
+        <YAxis yAxisId="l" tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
+        {hasRight && <YAxis yAxisId="r" orientation="right" tick={axis} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={48} />}
+        <Tooltip content={<Tip f={f} labels={labels} />} />
+        <ReferenceLine yAxisId="l" y={0} stroke={MEASURE.axis} />
+        {series.map(s => <Line key={s.key} yAxisId={s.right ? 'r' : 'l'} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={s.dashed ? 2 : 2.5} strokeDasharray={s.dashed ? '6 4' : undefined}
+          dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={chartAnim()} animationDuration={500} />)}
+      </LineChart>
+    </ResponsiveContainer>
+  )
+}
+
+/** Sorted horizontal bars for comparing branches, items, customers or salespeople. Click a bar to select it. */
+export function SortedBars({ data, measure = 'aed', color = MEASURE.gp, onPick, selected, label = 'Value', height }: {
+  data: { name: string; value: number; id?: string }[]; measure?: Fmt; color?: string; onPick?: (d: { name: string; id?: string }) => void; selected?: string; label?: string; height?: number
+}) {
+  const h = height ?? Math.max(160, Math.min(520, 34 * data.length + 40))
+  return (
+    <ResponsiveContainer width="100%" height={h}>
+      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 4 }}>
+        <CartesianGrid horizontal={false} stroke={MEASURE.grid} />
+        <XAxis type="number" tick={axis} tickFormatter={measure === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} label={measure === 'aed' ? { value: currencyCode(), position: 'insideBottomRight', offset: -2, fontSize: 11, fill: MEASURE.axis } : undefined} height={measure === 'aed' ? 36 : 30} />
+        <YAxis type="category" dataKey="name" tick={axis} width={150} tickFormatter={(v: string) => short(v)} interval={0} />
+        <Tooltip content={<Tip f={{ value: measure }} labels={{ value: label }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
+        <ReferenceLine x={0} stroke={MEASURE.axis} />
+        <Bar dataKey="value" name={label} radius={[0, 5, 5, 0]} maxBarSize={22} cursor={onPick ? 'pointer' : undefined} isAnimationActive={chartAnim()} animationDuration={500}
+          onClick={onPick ? (d: { name?: string; id?: string; payload?: { id?: string; name?: string } }) => onPick({ name: String(d.payload?.name ?? d.name), id: d.payload?.id ?? d.id }) : undefined}>
+          {data.map(d => <Cell key={d.id ?? d.name} fill={d.value < 0 ? MEASURE.neg : color} fillOpacity={!selected || selected === (d.id ?? d.name) ? 1 : 0.35} />)}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+/** Grouped vertical bars (actual against target or budget, this period against the comparison). */
+export function GroupedBars({ data, series, height = 260 }: { data: Record<string, string | number>[]; series: { key: string; label: string; color: string; fmt?: Fmt }[]; height?: number }) {
+  const f = Object.fromEntries(series.map(s => [s.key, s.fmt ?? 'aed'])) as Record<string, Fmt>
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
+        <CartesianGrid vertical={false} stroke={MEASURE.grid} />
+        <XAxis dataKey="name" tick={{ ...axis, fontSize: 11 }} interval={0} angle={-25} textAnchor="end" height={64} tickFormatter={(v: string) => short(v, 18)} />
+        <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
+        <Tooltip content={<Tip f={f} labels={Object.fromEntries(series.map(s => [s.key, s.label]))} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
+        <ReferenceLine y={0} stroke={MEASURE.axis} />
+        {series.map((s, i) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={34} fillOpacity={i ? 0.85 : 1} isAnimationActive={chartAnim()} animationDuration={500} />)}
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+/** Waterfall: each step floats from the running total; totals start at zero. */
+export function Waterfall({ steps, height = 280 }: { steps: { name: string; value: number; total?: boolean }[]; height?: number }) {
+  const data: { name: string; base: number; bar: number; value: number; kind: string }[] = []
+  for (let i = 0, run = 0; i < steps.length; i++) {
+    const s = steps[i]
+    if (s.total) { run = s.value; data.push({ name: s.name, base: Math.min(0, s.value), bar: Math.abs(s.value), value: s.value, kind: 'total' }); continue }
+    const start = run; run += s.value
+    data.push({ name: s.name, base: Math.min(start, run), bar: Math.abs(s.value), value: s.value, kind: s.value >= 0 ? 'up' : 'down' })
+  }
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
+        <CartesianGrid vertical={false} stroke={MEASURE.grid} />
+        <XAxis dataKey="name" tick={axis} interval={0} tickFormatter={(v: string) => short(v, 14)} />
+        <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
+        <Tooltip content={({ active, payload }) => active && payload?.length ? <div className="mis-tooltip"><b>{String(payload[0].payload.name)}</b><div><span>{payload[0].payload.kind === 'total' ? 'Total' : payload[0].payload.value >= 0 ? 'Adds' : 'Takes away'}</span><span>{money(Number(payload[0].payload.value))}</span></div></div> : null} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
+        <ReferenceLine y={0} stroke={MEASURE.axis} />
+        <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} />
+        <Bar dataKey="bar" stackId="w" radius={[4, 4, 4, 4]} maxBarSize={48} isAnimationActive={chartAnim()} animationDuration={500}>
+          {data.map(d => <Cell key={d.name} fill={d.kind === 'total' ? MEASURE.net : d.kind === 'up' ? MEASURE.gp : MEASURE.cost} />)}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+/** Net sales against gross margin, one dot per item or customer; dot size is gross profit. */
+export function MarginScatter({ data, onPick, height = 300 }: { data: { name: string; id: string; net: number; margin: number; gp: number }[]; onPick?: (id: string, name: string) => void; height?: number }) {
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
+        <CartesianGrid stroke={MEASURE.grid} />
+        <XAxis type="number" dataKey="net" name="Net sales" tick={axis} tickFormatter={axisNum} label={{ value: `Net sales (${currencyCode()})`, position: 'insideBottom', offset: -2, fontSize: 12, fill: MEASURE.axis }} height={38} />
+        <YAxis type="number" dataKey="margin" name="Gross margin" tick={axis} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={52} />
+        <ZAxis type="number" dataKey="gp" range={[40, 360]} />
+        <ReferenceLine y={0} stroke={MEASURE.neg} strokeDasharray="4 3" />
+        <Tooltip content={({ active, payload }) => active && payload?.length ? <div className="mis-tooltip"><b>{String(payload[0].payload.name)}</b>
+          <div><span>Net sales</span><span>{money(payload[0].payload.net)}</span></div><div><span>Gross profit</span><span>{money(payload[0].payload.gp)}</span></div><div><span>Gross margin</span><span>{pct(payload[0].payload.margin)}</span></div></div> : null} />
+        <Scatter data={data} fill={MEASURE.gp} fillOpacity={0.7} stroke={MEASURE.gp} cursor={onPick ? 'pointer' : undefined}
+          onClick={onPick ? (d: { payload?: { id: string; name: string } }) => d.payload && onPick(d.payload.id, d.payload.name) : undefined} isAnimationActive={chartAnim()} />
+      </ScatterChart>
+    </ResponsiveContainer>
+  )
+}
+
+/** Ordered buckets (receivables and payables ageing). */
+export function BucketBars({ data, height = 220, color = MEASURE.net }: { data: { name: string; value: number }[]; height?: number; color?: string }) {
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
+        <CartesianGrid vertical={false} stroke={MEASURE.grid} />
+        <XAxis dataKey="name" tick={axis} interval={0} />
+        <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
+        <Tooltip content={<Tip f={{ value: 'aed' }} labels={{ value: 'Outstanding' }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
+        <Bar dataKey="value" name="Outstanding" radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={chartAnim()} animationDuration={500}>
+          {data.map((d, i) => <Cell key={d.name} fill={color} fillOpacity={0.45 + (0.55 * i) / Math.max(1, data.length - 1)} />)}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}

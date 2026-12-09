@@ -83,6 +83,36 @@ export const AR: Record<string, string> = {
   'No postings to this account in the period.': 'لا توجد قيود على هذا الحساب في هذه الفترة.', 'No records match these filters.': 'لا توجد سجلات تطابق عوامل التصفية.',
 }
 
+
+/** Reporting and MIS screens (report library, Executive MIS, Profitability & Margins). Added only where the term is new. */
+const MIS_AR: Record<string, string> = {
+  'Report Library': 'مكتبة التقارير', 'Report library': 'مكتبة التقارير', 'Executive MIS': 'لوحة الإدارة التنفيذية', 'Profitability & Margins': 'الربحية والهوامش',
+  'Sales and customers': 'المبيعات والعملاء', 'Profitability and margins': 'الربحية والهوامش', 'Purchasing and suppliers': 'المشتريات والموردون',
+  'Inventory and warehouses': 'المخزون والمستودعات', 'Finance and accounts': 'المالية والحسابات', 'HR and payroll': 'الموارد البشرية والرواتب', 'Projects and operations': 'المشاريع والعمليات',
+  'Company performance': 'أداء الشركة', 'Performance in the period': 'الأداء خلال الفترة', 'Position on': 'المركز في', 'Net sales': 'صافي المبيعات', 'Cost of goods sold': 'تكلفة البضاعة المباعة',
+  'Gross profit': 'إجمالي الربح', 'Gross margin': 'هامش الربح الإجمالي', 'Gross margin %': 'هامش الربح الإجمالي %', 'Markup %': 'نسبة الإضافة %', 'Operating expenses': 'المصروفات التشغيلية',
+  'Operating profit': 'الربح التشغيلي', 'Net profit': 'صافي الربح', 'Net margin': 'صافي الهامش', 'Other income': 'إيرادات أخرى', 'Receivables': 'الذمم المدينة', 'Payables': 'الذمم الدائنة',
+  'Cash and bank': 'النقد والبنوك', 'Inventory value': 'قيمة المخزون', 'slow-moving': 'بطيء الحركة', 'overdue': 'متأخر', 'Needs attention': 'يحتاج إلى متابعة',
+  'Monthly trend': 'الاتجاه الشهري', 'From sales to net profit': 'من المبيعات إلى صافي الربح', 'Receivables by age': 'الذمم المدينة حسب العمر', 'Gross profit by branch': 'إجمالي الربح حسب الفرع',
+  'Period': 'الفترة', 'Balance': 'رصيد', 'From': 'من', 'To': 'إلى', 'Compare with': 'مقارنة مع', 'Previous period': 'الفترة السابقة', 'Same period last year': 'نفس الفترة من العام الماضي',
+  'No comparison': 'بدون مقارنة', 'Custom dates': 'تواريخ مخصصة', 'This month': 'هذا الشهر', 'Last month': 'الشهر الماضي', 'Last quarter': 'الربع الماضي', 'Year to date': 'منذ بداية السنة',
+  'Last year': 'السنة الماضية', 'Last 90 days': 'آخر 90 يوماً', 'Last 12 months': 'آخر 12 شهراً', 'More filters': 'مرشحات إضافية', 'Fewer filters': 'مرشحات أقل', 'Reset filters': 'إعادة ضبط المرشحات',
+  'All branches': 'كل الفروع', 'Branch': 'الفرع', 'Compared with': 'مقارنة مع', 'Chart': 'رسم بياني', 'Table': 'جدول', 'Observations': 'ملاحظات', 'Definitions and method': 'التعريفات والطريقة',
+  'Not available': 'غير متاح', 'n/a': 'غير متاح', 'vs': 'مقابل', 'favourable': 'إيجابي', 'unfavourable': 'سلبي', 'Print': 'طباعة', 'Reports': 'التقارير',
+  'Favourites': 'المفضلة', 'Recently opened': 'فُتحت مؤخراً', 'Search reports': 'ابحث في التقارير', 'Search every report: name, purpose or keyword…': 'ابحث في كل التقارير: الاسم أو الغرض أو كلمة…',
+  'Needs data': 'يحتاج إلى بيانات', 'Limited': 'محدود', 'New': 'جديد', 'Builder': 'المنشئ', 'Report categories': 'فئات التقارير', 'All reports (classic list)': 'كل التقارير (القائمة الكلاسيكية)',
+  'Need something else?': 'تحتاج شيئاً آخر؟', 'Shortcuts': 'اختصارات', 'Add to favourites': 'إضافة إلى المفضلة', 'Remove from favourites': 'إزالة من المفضلة', 'Clear search': 'مسح البحث',
+  'Customer': 'العميل', 'Salesperson': 'مندوب المبيعات', 'Category': 'الفئة', 'Brand': 'العلامة التجارية', 'Item': 'الصنف', 'Channel': 'القناة', 'Customer type': 'نوع العميل',
+  'Back to': 'العودة إلى', 'Report': 'التقرير', 'lines': 'سطور', 'Finance access needed': 'يلزم صلاحية المالية', 'Reconciliation': 'المطابقة', 'Profit and loss': 'الأرباح والخسائر',
+  'Branch profitability': 'ربحية الفروع', 'Item (SKU) gross profit': 'إجمالي الربح حسب الصنف', 'Customer gross profit': 'إجمالي الربح حسب العميل', 'Salesperson gross profit': 'إجمالي الربح حسب المندوب',
+  'Invoice gross profit': 'إجمالي الربح حسب الفاتورة', 'Below-cost and low-margin sales': 'مبيعات بأقل من التكلفة أو بهامش منخفض', 'Profit bridge': 'جسر الأرباح', 'What-if scenarios': 'سيناريوهات ماذا لو',
+  'Margin erosion': 'تآكل الهامش', 'Sales target achieved': 'نسبة تحقيق هدف المبيعات', 'Markup': 'نسبة الإضافة', 'Not costed yet': 'لم تُحتسب تكلفته بعد',
+  'Sales, margin, profit and expenses for the period from the general ledger, beside receivables, payables, cash and stock on the end date.': 'المبيعات والهامش والأرباح والمصروفات للفترة من دفتر الأستاذ العام، إلى جانب الذمم المدينة والدائنة والنقد والمخزون في تاريخ النهاية.',
+  'The comparison period has no postings, so no comparison is shown.': 'لا توجد قيود في فترة المقارنة، لذلك لا تظهر مقارنة.', 'The comparison period has no sales in these books, so no comparison is shown.': 'لا توجد مبيعات في فترة المقارنة، لذلك لا تظهر مقارنة.',
+  'Period figures cover': 'أرقام الفترة تغطي', 'Balances are as of': 'الأرصدة كما في', 'due in 14 days': 'مستحق خلال 14 يوماً', 'over 60 days': 'أكثر من 60 يوماً', 'of': 'من', 'Gross profit heatmap': 'خريطة حرارية لإجمالي الربح', 'Discount impact': 'أثر الخصومات', 'Returns and credit notes': 'المرتجعات والإشعارات الدائنة',
+}
+for (const [k, v] of Object.entries(MIS_AR)) if (!(k in AR)) AR[k] = v
+
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
 }

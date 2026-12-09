@@ -1,6 +1,6 @@
 import { HelpPage } from './components/Help'
 import { AppProvider, useApp } from './lib/store'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia, GlobalSearch } from './Shell'
 import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
@@ -16,6 +16,11 @@ import { ReportBuilder, ReportGroupPage, ReportLibrary } from './reports/Builder
 import { isReportGroup } from './lib/transactions'
 import { SalesReportsPage } from './reports/SalesReports'
 import { SalesPerformancePage } from './reports/SalesPerformance'
+import { MisBoundary, MisLoading } from './reports/mis/shell'
+// the MIS report screens load on first use, with their charts, so the first screen stays light
+const ReportHub = lazy(() => import('./reports/mis/ReportHub'))
+const ExecutiveMis = lazy(() => import('./reports/mis/ExecutiveMis'))
+const ProfitabilityPage = lazy(() => import('./reports/mis/Profitability'))
 import { ReportPrintHead, isReportPage } from './components/ReportShare'
 import { Workspace, WORKSPACE_MODULES } from './pages/Workspace'
 import { ApprovalsPage, AuditLog } from './pages/Approvals'
@@ -96,9 +101,11 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
   else if (route.module === 'reports') {
     const rp = route.page ?? defaultPage('reports')
-    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance'].includes(rp))
+    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'report-hub', 'mis', 'profitability'].includes(rp))
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
-      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'library' ? <ReportLibrary /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
+      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'library' ? <ReportLibrary /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage />
+      : rp === 'report-hub' ? <MisBoundary><Suspense fallback={<MisLoading />}><ReportHub /></Suspense></MisBoundary> : rp === 'mis' ? <MisBoundary><Suspense fallback={<MisLoading />}><ExecutiveMis /></Suspense></MisBoundary> : rp === 'profitability' ? <MisBoundary><Suspense fallback={<MisLoading />}><ProfitabilityPage /></Suspense></MisBoundary>
+      : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
     // the home page: one box that searches everything, above the dashboard (8 Dec request)
     // on the server the role dashboard is part of Home, so an old Dashboard link opens Home (usability audit UX-015)
     if ((rp === 'home' || rp === 'overview') && SERVER) { homeSearch = true; page = <HomePage search={<GlobalSearch home />} /> }

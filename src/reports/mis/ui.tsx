@@ -1,0 +1,183 @@
+/* Shared pieces of the MIS report screens: header, period and filters, metric cards, chart panels with a table
+   alternative, observations, definitions and data-requirement notes. Every number shown comes from the caller. */
+import { useState, type ReactNode } from 'react'
+import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2, X, AlertTriangle, Lightbulb, Database } from 'lucide-react'
+import { cx, fmtDate, fmtQty } from '../../lib/util'
+import { t } from '../../lib/i18n'
+import { presets, type CompareMode } from './profit'
+import { money, moneyShort, pct, pp } from './fmt'
+import './mis.css'
+
+/* ---------- page frame ---------- */
+export function MisPage({ children, className, testid }: { children: ReactNode; className?: string; testid?: string }) {
+  return <div className={cx('mis', className)} data-testid={testid}>{children}</div>
+}
+export function ReportHead({ title, what, crumbs, actions, eyebrow, tone = 'teal' }: { title: string; what: ReactNode; crumbs?: ReactNode; actions?: ReactNode; eyebrow?: string; tone?: 'teal' | 'violet' | 'blue' | 'amber' }) {
+  return (
+    <header className={cx('mis-head', `tone-${tone}`)}>
+      {crumbs && <nav className="mis-crumbs" aria-label={t('Breadcrumb')}>{crumbs}</nav>}
+      <div className="mis-head-row">
+        <div className="mis-head-text">
+          {eyebrow && <div className="mis-eyebrow">{t(eyebrow)}</div>}
+          <h1>{t(title)}</h1>
+          <p className="mis-what">{typeof what === 'string' ? t(what) : what}</p>
+        </div>
+        {actions && <div className="mis-head-actions">{actions}</div>}
+      </div>
+    </header>
+  )
+}
+
+/* ---------- period, comparison and filters ---------- */
+export interface PeriodState { from: string; to: string; preset: string; compare: CompareMode }
+export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }: {
+  p: PeriodState; set: (p: Partial<PeriodState>) => void; today: string; children?: ReactNode
+  /** Advanced filters, behind "More filters". */ more?: ReactNode; moreCount?: number
+  /** Balances: the date they are shown at. */ asOf?: string
+}) {
+  const [open, setOpen] = useState(moreCount > 0)
+  const ps = presets(today)
+  return (
+    <section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
+      <div className="mis-filter-row">
+        <label className="mis-f"><span>{t('Period')}</span>
+          <select value={p.preset} onChange={e => { const x = ps.find(q => q.id === e.target.value); set(x ? { preset: x.id, from: x.from, to: x.to } : { preset: 'custom' }) }} data-testid="mis-preset">
+            {ps.map(x => <option key={x.id} value={x.id}>{t(x.label)}</option>)}<option value="custom">{t('Custom dates')}</option>
+          </select></label>
+        <label className="mis-f"><span>{t('From')}</span><input type="date" value={p.from} max={p.to} onChange={e => e.target.value && set({ from: e.target.value, preset: 'custom' })} data-testid="mis-from" /></label>
+        <label className="mis-f"><span>{t('To')}</span><input type="date" value={p.to} min={p.from} onChange={e => e.target.value && set({ to: e.target.value, preset: 'custom' })} data-testid="mis-to" /></label>
+        <label className="mis-f"><span>{t('Compare with')}</span>
+          <select value={p.compare} onChange={e => set({ compare: e.target.value as CompareMode })} data-testid="mis-compare">
+            <option value="previous">{t('Previous period')}</option><option value="last-year">{t('Same period last year')}</option><option value="none">{t('No comparison')}</option>
+          </select></label>
+        {children}
+        {more && <button type="button" className="mis-more-btn" aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="mis-more-filters">
+          {open ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />} {t(open ? 'Fewer filters' : 'More filters')}{moreCount ? ` (${moreCount})` : ''}</button>}
+      </div>
+      {more && open && <div className="mis-filter-row mis-filter-more">{more}</div>}
+      {asOf && <div className="mis-basis"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtDate(p.from)} – {fmtDate(p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
+    </section>
+  )
+}
+export function Select({ label, value, onChange, options, all = 'All', testid }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; name: string }[]; all?: string; testid?: string }) {
+  return (
+    <label className="mis-f"><span>{t(label)}</span>
+      <select value={value} onChange={e => onChange(e.target.value)} data-testid={testid}><option value="">{t(all)}</option>{options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+  )
+}
+export function ActiveFilters({ chips, onRemove, onReset, count }: { chips: { k: string; label: string; fixed?: boolean }[]; onRemove: (k: string) => void; onReset: () => void; count?: ReactNode }) {
+  return (
+    <div className="mis-chips" aria-label={t('Applied filters')}>
+      {chips.map(c => <span key={c.k} className={cx('mis-chip', c.fixed && 'fixed')}>{c.label}{!c.fixed && <button type="button" aria-label={`${t('Remove filter')} ${c.label}`} onClick={() => onRemove(c.k)}><X size={12} aria-hidden /></button>}</span>)}
+      {chips.some(c => !c.fixed) && <button type="button" className="mis-reset" onClick={onReset} data-testid="mis-reset"><RotateCcw size={13} aria-hidden /> {t('Reset filters')}</button>}
+      {count && <span className="mis-count">{count}</span>}
+    </div>
+  )
+}
+
+/* ---------- metric cards ---------- */
+export type Fav = 'up' | 'down' | 'none'
+export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = 'period', note, missing, tip, icon, tone = 'teal', onClick, testid }: {
+  label: string; value: number | null; kind?: 'aed' | 'pct' | 'num' | 'qty'; prev?: number | null
+  /** Which direction is good: higher sales are good, higher expenses are not. */ fav?: Fav
+  basis?: 'period' | 'asof'; note?: ReactNode; missing?: string; tip?: string; icon?: ReactNode; tone?: 'teal' | 'violet' | 'blue' | 'amber' | 'navy'; onClick?: () => void; testid?: string
+}) {
+  const show = (v: number | null) => v == null ? t('Not available') : kind === 'aed' ? moneyShort(v) : kind === 'pct' ? pct(v) : kind === 'qty' ? fmtQty(v) : v.toLocaleString('en-GB')
+  const exact = value == null ? '' : kind === 'aed' ? money(value) : kind === 'pct' ? pct(value, 2) : String(value)
+  let delta: ReactNode = null
+  if (value != null && prev != null) {
+    const d = kind === 'pct' ? (value - prev) * 100 : Math.abs(prev) > 0.005 ? (value - prev) / Math.abs(prev) : null
+    const dir = value > prev + 1e-9 ? 'up' : value < prev - 1e-9 ? 'down' : 'flat'
+    const good = fav === 'none' || dir === 'flat' ? 'neutral' : dir === fav ? 'good' : 'bad'
+    const txt = d == null ? t('new') : kind === 'pct' ? pp(d) : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d * 100).toFixed(1)}%`
+    delta = <span className={cx('mis-delta', good)} title={`${t('Comparison')}: ${show(prev)}`}><span aria-hidden>{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'}</span> {txt} <span className="mis-delta-was">{t('vs')} {show(prev)}</span>
+      <span className="sr-only">{good === 'good' ? t('favourable') : good === 'bad' ? t('unfavourable') : ''}</span></span>
+  }
+  const Tag = onClick ? 'button' : 'div'
+  return (
+    <Tag className={cx('mis-metric', `tone-${tone}`, onClick && 'clickable', value == null && 'is-missing')} onClick={onClick} data-testid={testid} {...(onClick ? { type: 'button' as const } : {})}>
+      <div className="mis-metric-top">
+        {icon && <span className="mis-metric-icon" aria-hidden>{icon}</span>}
+        <span className="mis-metric-label">{t(label)}</span>
+        {basis === 'asof' ? <span className="mis-basis-tag asof">{t('Balance')}</span> : <span className="sr-only">{t('Period')}</span>}
+        {tip && <span className="mis-tip" tabIndex={0} role="note" aria-label={tip} data-tip={tip}><CircleHelp size={13} aria-hidden /></span>}
+      </div>
+      <div className="mis-metric-value" title={exact}>{show(value)}</div>
+      {value == null && missing && <div className="mis-metric-note">{missing}</div>}
+      {delta}
+      {note && <div className="mis-metric-note">{note}</div>}
+    </Tag>
+  )
+}
+
+/* ---------- chart panel with a table alternative ---------- */
+export interface MiniTable { head: string[]; rows: (string | number)[][]; numeric?: boolean[] }
+export function ChartPanel({ title, question, children, table, selection, onReset, legend, wide, testid, height = 260 }: {
+  title: string; question?: string; children: ReactNode; table: MiniTable; selection?: string; onReset?: () => void; legend?: { color: string; label: string; dashed?: boolean }[]; wide?: boolean; testid?: string; height?: number
+}) {
+  const [asTable, setAsTable] = useState(false)
+  return (
+    <section className={cx('mis-panel mis-chart', wide && 'wide')} data-testid={testid}>
+      <div className="mis-panel-head">
+        <div><h2>{t(title)}</h2>{question && <p className="mis-question">{t(question)}</p>}</div>
+        <div className="mis-seg" role="group" aria-label={t('Show as')}>
+          <button type="button" aria-pressed={!asTable} onClick={() => setAsTable(false)}><BarChart3 size={14} aria-hidden /> {t('Chart')}</button>
+          <button type="button" aria-pressed={asTable} onClick={() => setAsTable(true)} data-testid={testid ? `${testid}-table` : undefined}><Table2 size={14} aria-hidden /> {t('Table')}</button>
+        </div>
+      </div>
+      {selection && <div className="mis-selection"><span>{t('Selected')}: <b>{selection}</b></span>{onReset && <button type="button" className="mis-reset" onClick={onReset}><RotateCcw size={13} aria-hidden /> {t('Clear selection')}</button>}</div>}
+      {legend && !asTable && <ul className="mis-legend">{legend.map(l => <li key={l.label}><span className={cx('sw', l.dashed && 'dashed')} style={{ background: l.dashed ? 'transparent' : l.color, borderColor: l.color }} aria-hidden />{t(l.label)}</li>)}</ul>}
+      {asTable || !table.rows.length ? <MiniTableView t={table} /> : <div className="mis-plot" style={{ minHeight: height }} role="img" aria-label={`${t(title)}. ${t('Switch to Table for the exact values.')}`}>{children}</div>}
+    </section>
+  )
+}
+export function MiniTableView({ t: tb }: { t: MiniTable }) {
+  if (!tb.rows.length) return <p className="mis-empty-line">{t('Nothing to show for this selection.')}</p>
+  return (
+    <div className="mis-mini-wrap"><table className="mis-mini">
+      <thead><tr>{tb.head.map((h, i) => <th key={i} className={tb.numeric?.[i] ? 'num' : undefined} scope="col">{t(h)}</th>)}</tr></thead>
+      <tbody>{tb.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={tb.numeric?.[j] ? 'num' : undefined}>{c}</td>)}</tr>)}</tbody>
+    </table></div>
+  )
+}
+
+/* ---------- observations, definitions, data notes ---------- */
+export interface Obs { id: string; tone: 'info' | 'good' | 'warn'; text: ReactNode; go?: () => void; goLabel?: string }
+export function Observations({ items, title = 'Observations' }: { items: Obs[]; title?: string }) {
+  if (!items.length) return null
+  return (
+    <section className="mis-panel mis-obs" aria-label={t(title)} data-testid="mis-observations">
+      <div className="mis-panel-head"><div><h2>{t(title)}</h2><p className="mis-question">{t('Calculated from the filtered figures above. They state what the numbers show, not why.')}</p></div></div>
+      <ul>{items.map(o => (
+        <li key={o.id} className={cx('mis-ob', o.tone)}>
+          <span className="mis-ob-icon" aria-hidden>{o.tone === 'warn' ? <AlertTriangle size={15} /> : <Lightbulb size={15} />}</span>
+          <span className="mis-ob-text">{o.text}</span>
+          {o.go && <button type="button" className="mis-link" onClick={o.go}>{t(o.goLabel ?? 'Show')}</button>}
+        </li>))}</ul>
+    </section>
+  )
+}
+export function Definitions({ items }: { items: [string, string][] }) {
+  return (
+    <details className="mis-defs" data-testid="mis-definitions">
+      <summary><Info size={14} aria-hidden /> {t('Definitions and method')}</summary>
+      <dl>{items.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>
+    </details>
+  )
+}
+export function DataNeeded({ title, needs, children }: { title: string; needs: string; children?: ReactNode }) {
+  return (
+    <section className="mis-panel mis-needs" data-testid="mis-data-needed">
+      <div className="mis-needs-icon" aria-hidden><Database size={22} /></div>
+      <div>
+        <h2>{t(title)}</h2>
+        <p><b>{t('Not shown: the books do not hold the data this needs.')}</b> {needs}</p>
+        {children}
+      </div>
+    </section>
+  )
+}
+export function Notice({ tone = 'info', children, testid }: { tone?: 'info' | 'warn'; children: ReactNode; testid?: string }) {
+  return <div className={cx('mis-notice', tone)} role={tone === 'warn' ? 'status' : undefined} data-testid={testid}>{tone === 'warn' ? <AlertTriangle size={15} aria-hidden /> : <Info size={15} aria-hidden />}<div>{children}</div></div>
+}
+

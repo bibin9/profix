@@ -1,0 +1,173 @@
+/* Reports › Report library: every report in eight business categories, with what each one answers.
+   Categories on the left, the reports of the chosen category in the middle, favourites, recents and
+   definitions on the right. On a phone the categories become accordions. Nothing depends on hover. */
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { BookOpen, Boxes, Clock, Gauge, Kanban, Landmark, Percent, Search, ShoppingCart, Star, Truck, Users, Wand2, X } from 'lucide-react'
+import { useApp } from '../../lib/store'
+import { t } from '../../lib/i18n'
+import { cx } from '../../lib/util'
+import type { ModuleId } from '../../lib/types'
+import { builderLink } from '../builder'
+import { CATEGORIES, favourites, hubEntries, misView, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
+import { MisPage, ReportHead } from './ui'
+
+const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, percent: Percent, truck: Truck, boxes: Boxes, landmark: Landmark, users: Users, kanban: Kanban }
+const HUB_CAT = 'qanat.reportHubCat'
+
+export function ReportHub() {
+  const { can, available, navigate, allPagesOf, user } = useApp()
+  const all = useMemo(() => hubEntries(), [])
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState<CatId | 'favs'>(() => (sessionStorage.getItem(HUB_CAT) as CatId | null) ?? 'executive')
+  const [favs, setFavs] = useState(() => favourites(user.id))
+  const [recent, setRecent] = useState(() => recents(user.id))
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
+
+  const ok = (m: ModuleId) => available(m) && can(m, 'view')
+  const financeOk = available('finance') && can('finance', 'view')
+  /** Whether this user may open the entry; a report they may not open is not listed at all. */
+  const allowed = (e: HubEntry) => {
+    const tg = e.target
+    if ('mis' in tg) { const v = misView(tg.mis); return (ok('sales') || financeOk) && (!v?.finance || financeOk) }
+    if ('page' in tg) {
+      const [m, p] = tg.page
+      if (m === 'reports' && p === 'mis') return financeOk
+      if (m === 'reports' && p === 'profitability') return ok('sales') || financeOk
+      return (m === 'reports' || ok(m)) && allPagesOf(m).some(x => x.id === p) && ok(e.module)
+    }
+    return ok(e.module)
+  }
+  const visible = useMemo(() => all.filter(allowed), [all, can, available]) // eslint-disable-line react-hooks/exhaustive-deps
+  const byId = useMemo(() => new Map(visible.map(e => [e.id, e])), [visible])
+  const counts = useMemo(() => { const c = new Map<string, number>(); for (const e of visible) c.set(e.cat, (c.get(e.cat) ?? 0) + 1); return c }, [visible])
+
+  const open = (e: HubEntry) => {
+    if ('later' in e.target) return
+    noteRecent(user.id, e.id); setRecent(recents(user.id))
+    const tg = e.target
+    if ('mis' in tg) openMisView(tg.mis)
+    else if ('page' in tg) navigate({ module: tg.page[0], page: tg.page[1] })
+    else if ('preset' in tg) builderLink({ ...tg.preset, name: e.name })
+  }
+  const star = (id: string) => setFavs(toggleFavourite(user.id, id))
+  const pick = (c: CatId | 'favs') => { setCat(c); try { sessionStorage.setItem(HUB_CAT, c) } catch { /* ignore */ } }
+
+  const s = q.trim().toLowerCase()
+  const hits = (e: HubEntry) => `${e.name} ${e.what} ${e.keywords ?? ''}`.toLowerCase().includes(s)
+  const dedupe = (list: HubEntry[]) => { const seen = new Set<string>(); return list.filter(e => { const k = `${e.name}|${JSON.stringify(e.target)}`; if (seen.has(k)) return false; seen.add(k); return true }) }
+  const listed = s ? dedupe(visible.filter(hits)) : cat === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : visible.filter(e => e.cat === cat)
+  const curCat = CATEGORIES.find(c => c.id === cat)
+  const order: (CatId | 'favs')[] = ['favs', ...CATEGORIES.map(c => c.id)]
+
+  const onTabKey = (ev: KeyboardEvent, i: number) => {
+    const n = order.length
+    const go = (j: number) => { const k = (j + n) % n; pick(order[k]); tabs.current[k]?.focus() }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') { ev.preventDefault(); go(i + 1) }
+    else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') { ev.preventDefault(); go(i - 1) }
+    else if (ev.key === 'Home') { ev.preventDefault(); go(0) }
+    else if (ev.key === 'End') { ev.preventDefault(); go(n - 1) }
+  }
+
+  const item = (e: HubEntry) => {
+    const later = 'later' in e.target
+    const tag = e.readiness === 'needs-data' || later ? <span className="hub-tag need">{t('Needs data')}</span>
+      : e.readiness === 'limited' ? <span className="hub-tag limited">{t('Limited')}</span>
+      : 'preset' in e.target ? <span className="hub-tag">{t('Builder')}</span>
+      : e.id.startsWith('mis-') ? <span className="hub-tag new">{t('New')}</span> : null
+    const fav = favs.includes(e.id)
+    return (
+      <li key={e.id} className="hub-item">
+        <button type="button" className="hub-open" onClick={() => open(e)} disabled={later} data-testid={`hub-${e.id}`}
+          title={e.needs}>
+          <b>{t(e.name)} {tag}</b>
+          <span className="d">{t(e.what)}</span>
+          {e.needs && <span className="d hub-needs">{e.needs}</span>}
+        </button>
+        <button type="button" className="hub-star" aria-pressed={fav} aria-label={`${t(fav ? 'Remove from favourites' : 'Add to favourites')}: ${t(e.name)}`} onClick={() => star(e.id)} data-testid={`hub-star-${e.id}`}>
+          <Star size={16} fill={fav ? 'currentColor' : 'none'} aria-hidden />
+        </button>
+      </li>
+    )
+  }
+  const catButton = (c: CatId | 'favs', i: number) => {
+    const meta = c === 'favs' ? null : CATEGORIES.find(x => x.id === c)!
+    const Ic = meta ? ICON[meta.icon] ?? BookOpen : Star
+    const n = c === 'favs' ? favs.filter(id => byId.has(id)).length : counts.get(c) ?? 0
+    if (c !== 'favs' && !n) return null
+    return (
+      <button key={c} type="button" role="tab" id={`hub-tab-${c}`} aria-selected={!s && cat === c} aria-controls="hub-panel" tabIndex={cat === c ? 0 : -1}
+        ref={el => { tabs.current[i] = el }} className="hub-cat" onClick={() => { setQ(''); pick(c) }} onKeyDown={ev => onTabKey(ev, i)} data-testid={`hub-cat-${c}`}>
+        <span className="ic"><Ic size={16} aria-hidden /></span>{t(meta ? meta.label : 'Favourites')}<span className="n">{n}</span>
+      </button>
+    )
+  }
+
+  return (
+    <MisPage className="hub-page" testid="report-hub">
+      <ReportHead eyebrow="Reports" title="Report library" tone="violet"
+        what="Every report, grouped by the business question it answers. Star the ones you use; recently opened reports are kept on the right."
+        actions={<button type="button" className="mis-btn" onClick={() => navigate({ module: 'reports', page: 'library' })} data-testid="hub-classic"><BookOpen size={15} aria-hidden /> {t('All reports (classic list)')}</button>} />
+      <label className="hub-search">
+        <Search size={17} aria-hidden />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search every report: name, purpose or keyword…')} aria-label={t('Search reports')} data-testid="hub-search" />
+        {q && <button type="button" className="hub-star" aria-label={t('Clear search')} onClick={() => setQ('')}><X size={15} aria-hidden /></button>}
+      </label>
+
+      {!s && (
+        <div className="hub-featured" aria-label={t('Featured')}>
+          {(['mis-executive', 'mis-profit-hub'] as const).map(id => byId.get(id)).filter((e): e is HubEntry => !!e).map(e => (
+            <button key={e.id} type="button" className={cx('hub-feature', e.id === 'mis-executive' ? 'navy' : 'teal')} onClick={() => open(e)} data-testid={`hub-featured-${e.id}`}>
+              <span className="ic" aria-hidden>{e.id === 'mis-executive' ? <Gauge size={20} /> : <Percent size={20} />}</span>
+              <span><b>{t(e.name)}</b><span className="d">{t(e.what)}</span></span>
+            </button>))}
+        </div>
+      )}
+
+      <div className="hub">
+        <nav className="hub-cats" role="tablist" aria-orientation="vertical" aria-label={t('Report categories')}>
+          {order.map((c, i) => c === 'favs' ? <div key="f">{catButton(c, i)}<div className="hub-sep" /></div> : catButton(c, i))}
+        </nav>
+
+        <section className="hub-list" id="hub-panel" role="tabpanel" aria-labelledby={s ? undefined : `hub-tab-${cat}`} aria-label={s ? t('Search results') : undefined} data-testid="hub-panel">
+          <div className="hub-list-head">
+            <h2>{s ? `${listed.length} ${t(listed.length === 1 ? 'report found' : 'reports found')}` : t(curCat?.label ?? 'Favourites')}</h2>
+            <p>{s ? t('Matching the name, purpose or keywords.') : curCat ? t(curCat.blurb) : t('Reports you starred, in the order you starred them.')}</p>
+          </div>
+          {listed.length ? <ul className="hub-items">{listed.map(item)}</ul>
+            : <p className="mis-empty-line" data-testid="hub-empty">{s ? t('No report matches. Try a shorter word, or build one in the report builder.') : cat === 'favs' ? t('No favourites yet. Use the star next to a report to keep it here.') : t('No reports here for your role.')}</p>}
+        </section>
+
+        {/* phone: every category as an accordion */}
+        <div className="hub-acc" data-testid="hub-accordion">
+          {s ? <ul className="hub-items">{listed.map(item)}</ul> : CATEGORIES.filter(c => counts.get(c.id)).map(c => (
+            <details key={c.id} open={c.id === cat} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick(c.id) }}>
+              <summary>{t(c.label)}<span className="n">{counts.get(c.id)}</span></summary>
+              <ul className="hub-items">{visible.filter(e => e.cat === c.id).map(item)}</ul>
+            </details>))}
+        </div>
+
+        <aside className="hub-aside" aria-label={t('Shortcuts')}>
+          <div>
+            <h3><Clock size={13} aria-hidden /> {t('Recently opened')}</h3>
+            {recent.filter(id => byId.has(id)).length ? <ul>{recent.map(id => byId.get(id)).filter((e): e is HubEntry => !!e).map(e => <li key={e.id}><button type="button" onClick={() => open(e)} data-testid={`hub-recent-${e.id}`}>{t(e.name)}</button></li>)}</ul>
+              : <p className="mis-empty-line">{t('Reports you open appear here.')}</p>}
+          </div>
+          <div>
+            <h3><Star size={13} aria-hidden /> {t('Favourites')}</h3>
+            {favs.filter(id => byId.has(id)).length ? <ul>{favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e).slice(0, 8).map(e => <li key={e.id}><button type="button" onClick={() => open(e)}>{t(e.name)}</button></li>)}</ul>
+              : <p className="mis-empty-line">{t('None yet.')}</p>}
+          </div>
+          <div>
+            <h3><Wand2 size={13} aria-hidden /> {t('Need something else?')}</h3>
+            <ul><li><button type="button" onClick={() => navigate({ module: 'reports', page: 'builder' })} data-testid="hub-builder">{t('Report builder')}</button></li></ul>
+          </div>
+          <dl className="hub-def">
+            <dt>{t('Needs data')}</dt><dd>{t('The books do not hold what this report needs yet; it opens with the exact data requirement instead of figures.')}</dd>
+            <dt>{t('Limited')}</dt><dd>{t('Works, with a stated gap in the underlying data.')}</dd>
+          </dl>
+        </aside>
+      </div>
+    </MisPage>
+  )
+}
+export default ReportHub

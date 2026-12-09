@@ -1,0 +1,13 @@
+/* loading placeholder and error panel shown before a report screen has downloaded */
+.mis-shell { --sk: #E3EAF5; --sk2: #F8FAFD; background: #EEF2F8; border-radius: 16px; padding: 18px 20px 28px; color: #17243B; }
+html.dark .mis-shell { --sk: #1E2B47; --sk2: #16213A; background: #0E1628; color: #E6ECF5; }
+.mis-shell .mis-skel { background: linear-gradient(90deg, var(--sk) 0%, var(--sk2) 50%, var(--sk) 100%); background-size: 200% 100%; border-radius: 12px; animation: mis-shimmer 1.4s ease-in-out infinite; }
+.mis-shell .mis-skel.head { height: 92px; } .mis-shell .mis-skel.bar { height: 58px; margin-top: 14px; } .mis-shell .mis-skel.card { height: 96px; } .mis-shell .mis-skel.chart { height: 280px; margin-top: 14px; }
+.mis-skel-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
+.mis-shell-err { display: flex; gap: 14px; align-items: flex-start; background: #F8FAFD; border: 1px solid #D5DEEB; border-radius: 14px; padding: 18px; }
+html.dark .mis-shell-err { background: #16213A; border-color: #2A3856; }
+.mis-shell-err h2 { margin: 0 0 6px; font-size: 1.05em; }
+.mis-shell-detail { color: #52627A; font-size: .86em; }
+html.dark .mis-shell-detail { color: #A9B6CA; }
+@keyframes mis-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .mis-shell .mis-skel { animation: none; } }
