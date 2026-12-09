@@ -2,9 +2,10 @@
    which salesman led there, what each type of customer buys, and how the customer base is moving. Each tab opens in
    the report builder for anyone who wants to cut it another way. */
 import { useMemo, useState, type ReactNode } from 'react'
-import { useExcelBar } from '../components/ReportShare'
+import { useOnReportBar } from '../lib/exportActions'
+import { usePageExport } from '../lib/exportActions'
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Award, Building2, CalendarClock, Copy, Crown, Download, Flame, Gauge, Medal, Printer, Repeat, Sparkles, Target, TrendingUp, UserMinus, UserPlus, Users, Wand2 } from 'lucide-react'
+import { Award, Building2, CalendarClock, Copy, Crown, Flame, Gauge, Medal, Printer, Repeat, Sparkles, Target, TrendingUp, UserMinus, UserPlus, Users, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable, toCsv, type Col, type Row } from '../components/DataTable'
 import { Badge, Btn, EmptyState, PageHeader, ScopeBadge } from '../components/ui'
@@ -47,7 +48,7 @@ const Ach = ({ v }: { v: number | null }) => v == null ? <span className="muted"
 const SERIES = () => [chart.accent, chart.dark, chart.light, chart.muted, chart.mid, '#b7791f', '#9b2c2c', '#2b6cb0']
 
 export function SalesPerformancePage() {
-  const excelBar = useExcelBar()
+  const onBar = useOnReportBar()
   const { idx, prefs, openDrawer, act, can, toast, user, navigate, serverAct } = useApp()
   const d = idx.data
   const t = today()
@@ -246,14 +247,15 @@ export function SalesPerformancePage() {
 
   const file = `sales-performance-${tab}-${today()}`
   const csv = () => { downloadText(`${file}.csv`, toCsv(cols, rows)); toast('ok', 'Exported to CSV.') }
+  const exportBtn = usePageExport({ own: rows.length ? { csv } : {}, allow: can('reports', 'export'), onBar, testid: 'sp-export' })
   const usesPeriod = tab !== 'targets'
 
   return (
     <div className="report sales-perf">
       <PageHeader title="Sales Performance" subtitle={<><ScopeBadge /> <span className="muted">Targets, who sold the most, where the revenue came from and what each type of customer buys. Net sales before VAT.</span></>}
         actions={<>
-          {can('reports', 'export') && !excelBar && <Btn icon={<Download size={16} />} onClick={csv} disabled={!rows.length} data-testid="sp-csv">Export CSV</Btn>}
-          <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print / PDF</Btn>
+          {exportBtn}
+          <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} variant="primary" onClick={() => builderLink(spec)} data-testid="sp-builder">Open in report builder</Btn>
         </>} />
       <div className="print-header"><div className="print-brand">{d.company.legalName} · prepared in PROfix</div><h1>Sales Performance: {TABS.find(x => x.id === tab)!.label}</h1><div>{usesPeriod ? periodText : monthLabel(month)}</div></div>

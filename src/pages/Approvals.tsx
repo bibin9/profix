@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { useExcelBar } from '../components/ReportShare'
-import { Download } from 'lucide-react'
+import { useOnReportBar } from '../lib/exportActions'
+import { usePageExport } from '../lib/exportActions'
 import { useApp } from '../lib/store'
 import { approvalKindLabel, approvalTarget, canDecide, rulesOf, userName } from '../lib/approvals'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, PageHeader, StatusBadge, EmptyState } from '../components/ui'
+import { PageHeader, StatusBadge, EmptyState } from '../components/ui'
 import { downloadText, fmtAED } from '../lib/util'
 
 /** One inbox for everything waiting on a manager, plus the user's own requests. */
@@ -29,7 +29,7 @@ export function ApprovalsPage() {
 
 /** Every recorded action, newest first, filterable by user. */
 export function AuditLog() {
-  const excelBar = useExcelBar()
+  const onBar = useOnReportBar()
   const { idx, openDrawer } = useApp()
   const [who, setWho] = useState('')
   const rows: Row[] = [...idx.data.audit].sort((a, b) => (a.at < b.at ? 1 : -1)).filter(a => !who || a.userId === who).map(a => ({
@@ -48,10 +48,11 @@ export function AuditLog() {
     else if (idx.data.invoices.some(q => q.id === id)) openDrawer({ kind: 'invoice', id })
   }
   const csv = () => downloadText('audit-log.csv', ['When,User,Role,Document,Action,Detail', ...rows.map(r => [r.at, r.user, r.role, r.doc, r.action, r.detail].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n'), 'text/csv')
+  const exportBtn = usePageExport({ own: { csv }, allow: true, onBar, testid: 'audit-export' })
   return (
     <div>
       <PageHeader title="Audit Log" subtitle={<span className="muted">Who did what and when, with the role they acted in. Each document also shows its own history.</span>}
-        actions={excelBar ? undefined : <Btn icon={<Download size={15} />} onClick={csv} data-testid="audit-csv">Export CSV</Btn>} />
+        actions={exportBtn ?? undefined} />
       <div className="toolbar slim"><label className="tf"><span>User</span><select value={who} onChange={e => setWho(e.target.value)} data-testid="audit-user"><option value="">Everyone</option>{idx.data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label><span className="chips-count">{rows.length} entries</span></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={openDoc} empty={<EmptyState title="No activity yet">Actions on enquiries, quotations, orders and purchase orders appear here.</EmptyState>}
         cols={[{ key: 'at', label: 'When' }, { key: 'user', label: 'User' }, { key: 'role', label: 'Role' }, { key: 'doc', label: 'Document' }, { key: 'action', label: 'Action' }, { key: 'detail', label: 'Detail' }]} /></div>

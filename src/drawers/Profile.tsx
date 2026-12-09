@@ -7,13 +7,15 @@ import { Attachments } from '../components/Attachments'
 import { invoiceBalance, avgCostAsOf, key } from '../lib/engine'
 import { billBalance } from '../lib/accounting'
 import { onOrderQty } from '../lib/onorder'
-import { fmtAED, fmtDate, fmtQty, today, cx } from '../lib/util'
+import { fmtAED, fmtDate, fmtQty, today, cx, downloadText } from '../lib/util'
 import { printHtml } from '../lib/printDoc'
 import { Pager } from '../components/Pager'
+import { ExportButton } from '../components/ExportMenu'
+import { rowsReport } from '../lib/share'
 
 /**
  * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
- * in date order and the supporting documents, with Edit, Print, PDF and the next actions on the same screen.
+ * in date order and the supporting documents, with Edit, Print, Export (Excel, PDF, CSV, HTML) and the next actions on the same screen.
  * The detail panels stay as they were; this opens from their "Profile" button.
  */
 export type ProfileOf = { type: 'customers' | 'suppliers'; id: string } | { type: 'items'; id: string }
@@ -114,13 +116,18 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     </tbody></table><p style="color:#64748b;margin-top:14px">Printed ${esc(fmtDate(today()))} · PROfix</p></body></html>`
   const print = () => printHtml(sheet(), 'profile')
   const pdf = () => { toast('info', 'Choose "Save as PDF" as the printer to save this profile as a PDF.'); setTimeout(print, 150) }
+  // Export takes every matching row, like Print: the profile page itself as HTML, the transactions as Excel or CSV
+  const fileName = title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
+  const html = () => { downloadText(`${fileName}-${today()}.html`, sheet(), 'text/html;charset=utf-8'); toast('ok', `Exported ${fileName}-${today()}.html.`) }
+  const report = () => rowsReport(title, sub, d.company.legalName ?? d.company.name, [isItem ? ['Date', 'Type', 'Document', 'Warehouse', 'Qty'] : ['Date', 'Type', 'Document', 'Amount', 'Balance', 'Status'],
+    ...shown.map(r => isItem ? [fmtDate(r.date), r.kind, r.no, r.party ?? '', fmtQty(r.qty ?? 0)] : [fmtDate(r.date), r.kind, r.no, r.amount != null ? fmtAED(r.amount) : '', r.balance != null ? fmtAED(r.balance) : '', r.status ?? ''])])
   const kindLabel = of.type === 'customers' ? 'Customer' : of.type === 'suppliers' ? 'Supplier' : 'Item'
   return (
     <Drawer full title={<>{title} <StatusBadge status={kindLabel} /></>} subtitle={sub}
       footer={<Actions>{actions}
         <Btn icon={<Pencil size={16} />} perm={isItem ? ['inventory', 'create'] : [of.type === 'customers' ? 'sales' : 'procurement', 'create']} onClick={() => edit && openDrawer(edit)} data-testid="profile-edit">Edit</Btn>
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>
-        <Btn icon={<FileText size={16} />} onClick={pdf} data-testid="profile-pdf">PDF</Btn></Actions>}>
+        <ExportButton own={{ pdf, html }} read={report} testid="profile-export" /></Actions>}>
       <div className="profile" data-testid="profile">
         <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
         <div className="profile-grid">

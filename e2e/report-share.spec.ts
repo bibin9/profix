@@ -8,7 +8,8 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { ses
 
 const excelOf = async (page: Page) => {
   const dl = page.waitForEvent('download')
-  await page.getByTestId('share-excel').click()
+  await page.getByTestId('share-export').click()
+  await page.getByTestId('share-export-excel').click()
   const d = await dl
   const xml = strFromU8(unzipSync(readFileSync(await d.path()))['xl/worksheets/sheet1.xml'])
   return { name: d.suggestedFilename(), xml }
@@ -18,7 +19,13 @@ for (const [path, title] of [['/#/reports/stock-valuation', 'Stock on Hand'], ['
   test(`share bar on ${path}: PDF, Excel with numbers, WhatsApp`, async ({ page }) => {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 }).first()).toContainText(title)
-    await expect(page.getByTestId('share-pdf')).toBeVisible()
+    // one Export button; its menu has Excel, PDF, CSV and HTML, and no separate PDF, Excel or CSV buttons
+    await expect(page.getByRole('button', { name: /^Export/ })).toHaveCount(1)
+    for (const b of ['PDF', 'Excel', 'CSV', 'Export CSV', 'Export to Excel']) await expect(page.getByRole('button', { name: b, exact: true })).toHaveCount(0)
+    await page.getByTestId('share-export').click()
+    await expect(page.getByTestId('share-export-menu').getByRole('menuitem')).toHaveText(['Excel', 'PDF', 'CSV', 'HTML'])
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('share-export-menu')).toHaveCount(0)
     const x = await excelOf(page)
     expect(x.name).toMatch(/\.xlsx$/)
     expect(x.xml).toMatch(/<v>-?\d+(\.\d+)?<\/v>/)

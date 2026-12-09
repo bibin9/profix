@@ -1,10 +1,11 @@
 import { ls, ss } from '../lib/tenants'
-import { useExcelBar } from '../components/ReportShare'
+import { useOnReportBar } from '../lib/exportActions'
+import { usePageExport } from '../lib/exportActions'
 import { t as tr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BankMatch } from './AiTools'
 import { takeFocus } from '../components/AiBadge'
-import { Plus, Printer, Download, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
+import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { SERVER, productWording, bankClearOnServer, bankStatementOnServer } from '../lib/server'
 import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
@@ -232,7 +233,7 @@ export function BalanceSheetPage() {
 }
 
 export function TrialBalancePage() {
-  const excelBar = useExcelBar()
+  const onBar = useOnReportBar()
   const { idx } = useApp()
   const entries = useBranchEntries()
   const [asOf, setAsOf] = useState(today())
@@ -244,10 +245,11 @@ export function TrialBalancePage() {
   const rows: Row[] = tb.rows.map(r => ({ _id: r.code, ...r, debit: r.debit || null, credit: r.credit || null }))
   const cols: Col[] = [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account' }, { key: 'type', label: 'Type' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }]
   const { navigate } = useApp()
+  const exportBtn = usePageExport({ own: { csv: () => downloadText(`trial-balance-${asOf}.csv`, toCsv(cols, rows)) }, allow: true, onBar, testid: 'tb-export' })
   return (
     <div>
       <PageHeader title="Trial Balance" subtitle={<span className="muted">Closing balance of every account as of {fmtDate(asOf)}<BranchNote /></span>}
-        actions={<>{!excelBar && <Btn icon={<Download size={16} />} onClick={() => downloadText(`trial-balance-${asOf}.csv`, toCsv(cols, rows))}>Export CSV</Btn>}{printBtn}</>} />
+        actions={<>{exportBtn}{printBtn}</>} />
       <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
         <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> Debits equal credits · {fmtAED(tb.dr)}</> : <><AlertTriangle size={15} /> Difference {fmtAED(tb.dr - tb.cr)}</>}</span><ViewSwitch view={view} setView={setView} /><DensityToggle /></div>
       {view === 'groups' ? <div className="card table-card"><table className="dt statement grp-tree" data-testid="tb-groups">

@@ -368,12 +368,12 @@ test('F16: in Arabic the General Ledger shows its controls, headings and empty s
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
 })
 
-test('8 Dec requests: one export bar (PDF, Excel, Print; no separate CSV), Recent records, files attached while entering an invoice', async ({ page }) => {
+test('8 Dec requests: one export bar (Export menu and Print; no separate PDF, Excel or CSV), Recent records, files attached while entering an invoice', async ({ page }) => {
   await signIn(page, 'layla')
-  // export: the trial balance has PDF, Excel and Print, and no Export CSV
+  // export: the trial balance has one Export (Excel, PDF, CSV, HTML in its menu) and Print, and no Export CSV (9 Dec 2026)
   await page.goto('/#/finance/trial-balance')
-  await expect(page.getByTestId('share-pdf')).toBeVisible()
-  await expect(page.getByTestId('share-excel')).toBeVisible()
+  await page.getByTestId('share-export').click()
+  await expect(page.getByTestId('share-export-menu').getByRole('menuitem')).toHaveText(['Excel', 'PDF', 'CSV', 'HTML'])
   await expect(page.getByRole('button', { name: 'Print' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0)
   await shot(page, 'req-export-bar')
@@ -448,7 +448,8 @@ test('8 Dec requests: profile pages for a customer, a supplier and an item, with
   // Print and PDF send the profile sheet to the printer
   await page.getByTestId('profile-print').click()
   expect(await printed()).toContain('Desert Rose Interiors')
-  await page.getByTestId('profile-pdf').click()
+  await page.getByTestId('profile-export').click()
+  await page.getByTestId('profile-export-pdf').click()
   await expect(page.locator('.toast').last()).toContainText('Save as PDF')
   // Edit opens the customer form
   await page.getByTestId('profile-edit').click()

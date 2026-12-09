@@ -18,7 +18,8 @@ test('Sales Reports: pick a report, Summary and Detailed, filter, export to Exce
   await expect(page.getByTestId('sr-count')).toContainText('line')
   await shot(page, `191-sales-reports-detailed-${info.project.name}`)
   const dl = page.waitForEvent('download')
-  await page.getByTestId('sr-xlsx').click()
+  await page.getByTestId('share-export').click()
+  await page.getByTestId('share-export-excel').click()
   expect((await dl).suggestedFilename()).toMatch(/^Salesman-Item-Wise-.*\.xlsx$/)
   // month wise with trend
   await page.getByTestId('sr-trend').check()

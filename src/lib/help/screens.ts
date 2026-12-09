@@ -13,7 +13,7 @@ const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
   { title: 'Save, export or print', clicks: [
     { do: 'Click Columns to choose which columns show.' },
     { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
-    { do: 'Click Export CSV to open it in Excel, or Print to print or save as PDF.' },
+    { do: 'Click Export and choose Excel, PDF, CSV or HTML, or Print to print it.' },
   ] },
 ]
 const report = (purpose: string, o: Partial<ScreenHelp> & { extra?: Click[] } = {}): ScreenHelp => ({ purpose, steps: reportSteps(o.extra), mistakes: o.mistakes, flows: o.flows, terms: o.terms, tips: o.tips })
@@ -190,7 +190,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Save and share', clicks: [
       { do: 'Click Save, give it a name, and choose Everyone in the company or Only me.', see: 'It is listed under All reports: for everyone, or only in your login.' },
-      { do: 'Click Export to Excel, CSV, Print / PDF or Email to share it.' },
+      { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print or Email to share it.' },
     ] },
   ] },
   'reports:sales-reports': { purpose: 'Every sales report on one screen, as in the old ERP: all types, cash, card and credit sales (POS and direct), customer, salesman, category, department, item, brand and group wise, month wise reports, customer sales trend, profit and pending enquiries.', steps: [
@@ -201,7 +201,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Narrow it with Transaction code (POS or SI), Doc no, Customer name, Salesman, Item name, Department, Category or Brand.' },
     ] },
     { title: 'Share or change it', clicks: [
-      { do: 'Click Export to Excel for an .xlsx file, or Print / PDF.' },
+      { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print.' },
       { do: 'Click Customise to open it in the report builder, add columns such as colour, size, substance or customer slab, and save it for the company.' },
     ] },
   ], terms: ['Transaction mode', 'POS'] },
@@ -219,7 +219,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Customer base lists every customer as New, Returning, Slipping or Dormant, with their ABC class. Click a customer to open their card.' },
     ] },
     { title: 'Share or change it', clicks: [
-      { do: 'Click Export CSV or Print / PDF.' },
+      { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print.' },
       { do: 'Click Open in report builder to change the columns, group by something else, add a chart and save it for the company.' },
     ] },
   ], terms: ['Sales target', 'ABC class', 'Gross margin'] },
@@ -501,7 +501,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Read it', clicks: [{ do: 'Choose the date. Click a line to see the entries behind it.' }] },
   ], terms: ['Balance sheet'] },
   'finance:trial-balance': { purpose: 'The closing balance of every account on a date. Your accountant uses it to check the books. Switch Ledgers / Groups to see it by account group, with sub-group totals you can fold open.', steps: [
-    { title: 'Use it', clicks: [{ do: 'Choose the date. Click Export CSV to send it to your accountant.' }] },
+    { title: 'Use it', clicks: [{ do: 'Choose the date. Click Export and choose a format to send it to your accountant.' }] },
   ], terms: ['Trial balance', 'Debit and credit'] },
   'finance:ledger': { purpose: 'Every entry to one account in date order, with the running balance.', steps: [
     { title: 'Look up an account', clicks: [{ do: 'Choose the account and the dates. Click a line to open the document that caused it.' }] },
@@ -656,7 +656,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
   ] },
   'finance:cost-centres': { purpose: 'Profit & Loss for each branch. Anything not tied to a branch sits under Head Office.', steps: [
-    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export CSV to analyse it in Excel.' }] },
+    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.' }] },
   ], terms: ['Cost centre'] },
   'finance:group': { purpose: 'For groups with several legal companies: each keeps its own TRN, charges between them raise an invoice and a matching bill, and the consolidated P&L removes them.', steps: [
     { title: 'Charge another company', clicks: [{ do: 'Click Raise charge, choose the two companies, the amount and what it is for.', see: 'An invoice in one and a matching bill in the other.' }] },
@@ -1202,7 +1202,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Change country', clicks: [{ do: 'Click a country. New documents follow the new rules; issued documents keep theirs.' }] },
   ] },
   'settings:audit': { purpose: 'Who did what and when, with the role they acted in.', steps: [
-    { title: 'Check history', clicks: [{ do: 'Filter by person, document or date. Click Export CSV for the auditor.' }] },
+    { title: 'Check history', clicks: [{ do: 'Filter by person, document or date. Click Export and choose a format for the auditor.' }] },
   ] },
   'settings:demo': { purpose: 'The sample company used for demos, stored only in this browser.', steps: [
     { title: 'Start fresh', clicks: [{ do: 'Click Reset demo data to undo everything done in the demo.' }] },

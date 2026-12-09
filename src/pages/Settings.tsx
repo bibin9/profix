@@ -131,7 +131,7 @@ export function DemoSettings() {
             <li><b>Start a transfer.</b> Click <b>Transfer</b> on the LED-12 row (or in the item panel). Item, source and destination are preselected. Set the quantity to <b>20</b> and save the draft.</li>
             <li><b>Dispatch.</b> Click <b>Dispatch now</b>. Dubai Main shows 64, Sharjah still 6, and 20 units in transit.</li>
             <li><b>Receive.</b> Click <b>Receive quantities</b>. Sharjah shows 26, in transit is 0 and LED-12 drops off Sharjah's low-stock list. Click <b>View in movement ledger</b> to see the matching dispatch and receipt.</li>
-            <li><b>Save and share.</b> Choose Sharjah, click <b>Save view</b>, name it <b>Sharjah Operations</b>, and <b>Export CSV</b>. In Settings › Navigation pin <b>Reports</b> and one other module, then reload the page.</li>
+            <li><b>Save and share.</b> Choose Sharjah, click <b>Save view</b>, name it <b>Sharjah Operations</b>, and click <b>Export</b>, then <b>CSV</b>. In Settings › Navigation pin <b>Reports</b> and one other module, then reload the page.</li>
           </ol>
           <Btn variant="primary" onClick={() => navigate({ module: 'reports', page: 'overview' })}>Go to Reports</Btn>
         </Section>

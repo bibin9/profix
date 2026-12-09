@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useExcelBar } from '../components/ReportShare'
-import { Plus, Lock, Unlock, CheckCircle2, AlertTriangle, Building2, Target, TrendingDown, Receipt, Wallet, CalendarCheck, Download } from 'lucide-react'
+import { useOnReportBar } from '../lib/exportActions'
+import { usePageExport } from '../lib/exportActions'
+import { Plus, Lock, Unlock, CheckCircle2, AlertTriangle, Building2, Target, TrendingDown, Receipt, Wallet, CalendarCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ServerPeriodClosePage } from './ServerClosing'
 import { depreciateOnServer, budgetsOnServer } from '../lib/server'
@@ -18,7 +19,7 @@ const lastMonth = () => addDays(`${today().slice(0, 7)}-01`, -1).slice(0, 7)
 
 /* ---------------- P&L by cost centre ---------------- */
 export function CostCentresPage() {
-  const excelBar = useExcelBar()
+  const onBar = useOnReportBar()
   const { idx, navigate } = useApp()
   const t = today()
   const fy = fiscalYear(idx.data, t)
@@ -37,10 +38,11 @@ export function CostCentresPage() {
   const csv = () => downloadText(`pnl-by-cost-centre-${from}-${to}.csv`, ['Account,' + r.ccs.map(c => c.name).join(',') + ',Total',
     ...r.lines.map(l => `"${l.code} ${l.name}",${r.ccs.map(c => l.by[c.id].toFixed(2)).join(',')},${l.total.toFixed(2)}`),
     `Net profit,${r.ccs.map(c => r.profit[c.id].toFixed(2)).join(',')},${Object.values(r.profit).reduce((s, x) => s + x, 0).toFixed(2)}`].join('\n'), 'text/csv')
+  const exportBtn = usePageExport({ own: { csv }, allow: true, onBar, testid: 'cc-export' })
   return (
     <div>
       <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">Each branch is a cost centre; anything not tied to a branch sits under Head Office. Sales, purchases, payroll and journals are tagged automatically.</span>}
-        actions={excelBar ? undefined : <Btn icon={<Download size={16} />} onClick={csv}>Export CSV</Btn>} />
+        actions={exportBtn ?? undefined} />
       <div className="kpis kpis-4">
         {r.ccs.slice(0, 3).map(c => <Kpi key={c.id} testid={`cc-${c.id}`} label={c.name} value={fmtAEDShort(r.profit[c.id])} sub={`Income ${fmtAEDShort(r.income[c.id])} · costs ${fmtAEDShort(r.expense[c.id])}`} tone={r.profit[c.id] >= 0 ? 'green' : 'red'} icon={<Building2 size={18} />} />)}
         <Kpi label="Most profitable" value={best?.name ?? '—'} sub={best ? fmtAEDShort(r.profit[best.id]) : ''} tone="navy" icon={<Target size={18} />} onClick={() => navigate({ module: 'finance', page: 'budgets' })} />
