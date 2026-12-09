@@ -3,7 +3,7 @@ import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Database, LayoutGrid, BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText } from 'lucide-react'
+import { Database, LayoutGrid, BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
@@ -28,6 +28,37 @@ export { DemoGuide }
 export const MODULE_ICON: Record<ModuleId, React.ReactNode> = {
   reports: <BarChart3 size={19} />, inventory: <Boxes size={19} />, procurement: <ShoppingCart size={19} />, sales: <BadgeDollarSign size={19} />,
   finance: <Landmark size={19} />, crm: <Users size={19} />, hr: <IdCard size={19} />, projects: <FolderKanban size={19} />, manufacturing: <Factory size={19} />, transactions: <ReceiptText size={19} />, masters: <Database size={19} />, branches: <Building2 size={19} />, settings: <Settings size={19} />,
+}
+/** Icons for the Masters and Transactions areas in the wide top menu (menu restyle 9 Dec). */
+const GROUP_ICON: Record<string, React.ReactNode> = {
+  sales: <BadgeDollarSign size={17} />, purchase: <ShoppingCart size={17} />, inventory: <Boxes size={17} />, finance: <Landmark size={17} />,
+  hr: <IdCard size={17} />, production: <Factory size={17} />, crm: <Users size={17} />, general: <LayoutGrid size={17} />,
+}
+interface MegaGroup { id: string; label: string; open: boolean; count: number; testid: string; head: React.ReactNode; all?: React.ReactNode; items: React.ReactNode; onOpen: () => void }
+/**
+ * The areas of Masters and Transactions. In the side menu and on phones each area opens in place, as before. In the top
+ * menu (menu restyle 9 Dec, after the user's Hostinger reference) the panel is wide: the areas sit in a rail on the left
+ * and the open area's screens fill the right, each with its one-line description. With no area open the right side
+ * shows a card per area. Same buttons, test ids, eyes and permissions in both.
+ */
+function MegaGroups({ variant, top, groups }: { variant: 'sb' | 'tn'; top: React.ReactNode; groups: MegaGroup[] }) {
+  if (variant === 'sb') return <>{top}{groups.map(g => <div key={g.id} className={cx('msub', g.open && 'open')} data-testid={g.testid}>{g.head}
+    {g.open && <div className="msub-list" aria-label={g.label}>{g.all}{g.items}</div>}</div>)}</>
+  const sel = groups.find(g => g.open)
+  return <div className="tn-mega">
+    <div className="tn-rail">{top}{groups.length > 0 && <div className="tn-rail-sep" aria-hidden />}
+      {groups.map(g => <div key={g.id} className={cx('msub', g.open && 'open')} data-testid={g.testid}>{g.head}</div>)}</div>
+    <div className="tn-pane">
+      {sel ? <>
+        <div className="tn-pane-head"><span className="tn-pane-title">{GROUP_ICON[sel.id]}{t(sel.label)}</span>{sel.all}</div>
+        <div className="msub-list tn-grid" role="group" aria-label={sel.label}>{sel.items}</div>
+      </> : <div className="tn-overview">
+        {groups.map(g => <button key={g.id} type="button" className="tn-card" onClick={g.onOpen} data-testid={`${g.testid}-card`}>
+          <span className="tn-card-icon">{GROUP_ICON[g.id]}</span><span className="tn-card-text"><b>{t(g.label)}</b><small>{g.count} {t(g.count === 1 ? 'screen' : 'screens')}</small></span>
+          <ChevronRight size={15} className="tn-card-chev" aria-hidden /></button>)}
+      </div>}
+    </div>
+  </div>
 }
 /** The Reports menu: the main reports first, then More with each area's reports (as in Transactions) and the report tools. */
 const REPORT_MAIN = ['insights', 'sales-reports', 'sales-performance', 'sales-margin', 'stock-valuation', 'receivables-aging', 'library', 'low-stock']
@@ -66,32 +97,28 @@ function MasterSubmenu({ variant, here, onGo, edit }: { variant: 'sb' | 'tn'; he
   const groups = MASTER_GROUPS.filter(g => masters.some(m => m.group === g.id))
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const isOpen = (g: string) => open[g] ?? here === g
+  // the wide top menu shows one area at a time; the side menu keeps several open
+  const toggle = (g: string, o: boolean) => setOpen(x => variant === 'tn' ? { ...Object.fromEntries(groups.map(y => [y.id, false])), [g]: !o } : { ...x, [g]: !o })
   const cur = (m: { module: ModuleId; page: string }) => app.route.module === m.module && (app.route.page ?? app.defaultPage(m.module)) === m.page
   const item = variant === 'sb' ? 'sb-subitem' : 'tn-page', role = variant === 'tn' ? 'menuitem' : undefined
   const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
-  return <>
-    {homeShown && <div className={cx(row, off('home') && 'menu-off')}>
+  return <MegaGroups variant={variant} top={homeShown && <div className={cx(row, off('home') && 'menu-off')}>
       <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'masters', page: 'home' })} data-testid="mnav-home">{t('All Masters')}</button>
       {edit && <Eye_ hidden={off('home')} label="All Masters" onClick={() => edit.togglePage('masters', 'home')} testid="eye-masters-home" />}
-    </div>}
-    {groups.map(g => {
+    </div>} groups={groups.map(g => {
       const o = isOpen(g.id)
       const mine = masters.filter(m => m.group === g.id)
       const gOff = !!edit && mine.every(m => off(m.id))
-      return <div key={g.id} className={cx('msub', o && 'open')} data-testid={`mgroup-${g.id}`}>
-        <div className={cx(edit && row, gOff && 'menu-off')}>
-        <button role={role} className={cx(item, 'msub-head', here === g.id && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [g.id]: !o }))} data-testid={`mnav-${g.id}`}>
-          <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden />{t(g.label)}</button>
+      return { id: g.id, label: g.label, open: o, count: mine.length, testid: `mgroup-${g.id}`, onOpen: () => toggle(g.id, o),
+        head: <div className={cx(edit && row, gOff && 'menu-off')}>
+        <button role={role} className={cx(item, 'msub-head', here === g.id && 'here')} aria-expanded={o} onClick={() => toggle(g.id, o)} data-testid={`mnav-${g.id}`}>
+          <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden />{variant === 'tn' && GROUP_ICON[g.id]}<span className="msub-label">{t(g.label)}</span></button>
         {edit && <Eye_ hidden={gOff} label={g.label} onClick={() => edit.setPagesHidden('masters', [g.id, ...mine.map(m => m.id)], !gOff)} testid={`eye-masters-${g.id}`} />}
-        </div>
-        {o && <div className="msub-list" role={variant === 'tn' ? 'group' : undefined} aria-label={g.label}>
-          {mine.map(m => { const b = <button key={m.id} role={role} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
-            onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-item-${m.id}`}>{t(m.label)}</button>
-            return edit ? <div key={m.id} className={cx(row, off(m.id) && 'menu-off')}>{b}<Eye_ hidden={off(m.id)} label={m.label} onClick={() => edit.togglePage('masters', m.id)} testid={`eye-masters-${m.id}`} /></div> : b })}
-        </div>}
-      </div>
-    })}
-  </>
+        </div>,
+        items: mine.map(m => { const b = <button key={m.id} role={role} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
+            onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-item-${m.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(m.label)}</span><small className="tn-blurb" aria-hidden>{t(m.blurb)}</small></> : t(m.label)}</button>
+            return edit ? <div key={m.id} className={cx(row, off(m.id) && 'menu-off')}>{b}<Eye_ hidden={off(m.id)} label={m.label} onClick={() => edit.togglePage('masters', m.id)} testid={`eye-masters-${m.id}`} /></div> : b }) }
+    })} />
 }
 
 /**
@@ -118,10 +145,11 @@ function TxSubmenu({ variant, onGo, edit }: { variant: 'sb' | 'tn'; onGo: (r: Ro
   const here = app.route.module === 'transactions' ? rp : hereTx?.group ?? null
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const isOpen = (g: string) => open[g] ?? here === g
+  const toggle = (g: string, o: boolean) => setOpen(x => variant === 'tn' ? { ...Object.fromEntries(groups.map(y => [y.id, false])), [g]: !o } : { ...x, [g]: !o })
   const item = variant === 'sb' ? 'sb-subitem' : 'tn-page', role = variant === 'tn' ? 'menuitem' : undefined
   const approvals = shown('reports', 'approvals')
   const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
-  return <>
+  return <MegaGroups variant={variant} top={<>
     {homeShown && <div className={cx(row, off('transactions', 'home') && 'menu-off')}>
       <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'transactions', page: 'home' })} data-testid="tnav-home">{t('All Transactions')}</button>
       {edit && <Eye_ hidden={off('transactions', 'home')} label="All Transactions" onClick={() => edit.togglePage('transactions', 'home')} testid="eye-transactions-home" />}
@@ -129,31 +157,26 @@ function TxSubmenu({ variant, onGo, edit }: { variant: 'sb' | 'tn'; onGo: (r: Ro
     {approvals && <div className={cx(row, off('reports', 'approvals') && 'menu-off')}>
       <button role={role} className={cx(item, app.route.module === 'reports' && rp === 'approvals' && 'active')} onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="tnav-approvals">{t('Approvals')}</button>
       {edit && <Eye_ hidden={off('reports', 'approvals')} label="Approvals" onClick={() => edit.togglePage('reports', 'approvals')} testid="eye-reports-approvals" />}
-    </div>}
-    {groups.map(g => {
+    </div>}</>} groups={groups.map(g => {
       const o = isOpen(g.id)
       const mine = txs.filter(x => x.group === g.id)
       const gOff = !!edit && mine.every(x => off(x.module, x.page))
       const allShown = edit || app.pagesOf('transactions').some(p => p.id === g.id)
-      return <div key={g.id} className={cx('msub', o && 'open')} data-testid={`tgroup-${g.id}`}>
-        <div className={cx(edit && row, gOff && 'menu-off')}>
-        <button role={role} className={cx(item, 'msub-head', here === g.id && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [g.id]: !o }))} data-testid={`tnav-${g.id}`}>
-          <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden />{t(g.label)}</button>
+      return { id: g.id, label: g.label, open: o, count: mine.length, testid: `tgroup-${g.id}`, onOpen: () => toggle(g.id, o),
+        head: <div className={cx(edit && row, gOff && 'menu-off')}>
+        <button role={role} className={cx(item, 'msub-head', here === g.id && 'here')} aria-expanded={o} onClick={() => toggle(g.id, o)} data-testid={`tnav-${g.id}`}>
+          <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden />{variant === 'tn' && GROUP_ICON[g.id]}<span className="msub-label">{t(g.label)}</span></button>
         {edit && <Eye_ hidden={gOff} label={g.label} onClick={() => edit.setGroupHidden([['transactions', g.id], ...mine.map(x => [x.module, x.page] as [ModuleId, string])], !gOff)} testid={`eye-transactions-${g.id}`} />}
-        </div>
-        {o && <div className="msub-list" role={variant === 'tn' ? 'group' : undefined} aria-label={g.label}>
-          {allShown && <div className={cx(edit && row, off('transactions', g.id) && 'menu-off')}>
-          <button role={role} className={cx(item, 'msub-item', app.route.module === 'transactions' && rp === g.id && 'active')} onClick={() => onGo({ module: 'transactions', page: g.id })} data-testid={`tnav-all-${g.id}`}>{t('All')} {t(g.label)}</button>
+        </div>,
+        all: allShown && <div className={cx(edit && row, off('transactions', g.id) && 'menu-off', variant === 'tn' && 'tn-all-row')}>
+          <button role={role} className={cx(item, 'msub-item', variant === 'tn' && 'tn-all', app.route.module === 'transactions' && rp === g.id && 'active')} onClick={() => onGo({ module: 'transactions', page: g.id })} data-testid={`tnav-all-${g.id}`}>{t('All')} {t(g.label)}{variant === 'tn' && <ChevronRight size={14} aria-hidden />}</button>
           {edit && <Eye_ hidden={off('transactions', g.id)} label={`All ${g.label}`} onClick={() => edit.togglePage('transactions', g.id)} testid={`eye-transactions-all-${g.id}`} />}
-          </div>}
-          {mine.map(x => { const cur = hereTx?.id === x.id
+          </div>,
+        items: mine.map(x => { const cur = hereTx?.id === x.id
             const b = <button key={x.id} role={role} className={cx(item, 'msub-item', cur && 'active')} aria-current={cur ? 'page' : undefined}
-              onClick={() => onGo({ module: x.module, page: x.page })} data-testid={`tnav-item-${x.id}`}>{t(x.label)}</button>
-            return edit ? <div key={x.id} className={cx(row, off(x.module, x.page) && 'menu-off')}>{b}<Eye_ hidden={off(x.module, x.page)} label={x.label} onClick={() => edit.togglePage(x.module, x.page)} testid={`eye-tx-${x.id}`} /></div> : b })}
-        </div>}
-      </div>
-    })}
-  </>
+              onClick={() => onGo({ module: x.module, page: x.page })} data-testid={`tnav-item-${x.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(x.label)}</span><small className="tn-blurb" aria-hidden>{t(x.blurb)}</small></> : t(x.label)}</button>
+            return edit ? <div key={x.id} className={cx(row, off(x.module, x.page) && 'menu-off')}>{b}<Eye_ hidden={off(x.module, x.page)} label={x.label} onClick={() => edit.togglePage(x.module, x.page)} testid={`eye-tx-${x.id}`} /></div> : b }) }
+    })} />
 }
 
 export function Logo({ small }: { small?: boolean }) {
@@ -186,6 +209,7 @@ export function Sidebar({ mobile, onNavigate }: { mobile?: boolean; onNavigate?:
   return (
     <nav className={cx('sidebar', collapsed && 'collapsed', mobile && 'sb-mobile', editing && 'menu-editing')} aria-label="Main menu">
       <button className="sb-logo" onClick={() => navigate({ module: 'reports' })} title="Go to Reports"><Logo small={collapsed} /></button>
+      {mobile && <button type="button" className="sb-close" onClick={() => onNavigate?.()} aria-label={t('Close menu')} data-testid="sb-close"><X size={20} aria-hidden /></button>}
       <div className="sb-scroll">
         {editing && <div className="menu-edit-note">Tap the eye to hide what you don't use. Only your menu changes. <button className="link" onClick={() => setPrefs(p => ({ ...p, menu: p.menu === 'full' ? 'simple' : 'full' }))} data-testid="menu-mode">{prefs.menu === 'full' ? 'Four menus only' : 'Show all module menus'}</button></div>}
         {menuSections(prefs).map(sec => {
@@ -579,7 +603,7 @@ export function TopNav() {
                 {single ? MODULE_ICON[single.id] : null}{label}<ChevronDown size={14} aria-hidden />
               </button>
               {isOpen && (
-                <div className={cx('tn-menu', mods.length > 1 && 'multi')} role="menu">
+                <div className={cx('tn-menu', mods.length > 1 && 'multi', mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions') && 'mega')} role="menu">
                   {mods.map(id => {
                     const m = moduleById(id)
                     const modOff = me.editing && me.modHidden(id)
