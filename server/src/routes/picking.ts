@@ -8,7 +8,7 @@ import { nextDocNo } from '../numbering.js'
 import { D, Decimal } from '../money.js'
 import { warehouse, today } from '../stock.js'
 import { me } from '../app.js'
-import { invoiceOrder, deliverInvoice } from './sales.js'
+import { invoiceOrder, deliverOrder, SO_LINE_LEFT } from './sales.js'
 
 /* Pick lists (functionality list, item 3): the goods of several confirmed sales orders gathered in one walk round a
    warehouse. Lines are sorted by shelf; free stock is shared out oldest order first and what cannot be covered shows
@@ -58,9 +58,9 @@ async function readyOrders(tx: Tx, p: Principal, wh: string | null) {
   const branches = p.branches === 'all' ? null : p.branches
   return (await tx.query<{ id: string; docNo: string; date: string; customer: string; wh: string; lines: { lineNo: number; sku: string; qty: string; value: string }[] }>(
     `SELECT o.id, o.doc_no AS "docNo", to_char(o.doc_date,'YYYY-MM-DD') AS date, c.name AS customer, o.wh,
-            json_agg(json_build_object('lineNo', l.line_no, 'sku', l.sku, 'qty', l.qty - l.invoiced_qty, 'value', round((l.net / l.qty) * (l.qty - l.invoiced_qty), 2)) ORDER BY l.line_no) AS lines
+            json_agg(json_build_object('lineNo', l.line_no, 'sku', l.sku, 'qty', ${SO_LINE_LEFT('l')}, 'value', round((l.net / l.qty) * ${SO_LINE_LEFT('l')}, 2)) ORDER BY l.line_no) AS lines
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id
-       JOIN sales_line l ON l.company_id=o.company_id AND l.doc_kind='so' AND l.doc_id=o.id AND l.qty > l.invoiced_qty
+       JOIN sales_line l ON l.company_id=o.company_id AND l.doc_kind='so' AND l.doc_id=o.id AND ${SO_LINE_LEFT('l')} > 0
        JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku AND i.kind='stock'
       WHERE o.company_id=$1 AND o.status IN ('confirmed','partly_invoiced') AND ($2::text IS NULL OR o.wh=$2) AND ($3::text[] IS NULL OR o.branch_id = ANY($3))
         AND NOT EXISTS (SELECT 1 FROM pick_list_line x JOIN pick_list k ON k.company_id=x.company_id AND k.id=x.pick_id
@@ -107,9 +107,9 @@ export async function pickingRoutes(app: FastifyInstance) {
         if (!ready.has(o.id)) throw conflict(`${o.doc_no} has nothing left to pick or is already on an open pick list.`)
       }
       const lines = (await tx.query<{ so_id: string; line_no: number; sku: string; left: string; reserved: string; bin: string; batch_tracked: boolean }>(
-        `SELECT l.doc_id AS so_id, l.line_no, l.sku, l.qty - l.invoiced_qty AS left, l.reserved_qty AS reserved, i.bin, i.batch_tracked
+        `SELECT l.doc_id AS so_id, l.line_no, l.sku, ${SO_LINE_LEFT('l')} AS left, l.reserved_qty AS reserved, i.bin, i.batch_tracked
            FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku AND i.kind='stock'
-          WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id = ANY($2) AND l.qty > l.invoiced_qty`, [p.companyId, b.soIds])).rows
+          WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id = ANY($2) AND ${SO_LINE_LEFT('l')} > 0`, [p.companyId, b.soIds])).rows
       const order = new Map(sos.map((o, i) => [o.id, i]))
       lines.sort((a, c) => order.get(a.so_id)! - order.get(c.so_id)! || a.line_no - c.line_no)
       // free stock: on hand less what orders outside this list have reserved
@@ -192,8 +192,10 @@ export async function pickingRoutes(app: FastifyInstance) {
       const invoices: { invoiceNo: string; deliveryNo: string }[] = []
       for (const soId of [...new Set(rows.map(r => r.so_id))]) {
         const mine = rows.filter(r => r.so_id === soId)
-        const inv = await invoiceOrder(tx, p, soId, { date: b.date, lines: mine.map(r => ({ lineNo: r.so_line_no, qty: D(r.picked) })) }, req.ip)
-        const dn = await deliverInvoice(tx, p, inv.id, { date: b.date, vehicle: b.vehicle }, req.ip)
+        // the order of the sale: the delivery note for what was picked, then the invoice for what it sent
+        const picked = mine.map(r => ({ lineNo: r.so_line_no, qty: D(r.picked) }))
+        const dn = await deliverOrder(tx, p, soId, { date: b.date, vehicle: b.vehicle, lines: picked }, req.ip)
+        const inv = await invoiceOrder(tx, p, soId, { date: b.date, lines: picked }, req.ip)
         await tx.query('UPDATE pick_list_line SET invoice_id=$4 WHERE company_id=$1 AND pick_id=$2 AND so_id=$3', [p.companyId, id, soId, inv.id])
         invoices.push({ invoiceNo: inv.docNo, deliveryNo: dn.docNo })
       }

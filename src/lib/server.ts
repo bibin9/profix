@@ -158,8 +158,8 @@ interface SDeal { id: string; docNo: string; title: string; customerId: string; 
 interface SReceipt { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[] }
-interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; kind?: string; reserved?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
-  deliveries?: { id: string; docNo: string; date: string; invoiceId: string; lines: { sku: string; qty: string }[] }[] }
+interface SSO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
+  deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 interface SPO { currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; createdBy?: string | null; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[]
   grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 interface SPdc { id: string; no: string; direction: 'in' | 'out'; partyId: string; chequeNo: string; bankName: string | null; chequeDate: string; receivedOn: string; amount: string; bankAccount: string; branchId: string; status: string
@@ -414,7 +414,8 @@ export async function loadServerData(me: Me): Promise<Data> {
   // (the lists come with ?full=1, so each order already has its warehouse and lines: one request per list, not per order)
   const wh0 = d.warehouses[0]?.id ?? ''
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: SO_STATUS[s.status] ?? 'Confirmed', lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...soLineBackOrder(l) })), ...fxOf(s),
-    ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId, event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
+    ...(s.actions && s.lines?.length ? { serverFlow: { actions: s.actions, lines: s.lines.map(l => ({ lineNo: l.lineNo ?? 0, sku: l.sku, kind: l.kind ?? 'stock', delivered: n(l.delivered), toDeliver: n(l.toDeliver), toInvoice: n(l.toInvoice) })) } } : {}),
+    ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}),
     ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
@@ -950,6 +951,17 @@ export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ s
 /** Invoice a confirmed order on the server: all that is left, or the given order lines; with deliver, the delivery note goes in the same step. */
 export const invoiceSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[], deliver = false) =>
   api<{ id: string; docNo: string; delivery?: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/invoice`, { date, ...(lines?.length ? { lines } : {}), ...(deliver ? { deliver: true } : {}) })
+/** The delivery note from a confirmed order, before its invoice (9 Dec): all that is left, or the given order lines, in part. */
+export const deliverSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[]) =>
+  api<{ delivery: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/deliver`, { date, ...(lines?.length ? { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) } : {}) })
+/** One invoice as the server has it, with what each line delivered and what the customer has signed for. */
+export interface SInvDetail { id: string; docNo: string; date: string; soId: string | null; actions: string[]
+  lines: { lineNo: number; sku: string; name: string; stock: boolean; qty: string; delivered: string; returned: string; received: string; toReceive: string; toDeliver: string }[]
+  deliveries: { id: string; docNo: string; date: string; fromOrder: boolean }[]; receipts: { id: string; docNo: string; date: string; receivedBy: string; note: string; lines: { sku: string; qty: string }[] }[] }
+export const invoiceDetailOnServer = (id: string) => api<SInvDetail>('GET', `/sales-invoices/${id}`)
+/** The customer's delivery receipt after the invoice: who signed, and what reached them per line (in part if need be). */
+export const deliveryReceiptOnServer = (id: string, b: { date: string; receivedBy: string; note: string; lines: { lineNo: number; qty: number }[] }) =>
+  api<SInvDetail & { receipt: { id: string; docNo: string }; short: string[] }>('POST', `/sales-invoices/${id}/delivery-receipt`, { date: b.date, receivedBy: b.receivedBy, note: b.note, lines: b.lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) })
 /** The delivery note for an invoice raised with goods to follow: the stock leaves the warehouse now. */
 export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
@@ -963,7 +975,8 @@ export async function salesOrderOnServer(p: { customerId: string; wh: string; da
     throw e
   }
   let inv: { id: string; docNo: string } | undefined
-  if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date, ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
+  // 9 Dec: the goods go out on the delivery note first, then the invoice bills them (one step on the server)
+  if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date, deliver: true, ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
   return { so: { ...so, status: c.status }, inv, held: undefined as string | undefined }
 }
 export const receiptOnServer = (p: { customerId: string; date: string; bankAccount: string; amount: number; reference?: string; allocations?: { invoiceId: string; amount: number }[] }) =>
@@ -1226,11 +1239,11 @@ export const setCommissionPlanOnServer = (userId: string, b: { rate: string; tar
 export const approveCommissionsOnServer = (month: string) => api<{ id: string; docNo: string; month: string; total: string; journal: string | null }>('POST', '/commissions/approve', { month })
 
 export interface SPackage {
-  id: string; docNo: string; date: string; deliveryId: string; deliveryNo: string; invoiceId: string; invoiceNo: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string
+  id: string; docNo: string; date: string; deliveryId: string; deliveryNo: string; invoiceId: string | null; invoiceNo: string | null; soId?: string | null; soNo?: string | null; customerId: string; customerName: string; wh: string; whName: string; branchId: string
   boxes: number; weightKg: string; dims: string; notes: string; status: 'Packed' | 'Shipped' | 'Delivered'; shipNo: string | null; shipDate: string | null; carrier: string | null; tracking: string | null; charge: string | null
   expected: string | null; driver: string | null; deliveredOn: string | null; receivedBy: string | null; deliveredNote: string | null; lines: { sku: string; qty: string }[]; late: boolean; actions: string[]
 }
-export interface SPackQueue { deliveryId: string; deliveryNo: string; date: string; invoiceId: string; invoiceNo: string; customerName: string; wh: string; whName: string; lines: { sku: string; qty: string }[] }
+export interface SPackQueue { deliveryId: string; deliveryNo: string; date: string; invoiceId: string | null; invoiceNo: string | null; soId?: string | null; soNo?: string | null; customerName: string; wh: string; whName: string; lines: { sku: string; qty: string }[] }
 export const packagesOnServer = () => api<{ queue: SPackQueue[]; packages: SPackage[]; carriers: string[]; canPack: boolean }>('GET', '/packages')
 export const packOnServer = (b: { deliveryId: string; boxes: number; weightKg: number; dims: string; notes: string }) => api<SPackage>('POST', '/packages', b)
 export const shipOnServer = (id: string, b: { carrier: string; tracking: string; charge: number; expected?: string; driver: string }) => api<SPackage>('POST', `/packages/${id}/ship`, b)

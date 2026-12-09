@@ -155,6 +155,9 @@ export interface SalesOrder {
   deliveries?: SODelivery[]; approvalId?: string; createdBy?: string
   /** Server mode: the delivery notes sent against this order's invoices, for display on the order only (reports keep their own sources). */
   serverDeliveries?: SODelivery[]
+  /** Server mode (9 Dec flow: order → delivery note → invoice): the next steps the server offers this user, and per line what has
+   *  gone out, what is still to go out and what went out but is not invoiced yet. */
+  serverFlow?: { actions: string[]; lines: { lineNo: number; sku: string; kind: string; delivered: number; toDeliver: number; toInvoice: number }[] }
   /** Sold in a foreign currency: currency and the AED rate agreed on the order (prices stay in AED). Its invoices carry it. */
   fx?: DocFx
   /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */

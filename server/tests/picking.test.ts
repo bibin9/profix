@@ -77,7 +77,8 @@ test('confirming a short pick takes it off the latest order; delivering invoices
   // the orders are partly invoiced: o2 still has its short quantity to deliver
   const s1 = (await get(`/api/sales-orders/${o1.id}`, OWN)).json(), s2 = (await get(`/api/sales-orders/${o2.id}`, OWN)).json()
   assert.equal(s1.status, 'invoiced'); assert.equal(s2.status, 'partly_invoiced')
-  assert.ok(Number(s2.lines[0].toInvoice) > 0)
+  // (9 Dec) the short quantity is still to be delivered; only what went out is invoiced
+  assert.ok(Number(s2.lines[0].toDeliver) > 0); assert.equal(Number(s2.lines[0].toInvoice), 0)
   // nothing more can happen to a delivered list
   assert.equal((await send(`/api/pick-lists/${pl.id}/cancel`, {}, WH)).statusCode, 409)
   assert.equal((await send(`/api/pick-lists/${pl.id}/deliver`, {}, WH)).statusCode, 409)

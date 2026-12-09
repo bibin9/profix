@@ -27,6 +27,8 @@ test('a quotation, its order, invoice and receipt each show who did what, in whi
   const c = await send('POST', `/api/quotations/${quote}/convert`, { wh: 'WH-DXB-MAIN' }, SAL)
   assert.equal(c.statusCode, 200, c.body); so = c.json().id; soNo = c.json().docNo
   assert.equal((await send('POST', `/api/sales-orders/${so}/confirm`, {}, SAL)).statusCode, 200)
+  // 9 Dec: the delivery note goes out from the order first (the Owner here), then sales invoices what went out
+  assert.equal((await send('POST', `/api/sales-orders/${so}/deliver`, {}, OWN)).statusCode, 200)
   const i = await send('POST', `/api/sales-orders/${so}/invoice`, {}, SAL)
   assert.equal(i.statusCode, 200, i.body); inv = i.json().id; invNo = i.json().docNo
   const r = await send('POST', '/api/customer-receipts', { customerId: 'c1', bankAccount: '1110', amount: '100', allocations: [{ invoiceId: inv, amount: '100' }] }, FIN)
@@ -40,7 +42,7 @@ test('a quotation, its order, invoice and receipt each show who did what, in whi
 
   const sh = await hist('sales_order', so, SAL)
   const own = sh.filter(h => !h.fromDoc).map(h => h.action)
-  assert.deepEqual(own, ['create', 'confirm', 'invoice'])
+  assert.deepEqual(own, ['create', 'confirm', 'deliver', 'invoice'])
   // the status change keeps before and after
   const conf = sh.find(h => h.action === 'confirm' && !h.fromDoc)!
   assert.deepEqual(conf.before, { status: 'draft' }); assert.equal(conf.after!.status, 'confirmed')

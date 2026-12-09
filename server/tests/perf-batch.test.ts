@@ -37,7 +37,7 @@ async function documents() {
     const so = await ok(send('/api/sales-orders', { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 3 }, { sku: 'SWT-1G', qty: 2 }] }, SAL))
     await ok(send(`/api/sales-orders/${so.id}/confirm`, {}, SAL))
     if (k > 0) await ok(send(`/api/sales-orders/${so.id}/invoice`, { lines: [{ lineNo: 1, qty: 1 }], deliver: true }, OWN))
-    if (k > 1) await ok(send(`/api/sales-orders/${so.id}/invoice`, {}, OWN))
+    if (k > 1) await ok(send(`/api/sales-orders/${so.id}/invoice`, { deliver: true }, OWN)) // 9 Dec: the rest goes out, then is invoiced
     const po = await ok(send('/api/purchase-orders', { supplierId: 's1', wh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: 10, unitPrice: 20 }, { sku: 'SWT-1G', qty: 6, unitPrice: 5 }] }, OWN))
     await ok(send(`/api/purchase-orders/${po.id}/confirm`, {}, OWN))
     if (k > 0) await ok(send(`/api/purchase-orders/${po.id}/receive`, { lines: [{ lineNo: 1, qty: 4 }] }, WH))

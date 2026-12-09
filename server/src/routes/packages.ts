@@ -16,12 +16,13 @@ export const CARRIERS = ['Own van', 'Aramex', 'DHL Express', 'FedEx', 'Emirates 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const branchesOf = (p: Principal) => p.branches === 'all' ? null : p.branches
 
-const PKG_COLS = `k.id, k.doc_no AS "docNo", to_char(k.doc_date,'YYYY-MM-DD') AS date, k.delivery_id AS "deliveryId", d.doc_no AS "deliveryNo", k.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo",
+const PKG_COLS = `k.id, k.doc_no AS "docNo", to_char(k.doc_date,'YYYY-MM-DD') AS date, k.delivery_id AS "deliveryId", d.doc_no AS "deliveryNo", k.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", d.so_id AS "soId", o.doc_no AS "soNo",
   k.customer_id AS "customerId", c.name AS "customerName", k.wh, w.name AS "whName", k.branch_id AS "branchId", k.boxes, k.weight_kg AS "weightKg", k.dims, k.notes, k.status,
   k.ship_no AS "shipNo", to_char(k.ship_date,'YYYY-MM-DD') AS "shipDate", k.carrier, k.tracking, k.charge, to_char(k.expected,'YYYY-MM-DD') AS expected, k.driver,
   to_char(k.delivered_on,'YYYY-MM-DD') AS "deliveredOn", k.received_by AS "receivedBy", k.delivered_note AS "deliveredNote",
   (SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty) ORDER BY l.sku) FROM delivery_note_line l WHERE l.company_id=k.company_id AND l.delivery_id=k.delivery_id) AS lines`
-const PKG_FROM = `FROM package k JOIN delivery_note d ON d.company_id=k.company_id AND d.id=k.delivery_id JOIN sales_invoice v ON v.company_id=k.company_id AND v.id=k.invoice_id
+const PKG_FROM = `FROM package k JOIN delivery_note d ON d.company_id=k.company_id AND d.id=k.delivery_id LEFT JOIN sales_invoice v ON v.company_id=k.company_id AND v.id=k.invoice_id
+  LEFT JOIN sales_order o ON o.company_id=k.company_id AND o.id=d.so_id
   JOIN party c ON c.company_id=k.company_id AND c.id=k.customer_id JOIN warehouse w ON w.company_id=k.company_id AND w.id=k.wh`
 interface Pkg { id: string; docNo: string; branchId: string; status: string; date: string; shipDate: string | null; expected: string | null }
 const pkgActions = (p: Principal, k: Pkg) => !can(p, 'sales', 'post') || !canBranch(p, k.branchId) ? [] : k.status === 'Packed' ? ['ship', 'unpack'] : k.status === 'Shipped' ? ['deliver'] : []
@@ -42,12 +43,12 @@ export async function packageRoutes(app: FastifyInstance) {
     const br = branchesOf(p)
     return withCompany(db, p.companyId, async tx => {
       const queue = (await tx.query(
-        `SELECT d.id AS "deliveryId", d.doc_no AS "deliveryNo", to_char(d.doc_date,'YYYY-MM-DD') AS date, d.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", c.name AS "customerName", d.wh, w.name AS "whName",
+        `SELECT d.id AS "deliveryId", d.doc_no AS "deliveryNo", to_char(d.doc_date,'YYYY-MM-DD') AS date, d.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", d.so_id AS "soId", o.doc_no AS "soNo", c.name AS "customerName", d.wh, w.name AS "whName",
                 (SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty) ORDER BY l.sku) FROM delivery_note_line l WHERE l.company_id=d.company_id AND l.delivery_id=d.id) AS lines
-           FROM delivery_note d JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
-           JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh
+           FROM delivery_note d LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
+           JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh LEFT JOIN sales_order o ON o.company_id=d.company_id AND o.id=d.so_id
           WHERE d.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) AND NOT EXISTS (SELECT 1 FROM package k WHERE k.company_id=d.company_id AND k.delivery_id=d.id)
-            AND NOT EXISTS (SELECT 1 FROM pos_sale s WHERE s.company_id=v.company_id AND s.invoice_id=v.id)
+            AND NOT EXISTS (SELECT 1 FROM pos_sale s WHERE s.company_id=d.company_id AND s.invoice_id=d.invoice_id)
           ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT 300`, [p.companyId, br])).rows
       const ids = (await tx.query<{ id: string }>(`SELECT id FROM package WHERE company_id=$1 AND ($2::text[] IS NULL OR branch_id = ANY($2)) ORDER BY doc_date DESC, doc_no DESC LIMIT 500`, [p.companyId, br])).rows
       const pkgs = []
@@ -62,7 +63,7 @@ export async function packageRoutes(app: FastifyInstance) {
     const b = z.object({ deliveryId: z.string().min(1), boxes: z.number().int().min(1, 'Enter the number of boxes or pallets: 1 or more.').max(999), weightKg: z.number().positive('Enter the total weight in kg.').max(100000),
       dims: z.string().trim().max(60).default(''), notes: z.string().trim().max(300).default(''), date: dateStr.optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const d = (await tx.query<{ doc_no: string; date: string; invoice_id: string; customer_id: string; wh: string; branch_id: string }>(
+      const d = (await tx.query<{ doc_no: string; date: string; invoice_id: string | null; customer_id: string; wh: string; branch_id: string }>(
         `SELECT d.doc_no, to_char(d.doc_date,'YYYY-MM-DD') AS date, d.invoice_id, d.customer_id, d.wh, w.branch_id FROM delivery_note d JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh
           WHERE d.company_id=$1 AND d.id=$2`, [p.companyId, b.deliveryId])).rows[0]
       if (!d || !canBranch(p, d.branch_id)) throw notFound('Delivery')

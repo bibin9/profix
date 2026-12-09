@@ -42,6 +42,7 @@ test('sell in USD: quotation, order and the invoice raised from it keep USD and 
   const so = await ok(send(`/api/quotations/${q.id}/convert`, { wh: 'WH-DXB-MAIN' }, SAL))
   assert.equal(so.currency, 'USD', 'the order carries the quotation currency')
   await ok(send(`/api/sales-orders/${so.id}/confirm`, {}, SAL))
+  await ok(send(`/api/sales-orders/${so.id}/deliver`, {}, OWN)) // 9 Dec: the delivery note first
   const v = await ok(send(`/api/sales-orders/${so.id}/invoice`, {}, SAL))
   assert.equal(v.currency, 'USD'); assert.equal(Number(v.fxRate), 3.6725)
   inv = v.id; invTotal = Number(v.total)

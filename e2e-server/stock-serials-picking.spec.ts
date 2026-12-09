@@ -109,7 +109,8 @@ test('pick lists: the storekeeper picks two Sharjah orders, confirms a short pic
   await signIn(page, 'layla')
   expect((await apiGet<Row>(page, `/sales-orders/${o1.id}`)).status).toBe('invoiced')
   const s2 = await apiGet<Row>(page, `/sales-orders/${o2.id}`)
-  expect(s2.status).toBe('partly_invoiced'); expect(Number(s2.lines[0].toInvoice)).toBe(1)
+  // 9 Dec: only what went out is invoiced; the short unit is still to be delivered first
+  expect(s2.status).toBe('partly_invoiced'); expect(Number(s2.lines[0].toDeliver)).toBe(1); expect(Number(s2.lines[0].toInvoice)).toBe(0)
 })
 
 test('quality: a Sharjah receipt is inspected, units rejected, returned to the supplier and the report closed; sales cannot inspect', async ({ page }) => {

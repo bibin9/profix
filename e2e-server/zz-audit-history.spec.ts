@@ -44,6 +44,12 @@ test('sales: the order shows who created and confirmed it, in which role, with t
   await expect(top).toContainText('Confirmed'); await expect(top).toContainText('Aisha Karim (Sales)')
   await expect(top).toContainText(/Status:\s*draft\s*→\s*confirmed/)
   await shot(page, '600-history-sales-order-sales')
+  // 9 Dec: the goods go out on the delivery note first (the Owner here), then sales invoices them
+  await signOut(page)
+  await signIn(page, 'layla')
+  await apiPost(page, `/sales-orders/${so.id}/deliver`, {})
+  await signOut(page)
+  await signIn(page, 'aisha')
   inv = await apiPost<Doc>(page, `/sales-orders/${so.id}/invoice`, {})
   await signOut(page)
 })

@@ -77,7 +77,9 @@ test('confirming reserves what Dubai Main has and reports the shortage; Sharjah 
   assert.equal(r.statusCode, 200, r.body)
   assert.equal(r.json().status, 'confirmed')
   assert.deepEqual(r.json().shortages, ['LED-12 (16 short)'])
-  assert.deepEqual(r.json().actions, ['invoice', 'cancel'])
+  // 9 Dec: nothing is delivered yet, so there is nothing to invoice; sales cannot deliver (the warehouse does)
+  assert.deepEqual(r.json().actions, ['cancel'])
+  assert.deepEqual((await get(`/api/sales-orders/${so}`, OWN)).json().actions, ['deliver', 'cancel'])
   const led = await stock('LED-12', 'WH-DXB-MAIN')
   assert.equal(n(led.onHand), 84); assert.equal(n(led.reserved), 84); assert.equal(n(led.available), 0)
   assert.equal(n((await stock('MCB-32', 'WH-DXB-MAIN')).reserved), 10)
@@ -91,52 +93,78 @@ test('confirming reserves what Dubai Main has and reports the shortage; Sharjah 
   assert.equal(cancel.statusCode, 200); assert.equal(cancel.json().status, 'cancelled'); assert.deepEqual(cancel.json().actions, [])
 })
 
-test('a partial invoice bills 60 of 100 panels and all the breakers; the warehouse cannot invoice; the books show the sale', async () => {
+test('the delivery note comes first: 60 of 100 panels and all the breakers go out; sales cannot invoice before it, nor deliver', async () => {
+  const early = await send('POST', `/api/sales-orders/${so}/invoice`, { lines: [{ lineNo: 1, qty: 60 }] }, SAL)
+  assert.equal(early.statusCode, 409); assert.match(early.json().message, /Send the delivery note first/)
+  assert.equal((await send('POST', `/api/sales-orders/${so}/deliver`, { lines: [{ lineNo: 1, qty: 60 }] }, SAL)).statusCode, 403)
+  const over = await send('POST', `/api/sales-orders/${so}/deliver`, { lines: [{ lineNo: 1, qty: 101 }] }, OWN)
+  assert.equal(over.statusCode, 409); assert.match(over.json().message, /only 100 is left to deliver/)
+  const d = await send('POST', `/api/sales-orders/${so}/deliver`, { vehicle: 'DXB-K-2231', lines: [{ lineNo: 1, qty: 60 }, { lineNo: 2, qty: 10 }] }, OWN)
+  assert.equal(d.statusCode, 200, d.body)
+  assert.match(d.json().delivery.docNo, /^DN-/)
+  assert.equal(await bal('5000'), 1500) // 60 × 22.00 + 10 × 18.00, the order's reservation first
+  const led = await stock('LED-12', 'WH-DXB-MAIN')
+  assert.equal(n(led.onHand), 24); assert.equal(n(led.reserved), 24) // still held for the 40 not yet delivered
+  assert.equal(n((await stock('MCB-32', 'WH-DXB-MAIN')).reserved), 0)
+  const l1 = d.json().lines[0]
+  assert.equal(n(l1.delivered), 60); assert.equal(n(l1.toDeliver), 40); assert.equal(n(l1.toInvoice), 60)
+  assert.deepEqual(d.json().actions, ['deliver', 'invoice']) // goods are out: no cancel
+  assert.equal((await send('POST', `/api/sales-orders/${so}/cancel`, {}, SAL)).statusCode, 409)
+  assert.equal(await bal('1200'), 0) // nothing billed yet
+})
+
+test('the invoice bills what was delivered, in part; the warehouse cannot invoice; the books show the sale', async () => {
   assert.equal((await send('POST', `/api/sales-orders/${so}/invoice`, { lines: [{ lineNo: 1, qty: 60 }] }, WH)).statusCode, 403)
+  const over = await send('POST', `/api/sales-orders/${so}/invoice`, { lines: [{ lineNo: 1, qty: 61 }] }, SAL)
+  assert.equal(over.statusCode, 409); assert.match(over.json().message, /only 60 is delivered and not yet invoiced/)
   const r = await send('POST', `/api/sales-orders/${so}/invoice`, { lines: [{ lineNo: 1, qty: 60 }, { lineNo: 2, qty: 10 }] }, SAL)
   assert.equal(r.statusCode, 200, r.body)
   inv1 = r.json().id
   assert.match(r.json().docNo, /^INV-\d{4}-00001$/)
   assert.equal(r.json().subtotal, '2585.00'); assert.equal(r.json().vat, '129.25'); assert.equal(r.json().total, '2714.25')
-  assert.deepEqual(r.json().actions, ['print']) // sales cannot deliver, take payment or credit
+  assert.equal(r.json().lines[0].delivered, '60.0000'); assert.equal(r.json().lines[0].toDeliver, '0.0000')
+  assert.deepEqual(r.json().deliveries.map((x: Row) => x.fromOrder), [true])
+  assert.deepEqual(r.json().actions, ['print', 'delivery_receipt']) // sales cannot take payment or credit; nothing left to deliver
   const o = (await get(`/api/sales-orders/${so}`, SAL)).json()
-  assert.equal(o.status, 'partly_invoiced'); assert.deepEqual(o.actions, ['invoice', 'close'])
-  const over = await send('POST', `/api/sales-orders/${so}/invoice`, { lines: [{ lineNo: 1, qty: 41 }] }, SAL)
-  assert.equal(over.statusCode, 409); assert.match(over.json().message, /only 40 is left to invoice/)
-  assert.deepEqual((await get(`/api/sales-invoices/${inv1}`, FIN)).json().actions, ['print', 'receive_payment', 'credit_note'])
-  assert.deepEqual((await get(`/api/sales-invoices/${inv1}`, OWN)).json().actions, ['print', 'deliver', 'receive_payment', 'credit_note'])
+  assert.equal(o.status, 'partly_invoiced'); assert.deepEqual(o.actions, ['close']) // the 40 left must go out before they are invoiced
+  assert.deepEqual((await get(`/api/sales-orders/${so}`, OWN)).json().actions, ['deliver', 'close'])
+  const again = await send('POST', `/api/sales-orders/${so}/invoice`, { lines: [{ lineNo: 1, qty: 1 }] }, SAL)
+  assert.equal(again.statusCode, 409); assert.match(again.json().message, /nothing is delivered and not yet invoiced/)
+  assert.ok((await get(`/api/sales-invoices/${inv1}`, FIN)).json().actions.includes('receive_payment'))
+  assert.ok(!(await get(`/api/sales-invoices/${inv1}`, OWN)).json().actions.includes('deliver'))
   assert.equal((await get(`/api/sales-invoices/${inv1}`, WH)).statusCode, 404) // Sharjah warehouse cannot see a Dubai invoice
   assert.equal(await bal('1200'), 2714.25); assert.equal(await bal('4000'), -2585); assert.equal(await bal('2200'), -129.25)
-  assert.equal(await bal('5000'), 0) // no cost until the goods leave
-  assert.equal(n((await stock('LED-12', 'WH-DXB-MAIN')).onHand), 84)
+  assert.equal(await bal('5000'), 1500) // cost was booked by the delivery note, once
 })
 
-test('delivery takes the order reservation first, books cost at average, and the Deliver button goes once all is out', async () => {
-  assert.equal((await send('POST', `/api/sales-invoices/${inv1}/deliver`, {}, SAL)).statusCode, 403)
-  const a = await send('POST', `/api/sales-invoices/${inv1}/deliver`, { vehicle: 'DXB-K-2231', lines: [{ lineNo: 1, qty: 40 }] }, OWN)
+test('delivery receipt: the customer signs for part, the rest stays open, then the button goes', async () => {
+  assert.equal((await send('POST', `/api/sales-invoices/${inv1}/delivery-receipt`, { lines: [{ lineNo: 1, qty: 50 }] }, SAL)).statusCode, 400) // who signed
+  const tooMany = await send('POST', `/api/sales-invoices/${inv1}/delivery-receipt`, { receivedBy: 'Rashid (site store)', lines: [{ lineNo: 1, qty: 61 }] }, SAL)
+  assert.equal(tooMany.statusCode, 409); assert.match(tooMany.json().message, /only 60 is delivered and not yet signed for/)
+  const a = await send('POST', `/api/sales-invoices/${inv1}/delivery-receipt`, { receivedBy: 'Rashid (site store)', note: '10 panels still on the van', lines: [{ lineNo: 1, qty: 50 }, { lineNo: 2, qty: 10 }] }, SAL)
   assert.equal(a.statusCode, 200, a.body)
-  assert.match(a.json().delivery.docNo, /^DN-/)
-  assert.equal(await bal('5000'), 880) // 40 × 22.00
-  let led = await stock('LED-12', 'WH-DXB-MAIN')
-  assert.equal(n(led.onHand), 44); assert.equal(n(led.reserved), 44)
-  const b = await send('POST', `/api/sales-invoices/${inv1}/deliver`, {}, OWN)
+  assert.match(a.json().receipt.docNo, /^DRC-/)
+  assert.deepEqual(a.json().short, ['LED-12 (10 not signed for)'])
+  assert.equal(a.json().lines[0].received, '50.0000'); assert.equal(a.json().lines[0].toReceive, '10.0000')
+  assert.ok(a.json().actions.includes('delivery_receipt'))
+  assert.equal(await bal('5000'), 1500) // nothing posted
+  const b = await send('POST', `/api/sales-invoices/${inv1}/delivery-receipt`, { receivedBy: 'Rashid (site store)' }, OWN)
   assert.equal(b.statusCode, 200, b.body)
-  assert.equal(await bal('5000'), 1500) // + 20 × 22.00 + 10 × 18.00
-  led = await stock('LED-12', 'WH-DXB-MAIN')
-  assert.equal(n(led.onHand), 24); assert.equal(n(led.reserved), 24) // still held for the 40 not yet invoiced
-  assert.equal(n((await stock('MCB-32', 'WH-DXB-MAIN')).reserved), 0)
-  assert.deepEqual(b.json().actions, ['print', 'receive_payment', 'credit_note'])
-  const again = await send('POST', `/api/sales-invoices/${inv1}/deliver`, {}, OWN)
-  assert.equal(again.statusCode, 409); assert.match(again.json().message, /Everything on this invoice has been delivered/)
+  assert.equal(b.json().lines[0].toReceive, '0.0000'); assert.equal(b.json().receipts.length, 2)
+  assert.ok(!b.json().actions.includes('delivery_receipt'))
+  const done = await send('POST', `/api/sales-invoices/${inv1}/delivery-receipt`, { receivedBy: 'Rashid' }, OWN)
+  assert.equal(done.statusCode, 409); assert.match(done.json().message, /Everything delivered on this invoice has been signed for/)
+  assert.equal((await send('POST', `/api/sales-invoices/${inv1}/delivery-receipt`, { receivedBy: 'Rashid' }, HR)).statusCode, 403)
 })
 
-test('closing the order releases the rest of the reservation and stops further invoicing', async () => {
+test('closing the order releases the rest of the reservation and stops further delivery and invoicing', async () => {
   const r = await send('POST', `/api/sales-orders/${so}/close`, {}, SAL)
   assert.equal(r.statusCode, 200, r.body)
   assert.equal(r.json().status, 'closed'); assert.deepEqual(r.json().actions, [])
   const led = await stock('LED-12', 'WH-DXB-MAIN')
   assert.equal(n(led.reserved), 0); assert.equal(n(led.available), 24)
   assert.equal((await send('POST', `/api/sales-orders/${so}/invoice`, {}, SAL)).statusCode, 409)
+  assert.equal((await send('POST', `/api/sales-orders/${so}/deliver`, {}, OWN)).statusCode, 409)
   assert.equal((await send('POST', `/api/sales-orders/${so}/cancel`, {}, SAL)).statusCode, 409)
 })
 

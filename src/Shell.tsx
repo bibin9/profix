@@ -299,7 +299,7 @@ interface Hit { group: string; label: string; sub: string; open: () => void }
 const SEARCH_OPEN: Record<string, (h: { id: string; ref: string | null }) => DrawerSpec> = {
   items: h => ({ kind: 'item', sku: h.id }), customers: h => ({ kind: 'party', type: 'customers', id: h.id }), suppliers: h => ({ kind: 'party', type: 'suppliers', id: h.id }),
   accounts: h => ({ kind: 'account', code: h.id }), quotations: h => ({ kind: 'quote', id: h.id }), 'sales-orders': h => ({ kind: 'so', id: h.id }), invoices: h => ({ kind: 'invoice', id: h.id }),
-  'delivery-notes': h => ({ kind: 'invoice', id: h.ref ?? h.id }), 'credit-notes': h => ({ kind: 'srn', id: h.id }), receipts: h => ({ kind: 'payment', id: h.id }),
+  'delivery-notes': h => h.ref?.startsWith('so:') ? { kind: 'so', id: h.ref.slice(3) } : { kind: 'invoice', id: h.ref ?? h.id }, 'credit-notes': h => ({ kind: 'srn', id: h.id }), receipts: h => ({ kind: 'payment', id: h.id }),
   enquiries: h => ({ kind: 'enquiry', id: h.id }), deals: h => ({ kind: 'deal', id: h.id }), 'purchase-orders': h => ({ kind: 'po', id: h.id }), 'goods-receipts': h => ({ kind: 'po', id: h.ref ?? h.id }),
   bills: h => ({ kind: 'bill', id: h.id }), 'supplier-payments': h => ({ kind: 'payment', id: h.id }), transfers: h => ({ kind: 'transfer', id: h.id }), journals: h => ({ kind: 'journal', id: h.id }),
 }

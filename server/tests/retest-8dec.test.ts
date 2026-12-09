@@ -38,15 +38,16 @@ test('R01: a confirmed order is invoiced, part delivered and invoiced together, 
   assert.equal(o.deliveries.length, 1)
   assert.deepEqual(o.deliveries[0].lines, [{ sku: 'LED-12', qty: '1.0000' }])
   assert.equal(o.deliveries[0].invoiceId, a.id)
-  // the rest: invoice first, goods to follow, then the delivery note
+  // the rest (9 Dec): invoicing before the goods go out is refused; the delivery note goes from the order, then the invoice
+  assert.equal((await send(`/api/sales-orders/${so.id}/invoice`, {}, SAL)).statusCode, 409)
+  const d = await ok(send(`/api/sales-orders/${so.id}/deliver`, {}, OWN))
+  assert.match(d.delivery.docNo, /^DN-/)
+  o = await ok(get(`/api/sales-orders/${so.id}`, SAL))
+  assert.equal(o.status, 'partly_invoiced'); assert.equal(o.deliveries.length, 2); assert.equal(o.deliveries[1].invoiceId, null)
   const b = await ok(send(`/api/sales-orders/${so.id}/invoice`, {}, SAL))
   assert.equal(b.delivery, undefined)
   o = await ok(get(`/api/sales-orders/${so.id}`, SAL))
-  assert.equal(o.status, 'invoiced'); assert.equal(o.deliveries.length, 1)
-  const d = await ok(send(`/api/sales-invoices/${b.id}/deliver`, {}, OWN))
-  assert.match(d.delivery.docNo, /^DN-/)
-  o = await ok(get(`/api/sales-orders/${so.id}`, SAL))
-  assert.equal(o.deliveries.length, 2)
+  assert.equal(o.status, 'invoiced'); assert.equal(o.deliveries[1].invoiceId, b.id)
   assert.deepEqual(o.deliveries[1].lines.map((l: Row) => `${l.sku} ${Number(l.qty)}`).sort(), ['LED-12 2', 'SWT-1G 4'])
   // the full list (what the screens load) carries the same deliveries
   const full = (await ok(get('/api/sales-orders?full=1', SAL))).find((x: Row) => x.id === so.id)
@@ -66,7 +67,7 @@ test('R01: invoice-and-deliver is one step: short stock refuses both, so no invo
   assert.equal(r.statusCode, 409, r.body)
   assert.equal((await ok(get('/api/sales-invoices', OWN))).length, invsBefore)
   const o = await ok(get(`/api/sales-orders/${so.id}`, OWN))
-  assert.equal(o.status, 'confirmed'); assert.equal(Number(o.lines[0].toInvoice), Number(b.free) + 3); assert.equal(o.deliveries.length, 0)
+  assert.equal(o.status, 'confirmed'); assert.equal(Number(o.lines[0].toDeliver), Number(b.free) + 3); assert.equal(Number(o.lines[0].toInvoice), 0); assert.equal(o.deliveries.length, 0)
   // what is on the shelf can still go: part delivered and invoiced together
   const part = await ok(send(`/api/sales-orders/${so.id}/invoice`, { lines: [{ lineNo: o.lines[0].lineNo, qty: 1 }], deliver: true }, OWN))
   assert.match(part.delivery.docNo, /^DN-/)

@@ -53,9 +53,11 @@ export const SOURCES: Source[] = [
             FROM sales_invoice d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
            WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.customer_ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'delivery-notes', label: 'Delivery notes', allowed: SALES,
-    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, 'for ' || v.doc_no) AS sub, d.doc_date AS date, d.invoice_id AS ref
-            FROM delivery_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
-           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('v.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+    // a delivery note sent from the order (before its invoice) shows its order, and opens the order
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, 'for ' || COALESCE(v.doc_no, o.doc_no)) AS sub, d.doc_date AS date, COALESCE(d.invoice_id, 'so:' || d.so_id) AS ref
+            FROM delivery_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
+            LEFT JOIN sales_order o ON o.company_id=d.company_id AND o.id=d.so_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('COALESCE(v.branch_id, o.branch_id)')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'credit-notes', label: 'Credit notes', allowed: SALES,
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, 'against ' || v.doc_no) AS sub, d.doc_date AS date, NULL AS ref
             FROM credit_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
