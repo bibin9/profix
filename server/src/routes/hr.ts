@@ -257,6 +257,24 @@ export async function hrRoutes(app: FastifyInstance) {
     })
   })
 
+  /** Renew one document from the Visas & Documents list: the new expiry (and number, if it changed), without opening the whole record (full test, 9 Dec). */
+  app.post('/employees/:id/renew', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ doc: z.enum(['Visa', 'Emirates ID', 'Passport']), expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the new expiry date.'), number: z.string().trim().max(40).optional() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const e = await readEmp(tx, p, id, true)
+      if (e.status !== 'Active') throw conflict(`${e.name} has left the company.`)
+      const cur = b.doc === 'Visa' ? e.visaExpiry : b.doc === 'Emirates ID' ? e.eidExpiry : e.passportExpiry
+      if (b.expiry <= today()) throw badRequest('The new expiry must be after today.')
+      if (cur && b.expiry <= cur) throw badRequest(`The new expiry must be after the current one, ${cur}.`)
+      const [col, noCol] = b.doc === 'Visa' ? ['visa_expiry', null] : b.doc === 'Emirates ID' ? ['eid_expiry', 'eid_no'] : ['passport_expiry', 'passport_no']
+      await tx.query(`UPDATE employee SET ${col}=$3${noCol && b.number ? `, ${noCol}=$4` : ''}, version=version+1 WHERE company_id=$1 AND id=$2`, noCol && b.number ? [p.companyId, id, b.expiry, b.number] : [p.companyId, id, b.expiry])
+      await audit(tx, p, 'renew', 'employee', id, { doc: b.doc, expiry: cur }, { doc: b.doc, expiry: b.expiry, ...(b.number ? { number: b.number } : {}) }, req.ip)
+      return { name: e.name, doc: b.doc, expiry: b.expiry }
+    })
+  })
   app.put('/employees/:id', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')

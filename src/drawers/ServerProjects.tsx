@@ -180,7 +180,7 @@ export function ServerTasksPage() {
     <div>
       <PageHeader title="Tasks" subtitle={<span className="muted">Work on open projects, by status. Move a card when the work moves.</span>}
         actions={openProjects.length && !nt ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setNt({ projectId: openProjects[0]!.id, title: '', empId: '', due: addDays(t0, 7), est: '' })} data-testid="task-new">New task</Btn> : undefined} />
-      {d && d.canCreate && !openProjects.length && <p className="small muted" data-testid="task-no-projects">Tasks belong to an open project. Start one in Projects first.</p>}
+      {d && d.canCreate && !openProjects.length && <p className="small muted" data-testid="task-no-projects">Tasks belong to an open project. <Btn size="sm" icon={<Plus size={14} />} onClick={() => openDrawer({ kind: 'project-new' })} data-testid="task-new-project">New project</Btn></p>}
       {nt && <Section title="New task" className="card pad">
         <div className="form-grid">
           <Field label="Project *"><select value={nt.projectId} onChange={e => setNt({ ...nt, projectId: e.target.value })} data-testid="nt-project">{openProjects.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>

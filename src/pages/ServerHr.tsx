@@ -5,14 +5,14 @@ import { useApp } from '../lib/store'
 import {
   employeesOnServer, employeeOnServer, createEmployeeOnServer, updateEmployeeOnServer, advanceOnServer, settlementQuoteOnServer, settleOnServer,
   attendanceOnServer, setAttendanceOnServer, leavesOnServer, createLeaveOnServer, decideLeaveOnServer,
-  payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif,
+  payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif, renewDocOnServer,
   type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow,
 } from '../lib/server'
-import { DataTable } from '../components/DataTable'
+import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge } from '../components/ui'
 import { History } from '../components/Approvals'
-import { cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
 import { MasterSelect } from '../components/MasterSelect'
 
@@ -208,19 +208,34 @@ export function ServerEmployeesPage() {
 
 /* ---------------- visas and documents ---------------- */
 export function ServerDocumentsPage() {
-  const { idx, navigate } = useApp()
+  const { idx, navigate, busy, serverAct } = useApp()
   const [within, setWithin] = useState(90)
   const [rows, setRows] = useState<SEmployeeRow[] | null>(null)
-  useEffect(() => { employeesOnServer('Active', within).then(r => setRows(r.rows), () => setRows([])) }, [within, idx.data])
+  const [canEdit, setCanEdit] = useState(false)
+  // renewing happens here, in a small form above the list: no need to open the whole employee record (full test, 9 Dec)
+  const [rn, setRn] = useState<null | { empId: string; name: string; doc: 'Visa' | 'Emirates ID' | 'Passport'; current: string; expiry: string; number: string }>(null)
+  useEffect(() => { employeesOnServer('Active', within).then(r => { setRows(r.rows); setCanEdit(r.canCreate) }, () => setRows([])) }, [within, idx.data])
   const list = (rows ?? []).flatMap(e => e.docs.map(d => ({ e, ...d }))).sort((a, b) => a.days - b.days)
   return (
     <div>
       <PageHeader title="Visas & Documents" subtitle={<span className="muted">Residence visas, Emirates IDs and passports that expire soon. Start renewals at least 30 days ahead.</span>} />
       <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(k => <button key={k} role="tab" aria-selected={within === k} className={within === k ? 'on' : ''} onClick={() => setWithin(k)}>Within {k} days</button>)}</div><span className="chips-count">{list.length} documents</span></div>
-      <div className="card table-card" data-testid="doc-list"><DataTable tools rows={list.map((a, i) => ({ _id: `${a.e.id}-${i}`, no: a.e.empNo, name: a.e.name, doc: a.doc, date: a.date, days: a.days, branch: a.e.branchName, nationality: a.e.nationality }))}
+      {rn && <Section title={`Renew ${rn.doc}: ${rn.name}`} className="card pad">
+        <div className="form-grid" data-testid="doc-renew">
+          <Field label="Current expiry"><input value={fmtDate(rn.current)} readOnly /></Field>
+          <Field label="New expiry" required><input type="date" value={rn.expiry} min={addDays(today(), 1)} onChange={e => setRn({ ...rn, expiry: e.target.value })} data-testid="doc-renew-expiry" /></Field>
+          {rn.doc !== 'Visa' && <Field label={`New ${rn.doc} number`} hint="Only if it changed"><input value={rn.number} onChange={e => setRn({ ...rn, number: e.target.value })} data-testid="doc-renew-number" /></Field>}
+        </div>
+        <div className="inline-form">
+          {rn.expiry > rn.current && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => renewDocOnServer(rn.empId, { doc: rn.doc, expiry: rn.expiry, ...(rn.number.trim() ? { number: rn.number.trim() } : {}) }), r => `${r.doc} for ${r.name} renewed to ${fmtDate(r.expiry)}.`).then(r => { if (r) setRn(null) })} data-testid="doc-renew-save">Save renewal</Btn>}
+          <Btn variant="ghost" onClick={() => setRn(null)}>Cancel</Btn>
+        </div>
+      </Section>}
+      <div className="card table-card" data-testid="doc-list"><DataTable tools rows={list.map((a, i) => ({ _id: `${a.e.id}-${i}`, empId: a.e.id, no: a.e.empNo, name: a.e.name, doc: a.doc, date: a.date, days: a.days, branch: a.e.branchName, nationality: a.e.nationality }))}
         highlight={r => n(r.days) < 15} onRowClick={() => navigate({ module: 'hr', page: 'employees' })} empty="No document expires in this window."
         cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'doc', label: 'Document' }, { key: 'date', label: 'Expires', type: 'date' },
-          { key: 'days', label: 'Days left', type: 'num', render: r => <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' }]} /></div>
+          { key: 'days', label: 'Days left', type: 'num', render: r => <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' },
+          ...(canEdit ? [{ key: 'act', label: '', noSort: true, noCsv: true, render: (r: Row) => rn && rn.empId === r.empId && rn.doc === r.doc ? null : <Btn size="sm" onClick={e => { e.stopPropagation(); setRn({ empId: String(r.empId), name: String(r.name), doc: r.doc as 'Visa' | 'Emirates ID' | 'Passport', current: String(r.date), expiry: '', number: '' }) }} data-testid={`doc-renew-${r.no}-${String(r.doc).replace(' ', '-')}`}>Renew</Btn> }] : [])]} /></div>
     </div>
   )
 }

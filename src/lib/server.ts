@@ -1479,3 +1479,4 @@ export async function eInvXmlOnServer(kind: 'invoice' | 'credit-note', id: strin
   if (!r.ok) throw new Error('The XML could not be built.')
   return r.text()
 }
+export const renewDocOnServer = (id: string, b: { doc: 'Visa' | 'Emirates ID' | 'Passport'; expiry: string; number?: string }) => api<{ name: string; doc: string; expiry: string }>('POST', `/employees/${id}/renew`, b)

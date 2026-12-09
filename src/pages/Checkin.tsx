@@ -60,7 +60,8 @@ function DemoCheckinPage() {
 
       <Section title="Month from check-ins" actions={<span className="rem-acts">
         <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Month" data-testid="chk-month">{months.map(m => <option key={m} value={m}>{m}</option>)}</select>
-        {canEdit && <Btn variant="primary" disabled={busy || locked || !sums.length} title={locked ? 'Payroll for this month is approved: attendance is locked.' : undefined} onClick={() => { let n = 0; act(dd => { n = syncAttendance(dd, month, user.id) }, () => `Attendance updated for ${n} people. Payroll for ${month} will use it.`) }} data-testid="chk-sync">Update attendance for payroll</Btn>}
+        {canEdit && !locked && sums.length > 0 && <Btn variant="primary" disabled={busy} onClick={() => { let n = 0; act(dd => { n = syncAttendance(dd, month, user.id) }, () => `Attendance updated for ${n} people. Payroll for ${month} will use it.`) }} data-testid="chk-sync">Update attendance for payroll</Btn>}
+        {locked && <Badge tone="green">Payroll approved: locked</Badge>}
       </span>}>
         <div data-testid="chk-month-list"><DataTable compact cols={[
           { key: 'name', label: 'Employee' }, { key: 'work', label: 'Working days so far', type: 'num' }, { key: 'present', label: 'Checked in', type: 'num' },
