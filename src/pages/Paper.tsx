@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Calculator, Layers, Plus, Scale, FileStack, Boxes } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { SHEET_SIZES, addSamplePaper, fromSheets, paperFacts, paperItems, pricePerSheet, pricesFrom, toSheets, type PaperSpec, type PaperUnit } from '../lib/paper'
+import { paperSampleOnServer } from '../lib/server'
+import { SAMPLE_PAPER, SHEET_SIZES, addSamplePaper, fromSheets, paperFacts, paperItems, pricePerSheet, pricesFrom, toSheets, type PaperSpec, type PaperUnit } from '../lib/paper'
 import { balance } from '../lib/engine'
 import { Kpi } from '../components/Kpi'
 import { DataTable } from '../components/DataTable'
@@ -13,7 +14,7 @@ const n = (v: number, dp = 2) => v.toLocaleString('en-US', { maximumFractionDigi
 
 /** Paper and board: the items kept with GSM and sheet size, and a calculator between sheets, reams, pallets, kilos and tonnes. */
 export function PaperPage() {
-  const { idx, act, user, openDrawer, can } = useApp()
+  const { idx, act, user, openDrawer, can, server, serverAct } = useApp()
   const items = paperItems(idx.data)
   const [sku, setSku] = useState(items[0]?.sku ?? '')
   const [custom, setCustom] = useState<PaperSpec>({ gsm: 300, widthCm: 70, lengthCm: 100, sheetsPerReam: 100, reamsPerPallet: 40 })
@@ -35,7 +36,7 @@ export function PaperPage() {
   return (
     <div>
       <PageHeader title="Paper & Board" subtitle={<span className="muted">Paper is kept in sheets but bought by the tonne and sold by the ream. With the paper weight (GSM) and sheet size, every quantity converts by formula: one sheet weighs GSM × width × length ÷ 1000 kg.</span>}
-        actions={can('inventory', 'create') && <Btn icon={<Plus size={16} />} onClick={() => act(d => { const a = addSamplePaper(d, user.id); setSku(a[0]) }, 'Sample paper and board added with opening stock.')} data-testid="paper-sample" disabled={items.length >= 4}>Add sample paper items</Btn>} />
+        actions={can('inventory', 'create') && SAMPLE_PAPER.some(x => !idx.data.items.some(i => i.sku === x.sku)) && <Btn icon={<Plus size={16} />} onClick={() => server ? void serverAct(() => paperSampleOnServer(), 'Sample paper and board added with opening stock.').then(r => { if (r) setSku(r.added[0]!) }) : act(d => { const a = addSamplePaper(d, user.id); setSku(a[0]) }, 'Sample paper and board added with opening stock.')} data-testid="paper-sample">Add sample paper items</Btn>} />
 
       <Section title={<span><Calculator size={16} aria-hidden /> Converter</span>}>
         <div className="form-grid" data-testid="paper-calc">

@@ -145,7 +145,7 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
 interface SParty { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
@@ -181,7 +181,7 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.buyUom ? { buyUom: i.buyUom } : {}), ...(i.sellUom ? { sellUom: i.sellUom } : {}), ...(i.bin ? { bin: i.bin } : {}),
   ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}), ...(i.size ? { size: i.size } : {}),
   ...(i.costCentre ? { costCentre: i.costCentre } : {}), ...(i.attrs && Object.keys(i.attrs).length ? { fields: i.attrs } : {}),
-  ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}),
+  ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}), ...(i.paper ? { paper: i.paper } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== 'AED' ? { currency: p.currency } : {}),
@@ -1401,3 +1401,7 @@ export const leadRoutingOnServer = (b: { mode: LeadRoutingS['mode']; owners: str
 
 /* ---------------- budgets (full test 9 Dec) ---------------- */
 export const budgetsOnServer = (year: string, cc: string, lines: { account: string; amount: string }[]) => api<{ rows: unknown[] }>('PUT', '/budgets', { year, cc, lines })
+
+/* ---------------- paper and board (full test 9 Dec) ---------------- */
+export const itemPaperOnServer = (sku: string, paper: import('./paper').PaperSpec | null) => api<{ sku: string }>('POST', `/items/${encodeURIComponent(sku)}/paper`, { paper })
+export const paperSampleOnServer = () => api<{ added: string[] }>('POST', '/paper/sample', {})

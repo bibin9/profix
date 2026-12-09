@@ -1,7 +1,7 @@
 import { customerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
+import { salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -65,7 +65,9 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
       const miss = missingFields([['SKU', existing?.sku ?? f.sku], ['Item name', f.name], ['Stock unit', f.uom], ['Stock category', f.category]])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
-      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined),
+      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined)
+        // paper or board ticked (or unticked): its GSM and sheet size, with REAM and PLT packs, saved on the server too (full test, 9 Dec)
+        .then(async r => { if (f.paper || existing?.paper) await itemPaperOnServer(code, f.paper ?? null); return r }),
         existing ? `Item updated.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}` : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}${pick ? '' : ' Enter the next item.'}`)
         .then(r => { if (!r) return; if (pick) { setPicked(pick, code); closeDrawer() } else if (existing) openDrawer({ kind: 'item', sku: code }, true); else next() })
       return

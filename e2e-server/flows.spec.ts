@@ -114,15 +114,17 @@ test('selling on the server: direct invoice issues stock and posts; receipt clea
   await shot(page, 'srv-06-sales-order-by-sales-role')
 })
 
-test('a step not moved to the server yet says so and saves nothing', async ({ page }) => {
-  // price lists now save on the server (see pending-items.spec), so the paper sample stands in for a step not moved yet
+test('paper sample items save on the server, with opening stock, and the button goes once they are there', async ({ page }) => {
+  // was "a step not moved to the server yet says so": the paper sample now saves on the server (full test, 9 Dec)
   await signIn(page, 'layla')
   await page.goto('/#/inventory/paper')
   const before = await page.getByTestId('pc-item').locator('option').count()
   await page.getByTestId('paper-sample').click()
-  await expect(page.locator('.toast').last()).toContainText('not connected to the server yet')
+  await expect(page.locator('.toast').last()).toContainText('Sample paper and board added with opening stock.')
   await page.reload()
-  await expect(page.getByTestId('pc-item').locator('option')).toHaveCount(before)
+  await expect(page.getByTestId('pc-item').locator('option')).toHaveCount(before + 4)
+  await expect(page.getByTestId('paper-sample')).toHaveCount(0)
+  await shot(page, 'srv-paper-sample-saved')
 })
 
 test('buying on the server, three roles: owner orders, the Sharjah storekeeper receives, finance bills and pays', async ({ page }) => {
