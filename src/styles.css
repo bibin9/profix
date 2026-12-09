@@ -76,6 +76,8 @@ h3 { font-size: 1em; margin: 0; font-weight: 600; }
 .ctx { display: flex; gap: 8px; }
 .ctx-sel { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .ctx-sel select { font-size: 13.5px; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 600; border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; background: var(--surface-2); max-width: 190px; }
+.ctx-sel .ctx-fixed { font-size: 13.5px; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 600; padding: 4px 0; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; }
+.ctx-sel .ctx-setup { text-transform: none; letter-spacing: 0; padding: 3px 8px; font-size: 13px; font-weight: 600; color: var(--teal); min-height: 28px; justify-content: flex-start; }
 .search { position: relative; flex: 1 1 220px; min-width: 150px; max-width: 460px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface-2); border-radius: 9px; padding: 0 10px; height: 38px; color: var(--muted); }
 .search:focus-within { border-color: var(--teal); background: var(--card); box-shadow: 0 0 0 3px var(--teal-soft); }
 .search input { border: 0; background: none; outline: none; flex: 1; min-width: 0; color: var(--text); }
