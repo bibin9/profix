@@ -802,3 +802,74 @@ test.describe('CRM on the server', () => {
     }
   })
 })
+
+/* ---------------- Bank rules and bank statement lines ---------------- */
+test.describe('bank rules and statement lines on the server', () => {
+  test('finance: makes a rule, tries a narrative, imports a statement, books a line by the rule, records a receipt and a bank charge; each line\'s button goes once it is matched', async ({ page }) => {
+    await signIn(page, 'arjun')
+    const u = uniq(), word = `DEWA${u}`
+    await page.goto('/#/finance/bank-rules')
+    await noServerRefusal(page)
+    await page.getByTestId('br-new').click()
+    await page.getByTestId('br-name').fill(`DEWA bills ${u}`)
+    await page.getByTestId('br-contains').fill(word)
+    await page.getByTestId('br-dir').selectOption('Money out')
+    await page.getByTestId('br-account').selectOption('6300')
+    await page.getByTestId('br-vat').check()
+    await shot(page, 'srv-bank-01-new-rule')
+    await page.getByTestId('br-save').click()
+    await okToast(page, 'Rule created')
+    await noServerRefusal(page)
+    await expect(page.getByTestId('br-form')).toHaveCount(0)
+    await expect(page.getByTestId('br-list')).toContainText(`DEWA bills ${u}`)
+    await page.getByTestId('br-test').fill(`${word} BILL PAYMENT 2004561237`)
+    await expect(page.getByTestId('br-test-result')).toContainText(`DEWA bills ${u}`)
+    const rules = await apiGet<{ id: string; name: string; contains: string[]; vat: boolean; active: boolean }[]>(page, '/bank-rules')
+    const rule = rules.find(r => r.name === `DEWA bills ${u}`)!
+    expect(rule).toMatchObject({ contains: [word], vat: true, active: true })
+    const order = rules.findIndex(r => r.id === rule.id) + 1
+    // switched off it does not fit; on again it does
+    await page.getByTestId(`br-toggle-${order}`).click()
+    await expect(page.getByTestId('br-test-result')).toContainText('No rule fits')
+    await page.getByTestId(`br-toggle-${order}`).click()
+    await expect(page.getByTestId('br-test-result')).toContainText(`DEWA bills ${u}`)
+    await shot(page, 'srv-bank-02-rule-list-and-test')
+    // a statement with the DEWA bill, money in quoting an invoice, and a bank charge
+    const inv2 = await apiPost<{ id: string; docNo: string; total: string }>(page, '/sales-invoices', { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '1', unitPrice: '137' }] })
+    const total = Number(inv2.total)
+    const T = new Date().toISOString().slice(0, 10), cents = (Number.parseInt(u, 36) % 90 + 10) / 100
+    const csv = `Date,Description,Amount\n${T},${word} BILL PAYMENT 2004561237,-${(1050 + cents).toFixed(2)}\n${T},TRF FROM CUSTOMER ${inv2.docNo},${total.toFixed(2)}\n${T},BANK CHARGES ${u},-${(26 + cents).toFixed(2)}\n`
+    await page.goto('/#/finance/bank')
+    await page.getByTestId('bank-import').setInputFiles({ name: `statement-${u}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) })
+    await okToast(page, /3 new lines/)
+    await noServerRefusal(page)
+    const bm = page.getByTestId('bank-match')
+    await expect(bm).toContainText(`${word} BILL PAYMENT`)
+    await shot(page, 'srv-bank-03-statement-imported')
+    // reading the same file again adds nothing
+    await page.getByTestId('bank-import').setInputFiles({ name: `statement-${u}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) })
+    await expect(page.locator('.toast').last()).toContainText('nothing new')
+    for (const [text, toast] of [[`${word} BILL PAYMENT`, 'Booked by the rule'], [`TRF FROM CUSTOMER ${inv2.docNo}`, 'Receipt recorded'], [`BANK CHARGES ${u}`, 'Bank charge booked']] as const) {
+      const row = bm.getByRole('row', { name: new RegExp(text) })
+      await row.getByRole('button').click()
+      await okToast(page, toast)
+      await expect(bm.getByRole('row', { name: new RegExp(text) })).toHaveCount(0)
+    }
+    await shot(page, 'srv-bank-04-all-matched')
+    const feed = (await apiGet<{ narrative: string; matchedKind: string | null; matchedDoc: string | null }[]>(page, '/bank-feed')).filter(f => f.narrative.includes(u) || f.narrative.includes(inv2.docNo))
+    expect(feed.map(f => f.matchedKind).sort()).toEqual(['charge', 'receipt', 'rule'])
+    expect(Number((await apiGet<{ id: string; outstanding: string }[]>(page, '/sales-invoices')).find(i => i.id === inv2.id)!.outstanding)).toBe(0)
+    expect((await apiGet<{ id: string; used: number }[]>(page, '/bank-rules')).find(r => r.id === rule.id)!.used).toBe(1)
+  })
+
+  test('a rule to a bank account is refused with a clear message; sales, warehouse and HR have no bank rules', async ({ page }) => {
+    await signIn(page, 'arjun')
+    const r = await page.request.post('/api/bank-rules', { data: { name: 'Wrong', contains: 'X', direction: 'Money out', account: '1110' } })
+    expect(r.status()).toBe(400)
+    expect((await r.json()).message).toContain('not a bank account')
+    for (const who of ['aisha', 'yousuf', 'mariam']) {
+      await signIn(page, who)
+      for (const p of ['/bank-rules', '/bank-feed']) expect((await page.request.get('/api' + p)).status(), `${who} ${p}`).toBe(403)
+    }
+  })
+})

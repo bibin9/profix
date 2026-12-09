@@ -4,7 +4,8 @@ import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, 
 import { useApp } from '../lib/store'
 import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
 import { invoiceBalance } from '../lib/engine'
-import { partyAdvanceOnServer, applyPartyAdvanceOnServer, refundCustomerAdvanceOnServer, recurringOnServer, runRecurringOnServer, recurringStatusOnServer, skipRecurringOnServer } from '../lib/server'
+import { bankRuleOnServer, moveBankRuleOnServer, toggleBankRuleOnServer, partyAdvanceOnServer, applyPartyAdvanceOnServer, refundCustomerAdvanceOnServer, recurringOnServer, runRecurringOnServer, recurringStatusOnServer, skipRecurringOnServer } from '../lib/server'
+import { useRun } from '../lib/useRun'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -244,7 +245,8 @@ export function CustomerAdvancesPage() {
 
 /* ================= Finance › Bank Rules ================= */
 export function BankRulesPage() {
-  const { idx, act, user, busy, can, navigate } = useApp()
+  const { idx, user, busy, can, navigate } = useApp()
+  const run = useRun()
   const d = idx.data
   const rules = bankRules(d)
   const canPost = can('finance', 'post')
@@ -273,17 +275,17 @@ export function BankRulesPage() {
           <Field label="VAT"><label className="check"><input type="checkbox" checked={form.vat} onChange={e => setForm({ ...form, vat: e.target.checked })} data-testid="br-vat" /> The amount includes 5% VAT: split it out</label></Field>
           <Field label="Description on the entry"><input value={form.memo} onChange={e => setForm({ ...form, memo: e.target.value })} placeholder="e.g. DEWA bill" /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => { saveRule(dd, form, user.id) }, form.id ? 'Rule saved.' : 'Rule created. Matching lines on the statement are now offered for booking.')) setForm(null) }} data-testid="br-save">{form.id ? 'Save rule' : 'Create rule'}</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void run(dd => { saveRule(dd, form, user.id) }, () => bankRuleOnServer({ ...form, version: rules.find(r => r.id === form.id)?.version }), form.id ? 'Rule saved.' : 'Rule created. Matching lines on the statement are now offered for booking.').then(done => { if (done) setForm(null) })} data-testid="br-save">{form.id ? 'Save rule' : 'Create rule'}</Btn></div>
       </Section>}
       <Section title="Rules, in the order they are tried">
         <div data-testid="br-list"><DataTable compact cols={[
           { key: 'order', label: '#', type: 'num' }, { key: 'name', label: 'Rule' }, { key: 'contains', label: 'Narrative contains' }, { key: 'dir', label: 'Applies to' }, { key: 'acc', label: 'Books to' },
           { key: 'vat', label: 'VAT' }, { key: 'used', label: 'Used', type: 'num' }, { key: 'active', label: 'Status', render: x => <Badge tone={x.active ? 'green' : 'neutral'}>{x.active ? 'On' : 'Off'}</Badge> },
           { key: 'act', label: '', noSort: true, noCsv: true, render: x => canPost ? <span className="rem-acts">
-            <button className="link small" aria-label="Move up" disabled={busy || x.order === 1} onClick={() => act(dd => moveRule(dd, String(x._id), -1))}><ArrowUp size={14} /></button>
-            <button className="link small" aria-label="Move down" disabled={busy || x.order === rules.length} onClick={() => act(dd => moveRule(dd, String(x._id), 1))}><ArrowDown size={14} /></button>
-            <button className="link small" onClick={() => { const r = rules.find(y => y.id === x._id)!; setForm({ id: r.id, name: r.name, contains: r.contains.join(', '), direction: r.direction, account: r.account, vat: r.vat, memo: r.memo }) }}>Edit</button>
-            <button className="link small" disabled={busy} onClick={() => act(dd => toggleRule(dd, String(x._id), user.id))} data-testid={`br-toggle-${x.order}`}>{x.active ? 'Switch off' : 'Switch on'}</button></span> : null },
+            <button className="link small" aria-label="Move up" disabled={busy || x.order === 1} onClick={() => void run(dd => moveRule(dd, String(x._id), -1), () => moveBankRuleOnServer(String(x._id), -1))} data-testid={`br-up-${x.order}`}><ArrowUp size={14} /></button>
+            <button className="link small" aria-label="Move down" disabled={busy || x.order === rules.length} onClick={() => void run(dd => moveRule(dd, String(x._id), 1), () => moveBankRuleOnServer(String(x._id), 1))} data-testid={`br-down-${x.order}`}><ArrowDown size={14} /></button>
+            <button className="link small" onClick={() => { const r = rules.find(y => y.id === x._id)!; setForm({ id: r.id, name: r.name, contains: r.contains.join(', '), direction: r.direction, account: r.account, vat: r.vat, memo: r.memo }) }} data-testid={`br-edit-${x.order}`}>Edit</button>
+            <button className="link small" disabled={busy} onClick={() => void run(dd => toggleRule(dd, String(x._id), user.id), () => toggleBankRuleOnServer(String(x._id)))} data-testid={`br-toggle-${x.order}`}>{x.active ? 'Switch off' : 'Switch on'}</button></span> : null },
         ]} rows={rules.map((r, i) => ({ _id: r.id, order: i + 1, name: r.name, contains: r.contains.join(' + '), dir: r.direction, acc: acc(r.account), vat: r.vat ? '5% split out' : 'No VAT', used: r.used, active: r.active }))} empty="No rules yet." /></div>
       </Section>
       <Section title="Try a narrative">

@@ -6,7 +6,9 @@
 import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import type { SupplierAdvance } from './terms'
-import type { CustomerAdvance, RecurringProfile, RecurKind, Frequency, RecurInput } from './books'
+import type { CustomerAdvance, RecurringProfile, RecurKind, Frequency, RecurInput, BankRule, RuleDirection } from './books'
+import type { FeedLine, Suggestion } from './cashai'
+import type { StatementLine } from './bankformats'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
@@ -267,6 +269,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     estimates: safe(api<SEstimate[]>('GET', '/estimates'), null),
     crmContacts: safe(api<Contact[]>('GET', '/contacts'), null), crmCampaigns: safe(api<SCampaign[]>('GET', '/campaigns'), null),
     crmLeads: safe(api<SLead[]>('GET', '/leads'), null), crmActs: safe(api<SActivity[]>('GET', '/activities'), null),
+    bankRules: safe(api<BankRule[]>('GET', '/bank-rules'), null), bankFeed: safe(api<SFeedLine[]>('GET', '/bank-feed'), null),
     recruit: safe(api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
@@ -450,6 +453,10 @@ export async function loadServerData(me: Me): Promise<Data> {
   if (cmps) d.campaigns = cmps.map(mapCampaign)
   if (lds) d.leads = lds.map(mapLead)
   if (acts) d.activities = acts.map(mapActivity)
+  // bank rules and the bank statement lines read on Bank & Cash (finance)
+  const [brs, feed] = await Promise.all([early.bankRules, early.bankFeed])
+  if (brs) d.bankRules = brs
+  if (feed) d.bankFeed = feed.map(mapFeedLine)
   const ests = await early.estimates
   if (ests) d.estimates = ests.map(mapEstimate)
   const recruit = await early.recruit
@@ -1252,3 +1259,15 @@ export const backOrderCountOnServer = () => api<{ lines: number; orders: number 
 export const backOrderPoOnServer = (b: { soId: string; lineNo: number; supplierId: string; unitPrice?: number; expectedDate?: string }) => api<SBackOrder & { po: { id: string; docNo: string } }>('POST', '/back-orders/po', b)
 export const backOrderTransferOnServer = (b: { soId: string; lineNo: number; fromWh: string; expectedDate?: string }) => api<SBackOrder & { transfer: { id: string; docNo: string } }>('POST', '/back-orders/transfer', b)
 export const backOrderExpectedOnServer = (b: { soId: string; lineNo: number; date: string }) => api<SBackOrder>('POST', '/back-orders/expected', b)
+
+/* ---------------- bank rules and bank statement lines ---------------- */
+interface SFeedLine { id: string; account: string; date: string; narrative: string; amount: number; matchedKind: Suggestion['kind'] | null; matchedKey: string | null; matchedDoc: string | null }
+export const mapFeedLine = (f: SFeedLine): FeedLine => ({ id: f.id, account: f.account, date: f.date, narrative: f.narrative, amount: f.amount, ...(f.matchedKind ? { matched: { kind: f.matchedKind, key: f.matchedKey ?? '', docNo: f.matchedDoc ?? '' } } : {}) })
+type RuleBody = { id?: string; name: string; contains: string; direction: RuleDirection; account: string; vat: boolean; memo?: string; version?: number }
+export const bankRuleOnServer = (b: RuleBody) => b.id ? api<BankRule>('PUT', `/bank-rules/${b.id}`, { ...b, id: undefined, memo: b.memo ?? '', version: b.version ?? 1 }) : api<BankRule>('POST', '/bank-rules', { ...b, memo: b.memo ?? '' })
+export const toggleBankRuleOnServer = (id: string) => api<{ active: boolean }>('POST', `/bank-rules/${id}/toggle`, {})
+export const moveBankRuleOnServer = (id: string, dir: -1 | 1) => api<{ moved: boolean }>('POST', `/bank-rules/${id}/move`, { dir })
+export const importFeedOnServer = (account: string, lines: StatementLine[], format: string, skipped: number) =>
+  api<{ added: number; skipped: number }>('POST', '/bank-feed/import', { account, format, skipped, lines: lines.map(l => ({ date: l.date, narrative: l.narrative, amount: l.amount })) })
+export const matchFeedOnServer = (items: { lineId: string; s: Suggestion }[]) =>
+  api<{ matched: { lineId: string; kind: string; docNo: string }[] }>('POST', '/bank-feed/match', { items: items.map(({ lineId, s }) => ({ lineId, kind: s.kind, key: s.key, invoiceId: s.invoiceId, ruleId: s.ruleId })) })
