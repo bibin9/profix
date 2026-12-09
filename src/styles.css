@@ -435,6 +435,8 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .tn-mod { display: flex; align-items: center; gap: 8px; background: none; border: 0; text-align: start; font-weight: 600; padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--text); }
 .tn-mod svg { color: var(--teal); }
 .tn-page { background: none; border: 0; text-align: start; padding: 6px 10px 6px 37px; border-radius: 7px; cursor: pointer; color: var(--text-2); white-space: nowrap; }
+/* long plain names ("Spread a Prepaid Cost (Amortization)") wrap inside the menu instead of running past its edge */
+.tn-menu .tn-page { white-space: normal; overflow-wrap: anywhere; }
 .tn-mod:hover, .tn-page:hover { background: var(--teal-soft); color: var(--teal-2); }
 .tn-page.active { color: var(--teal-2); font-weight: 600; background: var(--teal-soft); }
 .tn-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 8px 10px 4px 37px; display: flex; gap: 5px; align-items: center; }

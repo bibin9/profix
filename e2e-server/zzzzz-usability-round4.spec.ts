@@ -56,6 +56,14 @@ test('UX-009: menus and page titles say the plain name first, with the short for
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
   }
   await shot(page, 'r4-03-pdc-plain-title')
+  // the Transactions menu: every name stays inside the menu, long plain names wrap
+  await page.getByTestId('topnav-transactions').click()
+  if (await page.getByTestId('tnav-finance').getAttribute('aria-expanded') !== 'true') await page.getByTestId('tnav-finance').click()
+  await expect(page.getByTestId('tnav-finance')).toHaveAttribute('aria-expanded', 'true')
+  const spill = await page.locator('.tn-menu').evaluate(m => { const r = m.getBoundingClientRect(); return [...m.querySelectorAll('button')].filter(b => b.getBoundingClientRect().width > 0 && b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > r.right + 1).map(b => b.textContent) })
+  expect(spill).toEqual([])
+  await shot(page, 'r4-05-transactions-menu-fits')
+  await page.keyboard.press('Escape')
   // the Quick Actions panel finds a screen by its plain words
   await page.getByTestId('quick-actions').click()
   await page.keyboard.type('letter of credit')
