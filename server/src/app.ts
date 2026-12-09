@@ -44,6 +44,7 @@ import { intercoRoutes } from './routes/interco.js'
 import { settleRoutes } from './routes/settle.js'
 import { advanceRoutes } from './routes/advances.js'
 import { recurringRoutes } from './routes/recurring.js'
+import { amortizationRoutes } from './routes/amortization.js'
 import { reportRoutes } from './routes/reports.js'
 import { companyRoutes } from './routes/company.js'
 import { pricingRoutes } from './routes/pricing.js'
@@ -199,6 +200,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(settleRoutes, { prefix: '/api' })
   await app.register(advanceRoutes, { prefix: '/api' })
   await app.register(recurringRoutes, { prefix: '/api' })
+  await app.register(amortizationRoutes, { prefix: '/api' })
   await app.register(attachmentRoutes, { prefix: '/api' })
   await app.register(reportDataRoutes, { prefix: '/api' })
   await app.register(searchRoutes, { prefix: '/api' })

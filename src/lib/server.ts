@@ -9,6 +9,7 @@ import type { SupplierAdvance } from './terms'
 import type { CustomerAdvance, RecurringProfile, RecurKind, Frequency, RecurInput } from './books'
 import { emptyData } from './seed'
 import type { Contra } from './counterparts'
+import type { Amortization } from './trade'
 import { DEFAULT_UNITS } from './units'
 import type { JournalEntry, SourceKind } from './accounting'
 
@@ -258,6 +259,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     priceLists: safe(api<SPriceList[]>('GET', '/price-lists'), []), terms: safe(api<STerms[]>('GET', '/payment-terms'), []),
     pdcs: safe(api<SPdc[]>('GET', '/pdcs'), []), vatReturns: safe(api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: safe(api<SBankRec[]>('GET', '/bank-recs'), []),
     recurring: safe(api<SRecurring[]>('GET', '/recurring'), []),
+    amortizations: safe(api<SAmortization[]>('GET', '/amortizations'), []),
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
   }
@@ -432,11 +434,22 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.supplierAdvances = sadvs.map(mapSupplierAdvance)
   d.customerAdvances = cadvs.map(mapCustomerAdvance)
   d.recurring = (await early.recurring).map(mapRecurring)
+  d.amortizations = (await early.amortizations).map(mapAmortization)
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- amortization of costs paid in advance ---------------- */
+export interface SAmortization { id: string; no: string; name: string; expenseAccount: string; prepaidAccount: string; amount: string; start: string; months: number; branchId: string; costCentre: string | null
+  paidFrom: string | null; openJournalNo: string | null; createdOn: string; createdBy: string | null; posted: { month: string; amount: string; journalNo: string | null }[] }
+export const mapAmortization = (a: SAmortization): Amortization => ({ id: a.id, no: a.no, name: a.name, expenseAccount: a.expenseAccount, prepaidAccount: a.prepaidAccount, amount: n(a.amount), start: a.start, months: a.months,
+  ...(a.costCentre ? { cc: a.costCentre } : {}), ...(a.paidFrom ? { paidFrom: a.paidFrom } : {}), ...(a.openJournalNo ? { openJournalId: a.openJournalNo } : {}),
+  posted: a.posted.map(x => ({ month: x.month, amount: n(x.amount), journalId: x.journalNo ?? '' })), by: a.createdBy ?? '', createdOn: a.createdOn })
+export const amortizationOnServer = (b: { name: string; expenseAccount: string; amount: number; start: string; months: number; costCentre?: string; branchId: string; paidFrom?: string }) =>
+  api<SAmortization>('POST', '/amortizations', { name: b.name.trim(), expenseAccount: b.expenseAccount, amount: dec(b.amount, 2), start: b.start, months: b.months, costCentre: b.costCentre || null, branchId: b.branchId, paidFrom: b.paidFrom || null })
+export const postAmortizationOnServer = (month: string) => api<{ month: string; date: string; posted: number }>('POST', '/amortizations/post', { month })
 
 /* ---------------- recurring invoices, bills and journals ---------------- */
 export interface SRecurring { id: string; no: string; name: string; kind: RecurKind; frequency: Frequency; start: string; end: string | null; nextRun: string; status: RecurringProfile['status']; branchId: string; memo: string
