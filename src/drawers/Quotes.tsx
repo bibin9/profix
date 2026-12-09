@@ -83,7 +83,7 @@ export function EnquiryView({ id }: { id: string }) {
       r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
-    <Drawer wide title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · via {e.source}</>}
+    <Drawer wide del={{ type: 'enquiry', id: e.id }} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · via {e.source}</>}
       head={<FlowSteps enquiryId={e.id} here="enquiry" />}
       aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
         <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{e.source}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
@@ -212,7 +212,7 @@ export function QuoteView({ id }: { id: string }) {
   const send = () => { let needed = false; if (act(d => { needed = !!sendQuote(d, q.id, user.id, note) }, mine.reasons.length ? `${q.no} sent for approval.` : `${q.no} sent to the customer.`)) setNote(''); void needed }
   const net = docValue(q.lines)
   return (
-    <Drawer wide title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · valid until {fmtDate(q.validUntil)} · {q.owner}</>}
+    <Drawer wide del={{ type: 'quotation', id: q.id }} title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · valid until {fmtDate(q.validUntil)} · {q.owner}</>}
       head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} here="quote" />}
       aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
         <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Valid until">{fmtDate(q.validUntil)}</AsideRow>

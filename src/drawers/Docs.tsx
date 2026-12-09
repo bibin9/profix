@@ -138,7 +138,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const tabLabel = { moves: 'Recent movements', sales: 'Sales orders', buys: 'Purchase orders' } as const
   const coming = openPOLines(idx.data, sku)
   return (
-    <Drawer wide title={<>{it.sku} · {it.name}</>} subtitle={<>Barcode {it.barcode} · {it.category} › {it.group} · Unit {it.uom}{it.hsCode ? ` · HS ${it.hsCode}` : ''}{it.origin ? ` · Origin ${countryName(it.origin)}` : ''}</>}
+    <Drawer wide del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={<>Barcode {it.barcode} · {it.category} › {it.group} · Unit {it.uom}{it.hsCode ? ` · HS ${it.hsCode}` : ''}{it.origin ? ` · Origin ${countryName(it.origin)}` : ''}</>}
       head={<div className="item-head" data-testid="item-head">
         <div><span>Average cost</span><b>{fmtAED(avg)}</b></div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>
@@ -293,7 +293,7 @@ export function TransferView({ id }: { id: string }) {
     navigate({ module: 'reports', page: 'ledger' })
   }
   return (
-    <Drawer wide nav={nav} title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden /> {to.name} · created {fmtDate(t.date)}{t.note ? ` · ${t.note}` : ''}</>}
+    <Drawer wide nav={nav} del={{ type: 'transfer', id: t.id }} title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden /> {to.name} · created {fmtDate(t.date)}{t.note ? ` · ${t.note}` : ''}</>}
       head={<DocStepper steps={[
         { label: 'Drafted', sub: fmtDate(t.date), state: 'done' },
         { label: 'Dispatched', sub: t.dispatch ? fmtDate(t.dispatch.date) : 'Waiting', state: t.dispatch ? 'done' : 'current' },
@@ -424,7 +424,7 @@ export function POView({ id }: { id: string }) {
   // on the server each goods receipt is shown as posted, with its own number and date (UAT retest R02)
   const grns = po.grns ?? po.receipts
   return (
-    <Drawer wide nav={nav} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
+    <Drawer wide nav={nav} del={{ type: 'purchase_order', id: po.id }} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       head={<DocStepper steps={[
         ...(po.approvalId ? [{ label: 'Approved', sub: po.status === 'Awaiting approval' ? 'Waiting' : 'Done', state: po.status === 'Awaiting approval' ? 'current' as const : 'done' as const }] : []),
         { label: 'Ordered', sub: fmtDate(po.date), state: 'done' },
@@ -729,7 +729,7 @@ export function SOView({ id }: { id: string }) {
   const proforma = () => { const p = proformaFor(idx.data, so.id); printDocument(idx.data, { kind: 'proforma', no: `PF-${so.no}`, date: today(), customerId: so.customerId, lines: p.lines, meta: [['Sales order', so.no], ['Order date', fmtDate(so.date)], ['Valid until', fmtDate(p.validUntil)]], note: 'Proforma invoice for advance payment. This is not a tax invoice; a tax invoice is issued on delivery.', ...(so.fx ? { fx: so.fx } : {}) }) }
   const lastDl = dels[dels.length - 1]
   return (
-    <Drawer wide nav={nav} title={<>{so.no} <StatusBadge status={so.status} />{pendingDn.length > 0 && <Badge tone="amber">Invoiced · delivery note due</Badge>}{toInvoiceDelivered && <Badge tone="amber">Delivered · invoice due</Badge>}</>}
+    <Drawer wide nav={nav} del={{ type: 'sales_order', id: so.id }} title={<>{so.no} <StatusBadge status={so.status} />{pendingDn.length > 0 && <Badge tone="amber">Invoiced · delivery note due</Badge>}{toInvoiceDelivered && <Badge tone="amber">Delivered · invoice due</Badge>}</>}
       head={<DocStepper steps={flow ? [
         { label: hold ? 'On credit hold' : 'Sales order', sub: fmtDate(so.date), state: hold ? 'current' : 'done' },
         { label: 'Delivery note', sub: lastDl ? `${dels.length > 1 ? dels.length + ' notes, last ' : ''}${lastDl.event.no} · ${fmtDate(lastDl.event.date)}` : hold ? 'Waiting for release' : dnNext ? 'Next step' : 'Stock reserved', state: dels.length && !flow.lines.some(l => l.toDeliver > 0) ? 'done' : dels.length || (!hold && live) ? 'current' : 'todo' },
@@ -839,7 +839,7 @@ export function InvoiceView({ id }: { id: string }) {
   const printDn = () => { if (so && dlEvent) printDocument(idx.data, { kind: 'delivery-note', no: dlEvent.no, date: dlEvent.date, customerId: so.customerId, lines: dlEvent.lines, meta: [['Sales order', so.no], ['Tax invoice', inv.no], ['From', idx.whs.get(so.wh)?.name ?? '']] }) }
   const print = () => printDocument(idx.data, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: inv.serviceLines ? inv.serviceLines.map(l => ({ sku: l.description, qty: l.qty, price: l.price })) : lines.map(l => ({ ...l, uom: so?.lines.find(x => x.sku === l.sku)?.uom, mix: so?.lines.find(x => x.sku === l.sku)?.mix })), meta: [...(inv.fx ? [[`Total in ${inv.fx.currency}`, `${fmtFx(Math.round(inv.total / inv.fx.rate * 100) / 100, inv.fx.currency)} at ${inv.fx.rate}`] as [string, string]] : []), ['Due date', fmtDate(inv.dueDate)], ['Sales order', so?.no ?? ''], ['Delivery note', inv.deliveryNo ?? so?.delivery?.no ?? ''], ['Supply from', idx.branches.get(inv.branchId)?.name ?? ''], ...(inv.salesmanId ? [['Salesman', salesmanName(idx.data, inv.salesmanId)] as [string, string]] : [])], note: `Payment terms: ${idx.customers.get(inv.customerId)?.creditDays ?? 30} days. Please quote ${inv.no} with your payment.${inv.zeroRated ? ' Zero-rated export: goods exported outside the UAE.' : ''}`, rate: inv.zeroRated ? 0 : undefined })
   return (
-    <Drawer wide nav={nav} title={<>{inv.no} <StatusBadge status={invoiceStatus(inv)} /></>}
+    <Drawer wide nav={nav} del={inv.opening ? undefined : { type: 'sales_invoice', id: inv.id }} title={<>{inv.no} <StatusBadge status={invoiceStatus(inv)} /></>}
       head={<DocStepper steps={[
         { label: 'Issued', sub: fmtDate(inv.date), state: 'done' },
         ...(inv.deliverLater ? [{ label: 'Delivered', sub: inv.deliveryNo ?? 'Goods to follow', state: (waiting ? 'current' : 'done') as 'current' | 'done' }] : []),

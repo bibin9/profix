@@ -1,3 +1,4 @@
+import { DeleteRecord } from '../components/DeleteRecord'
 import { useEffect, useState } from 'react'
 import { departmentsOnServer, renameDeptOnServer, type SDeptRow } from '../lib/server'
 import { Plus } from 'lucide-react'
@@ -8,7 +9,7 @@ import { compoundUnits, nestedLabel, renameEmpClass, renameItemClass, simpleUnit
 
 /** Masters › Units of Measure: the unit codes, and which items are packed in more than one. */
 export function UnitsPage() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, server, can } = useApp()
   const d = idx.data
   const used = (code: string) => d.items.filter(i => i.uom === code || i.uoms?.some(u => u.uom === code)).length
   const multi = d.items.filter(i => i.uoms?.length)
@@ -17,7 +18,8 @@ export function UnitsPage() {
       <PageHeader title="Units of Measure (UOM)" subtitle={<span className="muted">The units items are counted in: simple units such as PCS or KG, and compound units made of two of them, such as DZN of 12 PCS. Every item keeps its stock in its smallest unit (such as PCS); bigger packs such as BOX of 24 or CTN of 240 are set on the item, each with its own barcode and price. Documents can be entered in any of them, or as mixed units like 2 CTN 3 BOX 5 PCS.</span>}
         actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'unit-new' })} data-testid="unit-new">New unit</Btn>} />
       <Section title="Units">
-        <div data-testid="unit-list"><DataTable tools compact cols={[{ key: 'code', label: 'Unit' }, { key: 'name', label: 'Description' }, { key: 'whole', label: 'Whole units only' }, { key: 'items', label: 'Items using it', type: 'num' }]}
+        <div data-testid="unit-list"><DataTable tools compact cols={[{ key: 'code', label: 'Unit' }, { key: 'name', label: 'Description' }, { key: 'whole', label: 'Whole units only' }, { key: 'items', label: 'Items using it', type: 'num' },
+          ...(server ? [{ key: 'del', label: '', noSort: true, noCsv: true, render: (r: Record<string, unknown>) => <DeleteRecord lazy perm={can('inventory', 'create')} type="uom" id={String(r._id)} /> }] : [])]}
           rows={simpleUnits(d).map(u => ({ _id: u.code, code: u.code, name: u.name === u.code ? '' : u.name, whole: u.whole ? 'Yes' : 'No, can be split', items: used(u.code) }))} /></div>
       </Section>
       <Section title="Compound units" actions={<Btn perm={['inventory', 'create']} size="sm" icon={<Plus size={14} />} onClick={() => openDrawer({ kind: 'unit-new', compound: true })} data-testid="cu-new">New compound unit</Btn>}>

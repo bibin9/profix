@@ -33,7 +33,7 @@ export function DealView({ id }: { id: string }) {
     if (act(x => { if (markWon) moveDeal(x, d.id, 'Won'); soId = convertDeal(x, d.id).id }, `${d.no} won and converted into a sales order.`)) openDrawer({ kind: 'so', id: soId }, true)
   }
   return (
-    <Drawer wide title={<>{d.no} · {d.title} <Badge tone={d.stage === 'Won' ? 'green' : d.stage === 'Lost' ? 'red' : 'blue'}>{d.stage}</Badge></>}
+    <Drawer wide del={{ type: 'deal', id: d.id }} title={<>{d.no} · {d.title} <Badge tone={d.stage === 'Won' ? 'green' : d.stage === 'Lost' ? 'red' : 'blue'}>{d.stage}</Badge></>}
       subtitle={<>{cust?.name} · owner {d.owner} · ships from {idx.whs.get(d.wh)?.name}</>}
       footer={<Actions>
         {!server && !d.soId && d.stage !== 'Lost' && !quote && d.lines.length > 0 && <Btn perm={['sales', 'create']} icon={<FileSignature size={16} />} disabled={busy} data-testid="deal-quote" onClick={() => { let qid = ''; if (act(x => { qid = quoteDeal(x, d.id, user.id).id }, 'Draft quotation prepared from the deal.')) openDrawer({ kind: 'quote', id: qid }) }}>Create quotation</Btn>}

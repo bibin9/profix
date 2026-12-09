@@ -22,7 +22,7 @@ export function STEView({ id }: { id: string }) {
   const count = e.purpose === 'Stock Count'
   const acc = idx.data.accounts.find(a => a.code === e.account)
   return (
-    <Drawer wide title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{idx.whs.get(e.wh)?.name} · {fmtDate(e.date)} · {e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
+    <Drawer wide del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{idx.whs.get(e.wh)?.name} · {fmtDate(e.date)} · {e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
       aside={<AsideBlock title="Value"><AsideRow label={count ? 'Net difference' : 'Stock value'}>{fmtAED(value)}</AsideRow><AsideRow label="Posted to">{acc ? `${acc.code} ${acc.name}` : e.account}</AsideRow><AsideRow label="By">{idx.data.users.find(u => u.id === e.by)?.name ?? ''}</AsideRow></AsideBlock>}>
       <table className="dt"><thead><tr><th>Item</th>{count && <th className="num">System</th>}{count && <th className="num">Counted</th>}<th className="num">{count ? 'Difference' : 'Quantity'}</th><th className="num">Unit cost</th><th className="num">Value</th><th>Lots / serials</th></tr></thead>
         <tbody>{e.lines.map(l => { const m = mv.find(x => x.sku === l.sku); const c = m ? idx.movCost.get(m.id) ?? 0 : 0

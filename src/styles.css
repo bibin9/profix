@@ -2400,3 +2400,9 @@ html.dark .einv-banner { background: #0b1f3a; border-color: #1e3a8a; color: #bfd
 .einv-key { border: 1px solid #fde68a; background: #fffbeb; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
 html.dark .einv-key { background: #2a2007; border-color: #854d0e; }
 .modal.emp-modal { width: min(980px, 96vw); margin-top: 4vh; max-height: 92vh; padding: 8px 10px; }
+
+/* Delete on a record (9 Dec): at the far end of the footer; when blocked, the reason and the records that block it */
+.drawer-del { margin-left: auto; display: flex; align-items: center; }
+.del-blocked { display: inline-flex; align-items: center; gap: 8px; max-width: 560px; }
+.del-blocked .small { line-height: 1.3; }
+.link.danger { color: var(--red, #b42318); }

@@ -1,0 +1,78 @@
+import { useEffect, useState } from 'react'
+import { Trash2 } from 'lucide-react'
+import { useApp, type DrawerSpec } from '../lib/store'
+import { api } from '../lib/server'
+import { Btn, Modal } from './ui'
+
+/** What the server says about deleting a record (GET /api/records/:type/:id/dependents). */
+export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null
+  blockers: { label: string; no: string; kind?: string; id?: string; count?: number }[] }
+
+/** Screens that a blocking document opens in. */
+const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment'])
+
+/**
+ * Delete on a master or document (9 Dec). Server mode only: the server decides. Offered only to a role that may delete it.
+ * While nothing uses the record, Delete asks once, then deletes it and closes the screen. While something does, the
+ * button is shown disabled with the reason and the records that block it, each a link to open it.
+ */
+export function DeleteRecord({ type, id, onDeleted, lazy, perm }: { type: string; id: string; onDeleted?: () => void
+  /** a row of a long list: the check runs when Delete is pressed, and a popup then confirms it or says what blocks it */
+  lazy?: boolean; perm?: boolean }) {
+  const { server, serverAct, closeDrawer, openDrawer, busy } = useApp()
+  const [c, setC] = useState<DeleteCheck | null>(null)
+  const [ask, setAsk] = useState(false)
+  useEffect(() => {
+    if (!server || !id || lazy) return
+    let live = true
+    api<DeleteCheck>('GET', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}/dependents`).then(r => { if (live) setC(r) }).catch(() => { if (live) setC(null) })
+    return () => { live = false }
+  }, [server, type, id])
+  const blockList = (x: DeleteCheck) => x.blockers.slice(0, 8).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{b.label}{' '}
+    {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => { setAsk(false); openDrawer({ kind: b.kind, id: b.id } as DrawerSpec) }}>{b.no}</button> : <b>{b.no}</b>}</li>)
+  if (lazy) {
+    if (!server || perm === false) return null
+    const check = () => api<DeleteCheck>('GET', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}/dependents`).then(r => { setC(r); setAsk(true) }).catch(() => undefined)
+    const go = async () => {
+      setAsk(false)
+      const r = await serverAct(() => api<{ ok: boolean; deleted: string }>('DELETE', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}`), x => `${x.deleted} deleted.`)
+      if (r) onDeleted?.()
+    }
+    return <>
+      <button className="link small danger" onClick={e => { e.stopPropagation(); void check() }} data-testid={`rec-del-${id}`}>Delete</button>
+      {ask && c && <Modal title={c.deletable ? `Delete ${c.name}?` : `${c.name} can't be deleted`} onClose={() => setAsk(false)} actions={c.deletable ? <>
+        <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-keep" autoFocus>Keep it</Btn>
+        <Btn variant="danger" onClick={() => void go()} data-testid="rec-delete-yes">Delete</Btn></> : <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-ok" autoFocus>OK</Btn>}>
+        {!c.allowed ? <p>Your role cannot delete it.</p> : c.deletable ? <p>Nothing uses {c.name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.</p>
+          : <div data-testid="rec-delete-why"><p>{c.reason}</p>{c.blockers.length > 0 && <><p className="small">Used by:</p><ul className="small">{blockList(c)}</ul>
+            {c.blockers.length > 8 && <p className="small muted">and {c.blockers.length - 8} more.</p>}</>}</div>}
+      </Modal>}
+    </>
+  }
+  if (!server || !c || !c.allowed) return null
+  if (!c.deletable) {
+    const shown = c.blockers.slice(0, 4)
+    const more = c.blockers.length - shown.length
+    return <span className="del-blocked" data-testid="rec-delete-blocked">
+      <Btn variant="ghost" icon={<Trash2 size={15} />} disabled title={c.reason ?? 'Something still uses it.'} data-testid="rec-delete">Delete</Btn>
+      <span className="small muted" data-testid="rec-delete-why">Can't delete: {c.reason}{shown.length ? ' Used by ' : ''}
+        {shown.map((b, i) => <span key={`${b.label}${b.no}`}>{i ? ', ' : ''}{b.label}{' '}
+          {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => openDrawer({ kind: b.kind, id: b.id } as DrawerSpec)}>{b.no}</button> : <b>{b.no}</b>}
+          {b.count && b.count > 1 && /record|line/.test(b.no) === false ? ` (${b.count} in all)` : ''}</span>)}
+        {more > 0 ? ` and ${more} more` : ''}{shown.length ? '.' : ''}</span>
+    </span>
+  }
+  const go = async () => {
+    setAsk(false)
+    const r = await serverAct(() => api<{ ok: boolean; deleted: string }>('DELETE', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}`), x => `${x.deleted} deleted.`)
+    if (r) { if (onDeleted) onDeleted(); else closeDrawer() }
+  }
+  return <>
+    <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="rec-delete">Delete</Btn>
+    {ask && <Modal title={`Delete ${c.name}?`} onClose={() => setAsk(false)} actions={<>
+      <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-keep" autoFocus>Keep it</Btn>
+      <Btn variant="danger" onClick={() => void go()} data-testid="rec-delete-yes">Delete</Btn></>}>
+      <p>Nothing uses {c.name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.</p>
+    </Modal>}
+  </>
+}

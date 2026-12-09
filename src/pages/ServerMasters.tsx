@@ -1,3 +1,4 @@
+import { DeleteRecord } from '../components/DeleteRecord'
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -41,6 +42,7 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
           return def.canCreate ? <span className="rem-acts" onClick={e => e.stopPropagation()}>
             <button className="link small" onClick={() => setEdit({ v, name: v.name, parent: v.parent ?? '' })} data-testid={`lm-${list}-${tid(v.code)}-edit`}>Rename</button>
             <button className="link small" onClick={() => void serverAct(() => listValueUpdateOnServer(list, v, { active: !v.active }), `${v.name} ${v.active ? 'switched off' : 'switched on'}.`)} data-testid={`lm-${list}-${tid(v.code)}-toggle`}>{v.active ? 'Switch off' : 'Switch on'}</button>
+            <DeleteRecord lazy type={`list:${list}`} id={v.code} />
           </span> : null
         } },
       ]} rows={rows.map(v => ({ _id: v.code, name: v.name, code: v.code, parent: parentDef ? listName(d, parentDef.list, v.parent) : '', n: counts?.(v.code) ?? 0, status: v.active ? 'Active' : 'Switched off', active: v.active }))}
@@ -201,7 +203,8 @@ export function BankAccountsPage() {
         actions={edit ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setForm({ f: blankBank(), active: true })} data-testid="bank-new">New bank account</Btn> : undefined} />
       <Section title="Bank accounts">
         <div data-testid="bank-list"><DataTable tools cols={[{ key: 'bank', label: 'Bank' }, { key: 'no', label: 'Account no.' }, { key: 'iban', label: 'IBAN' }, { key: 'cur', label: 'Currency' }, { key: 'ledger', label: 'Ledger account' },
-          { key: 'cc', label: 'Cost centre' }, { key: 'bal', label: 'Balance', type: 'aed' }, { key: 'status', label: 'Status', render: r => r.active ? <Badge tone="green">Active</Badge> : <Badge>Closed</Badge> }]}
+          { key: 'cc', label: 'Cost centre' }, { key: 'bal', label: 'Balance', type: 'aed' }, { key: 'status', label: 'Status', render: r => r.active ? <Badge tone="green">Active</Badge> : <Badge>Closed</Badge> },
+          ...(edit ? [{ key: 'del', label: '', noSort: true, noCsv: true, render: (r: Record<string, unknown>) => <span onClick={e => e.stopPropagation()}><DeleteRecord lazy type="bank_account" id={String(r._id)} /></span> }] : [])]}
           rows={banks.map(b => ({ _id: b.id, bank: `${b.bankName}${b.bankBranch ? `, ${b.bankBranch}` : ''}`, no: b.accountNo, iban: b.iban ?? '', cur: b.currency, ledger: `${b.account} · ${b.ledgerName}`, cc: b.costCentre ? listName(d, 'cost_centre', b.costCentre) : '', bal: Number(b.balance), status: b.active ? 'Active' : 'Closed', active: b.active }))}
           onRowClick={edit ? r => { const b = banks.find(x => x.id === r._id)!; setForm({ cur: b, active: b.active, f: { ...blankBank(), bankName: b.bankName, accountName: b.accountName, accountNo: b.accountNo, iban: b.iban ?? '', swift: b.swift ?? '', bankBranch: b.bankBranch, currency: b.currency, branchId: b.branchId ?? '', costCentre: b.costCentre ?? '' } }) } : undefined}
           empty="No bank accounts yet." /></div>
