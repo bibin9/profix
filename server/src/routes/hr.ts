@@ -108,7 +108,7 @@ const empActions = (p: Principal, e: Emp) => e.status === 'Left' ? [] : [...(can
 /** Gratuity accrued for an employee through approved payrolls. */
 const accrued = async (tx: Tx, companyId: string, empId: string) => D((await tx.query<{ s: string }>(
   `SELECT coalesce(sum(l.gratuity_accrual),0) AS s FROM payroll_line l JOIN payroll_run r ON r.company_id=l.company_id AND r.id=l.run_id WHERE l.company_id=$1 AND l.emp_id=$2 AND r.status <> 'Draft'`, [companyId, empId])).rows[0]!.s)
-const lockedMonth = async (tx: Tx, companyId: string, month: string) => (await tx.query<{ doc_no: string; status: string }>(`SELECT doc_no, status FROM payroll_run WHERE company_id=$1 AND month=$2 AND status <> 'Draft'`, [companyId, month])).rows[0]
+export const lockedMonth = async (tx: Tx, companyId: string, month: string) => (await tx.query<{ doc_no: string; status: string }>(`SELECT doc_no, status FROM payroll_run WHERE company_id=$1 AND month=$2 AND status <> 'Draft'`, [companyId, month])).rows[0]
 export async function bankAcc(tx: Tx, companyId: string, code: string) {
   const a = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [companyId, code])).rows[0]
   if (!a || !a.bank || !a.active) throw badRequest('Choose the bank or cash account to pay from.')

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlarmClock, Clock, LogIn, Timer } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerCheckinPage } from './ServerHrTime'
 import { CHECKIN_SOURCES, checkIn, checkOut, checkins, dayFacts, monthFromCheckins, musterTimesheeted, shiftFor, syncAttendance, toTimesheet, type Checkin } from '../lib/checkin'
 import { attendanceFor, onLeave, prevMonth } from '../lib/hr'
 import { DataTable } from '../components/DataTable'
@@ -11,7 +12,8 @@ import { fmtDate, today } from '../lib/util'
 const nowHHMM = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}` }
 
 /** HR › Check-in: clock in and out, late arrivals and overtime, feeding attendance, payroll and timesheets. */
-export function CheckinPage() {
+export function CheckinPage() { return useApp().server ? <ServerCheckinPage /> : <DemoCheckinPage /> }
+function DemoCheckinPage() {
   const { idx, act, user, busy, can } = useApp()
   const d = idx.data
   const t = today()

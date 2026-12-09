@@ -1422,3 +1422,44 @@ export const serviceCallsOnServer = () => api<SServiceCalls>('GET', '/service-ca
 export const warrantyOnServer = (serial: string) => api<{ covered: boolean; note: string; sku?: string; party?: string | null }>('GET', `/warranty/${encodeURIComponent(serial)}`)
 export const serviceCallOnServer = (b: { customerId: string; issue: string; serial?: string; sku?: string; priority: SServiceCall['priority'] }) => api<SServiceCall>('POST', '/service-calls', b)
 export const serviceStepOnServer = (id: string, step: 'schedule' | 'resolve' | 'close', body: object = {}) => api<SServiceCall>('POST', `/service-calls/${id}/${step}`, body)
+
+/* ---------------- HR time: check-in, site muster, punching machines (full test 9 Dec) ---------------- */
+export interface SCheckins {
+  today: string; month: string; months: string[]; shift: { name: string; start: string; end: string }; grace: number; canEdit: boolean; canSync: boolean; locked: string | null
+  staff: { id: string; no: string; name: string; department: string; branchName: string; status: 'Not in' | 'In' | 'Late' | 'Out' | 'On leave'; checkinId: string | null; in: string; out: string; hours: number | null; actions: string[] }[]
+  sums: { empId: string; name: string; workDays: number; present: number; absent: number; leave: number; late: number; otHours: number; att: { absent: number; late: number; otHours: number } | null }[]
+  site: { id: string; date: string; empId: string; name: string; projectNo: string; in: string; out: string; hours: number; actions: string[] }[]
+  projects: { id: string; no: string; name: string }[]
+}
+export const checkinsOnServer = (month?: string) => api<SCheckins>('GET', `/checkins${month ? `?month=${month}` : ''}`)
+export const checkInOnServer = (b: { empId: string; time: string; source: 'Device' | 'Mobile' | 'Manual'; projectId?: string; note?: string }) => api<{ id: string; name: string; late: boolean }>('POST', '/checkins', b)
+export const checkOutOnServer = (id: string, time: string) => api<{ name: string; hours: number; ot: number; late: boolean }>('POST', `/checkins/${id}/out`, { time })
+export const checkinTimesheetOnServer = (id: string) => api<{ hours: number; projectNo: string }>('POST', `/checkins/${id}/timesheet`, {})
+export const syncAttendanceOnServer = (month: string) => api<{ people: number }>('POST', '/attendance/sync', { month })
+
+export interface SMusterLine { empId: string; name: string; trade: string; mark: 'P' | 'H' | 'A'; ot: number; note: string; fromDevice: boolean; hours: number; cost: number | null; punch: string; other: string | null }
+export interface SMusterSheet { id: string; no: string; projectId: string; projectNo: string; projectName: string; date: string; status: 'Draft' | 'Submitted' | 'Approved'; submittedBy: string | null; approvedBy: string | null; approvedOn: string | null
+  totals: { crew: number; present: number; half: number; absent: number; manDays: number; ot: number; hours: number; cost: number | null }; device: string | null; punches: number; actions: string[]; lines: SMusterLine[]; addable: { id: string; name: string; designation: string }[] }
+export interface SMusters { today: string; date: string; month: string; locked: string | null; canEdit: boolean; canApprove: boolean; canSync: boolean; seesCost: boolean; maxOt: number
+  free: { id: string; no: string; name: string }[]; waiting: string[]; sheets: SMusterSheet[]
+  sites: { projectId: string; project: string; sheets: number; manDays: number; ot: number; cost: number | null; pending: number; last: string }[]
+  recent: { id: string; no: string; date: string; projectNo: string; status: string; present: number; half: number; absent: number; ot: number; cost: number | null }[] }
+export const mustersOnServer = (date: string) => api<SMusters>('GET', `/musters${date ? `?date=${date}` : ''}`)
+export const startMusterOnServer = (projectId: string, date: string) => api<{ id: string; no: string; workers: number }>('POST', '/musters', { projectId, date })
+export const musterAddOnServer = (id: string, empId: string) => api<{ mark: string }>('POST', `/musters/${id}/workers`, { empId })
+export const musterRemoveOnServer = (id: string, empId: string) => api<{ ok: true }>('POST', `/musters/${id}/workers/${empId}/remove`, {})
+export const musterMarkOnServer = (id: string, b: { empId: string; mark?: 'P' | 'H' | 'A'; ot?: number }) => api<{ mark: string; ot: number }>('POST', `/musters/${id}/mark`, b)
+export const musterStepOnServer = (id: string, step: 'fill' | 'submit' | 'approve' | 'reopen') => api<{ status?: string; logged?: number; removed?: number; workers?: number }>('POST', `/musters/${id}/${step}`, {})
+
+export interface SPunchRow { key: string; userId: string; empId?: string; name: string; date: string; in: string; out?: string; punches: number; action: 'New' | 'Out time added' | 'Already imported' | 'Skipped' | 'Unknown ID'; reason?: string }
+export interface SPunchDevices { canEdit: boolean; models: string[]; fromDevice: number; where: { v: string; l: string }[]
+  devices: { id: string; name: string; model: string; serial: string; ip: string | null; branchId: string | null; projectId: string | null; where: string; whereText: string; last: string; days: number }[]
+  imports: { id: string; deviceId: string; at: string; file: string; punches: number; created: number; updated: number; duplicates: number; skipped: number; unknownIds: string[]; by: string | null }[]
+  staff: { id: string; no: string; name: string; department: string; branchName: string; punchId: string; custom: boolean; last: string }[]
+  clashes: { id: string; names: string[] }[]; unknown: string[] }
+export const punchDevicesOnServer = () => api<SPunchDevices>('GET', '/punch-devices')
+export const addPunchDeviceOnServer = (b: { name: string; model: string; serial: string; ip: string; branchId?: string; projectId?: string }) => api<{ id: string }>('POST', '/punch-devices', b)
+export const movePunchDeviceOnServer = (id: string, b: { branchId?: string; projectId?: string }) => api<{ ok: true }>('POST', `/punch-devices/${id}/move`, b)
+export const punchIdOnServer = (empId: string, value: string) => api<{ punchId: string }>('PUT', `/employees/${empId}/punch-id`, { value })
+export const planPunchesOnServer = (deviceId: string, text: string) => api<{ format: string; errors: string[]; punches: number; rows: SPunchRow[] }>('POST', '/punch-imports/plan', { deviceId, text })
+export const importPunchesOnServer = (deviceId: string, text: string, file: string) => api<{ created: number; updated: number; duplicates: number; skipped: number; unknownIds: string[]; errors: string[] }>('POST', '/punch-imports', { deviceId, text, file })

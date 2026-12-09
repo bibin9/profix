@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { HardHat, ClipboardCheck, Users, Wallet, Fingerprint, Plus, Check, Undo2, Send, X } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { ServerMusterPage } from './ServerHrTime'
 import { MUSTER_MARKS, MARK_LABEL, MAX_OT, addWorker, approveMuster, devicePunches, fillFromDevice, lineCost, lineHours, manpowerBySite, musterTotals, musters, otherSheetFor, removeWorker, reopenMuster, setMark, startMuster, submitMuster, type MusterSheet } from '../lib/muster'
 import { syncAttendance } from '../lib/checkin'
 import { monthEnd, monthStart, onLeave } from '../lib/hr'
@@ -13,7 +14,8 @@ import { DemoScope } from './Finance'
 import { fmtAED, fmtDate, today, cx } from '../lib/util'
 
 /** HR › Site Muster: the foreman marks the crew on each site every day; the site engineer approves; hours reach the project and attendance. */
-export function MusterPage() {
+export function MusterPage() { return useApp().server ? <ServerMusterPage /> : <DemoMusterPage /> }
+function DemoMusterPage() {
   const { idx, act, user, busy, can } = useApp()
   const d = idx.data
   const t = today()
