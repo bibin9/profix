@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { MasterSelect } from '../components/MasterSelect'
+import { EmployeeSelect } from '../components/EmployeeSelect'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, PageHeader, EmptyState } from '../components/ui'
 import { Btn, Actions } from './common'
 import { DataTable, type Row } from '../components/DataTable'
@@ -100,7 +101,7 @@ export function ServerProjectView({ id }: { id: string }) {
           <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td>{t.empName ?? 'Unassigned'}</td><td>{fmtDate(t.due)}</td><td className="num">{n(t.hours)}{n(t.estHours) ? ` / ${n(t.estHours)}` : ''}</td><td><StatusBadge status={t.status} /></td></tr>)}</tbody></table></div>
         {has('add_task') && <div className="form-grid mt">
           <Field label="New task *"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="e.g. Install emergency lights" data-testid="task-title" /></Field>
-          <Field label="Who"><select value={task.empId} onChange={e => setTask({ ...task, empId: e.target.value })} data-testid="task-emp"><option value="">Unassigned</option>{d.employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+          <Field label="Who"><EmployeeSelect value={task.empId} onChange={v => setTask(t => ({ ...t, empId: v }))} none="Unassigned" employees={d.employees} branchId={p.branchId} testid="task-emp" /></Field>
           <Field label="Due *"><input type="date" value={task.due} onChange={e => setTask({ ...task, due: e.target.value })} /></Field>
           <Field label="Estimated hours"><input type="number" min={0} value={task.est} onChange={e => setTask({ ...task, est: e.target.value })} /></Field>
           <Btn disabled={busy || !task.title.trim() || !task.due} onClick={() => void serverAct(() => projectTaskOnServer(p.id, { title: task.title, empId: task.empId || undefined, due: task.due, estHours: task.est || '0' }), r => `Task ${r.no} added.`).then(r => { if (r) setTask({ ...task, title: '' }) })} data-testid="task-add">Add task</Btn>
@@ -118,19 +119,20 @@ export function ServerProjectNew() {
   const { idx, busy, serverAct, openDrawer, branchesAllowed } = useApp()
   const d = useProjects()
   const t = today()
-  const branches = idx.data.branches.filter(b => branchesAllowed.includes(b.id))
-  const [f, setF] = useState({ name: '', customerId: '', branchId: branches[0]?.id ?? '', managerId: '', start: t, end: addDays(t, 60), billing: 'fixed' as 'fixed' | 'time', rate: '180', contractValue: '', budgetCost: '' })
+  const branches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [f, setF] = useState({ name: '', customerId: '', branchId: '', managerId: '', start: t, end: addDays(t, 60), billing: 'fixed' as 'fixed' | 'time', rate: '180', contractValue: '', budgetCost: '' })
   const set = (k: keyof typeof f) => (v: string) => setF(s => ({ ...s, [k]: v }))
-  const ready = f.name.trim() && f.customerId && f.branchId && f.start && f.end >= f.start && (f.billing === 'time' ? Number(f.rate) > 0 : Number(f.contractValue) > 0)
-  const save = () => void serverAct(() => projectOnServer({ ...f, managerId: f.managerId || undefined }), r => `Project ${r.no} created. Add tasks and log time against it.`).then(r => { if (r) openDrawer({ kind: 'project', id: r.id }, true) })
+  const branchId = f.branchId || branches[0]?.id || ''
+  const ready = f.name.trim() && f.customerId && branchId && f.start && f.end >= f.start && (f.billing === 'time' ? Number(f.rate) > 0 : Number(f.contractValue) > 0)
+  const save = () => void serverAct(() => projectOnServer({ ...f, branchId, managerId: f.managerId || undefined }), r => `Project ${r.no} created. Add tasks and log time against it.`).then(r => { if (r) openDrawer({ kind: 'project', id: r.id }, true) })
   return (
     <Drawer title="New project" subtitle="A job for a customer, billed by the hour or as a fixed price in stages."
       footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="project-save">Create project</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Name *"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="Office lighting upgrade, JLT" data-testid="project-name" /></Field>
-        <Field label="Customer *"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
-        <Field label="Branch (cost centre) *"><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={set('branchId')} testid="project-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
-        <Field label="Project manager"><select value={f.managerId} onChange={e => set('managerId')(e.target.value)} data-testid="project-manager"><option value="">Not set</option>{(d?.employees ?? []).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+        <Field label="Customer *"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{(idx.data.customers.length ? idx.data.customers.filter(c => !c.inactive) : d?.customers ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Branch (cost centre) *"><MasterSelect kind="branch" newOnServer value={branchId} onChange={set('branchId')} testid="project-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
+        <Field label="Project manager"><EmployeeSelect value={f.managerId} onChange={set('managerId')} none="Not set" employees={d?.employees ?? []} branchId={branchId} testid="project-manager" /></Field>
         <Field label="Start *"><input type="date" value={f.start} onChange={e => set('start')(e.target.value)} /></Field>
         <Field label="End *"><input type="date" value={f.end} onChange={e => set('end')(e.target.value)} /></Field>
         <Field label="Billing *"><select value={f.billing} onChange={e => set('billing')(e.target.value)} data-testid="project-billing"><option value="fixed">Fixed price, billed in stages</option><option value="time">Time and materials, by the hour</option></select></Field>
@@ -157,7 +159,7 @@ export function ServerTimeNew({ projectId }: { projectId?: string }) {
       {d && !open.length ? <p className="muted" data-testid="time-none">There is no open project to log time against.</p> : <div className="form-grid">
         <Field label="Project *"><select value={pid} onChange={e => setF({ ...f, projectId: e.target.value, taskId: '' })} data-testid="time-project">{open.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
         <Field label="Task"><select value={f.taskId} onChange={e => setF({ ...f, taskId: e.target.value })} data-testid="time-task"><option value="">General</option>{tasks.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>
-        <Field label="Person *"><select value={f.empId} onChange={e => setF({ ...f, empId: e.target.value })} data-testid="time-emp"><option value="">Choose…</option>{(d?.employees ?? []).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+        <Field label="Person *"><EmployeeSelect value={f.empId} onChange={v => setF(x => ({ ...x, empId: v }))} none="Choose…" employees={d?.employees ?? []} branchId={(d?.rows ?? []).find(p => p.id === pid)?.branchId} testid="time-emp" /></Field>
         <Field label="Date *"><input type="date" max={today()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} data-testid="time-date" /></Field>
         <Field label="Hours *"><input type="number" min={0} max={16} step={0.5} value={f.hours} onChange={e => setF({ ...f, hours: e.target.value })} data-testid="time-hours" /></Field>
         <Field label="Billable"><select value={f.billable ? 'y' : 'n'} onChange={e => setF({ ...f, billable: e.target.value === 'y' })} data-testid="time-billable"><option value="y">Billable to the customer</option><option value="n">Internal</option></select></Field>
@@ -185,7 +187,7 @@ export function ServerTasksPage() {
         <div className="form-grid">
           <Field label="Project *"><select value={nt.projectId} onChange={e => setNt({ ...nt, projectId: e.target.value })} data-testid="nt-project">{openProjects.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
           <Field label="Task *" wide><input value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} placeholder="e.g. Second-fix wiring, block B" data-testid="nt-title" /></Field>
-          <Field label="Assigned to"><select value={nt.empId} onChange={e => setNt({ ...nt, empId: e.target.value })} data-testid="nt-emp"><option value="">Unassigned</option>{(d?.employees ?? []).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+          <Field label="Assigned to"><EmployeeSelect value={nt.empId} onChange={v => setNt(x => x && ({ ...x, empId: v }))} none="Unassigned" employees={d?.employees ?? []} branchId={openProjects.find(p => p.id === nt.projectId)?.branchId} testid="nt-emp" /></Field>
           <Field label="Due *"><input type="date" value={nt.due} onChange={e => setNt({ ...nt, due: e.target.value })} /></Field>
           <Field label="Estimated hours"><input type="number" min={0} value={nt.est} onChange={e => setNt({ ...nt, est: e.target.value })} /></Field>
         </div>
@@ -303,7 +305,7 @@ export function ServerServiceView({ id }: { id: string }) {
       {c.invoiceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: c.invoiceId! })} data-testid="svc-invoice">Open the visit invoice {c.invoiceNo}</button></p>}
       {has('schedule') && <Section title={c.status === 'Open' ? 'Book a visit' : 'Change the visit'}>
         <div className="form-grid">
-          <Field label="Technician *"><select value={tech || c.empId || ''} onChange={e => setTech(e.target.value)} data-testid="svc-tech"><option value="">Choose…</option>{d.employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+          <Field label="Technician *"><EmployeeSelect value={tech || c.empId || ''} onChange={setTech} none="Choose…" employees={d.employees} testid="svc-tech" /></Field>
           <Field label="Visit date *"><input type="date" min={c.opened} value={visit} onChange={e => setVisit(e.target.value)} data-testid="svc-visit" /></Field>
         </div>
         <Btn disabled={busy || !(tech || c.empId) || !visit} onClick={() => step('schedule', { empId: tech || c.empId, date: visit }, () => 'Visit booked.')} data-testid="svc-schedule">Book visit</Btn>

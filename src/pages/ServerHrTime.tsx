@@ -4,6 +4,7 @@ import { useApp } from '../lib/store'
 import { checkinsOnServer, checkInOnServer, checkOutOnServer, checkinTimesheetOnServer, syncAttendanceOnServer, mustersOnServer, startMusterOnServer, musterAddOnServer, musterRemoveOnServer, musterMarkOnServer, musterStepOnServer,
   punchDevicesOnServer, addPunchDeviceOnServer, movePunchDeviceOnServer, punchIdOnServer, planPunchesOnServer, importPunchesOnServer,
   type SCheckins, type SMusters, type SMusterSheet, type SPunchDevices, type SPunchRow } from '../lib/server'
+import { EmployeeSelect } from '../components/EmployeeSelect'
 import { DataTable } from '../components/DataTable'
 import { InlineNumber } from '../components/TableBits'
 import { Btn, PageHeader, Section, StatusBadge, Badge, Field } from '../components/ui'
@@ -129,7 +130,8 @@ export function ServerMusterPage() {
 }
 
 function ServerMusterCard({ s, maxOt, seesCost }: { s: SMusterSheet; maxOt: number; seesCost: boolean }) {
-  const { busy, serverAct } = useApp()
+  const { busy, serverAct, can } = useApp()
+  const newEmpOk = can('hr', 'create')
   const [add, setAdd] = useState('')
   const has = (a: string) => s.actions.includes(a)
   const edit = has('edit')
@@ -137,8 +139,8 @@ function ServerMusterCard({ s, maxOt, seesCost }: { s: SMusterSheet; maxOt: numb
   return (
     <Section className="muster-card" title={<span>{s.no} · {s.projectNo} {s.projectName} <StatusBadge status={s.status} /></span>} actions={<span className="rem-acts" data-testid={`${tid}-acts`}>
       {has('fill') && <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy} title={`${s.punches} people punched at this site`} onClick={() => void serverAct(() => musterStepOnServer(s.id, 'fill'), r => `${r.workers} workers marked from the punching machine.`)} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>}
-      {edit && s.addable.length > 0 && <>
-        <select value={add} onChange={e => setAdd(e.target.value)} aria-label="Add a worker" data-testid={`${tid}-add-who`}><option value="">Add a worker…</option>{s.addable.map(e => <option key={e.id} value={e.id}>{e.name}{e.designation ? ` · ${e.designation}` : ''}</option>)}</select>
+      {edit && (s.addable.length > 0 || newEmpOk) && <>
+        <EmployeeSelect value={add} onChange={setAdd} none="Add a worker…" label="Add a worker" employees={s.addable.map(e => ({ id: e.id, name: e.name, detail: e.designation || undefined }))} testid={`${tid}-add-who`} />
         {add && <Btn size="sm" disabled={busy} onClick={() => void serverAct(() => musterAddOnServer(s.id, add), 'Added to the muster.').then(r => { if (r) setAdd('') })} data-testid={`${tid}-add`}>Add</Btn>}
       </>}
       {has('submit') && <Btn size="sm" variant="primary" icon={<Send size={14} />} disabled={busy} onClick={() => void serverAct(() => musterStepOnServer(s.id, 'submit'), `${s.no} sent for approval.`)} data-testid={`${tid}-submit`}>Submit</Btn>}
@@ -170,7 +172,9 @@ function ServerMusterCard({ s, maxOt, seesCost }: { s: SMusterSheet; maxOt: numb
 const ACTION_TONE: Record<SPunchRow['action'], 'green' | 'blue' | 'neutral' | 'amber' | 'red'> = { New: 'green', 'Out time added': 'blue', 'Already imported': 'neutral', Skipped: 'amber', 'Unknown ID': 'red' }
 
 export function ServerPunchMachinesPage() {
-  const { idx, busy, serverAct } = useApp()
+  const { idx, busy, serverAct, can, openDrawer } = useApp()
+  // + New project site over the form: the sites listed before it opened, so the one just created is picked (UI gap audit)
+  const [sitesBefore, setSitesBefore] = useState<string[] | null>(null)
   const [d, setD] = useState<SPunchDevices | null>(null)
   const [dev, setDev] = useState('')
   const [text, setText] = useState('')
@@ -188,7 +192,8 @@ export function ServerPunchMachinesPage() {
   }, [text, dev, idx.data])
   if (!d) return <div><PageHeader title="Punching Machines" /><p className="muted">Loading…</p></div>
   const toWhere = (v: string) => v.startsWith('p:') ? { projectId: v.slice(2) } : { branchId: v.slice(2) }
-  const where = form.where || d.where[0]?.v || ''
+  const fresh = sitesBefore ? d.where.find(o => !sitesBefore.includes(o.v)) : undefined
+  const where = (sitesBefore && fresh ? fresh.v : form.where) || d.where[0]?.v || ''
   const shown = text.trim() ? plan : null
   const count = (a: SPunchRow['action']) => shown?.rows.filter(r => r.action === a).length ?? 0
   const toApply = count('New') + count('Out time added')
@@ -212,7 +217,8 @@ export function ServerPunchMachinesPage() {
           <Field label="Model" required><select value={form.model} onChange={e => setForm({ ...form, model: e.target.value })} data-testid="dev-model">{d.models.map(m => <option key={m}>{m}</option>)}</select></Field>
           <Field label="Serial number" required><input value={form.serial} onChange={e => setForm({ ...form, serial: e.target.value })} data-testid="dev-serial" /></Field>
           <Field label="IP address" hint="Optional. For devices on the office network."><input value={form.ip} onChange={e => setForm({ ...form, ip: e.target.value })} placeholder="192.168.1.201" data-testid="dev-ip" /></Field>
-          <Field label="Where it stands" required><select value={where} onChange={e => setForm({ ...form, where: e.target.value })} data-testid="dev-where">{d.where.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}</select></Field>
+          <Field label="Where it stands" required><select value={where} onChange={e => { if (e.target.value === '__new_project') { setSitesBefore(d.where.map(o => o.v)); openDrawer({ kind: 'project-new' }) } else { setSitesBefore(null); setForm({ ...form, where: e.target.value }) } }} data-testid="dev-where">
+            {d.where.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}{can('projects', 'create') && <option value="__new_project">+ New project site…</option>}</select></Field>
         </div>
         <span className="rem-acts">
           <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => addPunchDeviceOnServer({ name: form.name, model: form.model, serial: form.serial, ip: form.ip, ...toWhere(where) }), 'Device added. Enrol staff on it under their device user ID.').then(r => { if (r) { setDev(r.id); setShowAdd(false); setForm({ ...form, name: '', serial: '', ip: '' }) } })} data-testid="dev-save">Save device</Btn>

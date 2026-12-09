@@ -85,9 +85,11 @@ function actions(p: Principal, s: ReturnType<typeof summarise>, openTasks: numbe
 const emps = async (tx: Tx, companyId: string) => (await tx.query<{ id: string; name: string; department: string; designation: string }>(
   `SELECT id, name, department, designation FROM employee WHERE company_id=$1 AND status='Active' ORDER BY name`, [companyId])).rows
 
+// an amount left blank on the form (cost budget, or the rate of a fixed-price job) is 0, not an error
+const optAmount = z.preprocess(v => (v === '' || v === null ? 0 : v), z.union([z.string(), z.number()])).default(0)
 const ProjectIn = z.object({ name: z.string().trim().min(1, 'Name the project.').max(160), customerId: z.string().min(1, 'Choose the customer.'), branchId: z.string().min(1, 'Choose the branch.'),
   managerId: z.string().max(60).optional(), start: z.string().regex(dateRe), end: z.string().regex(dateRe), billing: z.enum(['time', 'fixed']),
-  rate: z.union([z.string(), z.number()]).default(0), contractValue: z.union([z.string(), z.number()]).default(0), budgetCost: z.union([z.string(), z.number()]).default(0) })
+  rate: optAmount, contractValue: optAmount, budgetCost: optAmount })
 const TaskIn = z.object({ title: z.string().trim().min(1, 'Describe the task.').max(200), empId: z.string().max(60).optional(), due: z.string().regex(dateRe), estHours: z.union([z.string(), z.number()]).default(0) })
 const TimeIn = z.object({ projectId: z.string().min(1, 'Choose the project.'), taskId: z.string().max(60).optional(), empId: z.string().min(1, 'Choose the person.'), date: z.string().regex(dateRe),
   hours: z.union([z.string(), z.number()]), billable: z.boolean().default(true), note: z.string().max(400).default('') })
@@ -120,7 +122,9 @@ export async function projectRoutes(app: FastifyInstance) {
       const cost = seesCost(p)
       const from = q.from ?? '0000-01-01'
       return { rows, tasks: ts, entries: es.filter(e => e.date >= from).map(e => ({ ...e, hourly: cost ? e.hourly : null })), employees: await emps(tx, p.companyId),
-        canCreate: can(p, 'projects', 'create'), canPost: can(p, 'projects', 'post'), seesCost: cost }
+        canCreate: can(p, 'projects', 'create'), canPost: can(p, 'projects', 'post'), seesCost: cost,
+        // a role that may start a project but has no customer list of its own (HR, for a site muster) still picks the customer
+        customers: can(p, 'projects', 'create') ? (await tx.query<{ id: string; name: string }>(`SELECT id, name FROM party WHERE company_id=$1 AND kind='customer' AND active ORDER BY name LIMIT 5000`, [p.companyId])).rows : [] }
     })
   })
 

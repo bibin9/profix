@@ -1,0 +1,37 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useApp } from '../lib/store'
+import { blankEmp } from '../lib/empform'
+import { EmployeeForm } from '../pages/ServerHr'
+
+export const NEW_EMPLOYEE = '__new_employee'
+
+/** An employee dropdown on the server screens with "+ New employee…" for a role that may add employees (UI gap audit, 9 Dec).
+    The full new-employee form opens in a popup over the document, so nothing typed on it is lost, and the employee just
+    added is picked. The popup is drawn outside the field's label, so clicks in it do not reach the dropdown. */
+export function EmployeeSelect({ value, onChange, employees, none, testid, branchId, label }: {
+  value: string; onChange: (id: string) => void; employees: { id: string; name: string; detail?: string }[]
+  /** the first, empty option, such as "Unassigned"; left out when a choice is required and one is already made */
+  none?: string; testid: string; branchId?: string; label?: string
+}) {
+  const { can, server, idx, prefs, branchesAllowed } = useApp()
+  const [adding, setAdding] = useState(false)
+  const ok = server && can('hr', 'create')
+  const branch = branchId || (prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')
+  return <>
+    <select value={value} aria-label={label} onChange={e => { if (e.target.value === NEW_EMPLOYEE) setAdding(true); else onChange(e.target.value) }} data-testid={testid}>
+      {none !== undefined && <option value="">{none}</option>}
+      {employees.map(e => <option key={e.id} value={e.id}>{e.name}{e.detail ? ` · ${e.detail}` : ''}</option>)}
+      {/* the one just added shows by name until the list reloads */}
+      {value && !employees.some(e => e.id === value) && <option value={value}>Just added…</option>}
+      {ok && <option value={NEW_EMPLOYEE}>+ New employee…</option>}
+    </select>
+    {adding && createPortal(
+      <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') setAdding(false) }}>
+        <div className="drawer-backdrop" onClick={() => setAdding(false)} />
+        <div className="modal emp-modal" role="dialog" aria-modal="true" aria-label="New employee" data-testid={`${testid}-new-emp`}>
+          <EmployeeForm initial={blankEmp(branch)} users={[]} onClose={() => setAdding(false)} onSaved={id => { setAdding(false); onChange(id) }} />
+        </div>
+      </div>, document.body)}
+  </>
+}

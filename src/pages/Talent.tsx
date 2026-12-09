@@ -6,6 +6,7 @@ import {
   ratingFor, reject, scheduleInterview, scoreInterview, selfScore, setGoals, setOpeningStatus, shortlist, submitManager, submitSelf, type Applicant, type ApplicantStage, type Goal,
 } from '../lib/talent'
 import { DEPARTMENTS } from '../lib/hr'
+import { EmployeeSelect } from '../components/EmployeeSelect'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -278,7 +279,7 @@ function DemoAppraisalsPage() {
 
 /** HR › Appraisals on the server (full test, 9 Dec): the same steps as above, saved by the server. */
 function ServerAppraisalsPage() {
-  const { idx, busy, serverAct, user } = useApp()
+  const { idx, busy, serverAct, user, can } = useApp()
   const t = today()
   const [d, setD] = useState<{ cycles: SApprCycle[]; appraisals: SAppraisal[]; canEdit: boolean } | null>(null)
   const [emps, setEmps] = useState<SEmployeeRow[]>([])
@@ -340,9 +341,9 @@ function ServerAppraisalsPage() {
       </div>
       {!cyc.length && <p className="muted" data-testid="apr-empty">No review cycle yet.{canEdit ? ' Start one with New review cycle.' : ''}</p>}
 
-      {canEdit && cycle?.status === 'Open' && without.length > 0 && <Section title="Set goals">
+      {canEdit && cycle?.status === 'Open' && (without.length > 0 || can('hr', 'create')) && <Section title="Set goals">
         <div className="inline-form">
-          <label className="tf"><span>Employee *</span><select value={gEmp} onChange={e => startGoals(e.target.value)} data-testid="apr-goal-emp"><option value="">Choose…</option>{without.map(e => <option key={e.id} value={e.id}>{e.name}, {e.designation}</option>)}</select></label>
+          <label className="tf"><span>Employee *</span><EmployeeSelect value={gEmp} onChange={startGoals} none="Choose…" employees={without.map(e => ({ id: e.id, name: e.name, detail: e.designation || undefined }))} testid="apr-goal-emp" /></label>
           <label className="tf"><span>Reviewed by *</span><input value={reviewer} onChange={e => setReviewer(e.target.value)} /></label>
         </div>
         {gEmp && <div data-testid="apr-goal-form">

@@ -327,3 +327,117 @@ test.describe('e-invoicing through TallyPrime (voucher feed for Tally)', () => {
     }
   })
 })
+
+/* ---------------- + New employee on every employee dropdown of the new screens (UI gap audit) ---------------- */
+test.describe('+ New employee on the employee dropdowns (HR adds without leaving the document)', () => {
+  const addEmp = async (page: Page, popup: string, name: string) => {
+    const dlg = page.getByTestId(popup)
+    await expect(dlg).toBeVisible()
+    // the popup is the full employee form: name, branch, joining date, basic and how salary is paid are all there
+    for (const f of ['emp-name', 'emp-branch', 'emp-join', 'emp-basic', 'emp-pay-method']) await expect(dlg.getByTestId(f)).toBeVisible()
+    await dlg.getByTestId('emp-name').fill(name)
+    await dlg.getByTestId('emp-basic').fill('3200')
+    await dlg.getByTestId('emp-pay-method').selectOption('cash')
+    await dlg.getByTestId('emp-save').click()
+    await okToast(page, `${name} added as`)
+    await expect(dlg).toHaveCount(0)
+  }
+  const picked = async (page: Page, testid: string, name: string) => expect(page.getByTestId(testid).locator('option:checked')).toHaveText(new RegExp(name))
+
+  test('Tasks: HR picks + New employee on Assigned to; the task title typed stays and the new person is picked', async ({ page }) => {
+    await signIn(page, 'mariam')
+    await page.goto('/#/projects/tasks')
+    await page.getByTestId('task-new').click()
+    await page.getByTestId('nt-title').fill('Snag list, ground floor')
+    await page.getByTestId('nt-emp').selectOption('__new_employee')
+    await shot(page, 'ft-18-new-employee-popup-on-task')
+    await addEmp(page, 'nt-emp-new-emp', 'Rahul Nair')
+    await expect(page.getByTestId('nt-title')).toHaveValue('Snag list, ground floor')
+    await picked(page, 'nt-emp', 'Rahul Nair')
+    await shot(page, 'ft-19-new-employee-picked-on-task')
+    await page.getByTestId('nt-save').click()
+    await okToast(page, /Task .* added/)
+  })
+
+  test('New project: + New employee as project manager keeps the name typed and picks the manager', async ({ page }) => {
+    await signIn(page, 'mariam')
+    // HR starts a project from the site muster (New project), which is where HR needs one
+    await page.goto('/#/hr/muster')
+    await page.getByTestId('mus-new-project').click()
+    await page.getByTestId('project-name').fill('Warehouse racking, Al Quoz')
+    await page.getByTestId('project-manager').selectOption('__new_employee')
+    await addEmp(page, 'project-manager-new-emp', 'Sara Haddad')
+    await expect(page.getByTestId('project-name')).toHaveValue('Warehouse racking, Al Quoz')
+    await picked(page, 'project-manager', 'Sara Haddad')
+    // HR has no customer list of its own: the project form still offers the customers, and the branch
+    await expect(page.getByTestId('project-customer').locator('option')).not.toHaveCount(1)
+    await expect(page.getByTestId('project-branch').locator('option:checked')).not.toHaveText('')
+    await shot(page, 'ft-20-new-employee-project-manager')
+  })
+
+  test('Site muster: + New employee on Add a worker picks the new worker on a draft sheet', async ({ page }) => {
+    await signIn(page, 'layla')
+    const cr = await apiGet<{ id: string }[] | { rows: { id: string }[] }>(page, '/customers')
+    const cust = (Array.isArray(cr) ? cr : cr.rows)[0]!
+    const SITE2 = 'Clinic fit-out, Mirdif (site)'
+    let p = (await apiGet<{ rows: { id: string; no: string; name: string }[] }>(page, '/projects')).rows.find(x => x.name === SITE2)
+    if (!p) p = await apiPost<{ id: string; no: string; name: string }>(page, '/projects', { name: SITE2, customerId: cust.id, branchId: 'BR-DXB', start: day(-5), end: day(30), billing: 'time', rate: 120 })
+    await signIn(page, 'mariam')
+    await page.goto('/#/hr/muster')
+    const tid = `mus-${p.no}`
+    if (!(await page.getByTestId(`${tid}-acts`).count())) {
+      await page.getByTestId('mus-site').selectOption(p.id)
+      await page.getByTestId('mus-start').click()
+      await okToast(page, /MUS-.* started/)
+    }
+    await page.getByTestId(`${tid}-add-who`).selectOption('__new_employee')
+    await addEmp(page, `${tid}-add-who-new-emp`, 'Imran Qureshi')
+    await picked(page, `${tid}-add-who`, 'Imran Qureshi')
+    await page.getByTestId(`${tid}-add`).click()
+    await okToast(page, 'Added to the muster.')
+    await expect(page.getByTestId(tid)).toContainText('Imran Qureshi')
+    await shot(page, 'ft-21-new-employee-on-muster')
+  })
+
+  test('Appraisals: + New employee on Set goals picks the new person', async ({ page }) => {
+    await signIn(page, 'mariam')
+    const a = await apiGet<{ cycles: { status: string }[] }>(page, '/appraisals')
+    if (!a.cycles.some(c => c.status === 'Open')) await apiPost(page, '/appraisal-cycles', { name: 'H2 review', from: day(-30), to: day(30) })
+    await page.goto('/#/hr/appraisals')
+    await page.getByTestId('apr-goal-emp').selectOption('__new_employee')
+    await addEmp(page, 'apr-goal-emp-new-emp', 'Noura Al Ali')
+    await picked(page, 'apr-goal-emp', 'Noura Al Ali')
+    await expect(page.getByTestId('apr-goal-form')).toBeVisible()
+    await shot(page, 'ft-22-new-employee-on-appraisal')
+  })
+
+  test('Punching machines: + New project site on Where it stands opens New project; the new site is picked', async ({ page }) => {
+    await signIn(page, 'mariam')
+    await page.goto('/#/hr/devices')
+    await page.getByTestId('dev-add-open').click()
+    await page.getByTestId('dev-name').fill('Marina tower gate')
+    await page.getByTestId('dev-where').selectOption('__new_project')
+    await page.getByTestId('project-name').fill('Marina tower lobby')
+    await page.getByTestId('project-customer').selectOption({ index: 1 })
+    await page.getByTestId('project-value').fill('45000')
+    await page.getByTestId('project-save').click()
+    await okToast(page, /Project .* created/)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('dev-name')).toHaveValue('Marina tower gate')
+    await expect(page.getByTestId('dev-where').locator('option:checked')).toHaveText(/Marina tower lobby/)
+    await shot(page, 'ft-23-new-site-picked-on-device')
+  })
+
+  test('Finance and Sales see no + New employee (they cannot add employees); the warehouse role has no HR screens', async ({ page }) => {
+    for (const who of ['arjun', 'aisha']) {
+      await signIn(page, who)
+      await page.goto('/#/projects/tasks')
+      const nb = page.getByTestId('task-new')
+      if (await nb.count()) {
+        await nb.click()
+        await expect(page.getByTestId('nt-emp').locator('option[value="__new_employee"]')).toHaveCount(0)
+      }
+    }
+    await shot(page, 'ft-24-sales-no-new-employee')
+  })
+})

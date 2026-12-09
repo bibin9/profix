@@ -80,3 +80,12 @@ test('HR sees projects and cost; Warehouse (Sharjah only) does not see Dubai pro
   const h = await ok(get('/api/projects', HR)); assert.equal(h.seesCost, true)
   const w = await ok(get('/api/projects', WH)); assert.ok(!w.rows.some((r: { id: string }) => r.id === tm))
 })
+
+test('a project saved from the form with the cost budget (and the unused rate) left blank is created; HR, who may start a project, gets the customers to choose from', async () => {
+  const p = await ok(send('/api/projects', { name: 'Clinic lighting, blank budget', customerId: CUST, branchId: BR_DXB, start: day(0), end: day(20), billing: 'fixed', rate: '', contractValue: '9000', budgetCost: '' }, OWN))
+  assert.match(p.no, /^PRJ-/)
+  assert.equal((await send('/api/projects', { name: 'Blank rate', customerId: CUST, branchId: BR_DXB, start: day(0), end: day(20), billing: 'time', rate: '' }, OWN)).statusCode, 400)
+  const hr = await ok(get('/api/projects', HR))
+  assert.equal(hr.canCreate, true); assert.ok(hr.customers.some((c: { id: string }) => c.id === CUST))
+  assert.deepEqual((await ok(get('/api/projects', FIN))).customers, [])
+})
