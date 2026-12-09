@@ -6,11 +6,16 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, StatusBadge, EmptyState, Field, Section } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
+import { ServerProjectsList, ServerTasksPage, ServerTimesheetsPage } from '../drawers/ServerProjects'
 import { addDays, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
 
 const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`)
 
 export function ProjectsList() {
+  return useApp().server ? <ServerProjectsList /> : <DemoProjectsList />
+}
+
+function DemoProjectsList() {
   const { idx, openDrawer } = useApp()
   const [status, setStatus] = useState('Open')
   const all = idx.data.projects ?? []
@@ -43,6 +48,10 @@ export function ProjectsList() {
 }
 
 export function TasksPage() {
+  return useApp().server ? <ServerTasksPage /> : <DemoTasksPage />
+}
+
+function DemoTasksPage() {
   const { idx, act, user, openDrawer, can } = useApp()
   const tasks = (idx.data.tasks ?? []).filter(t => (idx.data.projects ?? []).find(p => p.id === t.projectId)?.status === 'Open')
   const cols = (['To do', 'In progress', 'Done'] as const)
@@ -86,6 +95,10 @@ export function TasksPage() {
 }
 
 export function TimesheetsPage() {
+  return useApp().server ? <ServerTimesheetsPage /> : <DemoTimesheetsPage />
+}
+
+function DemoTimesheetsPage() {
   const { idx, openDrawer } = useApp()
   const t0 = today()
   const [from, setFrom] = useState(addDays(weekStart(t0), -7))

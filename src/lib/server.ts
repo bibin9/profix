@@ -1368,3 +1368,22 @@ export const appraisalGoalsOnServer = (b: { cycleId: string; empId: string; revi
 export const appraisalSelfOnServer = (id: string, scores: number[], note: string) => api<SAppraisal>('POST', `/appraisals/${id}/self`, { scores, note })
 export const appraisalManagerOnServer = (id: string, scores: number[], note: string) => api<SAppraisal>('POST', `/appraisals/${id}/manager`, { scores, note })
 export const appraisalRiseOnServer = (id: string, pct: number) => api<SAppraisal>('POST', `/appraisals/${id}/increment`, { pct })
+
+/* ---------------- projects, tasks and timesheets (full test 9 Dec) ---------------- */
+export interface SProjInvoice { projectId: string; invoiceId: string; invoiceNo: string; date: string; net: string; total: string; hours: string | null; percent: string | null }
+export interface SProject {
+  id: string; no: string; name: string; customerId: string; customerName: string; branchId: string; branchName: string; managerId: string | null; managerName: string | null
+  start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string | null; status: 'Open' | 'On hold' | 'Completed'
+  hours: string; billableHours: string; unbilledHours: string; tasks: number; done: number; progress: number; estHours: string; billed: string; toBill: string
+  labour: string | null; margin: string | null; budgetUsed: number | null; invoices: SProjInvoice[]; actions: string[]
+}
+export interface SProjTask { id: string; no: string; projectId: string; title: string; empId: string | null; empName: string | null; due: string; estHours: string; status: 'To do' | 'In progress' | 'Done'; hours: string }
+export interface STimeEntry { id: string; projectId: string; taskId: string | null; taskTitle: string | null; empId: string; empName: string; date: string; hours: string; billable: boolean; note: string; invoiceId: string | null; invoiceNo: string | null; hourly: string | null }
+export interface SProjects { rows: SProject[]; tasks: SProjTask[]; entries: STimeEntry[]; employees: { id: string; name: string; department: string; designation: string }[]; canCreate: boolean; canPost: boolean; seesCost: boolean }
+export const projectsOnServer = () => api<SProjects>('GET', '/projects')
+export const projectOnServer = (b: { name: string; customerId: string; branchId: string; managerId?: string; start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string }) => api<{ id: string; no: string }>('POST', '/projects', b)
+export const projectStatusOnServer = (id: string, status: SProject['status']) => api<{ id: string }>('POST', `/projects/${id}/status`, { status })
+export const projectTaskOnServer = (id: string, b: { title: string; empId?: string; due: string; estHours: string }) => api<{ id: string; no: string }>('POST', `/projects/${id}/tasks`, b)
+export const taskStatusOnServer = (id: string, status: SProjTask['status']) => api<{ id: string }>('POST', `/project-tasks/${id}/status`, { status })
+export const logTimeOnServer = (b: { projectId: string; taskId?: string; empId: string; date: string; hours: string; billable: boolean; note: string }) => api<{ id: string; hours: string }>('POST', '/timesheets', b)
+export const billProjectOnServer = (id: string, b: { percent?: string }) => api<{ invoiceId: string; invoiceNo: string; total: string; hours: string | null; percent: string | null }>('POST', `/projects/${id}/bill`, b)

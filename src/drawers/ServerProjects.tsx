@@ -1,0 +1,242 @@
+import { useEffect, useState } from 'react'
+import { Plus, FolderKanban, Clock, Receipt, AlertTriangle } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { MasterSelect } from '../components/MasterSelect'
+import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, PageHeader, EmptyState } from '../components/ui'
+import { Btn, Actions } from './common'
+import { DataTable, type Row } from '../components/DataTable'
+import { Kpi } from '../components/Kpi'
+import { History } from '../components/Approvals'
+import { weekStart } from '../lib/projects'
+import { addDays, fmtAED, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
+import {
+  projectsOnServer, projectOnServer, projectStatusOnServer, projectTaskOnServer, taskStatusOnServer, logTimeOnServer, billProjectOnServer, type SProjects,
+} from '../lib/server'
+
+/* Projects, tasks and timesheets on the server (full test, 9 Dec). Same screens and steps as the demo; each saves on the
+   server. Labour cost and margin show only to roles that may see pay or the books. */
+const n = (s: string | null | undefined) => Number(s ?? 0)
+const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`)
+
+function useProjects() {
+  const { idx } = useApp()
+  const [d, setD] = useState<SProjects | null>(null)
+  useEffect(() => { projectsOnServer().then(setD, () => setD({ rows: [], tasks: [], entries: [], employees: [], canCreate: false, canPost: false, seesCost: false })) }, [idx.data])
+  return d
+}
+
+export function ServerProjectsList() {
+  const { openDrawer } = useApp()
+  const d = useProjects()
+  const [status, setStatus] = useState('Open')
+  const all = d?.rows ?? []
+  const shown = all.filter(p => status === 'All' || p.status === status)
+  const open = all.filter(p => p.status === 'Open')
+  const over = open.filter(p => (p.budgetUsed ?? 0) > p.progress + 0.15)
+  const rows: Row[] = shown.map(p => ({ _id: p.id, no: p.no, name: p.name, customer: p.customerName, branch: p.branchName, billing: p.billing === 'time' ? `Time · AED ${n(p.rate)}/h` : `Fixed · ${fmtAEDShort(n(p.contractValue))}`,
+    end: p.end, progress: p.progress, hours: n(p.hours), cost: n(p.labour), budget: p.budgetUsed, billed: n(p.billed), toBill: n(p.toBill), margin: n(p.margin), status: p.status }))
+  const cost = !!d?.seesCost
+  return (
+    <div>
+      <PageHeader title="Projects" subtitle={<span className="muted">Jobs done for customers: tasks, hours logged, what has been billed{cost ? ' and the margin so far' : ''}.</span>}
+        actions={d?.canCreate ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'project-new' })} data-testid="project-new">New project</Btn> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi testid="prj-open" label="Open projects" value={String(open.length)} sub={`${open.reduce((s, x) => s + x.tasks - x.done, 0)} tasks still to do`} icon={<FolderKanban size={18} />} onClick={() => setStatus('Open')} />
+        <Kpi testid="prj-tobill" label="Ready to bill" value={fmtAEDShort(open.reduce((s, x) => s + (x.billing === 'time' ? n(x.toBill) : 0), 0))} sub="Unbilled hours on time and materials jobs" tone="blue" icon={<Receipt size={18} />} />
+        {cost && <Kpi testid="prj-margin" label="Margin so far" value={fmtAEDShort(open.reduce((s, x) => s + n(x.margin), 0))} sub={`Billed ${fmtAEDShort(open.reduce((s, x) => s + n(x.billed), 0))} against labour ${fmtAEDShort(open.reduce((s, x) => s + n(x.labour), 0))}`} tone="green" icon={<Clock size={18} />} />}
+        {cost && <Kpi testid="prj-over" label="Cost running ahead" value={String(over.length)} sub={over.map(o => o.no).join(', ') || 'All within budget'} tone={over.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />}
+      </div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'On hold', 'Completed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o}</button>)}</div></div>
+      <div className="card table-card" data-testid="prj-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._id) })} empty={<EmptyState title={d ? 'No projects here' : 'Loading…'}>{d?.canCreate ? 'Start one with the button above.' : ''}</EmptyState>}
+        cols={[{ key: 'no', label: 'Project' }, { key: 'name', label: 'Name' }, { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'billing', label: 'Billing' }, { key: 'end', label: 'Ends', type: 'date' },
+          { key: 'progress', label: 'Tasks done', render: r => <span className="bar-cell"><span className="bar-fill" style={{ width: `${Number(r.progress) * 60}px` }} /> {pct(Number(r.progress))}</span> },
+          { key: 'hours', label: 'Hours', type: 'num', total: true },
+          ...(cost ? [{ key: 'cost', label: 'Labour', type: 'aed' as const, total: true }, { key: 'budget', label: 'Budget used', render: (r: Row) => <span className={cx(Number(r.budget) > Number(r.progress) + 0.15 && 'neg')}>{pct(r.budget as number | null)}</span> }] : []),
+          { key: 'billed', label: 'Billed', type: 'aed', total: true }, { key: 'toBill', label: 'Still to bill', type: 'aed', total: true },
+          ...(cost ? [{ key: 'margin', label: 'Margin', type: 'aed' as const, total: true }] : []),
+          { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+    </div>
+  )
+}
+
+export function ServerProjectView({ id }: { id: string }) {
+  const { busy, serverAct, openDrawer } = useApp()
+  const d = useProjects()
+  const [pctIn, setPct] = useState('25')
+  const [task, setTask] = useState({ title: '', empId: '', due: addDays(today(), 14), est: '8' })
+  if (!d) return <Drawer title="Project"><p className="muted">Loading…</p></Drawer>
+  const p = d.rows.find(x => x.id === id)
+  if (!p) return <Drawer title="Project not found"><p>This project does not exist, or is in a branch you do not work in.</p></Drawer>
+  const tasks = d.tasks.filter(t => t.projectId === id)
+  const ts = d.entries.filter(t => t.projectId === id)
+  const byPerson = [...new Set(ts.map(t => t.empId))].map(e => { const mine = ts.filter(t => t.empId === e); return { e, name: mine[0]!.empName, h: mine.reduce((a, t) => a + n(t.hours), 0), c: mine.reduce((a, t) => a + n(t.hours) * n(t.hourly), 0) } }).sort((a, b) => b.h - a.h)
+  const has = (a: string) => p.actions.includes(a)
+  const status = (s: 'Open' | 'On hold' | 'Completed', msg: string) => void serverAct(() => projectStatusOnServer(p.id, s), msg)
+  return (
+    <Drawer wide title={<>{p.no} <StatusBadge status={p.status} /></>} subtitle={<>{p.name} · {p.customerName} · {p.branchName}{p.managerName ? ` · managed by ${p.managerName}` : ''}</>}
+      head={<DocStepper steps={[{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: `${Math.round(p.progress * 100)}% of tasks done`, sub: `${p.done} of ${p.tasks}`, state: p.progress >= 1 ? 'done' : 'current' }, { label: 'Due', sub: fmtDate(p.end), state: p.status === 'Completed' ? 'done' : 'todo' }]} />}
+      aside={<AsideBlock title="Money"><AsideRow label={p.billing === 'time' ? 'Rate' : 'Contract'}>{p.billing === 'time' ? `${fmtAED(n(p.rate))} / h` : fmtAED(n(p.contractValue))}</AsideRow><AsideRow label="Billed">{fmtAED(n(p.billed))}</AsideRow>
+        {d.seesCost && <><AsideRow label="Labour">{fmtAED(n(p.labour))}</AsideRow><AsideRow label="Margin">{fmtAED(n(p.margin))}</AsideRow><AsideRow label="Budget used">{p.budgetUsed == null ? '—' : `${Math.round(p.budgetUsed * 100)}% of ${fmtAED(n(p.budgetCost))}`}</AsideRow></>}</AsideBlock>}
+      footer={(has('log_time') || has('hold') || has('complete') || has('reopen')) ? <Actions>
+        {has('log_time') && <Btn onClick={() => openDrawer({ kind: 'time-new', projectId: p.id })} data-testid="prj-log">Log time</Btn>}
+        {has('hold') && <Btn disabled={busy} onClick={() => status('On hold', `${p.no} put on hold.`)} data-testid="prj-hold">Put on hold</Btn>}
+        {has('reopen') && <Btn disabled={busy} onClick={() => status('Open', `${p.no} reopened.`)} data-testid="prj-reopen">Reopen</Btn>}
+        {has('complete') && <Btn disabled={busy} onClick={() => status('Completed', `${p.no} completed.`)} data-testid="prj-complete">Mark completed</Btn>}
+      </Actions> : undefined}>
+      {d.seesCost && (p.budgetUsed ?? 0) > p.progress + 0.15 && <p className="banner warn small" data-testid="prj-over">Labour is at {Math.round((p.budgetUsed ?? 0) * 100)}% of budget with {Math.round(p.progress * 100)}% of the tasks done.</p>}
+      {p.status === 'Open' && p.tasks > p.done && d.canPost && <p className="small muted" data-testid="prj-why-open">Mark completed shows once every task is done.</p>}
+      <KV items={[['Hours logged', `${n(p.hours)} (${n(p.billableHours)} billable)`], ['Billing', p.billing === 'time' ? 'Time and materials' : 'Fixed price, by stage'], ['Branch (cost centre)', p.branchName], ['Still to bill', fmtAED(n(p.toBill))]]} />
+      {(has('bill') || p.invoices.length > 0) && <Section title="Bill the customer">
+        {has('bill') && (p.billing === 'time'
+          ? <><p className="small">{n(p.unbilledHours)} billable hours not yet invoiced, at {fmtAED(n(p.rate))} an hour: <b>{fmtAED(n(p.toBill))}</b> before VAT.</p>
+            <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => billProjectOnServer(p.id, {}), r => `Invoice ${r.invoiceNo} raised for ${n(r.hours)} hours: ${fmtAED(n(r.total))} with VAT.`)} data-testid="prj-bill">Invoice unbilled hours</Btn></>
+          : <div className="inline-form"><Field label="Stage to bill (% of contract)" hint={`${fmtAED(n(p.toBill))} left of ${fmtAED(n(p.contractValue))}`}><input type="number" min={1} max={100} value={pctIn} onChange={e => setPct(e.target.value)} data-testid="prj-pct" /></Field>
+            <Btn variant="primary" disabled={busy || !(Number(pctIn) > 0 && Number(pctIn) <= 100)} onClick={() => void serverAct(() => billProjectOnServer(p.id, { percent: pctIn }), r => `Invoice ${r.invoiceNo} raised for ${pctIn}% of the contract: ${fmtAED(n(r.total))} with VAT.`)} data-testid="prj-bill">Invoice this stage</Btn></div>)}
+        {p.invoices.length > 0 && <div className="mt" data-testid="prj-invoices">{p.invoices.map(i => <div key={i.invoiceId} className="wh-row small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: i.invoiceId })}>{i.invoiceNo}</button><span>{fmtDate(i.date)} · {i.hours ? `${n(i.hours)} h · ` : i.percent ? `${n(i.percent)}% · ` : ''}{fmtAED(n(i.total))}</span></div>)}</div>}
+      </Section>}
+      <Section title={`Tasks (${tasks.length})`}>
+        <div className="dt-wrap"><table className="dt compact" data-testid="prj-tasks"><thead><tr><th>Task</th><th>Who</th><th>Due</th><th className="num">Hours</th><th>Status</th></tr></thead>
+          <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td>{t.empName ?? 'Unassigned'}</td><td>{fmtDate(t.due)}</td><td className="num">{n(t.hours)}{n(t.estHours) ? ` / ${n(t.estHours)}` : ''}</td><td><StatusBadge status={t.status} /></td></tr>)}</tbody></table></div>
+        {has('add_task') && <div className="form-grid mt">
+          <Field label="New task *"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="e.g. Install emergency lights" data-testid="task-title" /></Field>
+          <Field label="Who"><select value={task.empId} onChange={e => setTask({ ...task, empId: e.target.value })} data-testid="task-emp"><option value="">Unassigned</option>{d.employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+          <Field label="Due *"><input type="date" value={task.due} onChange={e => setTask({ ...task, due: e.target.value })} /></Field>
+          <Field label="Estimated hours"><input type="number" min={0} value={task.est} onChange={e => setTask({ ...task, est: e.target.value })} /></Field>
+          <Btn disabled={busy || !task.title.trim() || !task.due} onClick={() => void serverAct(() => projectTaskOnServer(p.id, { title: task.title, empId: task.empId || undefined, due: task.due, estHours: task.est || '0' }), r => `Task ${r.no} added.`).then(r => { if (r) setTask({ ...task, title: '' }) })} data-testid="task-add">Add task</Btn>
+        </div>}
+      </Section>
+      <Section title="Who worked on it">
+        {byPerson.length === 0 ? <p className="muted small">No time logged yet.</p> : byPerson.map(x => <div key={x.e} className="wh-row small"><span>{x.name}</span><span>{x.h} h{d.seesCost ? ` · ${fmtAED(x.c)}` : ''}</span></div>)}
+      </Section>
+      <History docId={p.id} />
+    </Drawer>
+  )
+}
+
+export function ServerProjectNew() {
+  const { idx, busy, serverAct, openDrawer, branchesAllowed } = useApp()
+  const d = useProjects()
+  const t = today()
+  const branches = idx.data.branches.filter(b => branchesAllowed.includes(b.id))
+  const [f, setF] = useState({ name: '', customerId: '', branchId: branches[0]?.id ?? '', managerId: '', start: t, end: addDays(t, 60), billing: 'fixed' as 'fixed' | 'time', rate: '180', contractValue: '', budgetCost: '' })
+  const set = (k: keyof typeof f) => (v: string) => setF(s => ({ ...s, [k]: v }))
+  const ready = f.name.trim() && f.customerId && f.branchId && f.start && f.end >= f.start && (f.billing === 'time' ? Number(f.rate) > 0 : Number(f.contractValue) > 0)
+  const save = () => void serverAct(() => projectOnServer({ ...f, managerId: f.managerId || undefined }), r => `Project ${r.no} created. Add tasks and log time against it.`).then(r => { if (r) openDrawer({ kind: 'project', id: r.id }, true) })
+  return (
+    <Drawer title="New project" subtitle="A job for a customer, billed by the hour or as a fixed price in stages."
+      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="project-save">Create project</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Name *"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="Office lighting upgrade, JLT" data-testid="project-name" /></Field>
+        <Field label="Customer *"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Branch (cost centre) *"><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={set('branchId')} testid="project-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
+        <Field label="Project manager"><select value={f.managerId} onChange={e => set('managerId')(e.target.value)} data-testid="project-manager"><option value="">Not set</option>{(d?.employees ?? []).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+        <Field label="Start *"><input type="date" value={f.start} onChange={e => set('start')(e.target.value)} /></Field>
+        <Field label="End *"><input type="date" value={f.end} onChange={e => set('end')(e.target.value)} /></Field>
+        <Field label="Billing *"><select value={f.billing} onChange={e => set('billing')(e.target.value)} data-testid="project-billing"><option value="fixed">Fixed price, billed in stages</option><option value="time">Time and materials, by the hour</option></select></Field>
+        {f.billing === 'time' ? <Field label="Rate per hour (AED) *"><input type="number" min={0} value={f.rate} onChange={e => set('rate')(e.target.value)} data-testid="project-rate" /></Field>
+          : <Field label="Contract value (AED) *"><input type="number" min={0} value={f.contractValue} onChange={e => set('contractValue')(e.target.value)} data-testid="project-value" /></Field>}
+        <Field label="Cost budget (AED)" hint="Labour you expect to spend"><input type="number" min={0} value={f.budgetCost} onChange={e => set('budgetCost')(e.target.value)} /></Field>
+      </div>
+    </Drawer>
+  )
+}
+
+export function ServerTimeNew({ projectId }: { projectId?: string }) {
+  const { busy, serverAct, closeDrawer } = useApp()
+  const d = useProjects()
+  const open = (d?.rows ?? []).filter(p => p.actions.includes('log_time'))
+  const [f, setF] = useState({ projectId: projectId ?? '', taskId: '', empId: '', date: today(), hours: '8', billable: true, note: '' })
+  const pid = f.projectId || open[0]?.id || ''
+  const tasks = (d?.tasks ?? []).filter(t => t.projectId === pid && t.status !== 'Done')
+  const ready = pid && f.empId && Number(f.hours) > 0 && Number(f.hours) <= 16 && f.date && f.date <= today()
+  const save = () => void serverAct(() => logTimeOnServer({ ...f, projectId: pid, taskId: f.taskId || undefined }), `${f.hours} hours logged.`).then(r => { if (r) closeDrawer() })
+  return (
+    <Drawer title="Log time" subtitle="Hours worked on a project. Billable hours on time and materials jobs are invoiced from the project."
+      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="time-save">Save</Btn></Actions>}>
+      {d && !open.length ? <p className="muted" data-testid="time-none">There is no open project to log time against.</p> : <div className="form-grid">
+        <Field label="Project *"><select value={pid} onChange={e => setF({ ...f, projectId: e.target.value, taskId: '' })} data-testid="time-project">{open.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
+        <Field label="Task"><select value={f.taskId} onChange={e => setF({ ...f, taskId: e.target.value })} data-testid="time-task"><option value="">General</option>{tasks.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>
+        <Field label="Person *"><select value={f.empId} onChange={e => setF({ ...f, empId: e.target.value })} data-testid="time-emp"><option value="">Choose…</option>{(d?.employees ?? []).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+        <Field label="Date *"><input type="date" max={today()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} data-testid="time-date" /></Field>
+        <Field label="Hours *"><input type="number" min={0} max={16} step={0.5} value={f.hours} onChange={e => setF({ ...f, hours: e.target.value })} data-testid="time-hours" /></Field>
+        <Field label="Billable"><select value={f.billable ? 'y' : 'n'} onChange={e => setF({ ...f, billable: e.target.value === 'y' })} data-testid="time-billable"><option value="y">Billable to the customer</option><option value="n">Internal</option></select></Field>
+        <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="What was done" /></Field>
+      </div>}
+    </Drawer>
+  )
+}
+
+export function ServerTasksPage() {
+  const { busy, serverAct, openDrawer } = useApp()
+  const d = useProjects()
+  const t0 = today()
+  const openProjects = (d?.rows ?? []).filter(p => p.actions.includes('add_task'))
+  const tasks = (d?.tasks ?? []).filter(t => (d?.rows ?? []).find(p => p.id === t.projectId)?.status === 'Open')
+  const cols = ['To do', 'In progress', 'Done'] as const
+  const [nt, setNt] = useState<null | { projectId: string; title: string; empId: string; due: string; est: string }>(null)
+  const addNew = () => { if (nt) void serverAct(() => projectTaskOnServer(nt.projectId, { title: nt.title, empId: nt.empId || undefined, due: nt.due, estHours: nt.est || '0' }), r => `Task ${r.no} added.`).then(r => { if (r) setNt(null) }) }
+  return (
+    <div>
+      <PageHeader title="Tasks" subtitle={<span className="muted">Work on open projects, by status. Move a card when the work moves.</span>}
+        actions={openProjects.length && !nt ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setNt({ projectId: openProjects[0]!.id, title: '', empId: '', due: addDays(t0, 7), est: '' })} data-testid="task-new">New task</Btn> : undefined} />
+      {d && d.canCreate && !openProjects.length && <p className="small muted" data-testid="task-no-projects">Tasks belong to an open project. Start one in Projects first.</p>}
+      {nt && <Section title="New task" className="card pad">
+        <div className="form-grid">
+          <Field label="Project *"><select value={nt.projectId} onChange={e => setNt({ ...nt, projectId: e.target.value })} data-testid="nt-project">{openProjects.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
+          <Field label="Task *" wide><input value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} placeholder="e.g. Second-fix wiring, block B" data-testid="nt-title" /></Field>
+          <Field label="Assigned to"><select value={nt.empId} onChange={e => setNt({ ...nt, empId: e.target.value })} data-testid="nt-emp"><option value="">Unassigned</option>{(d?.employees ?? []).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+          <Field label="Due *"><input type="date" value={nt.due} onChange={e => setNt({ ...nt, due: e.target.value })} /></Field>
+          <Field label="Estimated hours"><input type="number" min={0} value={nt.est} onChange={e => setNt({ ...nt, est: e.target.value })} /></Field>
+        </div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || !nt.title.trim() || !nt.due} onClick={addNew} data-testid="nt-save">Add task</Btn><Btn variant="ghost" onClick={() => setNt(null)}>Cancel</Btn></div>
+      </Section>}
+      <div className="kanban" data-testid="task-board">
+        {cols.map(c => <div key={c} className="kanban-col"><h4>{c} <span className="muted">{tasks.filter(t => t.status === c).length}</span></h4>
+          {tasks.filter(t => t.status === c).sort((a, b) => a.due.localeCompare(b.due)).map(t => {
+            const pr = d!.rows.find(p => p.id === t.projectId)!
+            const late = t.status !== 'Done' && t.due < t0
+            return <div key={t.id} className={cx('kanban-card', late && 'late')} data-testid={`task-${t.no}`}>
+              <button className="link small" onClick={() => openDrawer({ kind: 'project', id: pr.id })}>{pr.no} · {pr.name}</button>
+              <b>{t.title}</b>
+              <span className="muted small">{t.empName ?? 'Unassigned'} · due {fmtDate(t.due)}{late ? ' · late' : ''}</span>
+              <span className="muted small">{n(t.hours)} h logged{n(t.estHours) ? ` of ${n(t.estHours)} estimated` : ''}</span>
+              {d!.canCreate && <div className="kanban-move">{cols.filter(x => x !== c).map(x => <button key={x} className="link small" disabled={busy} onClick={() => void serverAct(() => taskStatusOnServer(t.id, x), `${t.title}: ${x.toLowerCase()}.`)} data-testid={`move-${t.no}-${x}`}>→ {x}</button>)}</div>}
+            </div>
+          })}
+        </div>)}
+      </div>
+    </div>
+  )
+}
+
+export function ServerTimesheetsPage() {
+  const { openDrawer } = useApp()
+  const d = useProjects()
+  const t0 = today()
+  const [from, setFrom] = useState(addDays(weekStart(t0), -7))
+  const [emp, setEmp] = useState('')
+  const entries = (d?.entries ?? []).filter(t => t.date >= from && (!emp || t.empId === emp))
+  const cost = !!d?.seesCost
+  const rows: Row[] = entries.map(t => ({ _id: t.id, date: t.date, emp: t.empName, project: d!.rows.find(p => p.id === t.projectId)?.name ?? '', task: t.taskTitle ?? '', hours: n(t.hours),
+    billable: t.billable ? 'Billable' : 'Internal', cost: n(t.hours) * n(t.hourly), billed: t.invoiceNo ?? '', _p: t.projectId }))
+  const total = entries.reduce((s, t) => s + n(t.hours), 0), bill = entries.filter(t => t.billable).reduce((s, t) => s + n(t.hours), 0)
+  const canLog = (d?.rows ?? []).some(p => p.actions.includes('log_time'))
+  return (
+    <div>
+      <PageHeader title="Timesheets" subtitle={<span className="muted">Hours people spend on projects. Billable hours on time and materials jobs are invoiced from the project.</span>}
+        actions={canLog ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'time-new' })} data-testid="time-new">Log time</Btn> : undefined} />
+      <div className="kpis kpis-4">
+        <Kpi testid="ts-hours" label="Hours logged" value={String(Math.round(total * 10) / 10)} sub={`Since ${fmtDate(from)}`} icon={<Clock size={18} />} />
+        <Kpi label="Billable" value={total ? `${Math.round(bill / total * 100)}%` : '—'} sub={`${Math.round(bill * 10) / 10} hours`} tone="green" icon={<Receipt size={18} />} />
+        {cost && <Kpi label="Labour cost" value={fmtAEDShort(rows.reduce((s, r) => s + Number(r.cost), 0))} sub="At each person's hourly cost" tone="navy" icon={<FolderKanban size={18} />} />}
+      </div>
+      <div className="toolbar slim">
+        <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="ts-from" /></Field>
+        <Field label="Person"><select value={emp} onChange={e => setEmp(e.target.value)}><option value="">Everyone</option>{[...new Map((d?.entries ?? []).map(t => [t.empId, t.empName]))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
+      </div>
+      <div className="card table-card" data-testid="ts-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._p) })} empty={<EmptyState title={d ? 'No time logged in this period' : 'Loading…'} />}
+        cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'emp', label: 'Person' }, { key: 'project', label: 'Project' }, { key: 'task', label: 'Task' }, { key: 'hours', label: 'Hours', type: 'num', total: true }, { key: 'billable', label: 'Type' },
+          ...(cost ? [{ key: 'cost', label: 'Cost', type: 'aed' as const, total: true }] : []), { key: 'billed', label: 'Invoice' }]} /></div>
+    </div>
+  )
+}

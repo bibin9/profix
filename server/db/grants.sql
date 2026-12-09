@@ -60,3 +60,5 @@ REVOKE UPDATE, DELETE ON opening_batch FROM profix_app;
 REVOKE UPDATE, DELETE ON fixed_asset, asset_depreciation, asset_disposal FROM profix_app;
 REVOKE DELETE ON portal_access FROM profix_app;
 REVOKE DELETE ON appraisal_cycle, appraisal FROM profix_app;
+REVOKE DELETE ON project, project_task, time_entry FROM profix_app;
+REVOKE UPDATE, DELETE ON project_bill FROM profix_app;
