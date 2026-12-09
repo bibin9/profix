@@ -1,0 +1,390 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import { withCompany, type Tx } from '../db.js'
+import { audit } from '../audit.js'
+import { can, requirePerm, requireBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
+import { nextDocNo, nextCode } from '../numbering.js'
+import { today } from '../stock.js'
+import { me } from '../app.js'
+
+/* CRM on the server (same rules as the screens, src/lib/crm.ts): contacts at customers and suppliers, campaigns sent to
+   the contacts who agreed to marketing, leads kept apart from customers until converted (conversion makes the customer,
+   the contact and, if asked, a deal, and moves the lead's open follow-ups to them), and tasks, calls and meetings about a
+   lead, a customer or a deal. Viewing needs CRM view; adding and editing CRM create; converting a lead CRM post. */
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
+const emailOk = (e: string) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+const LEAD_STATUSES = ['New', 'Contacted', 'Qualified', 'Unqualified', 'Converted'] as const
+const view = (p: Principal) => requirePerm(p, 'crm', 'view')
+const edit = (p: Principal) => { if (!can(p, 'crm', 'create')) throw forbidden('Your role cannot change CRM records.') }
+
+const CONTACT = `c.id, c.name, p.kind AS "partyType", c.party_id AS "partyId", c.role, c.email, c.phone, c.is_primary AS primary, c.opt_in AS "optIn", to_char(c.last_contact,'YYYY-MM-DD') AS "lastContact", c.note`
+const CAMPAIGN = `id, doc_no AS no, name, channel, to_char(start_date,'YYYY-MM-DD') AS start, to_char(end_date,'YYYY-MM-DD') AS "end", budget::float AS budget, spent::float AS spent, stages, cities, message,
+  to_char(sent_on,'YYYY-MM-DD') AS "sentOn", reached, created_by AS by`
+const LEAD = `id, doc_no AS no, name, company, designation, email, phone, city, industry, source, status, rating, owner, assigned_by AS "assignedBy", est_value::float AS "estValue", campaign_id AS "campaignId", notes,
+  to_char(created,'YYYY-MM-DD') AS created, to_char(last_activity,'YYYY-MM-DD') AS "lastActivity", disqualify_reason AS "disqualifyReason", to_char(converted_on,'YYYY-MM-DD') AS "convertedOn",
+  customer_id AS "customerId", contact_id AS "contactId", deal_id AS "dealId", version`
+const ACTIVITY = `id, doc_no AS no, type, subject, to_char(due,'YYYY-MM-DD') AS due, time, owner, priority, status, rel_kind AS "relKind", rel_id AS "relId", direction, minutes, location, notes, outcome,
+  to_char(done_on,'YYYY-MM-DD') AS "doneOn", to_char(created,'YYYY-MM-DD') AS created, created_by AS by`
+const contactById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${CONTACT} FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id WHERE c.company_id=$1 AND c.id=$2`, [companyId, id])).rows[0]
+const leadById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${LEAD} FROM crm_lead WHERE company_id=$1 AND id=$2`, [companyId, id])).rows[0] as Lead | undefined
+const activityById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${ACTIVITY} FROM crm_activity WHERE company_id=$1 AND id=$2`, [companyId, id])).rows[0] as Act | undefined
+interface Lead { id: string; no: string; name: string; company: string; email: string; phone: string; city: string; industry: string; source: string; status: typeof LEAD_STATUSES[number]; owner: string; designation: string; estValue: number; lastActivity: string | null; convertedOn: string | null; version: number }
+interface Act { id: string; no: string; type: 'Task' | 'Call' | 'Meeting'; status: string; relKind: 'lead' | 'customer' | 'deal'; relId: string; owner: string; priority: string }
+
+/** Make a contact the company's main one: the others stop being main, and the company record shows its name and details. */
+async function makeMain(tx: Tx, companyId: string, contactId: string) {
+  const c = (await tx.query<{ party_id: string; name: string; email: string; phone: string }>('SELECT party_id, name, email, phone FROM crm_contact WHERE company_id=$1 AND id=$2', [companyId, contactId])).rows[0]!
+  await tx.query('UPDATE crm_contact SET is_primary = (id = $3), version=version+1 WHERE company_id=$1 AND party_id=$2 AND (is_primary OR id = $3)', [companyId, c.party_id, contactId])
+  await tx.query(`UPDATE party SET contact=$3, phone=CASE WHEN $4 <> '' THEN $4 ELSE phone END, email=CASE WHEN $5 <> '' THEN $5 ELSE email END, version=version+1 WHERE company_id=$1 AND id=$2`,
+    [companyId, c.party_id, c.name, c.phone, c.email])
+}
+async function insertContact(tx: Tx, p: Principal, b: { name: string; partyId: string; role: string; email: string; phone: string; optIn: boolean; primary?: boolean; lastContact?: string | null }) {
+  if (b.email && (await tx.query('SELECT 1 FROM crm_contact WHERE company_id=$1 AND lower(email)=lower($2)', [p.companyId, b.email])).rowCount) throw conflict(`${b.email} is already a contact.`)
+  const id = randomUUID()
+  await tx.query(`INSERT INTO crm_contact (company_id, id, name, party_id, role, email, phone, opt_in, last_contact, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [p.companyId, id, b.name, b.partyId, b.role, b.email, b.phone, b.optIn, b.lastContact ?? null, p.userId])
+  const first = !(await tx.query('SELECT 1 FROM crm_contact WHERE company_id=$1 AND party_id=$2 AND id <> $3', [p.companyId, b.partyId, id])).rowCount
+  if (b.primary || first) await makeMain(tx, p.companyId, id)
+  return id
+}
+/** Something happened with a lead, customer or deal: the lead is contacted; the customer's main contact was last spoken to then. */
+async function touch(tx: Tx, companyId: string, kind: Act['relKind'], id: string, on: string) {
+  if (kind === 'lead') await tx.query(`UPDATE crm_lead SET last_activity=$3, status=CASE WHEN status='New' THEN 'Contacted' ELSE status END, version=version+1 WHERE company_id=$1 AND id=$2`, [companyId, id, on])
+  const cid = kind === 'customer' ? id : kind === 'deal' ? (await tx.query<{ customer_id: string }>('SELECT customer_id FROM deal WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]?.customer_id : undefined
+  if (cid) await tx.query('UPDATE crm_contact SET last_contact=$3 WHERE company_id=$1 AND party_id=$2 AND is_primary', [companyId, cid, on])
+}
+
+const LeadIn = z.object({
+  name: z.string().trim().max(120).default(''), company: z.string().trim().max(160).default(''), designation: z.string().trim().max(80).default(''), email: z.string().trim().max(120).default(''),
+  phone: z.string().trim().max(40).default(''), city: z.string().trim().max(60).default(''), industry: z.string().trim().max(60).default(''), source: z.string().trim().min(1, 'Choose where the lead came from.').max(60),
+  rating: z.enum(['Hot', 'Warm', 'Cold']).default('Warm'), owner: z.string().trim().max(80).default(''), assignedBy: z.string().trim().max(200).nullish(), estValue: z.number().min(0, 'The estimated value cannot be negative.').max(1e12).default(0),
+  campaignId: z.string().nullish(), notes: z.string().trim().max(2000).nullish(),
+})
+const ActIn = z.object({
+  type: z.enum(['Task', 'Call', 'Meeting']), subject: z.string().trim().max(200).default(''), due: z.string().default(''), time: z.string().regex(/^\d{2}:\d{2}$/).or(z.literal('')).nullish(), owner: z.string().trim().max(80).default(''),
+  priority: z.enum(['High', 'Normal', 'Low']).default('Normal'), related: z.object({ kind: z.enum(['lead', 'customer', 'deal']), id: z.string().default('') }), direction: z.enum(['Outbound', 'Inbound']).nullish(),
+  minutes: z.number().int().nullish(), location: z.string().trim().max(200).nullish(), notes: z.string().trim().max(2000).nullish(), done: z.boolean().default(false), outcome: z.string().trim().max(500).nullish(),
+})
+
+export async function crmPlusRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  /* ---------------- contacts ---------------- */
+  app.get('/contacts', async req => {
+    const p = me(req); view(p)
+    return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${CONTACT} FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id WHERE c.company_id=$1 ORDER BY c.name`, [p.companyId])).rows)
+  })
+  app.post('/contacts', async req => {
+    const p = me(req); edit(p)
+    const b = z.object({ name: z.string().trim().max(120).default(''), partyId: z.string().default(''), role: z.string().trim().max(80).default(''), email: z.string().trim().max(120).default(''), phone: z.string().trim().max(40).default(''),
+      optIn: z.boolean().default(false), primary: z.boolean().default(false) }).parse(req.body)
+    if (!b.name) throw badRequest('Enter the contact\'s name.')
+    if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number.')
+    if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
+    return withCompany(db, p.companyId, async tx => {
+      if (!(await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND id=$2', [p.companyId, b.partyId])).rowCount) throw badRequest('Choose the company they work for.')
+      const id = await insertContact(tx, p, b)
+      await audit(tx, p, 'create', 'contact', id, null, { name: b.name, partyId: b.partyId }, req.ip)
+      return contactById(tx, p.companyId, id)
+    })
+  })
+  app.post('/contacts/:id/primary', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    return withCompany(db, p.companyId, async tx => {
+      if (!(await contactById(tx, p.companyId, id))) throw notFound('Contact')
+      await makeMain(tx, p.companyId, id)
+      await audit(tx, p, 'main_contact', 'contact', id, null, null, req.ip)
+      return contactById(tx, p.companyId, id)
+    })
+  })
+  app.post('/contacts/:id/opt-in', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    const b = z.object({ on: z.boolean() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const r = await tx.query('UPDATE crm_contact SET opt_in=$3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.on])
+      if (!r.rowCount) throw notFound('Contact')
+      await audit(tx, p, b.on ? 'opt_in' : 'opt_out', 'contact', id, null, null, req.ip)
+      return contactById(tx, p.companyId, id)
+    })
+  })
+  app.post('/contacts/:id/touch', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    const b = z.object({ note: z.string().trim().max(500).default('') }).parse(req.body)
+    if (!b.note) throw badRequest('Say what was discussed.')
+    return withCompany(db, p.companyId, async tx => {
+      const r = await tx.query('UPDATE crm_contact SET last_contact=$3, note=$4, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, today(), b.note])
+      if (!r.rowCount) throw notFound('Contact')
+      await audit(tx, p, 'contacted', 'contact', id, null, { note: b.note }, req.ip)
+      return contactById(tx, p.companyId, id)
+    })
+  })
+
+  /* ---------------- campaigns ---------------- */
+  app.get('/campaigns', async req => {
+    const p = me(req); view(p)
+    return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${CAMPAIGN} FROM crm_campaign WHERE company_id=$1 ORDER BY start_date, doc_no`, [p.companyId])).rows)
+  })
+  app.post('/campaigns', async req => {
+    const p = me(req); edit(p)
+    const b = z.object({ name: z.string().trim().max(160).default(''), channel: z.enum(['Email', 'WhatsApp', 'Exhibition', 'Social media', 'Event']), start: z.string().default(''), end: z.string().default(''),
+      budget: z.number().min(0, 'Enter the budget.').max(1e12).default(0), stages: z.array(z.enum(['Lead', 'Qualified', 'Customer', 'Inactive'])).max(4).default([]), cities: z.array(z.string().trim().max(60)).max(30).default([]),
+      message: z.string().trim().max(2000).default('') }).parse(req.body)
+    if (!b.name) throw badRequest('Name the campaign.')
+    if (!dateStr.safeParse(b.start).success || !dateStr.safeParse(b.end).success || b.end < b.start) throw badRequest('The end date must be on or after the start date.')
+    return withCompany(db, p.companyId, async tx => {
+      const id = randomUUID(), no = await nextDocNo(tx, p.companyId, 'CMP', today())
+      await tx.query(`INSERT INTO crm_campaign (company_id, id, doc_no, name, channel, start_date, end_date, budget, stages, cities, message, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [p.companyId, id, no, b.name, b.channel, b.start, b.end, round2(b.budget), b.stages, b.cities.filter(Boolean), b.message, p.userId])
+      await audit(tx, p, 'create', 'campaign', id, null, { no, name: b.name, channel: b.channel }, req.ip)
+      return (await tx.query(`SELECT ${CAMPAIGN} FROM crm_campaign WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+    })
+  })
+  /** Email or WhatsApp to everyone in its audience, once, while it runs (the message itself is sent by the mail or WhatsApp service). */
+  app.post('/campaigns/:id/send', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    return withCompany(db, p.companyId, async tx => {
+      const c = (await tx.query<{ no: string; channel: string; start: string; end: string; sentOn: string | null; message: string; stages: string[]; cities: string[] }>(`SELECT ${CAMPAIGN} FROM crm_campaign WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+      if (!c) throw notFound('Campaign')
+      if (c.channel !== 'Email' && c.channel !== 'WhatsApp') throw badRequest(`A ${c.channel.toLowerCase()} campaign is not sent from here. Record its enquiries as they come.`)
+      if (c.sentOn) throw conflict(`${c.no} was already sent on ${c.sentOn}.`)
+      const t = today()
+      if (t < c.start || t > c.end) throw badRequest('Send it while the campaign is running, between its start and end dates.')
+      if (!c.message.trim()) throw badRequest('Write the message first.')
+      const to = (await tx.query<{ id: string }>(`SELECT c.id FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id
+          WHERE c.company_id=$1 AND p.kind='customer' AND c.opt_in AND (cardinality($2::text[]) = 0 OR p.stage = ANY($2)) AND (cardinality($3::text[]) = 0 OR p.city = ANY($3))
+            AND (CASE WHEN $4 = 'Email' THEN c.email <> '' ELSE c.phone <> '' END)`, [p.companyId, c.stages, c.cities, c.channel])).rows
+      if (!to.length) throw badRequest('Nobody in the audience: check the stages and cities, and that contacts agreed to marketing.')
+      const r = await tx.query(`UPDATE crm_campaign SET sent_on=$3, reached=$4, version=version+1 WHERE company_id=$1 AND id=$2 AND sent_on IS NULL`, [p.companyId, id, t, to.length])
+      if (!r.rowCount) throw conflict(`${c.no} was already sent.`)
+      await tx.query('UPDATE crm_contact SET last_contact=$3 WHERE company_id=$1 AND id = ANY($2)', [p.companyId, to.map(x => x.id), t])
+      await audit(tx, p, 'send', 'campaign', id, null, { channel: c.channel, reached: to.length }, req.ip)
+      return (await tx.query(`SELECT ${CAMPAIGN} FROM crm_campaign WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+    })
+  })
+  app.post('/campaigns/:id/spend', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    const b = z.object({ amount: z.number() }).parse(req.body)
+    if (!(b.amount > 0)) throw badRequest('Enter an amount above zero.')
+    return withCompany(db, p.companyId, async tx => {
+      const r = await tx.query('UPDATE crm_campaign SET spent = spent + $3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, round2(b.amount)])
+      if (!r.rowCount) throw notFound('Campaign')
+      await audit(tx, p, 'spend', 'campaign', id, null, { amount: round2(b.amount) }, req.ip)
+      return (await tx.query(`SELECT ${CAMPAIGN} FROM crm_campaign WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+    })
+  })
+
+  /* ---------------- leads ---------------- */
+  app.get('/leads', async req => {
+    const p = me(req); view(p)
+    return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${LEAD} FROM crm_lead WHERE company_id=$1 ORDER BY created, doc_no`, [p.companyId])).rows)
+  })
+  const checkLead = async (tx: Tx, p: Principal, b: z.infer<typeof LeadIn>, id?: string) => {
+    if (!b.name) throw badRequest('Enter the person\'s name.')
+    if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number, so the lead can be reached.')
+    if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
+    if (b.email) {
+      const dup = (await tx.query<{ no: string; name: string }>(`SELECT doc_no AS no, name FROM crm_lead WHERE company_id=$1 AND lower(email)=lower($2) AND status <> 'Converted' AND id <> coalesce($3, '')`, [p.companyId, b.email, id ?? null])).rows[0]
+      if (dup) throw conflict(`${b.email} is already lead ${dup.no} (${dup.name}).`)
+      if (!id) {
+        const con = (await tx.query<{ party: string }>(`SELECT p.name AS party FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id WHERE c.company_id=$1 AND lower(c.email)=lower($2)`, [p.companyId, b.email])).rows[0]
+        if (con) throw conflict(`${b.email} is already a contact at ${con.party}. Add a deal for them instead.`)
+      }
+    }
+    if (b.campaignId && !(await tx.query('SELECT 1 FROM crm_campaign WHERE company_id=$1 AND id=$2', [p.companyId, b.campaignId])).rowCount) throw badRequest('Choose the campaign.')
+  }
+  app.post('/leads', async req => {
+    const p = me(req); edit(p)
+    const b = LeadIn.parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      await checkLead(tx, p, b)
+      const id = randomUUID(), t = today(), no = await nextDocNo(tx, p.companyId, 'LD', t)
+      await tx.query(`INSERT INTO crm_lead (company_id, id, doc_no, name, company, designation, email, phone, city, industry, source, rating, owner, assigned_by, est_value, campaign_id, notes, created, created_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+        [p.companyId, id, no, b.name, b.company, b.designation, b.email, b.phone, b.city, b.industry, b.source, b.rating, b.owner || 'Unassigned', b.assignedBy || null, round2(b.estValue), b.campaignId || null, b.notes || null, t, p.userId])
+      await audit(tx, p, 'create', 'lead', id, null, { no, name: b.name, source: b.source, owner: b.owner || 'Unassigned' }, req.ip)
+      return leadById(tx, p.companyId, id)
+    })
+  })
+  app.put('/leads/:id', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    const b = LeadIn.extend({ version: z.number().int() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const l = await leadById(tx, p.companyId, id)
+      if (!l) throw notFound('Lead')
+      if (l.status === 'Converted') throw conflict(`${l.no} has been converted. Edit the customer instead.`)
+      await checkLead(tx, p, b, id)
+      const r = await tx.query(`UPDATE crm_lead SET name=$3, company=$4, designation=$5, email=$6, phone=$7, city=$8, industry=$9, source=$10, rating=$11, owner=$12, est_value=$13, campaign_id=$14, notes=$15, version=version+1
+        WHERE company_id=$1 AND id=$2 AND version=$16 AND status <> 'Converted'`,
+        [p.companyId, id, b.name, b.company, b.designation, b.email, b.phone, b.city, b.industry, b.source, b.rating, b.owner || 'Unassigned', round2(b.estValue), b.campaignId || null, b.notes || null, b.version])
+      if (!r.rowCount) throw conflict('Someone else changed this lead. Reload and try again.')
+      await audit(tx, p, 'update', 'lead', id, null, { name: b.name }, req.ip)
+      return leadById(tx, p.companyId, id)
+    })
+  })
+  app.post('/leads/:id/status', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    const b = z.object({ status: z.enum(LEAD_STATUSES), reason: z.string().trim().max(300).default('') }).parse(req.body)
+    if (b.status === 'Converted') throw badRequest('Use Convert to turn the lead into a customer.')
+    if (b.status === 'Unqualified' && !b.reason) throw badRequest('Say why the lead is not qualified.')
+    return withCompany(db, p.companyId, async tx => {
+      const l = await leadById(tx, p.companyId, id)
+      if (!l) throw notFound('Lead')
+      const r = await tx.query(`UPDATE crm_lead SET status=$3, disqualify_reason=$4, version=version+1 WHERE company_id=$1 AND id=$2 AND status <> 'Converted'`, [p.companyId, id, b.status, b.status === 'Unqualified' ? b.reason : null])
+      if (!r.rowCount) throw conflict(`${l.no} has been converted.`)
+      await audit(tx, p, 'status', 'lead', id, { status: l.status }, { status: b.status, reason: b.reason || undefined }, req.ip)
+      return leadById(tx, p.companyId, id)
+    })
+  })
+  /** The customer (new or existing), the person as its contact, a deal if asked; the lead's open follow-ups move to the deal or the customer. */
+  app.post('/leads/:id/convert', async req => {
+    const p = me(req)
+    requirePerm(p, 'crm', 'post')
+    const { id } = req.params as { id: string }
+    const b = z.object({ customerId: z.string().nullish(), deal: z.object({ title: z.string().trim().max(200).default(''), amount: z.number().min(0).max(1e12), stage: z.enum(['Lead', 'Qualified', 'Proposal', 'Negotiation']),
+      expectedClose: dateStr, wh: z.string().nullish() }).nullish() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const l = await leadById(tx, p.companyId, id)
+      if (!l) throw notFound('Lead')
+      if (l.status === 'Converted') throw conflict(`${l.no} was already converted on ${l.convertedOn}. A duplicate customer was blocked.`)
+      if (l.status === 'Unqualified') throw conflict(`${l.no} is marked unqualified. Reopen it first.`)
+      const t = today()
+      let customer: { id: string; name: string }
+      if (b.customerId) {
+        const c = (await tx.query<{ id: string; name: string }>(`SELECT id, name FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])).rows[0]
+        if (!c) throw badRequest('Choose the customer.')
+        customer = c
+      } else {
+        if (!can(p, 'crm', 'create') && !can(p, 'sales', 'create')) throw forbidden('Your role cannot create customers.')
+        const name = (l.company || l.name).trim()
+        const same = (await tx.query<{ name: string; code: string }>(`SELECT name, code FROM party WHERE company_id=$1 AND kind='customer' AND lower(name)=lower($2)`, [p.companyId, name])).rows[0]
+        if (same) throw conflict(`${same.name} is already a customer (${same.code}). Choose it as the existing customer.`)
+        const cid = randomUUID(), code = await nextCode(tx, p.companyId, 'CUSTOMER', 'C')
+        await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage) VALUES ($1,$2,'customer',$3,$4,$5,$6,$7,$8,30,'Qualified')`,
+          [p.companyId, cid, code, name, l.name, l.phone, l.email, l.city || 'Dubai'])
+        await audit(tx, p, 'create', 'customer', cid, null, { code, name, fromLead: l.no }, req.ip)
+        customer = { id: cid, name }
+      }
+      const known = l.email ? (await tx.query<{ id: string }>('SELECT id FROM crm_contact WHERE company_id=$1 AND lower(email)=lower($2)', [p.companyId, l.email])).rows[0] : undefined
+      const contactId = known?.id ?? await insertContact(tx, p, { name: l.name, partyId: customer.id, role: l.designation, email: l.email, phone: l.phone, optIn: true, lastContact: l.lastActivity })
+      let dealId: string | null = null, dealNo: string | null = null
+      if (b.deal) {
+        if (!(b.deal.amount > 0)) throw badRequest('Enter the estimated amount.')
+        let wh: string | null = null
+        if (b.deal.wh) {
+          const w = (await tx.query<{ id: string; branch_id: string }>('SELECT id, branch_id FROM warehouse WHERE company_id=$1 AND id=$2', [p.companyId, b.deal.wh])).rows[0]
+          if (!w) throw badRequest('Choose one of the stores.')
+          requireBranch(p, w.branch_id); wh = w.id
+        }
+        dealId = randomUUID(); dealNo = await nextDocNo(tx, p.companyId, 'DEAL', t)
+        await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'',$13)`,
+          [p.companyId, dealId, dealNo, b.deal.title || `${customer.name}: ${l.company || l.name}`, customer.id, l.owner || 'Unassigned', b.deal.stage, t, b.deal.expectedClose, wh, round2(b.deal.amount), l.source, p.userId])
+        await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, dealId, t, b.deal.stage, p.userId])
+        await audit(tx, p, 'create', 'deal', dealId, null, { docNo: dealNo, fromLead: l.no }, req.ip)
+      }
+      await tx.query(`UPDATE crm_activity SET rel_kind=$4, rel_id=$5, version=version+1 WHERE company_id=$1 AND rel_kind='lead' AND rel_id=$2 AND status=$3`, [p.companyId, id, 'Open', dealId ? 'deal' : 'customer', dealId ?? customer.id])
+      const r = await tx.query(`UPDATE crm_lead SET status='Converted', converted_on=$3, customer_id=$4, contact_id=$5, deal_id=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status NOT IN ('Converted','Unqualified')`,
+        [p.companyId, id, t, customer.id, contactId, dealId])
+      if (!r.rowCount) throw conflict(`${l.no} has moved on. Reload and try again.`)
+      await audit(tx, p, 'convert', 'lead', id, { status: l.status }, { customerId: customer.id, dealNo }, req.ip)
+      return { lead: await leadById(tx, p.companyId, id), customerId: customer.id, contactId, dealId, dealNo }
+    })
+  })
+
+  /* ---------------- tasks, calls and meetings ---------------- */
+  app.get('/activities', async req => {
+    const p = me(req); view(p)
+    return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${ACTIVITY} FROM crm_activity WHERE company_id=$1 ORDER BY due, doc_no`, [p.companyId])).rows)
+  })
+  const checkAct = async (tx: Tx, p: Principal, b: z.infer<typeof ActIn>, on: string) => {
+    if (!b.subject) throw badRequest('Give the activity a subject, such as "Call about the BOQ".')
+    if (!dateStr.safeParse(b.due).success) throw badRequest('Choose the date.')
+    const rel = b.related
+    const ok = rel.id && (rel.kind === 'lead' ? (await tx.query('SELECT 1 FROM crm_lead WHERE company_id=$1 AND id=$2', [p.companyId, rel.id])).rowCount
+      : rel.kind === 'deal' ? (await tx.query('SELECT 1 FROM deal WHERE company_id=$1 AND id=$2', [p.companyId, rel.id])).rowCount
+        : (await tx.query(`SELECT 1 FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, rel.id])).rowCount)
+    if (!ok) throw badRequest('Choose the lead, customer or deal it is about.')
+    if (rel.kind === 'lead' && (await tx.query(`SELECT 1 FROM crm_lead WHERE company_id=$1 AND id=$2 AND status='Converted'`, [p.companyId, rel.id])).rowCount)
+      throw badRequest('This lead is converted: add the follow-up on the customer or the deal.')
+    if (b.minutes != null && b.minutes < 0) throw badRequest('Minutes cannot be negative.')
+    if (b.done && b.due > on) throw badRequest('A completed activity cannot be dated in the future.')
+    return { direction: b.type === 'Call' ? b.direction ?? 'Outbound' : null, minutes: b.type === 'Task' ? null : b.minutes ?? null, location: b.type === 'Meeting' ? b.location || null : null }
+  }
+  app.post('/activities', async req => {
+    const p = me(req); edit(p)
+    const b = ActIn.parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const t = today()
+      const x = await checkAct(tx, p, b, t)
+      const id = randomUUID(), no = await nextDocNo(tx, p.companyId, 'ACT', t)
+      await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, time, owner, priority, status, rel_kind, rel_id, direction, minutes, location, notes, outcome, done_on, created, created_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+        [p.companyId, id, no, b.type, b.subject, b.due, b.time || null, b.owner || 'Unassigned', b.priority, b.done ? 'Done' : 'Open', b.related.kind, b.related.id, x.direction, x.minutes, x.location, b.notes || null,
+          b.done ? b.outcome || null : null, b.done ? b.due : null, t, p.userId])
+      if (b.done) await touch(tx, p.companyId, b.related.kind, b.related.id, b.due)
+      await audit(tx, p, b.done ? 'log' : 'schedule', 'activity', id, null, { no, type: b.type, subject: b.subject }, req.ip)
+      return activityById(tx, p.companyId, id)
+    })
+  })
+  app.put('/activities/:id', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    const b = ActIn.parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const a = await activityById(tx, p.companyId, id)
+      if (!a) throw notFound('Activity')
+      if (a.status !== 'Open') throw conflict(`${a.no} is already ${a.status.toLowerCase()}.`)
+      const x = await checkAct(tx, p, { ...b, done: false }, today())
+      const r = await tx.query(`UPDATE crm_activity SET subject=$3, due=$4, time=$5, owner=$6, priority=$7, rel_kind=$8, rel_id=$9, direction=$10, minutes=$11, location=$12, notes=$13, version=version+1
+        WHERE company_id=$1 AND id=$2 AND status='Open'`, [p.companyId, id, b.subject, b.due, b.time || null, b.owner || 'Unassigned', b.priority, b.related.kind, b.related.id, x.direction, x.minutes, x.location, b.notes || null])
+      if (!r.rowCount) throw conflict(`${a.no} has moved on. Reload and try again.`)
+      await audit(tx, p, 'update', 'activity', id, null, { subject: b.subject }, req.ip)
+      return activityById(tx, p.companyId, id)
+    })
+  })
+  /** Done, with what came of it; and the next follow-up booked in the same step if asked. */
+  app.post('/activities/:id/complete', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    const b = z.object({ outcome: z.string().trim().max(500).default(''), followUp: z.object({ type: z.enum(['Task', 'Call', 'Meeting']), subject: z.string().trim().max(200), due: dateStr }).nullish() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const a = await activityById(tx, p.companyId, id)
+      if (!a) throw notFound('Activity')
+      if (a.status !== 'Open') throw conflict(`${a.no} is already ${a.status.toLowerCase()}.`)
+      if (a.type !== 'Task' && !b.outcome) throw badRequest(`Note what came of the ${a.type.toLowerCase()}.`)
+      const t = today()
+      const r = await tx.query(`UPDATE crm_activity SET status='Done', done_on=$3, outcome=$4, version=version+1 WHERE company_id=$1 AND id=$2 AND status='Open'`, [p.companyId, id, t, b.outcome || null])
+      if (!r.rowCount) throw conflict(`${a.no} is already done.`)
+      await touch(tx, p.companyId, a.relKind, a.relId, t)
+      let next: unknown = null
+      if (b.followUp?.subject) {
+        const nid = randomUUID(), no = await nextDocNo(tx, p.companyId, 'ACT', t)
+        await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, owner, priority, rel_kind, rel_id, direction, minutes, created, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          [p.companyId, nid, no, b.followUp.type, b.followUp.subject, b.followUp.due, a.owner, a.priority, a.relKind, a.relId, b.followUp.type === 'Call' ? 'Outbound' : null, null, t, p.userId])
+        next = await activityById(tx, p.companyId, nid)
+      }
+      await audit(tx, p, 'complete', 'activity', id, null, { outcome: b.outcome }, req.ip)
+      return { activity: await activityById(tx, p.companyId, id), next }
+    })
+  })
+  app.post('/activities/:id/cancel', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    return withCompany(db, p.companyId, async tx => {
+      const a = await activityById(tx, p.companyId, id)
+      if (!a) throw notFound('Activity')
+      const r = await tx.query(`UPDATE crm_activity SET status='Cancelled', version=version+1 WHERE company_id=$1 AND id=$2 AND status='Open'`, [p.companyId, id])
+      if (!r.rowCount) throw conflict(`${a.no} is already ${a.status.toLowerCase()}.`)
+      await audit(tx, p, 'cancel', 'activity', id, null, null, req.ip)
+      return activityById(tx, p.companyId, id)
+    })
+  })
+}

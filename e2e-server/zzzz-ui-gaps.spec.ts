@@ -185,15 +185,15 @@ test('buttons a role cannot use are not shown: finance has no New invoice; sales
 
 test('owner: screens that cannot save on the server yet are left out of the menus, the Transactions hub and the feature list; a link to one says so; Bank Rules stays', async ({ page }) => {
   await signIn(page, 'layla')
-  const gone = [['crm', 'leads', 'Lead'], ['crm', 'activities', 'Task, Call or Meeting'], ['crm', 'campaigns', 'Campaign'], ['crm', 'contacts', 'Contacts']] as const
+  // every one of them is built on the server now (9 Dec); the list stays so a screen hidden later is checked the same way
+  const gone = [] as (readonly [string, string, string])[]
   // built on the server since (9 Dec): back in the menus, the hub and the feature list
-  const back = [['procurement', 'landed-costs'], ['procurement', 'advances'], ['finance', 'customer-advances'], ['finance', 'recurring'], ['finance', 'amortization'], ['hr', 'claims'], ['hr', 'recruitment'], ['projects', 'estimates']] as const
+  const back = [['procurement', 'landed-costs'], ['procurement', 'advances'], ['finance', 'customer-advances'], ['finance', 'recurring'], ['finance', 'amortization'], ['hr', 'claims'], ['hr', 'recruitment'], ['projects', 'estimates'], ['crm', 'leads'], ['crm', 'activities'], ['crm', 'campaigns'], ['crm', 'contacts']] as const
   // no menu entry links to any of them
   await page.goto('/#/transactions')
   await expect(page.locator('[data-testid^="tx-new-"]').first()).toBeVisible()
   for (const [m, p] of gone) await expect(page.locator(`a[href="#/${m}/${p}"]`)).toHaveCount(0)
-  for (const label of ['Campaign']) await expect(page.locator('main').getByText(label, { exact: true })).toHaveCount(0)
-  for (const label of ['Landed Cost', 'Supplier Advance', 'Customer Advance', 'Expense Claim']) await expect(page.locator('main').getByText(label, { exact: true }).first()).toBeVisible()
+  for (const label of ['Campaign', 'Landed Cost', 'Supplier Advance', 'Customer Advance', 'Expense Claim']) await expect(page.locator('main').getByText(label, { exact: true }).first()).toBeVisible()
   // the screens that do save are still there
   await expect(page.locator('main').getByText('Purchase Order', { exact: true }).first()).toBeVisible()
   await shot(page, 'gap-12-transactions-without-demo-only-screens')

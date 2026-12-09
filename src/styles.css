@@ -302,7 +302,7 @@ html.presentation .dt { font-size: 1em; }
 .modal-body p { margin: 0 0 10px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
-.kv dt { color: var(--muted); font-size: .84em; } .kv dd { margin: 2px 0 0; font-weight: 600; }
+.kv dt { color: var(--muted); font-size: .84em; } .kv dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field-wide { grid-column: 1 / -1; }
