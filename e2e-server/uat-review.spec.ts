@@ -35,7 +35,7 @@ test('F01 and F02: a 10% line discount is saved as previewed (71.82) and the inv
   expect(inv).toMatchObject({ subtotal: '68.40', vat: '3.42', total: '71.82' })
   expect(inv.lines[0]).toMatchObject({ unitPrice: '38.0000', discount: '7.60', net: '68.40' })
   await page.goto('/#/sales/invoices')
-  await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().click()
+  await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().getByRole('cell', { name: inv.docNo, exact: true }).click() // the number, not the row's middle: the customer name there opens the customer panel
   const dr = page.locator('.drawer').last()
   await expect(dr).toContainText('71.82')
   await expect(dr).not.toContainText('69.30')

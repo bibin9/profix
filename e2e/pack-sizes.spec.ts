@@ -45,9 +45,8 @@ test('units: BOX of 10 PCS and BOX of 24 PCS can both exist; only the same three
   const itf = page.getByRole('dialog', { name: 'New item' })
   await itf.getByLabel('SKU').fill('CBL-TIE-24')
   await itf.getByLabel('Item name').fill('Cable tie 200 mm, black')
-  // "+ New" opens the small popup with the required fields; More details opens the whole item form with what was typed
-  await expect(page.getByTestId('quick-item')).toBeVisible()
-  await page.getByTestId('quick-more').click()
+  // "+ New" opens the whole item form at once, as a popup over the document (9 Dec)
+  await expect(page.locator('.drawer.drawer-quick-big')).toBeVisible()
   await expect(itf.getByLabel('SKU')).toHaveValue('CBL-TIE-24')
   await itf.getByLabel('List price (AED)').fill('0.5')
   await page.getByTestId('iu-add').click()

@@ -486,7 +486,7 @@ test('sales return on the server: finance takes goods back on a delivered invoic
   await expect(page.locator('.toast').last()).toContainText(/Credit note CN-\S+ issued/)
   await closeAll(page)
   await page.goto('/#/sales/invoices')
-  await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().click()
+  await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().getByRole('cell', { name: inv.docNo, exact: true }).click() // the number, not the row's middle: the customer name there opens the customer panel
   await expect(page.locator('.drawer').last()).toContainText(inv.docNo)
   await expect(page.getByTestId('inv-return')).toHaveCount(0)
   await shot(page, 'srv-21-invoice-fully-returned')
@@ -946,7 +946,7 @@ test('inactive item and customer: switched off from their own screen, gone from 
   await closeAll(page)
   // the old invoice still names both
   await page.goto('/#/sales/invoices')
-  await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().click()
+  await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().getByRole('cell', { name: inv.docNo, exact: true }).click() // the number, not the row's middle: the customer name there opens the customer panel
   await expect(page.locator('.drawer').last()).toContainText(custName)
   await expect(page.locator('.drawer').last()).toContainText('CBL-25')
   await shot(page, 'srv-38-old-invoice-keeps-inactive')

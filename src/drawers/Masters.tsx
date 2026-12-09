@@ -87,7 +87,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
     setOs([blankOs()]); setOsTotal(''); setSplit(null)
     setTimeout(() => (document.querySelector('.drawer:last-of-type [data-testid="item-sku"]') as HTMLInputElement | null)?.focus(), 0)
   }
-  const [more, setMore] = useState(false)
+  const [more, setMore] = useState(!!pick)
   const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={save} data-testid="item-save">{existing ? 'Save changes' : 'Save'}</Btn>
   if (pick && !existing && !more) return (
     <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
@@ -106,7 +106,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
     </Drawer>
   )
   return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
@@ -286,7 +286,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   // a customer or supplier already on file under the same name: said beside the name, and it goes once the name differs
   const twin = f.name.trim() ? idx.data[type].find(x => x.id !== existing?.id && x.name.trim().toLowerCase() === f.name.trim().toLowerCase()) : undefined
   const twinNote = twin && <p className="small warn-text" data-testid="party-twin">There is already a {label} called {twin.name} ({twin.code}). Save only if this is a different company.</p>
-  const [more, setMore] = useState(false)
+  const [more, setMore] = useState(!!pick)
   const createBtn = <Btn variant="primary" onClick={save} data-testid="party-save">{existing ? 'Save changes' : 'Save'}</Btn>
   if (pick && !existing && !more) return (
     <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
@@ -306,7 +306,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     </Drawer>
   )
   return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>

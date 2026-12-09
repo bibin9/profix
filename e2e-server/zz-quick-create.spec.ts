@@ -20,25 +20,26 @@ const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('
 const popup = (page: Page) => page.locator('.drawer.drawer-quick').last()
 const NEW = '__new__'
 /** the popup is open over the document, which is still shown underneath */
-const popupOver = async (page: Page, title: string, docTitle: string, fields: string[]) => {
+const popupOver = async (page: Page, title: string, docTitle: string, fields: string[], full = false) => {
   await expect(popup(page).locator('h2')).toHaveText(title)
   await expect(page.locator('[data-under]').first()).toBeVisible()
   await expect(page.locator('[data-under] .drawer h2').first()).toHaveText(docTitle)
-  // only the required fields, each marked required
-  await expect(popup(page).locator('.drawer-body .field')).toHaveCount(fields.length)
+  // item, customer and supplier open the whole form at once, as a big popup over the document (9 Dec); the rest show only their required fields
+  if (full) await expect(popup(page)).toHaveClass(/drawer-quick-big/)
+  else await expect(popup(page).locator('.drawer-body .field')).toHaveCount(fields.length)
   for (const f of fields) await expect(popup(page).locator('.drawer-body .field', { hasText: f }).first()).toBeVisible()
 }
 const uniq = () => String(Date.now()).slice(-6)
 
-test('invoice: new customer, item and warehouse in popups with only the required fields, each picked straight back on the invoice', async ({ page }) => {
+test('invoice: new customer and item open the whole form as a popup, the warehouse its required fields, each picked straight back on the invoice', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'layla')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
   // customer
   await page.getByTestId('so-customer').selectOption(NEW)
-  await popupOver(page, 'New customer', 'New sales invoice', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms', 'Credit limit'])
-  await expect(popup(page).getByTestId('quick-hint')).toBeVisible()
+  await popupOver(page, 'New customer', 'New sales invoice', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms', 'Credit limit'], true)
+  await expect(popup(page).getByTestId('quick-less')).toBeVisible()
   await shot(page, 'qc-01-invoice-new-customer-popup')
   await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Quick Customer ${n}`)
   await popup(page).getByTestId('party-phone').fill('+971 4 555 0101')
@@ -59,7 +60,7 @@ test('invoice: new customer, item and warehouse in popups with only the required
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   // item
   await page.getByTestId('line-add-item').selectOption(NEW)
-  await popupOver(page, 'New item', 'New sales invoice', ['SKU', 'Stock unit', 'Item name', 'Stock category', 'Stock group', 'Standard cost', 'List price', 'Barcode'])
+  await popupOver(page, 'New item', 'New sales invoice', ['SKU', 'Stock unit', 'Item name', 'Stock category', 'Stock group', 'Standard cost', 'List price', 'Barcode'], true)
   await shot(page, 'qc-02-invoice-new-item-popup')
   await popup(page).getByPlaceholder('e.g. LED-24').fill(`QI-${n}`)
   await popup(page).locator('.field', { hasText: 'Item name' }).locator('input').fill(`Quick Item ${n}`)
@@ -76,34 +77,37 @@ test('invoice: new customer, item and warehouse in popups with only the required
   await closeAll(page)
 })
 
-test('purchase order: new supplier and new item as popups, picked on the PO; More details opens the full form as a bigger popup and still picks it', async ({ page }) => {
+test('purchase order: new supplier and new item open the whole form as a popup straight away, picked on the PO; Required fields only still gives the short form', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'layla')
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   await page.getByTestId('po-supplier').selectOption(NEW)
-  await popupOver(page, 'New supplier', 'New purchase order', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms'])
+  await popupOver(page, 'New supplier', 'New purchase order', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms'], true)
   await shot(page, 'qc-04-po-new-supplier-popup')
   await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Quick Supplier ${n}`)
   await popup(page).getByTestId('party-phone').fill('+971 6 555 0102')
   await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText('New supplier created')
   await expect(page.getByTestId('po-supplier').locator('option:checked')).toHaveText(`Quick Supplier ${n}`)
-  // an item with all its details: More details keeps what was typed and is still a popup over the PO
+  // an item with all its details: the whole form opens at once, one click, as a popup over the PO (9 Dec)
   await page.getByTestId('line-add-item').selectOption(NEW)
+  await expect(page.locator('.drawer.drawer-quick-big')).toBeVisible()
+  await expect(popup(page).getByTestId('quick-more')).toHaveCount(0)
   await popup(page).getByPlaceholder('e.g. LED-24').fill(`QP-${n}`)
   await popup(page).locator('.field', { hasText: 'Item name' }).locator('input').fill(`Quick Bought Item ${n}`)
-  await popup(page).getByTestId('quick-more').click()
-  await expect(page.locator('.drawer.drawer-quick-big')).toBeVisible()
   await expect(page.locator('[data-under] .drawer h2').first()).toHaveText('New purchase order')
   await expect(popup(page).getByPlaceholder('e.g. LED-24')).toHaveValue(`QP-${n}`)
   await popup(page).locator('.field', { hasText: 'Standard cost' }).locator('input').fill('12.5')
   await popup(page).getByTestId('item-barcode').fill(`77${n}`)
   await shot(page, 'qc-05-po-item-more-details-popup')
-  // and back to the short popup without losing anything
+  // Required fields only still gives the short popup, and More details brings the whole form back, nothing lost
   await popup(page).getByTestId('quick-less').click()
   await expect(page.locator('.drawer.drawer-quick-big')).toHaveCount(0)
   await expect(popup(page).getByPlaceholder('e.g. LED-24')).toHaveValue(`QP-${n}`)
+  await popup(page).getByTestId('quick-more').click()
+  await expect(page.locator('.drawer.drawer-quick-big')).toBeVisible()
+  await expect(popup(page).getByTestId('item-barcode')).toHaveValue(`77${n}`)
   await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText(`Item QP-${n} created`)
   await expect(page.getByTestId(`qty-QP-${n}`)).toHaveValue('1')
@@ -183,7 +187,7 @@ test('roles: "+ New …" only where the role may create it; the Sharjah storekee
   await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(1)
   await expect(page.getByTestId('line-add-item').locator(`option[value="${NEW}"]`)).toHaveCount(0)
   await page.getByTestId('so-customer').selectOption(NEW)
-  await popupOver(page, 'New customer', 'New sales invoice', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms', 'Credit limit'])
+  await popupOver(page, 'New customer', 'New sales invoice', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms', 'Credit limit'], true)
   await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Sales Lead Co ${n}`)
   await popup(page).getByTestId('party-phone').fill('+971 4 555 0104')
   await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
@@ -195,7 +199,7 @@ test('roles: "+ New …" only where the role may create it; the Sharjah storekee
   await page.goto('/#/inventory/transfers')
   await page.getByTestId('new-transfer').click()
   await page.getByTestId('line-add-item').selectOption(NEW)
-  await popupOver(page, 'New item', 'New stock transfer', ['SKU', 'Stock unit', 'Item name', 'Stock category', 'Stock group', 'Standard cost', 'List price', 'Barcode'])
+  await popupOver(page, 'New item', 'New stock transfer', ['SKU', 'Stock unit', 'Item name', 'Stock category', 'Stock group', 'Standard cost', 'List price', 'Barcode'], true)
   await popup(page).getByPlaceholder('e.g. LED-24').fill(`QT-${n}`)
   await popup(page).locator('.field', { hasText: 'Item name' }).locator('input').fill(`Store Item ${n}`)
   await popup(page).getByTestId('item-category').selectOption({ label: 'Accessories' })
@@ -234,7 +238,7 @@ test('owner: new supplier from a purchase bill is a popup and is picked on the b
   // with goods received but not billed the bill opens on Match a purchase order: an expense bill has the supplier list
   await page.getByRole('button', { name: 'Expense (no PO)' }).click()
   await page.getByTestId('bill-supplier').selectOption(NEW)
-  await popupOver(page, 'New supplier', 'New purchase bill', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms'])
+  await popupOver(page, 'New supplier', 'New purchase bill', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms'], true)
   await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Quick Vendor ${n}`)
   await popup(page).getByTestId('party-phone').fill('+971 2 555 0103')
   await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
