@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import type { Data } from '../lib/types'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileScan, Upload, CheckCircle2, AlertTriangle, Ruler, Landmark, LineChart } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -102,7 +103,7 @@ export function DocReader() {
 }
 
 /* ---------------- drawing take-off (estimates) ---------------- */
-export function DrawingTakeoff({ estimateId }: { estimateId: string }) {
+export function DrawingTakeoff({ estimateId, save }: { estimateId: string; save?: (fn: (dd: Data) => unknown, ok?: string) => Promise<boolean> }) {
   const { act, user, busy, markDemo } = useApp()
   const [name, setName] = useState('')
   const [model, setModel] = useState<DxfModel | null>(null)
@@ -133,7 +134,9 @@ export function DrawingTakeoff({ estimateId }: { estimateId: string }) {
         <div>
           <DataTable compact cols={[{ key: 'source', label: 'In the drawing' }, { key: 'qty', label: 'Qty', type: 'num' }, { key: 'unit', label: 'Unit' }, { key: 'line', label: 'BOQ line', render: r => r.line ? String(r.line) : <Badge tone="amber">Not mapped</Badge> }]}
             rows={rows.map(r => ({ _id: r.key, source: r.source, qty: r.qty, unit: r.rule?.unit ?? (r.by === 'layer' ? 'm' : 'No'), line: r.rule?.description ?? '' }))} />
-          <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => addTakeoffToEstimate(dd, estimateId, rows, name, user.id), `${rows.filter(r => r.rule).length} BOQ lines added from the drawing.`)) { setModel(null); markDemo('ai:takeoff') } }} data-testid="takeoff-add">Add {rows.filter(r => r.rule).length} lines to the BOQ</Btn>
+          <Btn variant="primary" disabled={busy} onClick={() => { const fn = (dd: Data) => addTakeoffToEstimate(dd, estimateId, rows, name, user.id), ok = `${rows.filter(r => r.rule).length} BOQ lines added from the drawing.`
+            const done = () => { setModel(null); markDemo('ai:takeoff') }
+            if (save) void save(fn, ok).then(x => { if (x) done() }); else if (act(fn, ok)) done() }} data-testid="takeoff-add">Add {rows.filter(r => r.rule).length} lines to the BOQ</Btn>
         </div>
       </div>}
     </div>

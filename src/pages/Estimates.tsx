@@ -12,11 +12,14 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, StatusBadge, EmptyState } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtNum, today, cx } from '../lib/util'
+import { estimateOnServer, saveEstimateOnServer, estimateStepOnServer } from '../lib/server'
+import { PostingError } from '../lib/engine'
+import type { Data } from '../lib/types'
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 
 export function EstimatesPage() {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, act, user, busy, can, server, serverAct, prefs } = useApp()
   const d = idx.data
   const list = [...(d.estimates ?? [])].filter(e => e.status !== 'Superseded').sort((a, b) => b.date.localeCompare(a.date))
   const [sel, setSel] = useState<string | null>(list[0]?.id ?? null)
@@ -37,7 +40,11 @@ export function EstimatesPage() {
     }
     takeFocus()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const create = () => { let id = ''; if (nw && act(dd => { id = createEstimate(dd, nw, user.id).id }, 'Estimate started: add the BOQ.')) { setSel(id); setNw(null) } }
+  const create = () => {
+    if (!nw) return
+    if (server) { void serverAct(() => estimateOnServer({ ...nw, ...(prefs.branch !== 'all' ? { branchId: prefs.branch } : {}) }), 'Estimate started: add the BOQ.').then(r => { if (r) { setSel(r.id); setNw(null) } }); return }
+    let id = ''; if (act(dd => { id = createEstimate(dd, nw, user.id).id }, 'Estimate started: add the BOQ.')) { setSel(id); setNw(null) }
+  }
   const e = (d.estimates ?? []).find(x => x.id === sel)
   return (
     <div>
@@ -68,11 +75,23 @@ export function EstimatesPage() {
 }
 
 function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) => void }) {
-  const { idx, act, user, busy, openDrawer } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct, toast, can } = useApp()
   const d = idx.data
+  /** A change to the draft: on the local data in the demo; on the server, made on a copy and the draft saved whole. */
+  const edit = async (fn: (dd: Data) => unknown, ok?: string): Promise<boolean> => {
+    if (!server) return act(dd => { fn(dd) }, ok)
+    const tmp: Data = { ...d, estimates: [structuredClone(e)], audit: [] }
+    try { fn(tmp) } catch (x) { if (x instanceof PostingError) { toast('err', x.message); return false } throw x }
+    return (await serverAct(() => saveEstimateOnServer(tmp.estimates![0]!), ok)) !== undefined
+  }
+  /** A step of the workflow: the local function in the demo, the server's step otherwise. */
+  const stepTo = async (local: (dd: Data) => unknown, step: Parameters<typeof estimateStepOnServer>[1], body: object, ok: string) => server
+    ? (await serverAct(() => estimateStepOnServer(e.id, step, body), ok)) ?? null
+    : (act(dd => { local(dd) }, ok) ? true : null)
   const t = useMemo(() => estimateTotals(e), [e, idx])
   const mto = takeOff(d, e)
-  const draft = e.status === 'Draft'
+  // on the server the draft is edited only by roles that may save it (the demo keeps its own checks)
+  const draft = e.status === 'Draft' && (!server || can('projects', 'create'))
   const sections = TRADES.find(x => x.id === e.trade)?.sections ?? ['General']
   const blank = { section: sections[0], description: '', unit: 'm', qty: '', sku: '', matRate: '', wastage: '5', labourHrs: '', crew: Object.keys(CREW_RATES)[0], equipHrs: '0', equipRate: '0' }
   const [ln, setLn] = useState(blank)
@@ -81,7 +100,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
   const [lost, setLost] = useState<string | null>(null)
   const item = d.items.find(i => i.sku === ln.sku)
   const min = d.company.approvals?.minMarginPct ?? 15
-  const add = () => { if (act(dd => addLine(dd, e.id, { section: ln.section, description: ln.description, unit: ln.unit, qty: Number(ln.qty), sku: ln.sku || undefined, matPer: 1, matRate: Number(ln.matRate || item?.cost || 0), wastage: Number(ln.wastage || 0), labourHrs: Number(ln.labourHrs || 0), crew: ln.crew, equipHrs: Number(ln.equipHrs || 0), equipRate: Number(ln.equipRate || 0) }, user.id), 'BOQ line added.')) setLn({ ...blank, section: ln.section }) }
+  const add = () => { void edit(dd => addLine(dd, e.id, { section: ln.section, description: ln.description, unit: ln.unit, qty: Number(ln.qty), sku: ln.sku || undefined, matPer: 1, matRate: Number(ln.matRate || item?.cost || 0), wastage: Number(ln.wastage || 0), labourHrs: Number(ln.labourHrs || 0), crew: ln.crew, equipHrs: Number(ln.equipHrs || 0), equipRate: Number(ln.equipRate || 0) }, user.id), 'BOQ line added.').then(done => { if (done) setLn({ ...blank, section: ln.section }) }) }
   const proposal = () => {
     const c = d.customers.find(x => x.id === e.customerId)
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(e.no)}</title><style>body{font-family:Arial,sans-serif;font-size:12px;margin:28px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border-bottom:1px solid #ddd;padding:5px;text-align:left}td.n,th.n{text-align:right}tr.sec td{background:#f1f5f9;font-weight:bold}.tot td{font-weight:bold;border-top:2px solid #111}</style></head><body>
@@ -95,29 +114,32 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
   return (
     <Section className="est-detail" title={<span>{e.no} rev {e.rev} · {e.title} <StatusBadge status={e.status} /></span>}
       actions={<span className="inline-form">
-        {draft && <Btn disabled={busy} onClick={() => act(dd => submitEstimate(dd, e.id, user.id), 'Submitted for approval.')} data-testid="est-submit" icon={<Send size={15} />}>Submit</Btn>}
-        {e.status === 'Submitted' && <Btn variant="primary" disabled={busy} onClick={() => act(dd => approveEstimate(dd, e.id, user.id), 'Estimate approved.')} data-testid="est-approve" icon={<CheckCircle2 size={15} />}>Approve</Btn>}
-        {e.status === 'Approved' && <Btn variant="primary" disabled={busy} onClick={() => { proposal(); act(dd => markSent(dd, e.id, user.id), 'Proposal printed and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Print and send proposal</Btn>}
-        {e.status === 'Sent' && <><Btn variant="primary" onClick={() => setWin({ po: '', start: today(), end: addDays(today(), 60) })} data-testid="est-win" icon={<Trophy size={15} />}>Won</Btn><Btn onClick={() => setLost('')} icon={<XCircle size={15} />}>Lost</Btn></>}
-        {!['Won', 'Superseded', 'Draft'].includes(e.status) && <Btn disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = reviseEstimate(dd, e.id, user.id, 'Customer comments').id }, 'Revision created.')) onSelect(id) }} data-testid="est-revise" icon={<Copy size={15} />}>Revise</Btn>}
+        {draft && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => void stepTo(dd => submitEstimate(dd, e.id, user.id), 'submit', {}, 'Submitted for approval.')} data-testid="est-submit" icon={<Send size={15} />}>Submit</Btn>}
+        {e.status === 'Submitted' && <Btn perm={['projects', 'post']} variant="primary" disabled={busy} onClick={() => void stepTo(dd => approveEstimate(dd, e.id, user.id), 'approve', {}, 'Estimate approved.')} data-testid="est-approve" icon={<CheckCircle2 size={15} />}>Approve</Btn>}
+        {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal printed and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Print and send proposal</Btn>}
+        {e.status === 'Sent' && <><Btn perm={['projects', 'create']} variant="primary" onClick={() => setWin({ po: '', start: today(), end: addDays(today(), 60) })} data-testid="est-win" icon={<Trophy size={15} />}>Won</Btn><Btn perm={['projects', 'create']} onClick={() => setLost('')} icon={<XCircle size={15} />} data-testid="est-lost">Lost</Btn></>}
+        {!['Won', 'Superseded', 'Draft'].includes(e.status) && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => { let id = ''; void stepTo(dd => { id = reviseEstimate(dd, e.id, user.id, 'Customer comments').id }, 'revise', { note: 'Customer comments' }, 'Revision created.').then(r => { if (r) onSelect(r === true ? id : r.id) }) }} data-testid="est-revise" icon={<Copy size={15} />}>Revise</Btn>}
         {e.projectId && <Btn onClick={() => openDrawer({ kind: 'project', id: e.projectId! })}>Open project</Btn>}
       </span>}>
-      <p className="small muted">{d.customers.find(c => c.id === e.customerId)?.name} · {e.site} · {TRADES.find(x => x.id === e.trade)?.label}{e.lostReason ? ` · lost: ${e.lostReason}` : ''}</p>
+      <p className="small muted" data-testid="est-info">{d.customers.find(c => c.id === e.customerId)?.name} · {e.site} · {TRADES.find(x => x.id === e.trade)?.label}{e.lostReason ? ` · lost: ${e.lostReason}` : ''}{e.customerPo ? ` · won on ${e.customerPo}` : ''}{e.mrNo ? ` · material request ${e.mrNo}` : ''}</p>
       {win && <div className="inline-form est-win" data-testid="est-win-form">
         <input value={win.po} onChange={x => setWin({ ...win, po: x.target.value })} placeholder="Customer PO / LOA no." aria-label="Customer PO" data-testid="estw-po" />
         <label className="small">Start <input type="date" value={win.start} onChange={x => setWin({ ...win, start: x.target.value })} /></label>
         <label className="small">Finish <input type="date" value={win.end} onChange={x => setWin({ ...win, end: x.target.value })} /></label>
-        <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => winEstimate(dd, e.id, { start: win.start, end: win.end, customerPo: win.po }, user.id), 'Won: project created with the estimate as its budget.')) setWin(null) }} data-testid="estw-save">Create project</Btn>
+        <Btn variant="primary" disabled={busy} onClick={() => void stepTo(dd => winEstimate(dd, e.id, { start: win.start, end: win.end, customerPo: win.po }, user.id), 'win', { customerPo: win.po, start: win.start, end: win.end },
+          server ? 'Won: the award is recorded, with a material request for what is short.' : 'Won: project created with the estimate as its budget.').then(r => { if (r) setWin(null) })} data-testid="estw-save">{server ? 'Record the award' : 'Create project'}</Btn>
       </div>}
-      {lost !== null && <div className="inline-form"><input value={lost} onChange={x => setLost(x.target.value)} placeholder="Why was it lost? e.g. price, programme" aria-label="Reason" /><Btn variant="danger" onClick={() => { if (act(dd => loseEstimate(dd, e.id, lost, user.id), 'Marked as lost.')) setLost(null) }}>Mark lost</Btn></div>}
+      {lost !== null && <div className="inline-form"><input value={lost} onChange={x => setLost(x.target.value)} placeholder="Why was it lost? e.g. price, programme" aria-label="Reason" /><Btn variant="danger" onClick={() => void stepTo(dd => loseEstimate(dd, e.id, lost, user.id), 'lose', { reason: lost }, 'Marked as lost.').then(r => { if (r) setLost(null) })} data-testid="est-lost-save">Mark lost</Btn></div>}
       {e.status === 'Submitted' && t.marginPct < min && <p className="warn-text small" data-testid="est-margin-warn">Margin {t.marginPct}% is under the {min}% minimum: only the owner can approve.</p>}
 
       <div className="est-grid">
         <div>
           <div className="est-terms">
             {([['overheadPct', 'Overheads %'], ['contingencyPct', 'Contingency %'], ['markupPct', 'Markup %']] as const).map(([k, label]) =>
-              <label key={k} className="small">{label}<input type="number" min={0} value={e[k]} disabled={!draft} onChange={x => act(dd => setTerms(dd, e.id, { [k]: Number(x.target.value) }))} data-testid={`est-${k}`} /></label>)}
-            <label className="small">Material<select value={e.supply} disabled={!draft} onChange={x => act(dd => setTerms(dd, e.id, { supply: x.target.value as Estimate['supply'] }))} data-testid="est-supply"><option value="turnkey">Turnkey (we supply)</option><option value="foc">Free issue by client</option></select></label>
+              <label key={k} className="small">{label}{server
+                ? <input key={`${k}-${e.version}`} type="number" min={0} defaultValue={e[k]} disabled={!draft} onBlur={x => { if (Number(x.target.value) !== e[k]) void edit(dd => setTerms(dd, e.id, { [k]: Number(x.target.value) })) }} data-testid={`est-${k}`} />
+                : <input type="number" min={0} value={e[k]} disabled={!draft} onChange={x => void edit(dd => setTerms(dd, e.id, { [k]: Number(x.target.value) }))} data-testid={`est-${k}`} />}</label>)}
+            <label className="small">Material<select value={e.supply} disabled={!draft} onChange={x => void edit(dd => setTerms(dd, e.id, { supply: x.target.value as Estimate['supply'] }))} data-testid="est-supply"><option value="turnkey">Turnkey (we supply)</option><option value="foc">Free issue by client</option></select></label>
           </div>
           <div className="table-wrap" data-testid="est-boq">
             <table className="dt compact est-boq">
@@ -128,11 +150,11 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
                     return <tr key={r.l.id}>
                       <td>{r.l.description}{r.l.sku && <span className="muted small"> · {r.l.sku}</span>}</td><td>{r.l.unit}</td><td className="num">{fmtNum(r.l.qty)}</td>
                       <td className="num">{fmtNum(r.c.material)}</td><td className="num">{fmtNum(r.c.labour)}</td><td className="num">{fmtNum(r.c.equipment)}</td>
-                      <td className="small">{(r.l.bids ?? []).length ? <select value={r.l.subcontract ?? ''} disabled={!draft} onChange={x => act(dd => chooseSub(dd, e.id, r.l.id, x.target.value || undefined))} aria-label={`Who does ${r.l.description}`} data-testid={`est-sub-${r.l.id}`}>
+                      <td className="small">{(r.l.bids ?? []).length ? <select value={r.l.subcontract ?? ''} disabled={!draft} onChange={x => void edit(dd => chooseSub(dd, e.id, r.l.id, x.target.value || undefined))} aria-label={`Who does ${r.l.description}`} data-testid={`est-sub-${r.l.id}`}>
                           <option value="">Self: {fmtNum(b.self)}</option>{r.l.bids!.map(bd => <option key={bd.supplierId} value={bd.supplierId}>{d.suppliers.find(s2 => s2.id === bd.supplierId)?.name.split(' ').slice(0, 2).join(' ')}: {fmtNum(bd.rate * r.l.qty)}</option>)}</select> : null}
                         {draft && <button className="link small" onClick={() => setBid({ lineId: r.l.id, supplierId: '', rate: '' })} data-testid={`est-bid-${r.l.id}`}>+ bid</button>}</td>
                       <td className="num">{fmtNum(r.c.direct)}</td><td className="num">{fmtNum(r.sellRate)}</td><td className="num">{fmtNum(r.sellTotal)}</td>
-                      {draft && <td><button className="icon-btn" onClick={() => act(dd => removeLine(dd, e.id, r.l.id))} aria-label={`Remove ${r.l.description}`}><Trash2 size={14} /></button></td>}
+                      {draft && <td><button className="icon-btn" onClick={() => void edit(dd => removeLine(dd, e.id, r.l.id))} aria-label={`Remove ${r.l.description}`}><Trash2 size={14} /></button></td>}
                     </tr> })])}
               </tbody>
             </table>
@@ -140,7 +162,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
           {bid && <div className="inline-form est-bidform" data-testid="est-bid-form">
             <MasterSelect kind="supplier" value={bid.supplierId} onChange={v => setBid({ ...bid, supplierId: v })} aria-label="Subcontractor" testid="estb-supplier"><option value="">Subcontractor…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
             <input type="number" value={bid.rate} onChange={x => setBid({ ...bid, rate: x.target.value })} placeholder="Rate per unit" aria-label="Rate" data-testid="estb-rate" />
-            <Btn variant="primary" onClick={() => { if (act(dd => addBid(dd, e.id, bid.lineId, { supplierId: bid.supplierId, rate: Number(bid.rate) }), 'Bid recorded.')) setBid(null) }} data-testid="estb-save">Add bid</Btn><Btn onClick={() => setBid(null)}>Cancel</Btn>
+            <Btn variant="primary" onClick={() => void edit(dd => addBid(dd, e.id, bid.lineId, { supplierId: bid.supplierId, rate: Number(bid.rate) }), 'Bid recorded.').then(done => { if (done) setBid(null) })} data-testid="estb-save">Add bid</Btn><Btn onClick={() => setBid(null)}>Cancel</Btn>
           </div>}
           {draft && <div className="est-add" data-testid="est-add">
             <select value={ln.section} onChange={x => setLn({ ...ln, section: x.target.value })} aria-label="Section">{sections.map(s => <option key={s}>{s}</option>)}</select>
@@ -156,7 +178,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
             {ln.description.trim().length > 3 && (() => { const sg = suggestRates(d, ln.description, ln.unit).filter(x => x.score >= 0.3); return sg.length ? <div className="est-suggest" data-testid="est-suggest"><AiBadge /> From past estimates: {sg.map((x, i) =>
               <button key={i} className="link small" onClick={() => setLn({ ...ln, unit: x.unit, matRate: String(x.matRate), labourHrs: String(x.labourHrs), crew: x.crew })} data-testid={`est-use-${i}`}>{x.description} ({x.est}): material {fmtNum(x.matRate)}, {x.labourHrs} h/{x.unit}</button>)}</div> : null })()}
           </div>}
-          {draft && <DrawingTakeoff estimateId={e.id} />}
+          {draft && <DrawingTakeoff estimateId={e.id} save={server ? edit : undefined} />}
         </div>
         <aside className="est-sum" data-testid="est-summary">
           <h4>Build-up</h4>

@@ -53,3 +53,4 @@ REVOKE UPDATE, DELETE ON amortization, amortization_post FROM profix_app;
 REVOKE DELETE ON expense_claim FROM profix_app;
 REVOKE UPDATE, DELETE ON expense_claim_line FROM profix_app;
 REVOKE DELETE ON job_opening, job_applicant FROM profix_app;
+REVOKE DELETE ON estimate FROM profix_app;

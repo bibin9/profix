@@ -11,6 +11,7 @@ import { emptyData } from './seed'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
 import type { JobOpening, Applicant } from './talent'
+import type { Estimate } from './estimate'
 import { DEFAULT_UNITS } from './units'
 import type { JournalEntry, SourceKind } from './accounting'
 
@@ -262,6 +263,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     recurring: safe(api<SRecurring[]>('GET', '/recurring'), []),
     amortizations: safe(api<SAmortization[]>('GET', '/amortizations'), []),
     claims: safe(api<SClaim[]>('GET', '/expense-claims'), []),
+    estimates: safe(api<SEstimate[]>('GET', '/estimates'), null),
     recruit: safe(api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
@@ -439,6 +441,8 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.recurring = (await early.recurring).map(mapRecurring)
   d.amortizations = (await early.amortizations).map(mapAmortization)
   d.claims = (await early.claims).map(mapClaim)
+  const ests = await early.estimates
+  if (ests) d.estimates = ests.map(mapEstimate)
   const recruit = await early.recruit
   if (recruit) { d.jobOpenings = recruit.openings.map(mapJob); d.applicants = recruit.applicants.map(mapApplicant) }
   d.myCompanies = myCos
@@ -446,6 +450,18 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.seededOn = new Date().toISOString().slice(0, 10)
   return d
 }
+
+/* ---------------- estimates and BOQ ---------------- */
+export interface SEstimate { id: string; no: string; rev: number; parentId: string | null; date: string; branchId: string; customerId: string; title: string; trade: Estimate['trade']; site: string; supply: Estimate['supply']
+  overheadPct: number; contingencyPct: number; markupPct: number; validDays: number; lines: Estimate['lines']; status: Estimate['status']; approvedBy: string | null; notes: string | null; lostReason: string | null
+  customerPo: string | null; start: string | null; end: string | null; mrId: string | null; mrNo: string | null; version: number }
+export const mapEstimate = (e: SEstimate): Estimate => ({ id: e.id, no: e.no, rev: e.rev, date: e.date, customerId: e.customerId, title: e.title, trade: e.trade, site: e.site, supply: e.supply, overheadPct: e.overheadPct,
+  contingencyPct: e.contingencyPct, markupPct: e.markupPct, validDays: e.validDays, lines: e.lines, status: e.status, branchId: e.branchId, version: e.version,
+  ...(e.approvedBy ? { approvedBy: e.approvedBy } : {}), ...(e.parentId ? { parentId: e.parentId } : {}), ...(e.notes ? { notes: e.notes } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}),
+  ...(e.customerPo ? { customerPo: e.customerPo } : {}), ...(e.mrId ? { mrId: e.mrId } : {}), ...(e.mrNo ? { mrNo: e.mrNo } : {}) })
+export const estimateOnServer = (b: { customerId: string; title: string; trade: Estimate['trade']; site: string; branchId?: string }) => api<SEstimate>('POST', '/estimates', b)
+export const saveEstimateOnServer = (e: Estimate) => api<SEstimate>('PUT', `/estimates/${e.id}`, { overheadPct: e.overheadPct, contingencyPct: e.contingencyPct, markupPct: e.markupPct, supply: e.supply, validDays: e.validDays, lines: e.lines, version: e.version ?? 1 })
+export const estimateStepOnServer = (id: string, step: 'submit' | 'approve' | 'send' | 'revise' | 'lose' | 'win', body: object = {}) => api<SEstimate>('POST', `/estimates/${id}/${step}`, body)
 
 /* ---------------- recruitment ---------------- */
 export interface SJob { id: string; no: string; title: string; department: string; branchId: string; positions: number; payMin: string; payMax: string; minYears: number; skills: string[]; description: string
