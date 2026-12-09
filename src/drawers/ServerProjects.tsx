@@ -324,12 +324,15 @@ export function ServerServiceView({ id }: { id: string }) {
 export function ServerServiceNew() {
   const { idx, busy, serverAct, openDrawer } = useApp()
   const [f, setF] = useState({ customerId: '', issue: '', serial: '', sku: '', priority: 'Medium' as SServiceCall['priority'] })
-  const [w, setW] = useState<{ covered: boolean; note: string; sku?: string; party?: string | null } | null>(null)
+  const [chk, setChk] = useState<{ serial: string; r: { covered: boolean; note: string; sku?: string; party?: string | null } | null } | null>(null)
   useEffect(() => {
-    if (!f.serial.trim()) { setW(null); return }
-    const t = setTimeout(() => { warrantyOnServer(f.serial.trim()).then(setW, () => setW(null)) }, 300)
+    const serial = f.serial.trim()
+    if (!serial) return
+    const t = setTimeout(() => { warrantyOnServer(serial).then(r => setChk({ serial, r }), () => setChk({ serial, r: null })) }, 300)
     return () => clearTimeout(t)
   }, [f.serial])
+  // the warranty answer shown is only ever the one for the serial typed now
+  const w = chk && chk.serial === f.serial.trim() ? chk.r : null
   const ready = f.customerId && f.issue.trim()
   const save = () => void serverAct(() => serviceCallOnServer({ customerId: f.customerId, issue: f.issue, priority: f.priority, ...(f.serial.trim() ? { serial: f.serial.trim() } : {}), ...(f.sku ? { sku: f.sku } : {}) }), r => `Service call ${r.no} opened.`).then(r => { if (r) openDrawer({ kind: 'service', id: r.id }, true) })
   return (
