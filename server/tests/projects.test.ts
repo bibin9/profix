@@ -21,7 +21,7 @@ after(async () => teardown?.())
 const get = (url: string, cookie: string) => app.inject({ method: 'GET', url, headers: { cookie } })
 const send = (url: string, payload: object, cookie: string) => app.inject({ method: 'POST', url, payload, headers: { cookie } })
 const ok = async (r: Promise<{ statusCode: number; body: string; json: () => any }>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() } // eslint-disable-line @typescript-eslint/no-explicit-any
-const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)
+const day = (n: number) => new Date(Date.now() + 4 * 3600000 + n * 86400000).toISOString().slice(0, 10) // Dubai date, as the server checks it
 
 let tm = '', fx = '', task = ''
 test('Sales starts a time and materials project in its branch; another branch is refused; the rate is required', async () => {
