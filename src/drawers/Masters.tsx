@@ -133,6 +133,9 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
         <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
         <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /></Field>
       </div>
+      {/* optional reporting and customs fields folded away on a new item, open when editing (usability audit UX-014) */}
+      <details className="more-details" data-testid="item-more" open={!!existing || !!pick}>
+      <summary data-testid="item-more-toggle">More details <span className="muted small">reporting, customs</span></summary>
       <h3 className="form-sub">Reporting</h3>
       <p className="small muted">Used to group and filter the sales reports, such as Brand Wise or Department Wise.</p>
       <div className="form-grid">
@@ -153,6 +156,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
           ? <ListSelect list="country" extra={ORIGINS} value={f.origin ?? ''} onChange={v => setF(x => ({ ...x, origin: v || undefined }))} testid="item-origin" noun="country" />
           : <select value={f.origin ?? ''} onChange={e => setF(x => ({ ...x, origin: e.target.value || undefined }))} data-testid="item-origin"><option value="">Not set</option>{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select>}</Field>
       </div>
+      </details>
       <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
       <h3 className="form-sub">Units: bigger packs it is bought, sold or counted in</h3>
       <p className="small muted">Stock is always kept in {f.uom || 'the stock unit'}. Add each pack with how many {f.uom} it holds, for example BOX of 24 and CTN of 240 (a carton of 10 boxes). A pack can have its own barcode and its own selling price.</p>
@@ -320,6 +324,10 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
       </div>
       {/* the main details first; optional sales and reporting tags in their own group (usability audit UX-014) */}
+      {twinNote}
+      {/* optional details folded away on a new record, open when editing; a field named in an error opens it (usability audit UX-014) */}
+      <details className="more-details" data-testid="party-more" open={!!existing || !!pick}>
+      <summary data-testid="party-more-toggle">More details <span className="muted small">{type === 'customers' ? 'sales and reporting, address, bank' : 'reporting, address, bank'}</span></summary>
       {(type === 'customers' || server) && <h3 className="form-sub" data-testid="party-optional-head">{type === 'customers' ? 'Sales and reporting' : 'Reporting'} <span className="muted small">optional</span></h3>}
       <div className="form-grid">
         {type === 'customers' && (idx.data.commissionPlans ?? []).length > 0 && <Field label="Salesperson"><select value={f.salesRep ?? ''} onChange={e => setF(x => ({ ...x, salesRep: e.target.value || undefined }))} data-testid="party-sales-rep"><option value="">None</option>{(idx.data.commissionPlans ?? []).map(p => <option key={p.empId} value={p.empId}>{idx.data.employees.find(e => e.id === p.empId)?.name}</option>)}</select></Field>}
@@ -339,7 +347,6 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes(type === 'customers' ? 'customer' : 'supplier')).map(l =>
           <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
       </div>
-      {twinNote}
       <h3 className="form-sub">Address</h3>
       <div className="form-grid">
         <Field label="Address line 1" wide><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
@@ -359,6 +366,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="IBAN" hint="AE followed by 21 digits for a UAE account"><input value={f.iban ?? ''} onChange={e => setF(x => ({ ...x, iban: e.target.value.toUpperCase().replace(/\s+/g, '') }))} placeholder="AE07 0331 2345 6789 0123 456" data-testid="party-iban" /></Field>
         <Field label="SWIFT / BIC"><input value={f.swift ?? ''} onChange={e => setF(x => ({ ...x, swift: e.target.value.toUpperCase().trim() }))} placeholder="e.g. EBILAEAD" data-testid="party-swift" /></Field>
       </div>
+      </details>
       {!hasOpening && can('finance', 'post') && <>
         <h3 className="form-sub">Opening balance</h3>
         <p className="small muted">{type === 'customers' ? 'What this customer owed you on your go-live date (a debit balance).' : 'What you owed this supplier on your go-live date (a credit balance).'} It is posted as an open {type === 'customers' ? 'invoice they can pay against' : 'bill you can pay'}, against Opening Balance Equity. Leave blank if none. Several old invoices can be entered one by one in Finance › Opening Balances.</p>

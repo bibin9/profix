@@ -194,6 +194,8 @@ function markInvalidFields(text: string) {
   hits.forEach(f => {
     const c = f.querySelector<HTMLElement>('input, select, textarea, [role="combobox"], button')
     if (f.classList.contains('field-invalid')) return
+    // a field folded under More details is shown
+    for (let d = f.closest('details'); d; d = d.parentElement?.closest('details') ?? null) if (!d.open) d.open = true
     f.classList.add('field-invalid'); c?.setAttribute('aria-invalid', 'true')
     const msg = document.createElement('span'); msg.className = 'field-error-msg'; msg.setAttribute('role', 'note')
     msg.textContent = wanted ? 'Required' : text

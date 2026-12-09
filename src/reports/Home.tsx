@@ -1,3 +1,5 @@
+import { DashEmbed } from '../lib/dashEmbed'
+import { Overview } from './Overview'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Boxes, CalendarClock, CalendarDays, CheckSquare, ClipboardList, Database, FileText, HandCoins,
@@ -135,7 +137,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   // the wider views, each only when the user may open it: Company Insights and the role dashboard keep their place
   const more: { id: string; label: string; icon: ReactNode; go: () => void }[] = [
     ...(opens('reports', 'insights') ? [{ id: 'insights', label: 'Company Insights', icon: <BarChart3 size={16} />, go: () => navigate({ module: 'reports', page: 'insights' }) }] : []),
-    ...(opens('reports', 'overview') ? [{ id: 'overview', label: 'My Dashboard', icon: <LayoutDashboard size={16} />, go: () => navigate({ module: 'reports', page: 'overview' }) }] : []),
+    ...(!SERVER && opens('reports', 'overview') ? [{ id: 'overview', label: 'My Dashboard', icon: <LayoutDashboard size={16} />, go: () => navigate({ module: 'reports', page: 'overview' }) }] : []),
     ...(opens('reports', 'library') ? [{ id: 'library', label: 'All Reports', icon: <BarChart3 size={16} />, go: () => navigate({ module: 'reports', page: 'library' }) }] : []),
     ...(shown('transactions') ? [{ id: 'transactions', label: 'All Transactions', icon: <ReceiptText size={16} />, go: () => navigate({ module: 'transactions', page: 'home' }) }] : []),
     ...(shown('masters') ? [{ id: 'masters', label: 'All Masters', icon: <Database size={16} />, go: () => navigate({ module: 'masters', page: 'home' }) }] : []),
@@ -157,6 +159,11 @@ export function HomePage({ search }: { search?: ReactNode }) {
             <span className="home-tile-icon" aria-hidden>{s.icon}</span><b>{tr(s.label)}</b><span className="home-tile-sub">{tr(s.sub)}</span>
           </button>)}
         </div>
+      </section>}
+      {/* the role's own dashboard lives here now, under the day's KPIs and buttons (usability audit UX-015) */}
+      {SERVER && can('reports', 'view') && <section aria-labelledby="home-dash-h" className="home-sec home-dash" data-testid="home-dash">
+        <h2 id="home-dash-h" className="home-h">{tr('Your figures')}</h2>
+        <DashEmbed.Provider value={true}><Overview /></DashEmbed.Provider>
       </section>}
       {more.length > 0 && <nav className="home-more" aria-label="More" data-testid="home-more">
         {more.map(m => <button key={m.id} className="btn btn-ghost" onClick={m.go} data-testid={`home-more-${m.id}`}>{m.icon} {tr(m.label)}</button>)}

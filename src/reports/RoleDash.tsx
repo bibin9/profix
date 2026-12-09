@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { DashEmbed } from '../lib/dashEmbed'
 import { t as tr } from '../lib/i18n'
 import { chartAnim } from '../lib/motion'
 import { chart } from '../lib/theme'
@@ -35,6 +37,7 @@ export function useGoReport() {
 const dateLine = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 
 export function FinanceDash() {
+  const emb = useContext(DashEmbed)
   const { idx, prefs, navigate } = useApp()
   const goReport = useGoReport()
   const [catDays, setCatDays] = useState(30)
@@ -57,9 +60,9 @@ export function FinanceDash() {
   const tones = [chart.accent, chart.light, '#d9a441', '#d97706', '#b42318']
   return (
     <div className="overview">
-      <Greeting />
-      <PageHeader title="Finance Dashboard" subtitle={<><ScopeBadge /> <span className="muted">Last 30 days compared with the 30 days before, as of {dateLine()}.</span></>} />
-      <div className="kpis kpis-6">
+      {!emb && <Greeting />}
+      {!emb && <PageHeader title="Finance Dashboard" subtitle={<><ScopeBadge /> <span className="muted">Last 30 days compared with the 30 days before, as of {dateLine()}.</span></>} />}
+      {!emb && <div className="kpis kpis-6">
         <Kpi testid="kpi-sales" label="Sales, last 30 days" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries · Sales & Margin`} icon={<Banknote size={18} />} spark={m.months.map(x => x.revenue)}
           delta={<Delta value={change(m.cur.revenue, m.prev.revenue)} />} onClick={() => goReport('sales-margin', { from, to: t })} />
         <Kpi testid="kpi-margin" label="Gross margin" value={`${(m.cur.pct * 100).toFixed(1)}%`} sub={`${fmtAEDShort(m.cur.margin)} gross profit`} tone="green" icon={<Percent size={18} />}
@@ -68,7 +71,7 @@ export function FinanceDash() {
         <Kpi testid="kpi-ap" label="Payables due in 14 days" value={fmtAEDShort(m.ap.dueSoon)} sub={`of ${fmtAEDShort(m.ap.total)} in open supplier bills`} tone="navy" icon={<ReceiptText size={18} />} onClick={() => navigate({ module: 'finance', page: 'bills' })} />
         <Kpi testid="kpi-value" label="Inventory value" value={fmtAEDShort(m.inv.value)} sub={`${m.inv.lowSkus} low-stock SKUs · Valuation`} tone="blue" icon={<Boxes size={18} />} onClick={() => goReport('stock-valuation')} />
         <Kpi testid="kpi-cash" label="Cash and bank" value={fmtAEDShort(m.cash)} sub="Book balance · Bank & Cash" tone="green" icon={<Landmark size={18} />} onClick={() => navigate({ module: 'finance', page: 'bank' })} />
-      </div>
+      </div>}
       <div className="ov-grid">
         <div className="card">
           <div className="card-head"><h3>{tr('Receivables aging')}</h3><span className="muted small">Unpaid balance by days past due · click to open</span></div>
@@ -110,6 +113,7 @@ export function FinanceDash() {
 }
 
 export function SalesDash() {
+  const emb = useContext(DashEmbed)
   const { idx, prefs, openDrawer, navigate, user } = useApp()
   const goReport = useGoReport()
   const [topDays, setTopDays] = useState(90)
@@ -132,17 +136,17 @@ export function SalesDash() {
   const colors = [chart.muted, chart.light, chart.mid, chart.accent, '#0f7a3d']
   return (
     <div className="overview">
-      <Greeting />
-      <PageHeader title="Sales Dashboard" subtitle={<><ScopeBadge /> <span className="muted">Pipeline, orders and customers as of {dateLine()}.{mine ? ` You own ${mine} open deal${mine === 1 ? '' : 's'}.` : ''}</span></>}
-        actions={<Btn variant="primary" onClick={pipe}>Open pipeline</Btn>} />
-      <div className="kpis">
+      {!emb && <Greeting />}
+      {!emb && <PageHeader title="Sales Dashboard" subtitle={<><ScopeBadge /> <span className="muted">Pipeline, orders and customers as of {dateLine()}.{mine ? ` You own ${mine} open deal${mine === 1 ? '' : 's'}.` : ''}</span></>}
+        actions={<Btn variant="primary" onClick={pipe}>Open pipeline</Btn>} />}
+      {!emb && <div className="kpis">
         <Kpi testid="kpi-pipe" label="Open pipeline" value={fmtAEDShort(m.p.open)} sub={`${m.p.openCount} open deals · Pipeline`} icon={<Target size={18} />} onClick={pipe} />
         <Kpi testid="kpi-weighted" label="Weighted forecast" value={fmtAEDShort(m.p.weighted)} sub="Value × stage probability" tone="blue" icon={<Handshake size={18} />} onClick={pipe} />
         <Kpi testid="kpi-won" label="Won, last 30 days" value={fmtAEDShort(m.p.won)} sub={`Win rate ${(m.p.winRate * 100).toFixed(0)}% of closed deals`} tone="green" icon={<Trophy size={18} />} onClick={pipe} />
         <Kpi testid="kpi-sales" label="Sales, last 30 days" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries · Sales report`} tone="navy" icon={<ShoppingCart size={18} />} spark={m.months.map(x => x.revenue)}
           delta={<Delta value={change(m.cur.revenue, m.prev.revenue)} />} onClick={() => goReport('sales-margin', { from, to: t })} />
         <Kpi testid="kpi-so" label="Open sales orders" value={String(m.open.length)} sub={`${fmtAEDShort(m.open.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} awaiting delivery`} tone="amber" icon={<CalendarClock size={18} />} onClick={() => navigate({ module: 'sales', page: 'orders' })} />
-      </div>
+      </div>}
       <div className="ov-grid">
         <div className="card">
           <div className="card-head"><h3>{tr('Pipeline by stage')}</h3><span className="muted small">Deal value in AED · click to open the board</span></div>
@@ -249,6 +253,7 @@ export const DAY_OPTIONS = [{ v: 30, label: 'Last 30 days' }, { v: 90, label: 'L
 
 /** HR & Payroll Officer: people, documents, leave and the monthly payroll. */
 export function HRDash() {
+  const emb = useContext(DashEmbed)
   const { idx, navigate, openDrawer, act, can } = useApp()
   const t = today()
   const emps = idx.data.employees.filter(e => e.status !== 'Left')
@@ -260,15 +265,15 @@ export function HRDash() {
   const payroll = emps.reduce((s, e) => s + fixedPay(e), 0)
   return (
     <div className="overview">
-      <Greeting />
-      <PageHeader title="HR Dashboard" subtitle={<span className="muted">People, documents, leave and payroll as of {dateLine()}.</span>}
-        actions={<Btn perm={['hr', 'create']} variant="primary" onClick={() => navigate({ module: 'hr', page: 'payroll' })}>{run ? `Open ${monthName(m)} payroll` : `Run ${monthName(m)} payroll`}</Btn>} />
-      <div className="kpis kpis-4">
+      {!emb && <Greeting />}
+      {!emb && <PageHeader title="HR Dashboard" subtitle={<span className="muted">People, documents, leave and payroll as of {dateLine()}.</span>}
+        actions={<Btn perm={['hr', 'create']} variant="primary" onClick={() => navigate({ module: 'hr', page: 'payroll' })}>{run ? `Open ${monthName(m)} payroll` : `Run ${monthName(m)} payroll`}</Btn>} />}
+      {!emb && <div className="kpis kpis-4">
         <Kpi testid="kpi-headcount" label="Headcount" value={String(emps.length)} sub={`${new Set(emps.map(e => e.department)).size} departments · Employees`} icon={<Users size={18} />} onClick={() => navigate({ module: 'hr', page: 'employees' })} />
         <Kpi testid="kpi-payroll" label="Monthly payroll" value={fmtAEDShort(payroll)} sub={run ? `${monthName(m)}: ${run.status}` : `${monthName(m)} not run yet`} tone="blue" icon={<Banknote size={18} />} onClick={() => navigate({ module: 'hr', page: 'payroll' })} />
         <Kpi testid="kpi-docs" label="Documents expiring" value={String(docs.length)} sub="Within 60 days · Visas & Documents" tone={docs.some(d => d.days < 15) ? 'red' : 'amber'} icon={<IdCard size={18} />} onClick={() => navigate({ module: 'hr', page: 'documents' })} />
         <Kpi testid="kpi-away" label="On leave today" value={String(away.length)} sub={`${pending.length} requests to review · Leave`} tone="navy" icon={<CalendarDays size={18} />} onClick={() => navigate({ module: 'hr', page: 'leave' })} />
-      </div>
+      </div>}
       <div className="ov-grid">
         <div className="card">
           <div className="card-head"><h3>{tr('Documents to renew')}</h3><button className="link small" onClick={() => navigate({ module: 'hr', page: 'documents' })}>All documents</button></div>

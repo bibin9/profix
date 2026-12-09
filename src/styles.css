@@ -2364,3 +2364,8 @@ tr:hover .profile-link-ico, .profile-link-ico:focus-visible { opacity: 1; backgr
 /* usability audit UX-011: Help links big enough to tap, and the Open link outside the fold's header */
 .help-card .link, .help-chain .link { min-height: 24px; display: inline-flex; align-items: center; }
 .help-open { margin: 4px 0 6px; }
+
+/* usability audit UX-014: optional fields folded under More details */
+.more-details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.more-details > summary { cursor: pointer; font-weight: 600; color: var(--teal-2, #0f766e); padding: 6px 0; list-style-position: inside; }
+.more-details > summary .muted { font-weight: 400; margin-inline-start: 6px; }

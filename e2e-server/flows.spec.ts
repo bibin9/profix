@@ -1001,6 +1001,7 @@ test('sales reports on the server: the manager sets up a salesman with an area a
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Corniche Facilities Management/ }).first().click()
   await page.locator('.drawer').last().getByRole('button', { name: 'Edit details' }).click()
+  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
   await page.getByTestId('party-category').fill('Facilities management')
   await page.getByTestId('party-customerType').fill('Key account')
   await page.getByTestId('party-slab').fill('A')
@@ -1378,6 +1379,7 @@ test('customer and supplier on the server: address and opening balance from the 
   await dr.locator('.field', { hasText: 'Company name' }).locator('input').fill('Gulf Fitout LLC')
   await dr.getByTestId('party-phone').fill('+971 4 555 0101')
   await dr.locator('.field', { hasText: 'TRN' }).locator('input').fill('100234567800003')
+  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
   await dr.getByTestId('party-address').fill('Office 1204, Bay Square 3')
   await dr.getByTestId('party-address2').fill('Business Bay')
   await dr.getByTestId('party-state').fill('Dubai')
@@ -1544,6 +1546,7 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByTestId('item-group-new-save').click()
   await expect(dr.getByTestId('item-group')).toHaveValue('Solar Inverters')
   await dr.getByTestId('item-group').selectOption('Solar Panels')
+  await page.locator('[data-testid="item-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
   await dr.getByTestId('item-brand').selectOption('__new__')
   await page.getByTestId('item-brand-new-name').fill('Jinko')
   await page.getByTestId('item-brand-new-save').click()
@@ -1596,6 +1599,7 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByTestId('party-city-new-name').fill('Guangzhou')
   await page.getByTestId('party-city-new-save').click()
   await expect(d2.getByTestId('party-city')).toHaveValue('Guangzhou')
+  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
   await d2.getByTestId('party-cc').selectOption('PRJ')
   await shot(page, 'srv-80-supplier-city-cost-centre')
   await d2.getByRole('button', { name: 'Save', exact: true }).click()
@@ -1613,6 +1617,7 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByRole('button', { name: /New customer/ }).click()
   const d3 = page.locator('.drawer').last()
   await expect(d3.getByTestId('party-city').locator('option[value="__new__"]')).toHaveCount(1)
+  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
   await expect(d3.getByTestId('party-cc').locator('option[value="__new__"]')).toHaveCount(0)
   await expect(d3.getByTestId('party-cc').locator('option[value="PRJ"]')).toHaveCount(1)
   await shot(page, 'srv-82-sales-customer-no-new-cost-centre')

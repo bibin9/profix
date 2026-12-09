@@ -83,6 +83,8 @@ function Main({ held }: { held?: boolean } = {}) {
   useEffect(() => { markDemo(vk) }, [vk, markDemo])
   // an old or typed address such as #/masters/items opens the screen at its own module's address
   useEffect(() => { const x = route.module === 'masters' && route.page && route.page !== 'home' ? masterById(route.page) : undefined; if (x) navigate({ module: x.module, page: x.page }) }, [route, navigate])
+  // the server's Dashboard is part of Home now: an old link or bookmark goes there, and the trail says Home (UX-015)
+  useEffect(() => { if (SERVER && route.module === 'reports' && route.page === 'overview') navigate({ module: 'reports', page: 'home' }) }, [route, navigate])
   let page: React.ReactNode
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
@@ -98,7 +100,8 @@ function Main({ held }: { held?: boolean } = {}) {
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
       : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'library' ? <ReportLibrary /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
     // the home page: one box that searches everything, above the dashboard (8 Dec request)
-    if (rp === 'home' && SERVER) { homeSearch = true; page = <HomePage search={<GlobalSearch home />} /> }
+    // on the server the role dashboard is part of Home, so an old Dashboard link opens Home (usability audit UX-015)
+    if ((rp === 'home' || rp === 'overview') && SERVER) { homeSearch = true; page = <HomePage search={<GlobalSearch home />} /> }
     else if (landing && SERVER) { homeSearch = true; page = <><div className="home-search-wrap"><GlobalSearch home /></div>{page}</> }
   }
   else if (route.module === 'masters') page = <MastersHome key={route.page ?? 'home'} group={route.page ?? 'home'} />

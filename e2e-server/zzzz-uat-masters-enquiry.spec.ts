@@ -142,6 +142,7 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await dr.getByTestId('party-name').fill(`Harbour Lights Trading ${n}`)
   await expect(dr.getByTestId('party-twin')).toHaveCount(0)
   await dr.getByTestId('party-phone').fill('+971 4 555 0199')
+  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
   await dr.getByTestId('party-bank-name').fill('Emirates NBD')
   await dr.getByTestId('party-bank-acname').fill(`Harbour Lights Trading ${n}`)
   await dr.getByTestId('party-bank-acno').fill('1012345678901')
