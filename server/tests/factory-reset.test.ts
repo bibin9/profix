@@ -1,0 +1,116 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import type { FastifyInstance } from 'fastify'
+import { setup, login, PW } from './helpers.js'
+import type { Db } from '../src/db.js'
+import { factoryResetEnabled } from '../src/routes/factoryreset.js'
+
+let app: FastifyInstance, teardown: () => Promise<void>, owner: Db
+const OWNER = 'layla@marwacoast.example', FIN = 'arjun@marwacoast.example', SALES = 'aisha@marwacoast.example', WH = 'yousuf@marwacoast.example', HR = 'mariam@marwacoast.example'
+const saved = process.env.FACTORY_RESET
+before(async () => { process.env.FACTORY_RESET = 'on'; ({ app, owner, teardown } = await setup()) })
+after(async () => { process.env.FACTORY_RESET = saved; await teardown?.() })
+
+const get = (url: string, cookie: string) => app.inject({ method: 'GET', url, headers: { cookie } })
+const post = (url: string, payload: object, cookie: string) => app.inject({ method: 'POST', url, payload, headers: { cookie } })
+const n = async (sql: string) => Number((await owner.query(sql)).rows[0].n)
+
+test('switched on by FACTORY_RESET=on, off by FACTORY_RESET=off, and without the flag only where a sample password is set', () => {
+  assert.equal(factoryResetEnabled({ FACTORY_RESET: 'on' }), true)
+  assert.equal(factoryResetEnabled({ FACTORY_RESET: 'off', SEED_PASSWORD: 'x' }), false)
+  assert.equal(factoryResetEnabled({ SEED_PASSWORD: 'Profix-demo-2026' }), true)
+  assert.equal(factoryResetEnabled({}), false)
+})
+
+test('factory reset: Owner only, password and company name checked, backup kept, transactions and masters cleared, setup kept', async () => {
+  const o = await login(app, OWNER), f = await login(app, FIN)
+  // realistic data on top of the sample: a stock invoice, a part receipt of a PO with a bill, a service invoice, a sister company
+  const inv = await post('/api/sales-invoices', { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 2, unitPrice: '100' }] }, o)
+  assert.equal(inv.statusCode, 200, inv.body)
+  const po = (await post('/api/purchase-orders', { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: 10, unitPrice: 20 }] }, o)).json()
+  await post(`/api/purchase-orders/${po.id}/confirm`, {}, o)
+  assert.equal((await post(`/api/purchase-orders/${po.id}/receive`, { lines: [{ lineNo: 1, qty: 4 }] }, o)).statusCode, 200)
+  const sister = await post('/api/companies', { name: 'Marwa Sister Co', owner: { name: 'Sam', email: 'sam@sister.example', password: 'Harbour-lamp-2026' } }, o)
+  assert.equal(sister.statusCode, 200, sister.body)
+  await owner.query(`UPDATE company SET books_closed_through = current_date - 400 WHERE id='marwa'`)
+
+  const before = {
+    users: await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa'`), roles: await n(`SELECT count(*) n FROM role WHERE company_id='marwa'`),
+    accounts: await n(`SELECT count(*) n FROM account WHERE company_id='marwa'`), wh: await n(`SELECT count(*) n FROM warehouse WHERE company_id='marwa'`),
+    sisterParties: await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa-sister-co'`),
+  }
+  assert.ok(await n(`SELECT count(*) n FROM journal WHERE company_id='marwa'`) > 0)
+
+  // the preview: Owner only
+  for (const who of [FIN, SALES, WH, HR]) {
+    const c = await login(app, who)
+    assert.deepEqual((await get('/api/company/factory-reset', c)).json(), { enabled: false }, who)
+    assert.equal((await post('/api/company/factory-reset', { password: PW, confirmName: 'Marwa Coast Trading LLC' }, c)).statusCode, 403, who)
+  }
+  const pv = (await get('/api/company/factory-reset', o)).json()
+  assert.equal(pv.enabled, true); assert.equal(pv.company, 'Marwa Coast Trading LLC')
+  assert.ok(pv.total > 50, String(pv.total))
+  assert.ok(pv.areas.some((a: { area: string }) => a.area === 'Sales'))
+  assert.ok(pv.tables.party > 0 && pv.tables.item > 0 && pv.tables.employee > 0 && pv.tables.sales_invoice > 0)
+  assert.equal(pv.tables.app_user, undefined); assert.equal(pv.tables.account, undefined)
+
+  // wrong password, wrong name: nothing changes
+  assert.equal((await post('/api/company/factory-reset', { password: 'nope', confirmName: 'Marwa Coast Trading LLC' }, o)).statusCode, 401)
+  const wrongName = await post('/api/company/factory-reset', { password: PW, confirmName: 'Marwa Coast' }, o)
+  assert.equal(wrongName.statusCode, 400); assert.match(wrongName.json().message, /company name/)
+  assert.ok(await n(`SELECT count(*) n FROM sales_invoice WHERE company_id='marwa'`) > 0)
+  assert.equal(await n(`SELECT count(*) n FROM company_backup`), 0)
+
+  // the reset (the name is matched without regard to case or spaces around it)
+  const r = await post('/api/company/factory-reset', { password: PW, confirmName: '  marwa coast trading llc ' }, o)
+  assert.equal(r.statusCode, 200, r.body)
+  assert.ok(r.json().rows >= pv.total)
+
+  // cleared: every table the preview counted
+  for (const t of Object.keys(pv.tables)) assert.equal(await n(`SELECT count(*) n FROM ${t} WHERE company_id='marwa'`), 0, t)
+  assert.equal((await get('/api/company/factory-reset', o)).json().total, 0)
+  // kept: users, roles, accounts, warehouses; the Owner stays signed in; the closed period is reopened
+  assert.equal(await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa'`), before.users)
+  assert.equal(await n(`SELECT count(*) n FROM role WHERE company_id='marwa'`), before.roles)
+  assert.equal(await n(`SELECT count(*) n FROM account WHERE company_id='marwa'`), before.accounts)
+  assert.equal(await n(`SELECT count(*) n FROM warehouse WHERE company_id='marwa'`), before.wh)
+  assert.equal(await n(`SELECT count(*) n FROM company WHERE id='marwa' AND books_closed_through IS NULL`), 1)
+  assert.equal((await get('/api/auth/me', o)).statusCode, 200)
+  // the sister company is untouched
+  assert.equal(await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa-sister-co'`), before.sisterParties)
+  // append-only guards are back on
+  await assert.rejects(owner.query(`DELETE FROM audit_log WHERE company_id='marwa'`), /append-only/)
+  const trg = await n(`SELECT count(*) n FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'D'`)
+  assert.equal(trg, 0)
+  // recorded in the audit trail
+  assert.equal(await n(`SELECT count(*) n FROM audit_log WHERE company_id='marwa' AND action='factory_reset'`), 1)
+
+  // the backup: listed, downloadable by the Owner only, and it holds what was there
+  const list = (await get('/api/company/factory-reset', o)).json().backups
+  assert.equal(list.length, 1); assert.equal(list[0].id, r.json().backupId); assert.equal(list[0].by, 'Layla Haddad')
+  assert.equal((await get(`/api/company/backups/${list[0].id}`, f)).statusCode, 403)
+  const dl = await get(`/api/company/backups/${list[0].id}`, o)
+  assert.equal(dl.statusCode, 200); assert.match(String(dl.headers['content-disposition']), /attachment/)
+  const bk = dl.json()
+  assert.equal(bk.data.sales_invoice.length, pv.tables.sales_invoice); assert.equal(bk.data.party.length, pv.tables.party)
+  assert.equal(bk.data.app_user.length, before.users)
+  assert.equal(bk.data.company[0].name, 'Marwa Coast Trading LLC')
+
+  // the company works again from empty: new customer, item, opening and an invoice, with numbering from 1
+  const c = await post('/api/customers', { name: 'After Reset LLC', city: 'Dubai' }, o)
+  assert.equal(c.statusCode, 200, c.body)
+  const it = await post('/api/items', { sku: 'NEW-1', name: 'New item after reset', uom: 'PCS', salePrice: '50', stdCost: '30', opening: [{ wh: 'WH-DXB-MAIN', qty: 10, unitCost: '30' }] }, o)
+  assert.equal(it.statusCode, 200, it.body)
+  const inv2 = await post('/api/sales-invoices', { customerId: c.json().id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'NEW-1', qty: 3 }] }, o)
+  assert.equal(inv2.statusCode, 200, inv2.body)
+  assert.match(inv2.json().docNo, /-00001$/)
+})
+
+test('switched off: not offered and refused even to the Owner', async () => {
+  process.env.FACTORY_RESET = 'off'
+  try {
+    const o = await login(app, OWNER)
+    assert.deepEqual((await get('/api/company/factory-reset', o)).json(), { enabled: false })
+    assert.equal((await post('/api/company/factory-reset', { password: PW, confirmName: 'Marwa Coast Trading LLC' }, o)).statusCode, 404)
+  } finally { process.env.FACTORY_RESET = 'on' }
+})
