@@ -1,5 +1,17 @@
 /** Brand themes. Colours are applied as CSS variables; charts read `chart` (kept in sync by applyTheme). */
-export interface Theme { id: string; name: string; navy: string; navy2: string; navy3: string; navyText: string; accent: string; dark: string; muted: string }
+export interface Theme {
+  id: string; name: string; navy: string; navy2: string; navy3: string; navyText: string; accent: string; dark: string; muted: string
+  /** Full-look themes (redesign 9 Dec): their own workspace, panel, line and text colours, set over the defaults. */
+  surface?: Record<string, string>
+  /** A dark workspace whatever the user's dark-mode switch says. */
+  darkSurface?: boolean
+  /** Main buttons, when they differ from the accent, and the text on them. */
+  primary?: string; onPrimary?: string; onAccent?: string
+  /** Chart series in order. */
+  palette?: string[]
+  /** Accent of the wordmark (the i's dot and the x's rising stroke). */
+  wmAccent?: string
+}
 export const THEMES: Theme[] = [
   // the default: navy sidebar #14213D, one teal accent #0F766E for primary actions (white on teal 5.5:1, white on navy 16:1)
   { id: 'teal', name: 'Navy & Teal', navy: '#14213d', navy2: '#1b2b4d', navy3: '#273a63', navyText: '#c7d2e0', accent: '#0f766e', dark: '#1e3a5f', muted: '#8aa1bd' },
@@ -7,6 +19,15 @@ export const THEMES: Theme[] = [
   { id: 'gold', name: 'Midnight & Brass', navy: '#1c1d24', navy2: '#25262e', navy3: '#393743', navyText: '#ddd7cb', accent: '#866021', dark: '#353542', muted: '#a79b85' },
   { id: 'blue', name: 'Slate & Cobalt', navy: '#172039', navy2: '#222e48', navy3: '#293f68', navyText: '#d2dcec', accent: '#315ac4', dark: '#30436b', muted: '#889cbc' },
   { id: 'forest', name: 'Forest & Sage', navy: '#142820', navy2: '#1c372d', navy3: '#2b493c', navyText: '#cdded3', accent: '#377357', dark: '#274c3e', muted: '#87a697' },
+  // redesign 9 Dec, Style 1: light workspace, deep navy bar, violet main buttons, teal accent (all text AA on its surface)
+  { id: 'daylight', name: 'Daylight Violet & Teal', navy: '#111b32', navy2: '#1a2744', navy3: '#283a60', navyText: '#d5deeb', accent: '#087f83', dark: '#7054d6', muted: '#b57616',
+    primary: '#6146d9', onPrimary: '#ffffff', palette: ['#087f83', '#7054d6', '#3275cc', '#b57616'], wmAccent: '#5fd0d0',
+    surface: { '--bg': '#eef2f8', '--card': '#f8fafd', '--surface': '#f8fafd', '--surface-2': '#f1f5fa', '--surface-3': '#e3eaf5', '--th-bg': '#e3eaf5', '--line': '#d5deeb', '--line-2': '#e3eaf5', '--line-strong': '#b6c4d8', '--text': '#17243b', '--text-2': '#52627a', '--muted': '#52627a', '--field-line': '#7a8aa3', '--radius': '14px', '--shadow': '0 1px 2px rgba(17, 27, 50, .05), 0 4px 14px rgba(17, 27, 50, .06)' } },
+  // redesign 9 Dec, Style 2: Midnight Violet & Cyan, a dark navy workspace; print stays light
+  { id: 'midnight', name: 'Midnight Violet & Cyan', navy: '#10192d', navy2: '#18243d', navy3: '#25355a', navyText: '#afbcd2', accent: '#42dede', dark: '#b7a5ff', muted: '#f2bc66',
+    darkSurface: true, primary: '#b7a5ff', onPrimary: '#17112d', onAccent: '#0c1222', palette: ['#42dede', '#b7a5ff', '#76a9ff', '#f2bc66'], wmAccent: '#6fd8d8',
+    surface: { '--bg': '#0c1222', '--card': '#172238', '--surface': '#172238', '--surface-2': '#1b2841', '--surface-3': '#202e48', '--th-bg': '#202e48', '--line': '#34445e', '--line-2': '#27364f', '--line-strong': '#46587a', '--text': '#f1f5fc', '--text-2': '#afbcd2', '--muted': '#9fafc8', '--field-line': '#5d7091', '--radius': '16px', '--shadow': '0 1px 2px rgba(0, 0, 0, .35), 0 6px 18px rgba(0, 0, 0, .22)',
+      '--teal-soft': '#2b2a52', '--teal-hover': '#1f2c47', '--teal-line': '#5b5597', '--teal-2': '#7ff0f0' } },
   { id: 'plum', name: 'Aubergine & Rose', navy: '#291e31', navy2: '#362640', navy3: '#4c3657', navyText: '#e0d2e6', accent: '#994162', dark: '#513854', muted: '#a68da5' },
 ]
 const hex = (h: string) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255] }
@@ -30,18 +51,31 @@ export function resolveTheme(id?: string, brand?: string): Theme {
   return base
 }
 
+/** Every variable a full-look theme may set, so switching back to another theme clears them. */
+const SURFACE_KEYS = ['--bg', '--card', '--surface', '--surface-2', '--surface-3', '--th-bg', '--line', '--line-2', '--line-strong', '--text', '--text-2', '--muted', '--field-line', '--radius', '--shadow', '--primary', '--primary-2', '--on-primary', '--on-accent', '--wm-accent']
 export function applyTheme(t: Theme, dark = false) {
   const a = t.accent
-  const base = dark ? '#151d29' : '#ffffff'
-  Object.assign(chart, { accent: a, light: mix(a, '#ffffff', 0.4), mid: mix(a, '#ffffff', 0.18), dark: dark ? mix(t.dark, '#ffffff', 0.3) : t.dark, muted: t.muted, logoLine: mix(a, '#ffffff', 0.6) })
+  const dk = dark || !!t.darkSurface
+  const base = t.surface?.['--card'] ?? (dk ? '#151d29' : '#ffffff')
+  const pal = t.palette
+  Object.assign(chart, pal
+    ? { accent: pal[0], dark: pal[1], mid: pal[2], muted: pal[3], light: mix(pal[0], dk ? '#000000' : '#ffffff', 0.35), logoLine: mix(pal[0], '#ffffff', 0.6) }
+    : { accent: a, light: mix(a, '#ffffff', 0.4), mid: mix(a, '#ffffff', 0.18), dark: dark ? mix(t.dark, '#ffffff', 0.3) : t.dark, muted: t.muted, logoLine: mix(a, '#ffffff', 0.6) })
   if (typeof document === 'undefined') return
-  document.documentElement.classList.toggle('dark', dark)
+  document.documentElement.classList.toggle('dark', dk)
+  document.documentElement.dataset.theme = t.id
   const r = document.documentElement.style
   const v: Record<string, string> = {
     '--navy': t.navy, '--navy-2': t.navy2, '--navy-3': t.navy3, '--navy-text': t.navyText,
-    '--teal': dark ? mix(a, '#ffffff', 0.12) : a, '--teal-2': dark ? mix(a, '#ffffff', 0.45) : mix(a, '#000000', 0.18), '--teal-soft': mix(a, base, dark ? 0.78 : 0.9), '--teal-line': mix(a, base, dark ? 0.45 : 0.6),
-    '--teal-light': chart.light, '--teal-hover': mix(a, base, dark ? 0.86 : 0.95),
+    '--teal': dk && !t.darkSurface ? mix(a, '#ffffff', 0.12) : a, '--teal-2': dk ? mix(a, '#ffffff', 0.45) : mix(a, '#000000', 0.18), '--teal-soft': mix(a, base, dk ? 0.78 : 0.9), '--teal-line': mix(a, base, dk ? 0.45 : 0.6),
+    '--teal-light': chart.light, '--teal-hover': mix(a, base, dk ? 0.86 : 0.95),
     '--accent-bright': t.id === 'qanat' ? '#2dd4bf' : t.id === 'teal' ? '#5eead4' : mix(a, '#ffffff', 0.35),
   }
+  for (const k of SURFACE_KEYS) r.removeProperty(k)
+  if (t.primary) Object.assign(v, { '--primary': t.primary, '--primary-2': mix(t.primary, dk ? '#ffffff' : '#000000', 0.18), '--on-primary': t.onPrimary ?? '#ffffff' })
+  if (t.onAccent) v['--on-accent'] = t.onAccent
+  if (t.wmAccent) v['--wm-accent'] = t.wmAccent
+  // a light full-look theme with the user's dark mode on keeps the dark workspace
+  if (!(dark && !t.darkSurface)) Object.assign(v, t.surface ?? {})
   for (const [k, val] of Object.entries(v)) r.setProperty(k, val)
 }

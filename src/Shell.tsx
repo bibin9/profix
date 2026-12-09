@@ -18,7 +18,7 @@ import type { Route } from './lib/store'
 import { findItem } from './drawers/common'
 import { t } from './lib/i18n'
 import { RecentButton, useRecordRecent } from './components/Recent'
-import { LogoMark } from './components/Art'
+import { LogoMark, Wordmark } from './components/Art'
 import { DemoGuide } from './components/DemoGuide'
 import { HelpButton } from './components/Help'
 import { ReportShare, isReportPage } from './components/ReportShare'
@@ -41,7 +41,7 @@ interface MegaGroup { id: string; label: string; open: boolean; count: number; t
  * and the open area's screens fill the right, each with its one-line description. With no area open the right side
  * shows a card per area. Same buttons, test ids, eyes and permissions in both.
  */
-function MegaGroups({ variant, top, groups }: { variant: 'sb' | 'tn'; top: React.ReactNode; groups: MegaGroup[] }) {
+function MegaGroups({ variant, top, groups, aside }: { variant: 'sb' | 'tn'; top: React.ReactNode; groups: MegaGroup[]; aside?: (sel?: MegaGroup) => React.ReactNode }) {
   if (variant === 'sb') return <>{top}{groups.map(g => <div key={g.id} className={cx('msub', g.open && 'open')} data-testid={g.testid}>{g.head}
     {g.open && <div className="msub-list" aria-label={g.label}>{g.all}{g.items}</div>}</div>)}</>
   const sel = groups.find(g => g.open)
@@ -58,6 +58,7 @@ function MegaGroups({ variant, top, groups }: { variant: 'sb' | 'tn'; top: React
           <ChevronRight size={15} className="tn-card-chev" aria-hidden /></button>)}
       </div>}
     </div>
+    {aside && <aside className="tn-aside" data-testid="tn-aside">{aside(sel)}</aside>}
   </div>
 }
 /** The Reports menu: the main reports first, then More with each area's reports (as in Transactions) and the report tools. */
@@ -118,7 +119,9 @@ function MasterSubmenu({ variant, here, onGo, edit }: { variant: 'sb' | 'tn'; he
         items: mine.map(m => { const b = <button key={m.id} role={role} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
             onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-item-${m.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(m.label)}</span><small className="tn-blurb" aria-hidden>{t(m.blurb)}</small></> : t(m.label)}</button>
             return edit ? <div key={m.id} className={cx(row, off(m.id) && 'menu-off')}>{b}<Eye_ hidden={off(m.id)} label={m.label} onClick={() => edit.togglePage('masters', m.id)} testid={`eye-masters-${m.id}`} /></div> : b }) }
-    })} />
+    })} aside={edit ? undefined : sel => { const list = masters.filter(m => !sel || m.group === sel.id).map(m => ({ m, n: m.count(app.data) })).sort((x, y) => y.n - x.n).slice(0, 6)
+      return <><div className="tn-aside-title">{t(sel ? 'In this area' : 'Your biggest lists')}</div>
+        {list.map(({ m, n }) => <button key={m.id} type="button" className="tn-aside-row" onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`maside-${m.id}`}><span>{t(m.label)}</span><b>{n.toLocaleString()}</b></button>)}</> }} />
 }
 
 /**
@@ -128,7 +131,7 @@ function MasterSubmenu({ variant, here, onGo, edit }: { variant: 'sb' | 'tn'; he
  */
 /** Entry screens that need view access to another module as well: letters of credit and trust receipts are kept by Finance. */
 const TX_NEEDS: Record<string, ModuleId> = { 'procurement:lcs': 'finance' }
-function TxSubmenu({ variant, onGo, edit }: { variant: 'sb' | 'tn'; onGo: (r: Route) => void; edit?: MenuEdit }) {
+function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo: (r: Route) => void; edit?: MenuEdit; onDone?: () => void }) {
   const app = useApp()
   const rp = app.route.page ?? app.defaultPage(app.route.module)
   // Edit menu (menu review 9 Dec): every entry screen is listed, hidden ones greyed with their eye shut
@@ -176,7 +179,14 @@ function TxSubmenu({ variant, onGo, edit }: { variant: 'sb' | 'tn'; onGo: (r: Ro
             const b = <button key={x.id} role={role} className={cx(item, 'msub-item', cur && 'active')} aria-current={cur ? 'page' : undefined}
               onClick={() => onGo({ module: x.module, page: x.page })} data-testid={`tnav-item-${x.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(x.label)}</span><small className="tn-blurb" aria-hidden>{t(x.blurb)}</small></> : t(x.label)}</button>
             return edit ? <div key={x.id} className={cx(row, off(x.module, x.page) && 'menu-off')}>{b}<Eye_ hidden={off(x.module, x.page)} label={x.label} onClick={() => edit.togglePage(x.module, x.page)} testid={`eye-tx-${x.id}`} /></div> : b }) }
-    })} />
+    })} aside={edit ? undefined : sel => {
+      // shortcuts: start a new document straight from the menu, with the same rule as the screen's own New button
+      const may = (x: typeof txs[number]) => (x.create && app.can(x.create.perm[0], x.create.perm[1])) || (!x.create && x.start && app.can(x.start.perm[0], x.start.perm[1]))
+      const list = (sel ? txs.filter(x => x.group === sel.id && may(x)) : groups.map(g => txs.find(x => x.group === g.id && may(x))).filter(x => !!x)).slice(0, 7)
+      return <><div className="tn-aside-title">{t('Start new')}</div>
+        {list.length === 0 && <p className="tn-aside-empty">{t('Nothing to start here for your role.')}</p>}
+        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? x.create.label ?? `${t('New')} ${t(x.label)}` : x.start?.label}</span></button>)}
+        {approvals && <button type="button" className="tn-aside-link" onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="taside-approvals">{t('Waiting for approval')} <ChevronRight size={14} aria-hidden /></button>}</> }} />
 }
 
 export function Logo({ small }: { small?: boolean }) {
@@ -185,7 +195,7 @@ export function Logo({ small }: { small?: boolean }) {
     <span className="logo" aria-label="PROfix">
       <LogoMark size={30} />
       {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={26} /></span>}
-      {!small && <span className="logo-text"><span><b>PRO</b>fix</span><span className="logo-org">{data.company.name}</span></span>}
+      {!small && <span className="logo-text"><Wordmark height={22} /><span className="logo-org">{data.company.name}</span></span>}
     </span>
   )
 }
@@ -467,6 +477,10 @@ function UserMenu() {
             title={prefs.navLayout === 'top' ? 'Switch to left menu' : 'Switch to top menu'} aria-label={prefs.navLayout === 'top' ? 'Switch to left menu' : 'Switch to top menu'}>{prefs.navLayout === 'top' ? <PanelLeft size={15} /> : <PanelTop size={15} />} {t(prefs.navLayout === 'top' ? 'Use left menu' : 'Use top menu')}</button>
           <button role="menuitemcheckbox" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, dark: !p.dark })) }} aria-checked={!!prefs.dark} data-testid="dark-toggle"
             title={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'}>{prefs.dark ? <Sun size={15} /> : <Moon size={15} />} {t(prefs.dark ? 'Light mode' : 'Dark mode')}</button>
+          <div className="look-pick" role="group" aria-label={t('Look')} data-testid="look-pick">
+            {([[undefined, 'Company theme'], ['daylight', 'Daylight'], ['midnight', 'Midnight']] as const).map(([id, name]) => <button key={name} role="menuitemradio" aria-checked={prefs.look === id} className={cx('look-opt', `look-${id ?? 'company'}`, prefs.look === id && 'on')}
+              onClick={() => { setOpen(false); setPrefs(p => ({ ...p, look: id })) }} data-testid={`look-${id ?? 'company'}`}><i aria-hidden />{t(name)}</button>)}
+          </div>
           <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, density: p.density === 'compact' ? 'comfortable' : 'compact' })) }} data-testid="density-menu">{prefs.density === 'compact' ? <Rows3 size={15} /> : <Rows4 size={15} />} {t(prefs.density === 'compact' ? 'Comfortable tables' : 'Compact tables')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports', page: 'help' }) }} data-testid="menu-help"><BookOpen size={15} /> {t('Help & User Manual')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports' }); setTimeout(() => setTour(true), 250) }} data-testid="tour-start"><Compass size={15} /> {t('Take the product tour')}</button>
@@ -612,7 +626,7 @@ export function TopNav() {
                         <div className="tn-row"><button role="menuitem" className={cx('tn-mod', curIn(route, app.defaultPage, id) !== null && 'active')} onClick={() => go({ module: id })}>{MODULE_ICON[id]}{t(m.label)}</button>
                           {me.editing && m.optional && <Eye_ hidden={modOff} label={m.label} onClick={() => me.toggleMod(id)} testid={`eye-${id}`} />}</div>
                         {!modOff && id === 'masters' && <MasterSubmenu variant="tn" here={curIn(route, app.defaultPage, id)} onGo={go} edit={me.editing ? me : undefined} />}
-                        {!modOff && id === 'transactions' && <TxSubmenu variant="tn" onGo={go} edit={me.editing ? me : undefined} />}
+                        {!modOff && id === 'transactions' && <TxSubmenu variant="tn" onGo={go} edit={me.editing ? me : undefined} onDone={() => setOpen(null)} />}
                         {!modOff && !(id === 'masters' || id === 'transactions') && (() => { const all = menuPages(id, me.pages(id)); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                           <button role="menuitem" className={cx('tn-page', here === p.id && 'active')} onClick={() => go(pageRoute(id, p.id))}>{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</button>
                           {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}</div></Fragment> })}

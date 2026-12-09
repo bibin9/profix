@@ -473,6 +473,8 @@ export interface Prefs {
   sections: NavSection[]; sbClosed?: string[]; hiddenPages?: string[]; menuEdit?: boolean; sbOpen?: Record<string, boolean>; hidden: ModuleId[]; pinned: string[]; quickCreate: QuickActionId[]
   defaultBranch: string; landing: ModuleId; sidebarCollapsed: boolean; presentation: boolean
   branch: string; warehouse: string; demoGuide: boolean; navLayout: 'sidebar' | 'top'; currentUser: string; v?: number; dark?: boolean
+  /** The user's own look (redesign 9 Dec): a full-look theme over the company's theme; unset keeps the company's. */
+  look?: 'daylight' | 'midnight'
   lang?: 'en' | 'ar'; density?: 'comfortable' | 'compact'; tourDone?: boolean
   /** simple (default): only Masters, Transactions, Reports and Settings in the menu, which together reach every screen. full: every module's own menu too. */
   menu?: 'simple' | 'full'

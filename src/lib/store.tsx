@@ -321,7 +321,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const closeAllDrawers = useCallback(() => setDrawers([]), [])
   useMemo(() => setLang(prefs.lang ?? 'en'), [prefs.lang])
   useMemo(() => applyCountry(data.company), [data.company])
-  useMemo(() => applyTheme(resolveTheme(data.company.theme, data.company.brandColor), !!prefs.dark), [data.company.theme, data.company.brandColor, prefs.dark])
+  useMemo(() => applyTheme(prefs.look ? resolveTheme(prefs.look) : resolveTheme(data.company.theme, data.company.brandColor), !!prefs.dark), [data.company.theme, data.company.brandColor, prefs.dark, prefs.look])
   const user = curUser(data, prefs.currentUser)
   const role = roleOf(data, user)
   const can = useCallback((m: ModuleId, a: PermAction) => (m === 'masters' ? MASTERS.some(x => canFn(data, prefs.currentUser, x.module, a)) : m === 'transactions' ? TRANSACTIONS.some(x => canFn(data, prefs.currentUser, x.module, a)) : canFn(data, prefs.currentUser, m, a)), [data, prefs.currentUser])

@@ -14,6 +14,22 @@ export function LogoMark({ size = 30 }: { size?: number }) {
   )
 }
 
+/**
+ * The PROfix wordmark (the user's logo, 9 Dec): "PROfi" in the text colour, the i's dot and the rising stroke of the x in
+ * the accent. Text takes currentColor; the accent is --wm-accent (teal on light surfaces, cyan on dark ones).
+ */
+export function Wordmark({ height = 26, className }: { height?: number; className?: string }) {
+  return (
+    <svg className={['wordmark', className].filter(Boolean).join(' ')} height={height} viewBox="0 0 274 84" role="img" aria-label="PROfix">
+      <text x="0" y="74" fontSize="92" fontWeight="800" textLength="190" lengthAdjust="spacingAndGlyphs" fill="currentColor" style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", letterSpacing: '-1px' }}>PROf</text>
+      <rect x="196" y="28" width="19" height="46" rx="1.5" fill="currentColor" />
+      <circle cx="206" cy="13" r="11.5" fill="var(--wm-accent, #2f8383)" />
+      <polygon points="222,28 241,28 273,74 254,74" fill="currentColor" />
+      <polygon points="222,74 241,74 273,28 254,28" fill="var(--wm-accent, #2f8383)" />
+    </svg>
+  )
+}
+
 export type ArtName = 'empty' | 'lock' | 'search' | 'welcome' | 'warehouse' | 'bell'
 
 /** Small original illustrations drawn with theme colours, so they follow the theme and dark mode. */

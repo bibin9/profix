@@ -3,7 +3,7 @@ import { AiBadge } from './AiBadge'
 import { ArrowRight, Boxes, Eye, EyeOff, Globe2, IdCard, Landmark, Lock, ShieldCheck, UserRound, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
-import { Art, LogoMark } from './Art'
+import { Art, LogoMark, Wordmark } from './Art'
 import { updateCompany } from '../lib/engine'
 import { COUNTRY_PACKS, countryOf, setCountry, type CountryId } from '../lib/country'
 import { EDITIONS, editionOf, industriesOf, industryDefaults, type IndustryId } from '../lib/industry'
@@ -37,7 +37,7 @@ export function Login({ onChangeIndustry }: { onChangeIndustry?: () => void } = 
   return (
     <div className="login" data-testid="login">
       <section className="login-brand">
-        <div className="login-logo login-logo-lg" data-testid="login-logo"><LogoMark size={72} /><span><b>PRO</b>fix</span></div>
+        <div className="login-logo login-logo-lg" data-testid="login-logo"><Wordmark height={64} /></div>
         <p className="login-tagline" data-testid="login-tagline">{ar ? 'أعمالك، مُنجزة باحتراف.' : 'Your business, professionally fixed.'}</p>
         <h1>{ar ? 'كل أعمالك في مكان واحد' : 'Your whole business, in one place.'}</h1>
         <p>{ar ? 'المبيعات والمشتريات والمخزون والمالية والموارد البشرية لشركات الإمارات، من المتجر الصغير إلى المجموعة' : 'Sales, buying, stock, finance and HR for UAE businesses of every kind, from a small shop to a group.'}</p>
@@ -128,7 +128,7 @@ export function ServerLogin() {
   return (
     <div className="login login-srv" data-testid="login">
       <section className="login-brand">
-        <div className="login-logo login-logo-lg" data-testid="login-logo"><LogoMark size={72} /><span><b>PRO</b>fix</span></div>
+        <div className="login-logo login-logo-lg" data-testid="login-logo"><Wordmark height={64} /></div>
         <p className="login-tagline" data-testid="login-tagline">{ar ? <>أعمالك، <em>مُنجزة باحتراف.</em></> : <>Your business, <em>professionally fixed.</em></>}</p>
         <h1>{ar ? 'كل أعمالك في مكان واحد' : 'Your whole business, in one place.'}</h1>
         <ul className="login-chips-srv" aria-hidden>{(ar ? ['المخزون', 'المبيعات', 'المشتريات', 'المالية وضريبة القيمة المضافة'] : ['Inventory', 'Sales', 'Purchasing', 'Finance & VAT']).map(x => <li key={x}>{x}</li>)}</ul>
