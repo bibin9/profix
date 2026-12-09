@@ -5,6 +5,7 @@ import { ActivityDone, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
 import { leadScore } from '../lib/crmplus'
 import { dealValue } from '../lib/engine'
 import { DEAL_STAGES, STAGE_PROBABILITY } from '../lib/types'
+import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
 import { contactOnServer, contactStepOnServer, campaignOnServer, campaignStepOnServer, cancelActivityOnServer } from '../lib/server'
@@ -42,7 +43,7 @@ export function ContactsPage() {
         <div className="form-grid" data-testid="con-form">
           <Field label="Name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="con-name" /></Field>
           <Field label="Works for"><select value={f.partyType} onChange={e => { const t = e.target.value as 'customer' | 'supplier'; setF({ ...f, partyType: t, partyId: (t === 'customer' ? d.customers.filter(c => !c.internal) : d.suppliers)[0]?.id ?? '' }) }}><option value="customer">A customer</option><option value="supplier">A supplier</option></select></Field>
-          <Field label="Company"><select value={f.partyId} onChange={e => setF({ ...f, partyId: e.target.value })} data-testid="con-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+          <Field label="Company"><MasterSelect kind={f.partyType} newOnServer noOpen value={f.partyId} onChange={v => setF(x => ({ ...x, partyId: v }))} testid="con-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></Field>
           <Field label="Job title"><input value={f.role} onChange={e => setF({ ...f, role: e.target.value })} placeholder="e.g. Procurement Manager" /></Field>
           <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} data-testid="con-email" /></Field>
           <Field label="Mobile / WhatsApp"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} data-testid="con-phone" /></Field>

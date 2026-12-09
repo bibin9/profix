@@ -9,6 +9,7 @@ import { WorkflowBar } from '../components/Customize'
 import { addAsset, disposeAsset, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, submitClaim, decideClaim, payClaim } from '../lib/control'
 import { ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2 } from '../lib/util'
+import { EmployeeForm, blankEmp } from '../pages/ServerHr'
 import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer } from '../lib/server'
 
 export function AssetView({ id }: { id: string }) {
@@ -103,13 +104,16 @@ export function ClaimView({ id }: { id: string }) {
   )
 }
 
+const NEW_EMP = '__new_employee'
 export function ClaimNew() {
-  const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct, can, prefs, branchesAllowed } = useApp()
   // server books: the employees HR may claim for come from the server (the demo keeps them in the data)
   const [srvEmps, setSrvEmps] = useState<{ id: string; name: string }[] | null>(null)
   const emps = server ? srvEmps ?? [] : idx.data.employees.filter(e => e.status !== 'Left')
   const exp = idx.data.accounts.filter(a => a.type === 'Expense' && (server ? !a.system : !['5000', '5100', '6900', '6950', '6960'].includes(a.code)))
   const [empId, setEmp] = useState(emps[0]?.id ?? '')
+  const [newEmp, setNewEmp] = useState(false)
+  const newEmpOk = server && can('hr', 'create')
   useEffect(() => {
     if (!server) return
     let live = true
@@ -126,7 +130,10 @@ export function ClaimNew() {
   return (
     <Drawer wide title="New expense claim" subtitle="One line per receipt. Tick VAT when the receipt is a tax invoice, so the 5% can be recovered."
       footer={<Actions><span>Total {fmtAED(total)}</span><Btn perm={['hr', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="claim-save">Submit claim</Btn></Actions>}>
-      <Field label="Employee" hint={server && srvEmps && !srvEmps.length ? 'No current employees in your branches yet: add them under HR › Employees.' : undefined}><select value={empId} onChange={e => setEmp(e.target.value)} data-testid="claim-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+      <Field label="Employee" hint={server && srvEmps && !srvEmps.length ? (newEmpOk ? 'No current employees in your branches yet: choose + New employee.' : 'No current employees in your branches yet: add them under HR › Employees.') : undefined}><select value={empId} onChange={e => { if (e.target.value === NEW_EMP) setNewEmp(true); else setEmp(e.target.value) }} data-testid="claim-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}{newEmpOk && <option value={NEW_EMP}>+ New employee…</option>}</select></Field>
+      {/* a new employee is added right here, over the claim: the lines typed so far stay, and the new employee is picked (UI gap audit, 9 Dec) */}
+      {newEmp && <div data-testid="claim-new-emp"><EmployeeForm initial={blankEmp(prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')} users={[]} onClose={() => setNewEmp(false)}
+        onSaved={id => { setNewEmp(false); void claimEmployeesOnServer().then(r => { setSrvEmps(r); setEmp(id) }, () => setEmp(id)) }} /></div>}
       <table className="dt jv-table"><thead><tr><th>What for</th><th>Account</th><th className="num">Amount (before VAT)</th><th>Tax invoice</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
           <td><input value={l.description} onChange={e => set(i, 'description', e.target.value)} placeholder="Taxi to customs" data-testid={`claim-desc-${i}`} aria-label={`Description line ${i + 1}`} /></td>
