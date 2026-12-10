@@ -1,0 +1,472 @@
+/* The Home dashboard's charts and lists (home redesign 10 Dec). Loaded after the rest of Home, with the chart library.
+ * Every chart can be read without a mouse: values are written on the bars or in the legend, a tooltip opens on hover,
+ * keyboard focus and tap, each chart switches to a table, and a click (or Enter on a legend row) selects a category,
+ * which filters the other widgets that carry that field. Widgets that cannot be filtered by it say so. */
+import { useMemo, useState, type ReactNode } from 'react'
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import {
+  AlertTriangle, ArrowDown, ArrowUp, BarChart3, CalendarClock, CheckSquare, ChevronDown, ChevronUp, ClipboardList, ExternalLink, EyeOff, Filter, GripVertical, IdCard,
+  PackageSearch, ReceiptText, Table2, Truck, Wallet,
+} from 'lucide-react'
+import { useApp, defaultFilters, type Route } from '../../lib/store'
+import { t as tr } from '../../lib/i18n'
+import { chartAnim } from '../../lib/motion'
+import { currencyCode, cx, daysBetween, fmtAED, fmtAEDShort, fmtQty } from '../../lib/util'
+import { billBalance } from '../../lib/accounting'
+import { pendingFor } from '../../lib/approvals'
+import { reportById } from '../defs'
+import { useGoReport } from '../dashBits'
+import { openMisView } from '../mis/catalog'
+import { widgetTheme, SLICES } from '../rx/palette'
+import {
+  SEL_LABEL, inventoryBy, lowStockRows, openInvoices, receivablesAgeing, salesBy, salesTrend, stockFlow,
+  type Applied, type Range, type Scope, type SelDim, type Selection, type Slice,
+} from './data'
+import { kindDef, SIZE_LABEL, type Size, type WidgetCfg } from './layout'
+
+/* ---------- formatting ---------- */
+const money = (v: number) => (v < -0.004 ? `−${fmtAED(-v)}` : fmtAED(v))
+const short = (v: number) => (v < -0.004 ? `−${fmtAEDShort(-v)}` : fmtAEDShort(v))
+const pct = (v: number | null | undefined, dp = 1) => (v == null || !Number.isFinite(v) ? '–' : `${(v * 100).toFixed(dp)}%`)
+const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
+/** Bar-end labels: short and without the currency, which the widget names once in its subtitle. */
+const compact = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `${sg}${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
+const clip = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+const change = (cur: number, prev: number | null) => (prev == null || Math.abs(prev) < 0.005 ? null : (cur - prev) / Math.abs(prev))
+/** Metric colours: the same on every chart (sales blue, gross profit teal, cost violet, comparison amber). */
+const C = { net: '#3275CC', gp: '#087F83', cost: '#7054D6', prior: '#B57616', navy: '#22345C', grid: 'var(--hd-grid)', axis: 'var(--hd-axis)', late: ['#087F83', '#D19A3A', '#B57616', '#9A4A1E', '#B42318'] }
+const axisTick = { fontSize: 12, fill: 'var(--hd-axis)' }
+
+/* ---------- the frame every widget sits in ---------- */
+export interface EditCtl { on: boolean; index: number; count: number; move: (by: number) => void; resize: (s: Size) => void; hide: () => void; dragStart: () => void; dragOver: () => void; drop: () => void; configure: () => void }
+function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, edit, testid }: {
+  cfg: WidgetCfg; title: string; meta: string; basis: 'period' | 'balance' | 'list'; tools?: ReactNode; applied?: Applied; sel: Selection | null; children: ReactNode; foot?: ReactNode; edit?: EditCtl; testid: string
+}) {
+  const d = kindDef(cfg.kind)!
+  const th = cfg.theme !== 'auto' ? widgetTheme(cfg.theme, 'blue') : null
+  const style = th ? ({ '--hw-bg': th.soft, '--hw-edge': th.line, '--hw-accent': th.chart } as React.CSSProperties) : undefined
+  const hid = `hw-h-${cfg.id}`
+  return (
+    <section className={cx('hw', `hw-${cfg.size}`, `hw-panel-${d.panel}`, th && 'hw-themed', edit?.on && 'hw-editing')} style={style} aria-labelledby={hid} data-testid={testid}
+      draggable={edit?.on || undefined} onDragStart={edit?.on ? e => { e.dataTransfer.effectAllowed = 'move'; edit.dragStart() } : undefined}
+      onDragOver={edit?.on ? e => { e.preventDefault(); edit.dragOver() } : undefined} onDrop={edit?.on ? e => { e.preventDefault(); edit.drop() } : undefined}>
+      <header className="hw-head">
+        {edit?.on && <span className="hw-grip" aria-hidden title={tr('Drag to move')}><GripVertical size={16} /></span>}
+        <div className="hw-titles">
+          <h3 id={hid}>{tr(title)}</h3>
+          <p className="hw-meta"><span className={`hw-basis hw-basis-${basis}`}>{basis === 'period' ? tr('Period') : basis === 'balance' ? tr('Balance today') : tr('Today')}</span> {meta}</p>
+        </div>
+        {!edit?.on && tools && <div className="hw-tools">{tools}</div>}
+        {edit?.on && <div className="hw-tools hw-edit-tools" role="group" aria-label={`${tr('Arrange')} ${tr(title)}`}>
+          <button type="button" className="hw-icon" onClick={() => edit.move(-1)} disabled={edit.index === 0} aria-label={`${tr('Move earlier')}: ${tr(title)}`} data-testid={`${testid}-up`}><ArrowUp size={15} /></button>
+          <button type="button" className="hw-icon" onClick={() => edit.move(1)} disabled={edit.index === edit.count - 1} aria-label={`${tr('Move later')}: ${tr(title)}`} data-testid={`${testid}-down`}><ArrowDown size={15} /></button>
+          <select className="hw-size" value={cfg.size} onChange={e => edit.resize(e.target.value as Size)} aria-label={`${tr('Size')}: ${tr(title)}`} data-testid={`${testid}-size`}>
+            {(['s', 'm', 'l', 'xl'] as Size[]).map(s => <option key={s} value={s}>{tr(SIZE_LABEL[s])}</option>)}
+          </select>
+          <button type="button" className="hw-icon" onClick={edit.configure} aria-label={`${tr('Change')}: ${tr(title)}`} data-testid={`${testid}-config`}><Filter size={15} /></button>
+          <button type="button" className="hw-icon" onClick={edit.hide} aria-label={`${tr('Hide')}: ${tr(title)}`} data-testid={`${testid}-hide`}><EyeOff size={15} /></button>
+        </div>}
+      </header>
+      {sel && applied && (applied.applied
+        ? <p className="hw-filter hw-filter-on" data-testid={`${testid}-filtered`}><Filter size={13} aria-hidden /> {tr('Filtered by')} {tr(SEL_LABEL[sel.dim])}: <b>{sel.label}</b></p>
+        : applied.reason ? <p className="hw-filter hw-filter-off" data-testid={`${testid}-not-filtered`}><Filter size={13} aria-hidden /> {tr(applied.reason)}{/highlighted/.test(applied.reason) ? '' : ` ${tr('Showing all.')}`}</p> : null)}
+      <div className="hw-body">{children}</div>
+      {foot && <div className="hw-foot">{foot}</div>}
+    </section>
+  )
+}
+function ViewToggle({ table, set, testid }: { table: boolean; set: (v: boolean) => void; testid: string }) {
+  return <button type="button" className="hw-tool" aria-pressed={table} onClick={() => set(!table)} data-testid={`${testid}-table`} title={tr(table ? 'Show the chart' : 'Show as a table')}>
+    {table ? <BarChart3 size={15} aria-hidden /> : <Table2 size={15} aria-hidden />}<span>{tr(table ? 'Chart' : 'Table')}</span></button>
+}
+function OpenLink({ label, go, testid }: { label: string; go: () => void; testid: string }) {
+  return <button type="button" className="hw-tool" onClick={go} data-testid={`${testid}-open`} title={tr(label)}><ExternalLink size={15} aria-hidden /><span>{tr('Report')}</span></button>
+}
+function Empty({ children, kind = 'none' }: { children: ReactNode; kind?: 'none' | 'zero' | 'denied' }) {
+  return <div className={`hw-empty hw-empty-${kind}`} role="status"><span className="hw-empty-art" aria-hidden /><p>{children}</p></div>
+}
+
+/* ---------- tooltips ---------- */
+interface TipRow { label: string; value: string; tone?: string }
+function TipBox({ title, rows, hint }: { title: string; rows: TipRow[]; hint?: string }) {
+  return <div className="hd-tip" role="status"><b>{title}</b>{rows.map(r => <div key={r.label} className="hd-tip-row"><span>{r.tone && <i style={{ background: r.tone }} aria-hidden />}{r.label}</span><span className="num">{r.value}</span></div>)}{hint && <em>{hint}</em>}</div>
+}
+type TipProps = { active?: boolean; payload?: readonly { payload?: unknown }[] }
+
+/* ---------- widgets ---------- */
+export interface DashProps {
+  scope: Scope; range: Range; sel: Selection | null; setSel: (s: Selection | null) => void; from: string
+  widgets: WidgetCfg[]; edit: (cfg: WidgetCfg, i: number, n: number) => EditCtl | undefined
+  allowed: (cfg: WidgetCfg) => boolean; classic: ReactNode; people: { docs: { days: number }[]; leaveReq: number; seeHr: boolean }
+}
+export function HomeDash(p: DashProps) {
+  const vis = p.widgets.filter(w => !w.hidden && p.allowed(w))
+  return (
+    <div className="hd-grid" data-testid="home-widgets">
+      {vis.map((w, i) => <Widget key={w.id} {...p} cfg={w} edit={p.edit(w, i, vis.length)} />)}
+      {!vis.length && <Empty>{tr('No widgets are shown. Choose Customize home to add some.')}</Empty>}
+    </div>
+  )
+}
+function Widget(p: Omit<DashProps, 'edit' | 'widgets'> & { cfg: WidgetCfg; edit?: EditCtl }) {
+  switch (p.cfg.kind) {
+    case 'trend': return <TrendW {...p} />
+    case 'branch': case 'category': case 'channel': case 'customers': case 'products': return <SalesBreakW {...p} />
+    case 'ar-age': return <AgeW {...p} />
+    case 'inventory': return <InventoryW {...p} />
+    case 'stock-flow': return <FlowW {...p} />
+    case 'attention': return <AttentionW {...p} />
+    case 'classic': return <Frame cfg={p.cfg} title="Your figures" meta={tr('Your role dashboard')} basis="list" sel={null} edit={p.edit} testid="home-dash">{p.classic}</Frame>
+  }
+}
+type WP = Omit<DashProps, 'edit' | 'widgets'> & { cfg: WidgetCfg; edit?: EditCtl }
+const toggleSel = (p: WP, dim: SelDim, value: string, label: string) => p.setSel(p.sel?.dim === dim && p.sel.value === value ? null : { dim, value, label, from: p.cfg.id })
+const isSel = (p: WP, dim: SelDim, value: string) => p.sel?.dim === dim && p.sel.value === value
+const dimmed = (p: WP, dim: SelDim, value: string) => p.sel?.dim === dim && p.sel.value !== value
+const misWhere = (s: Selection | null) => {
+  if (!s) return []
+  const field = s.dim === 'category' ? 'category' : s.dim === 'customer' ? 'customerId' : s.dim === 'item' ? 'sku' : s.dim === 'channel' ? 'channel' : null
+  return field ? [{ field, value: s.value, label: s.label }] : []
+}
+const misPeriod = (r: Range, sel: Selection | null) => {
+  if (sel?.dim === 'month') { const [y, m] = sel.value.split('-').map(Number); return { from: `${sel.value}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10), preset: 'custom', compare: 'previous' } }
+  return { from: r.from, to: r.to, preset: r.id === '30d' ? 'custom' : r.id, compare: 'previous' }
+}
+
+/* Sales and gross profit by month: the dominant chart. */
+function TrendW(p: WP) {
+  const [table, setTable] = useState(p.cfg.viz === 'table')
+  const { data, applied } = useMemo(() => salesTrend(p.scope, p.range, p.sel), [p.scope, p.range, p.sel])
+  const any = data.some(d => Math.abs(d.net) > 0.004)
+  const cc = currencyCode()
+  const tip = ({ active, payload }: TipProps) => {
+    const d = active ? (payload?.[0]?.payload as typeof data[number] | undefined) : undefined
+    if (!d) return null
+    const yoy = change(d.net, d.prevYear)
+    return <TipBox title={d.name} rows={[
+      { label: tr('Net sales'), value: money(d.net), tone: C.net }, { label: tr('Gross profit'), value: d.gp == null ? tr('not available: no posted cost') : money(d.gp), tone: C.gp }, { label: tr('Gross margin'), value: pct(d.margin) },
+      ...(d.uncostedNet ? [{ label: tr('Not costed yet'), value: money(d.uncostedNet) }] : []), { label: tr('Invoices'), value: String(d.invoices) },
+      ...(d.prevYear != null ? [{ label: tr('Same month last year'), value: `${money(d.prevYear)}${yoy != null ? ` (${yoy > 0 ? '+' : ''}${pct(yoy, 0)})` : ''}`, tone: C.prior }] : []),
+    ]} hint={tr('Click to filter the other widgets to this month')} />
+  }
+  const pick = (m?: string) => { const d = data.find(x => x.month === m); if (d) toggleSel(p, 'month', d.month, d.name) }
+  const selMonth = p.sel?.dim === 'month' ? p.sel.value : null
+  const go = () => openMisView('trend', { p: misPeriod(p.range, null), where: misWhere(p.sel) })
+  return (
+    <Frame cfg={p.cfg} title="Sales and gross profit trend" meta={`${tr('Net sales and gross profit by month')}, ${cc} ${tr('excl. VAT')} · ${tr('shaded: the selected period')}`} basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-trend"
+      tools={<><ViewToggle table={table} set={setTable} testid="hw-trend" /><OpenLink label="Open Profitability by period" go={go} testid="hw-trend" /></>}
+      foot={<span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross profit')} <span className="muted">{tr('Gross profit counts only lines with a posted cost.')}</span></span>}>
+      {!any ? <Empty>{tr('No sales in the last twelve months for this scope.')}</Empty> : table
+        ? <DataTable testid="hw-trend-tbl" caption={tr('Net sales and gross profit by month')} cols={[tr('Month'), tr('Net sales'), tr('Gross profit'), tr('Margin'), tr('Not costed'), tr('Same month last year')]}
+          rows={data.map(d => ({ key: d.month, cells: [d.name, money(d.net), d.gp == null ? '–' : money(d.gp), pct(d.margin), d.uncostedNet ? money(d.uncostedNet) : '–', d.prevYear != null ? money(d.prevYear) : '–'], on: () => pick(d.month), sel: selMonth === d.month }))} />
+        : <div className="hw-chart" style={{ height: p.cfg.size === 's' ? 230 : 300 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            {p.cfg.viz === 'line'
+              ? <LineChart data={data} margin={{ top: 20, right: 12, bottom: 0, left: 0 }} onClick={(e: { activeLabel?: string | number; activeTooltipIndex?: number | string | null }) => pick(data[Number(e?.activeTooltipIndex)]?.month)} accessibilityLayer>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                <XAxis dataKey="name" tick={axisTick} tickLine={false} interval="preserveStartEnd" />
+                <YAxis tick={axisTick} tickFormatter={axisNum} width={48} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
+                <Tooltip content={tip} />
+                <Line dataKey="net" name={tr('Net sales')} stroke={C.net} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={chartAnim()} />
+                <Line dataKey="gp" name={tr('Gross profit')} stroke={C.gp} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={chartAnim()} />
+              </LineChart>
+              : <ComposedChart data={data} margin={{ top: 20, right: 12, bottom: 0, left: 0 }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(data[Number(e?.activeTooltipIndex)]?.month)} accessibilityLayer>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                <XAxis dataKey="name" tick={axisTick} tickLine={false} interval="preserveStartEnd" />
+                <YAxis tick={axisTick} tickFormatter={axisNum} width={48} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
+                <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
+                <ReferenceLine y={0} stroke="var(--hd-axis)" />
+                <Bar dataKey="net" name={tr('Net sales')} radius={[6, 6, 0, 0]} maxBarSize={34} cursor="pointer" isAnimationActive={chartAnim()}>
+                  {data.map(d => <Cell key={d.month} fill={C.net} fillOpacity={selMonth ? (selMonth === d.month ? 1 : 0.3) : d.inPeriod ? 1 : 0.42} stroke={selMonth === d.month ? 'var(--hd-sel)' : undefined} strokeWidth={selMonth === d.month ? 2 : 0} />)}
+                </Bar>
+                <Line dataKey="gp" name={tr('Gross profit')} stroke={C.gp} strokeWidth={2.5} dot={{ r: 3, fill: C.gp }} activeDot={{ r: 5 }} isAnimationActive={chartAnim()} />
+              </ComposedChart>}
+          </ResponsiveContainer>
+        </div>}
+    </Frame>
+  )
+}
+
+/* Branch, category, channel, customer and product breakdowns of sales. */
+const BREAK: Record<string, { dim: 'branch' | 'category' | 'channel' | 'customer' | 'item'; title: string; mis: string }> = {
+  branch: { dim: 'branch', title: 'Branch performance', mis: 'branch' }, category: { dim: 'category', title: 'Sales by category', mis: 'category' },
+  channel: { dim: 'channel', title: 'Sales channel mix', mis: 'channel' }, customers: { dim: 'customer', title: 'Top customers', mis: 'customer' }, products: { dim: 'item', title: 'Top products', mis: 'item' },
+}
+function SalesBreakW(p: WP) {
+  const b = BREAK[p.cfg.kind]
+  const { openDrawer } = useApp()
+  const [table, setTable] = useState(p.cfg.viz === 'table')
+  const measure = p.cfg.measure ?? 'net'
+  const donut = p.cfg.viz === 'donut'
+  const r = useMemo(() => salesBy(p.scope, p.range, b.dim, measure, p.sel, { top: p.cfg.top ?? (donut ? 6 : 8), others: donut }), [p.scope, p.range, b.dim, measure, p.sel, p.cfg.top, donut])
+  const mLabel = measure === 'gp' ? tr('Gross profit') : tr('Net sales')
+  const color = p.cfg.theme !== 'auto' ? widgetTheme(p.cfg.theme, 'blue').chart : measure === 'gp' ? C.gp : C.net
+  const title = b.title.replace('Sales by', measure === 'gp' ? 'Gross profit by' : 'Sales by')
+  const testid = `hw-${p.cfg.id}`
+  const pick = (s: Slice) => { if (s.key !== '__others') toggleSel(p, b.dim, s.key, s.name) }
+  const source = b.dim === 'customer' ? (s: Slice) => openDrawer({ kind: 'party', type: 'customers', id: s.key }) : b.dim === 'item' ? (s: Slice) => openDrawer({ kind: 'item', sku: s.key }) : undefined
+  const go = () => openMisView(b.mis, { p: misPeriod(p.range, p.sel), where: misWhere(p.sel?.dim === b.dim ? null : p.sel) })
+  const single = b.dim === 'branch' && r.rows.length === 1 && p.scope.branch !== 'all'
+  const meta = `${mLabel}, ${currencyCode()} ${tr('excl. VAT')} · ${tr(p.range.label)}`
+  const tipFor = (s: Slice) => <TipBox title={s.name} rows={[
+    { label: mLabel, value: money(s.value), tone: color }, ...(s.share != null ? [{ label: tr('Share of total'), value: pct(s.share) }] : []),
+    ...(measure === 'net' && s.margin != null ? [{ label: tr('Gross margin'), value: pct(s.margin) }] : []),
+    ...(s.prev != null ? [{ label: tr('Previous period'), value: `${money(s.prev)} (${(change(s.value, s.prev) ?? 0) > 0 ? '+' : ''}${pct(change(s.value, s.prev), 0)})`, tone: C.prior }] : s.key !== '__others' ? [{ label: tr('Previous period'), value: tr('none') }] : []),
+    ...(s.others ? [{ label: tr('Groups inside'), value: String(s.others) }] : []),
+  ]} hint={s.key === '__others' ? tr('Smaller groups together; see the table for each one') : tr('Click to filter the other widgets')} />
+  const tip = ({ active, payload }: TipProps) => { const s = active ? payload?.[0]?.payload as Slice | undefined : undefined; return s ? tipFor(s) : null }
+  return (
+    <Frame cfg={p.cfg} title={title} meta={meta} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid}
+      tools={<><ViewToggle table={table} set={setTable} testid={testid} /><OpenLink label={`Open ${b.title}`} go={go} testid={testid} /></>}
+      foot={r.uncostedNet && measure === 'gp' ? <span className="muted">{money(r.uncostedNet)} {tr('of sales is not costed yet and is left out of gross profit.')}</span> : r.more && !donut ? <span className="muted">{tr('Top')} {r.rows.length} {tr('of')} {r.rows.length + r.more}. {tr('The report lists all.')}</span> : undefined}>
+      {!r.rows.length ? <Empty>{tr(measure === 'gp' && r.uncostedNet ? 'Gross profit is not available: the sales in this period have no posted cost yet.' : p.sel ? 'No sales match the selection in this period.' : 'No sales in this period for this scope.')}</Empty>
+        : single ? <div className="hw-single"><b>{r.rows[0].name}</b><span className="hw-big num">{money(r.rows[0].value)}</span><span className="muted">{tr('One branch is in scope. Choose All branches in the top bar to compare branches.')}</span></div>
+        : table ? <DataTable testid={`${testid}-tbl`} caption={title} cols={[tr(SEL_LABEL[b.dim]), mLabel, tr('Share'), tr('Previous period'), ...(measure === 'net' ? [tr('Margin')] : [])]}
+          rows={r.rows.map(s => ({ key: s.key, cells: [s.name, money(s.value), pct(s.share), s.prev != null ? money(s.prev) : '–', ...(measure === 'net' ? [pct(s.margin)] : [])], on: s.key === '__others' ? undefined : () => pick(s), sel: isSel(p, b.dim, s.key), open: source && s.key !== '__others' ? () => source(s) : undefined }))} />
+        : donut ? <Donut rows={r.rows} total={r.total} label={mLabel} tip={tip} pick={pick} isSel={s => isSel(p, b.dim, s.key)} anySel={p.sel?.dim === b.dim} testid={testid} />
+        : <RankBars rows={r.rows} color={color} tip={tip} pick={pick} isSel={s => isSel(p, b.dim, s.key)} dim={s => dimmed(p, b.dim, s.key)} open={source} testid={testid} small={p.cfg.size === 's'} />}
+    </Frame>
+  )
+}
+
+/** Horizontal bars, largest first, with the value written at the end of each bar. */
+function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: { rows: Slice[]; color: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; dim: (s: Slice) => boolean; open?: (s: Slice) => void; testid: string; small?: boolean }) {
+  const h = Math.max(120, rows.length * 34 + 16)
+  return (
+    <div className="hw-rank">
+      <div className="hw-chart" style={{ height: h }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 52, bottom: 4, left: 4 }} accessibilityLayer>
+            <CartesianGrid horizontal={false} stroke={C.grid} />
+            <XAxis type="number" hide domain={[0, 'dataMax']} />
+            <YAxis type="category" dataKey="name" tick={axisTick} width={small ? 96 : 150} tickFormatter={(v: string) => clip(v, small ? 12 : 19)} interval={0} axisLine={false} tickLine={false} />
+            <Tooltip content={tip} cursor={{ fill: 'rgba(112,81,217,.07)' }} />
+            <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={22} cursor="pointer" onClick={(d: { payload?: Slice }) => d.payload && pick(d.payload)} isAnimationActive={chartAnim()}>
+              {rows.map(s => <Cell key={s.key} fill={color} fillOpacity={dim(s) ? 0.3 : 1} stroke={isSel(s) ? 'var(--hd-sel)' : undefined} strokeWidth={isSel(s) ? 2 : 0} />)}
+              <LabelList dataKey="value" position="right" formatter={(v: unknown) => compact(Number(v))} className="hw-barlabel" />
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {/* the same bars as buttons: keyboard and screen-reader users select from here */}
+      <ul className="sr-list" aria-label={tr('Select a bar')}>
+        {rows.map(s => <li key={s.key}><button type="button" aria-pressed={isSel(s)} onClick={() => pick(s)} data-testid={`${testid}-pick-${s.key}`}>{s.name}: {money(s.value)}{s.share != null ? `, ${pct(s.share)}` : ''}</button>
+          {open && <button type="button" onClick={() => open(s)}>{tr('Open')} {s.name}</button>}</li>)}
+      </ul>
+    </div>
+  )
+}
+
+/** A donut with the total in the middle and a legend of buttons with each slice's value and share. */
+function Donut({ rows, total, label, tip, pick, isSel, anySel, testid }: { rows: Slice[]; total: number; label: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; anySel: boolean; testid: string }) {
+  const [hover, setHover] = useState<Slice | null>(null)
+  const [others, setOthers] = useState(false)
+  const shown = hover ?? rows.find(isSel) ?? null
+  return (
+    <div className="hw-donut">
+      <div className="hw-donut-chart" data-testid={`${testid}-donut`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart accessibilityLayer>
+            <Tooltip content={tip} />
+            <Pie data={rows} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="92%" paddingAngle={1.5} stroke="var(--hd-card)" strokeWidth={2} isAnimationActive={chartAnim()}
+              onMouseEnter={(d: { payload?: Slice }) => setHover(d.payload ?? null)} onMouseLeave={() => setHover(null)} onClick={(d: { payload?: Slice }) => d.payload && (d.payload.key === '__others' ? setOthers(o => !o) : pick(d.payload))} cursor="pointer">
+              {rows.map((s, i) => <Cell key={s.key} fill={s.key === '__others' ? '#9AA8BC' : SLICES[i % SLICES.length]} fillOpacity={anySel && !isSel(s) ? 0.35 : 1} />)}
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="hw-donut-center" aria-live="polite">
+          <span>{shown ? clip(shown.name, 16) : tr('Total')}</span>
+          <b className="num">{short(shown ? shown.value : total)}</b>
+          <span>{shown ? pct(shown.share) : label}</span>
+        </div>
+      </div>
+      <ul className="hw-legend-list" aria-label={`${label}: ${tr('legend')}`}>
+        {rows.map((s, i) => <li key={s.key}>
+          <button type="button" className={cx('hw-leg', isSel(s) && 'on', anySel && !isSel(s) && 'off')} aria-pressed={s.key === '__others' ? others : isSel(s)} onClick={() => s.key === '__others' ? setOthers(o => !o) : pick(s)}
+            onMouseEnter={() => setHover(s)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(s)} onBlur={() => setHover(null)} data-testid={`${testid}-leg-${s.key}`}>
+            <i style={{ background: s.key === '__others' ? '#9AA8BC' : SLICES[i % SLICES.length] }} aria-hidden /><span className="hw-leg-name">{s.name}</span>
+            <span className="hw-leg-val num">{short(s.value)}</span><span className="hw-leg-pct num">{pct(s.share, 0)}</span>
+            {s.key === '__others' && (others ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />)}
+          </button>
+        </li>)}
+      </ul>
+      {others && <p className="hw-others muted" data-testid={`${testid}-others`}>{tr('Others are the smaller groups. Switch to Table, or open the report, to see each one.')}</p>}
+    </div>
+  )
+}
+
+/* Receivables by days past due: ordered bars. */
+function AgeW(p: WP) {
+  const goReport = useGoReport()
+  const [table, setTable] = useState(p.cfg.viz === 'table')
+  const r = useMemo(() => receivablesAgeing(p.scope, p.sel), [p.scope, p.sel])
+  const go = () => goReport('receivables-aging', { branch: p.scope.branch })
+  const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.rows[number] | undefined : undefined
+    return d ? <TipBox title={d.name} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }
+  return (
+    <Frame cfg={p.cfg} title="Receivables ageing" meta={`${tr('Unpaid invoices incl. VAT')}, ${currencyCode()} · ${money(r.total)} ${tr('open')}, ${money(r.overdue)} ${tr('overdue')}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-ar-age"
+      tools={<><ViewToggle table={table} set={setTable} testid="hw-ar-age" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ar-age" /></>}>
+      {r.total <= 0.004 ? <Empty kind="zero">{tr('Nothing is owed by customers today. Every invoice in this scope is paid.')}</Empty> : table
+        ? <DataTable testid="hw-ar-age-tbl" caption={tr('Receivables ageing')} cols={[tr('Days past due'), tr('Balance'), tr('Share'), tr('Invoices')]} rows={r.rows.map(d => ({ key: d.name, cells: [tr(d.name), money(d.value), pct(d.share), String(d.count)] }))} />
+        : <div className="hw-chart" style={{ height: 210 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={r.rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
+              <CartesianGrid vertical={false} stroke={C.grid} />
+              <XAxis dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => v.replace(' days', 'd')} />
+              <YAxis tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} />
+              <Tooltip content={tip} cursor={{ fill: 'rgba(181,118,22,.08)' }} />
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={go} isAnimationActive={chartAnim()}>
+                {r.rows.map((d, i) => <Cell key={d.name} fill={C.late[i]} />)}
+                <LabelList dataKey="value" position="top" formatter={(v: unknown) => (Number(v) ? compact(Number(v)) : '')} className="hw-barlabel" />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>}
+    </Frame>
+  )
+}
+
+/* Stock value today by warehouse or category. */
+function InventoryW(p: WP) {
+  const goReport = useGoReport()
+  const [table, setTable] = useState(p.cfg.viz === 'table')
+  const by = (p.cfg.dim === 'category' ? 'category' : 'warehouse') as 'warehouse' | 'category'
+  const donut = p.cfg.viz === 'donut'
+  const r = useMemo(() => inventoryBy(p.scope, by, p.sel, p.cfg.top ?? (donut ? 6 : 8)), [p.scope, by, p.sel, p.cfg.top, donut])
+  const color = p.cfg.theme !== 'auto' ? widgetTheme(p.cfg.theme, 'violet').chart : C.cost
+  const testid = `hw-${p.cfg.id}`
+  const title = by === 'category' ? 'Inventory value by category' : 'Inventory value by warehouse'
+  const go = () => goReport('stock-valuation', { branch: p.scope.branch, warehouse: p.scope.warehouse, ...(p.sel?.dim === 'category' ? { category: p.sel.value } : {}) })
+  const pick = (s: Slice) => { if (by === 'category') toggleSel(p, 'category', s.key, s.name) }
+  const tip = ({ active, payload }: TipProps) => { const s = active ? payload?.[0]?.payload as Slice | undefined : undefined
+    return s ? <TipBox title={s.name} rows={[{ label: tr('Value at average cost'), value: money(s.value), tone: color }, { label: tr('Share of stock value'), value: pct(s.share) }]} hint={by === 'category' ? tr('Click to filter the other widgets') : undefined} /> : null }
+  return (
+    <Frame cfg={p.cfg} title={title} meta={`${tr('Quantity on hand × average cost')}, ${currencyCode()} · ${money(r.total)}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid}
+      tools={<><ViewToggle table={table} set={setTable} testid={testid} /><OpenLink label="Open Stock on Hand & Valuation" go={go} testid={testid} /></>}>
+      {!r.whs ? <Empty>{tr('No warehouse in this scope.')}</Empty> : !r.rows.length ? <Empty kind="zero">{tr('No stock on hand in this scope today.')}</Empty> : table
+        ? <DataTable testid={`${testid}-tbl`} caption={tr(title)} cols={[tr(by === 'category' ? 'Category' : 'Warehouse'), tr('Value'), tr('Share')]} rows={r.rows.map(s => ({ key: s.key, cells: [s.name, money(s.value), pct(s.share)], on: by === 'category' ? () => pick(s) : undefined, sel: isSel(p, 'category', s.key) }))} />
+        : donut ? <Donut rows={r.rows} total={r.total} label={tr('Stock value')} tip={tip} pick={pick} isSel={s => by === 'category' && isSel(p, 'category', s.key)} anySel={by === 'category' && p.sel?.dim === 'category'} testid={testid} />
+        : <RankBars rows={r.rows} color={color} tip={tip} pick={pick} isSel={s => by === 'category' && isSel(p, 'category', s.key)} dim={s => by === 'category' && dimmed(p, 'category', s.key)} testid={testid} small={p.cfg.size === 's'} />}
+    </Frame>
+  )
+}
+
+/* Value received and issued each month, with transfers, at cost. */
+function FlowW(p: WP) {
+  const goReport = useGoReport()
+  const [table, setTable] = useState(p.cfg.viz === 'table')
+  const r = useMemo(() => stockFlow(p.scope, 6, p.sel), [p.scope, p.sel])
+  const any = r.data.some(d => d.received || d.issued || d.transfersIn || d.transfersOut)
+  const selMonth = p.sel?.dim === 'month' ? p.sel.value : null
+  const go = () => goReport('ledger', { branch: p.scope.branch, warehouse: p.scope.warehouse, from: `${r.data[0]?.month ?? p.scope.today.slice(0, 7)}-01`, to: p.scope.today })
+  const series = [{ k: 'received', label: 'Received', c: C.gp }, { k: 'issued', label: 'Issued (net of returns)', c: C.cost }, { k: 'transfersIn', label: 'Transfers in', c: '#7FC4C0' }, { k: 'transfersOut', label: 'Transfers out', c: '#B7A8F0' }] as const
+  const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.data[number] | undefined : undefined
+    return d ? <TipBox title={d.name} rows={series.map(s => ({ label: tr(s.label), value: money(d[s.k]), tone: s.c }))} /> : null }
+  return (
+    <Frame cfg={p.cfg} title="Stock received and issued" meta={`${tr('Value at cost by month')}, ${currencyCode()} · ${tr('last 6 months')}`} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-stock-flow"
+      tools={<><ViewToggle table={table} set={setTable} testid="hw-stock-flow" /><OpenLink label="Open the Stock Movement Ledger" go={go} testid="hw-stock-flow" /></>}
+      foot={<span className="hw-legend">{series.map(s => <span key={s.k}><i style={{ background: s.c }} aria-hidden />{tr(s.label)}</span>)}</span>}>
+      {!any ? <Empty>{tr('No stock received or issued in the last six months for this scope.')}</Empty> : table
+        ? <DataTable testid="hw-stock-flow-tbl" caption={tr('Stock received and issued')} cols={[tr('Month'), ...series.map(s => tr(s.label))]} rows={r.data.map(d => ({ key: d.month, cells: [d.name, ...series.map(s => money(d[s.k]))], sel: selMonth === d.month }))} />
+        : <div className="hw-chart" style={{ height: 230 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={r.data} margin={{ top: 20, right: 8, bottom: 0, left: 0 }} accessibilityLayer barGap={2}>
+              <CartesianGrid vertical={false} stroke={C.grid} />
+              <XAxis dataKey="name" tick={axisTick} tickLine={false} />
+              <YAxis tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
+              <Tooltip content={tip} cursor={{ fill: 'rgba(8,127,131,.07)' }} />
+              {series.map(s => <Bar key={s.k} dataKey={s.k} name={tr(s.label)} fill={s.c} radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={chartAnim()}>
+                {r.data.map(d => <Cell key={d.month} fillOpacity={selMonth && selMonth !== d.month ? 0.3 : 1} />)}
+              </Bar>)}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>}
+    </Frame>
+  )
+}
+
+/* What needs attention, each line with its next step. Only what the role may open. */
+interface Att { id: string; tone: 'red' | 'amber' | 'blue' | 'teal'; icon: ReactNode; title: string; detail: string; count: number; act?: { label: string; run: () => void }; open?: { label: string; run: () => void }[] }
+function AttentionW(p: WP) {
+  const app = useApp()
+  const { idx, data, can, shown, pagesOf, navigate, openDrawer, user } = app
+  const goReport = useGoReport()
+  const opens = (m: Parameters<typeof shown>[0], pg: string) => (m === 'reports' || shown(m)) && pagesOf(m).some(x => x.id === pg)
+  const seeFin = shown('finance'), seeInv = shown('inventory'), seePO = shown('procurement'), seeSales = shown('sales')
+  const items = useMemo(() => {
+    const out: Att[] = []
+    const s = p.scope
+    if (seeFin) {
+      const late = openInvoices(s).filter(i => i.late > 0).sort((a, b) => b.balance * b.late - a.balance * a.late)
+      if (late.length) out.push({ id: 'overdue', tone: late.some(i => i.late > 60) ? 'red' : 'amber', icon: <Wallet size={17} />, title: `${late.length} ${tr(late.length === 1 ? 'overdue invoice' : 'overdue invoices')}`,
+        detail: `${money(late.reduce((a, i) => a + i.balance, 0))} ${tr('past due')}. ${tr('Oldest')}: ${late.slice().sort((a, b) => b.late - a.late)[0].no}, ${late.slice().sort((a, b) => b.late - a.late)[0].late} ${tr('days')}.`, count: late.length,
+        act: { label: 'Receivables', run: () => goReport('receivables-aging', { branch: s.branch }) },
+        open: late.slice(0, 3).map(i => ({ label: `${i.no} · ${clip(i.customer, 18)} · ${short(i.balance)}`, run: () => openDrawer({ kind: 'invoice', id: i.id }) })) })
+      let due = 0, n = 0
+      for (const bl of data.bills) { if (bl.date > s.today || (s.branch !== 'all' && bl.branchId !== s.branch)) continue; const bal = billBalance(bl); if (bal <= 0) continue; const d = daysBetween(s.today, bl.dueDate); if (d >= 0 && d <= 14) { due += bal; n++ } }
+      if (n) out.push({ id: 'ap-due', tone: 'blue', icon: <ReceiptText size={17} />, title: `${n} ${tr(n === 1 ? 'supplier bill due' : 'supplier bills due')} ${tr('in 14 days')}`, detail: `${money(due)} ${tr('to pay')}.`, count: n,
+        act: opens('finance', 'bills') ? { label: 'Bills', run: () => navigate({ module: 'finance', page: 'bills' }) } : undefined })
+    }
+    if (seeInv) {
+      const low = lowStockRows(s)
+      if (low.length) out.push({ id: 'low', tone: 'red', icon: <PackageSearch size={17} />, title: `${low.length} ${tr(low.length === 1 ? 'location below reorder level' : 'locations below reorder level')}`,
+        detail: `${new Set(low.map(r => r.sku)).size} ${tr('items')}. ${tr('Most short')}: ${low.slice().sort((a, b) => b.shortfall - a.shortfall)[0].sku}.`, count: low.length,
+        act: { label: 'Low Stock', run: () => goReport('low-stock', { branch: s.branch, warehouse: s.warehouse }) },
+        open: low.slice().sort((a, b) => b.shortfall - a.shortfall).slice(0, 3).map(r => ({ label: `${r.sku} · ${idx.whs.get(r.wh)?.name ?? r.wh} · ${fmtQty(r.available)}/${fmtQty(r.reorder)}`, run: () => openDrawer({ kind: 'item', sku: r.sku }) })) })
+    }
+    if (seePO) {
+      const rows = (reportById('procurement-status')?.build({ idx, f: { ...defaultFilters(), branch: s.branch, warehouse: s.warehouse, asOf: s.today }, open: openDrawer }).rows ?? []).filter(r => r.outstanding > 0)
+      const pos = new Set(rows.map(r => r.po)), late = new Set(rows.filter(r => r.overdue > 0).map(r => r.po))
+      if (pos.size) out.push({ id: 'po', tone: late.size ? 'amber' : 'teal', icon: <Truck size={17} />, title: `${pos.size} ${tr(pos.size === 1 ? 'purchase order to receive' : 'purchase orders to receive')}`,
+        detail: late.size ? `${late.size} ${tr('past the expected date')}.` : tr('None is late.'), count: pos.size,
+        act: { label: 'Procurement', run: () => goReport('procurement-status', { branch: s.branch }) } })
+    }
+    if (seeSales) {
+      const whs = new Set(idx.data.warehouses.filter(w => (s.branch === 'all' || w.branchId === s.branch) && (s.warehouse === 'all' || w.id === s.warehouse)).map(w => w.id))
+      const so = idx.data.salesOrders.filter(o => (o.status === 'Confirmed' || o.status === 'Partly delivered') && whs.has(o.wh))
+      if (so.length) out.push({ id: 'so', tone: 'teal', icon: <CalendarClock size={17} />, title: `${so.length} ${tr(so.length === 1 ? 'sales order to deliver' : 'sales orders to deliver')}`, detail: tr('Confirmed and not yet delivered in full.'), count: so.length,
+        act: opens('sales', 'orders') ? { label: 'Orders', run: () => navigate({ module: 'sales', page: 'orders' } as Route) } : undefined })
+      const hold = idx.data.salesOrders.filter(o => o.status === 'On credit hold' && whs.has(o.wh))
+      if (hold.length) out.push({ id: 'hold', tone: 'amber', icon: <AlertTriangle size={17} />, title: `${hold.length} ${tr(hold.length === 1 ? 'order on credit hold' : 'orders on credit hold')}`, detail: tr('Waiting for a credit decision.'), count: hold.length,
+        act: opens('sales', 'orders') ? { label: 'Orders', run: () => navigate({ module: 'sales', page: 'orders' } as Route) } : undefined })
+    }
+    const pend = pendingFor(data, user).length
+    if (pend && opens('reports', 'approvals')) out.push({ id: 'approvals', tone: 'blue', icon: <CheckSquare size={17} />, title: `${pend} ${tr(pend === 1 ? 'approval waiting for you' : 'approvals waiting for you')}`, detail: tr('Documents waiting for your decision.'), count: pend,
+      act: { label: 'Approvals', run: () => navigate({ module: 'reports', page: 'approvals' } as Route) } })
+    if (p.people.seeHr) {
+      const soon = p.people.docs.filter(d => d.days < 60)
+      if (soon.length) out.push({ id: 'docs', tone: soon.some(d => d.days < 15) ? 'red' : 'amber', icon: <IdCard size={17} />, title: `${soon.length} ${tr(soon.length === 1 ? 'document expiring' : 'documents expiring')}`, detail: tr('Visas, IDs and permits within 60 days.'), count: soon.length,
+        act: opens('hr', 'documents') ? { label: 'Documents', run: () => navigate({ module: 'hr', page: 'documents' } as Route) } : undefined })
+      if (p.people.leaveReq) out.push({ id: 'leave', tone: 'blue', icon: <ClipboardList size={17} />, title: `${p.people.leaveReq} ${tr(p.people.leaveReq === 1 ? 'leave request to review' : 'leave requests to review')}`, detail: tr('Waiting for a decision.'), count: p.people.leaveReq,
+        act: opens('hr', 'leave') ? { label: 'Leave', run: () => navigate({ module: 'hr', page: 'leave' } as Route) } : undefined })
+    }
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.scope, data, user, p.people, seeFin, seeInv, seePO, seeSales, can])
+  return (
+    <Frame cfg={p.cfg} title="Needs attention" meta={tr('What the team can act on now')} basis="list" sel={null} edit={p.edit} testid="hw-attention">
+      {!items.length ? <Empty kind="zero">{tr('Nothing needs attention right now.')}</Empty> : <ul className="att-list">
+        {items.map(a => <li key={a.id} className={`att att-${a.tone}`} data-testid={`hw-att-${a.id}`}>
+          <span className="att-icon" aria-hidden>{a.icon}</span>
+          <div className="att-text"><b>{a.title}</b><span>{a.detail}</span>
+            {a.open?.length ? <span className="att-links">{a.open.map(o => <button key={o.label} type="button" className="att-link" onClick={o.run}>{o.label}</button>)}</span> : null}</div>
+          {a.act && <button type="button" className="att-act" onClick={a.act.run}>{tr(a.act.label)} <ExternalLink size={13} aria-hidden /></button>}
+        </li>)}
+      </ul>}
+    </Frame>
+  )
+}
+
+/** The readable table behind a chart. A row's first cell selects it, like clicking its bar. */
+function DataTable({ caption, cols, rows, testid }: { caption: string; cols: string[]; rows: { key: string; cells: string[]; on?: () => void; sel?: boolean; open?: () => void }[]; testid: string }) {
+  return (
+    <div className="hw-table-wrap"><table className="hw-table" data-testid={testid}>
+      <caption className="sr-only">{caption}</caption>
+      <thead><tr>{cols.map((c, i) => <th key={c} scope="col" className={i ? 'num' : undefined}>{c}</th>)}{rows.some(r => r.open) && <th><span className="sr-only">{tr('Open')}</span></th>}</tr></thead>
+      <tbody>{rows.map(r => <tr key={r.key} className={r.sel ? 'sel' : undefined}>
+        {r.cells.map((c, i) => i === 0 ? <th key={i} scope="row">{r.on ? <button type="button" className="hw-rowpick" aria-pressed={!!r.sel} onClick={r.on}>{c}</button> : c}</th> : <td key={i} className="num">{c}</td>)}
+        {rows.some(x => x.open) && <td>{r.open && <button type="button" className="hw-rowopen" onClick={r.open} aria-label={`${tr('Open')} ${r.cells[0]}`}><ExternalLink size={14} /></button>}</td>}
+      </tr>)}</tbody>
+    </table></div>
+  )
+}

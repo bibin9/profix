@@ -2,31 +2,42 @@ import { DashEmbed } from '../lib/dashEmbed'
 import { lazy, Suspense } from 'react'
 // the dashboard's charts load after the rest of Home (redesign 9 Dec)
 const Overview = lazy(() => import('./Overview').then(m => ({ default: m.Overview })))
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+// the Home dashboard's charts and the Customize panel load after the header and the cards (home redesign 10 Dec)
+const HomeDash = lazy(() => import('./home/HomeDash').then(m => ({ default: m.HomeDash })))
+const CustomizePanel = lazy(() => import('./home/CustomizePanel').then(m => ({ default: m.CustomizePanel })))
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Boxes, CalendarClock, CalendarDays, CheckSquare, ClipboardList, Database, FileText, HandCoins,
-  IdCard, Landmark, LayoutDashboard, LineChart, PackageCheck, PackageSearch, ReceiptText, ScrollText, ShoppingCart, Target, Truck, UserRound, Users, Wallet, Warehouse,
+  IdCard, Landmark, LayoutDashboard, LineChart, PackageCheck, PackageSearch, Plus, ReceiptText, RefreshCw, ScrollText, ShoppingCart, SlidersHorizontal, Target, Truck, UserRound, Users, Wallet, Warehouse, X,
 } from 'lucide-react'
 import { useApp, defaultFilters } from '../lib/store'
-import { PageHeader, ScopeBadge } from '../components/ui'
-import { Kpi, type Tone } from '../components/Kpi'
+import { ScopeBadge } from '../components/ui'
+import { Delta, Spark, type Tone } from '../components/Kpi'
+import { CountUp } from '../lib/motion'
 import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
-import { addDays, daysBetween, fmtAEDShort, fmtQty, today } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, today } from '../lib/util'
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
-import { inventory, pipeline, receivables, salesBetween } from '../lib/metrics'
+import { inventory, pipeline, receivables } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
 import { docAlerts, onLeave } from '../lib/hr'
 import { editionHidesPage } from '../lib/industry'
 import { t as tr } from '../lib/i18n'
 import type { Filters, ModuleId } from '../lib/types'
 import { SERVER, employeesOnServer, type SEmployeeRow } from '../lib/server'
+import { TRANSACTIONS } from '../lib/transactions'
+import { openMisView } from './mis/catalog'
+import { HOME_PERIODS, changeOf, loadedTime, periodRange, previousRange, salesIn, totals, type HomePeriod, type Scope, type Selection } from './home/data'
+import { clearLayout, kindDef, loadLayout, moveBy, normaliseLayout, saveLayout, starterLayout, type HomeLayout, type Size, type Starter, type ThemeId, type WidgetCfg } from './home/layout'
+import { SEL_LABEL } from './home/data'
+import './home/home.css'
 
 /**
- * Home: the page every user lands on after signing in (8 Dec request, "like Superfix"). A greeting, the one search
- * box, a KPI board with the numbers this user's role may see for the branches they may see, and big buttons to the
- * screens they use most. Company Insights, the role dashboards and every report stay in the Reports menu, and the
- * buttons here link to them too.
+ * Home: the page every user lands on after signing in (8 Dec request, "like Superfix"), redesigned 10 Dec as a colourful,
+ * interactive business dashboard. A compact navy header (greeting, company, scope, period, last refresh, quick actions and
+ * Customize home), the one search box, headline KPI cards, a grid of charts and the attention list, the big buttons to the
+ * screens the user works in, and the role dashboard. Every figure is worked out from the books with the same functions as
+ * the report it opens, for the branches the user may see. The layout is personal and saved on the server.
  */
 type Shortcut = { id: string; module: ModuleId; page: string; label: string; sub: string; icon: ReactNode; tone: Tone }
 const SHORTCUTS: Shortcut[] = [
@@ -59,19 +70,96 @@ const ORDER: Record<string, string[]> = {
   sales: ['quotations', 'sales-orders', 'invoices', 'customers', 'pipeline', 'items', 'stock', 'receipts'],
   hr: ['employees', 'documents', 'leave', 'payroll', 'approvals'],
 }
+/** The quick actions in the header: the documents each kind of user starts most, each only with the right to create it. */
+const QUICK: Record<string, string[]> = {
+  owner: ['delivery-invoice', 'quotation', 'receipt', 'purchase-order'], finance: ['receipt', 'delivery-invoice', 'purchase-order'],
+  warehouse: ['goods-receipt', 'transfer', 'purchase-order'], sales: ['quotation', 'sales-order', 'delivery-invoice'], hr: [],
+}
 const MAX_BUTTONS = 12
+const MAX_KPIS = 8
 const longDate = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' })
+const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+/** The look of a headline card: the first cards are solid teal, violet and blue; the rest are light with a coloured edge. */
+type CardTheme = 'teal' | 'violet' | 'blue' | 'navy' | 'amber'
+const RICH: CardTheme[] = ['blue', 'teal', 'violet']
+interface Card { key: string; label: string; value: string; sub: string; basis: string; icon: ReactNode; tone: Tone; alert?: boolean; delta?: ReactNode; spark?: number[]; onClick?: () => void }
+function KpiCard({ c, theme, rich }: { c: Card; theme: CardTheme; rich: boolean }) {
+  return (
+    <button type="button" className={cx('hk', rich ? `hk-rich hk-${theme}` : `hk-soft hk-edge-${theme}`, c.alert && 'hk-alert', !c.onClick && 'hk-static')} onClick={c.onClick} data-testid={`home-kpi-${c.key}`} tabIndex={c.onClick ? undefined : -1}
+      aria-label={`${tr(c.label)}: ${c.value}. ${c.sub}. ${c.basis}`}>
+      <span className="hk-top"><span className="hk-icon" aria-hidden>{c.icon}</span><span className="hk-label">{tr(c.label)}</span></span>
+      <span className="hk-basis">{c.basis}</span>
+      <span className="hk-row"><span className="hk-value num"><CountUp value={c.value} /></span>{c.spark && c.spark.length > 1 && <Spark values={c.spark} tone={rich ? 'navy' : 'teal'} />}</span>
+      {c.delta && <span className="hk-delta">{c.delta}</span>}
+      <span className="hk-sub">{c.sub}</span>
+    </button>
+  )
+}
+
+/* small hooks on plain values, so each memo is kept (the scope object is the key of every chart's figures) */
+function useRange(period: HomePeriod, t: string) { return useMemo(() => periodRange(period, t), [period, t]) }
+function useHomeScope(idx: Scope['idx'], t: string, branch: string, warehouse: string, branchKey: string): Scope {
+  return useMemo(() => ({ idx, today: t, branch, warehouse, branches: branchKey === 'all' ? 'all' : branchKey.split(',') }), [idx, t, branch, warehouse, branchKey])
+}
+/** Net sales and gross profit for the period, from the same profit facts as Executive MIS and Profitability. */
+function useSalesCard(on: boolean, scope: Scope, range: ReturnType<typeof periodRange>, t: string) {
+  return useMemo(() => {
+    if (!on) return null
+    const cur = totals(salesIn(scope, range.from, range.to)), pr = previousRange(range), prev = totals(salesIn(scope, pr.from, pr.to))
+    const spark: number[] = []
+    for (let i = 5; i >= 0; i--) { const m = addDays(`${t.slice(0, 7)}-15`, -30 * i).slice(0, 7); spark.push(totals(salesIn(scope, `${m}-01`, `${m}-31`)).net) }
+    return { cur, prev, spark, change: changeOf(cur.net, prev.invoices ? prev.net : null) }
+  }, [on, scope, range, t])
+}
 
 export function HomePage({ search }: { search?: ReactNode }) {
   const app = useApp()
-  const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer } = app
+  const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer, user, branchesAllowed, reload, toast } = app
   const goReport = useGoReport()
   const opens = (m: ModuleId, p: string) => (m === 'reports' || shown(m)) && pagesOf(m).some(x => x.id === p) && !editionHidesPage(data.company, m, p)
   // the kind of user, from what the role may do (roles can be renamed or made up, so not from the role's name)
-  const focus = role.id === 'owner' || can('settings', 'view') ? 'owner' : can('finance', 'post') ? 'finance' : can('inventory', 'post') ? 'warehouse'
+  const focus: Starter = role.id === 'owner' || can('settings', 'view') ? 'owner' : can('finance', 'post') ? 'finance' : can('inventory', 'post') ? 'warehouse'
     : can('sales', 'create') ? 'sales' : can('hr', 'create') ? 'hr' : 'owner'
   const t = today(), from = addDays(t, -29)
   const seeFin = shown('finance'), seeInv = shown('inventory'), seePO = shown('procurement'), seeSales = shown('sales'), seeCrm = shown('crm'), seeHr = shown('hr')
+  const seeSalesValue = seeFin || can('sales', 'create')
+  const seeStockValue = seeFin || can('inventory', 'post')
+
+  /* ---------- the personal layout, saved on the server ---------- */
+  const [saved, setSaved] = useState<HomeLayout | null>(null)
+  const [layoutState, setLayoutState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [draft, setDraft] = useState<HomeLayout | null>(null)
+  const [configId, setConfigId] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    let live = true
+    loadLayout(data.company.name, user.id).then(r => { if (live) { setSaved(r.layout ? normaliseLayout(r.layout, focus) : null); setLayoutState('ready') } }, () => { if (live) setLayoutState('error') })
+    return () => { live = false }
+  }, [user.id, data.company.name, focus])
+  const layout = draft ?? saved ?? starterLayout(focus)
+  const editing = !!draft
+  const setPeriod = (p: HomePeriod) => {
+    if (draft) { setDraft({ ...draft, period: p }); return }
+    const next = { ...(saved ?? starterLayout(focus)), period: p }
+    setSaved(next)
+    saveLayout(data.company.name, user.id, next).catch(() => toast('err', tr('The period is shown but could not be saved for next time.')))
+  }
+
+  /* ---------- scope, period and the selection made on a chart ---------- */
+  const period = layout.period
+  const range = useRange(period, t)
+  const branchKey = branchesAllowed === 'all' ? 'all' : branchesAllowed.join(',')
+  const scope = useHomeScope(idx, t, prefs.branch, prefs.warehouse, branchKey)
+  // a selection belongs to the scope and period it was made in: a new branch, warehouse or period starts without one,
+  // so a selected branch or month never hides behind a new context
+  const ctxKey = `${prefs.branch}|${prefs.warehouse}|${period}`
+  const [selState, setSelState] = useState<{ sel: Selection | null; key: string }>({ sel: null, key: '' })
+  const sel = selState.key === ctxKey ? selState.sel : null
+  const setSel = useCallback((s: Selection | null) => setSelState({ sel: s, key: ctxKey }), [ctxKey])
+  const loadedAt = loadedTime(idx)
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = () => { setRefreshing(true); reload().catch(() => toast('err', tr('The figures could not be refreshed. Showing the last ones loaded.'))).finally(() => setRefreshing(false)) }
 
   const k = useMemo(() => {
     const f: Filters = { ...defaultFilters(), branch: prefs.branch, warehouse: 'all', asOf: t }
@@ -87,7 +175,6 @@ export function HomePage({ search }: { search?: ReactNode }) {
     }
     const emps = seeHr ? idx.data.employees.filter(e => e.status !== 'Left') : []
     return {
-      sales: seeFin || seeSales ? salesBetween(idx, from, t, prefs.branch) : null,
       ar: seeFin ? receivables(idx, t, prefs.branch) : null,
       apTotal, apSoon, apLate,
       cash: seeFin ? cashPosition(idx, journalFor(idx), t) : 0,
@@ -100,6 +187,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, prefs.branch, t, seeFin, seeInv, seePO, seeSales, seeCrm, seeHr])
+  const sales = useSalesCard(seeSalesValue, scope, range, t)
 
   // on the server the people records come from the HR service, not the books loaded at sign-in
   const [hr, setHr] = useState<{ rows: SEmployeeRow[]; leaveWaiting: number } | null>(null)
@@ -108,30 +196,73 @@ export function HomePage({ search }: { search?: ReactNode }) {
     const rows = (hr?.rows ?? []).filter(e => prefs.branch === 'all' || e.branchId === prefs.branch)
     return { emps: rows.length, docs: rows.flatMap(e => e.docs), away: rows.filter(e => e.onLeave).length, leaveReq: hr?.leaveWaiting ?? 0 }
   })() : { emps: k.emps, docs: k.docs, away: k.away, leaveReq: k.leaveReq }
+  const peopleForDash = useMemo(() => ({ docs: people.docs, leaveReq: people.leaveReq, seeHr }), [people.docs.length, people.leaveReq, seeHr]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the KPI board: each tile only when the role may open what it counts, and it opens that screen
-  const tiles: { key: string; at: Record<string, number>; node: ReactNode }[] = []
-  const add = (key: string, at: Record<string, number>, node: ReactNode) => tiles.push({ key, at, node })
+  /* ---------- the headline cards: each only when the role may open what it counts, and it opens that screen ---------- */
+  const periodBasis = `${tr('Period')} · ${tr(range.label)}`, today_ = tr('Balance today'), nowBasis = tr('Today')
+  const cards: Card[] = []
   // sales value: for finance and for people who sell; a warehouse role that may view sales documents does not get it
-  if (k.sales && (seeFin || can('sales', 'create'))) add('sales', { owner: 1, finance: 1, sales: 2 }, <Kpi testid="home-kpi-sales" label="Sales, last 30 days" value={fmtAEDShort(k.sales.revenue)} sub={`${k.sales.orders} deliveries`} icon={<Banknote size={18} />}
-    onClick={opens('reports', 'sales-margin') ? () => goReport('sales-margin', { from, to: t }) : undefined} />)
-  if (k.ar) add('ar', { owner: 2, finance: 2 }, <Kpi testid="home-kpi-ar" label="Overdue receivables" value={fmtAEDShort(k.ar.overdue)} sub={`of ${fmtAEDShort(k.ar.total)} unpaid`} tone={k.ar.over60 ? 'red' : k.ar.overdue ? 'amber' : 'green'} icon={<Wallet size={18} />} onClick={() => goReport('receivables-aging')} />)
-  if (seeFin) add('ap', { owner: 5, finance: 3 }, <Kpi testid="home-kpi-ap" label="Payables due in 14 days" value={fmtAEDShort(k.apSoon)} sub={`of ${fmtAEDShort(k.apTotal)} open${k.apLate ? ` · ${fmtAEDShort(k.apLate)} overdue` : ''}`} tone="navy" icon={<ReceiptText size={18} />} onClick={opens('finance', 'bills') ? () => navigate({ module: 'finance', page: 'bills' }) : undefined} />)
-  if (seeFin) add('cash', { owner: 3, finance: 4 }, <Kpi testid="home-kpi-cash" label="Cash and bank" value={fmtAEDShort(k.cash)} sub="Book balance" tone="green" icon={<Landmark size={18} />} onClick={opens('finance', 'bank') ? () => navigate({ module: 'finance', page: 'bank' }) : undefined} />)
-  if (k.inv && (seeFin || can('inventory', 'post'))) add('value', { owner: 6, finance: 5, warehouse: 4 }, <Kpi testid="home-kpi-value" label="Inventory value" value={fmtAEDShort(k.inv.value)} sub="At average cost" tone="blue" icon={<Boxes size={18} />} onClick={() => goReport('stock-valuation')} />)
-  if (k.inv) add('low', { owner: 4, finance: 7, warehouse: 1, sales: 5 }, <Kpi testid="home-kpi-low" label="Items low on stock" value={String(k.inv.lowSkus)} sub={`${k.inv.low} location${k.inv.low === 1 ? '' : 's'} below reorder`} tone={k.inv.low ? 'red' : 'green'} icon={<AlertTriangle size={18} />} onClick={() => goReport('low-stock')} />)
-  if (k.inv) add('transit', { owner: 8, warehouse: 2 }, <Kpi testid="home-kpi-transit" label="Stock in transit" value={fmtAEDShort(k.inv.transitValue)} sub={`${fmtQty(k.inv.transitUnits)} units dispatched, not yet received`} tone="navy" icon={<PackageSearch size={18} />} onClick={() => goReport('in-transit')} />)
-  if (seePO) add('po', { owner: 7, finance: 6, warehouse: 3 }, <Kpi testid="home-kpi-po" label={focus === 'warehouse' ? 'POs to receive' : 'Open purchase orders'} value={String(k.poCount)}
-    sub={seeFin || can('procurement', 'create') ? `${fmtAEDShort(k.poValue)} outstanding` : 'Still to arrive'} tone="amber" icon={<ClipboardList size={18} />} onClick={() => goReport('procurement-status')} />)
-  if (seeSales) add('so', { owner: 9, warehouse: 5, sales: 1 }, <Kpi testid="home-kpi-so" label={focus === 'warehouse' ? 'Orders to deliver' : 'Open sales orders'} value={String(k.openSo.length)}
-    sub={`${fmtAEDShort(k.openSo.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} awaiting delivery`} tone="amber" icon={<CalendarClock size={18} />} onClick={opens('sales', 'orders') ? () => navigate({ module: 'sales', page: 'orders' }) : undefined} />)
-  if (k.pipe) add('pipe', { owner: 10, sales: 3 }, <Kpi testid="home-kpi-pipe" label="Open pipeline" value={fmtAEDShort(k.pipe.open)} sub={`${k.pipe.openCount} open deals`} tone="blue" icon={<Target size={18} />} onClick={opens('crm', 'pipeline') ? () => navigate({ module: 'crm', page: 'pipeline' }) : undefined} />)
-  if (seeHr) {
-    add('headcount', { owner: 11, hr: 1 }, <Kpi testid="home-kpi-headcount" label="Headcount" value={hr || !SERVER ? String(people.emps) : '…'} sub="Active employees" icon={<Users size={18} />} onClick={opens('hr', 'employees') ? () => navigate({ module: 'hr', page: 'employees' }) : undefined} />)
-    add('docs', { owner: 12, hr: 2 }, <Kpi testid="home-kpi-docs" label="Documents expiring" value={hr || !SERVER ? String(people.docs.length) : '…'} sub="Within 60 days" tone={people.docs.some(d => d.days < 15) ? 'red' : 'amber'} icon={<IdCard size={18} />} onClick={opens('hr', 'documents') ? () => navigate({ module: 'hr', page: 'documents' }) : undefined} />)
-    add('away', { hr: 3 }, <Kpi testid="home-kpi-away" label="On leave today" value={hr || !SERVER ? String(people.away) : '…'} sub={`${people.leaveReq} request${people.leaveReq === 1 ? '' : 's'} to review`} tone="navy" icon={<CalendarDays size={18} />} onClick={opens('hr', 'leave') ? () => navigate({ module: 'hr', page: 'leave' }) : undefined} />)
+  if (sales) {
+    const c = sales.cur
+    cards.push({ key: 'sales', label: 'Net sales', value: fmtAEDShort(c.net), basis: periodBasis, icon: <Banknote size={18} />, tone: 'blue',
+      sub: `${c.invoices} ${tr(c.invoices === 1 ? 'invoice' : 'invoices')} · ${c.margin != null ? `${tr('gross profit')} ${fmtAEDShort(c.gp)} (${(c.margin * 100).toFixed(1)}% ${tr('margin')})` : c.net ? tr('gross profit not available: no posted cost yet') : tr('no sales')}${c.uncostedNet && c.margin != null ? ` · ${fmtAEDShort(c.uncostedNet)} ${tr('not costed')}` : ''}`,
+      delta: sales.change != null ? <Delta value={sales.change} label={tr('vs previous period')} /> : <span className="hk-nocmp">{tr('No sales in the previous period to compare')}</span>, spark: sales.spark,
+      onClick: opens('reports', 'profitability') && (can('sales', 'view') || seeFin) ? () => openMisView('trend', { p: { from: range.from, to: range.to, preset: range.id === '30d' ? 'custom' : range.id, compare: 'previous' }, where: [] }) : opens('reports', 'sales-margin') ? () => goReport('sales-margin', { from: range.from, to: range.to }) : undefined })
   }
-  const board = tiles.sort((a, b) => (a.at[focus] ?? 50) - (b.at[focus] ?? 50)).slice(0, 8)
+  if (k.ar) cards.push({ key: 'ar', label: 'Overdue receivables', value: fmtAEDShort(k.ar.overdue), sub: `${tr('of')} ${fmtAEDShort(k.ar.total)} ${tr('unpaid')}${k.ar.over60 ? ` · ${fmtAEDShort(k.ar.over60)} ${tr('over 60 days')}` : ''}`, basis: today_, alert: k.ar.over60 > 0, tone: k.ar.over60 ? 'red' : k.ar.overdue ? 'amber' : 'green', icon: <Wallet size={18} />, onClick: () => goReport('receivables-aging') })
+  if (seeFin) cards.push({ key: 'ap', label: 'Payables due in 14 days', value: fmtAEDShort(k.apSoon), sub: `${tr('of')} ${fmtAEDShort(k.apTotal)} ${tr('open')}${k.apLate ? ` · ${fmtAEDShort(k.apLate)} ${tr('overdue')}` : ''}`, basis: today_, tone: 'navy', icon: <ReceiptText size={18} />, onClick: opens('finance', 'bills') ? () => navigate({ module: 'finance', page: 'bills' }) : undefined })
+  if (seeFin) cards.push({ key: 'cash', label: 'Cash and bank', value: (k.cash < 0 ? '−' : '') + fmtAEDShort(Math.abs(k.cash)), sub: tr('Book balance of every bank and cash account'), basis: today_, alert: k.cash < 0, tone: 'green', icon: <Landmark size={18} />, onClick: opens('finance', 'bank') ? () => navigate({ module: 'finance', page: 'bank' }) : undefined })
+  if (k.inv && seeStockValue) cards.push({ key: 'value', label: 'Inventory value', value: fmtAEDShort(k.inv.value), sub: tr('At average cost'), basis: today_, tone: 'blue', icon: <Boxes size={18} />, onClick: () => goReport('stock-valuation') })
+  if (k.inv) cards.push({ key: 'low', label: 'Items low on stock', value: String(k.inv.lowSkus), sub: `${k.inv.low} ${tr(k.inv.low === 1 ? 'location below reorder' : 'locations below reorder')}`, basis: nowBasis, alert: k.inv.low > 0, tone: k.inv.low ? 'red' : 'green', icon: <AlertTriangle size={18} />, onClick: () => goReport('low-stock') })
+  if (k.inv) cards.push({ key: 'transit', label: 'Stock in transit', value: fmtAEDShort(k.inv.transitValue), sub: `${fmtQty(k.inv.transitUnits)} ${tr('units dispatched, not yet received')}`, basis: nowBasis, tone: 'navy', icon: <PackageSearch size={18} />, onClick: () => goReport('in-transit') })
+  if (seePO) cards.push({ key: 'po', label: focus === 'warehouse' ? 'POs to receive' : 'Open purchase orders', value: String(k.poCount), basis: nowBasis,
+    sub: seeFin || can('procurement', 'create') ? `${fmtAEDShort(k.poValue)} ${tr('outstanding')}` : tr('Still to arrive'), tone: 'amber', icon: <ClipboardList size={18} />, onClick: () => goReport('procurement-status') })
+  if (seeSales) cards.push({ key: 'so', label: focus === 'warehouse' ? 'Orders to deliver' : 'Open sales orders', value: String(k.openSo.length), basis: nowBasis,
+    sub: `${fmtAEDShort(k.openSo.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} ${tr('awaiting delivery')}`, tone: 'amber', icon: <CalendarClock size={18} />, onClick: opens('sales', 'orders') ? () => navigate({ module: 'sales', page: 'orders' }) : undefined })
+  if (k.pipe) cards.push({ key: 'pipe', label: 'Open pipeline', value: fmtAEDShort(k.pipe.open), sub: `${k.pipe.openCount} ${tr('open deals')}`, basis: nowBasis, tone: 'blue', icon: <Target size={18} />, onClick: opens('crm', 'pipeline') ? () => navigate({ module: 'crm', page: 'pipeline' }) : undefined })
+  if (seeHr) {
+    const wait = SERVER && !hr
+    cards.push({ key: 'headcount', label: 'Headcount', value: wait ? '…' : String(people.emps), sub: tr('Active employees'), basis: nowBasis, tone: 'navy', icon: <Users size={18} />, onClick: opens('hr', 'employees') ? () => navigate({ module: 'hr', page: 'employees' }) : undefined })
+    cards.push({ key: 'docs', label: 'Documents expiring', value: wait ? '…' : String(people.docs.length), sub: tr('Within 60 days'), basis: nowBasis, alert: people.docs.some(d => d.days < 15), tone: people.docs.some(d => d.days < 15) ? 'red' : 'amber', icon: <IdCard size={18} />, onClick: opens('hr', 'documents') ? () => navigate({ module: 'hr', page: 'documents' }) : undefined })
+    cards.push({ key: 'away', label: 'On leave today', value: wait ? '…' : String(people.away), sub: `${people.leaveReq} ${tr(people.leaveReq === 1 ? 'request' : 'requests')} ${tr('to review')}`, basis: nowBasis, tone: 'navy', icon: <CalendarDays size={18} />, onClick: opens('hr', 'leave') ? () => navigate({ module: 'hr', page: 'leave' }) : undefined })
+  }
+  const cardById = new Map(cards.map(c => [c.key, c]))
+  const board = layout.kpis.filter(x => !x.hidden && cardById.has(x.id)).slice(0, MAX_KPIS).map(x => ({ cfg: x, c: cardById.get(x.id)! }))
+
+  /* ---------- widgets the role may see ---------- */
+  const allowed = useCallback((w: WidgetCfg) => {
+    const need = kindDef(w.kind)?.need
+    return need === 'sales' ? seeSalesValue : need === 'finance' ? seeFin : need === 'stockValue' ? seeStockValue : need === 'stock' ? seeInv : need === 'reports' ? SERVER && can('reports', 'view') : true
+  }, [seeSalesValue, seeFin, seeStockValue, seeInv, can])
+
+  /* ---------- edit mode: drag, keyboard moves, size and hide ---------- */
+  const dragFrom = useRef<string | null>(null)
+  const setWidgets = (fn: (ws: WidgetCfg[]) => WidgetCfg[]) => setDraft(d => (d ? { ...d, widgets: fn(d.widgets) } : d))
+  const editCtl = (cfg: WidgetCfg, i: number, n: number) => !editing ? undefined : {
+    on: true, index: i, count: n,
+    move: (by: number) => setWidgets(ws => { const vis = ws.filter(w => !w.hidden && allowed(w)); const target = vis[i + by]; if (!target) return ws; return moveBy(ws, ws.findIndex(w => w.id === cfg.id), ws.findIndex(w => w.id === target.id) - ws.findIndex(w => w.id === cfg.id)) }),
+    resize: (s: Size) => setWidgets(ws => ws.map(w => (w.id === cfg.id ? { ...w, size: s } : w))),
+    hide: () => setWidgets(ws => ws.map(w => (w.id === cfg.id ? { ...w, hidden: true } : w))),
+    dragStart: () => { dragFrom.current = cfg.id },
+    dragOver: () => {},
+    drop: () => { const a = dragFrom.current; dragFrom.current = null; if (!a || a === cfg.id) return; setWidgets(ws => { const fi = ws.findIndex(w => w.id === a), ti = ws.findIndex(w => w.id === cfg.id); return moveBy(ws, fi, ti - fi) }) },
+    configure: () => setConfigId(cfg.id),
+  }
+  const startEdit = () => { setDraft(structuredClone(layout)); setSel(null) }
+  const cancelEdit = () => { setDraft(null); setConfigId(null) }
+  const saveEdit = async () => {
+    if (!draft) return
+    setSaving(true)
+    try { await saveLayout(data.company.name, user.id, draft); setSaved(draft); setDraft(null); setConfigId(null); toast('ok', tr('Your Home layout is saved.')) }
+    catch { toast('err', tr('Your Home layout could not be saved. Your changes are still here; try again.')) }
+    finally { setSaving(false) }
+  }
+  const restoreDefault = async () => {
+    setSaving(true)
+    try { await clearLayout(data.company.name, user.id); setSaved(null); setDraft(null); setConfigId(null); toast('ok', tr('Home is back to the default layout for your role.')) }
+    catch { toast('err', tr('The default layout could not be restored. Try again.')) }
+    finally { setSaving(false) }
+  }
 
   const order = ORDER[focus] ?? ORDER.owner
   const buttons = SHORTCUTS.filter(s => opens(s.module, s.page))
@@ -144,16 +275,66 @@ export function HomePage({ search }: { search?: ReactNode }) {
     ...(shown('transactions') ? [{ id: 'transactions', label: 'All Transactions', icon: <ReceiptText size={16} />, go: () => navigate({ module: 'transactions', page: 'home' }) }] : []),
     ...(shown('masters') ? [{ id: 'masters', label: 'All Masters', icon: <Database size={16} />, go: () => navigate({ module: 'masters', page: 'home' }) }] : []),
   ]
+  const quick = (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)).slice(0, 4)
   const kpiCols = board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
+  const classic = SERVER && can('reports', 'view')
+    ? <DashEmbed.Provider value={true}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></DashEmbed.Provider> : null
+  const anyWidget = layout.widgets.some(w => !w.hidden && allowed(w))
+  const company = data.company.name
+
   return (
-    <div className="overview home-page" data-testid="home-page">
-      <Greeting />
-      <PageHeader title={tr('Home')} subtitle={<><ScopeBadge /> <span className="muted">{longDate()} · {tr('What needs you today, and your daily screens')}</span></>} />
-      {search && <div className="home-search-wrap">{search}</div>}
+    <div className={cx('overview home-page hd', editing && 'hd-editing')} data-testid="home-page">
+      <header className="hd-head" aria-label={tr('Home')}>
+        <div className="hd-head-main">
+          <div className="hd-hello"><Greeting /><span className="hd-org" data-testid="home-org">{company}</span></div>
+          <h1 className="hd-title">{tr('Home')}</h1>
+          <div className="hd-context">
+            <ScopeBadge />
+            <label className="hd-period"><span>{tr('Period')}</span>
+              <select value={layout.period} onChange={e => setPeriod(e.target.value as HomePeriod)} data-testid="home-period">
+                {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}
+              </select></label>
+            <span className="hd-dates num" data-testid="home-dates">{range.from.split('-').reverse().join('/')} – {range.to.split('-').reverse().join('/')}</span>
+            <span className="hd-refresh" data-testid="home-refreshed">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)}
+              <button type="button" className="hd-ghost" onClick={refresh} disabled={refreshing} aria-label={tr('Refresh the figures')} data-testid="home-refresh"><RefreshCw size={14} className={refreshing ? 'spin' : undefined} aria-hidden /></button></span>
+          </div>
+        </div>
+        <div className="hd-actions">
+          {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {tr(x!.create!.label ?? `New ${x!.label}`)}</button>)}
+          {!editing && <button type="button" className="hd-customize" onClick={startEdit} data-testid="home-customize"><SlidersHorizontal size={15} aria-hidden /> {tr('Customize home')}</button>}
+        </div>
+      </header>
+
+      {editing && draft && <div className="hd-editbar" role="region" aria-label={tr('Customize home')} data-testid="home-editbar">
+        <span><b>{tr('Customize home')}</b> · {tr('Drag widgets, or use the arrows and size on each. Changes show here and are kept only when you save.')}</span>
+        <span className="hd-editbar-btns">
+          <button type="button" className="btn" onClick={restoreDefault} disabled={saving} data-testid="home-restore">{tr('Restore default')}</button>
+          <button type="button" className="btn" onClick={cancelEdit} disabled={saving} data-testid="home-cancel">{tr('Cancel')}</button>
+          <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving} data-testid="home-save">{tr(saving ? 'Saving…' : 'Save layout')}</button>
+        </span>
+      </div>}
+
+      {search && !editing && <div className="home-search-wrap">{search}</div>}
+
       {board.length > 0 && <section aria-labelledby="home-kpi-h" className="home-sec">
-        <h2 id="home-kpi-h" className="home-h">{tr('At a glance')}</h2>
-        <div className={`kpis home-kpis ${kpiCols}`} data-testid="home-kpis">{board.map(x => <Fragment key={x.key}>{x.node}</Fragment>)}</div>
+        <div className="hd-sec-head"><h2 id="home-kpi-h" className="home-h">{tr('At a glance')}</h2>
+          {sel && <span className="hd-note" data-testid="home-kpi-note">{tr('These cards show the whole period and scope; the selection filters the charts below.')}</span>}</div>
+        <div className={`kpis home-kpis hd-kpis ${kpiCols}`} data-testid="home-kpis">{board.map((x, i) => <Fragment key={x.c.key}><KpiCard c={x.c} rich={i < 3} theme={(x.cfg.theme && x.cfg.theme !== 'auto' ? x.cfg.theme : i < 3 ? RICH[i] : x.c.tone === 'red' || x.c.tone === 'amber' ? 'amber' : x.c.tone === 'navy' ? 'navy' : x.c.tone === 'green' ? 'teal' : 'blue') as CardTheme} /></Fragment>)}</div>
       </section>}
+
+      {(anyWidget || editing) && <section aria-labelledby="home-an-h" className="home-sec">
+        <div className={cx('hd-sec-head', sel && 'has-sel')}><h2 id="home-an-h" className="home-h">{tr('Business overview')}</h2>
+          {layoutState === 'error' && <span className="hd-note">{tr('Your saved layout could not be read; showing the default for your role.')}</span>}
+          {sel && <div className="hd-selbar" role="status" data-testid="home-selection">
+            <span>{tr('Selected')}: <b>{tr(SEL_LABEL[sel.dim])}: {sel.label}</b></span>
+            <button type="button" className="hd-clear" onClick={() => setSel(null)} data-testid="home-clear-selection"><X size={14} aria-hidden /> {tr('Clear selection')}</button>
+          </div>}
+        </div>
+        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" aria-label={tr('Loading charts')}>{layout.widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}</div>}>
+          <HomeDash scope={scope} range={range} sel={sel} setSel={setSel} from={from} widgets={layout.widgets} edit={editCtl} allowed={allowed} classic={classic} people={peopleForDash} />
+        </Suspense>
+      </section>}
+
       {buttons.length > 0 && <section aria-labelledby="home-go-h" className="home-sec">
         <h2 id="home-go-h" className="home-h">{tr('Go to')}</h2>
         <div className="home-tiles" data-testid="home-tiles">
@@ -162,14 +343,15 @@ export function HomePage({ search }: { search?: ReactNode }) {
           </button>)}
         </div>
       </section>}
-      {/* the role's own dashboard lives here now, under the day's KPIs and buttons (usability audit UX-015) */}
-      {SERVER && can('reports', 'view') && <section aria-labelledby="home-dash-h" className="home-sec home-dash" data-testid="home-dash">
-        <h2 id="home-dash-h" className="home-h">{tr('Your figures')}</h2>
-        <DashEmbed.Provider value={true}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></DashEmbed.Provider>
-      </section>}
       {more.length > 0 && <nav className="home-more" aria-label="More" data-testid="home-more">
         {more.map(m => <button key={m.id} className="btn btn-ghost" onClick={m.go} data-testid={`home-more-${m.id}`}>{m.icon} {tr(m.label)}</button>)}
       </nav>}
+
+      {editing && draft && <Suspense fallback={null}>
+        <CustomizePanel layout={draft} setLayout={setDraft} cards={cards.map(c => ({ id: c.key, label: c.label }))} allowed={allowed} configId={configId} setConfigId={setConfigId}
+          onStarter={(st: Starter) => setDraft({ ...starterLayout(st), period: draft.period })} onClose={cancelEdit} onSave={saveEdit} saving={saving} maxKpis={MAX_KPIS} />
+      </Suspense>}
     </div>
   )
 }
+export type { ThemeId }

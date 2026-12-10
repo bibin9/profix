@@ -1,0 +1,232 @@
+/* The figures behind the Home dashboard (home redesign 10 Dec).
+ *
+ * Nothing here has its own definition of a figure: sales, cost and gross profit come from the invoice-line profit facts
+ * that Executive MIS and Profitability use (mis/profit.ts), receivables from the same open-invoice balances as the
+ * Receivables Ageing report, and stock value from the same stock-on-hand and moving-average cost as Stock on Hand &
+ * Valuation. So a figure on Home can be checked line for line against the report it opens.
+ *
+ * Rules kept here:
+ * - Gross profit is net sales less the cost posted by the stock issue. A line with no posted cost yet is not counted as
+ *   zero cost: it is kept out of gross profit and margin, and its net sales are reported as "not costed yet".
+ * - Margins are total gross profit ÷ total costed net sales, never averages of row percentages.
+ * - Amounts are in the company's base currency, as the profit facts and the ledger already hold them.
+ * - A cross-filter (the user's selection on a chart) is applied only where the figure carries that field; every
+ *   result says whether the selection applied, so a widget never shows an unfiltered total as if it were filtered.
+ */
+import type { Index } from '../../lib/engine'
+import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
+import { addDays, daysBetween, round2 } from '../../lib/util'
+import { comparePeriod, monthsBetween, presets, profitLines, type ProfitLine } from '../mis/profit'
+
+/* ---------- periods ---------- */
+export type HomePeriod = '30d' | 'mtd' | 'last-month' | 'qtd' | 'ytd' | '90d' | '12m'
+export const HOME_PERIODS: { id: HomePeriod; label: string }[] = [
+  { id: '30d', label: 'Last 30 days' }, { id: 'mtd', label: 'This month' }, { id: 'last-month', label: 'Last month' }, { id: 'qtd', label: 'This quarter' },
+  { id: 'ytd', label: 'Year to date' }, { id: '90d', label: 'Last 90 days' }, { id: '12m', label: 'Last 12 months' },
+]
+export interface Range { id: HomePeriod; from: string; to: string; label: string }
+export function periodRange(id: HomePeriod, today: string): Range {
+  if (id === '30d') return { id, from: addDays(today, -29), to: today, label: 'Last 30 days' }
+  const p = presets(today).find(x => x.id === id) ?? presets(today).find(x => x.id === 'mtd')!
+  return { id, from: p.from, to: p.to, label: HOME_PERIODS.find(x => x.id === id)?.label ?? p.label }
+}
+/** The comparison: the same number of days just before (as the MIS reports' "previous period"). */
+export const previousRange = (r: Range) => comparePeriod(r, 'previous')!
+
+/* ---------- scope and selection ---------- */
+export interface Scope { idx: Index; today: string; branch: string; warehouse: string; branches: 'all' | string[] }
+export type SelDim = 'month' | 'branch' | 'category' | 'customer' | 'item' | 'channel'
+export interface Selection { dim: SelDim; value: string; label: string; from: string }
+export const SEL_LABEL: Record<SelDim, string> = { month: 'Month', branch: 'Branch', category: 'Category', customer: 'Customer', item: 'Item', channel: 'Channel' }
+/** Whether a filter took effect on a result, did not apply to it, or there was nothing to filter. */
+export interface Applied { applied: boolean; reason?: string }
+
+const lineKey: Record<SelDim, (l: ProfitLine) => string> = { month: l => l.month, branch: l => l.branchId, category: l => l.category, customer: l => l.customerId, item: l => l.sku, channel: l => l.channel }
+
+/* ---------- when these books were loaded in this browser (the "figures loaded" time on Home) ---------- */
+const loadCache = new WeakMap<Index, Date>()
+export function loadedTime(idx: Index): Date {
+  let d = loadCache.get(idx)
+  if (!d) { d = new Date(); loadCache.set(idx, d) }
+  return d
+}
+
+/* ---------- the profit facts, worked out once per load of the books ---------- */
+const factCache = new WeakMap<Index, ProfitLine[]>()
+export function facts(idx: Index): ProfitLine[] {
+  let f = factCache.get(idx)
+  if (!f) { f = profitLines(idx); factCache.set(idx, f) }
+  return f
+}
+const ownBranch = (s: Scope) => (b: string) => (s.branch === 'all' || b === s.branch) && (s.branches === 'all' || s.branches.includes(b))
+/** Sales lines in the period and the branch in the top bar (and only the branches the user may see). */
+export function salesIn(s: Scope, from: string, to: string): ProfitLine[] {
+  const ok = ownBranch(s)
+  return facts(s.idx).filter(l => l.date >= from && l.date <= to && ok(l.branchId))
+}
+export function select(lines: ProfitLine[], sel: Selection | null, skip?: SelDim): ProfitLine[] {
+  if (!sel || sel.dim === skip) return lines
+  const k = lineKey[sel.dim]
+  return lines.filter(l => k(l) === sel.value)
+}
+
+/* ---------- totals ---------- */
+export interface Totals { net: number; costedNet: number; cost: number; gp: number; margin: number | null; uncostedNet: number; uncostedLines: number; invoices: number; returnsNet: number; qty: number }
+export function totals(lines: ProfitLine[]): Totals {
+  let net = 0, costedNet = 0, cost = 0, uncostedNet = 0, uncostedLines = 0, returnsNet = 0, qty = 0
+  const inv = new Set<string>()
+  for (const l of lines) {
+    net += l.net; qty += l.kind === 'return' ? -Math.abs(l.qty) : l.qty
+    if (l.kind === 'return') returnsNet += l.net; else inv.add(l.invoiceId)
+    if (l.cost == null) { uncostedNet += l.net; uncostedLines++ } else { costedNet += l.net; cost += l.cost }
+  }
+  const gp = costedNet - cost
+  return { net: round2(net), costedNet: round2(costedNet), cost: round2(cost), gp: round2(gp), margin: costedNet > 0.005 ? gp / costedNet : null, uncostedNet: round2(uncostedNet), uncostedLines, invoices: inv.size, returnsNet: round2(returnsNet), qty: round2(qty) }
+}
+export const changeOf = (cur: number, prev: number | null | undefined): number | null => (prev == null || Math.abs(prev) < 0.005 ? null : (cur - prev) / Math.abs(prev))
+
+/* ---------- sales and gross profit by month ---------- */
+export interface MonthPoint { month: string; name: string; net: number; gp: number | null; costedNet: number; margin: number | null; uncostedNet: number; invoices: number; inPeriod: boolean; prevYear: number | null }
+const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10) }
+/** The twelve months to this month (or more, when the period is longer), so the period is seen in its context. */
+export function salesTrend(s: Scope, r: Range, sel: Selection | null): { data: MonthPoint[]; applied: Applied } {
+  const first = addDays(`${s.today.slice(0, 7)}-01`, -330).slice(0, 7)
+  const start = r.from.slice(0, 7) < first ? r.from.slice(0, 7) : first
+  const months = monthsBetween(`${start}-01`, s.today)
+  const lines = select(salesIn(s, `${addDays(`${start}-01`, -366).slice(0, 7)}-01`, s.today), sel, 'month')
+  const by = new Map<string, ProfitLine[]>()
+  for (const l of lines) { const a = by.get(l.month); if (a) a.push(l); else by.set(l.month, [l]) }
+  const lastYear = (m: string) => { const [y, mo] = m.split('-'); return `${Number(y) - 1}-${mo}` }
+  const hasHistory = (m: string) => by.has(lastYear(m))
+  const data = months.map(m => {
+    const t = totals(by.get(m) ?? [])
+    // a month whose sales have no posted cost has no gross profit to show (not zero)
+    return { month: m, name: monthName(m), net: t.net, gp: t.costedNet > 0.005 || t.cost > 0.005 ? t.gp : null, costedNet: t.costedNet, margin: t.margin, uncostedNet: t.uncostedNet, invoices: t.invoices,
+      inPeriod: monthEnd(m) >= r.from && `${m}-01` <= r.to, prevYear: hasHistory(m) ? totals(by.get(lastYear(m))!).net : null }
+  })
+  return { data, applied: sel ? (sel.dim === 'month' ? { applied: false, reason: 'The selected month is highlighted.' } : { applied: true }) : { applied: false } }
+}
+
+/* ---------- breakdowns of sales ---------- */
+export type SalesDim = 'branch' | 'category' | 'channel' | 'customer' | 'item'
+export interface Slice { key: string; name: string; value: number; net: number; gp: number; margin: number | null; share: number | null; prev: number | null; count: number; others?: number }
+const dimName: Record<SalesDim, (l: ProfitLine) => string> = { branch: l => l.branch, category: l => l.category, channel: l => l.channel, customer: l => l.customer, item: l => `${l.sku} ${l.item}`.trim() }
+/** Net sales (or gross profit) grouped by one field, largest first. Small groups after `top` become "Others" for share charts. */
+export function salesBy(s: Scope, r: Range, dim: SalesDim, measure: 'net' | 'gp', sel: Selection | null, opt: { top?: number; others?: boolean } = {}): { rows: Slice[]; total: number; more: number; applied: Applied; uncostedNet: number } {
+  const own = sel?.dim === dim ? null : sel
+  const cur = select(salesIn(s, r.from, r.to), own)
+  const p = previousRange(r)
+  const prev = select(salesIn(s, p.from, p.to), own)
+  const k = lineKey[dim]
+  const group = (ls: ProfitLine[]) => { const m = new Map<string, ProfitLine[]>(); for (const l of ls) { const x = k(l) || 'Not set'; const a = m.get(x); if (a) a.push(l); else m.set(x, [l]) } return m }
+  const g = group(cur), gp = group(prev)
+  const val = (t: Totals) => (measure === 'gp' ? t.gp : t.net)
+  let rows: Slice[] = [...g].map(([key, ls]) => { const t = totals(ls); const pt = gp.get(key); return { key, name: dimName[dim](ls[0]) || 'Not set', value: val(t), net: t.net, gp: t.gp, margin: t.margin, share: null, prev: pt ? val(totals(pt)) : null, count: t.invoices } })
+  rows = rows.filter(x => Math.abs(x.value) > 0.004).sort((a, b) => b.value - a.value)
+  const total = round2(rows.reduce((a, x) => a + x.value, 0))
+  for (const x of rows) x.share = total > 0.005 ? x.value / total : null
+  const top = opt.top ?? 8
+  let more = 0
+  if (rows.length > top) {
+    more = rows.length - top
+    if (opt.others) {
+      const rest = rows.slice(top - 1)
+      const sum = (f: (x: Slice) => number) => round2(rest.reduce((a, x) => a + f(x), 0))
+      const net = sum(x => x.net), gpv = sum(x => x.gp)
+      rows = [...rows.slice(0, top - 1), { key: '__others', name: `Others (${rest.length})`, value: sum(x => x.value), net, gp: gpv, margin: null, share: total > 0.005 ? sum(x => x.value) / total : null, prev: null, count: rest.reduce((a, x) => a + x.count, 0), others: rest.length }]
+    } else rows = rows.slice(0, top)
+  }
+  const unc = totals(cur).uncostedNet
+  return { rows, total, more, uncostedNet: unc, applied: !sel ? { applied: false } : sel.dim === dim ? { applied: false, reason: 'The selection is highlighted here.' } : { applied: true } }
+}
+
+/* ---------- receivables ageing (balances today) ---------- */
+export const AGE_BUCKETS = ['Not due', '1–30 days', '31–60 days', '61–90 days', 'Over 90 days'] as const
+export interface AgeRow { name: string; value: number; count: number; share: number | null }
+export interface OpenInvoice { id: string; no: string; customerId: string; customer: string; branchId: string; date: string; dueDate: string; balance: number; late: number }
+export function openInvoices(s: Scope): OpenInvoice[] {
+  const ok = ownBranch(s), out: OpenInvoice[] = []
+  for (const i of s.idx.data.invoices) {
+    if (i.date > s.today || !ok(i.branchId)) continue
+    const bal = invoiceBalance(i); if (bal <= 0) continue
+    out.push({ id: i.id, no: i.no, customerId: i.customerId, customer: s.idx.customers.get(i.customerId)?.name ?? i.customerId, branchId: i.branchId, date: i.date, dueDate: i.dueDate, balance: bal, late: daysBetween(i.dueDate, s.today) })
+  }
+  return out
+}
+export function receivablesAgeing(s: Scope, sel: Selection | null): { rows: AgeRow[]; total: number; overdue: number; applied: Applied } {
+  let inv = openInvoices(s)
+  let applied: Applied = { applied: false }
+  if (sel) {
+    if (sel.dim === 'branch') { inv = inv.filter(i => i.branchId === sel.value); applied = { applied: true } }
+    else if (sel.dim === 'customer') { inv = inv.filter(i => i.customerId === sel.value); applied = { applied: true } }
+    else applied = { applied: false, reason: `Receivables are balances today; they are not split by ${SEL_LABEL[sel.dim].toLowerCase()}.` }
+  }
+  const b = (late: number) => (late <= 0 ? 0 : late <= 30 ? 1 : late <= 60 ? 2 : late <= 90 ? 3 : 4)
+  const rows: AgeRow[] = AGE_BUCKETS.map(name => ({ name, value: 0, count: 0, share: null }))
+  for (const i of inv) { const r = rows[b(i.late)]; r.value += i.balance; r.count++ }
+  const total = round2(rows.reduce((a, r) => a + r.value, 0))
+  for (const r of rows) { r.value = round2(r.value); r.share = total > 0.005 ? r.value / total : null }
+  return { rows, total, overdue: round2(total - rows[0].value), applied }
+}
+
+/* ---------- inventory value (balances today) ---------- */
+export function inventoryBy(s: Scope, by: 'warehouse' | 'category', sel: Selection | null, top = 8): { rows: Slice[]; total: number; more: number; applied: Applied; whs: number } {
+  const own = s.branches === 'all' ? null : new Set(s.branches)
+  let whs = whInScope(s.idx, s.branch, s.warehouse).filter(w => !own || own.has(w.branchId))
+  let applied: Applied = { applied: false }
+  if (sel) {
+    if (sel.dim === 'branch') { whs = whs.filter(w => w.branchId === sel.value); applied = { applied: true } }
+    else if (sel.dim === 'category' || sel.dim === 'item') applied = { applied: true }
+    else applied = { applied: false, reason: `Stock value is a balance today; it is not split by ${SEL_LABEL[sel.dim].toLowerCase()}.` }
+  }
+  const st = stockAsOf(s.idx, s.today), vals = new Map<string, { name: string; value: number }>()
+  let total = 0
+  for (const w of whs) for (const it of s.idx.data.items) {
+    if (sel?.dim === 'category' && (it.category || 'Not set') !== sel.value) continue
+    if (sel?.dim === 'item' && it.sku !== sel.value) continue
+    const q = st.get(key(it.sku, w.id)) ?? 0; if (!q) continue
+    const v = q * avgCostAsOf(s.idx, it.sku, s.today); total += v
+    const k = by === 'warehouse' ? w.id : it.category || 'Not set'
+    const e = vals.get(k) ?? { name: by === 'warehouse' ? w.name : it.category || 'Not set', value: 0 }
+    e.value += v; vals.set(k, e)
+  }
+  const tot = round2(total)
+  const all = [...vals].map(([k, e]) => ({ key: k, name: e.name, value: round2(e.value), net: 0, gp: 0, margin: null, share: tot > 0.005 ? e.value / tot : null, prev: null, count: 0 })).filter(r => Math.abs(r.value) > 0.004).sort((a, b) => b.value - a.value)
+  return { rows: all.slice(0, top), total: tot, more: Math.max(0, all.length - top), applied, whs: whs.length }
+}
+
+/* ---------- stock received and issued, by month (value at cost) ---------- */
+export interface FlowPoint { month: string; name: string; received: number; issued: number; transfersIn: number; transfersOut: number }
+export function stockFlow(s: Scope, months: number, sel: Selection | null): { data: FlowPoint[]; applied: Applied } {
+  const own = s.branches === 'all' ? null : new Set(s.branches)
+  let whs = whInScope(s.idx, s.branch, s.warehouse).filter(w => !own || own.has(w.branchId))
+  let applied: Applied = { applied: false }
+  if (sel) {
+    if (sel.dim === 'branch') { whs = whs.filter(w => w.branchId === sel.value); applied = { applied: true } }
+    else if (sel.dim === 'category' || sel.dim === 'item') applied = { applied: true }
+    else if (sel.dim === 'month') applied = { applied: false, reason: 'The selected month is highlighted.' }
+    else applied = { applied: false, reason: `Stock movements are not split by ${SEL_LABEL[sel.dim].toLowerCase()}.` }
+  }
+  const ids = new Set(whs.map(w => w.id))
+  const list = monthsBetween(`${addDays(`${s.today.slice(0, 7)}-01`, -31 * (months - 1)).slice(0, 7)}-01`, s.today).slice(-months)
+  const pts = new Map(list.map(m => [m, { month: m, name: monthName(m), received: 0, issued: 0, transfersIn: 0, transfersOut: 0 }]))
+  for (const m of s.idx.sorted) {
+    if (m.date > s.today || !ids.has(m.wh) || m.kind === 'OPENING') continue
+    const p = pts.get(m.date.slice(0, 7)); if (!p) continue
+    if (sel?.dim === 'category' && (s.idx.items.get(m.sku)?.category || 'Not set') !== sel.value) continue
+    if (sel?.dim === 'item' && m.sku !== sel.value) continue
+    const v = Math.abs(m.qty) * (s.idx.movCost.get(m.id) ?? 0)
+    if (m.kind === 'RECEIPT') p.received += v; else if (m.kind === 'RETURN_OUT') p.received -= v
+    else if (m.kind === 'ISSUE') p.issued += m.qty < 0 ? v : -v
+    else if (m.kind === 'RETURN_IN') p.issued -= v
+    else if (m.kind === 'TRANSFER_IN') p.transfersIn += v; else if (m.kind === 'TRANSFER_OUT') p.transfersOut += v
+  }
+  return { data: [...pts.values()].map(p => ({ ...p, received: round2(p.received), issued: round2(p.issued), transfersIn: round2(p.transfersIn), transfersOut: round2(p.transfersOut) })), applied }
+}
+
+/* ---------- low stock (for the attention list) ---------- */
+export function lowStockRows(s: Scope) {
+  const own = s.branches === 'all' ? null : new Set(s.branches)
+  return lowStock(s.idx, new Set(whInScope(s.idx, s.branch, s.warehouse).filter(w => !own || own.has(w.branchId)).map(w => w.id)))
+}

@@ -1,0 +1,102 @@
+/* The personal Home layout (home redesign 10 Dec): which headline cards and widgets show, in what order, size, chart
+ * type, colour, breakdown and period. Saved per user and company on the server (PUT /api/me/home-layout), so it follows
+ * the user to any browser; the browser-only demo keeps it in this browser. A layout holds choices only, never figures,
+ * and a widget the role may not see is skipped however the layout was saved. */
+import { SERVER, api } from '../../lib/server'
+import type { HomePeriod } from './data'
+
+export type Starter = 'owner' | 'finance' | 'sales' | 'warehouse' | 'hr'
+export type Size = 's' | 'm' | 'l' | 'xl'
+export type Viz = 'combo' | 'line' | 'bar' | 'donut' | 'table' | 'list'
+export type ThemeId = 'auto' | 'teal' | 'violet' | 'blue' | 'navy' | 'amber'
+export type WidgetKind = 'trend' | 'branch' | 'category' | 'channel' | 'customers' | 'products' | 'ar-age' | 'inventory' | 'stock-flow' | 'attention' | 'classic'
+export type Need = 'sales' | 'finance' | 'stockValue' | 'stock' | 'reports' | 'none'
+export interface KindDef { kind: WidgetKind; title: string; what: string; viz: Viz[]; size: Size; need: Need; measure?: boolean; dims?: string[]; panel: 'lavender' | 'teal' | 'blue' }
+export const KINDS: KindDef[] = [
+  { kind: 'trend', title: 'Sales and gross profit trend', what: 'Net sales and gross profit by month, with the margin, for the last twelve months.', viz: ['combo', 'line', 'table'], size: 'l', need: 'sales', panel: 'blue' },
+  { kind: 'branch', title: 'Branch performance', what: 'Net sales or gross profit by branch, largest first.', viz: ['bar', 'table'], size: 's', need: 'sales', measure: true, panel: 'blue' },
+  { kind: 'category', title: 'Sales by category', what: 'How net sales or gross profit split across product categories.', viz: ['donut', 'bar', 'table'], size: 's', need: 'sales', measure: true, panel: 'lavender' },
+  { kind: 'channel', title: 'Sales channel mix', what: 'Direct invoices, point of sale, project and service billing.', viz: ['donut', 'bar', 'table'], size: 's', need: 'sales', measure: true, panel: 'lavender' },
+  { kind: 'customers', title: 'Top customers', what: 'The customers with the most net sales or gross profit.', viz: ['bar', 'table'], size: 'm', need: 'sales', measure: true, panel: 'teal' },
+  { kind: 'products', title: 'Top products', what: 'The items with the most net sales or gross profit.', viz: ['bar', 'table'], size: 'm', need: 'sales', measure: true, panel: 'teal' },
+  { kind: 'ar-age', title: 'Receivables ageing', what: 'Unpaid customer invoices today by days past due.', viz: ['bar', 'table'], size: 's', need: 'finance', panel: 'lavender' },
+  { kind: 'inventory', title: 'Inventory value', what: 'Stock on hand today at average cost, by warehouse or category.', viz: ['bar', 'donut', 'table'], size: 'm', need: 'stockValue', dims: ['warehouse', 'category'], panel: 'teal' },
+  { kind: 'stock-flow', title: 'Stock received and issued', what: 'Value at cost of goods received and issued each month, with transfers.', viz: ['bar', 'table'], size: 'm', need: 'stock', panel: 'blue' },
+  { kind: 'attention', title: 'Needs attention', what: 'Overdue invoices, low stock, approvals, orders to receive and what falls due soon.', viz: ['list'], size: 's', need: 'none', panel: 'blue' },
+  { kind: 'classic', title: 'Your figures', what: 'The role dashboard that was on Home before, with its own charts and actions.', viz: ['list'], size: 'xl', need: 'reports', panel: 'blue' },
+]
+export const kindDef = (k: string) => KINDS.find(x => x.kind === k)
+export interface WidgetCfg { id: string; kind: WidgetKind; size: Size; viz?: Viz; theme: ThemeId; dim?: string; measure?: 'net' | 'gp'; top?: number; hidden?: boolean }
+export interface KpiCfg { id: string; theme?: ThemeId; hidden?: boolean }
+export interface HomeLayout { v: 1; starter: Starter; period: HomePeriod; kpis: KpiCfg[]; widgets: WidgetCfg[] }
+
+export const SIZE_LABEL: Record<Size, string> = { s: 'Small', m: 'Medium', l: 'Large', xl: 'Full width' }
+export const VIZ_LABEL: Record<Viz, string> = { combo: 'Columns and line', line: 'Lines', bar: 'Bars', donut: 'Donut', table: 'Table', list: 'List' }
+export const STARTERS: { id: Starter; label: string; what: string }[] = [
+  { id: 'owner', label: 'Owner overview', what: 'Sales and profit, branches, money owed, stock and what needs attention.' },
+  { id: 'finance', label: 'Finance', what: 'Receivables ageing, sales and margin, stock value and the payables board.' },
+  { id: 'sales', label: 'Sales', what: 'Sales trend, categories, top customers and products.' },
+  { id: 'warehouse', label: 'Warehouse', what: 'Stock value, receipts and issues, low stock and orders to receive.' },
+  { id: 'hr', label: 'People', what: 'What needs attention for HR, and the HR dashboard.' },
+]
+/** The KPI cards each kind of user starts with, in this order (the board before the redesign, kept as it was). */
+export const KPI_ORDER: Record<Starter, string[]> = {
+  owner: ['sales', 'ar', 'cash', 'low', 'ap', 'value', 'po', 'transit', 'so', 'pipe', 'headcount', 'docs'],
+  finance: ['sales', 'ar', 'ap', 'cash', 'value', 'po', 'low', 'transit'],
+  warehouse: ['low', 'transit', 'po', 'value', 'so'],
+  sales: ['so', 'sales', 'pipe', 'low', 'transit'],
+  hr: ['headcount', 'docs', 'away'],
+}
+const w = (kind: WidgetKind, o: Partial<WidgetCfg> = {}): WidgetCfg => ({ id: kind, kind, size: kindDef(kind)!.size, viz: kindDef(kind)!.viz[0], theme: 'auto', ...o })
+export const STARTER_WIDGETS: Record<Starter, WidgetCfg[]> = {
+  owner: [w('trend'), w('attention'), w('category'), w('branch'), w('ar-age'), w('customers'), w('products'), w('inventory'), w('stock-flow'), w('classic')],
+  finance: [w('trend'), w('attention'), w('ar-age'), w('branch'), w('category'), w('customers', { measure: 'gp' }), w('inventory', { dim: 'category' }), w('classic')],
+  sales: [w('trend'), w('attention'), w('category'), w('branch'), w('customers'), w('products'), w('classic')],
+  warehouse: [w('inventory', { size: 'l' }), w('attention'), w('stock-flow'), w('inventory', { id: 'inventory-cat', dim: 'category', viz: 'donut' }), w('classic')],
+  hr: [w('attention', { size: 'm' }), w('classic')],
+}
+export function starterLayout(st: Starter): HomeLayout {
+  return { v: 1, starter: st, period: '30d', kpis: KPI_ORDER[st].map(id => ({ id })), widgets: STARTER_WIDGETS[st].map(x => ({ ...x })) }
+}
+const SIZES: Size[] = ['s', 'm', 'l', 'xl'], THEMES: ThemeId[] = ['auto', 'teal', 'violet', 'blue', 'navy', 'amber']
+const PERIODS: HomePeriod[] = ['30d', 'mtd', 'last-month', 'qtd', 'ytd', '90d', '12m']
+/** A layout as it should be: unknown widgets dropped, each widget given a chart type, size and colour it allows. */
+export function normaliseLayout(raw: unknown, fallback: Starter): HomeLayout {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<HomeLayout>
+  const starter = STARTERS.some(s => s.id === r.starter) ? r.starter! : fallback
+  const base = starterLayout(starter)
+  const ids = new Set<string>()
+  const widgets = (Array.isArray(r.widgets) ? r.widgets : base.widgets).flatMap(x => {
+    const d = kindDef(x?.kind); if (!d || !x.id || ids.has(x.id)) return []
+    ids.add(x.id)
+    return [{ id: String(x.id).slice(0, 40), kind: d.kind, size: SIZES.includes(x.size) ? x.size : d.size, viz: x.viz && d.viz.includes(x.viz) ? x.viz : d.viz[0], theme: THEMES.includes(x.theme) ? x.theme : 'auto',
+      ...(d.dims ? { dim: d.dims.includes(x.dim ?? '') ? x.dim : d.dims[0] } : {}), ...(d.measure ? { measure: x.measure === 'gp' ? 'gp' as const : 'net' as const } : {}),
+      ...(x.top ? { top: Math.max(3, Math.min(12, Math.round(x.top))) } : {}), ...(x.hidden ? { hidden: true } : {}) }]
+  })
+  const kids = new Set<string>()
+  const kpis = (Array.isArray(r.kpis) ? r.kpis : base.kpis).flatMap(k => {
+    const id = typeof k === 'string' ? k : k?.id; if (!id || kids.has(id)) return []
+    kids.add(id); return [{ id, ...(typeof k === 'object' && THEMES.includes(k.theme!) && k.theme !== 'auto' ? { theme: k.theme } : {}), ...(typeof k === 'object' && k.hidden ? { hidden: true } : {}) }]
+  })
+  return { v: 1, starter, period: PERIODS.includes(r.period!) ? r.period! : '30d', kpis, widgets }
+}
+/** Moves an entry one place earlier or later (the keyboard alternative to dragging). */
+export function moveBy<T>(list: T[], i: number, by: number): T[] {
+  const j = i + by; if (i < 0 || j < 0 || j >= list.length) return list
+  const out = [...list]; const [x] = out.splice(i, 1); out.splice(j, 0, x); return out
+}
+
+/* ---------- saving ---------- */
+const LOCAL = (company: string, user: string) => `qanat.home.${company}.${user}`
+export async function loadLayout(company: string, user: string): Promise<{ layout: unknown; updated: string | null }> {
+  if (SERVER) return api<{ layout: unknown; updated: string | null }>('GET', '/me/home-layout')
+  try { return { layout: JSON.parse(localStorage.getItem(LOCAL(company, user)) ?? 'null'), updated: null } } catch { return { layout: null, updated: null } }
+}
+export async function saveLayout(company: string, user: string, l: HomeLayout): Promise<void> {
+  if (SERVER) { await api('PUT', '/me/home-layout', l); return }
+  localStorage.setItem(LOCAL(company, user), JSON.stringify(l))
+}
+export async function clearLayout(company: string, user: string): Promise<void> {
+  if (SERVER) { await api('DELETE', '/me/home-layout'); return }
+  localStorage.removeItem(LOCAL(company, user))
+}
