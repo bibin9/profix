@@ -6,10 +6,11 @@ import { approvalKindLabel, approvalTarget, canDecide, rulesOf, userName } from 
 import { DataTable, type Row } from '../components/DataTable'
 import { PageHeader, StatusBadge, EmptyState } from '../components/ui'
 import { downloadText, fmtAED } from '../lib/util'
+import { ServerApprovals } from './ProcessApprovals'
 
 /** One inbox for everything waiting on a manager, plus the user's own requests. */
 export function ApprovalsPage() {
-  const { idx, user, openDrawer } = useApp()
+  const { idx, user, openDrawer, server } = useApp()
   const r = rulesOf(idx.data)
   const approver = r.approverRoles.includes(user.roleId)
   const [tab, setTab] = useState(approver ? 'Waiting for me' : 'My requests')
@@ -19,10 +20,13 @@ export function ApprovalsPage() {
   const open = (row: Row) => { const a = idx.data.approvals.find(x => x.id === row._id)!; openDrawer(approvalTarget(a)) }
   return (
     <div>
-      <PageHeader title="Approvals" subtitle={<span className="muted">Discounts above a salesperson's limit, prices under {r.minMarginPct}% margin and purchase orders above {fmtAED(r.poAbove)} wait here for the {r.approverRoles.map(x => idx.data.roles.find(y => y.id === x)?.name).join(' or ')}. Nobody approves their own request.</span>} />
+      <PageHeader title="Approvals" subtitle={<span className="muted">{server ? 'Documents your company\'s Process Setup holds for approval wait here for whoever must decide. Approve, send back or reject from this screen; the maker is told at once.' : <>Discounts above a salesperson's limit, prices under {r.minMarginPct}% margin and purchase orders above {fmtAED(r.poAbove)} wait here for the {r.approverRoles.map(x => idx.data.roles.find(y => y.id === x)?.name).join(' or ')}. Nobody approves their own request.</>}</span>} />
+      {server && <ServerApprovals />}
+      {server && all.length === 0 ? null : <>
       <div className="toolbar slim"><div className="seg" role="tablist">{[...(approver ? ['Waiting for me'] : []), 'My requests', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`apr-tab-${o.split(' ')[0].toLowerCase()}`}>{o}{o === 'Waiting for me' ? ` (${all.filter(a => canDecide(idx.data, a, user)).length})` : ''}</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={open} empty={<EmptyState title="Nothing waiting">No approval requests here.</EmptyState>}
         cols={[{ key: 'no', label: 'Request' }, { key: 'doc', label: 'Document' }, { key: 'kind', label: 'Type' }, { key: 'amount', label: 'Value', type: 'aed' }, { key: 'reason', label: 'Why it needs approval' }, { key: 'by', label: 'Requested by' }, { key: 'on', label: 'On', type: 'date' }, { key: 'status', label: 'Status', render: x => <StatusBadge status={x.status} /> }, { key: 'decided', label: 'Decided' }]} /></div>
+      </>}
     </div>
   )
 }

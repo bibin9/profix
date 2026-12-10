@@ -11,13 +11,24 @@ import { onOrderQty } from '../lib/onorder'
 import { daysBetween, fmtAED, today } from '../lib/util'
 import { approvalTarget, pendingFor, userName } from '../lib/approvals'
 import { ShieldCheck } from 'lucide-react'
+import { notificationsOnServer, readNotificationsOnServer, type Note as ServerNote, type ProcDocType } from '../lib/process'
 
-interface Note { id: string; icon: React.ReactNode; tone: string; title: string; detail: string; go: () => void }
+interface Note { id: string; icon: React.ReactNode; tone: string; title: string; detail: string; go: () => void; /** a notification kept on the server: read or not is the server's word */ srvRead?: boolean }
+const PROC_DRAWER: Record<ProcDocType, 'quote' | 'so' | 'po' | 'transfer'> = { quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer' }
 const SEEN = 'qanat.seenAlerts'
 
 /** Alerts worked out from the records, filtered by what the signed-in role may see. */
 export function Notifications() {
-  const { idx, prefs, can, navigate, openDrawer, setReportState, user } = useApp()
+  const { idx, prefs, can, navigate, openDrawer, setReportState, user, server } = useApp()
+  // Process Setup (server): approval requests, decisions and step notifications sent to this user; read again when the books reload and every minute
+  const [srv, setSrv] = useState<ServerNote[]>([])
+  useEffect(() => {
+    if (!server) return
+    let live = true
+    const load = () => { notificationsOnServer().then(r => { if (live) setSrv(r.rows) }, () => undefined) }
+    load(); const t = setInterval(load, 60000)
+    return () => { live = false; clearInterval(t) }
+  }, [server, idx.data])
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState<string[]>(() => { try { return JSON.parse(ls.get(SEEN) || '[]') } catch { return [] } })
   const ref = useRef<HTMLDivElement>(null)
@@ -31,6 +42,10 @@ export function Notifications() {
   const report = (page: string) => { setReportState(page, s => ({ ...s, filters: { ...s.filters, segment: null }, viewId: null })); navigate({ module: 'reports', page } as Route) }
   const notes = useMemo(() => {
     const t = today(), out: Note[] = []
+    for (const s of srv) out.push({ id: `srv-${s.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: s.title, detail: s.body, srvRead: s.read, go: () => {
+      void readNotificationsOnServer([s.id]).then(() => setSrv(x => x.map(y => y.id === s.id ? { ...y, read: true } : y)), () => undefined)
+      const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as ProcDocType] : undefined
+      if (kind && s.docId) openDrawer({ kind, id: s.docId }); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))
     for (const a of pendingFor(idx.data, user)) out.push({ id: `apr-${a.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: `${a.docNo} needs your approval`, detail: `${userName(idx.data, a.requestedBy)} · ${a.reasons[0]}`, go: () => openDrawer(approvalTarget(a)) })
     if (can('inventory', 'view')) {
@@ -57,9 +72,10 @@ export function Notifications() {
       out.push({ id: `bill-${b.id}`, icon: <Receipt size={16} />, tone: 'amber', title: `${b.no} overdue to supplier`, detail: `${idx.suppliers.get(b.supplierId)?.name} · ${fmtAED(billBalance(b))}`, go: () => openDrawer({ kind: 'bill', id: b.id }) })
     return out
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx, prefs.branch, can, user])
-  const unread = notes.filter(n => !seen.includes(n.id)).length
-  const markAll = () => { const ids = notes.map(n => n.id); setSeen(ids); try { ls.set(SEEN, JSON.stringify(ids)) } catch { /* ignore */ } }
+  }, [idx, prefs.branch, can, user, srv])
+  const isRead = (n: Note) => n.srvRead ?? seen.includes(n.id)
+  const unread = notes.filter(n => !isRead(n)).length
+  const markAll = () => { const ids = notes.map(n => n.id); setSeen(ids); if (srv.some(s => !s.read)) void readNotificationsOnServer().then(() => setSrv(x => x.map(y => ({ ...y, read: true }))), () => undefined); try { ls.set(SEEN, JSON.stringify(ids)) } catch { /* ignore */ } }
   return (
     <div className="notif" ref={ref}>
       <button className="btn btn-ghost layout-toggle notif-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`Notifications, ${unread} unread`} title="Notifications" data-testid="notif-btn">
@@ -70,7 +86,7 @@ export function Notifications() {
           <div className="notif-head"><b>{t('Notifications')}</b><span className="muted small">{notes.length} alert{notes.length === 1 ? '' : 's'}</span>{unread > 0 && <button className="link small" onClick={markAll} data-testid="notif-read">{t('Mark all as read')}</button>}</div>
           {notes.length === 0 ? <div className="notif-empty"><Art name="bell" size={110} /><p className="muted">Nothing needs attention.</p></div> : (
             <ul>{notes.slice(0, 30).map(n => (
-              <li key={n.id} className={seen.includes(n.id) ? 'read' : ''}>
+              <li key={n.id} className={isRead(n) ? 'read' : ''} data-testid={n.srvRead !== undefined ? 'notif-proc' : undefined}>
                 <button onClick={() => { setOpen(false); n.go() }}><span className={`notif-ic nt-${n.tone}`}>{n.icon}</span><span className="notif-text"><b>{n.title}</b><small>{n.detail}</small></span></button>
               </li>))}</ul>
           )}
