@@ -30,6 +30,8 @@ import { WORKSPACE_MODULES } from './pages/workspaceModules'
 const Workspace = lazy(() => import('./pages/Workspace').then(m => ({ default: m.Workspace })))
 import { ApprovalsPage, AuditLog } from './pages/Approvals'
 import { CustomFieldsPage, WorkflowsPage } from './pages/Customize'
+import { ProcessSetupPage } from './pages/ProcessSetup'
+import { ProcessFieldAsk } from './components/ProcessBox'
 import { ApiPage } from './pages/Api'
 import { WebShopPage } from './pages/WebShop'
 import { CountryPage } from './pages/Country'
@@ -105,7 +107,7 @@ function Main({ held }: { held?: boolean } = {}) {
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
   if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
-  else if (route.page && serverLacksPage(route.module, route.page)) page = <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState>
+  else if (route.page && serverLacksPage(route.module, route.page)) page = SERVER ? <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState> : <EmptyState art="lock" title="Only with the server">This screen is part of the server version, so it is left out of the offline demo.</EmptyState>
   else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
   // a module switched off for the company says so, instead of blaming the role (usability audit UX-026)
   else if (route.module !== 'reports' && route.module !== 'masters' && route.module !== 'transactions' && companyHidesModule(data.company, route.module) && can(route.module, 'view')) page = <EmptyState art="lock" title="Switched off for this company">This module is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
@@ -125,7 +127,7 @@ function Main({ held }: { held?: boolean } = {}) {
   }
   else if (route.module === 'masters') page = <MastersHome key={route.page ?? 'home'} group={route.page ?? 'home'} />
   else if (route.module === 'transactions') page = <TransactionsHub key={route.page ?? 'home'} group={route.page ?? 'home'} />
-  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
+  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'process' ? <ProcessSetupPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
   else if (WORKSPACE_MODULES.includes(route.module) && (route.page ?? defaultPage(route.module)) === 'home') page = <Workspace module={route.module} />
   else page = <ModulePage key={route.module + route.page} route={route} />
   return (
@@ -140,6 +142,7 @@ function Main({ held }: { held?: boolean } = {}) {
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} />}
       <Drawers />
+      <ProcessFieldAsk />
       <Toasts />
       <Tour />
     </div>

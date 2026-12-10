@@ -78,7 +78,7 @@ const PAGE_BLURB: Record<string, string> = {
   'settings:company': 'Name, logo, TRN, address and the look of documents.', 'settings:organization': 'Companies in the group and your plan.',
   'settings:users': 'Who can sign in, their role and branches.', 'settings:controls': 'Credit limits, negative stock, prices and approvals.',
   'settings:import': 'Bring in items, customers, suppliers and balances.', 'settings:navigation': 'Which menus and screens each person sees.',
-  'settings:custom-fields': 'Your own fields on items, customers and documents.', 'settings:workflows': 'Approval steps and automatic actions.',
+  'settings:custom-fields': 'Your own fields on items, customers and documents.', 'settings:workflows': 'Approval steps and automatic actions.', 'settings:process': 'Steps, approvals and rules of sales, purchase and transfers, per company, branch or department.',
   'settings:api': 'Keys and webhooks for other systems.', 'settings:web-shop': 'Stock and orders with your WooCommerce shop.',
   'settings:whatsapp': 'Send invoices, statements and reminders on WhatsApp.', 'settings:country': 'VAT, e-invoicing and the rules of your country.',
   'settings:audit': 'Who changed what, and when.', 'settings:demo': 'Load or clear the sample company.',
@@ -88,7 +88,7 @@ const pageBlurb = (id: ModuleId, pid: string) => PAGE_BLURB[`${id}:${pid}`] ?? (
 const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
   { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country', 'demo'] },
   { id: 'set-people', label: 'People & access', pages: ['users', 'navigation', 'audit'] },
-  { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows'] },
+  { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows', 'process'] },
   { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp'] },
 ]
 const SETTINGS_ICON: Record<string, React.ReactNode> = { 'set-company': <Building2 size={15} aria-hidden />, 'set-people': <Users size={15} aria-hidden />, 'set-rules': <ReceiptText size={15} aria-hidden />, 'set-connect': <ArrowLeftRight size={15} aria-hidden />, 'set-more': <Settings size={15} aria-hidden /> }

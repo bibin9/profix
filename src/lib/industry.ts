@@ -66,7 +66,9 @@ export const editionHidesPage = (c: CompanyProfile, m: ModuleId, p: string) =>
  *  Built on the server since (9 Dec) and back in the build: landed costs, supplier and customer advances, recurring,
  *  amortization, expense claims, recruitment, estimates, and CRM leads, tasks and activities, campaigns and contacts. */
 export const NOT_ON_SERVER: string[] = []
-export const serverLacksPage = (m: ModuleId, p: string) => ON_SERVER && NOT_ON_SERVER.includes(pageKey(m, p))
+/** Screens that only exist with the server (they have nothing to save to in the offline demo): left out of the demo's menus. */
+export const ONLY_ON_SERVER: string[] = ['settings:process']
+export const serverLacksPage = (m: ModuleId, p: string) => (ON_SERVER && NOT_ON_SERVER.includes(pageKey(m, p))) || (!ON_SERVER && ONLY_ON_SERVER.includes(pageKey(m, p)))
 export const companyHidesPage = (c: CompanyProfile, m: ModuleId, p: string) => (c.hiddenPages ?? []).includes(pageKey(m, p)) || editionHidesPage(c, m, p) || countryHidesPage(c, pageKey(m, p)) || serverLacksPage(m, p)
 /** Screens and modules to switch off for a set of industries. */
 export const hiddenFor = (ids: IndustryId[]) => Object.entries(PAGE_NEEDS).filter(([, need]) => !need.some(n => ids.includes(n))).map(([k]) => k)

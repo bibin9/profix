@@ -1217,6 +1217,31 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:workflows': { purpose: 'Design approval stages: who approves, in what order, from what amount. Enterprise only.', steps: [
     { title: 'Create a workflow', clicks: [{ do: 'Click New workflow, choose the document, the amount it applies from and add stages with approver roles. Switch it on.' }] },
   ], terms: ['Approval'] },
+  'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. Only with the server.', steps: [
+    { title: 'Choose the flow and who it applies to', clicks: [
+      { do: 'Click Sales, Purchase or Stock transfer. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
+    ] },
+    { title: 'Set the steps', clicks: [
+      { do: 'On a step click Optional, Mandatory or Off. Steps marked Built in always run.' },
+      { do: 'Click Set up on a step to open its side panel: approval rules, allowed skips and mandatory fields.' },
+    ] },
+    { title: 'Add an approval rule', clicks: [
+      { do: 'In the side panel click Add rule. Give it a name, set when it applies (amount from and to, discount above, margin below, over the credit limit, item category, branch) and who approves at each level, by role or by named user.', see: 'Levels run one after the other. Inside a level choose whether one approver is enough or all must approve.' },
+      { do: 'To escalate, enter the hours to wait and who it goes to after that.' },
+    ] },
+    { title: 'Set the business rules and notifications', clicks: [
+      { do: 'On the right choose what happens over the credit limit, whether part delivery, part invoicing or part receipt is allowed, and whether document numbers run per company or per branch.' },
+      { do: 'Under Notifications choose who is told at each event, in the app or by email.' },
+    ] },
+    { title: 'Test, then publish', clicks: [
+      { do: 'Click Test a document, enter a sample amount and branch.', see: 'Which rule would hold it and who would approve, before anyone is affected.' },
+      { do: 'Click Save draft to keep working later, or Publish and write a short note.', see: 'A new version is live for new documents. Versions lists every version; Restore into draft brings an earlier one back to check and publish again.' },
+    ] },
+    { title: 'Approve, reject or send back', clicks: [
+      { do: 'Approvers open Reports › Approvals or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
+      { do: 'Going on leave? Under Out of office on the Approvals screen click Add delegate.' },
+    ] },
+  ], terms: ['Approval'] },
   'settings:web-shop': { purpose: 'Sell online from the same stock. Connect a WooCommerce shop, publish items with their price and free stock, push changes, and bring web orders in as sales orders (the shopper is added as a customer). Enterprise only. The demo checks the keys but sends nothing.', steps: [
     { title: 'Connect and publish', clicks: [
       { do: 'Paste the shop address and the consumer key and secret from WooCommerce › Settings › Advanced › REST API, pick the warehouse, and click Connect.' },
