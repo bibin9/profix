@@ -108,6 +108,8 @@ export interface PostingEvent { id: string; no: string; date: string; lines: Doc
 export type TransferStatus = 'Draft' | 'In Transit' | 'Partially Received' | 'Received'
 export interface Transfer {
   id: string; no: string; date: string; fromWh: string; toWh: string; status: TransferStatus
+  /** Server mode, Process Setup: the approval state and the approval steps this user may take. */
+  proc?: import('./process').ProcState
   lines: ({ sku: string; qty: number; received: number } & LineUnit)[]
   dispatch?: PostingEvent; receipts: PostingEvent[]; note: string
   /** Server mode: the next steps this user may take (from the server, which knows the branch rules). */
@@ -120,6 +122,7 @@ export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Re
 export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
   status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number } & LineUnit)[]
+  proc?: import('./process').ProcState
   receipts: PostingEvent[]; note: string; approvalId?: string; createdBy?: string
   /** Server mode: the order was cancelled. Nothing more is coming on it, so it is never counted as on order. */
   cancelled?: true
@@ -131,7 +134,7 @@ export interface PurchaseOrder {
   inAed?: boolean
 }
 
-export type SOStatus = 'Confirmed' | 'Partly delivered' | 'Delivered' | 'On credit hold' | 'Cancelled'
+export type SOStatus = 'Confirmed' | 'Partly delivered' | 'Delivered' | 'On credit hold' | 'Cancelled' | 'Draft' | 'Awaiting approval'
 /** One delivery of a sales order and the tax invoice raised for it. */
 export interface SODelivery { event: PostingEvent; invoiceId: string }
 /** A sales line's discount: list = unit price before discount, disc = line discount %. price is always the net unit price
@@ -141,6 +144,7 @@ export interface LineDisc { list?: number; disc?: number }
 export interface BackOrderSource { type?: 'po' | 'transfer'; id?: string; no?: string; expected?: string }
 export interface SalesOrder {
   id: string; no: string; date: string; customerId: string; wh: string; status: SOStatus
+  proc?: import('./process').ProcState
   lines: ({ sku: string; qty: number; price: number; /** Server mode: the order line number. */ lineNo?: number
     /** Server mode: stock held for the line (allocated) and still waiting for stock (back-ordered), with how it is being sourced. */
     allocated?: number; backOrdered?: number; boSource?: BackOrderSource } & LineUnit & LineDisc)[]
@@ -177,6 +181,7 @@ export interface Enquiry {
 export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
+  proc?: import('./process').ProcState
   enquiryId?: string; lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
   /** Server mode: the next steps this user may take. */
   actions?: string[]

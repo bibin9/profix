@@ -1,0 +1,113 @@
+import { api, ApiError } from './server'
+
+/* Process Setup on the screens (server build): the shapes the server answers with, and the calls. */
+
+export type Flow = 'sales' | 'purchase' | 'transfer'
+export type StepMode = 'mandatory' | 'optional' | 'disabled'
+export type ProcDocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer'
+export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean }
+export interface Level { name: string; need: 'any' | 'all'; roles: string[]; users: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string }
+export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; levels: Level[] }
+export interface Skip { step: string; name: string; conditions: Cond }
+export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
+export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]> }
+export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[] }
+export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[] }
+
+export interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate: { docType: ProcDocType; gate: string; label: string; doc: string } | null; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean }
+export interface Version { id: string; versionNo: number; status: string; definition: Override; note: string; createdBy: string | null; createdAt: string; publishedBy: string | null; publishedAt: string | null }
+export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'branch' | 'department'; branchId: string | null; department: string | null; live?: Version; draft?: Version
+  versions: { id: string; versionNo: number; status: string; note: string; publishedBy: string | null; publishedAt: string | null; createdBy: string | null; createdAt: string }[] }
+export interface Setup {
+  canEdit: boolean
+  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[] }
+  roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string }[]; departments: string[]; categories: string[]
+  users: { id: string; name: string; roleId: string; department: string }[]; templates: Template[]
+}
+export interface SimResult {
+  steps: { id: string; label: string; mode: StepMode; locked: boolean; skipped: boolean; skipReason: string | null }[]
+  gates: { step: string; label: string; needsApproval: boolean; rule: string | null; reasons: string[]; levels: { level: number; need: string; approvers: string[]; escalation: string | null }[] }[]
+  rules: Required<Rules>; sources: { scope: string; versionNo: number; label: string }[]
+}
+/** The approval state of one document, as the server sends it with the document. */
+export interface ApprovalView { status: 'required' | 'pending' | 'approved' | 'rejected' | 'sent_back'; message: string; rule: string; reasons: string[]; requestId: string | null
+  level?: number; levels?: number; waitingFor?: string; since?: string; escalated?: boolean; canDecide?: boolean; decidedBy?: string; decisionReason?: string }
+/** What Process Setup adds to a document on the screens: its approval state and the approval steps this user may take now. */
+export interface ProcState { approval: ApprovalView; actions: string[] }
+export const procOf = (d: { approval?: ApprovalView; actions?: string[] }): { proc: ProcState } | Record<string, never> => d.approval ? { proc: { approval: d.approval, actions: d.actions ?? [] } } : {}
+
+/** True when Process Setup holds the document's next step (confirm, accept, dispatch) for approval: the screen leaves that button out. */
+export const heldForApproval = (proc: ProcState | undefined, step: string) => !!proc && proc.approval.status !== 'approved' && !proc.actions.includes(step)
+export interface InboxRow { id: string; docType: ProcDocType; docId: string; docNo: string; doc: string; party: string; amount: string; branchId: string; branchName: string; rule: string; reasons: string[]; status: string
+  level: number; levels: number; note: string; escalated: boolean; requestedBy: string; requestedAt: string; decidedAt: string | null; waitingFor: string | null; actingFor: string | null; message: string
+  steps: { level: number; by: string; actingFor: string | null; decision: string; reason: string; at: string }[]; actions: string[] }
+export interface Delegate { id: string; userId: string; userName: string; delegateId: string; delegateName: string; from: string; to: string; note: string; active: boolean; inForce: boolean }
+export interface Note { id: string; event: string; docType: string | null; docId: string | null; docNo: string | null; title: string; body: string; read: boolean; at: string }
+
+/** Applying a scope's own settings over the level above (the same rule as the server). */
+export function applyOverride(base: Def, o?: Override | null): Def {
+  if (!o) return base
+  return { steps: { ...base.steps, ...(o.steps ?? {}) }, skips: o.skips ?? base.skips,
+    rules: { ...base.rules, ...(o.rules ?? {}), mandatoryFields: { ...base.rules.mandatoryFields, ...(o.rules?.mandatoryFields ?? {}) } },
+    approvals: o.approvals ?? base.approvals, notifications: o.notifications ?? base.notifications }
+}
+
+export const processSetupOnServer = () => api<Setup>('GET', '/process/setup')
+export const newTemplateOnServer = (b: { flow: Flow; scopeKind: 'branch' | 'department'; branchId?: string; department?: string }) => api<{ id: string }>('POST', '/process/templates', b)
+export const saveDraftOnServer = (id: string, definition: Override) => api<{ ok: true }>('PUT', `/process/templates/${id}/draft`, { definition })
+export const discardDraftOnServer = (id: string) => api('DELETE', `/process/templates/${id}/draft`, {})
+export const publishOnServer = (id: string, note: string) => api<{ versionNo: number }>('POST', `/process/templates/${id}/publish`, { note })
+export const restoreVersionOnServer = (id: string, versionId: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId })
+export const retireTemplateOnServer = (id: string) => api('POST', `/process/templates/${id}/retire`, {})
+export const simulateOnServer = (b: object) => api<SimResult>('POST', '/process/simulate', b)
+
+export const approvalsOnServer = (scope: 'mine' | 'sent' | 'all') => api<InboxRow[]>('GET', `/approvals?scope=${scope}`)
+export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })
+export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number }>('POST', `/approvals/${id}/${what}`, { reason })
+export const delegatesOnServer = () => api<{ rows: Delegate[]; users: { id: string; name: string; roleId: string }[]; canSetForOthers: boolean; me: string }>('GET', '/approvals/delegates')
+export const addDelegateOnServer = (b: { userId?: string; delegateId: string; from: string; to: string; note: string }) => api<{ id: string }>('POST', '/approvals/delegates', b)
+export const endDelegateOnServer = (id: string) => api('POST', `/approvals/delegates/${id}/end`, {})
+export const notificationsOnServer = () => api<{ unread: number; rows: Note[] }>('GET', '/notifications')
+export const readNotificationsOnServer = (ids?: string[]) => api('POST', '/notifications/read', ids ? { ids } : {})
+export const outboxOnServer = () => api<{ mailService: boolean; rows: { id: string; to: string; subject: string; status: string; at: string }[] }>('GET', '/notifications/outbox')
+
+/**
+ * Take a step that the company's setup may hold for approval (confirm an order, dispatch a transfer). When the server
+ * answers that approval is needed, the document is sent for approval straight away, so the user finishes from the one
+ * screen: the answer says what it now waits for instead of the step's own result.
+ */
+export async function orApproval<T>(docType: ProcDocType, docId: string, step: () => Promise<T>): Promise<{ done: T; waiting?: undefined } | { done?: undefined; waiting: string }> {
+  try { return { done: await step() } } catch (e) {
+    if (!(e instanceof ApiError) || e.code !== 'approval_required') throw e
+    // already waiting: say so; otherwise send it now
+    if (/^Waiting for /.test(e.message)) return { waiting: e.message }
+    try { await sendForApprovalOnServer(docType, docId) } catch (e2) {
+      // the role cannot send it (or it was just sent by someone else): the document stays a draft with the reason shown on it
+      return { waiting: e2 instanceof ApiError && e2.status === 409 ? e2.message : e.message }
+    }
+    return { waiting: 'Sent for approval. ' + e.message.replace(/\. Send it for approval first\.$/, '.').replace(/^Needs /, 'Waiting for ') }
+  }
+}
+
+/* Mandatory fields (Process Setup): where the company made a field mandatory that the form did not ask for, the server
+   names it, a small popup asks for it on the same screen, and the save is sent again with it. Nothing typed is lost. */
+export interface FieldAsk { ids: string[]; message: string; resolve: (v: Record<string, string> | null) => void }
+export const FIELD_LABEL: Record<string, { label: string; type: 'text' | 'date' }> = {
+  customerRef: { label: 'Customer PO / reference', type: 'text' }, supplierRef: { label: 'Supplier reference', type: 'text' },
+  expectedDate: { label: 'Expected date', type: 'date' }, notes: { label: 'Notes', type: 'text' },
+}
+let fieldAsker: ((a: FieldAsk) => void) | null = null
+export const setFieldAsker = (f: ((a: FieldAsk) => void) | null) => { fieldAsker = f }
+export async function withFields<T>(call: (extra: Record<string, string>) => Promise<T>): Promise<T> {
+  let extra: Record<string, string> = {}
+  for (let k = 0; ; k++) {
+    try { return await call(extra) } catch (e) {
+      const ask = fieldAsker
+      if (!(e instanceof ApiError) || !e.code?.startsWith('fields_required:') || !ask || k >= 3) throw e
+      const ids = e.code.slice('fields_required:'.length).split(',').filter(Boolean)
+      const got = await new Promise<Record<string, string> | null>(resolve => ask({ ids, message: e.message, resolve }))
+      if (!got) throw e
+      extra = { ...extra, ...got }
+    }
+  }
+}

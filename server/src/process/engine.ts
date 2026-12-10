@@ -174,7 +174,7 @@ export async function requireFields(tx: Tx, p: Principal, flow: Flow, step: stri
   if (!need?.length) return
   const info = CATALOG[flow].steps.find(s => s.id === step)
   const missing = need.filter(f => values[f] === undefined || values[f] === null || String(values[f]).trim() === '')
-  if (missing.length) throw new HttpError(400, `${missing.map(f => info?.fields?.find(x => x.id === f)?.label ?? f).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} mandatory on a ${stepLabel(flow, step).toLowerCase()} (Process Setup).`, 'bad_request')
+  if (missing.length) throw new HttpError(400, `${missing.map(f => info?.fields?.find(x => x.id === f)?.label ?? f).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} mandatory on a ${stepLabel(flow, step).toLowerCase()} (Process Setup).`, `fields_required:${missing.join(',')}`)
 }
 
 /** A business rule of the setup a document follows (its own snapshot), or of the setup in force now. */
