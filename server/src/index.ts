@@ -2,6 +2,8 @@ import { createPool, migrate } from './db.js'
 import { existsSync } from 'node:fs'
 import { buildApp } from './app.js'
 import { syncAdmin } from './admin-sync.js'
+import { withTx, withCompany } from './db.js'
+import { sweep } from './process/engine.js'
 
 // The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
 // that runs the build but was not given WEB_DIR still serves the app instead of an empty page).
@@ -36,3 +38,12 @@ try {
 const db = createPool()
 const app = await buildApp(db, { logger: true })
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: '0.0.0.0' })
+
+// Process Setup: approvals not decided within the hours their level allows are escalated. Checked every five minutes
+// (and whenever approvals are listed), so a restart loses nothing: the times are in the database.
+setInterval(async () => {
+  try {
+    const ids = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT approval_companies_pending() AS id')).rows.map(r => r.id))
+    for (const id of ids) await withCompany(db, id, tx => sweep(tx, id))
+  } catch (e) { console.error('approval escalation check failed:', (e as Error).message) }
+}, 5 * 60_000).unref()

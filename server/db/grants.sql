@@ -77,3 +77,7 @@ REVOKE INSERT, UPDATE, DELETE ON company_backup FROM profix_app;
 -- detail rows, through /records/:type/:id only (it re-checks the dependents and writes the whole record to the audit
 -- log first). Posted documents stay append-only above.
 GRANT DELETE ON party_address, crm_contact, enquiry, enquiry_line, deal, deal_line, deal_stage_log, price_list, price_list_price, payment_terms TO profix_app;
+-- Process Setup (11 Dec): approval decisions and document snapshots are append-only; requests and templates are never deleted
+REVOKE UPDATE, DELETE ON approval_step, process_snapshot FROM profix_app;
+REVOKE DELETE ON approval_request, process_template, notification FROM profix_app;
+GRANT EXECUTE ON FUNCTION approval_companies_pending() TO profix_app;
