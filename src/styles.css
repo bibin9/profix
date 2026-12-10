@@ -2690,3 +2690,13 @@ html.dark .logo-box:not(.has) { background: var(--surface-2); }
 .tn-aside-title svg { vertical-align: -1px; }
 /* the wordmark is a picture of the name: it reads left to right in Arabic too */
 .wordmark { direction: ltr; unicode-bidi: isolate; }
+
+/* Financial Statements on one page (10 Dec): the statement tabs sit under the title, as pills */
+.page-header:has(> .fs-tabs-row) { flex-wrap: wrap; }
+.fs-tabs-row { flex-basis: 100%; min-width: 0; }
+.fs-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.fs-tabs button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.fs-tabs button:hover { border-color: var(--navy); }
+.fs-tabs button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.fs-tabs button:focus-visible { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; }
+@media (max-width: 760px) { .fs-tabs-row { width: 100%; max-width: 100%; } .fs-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; } .fs-tabs button { flex: 0 0 auto; } }

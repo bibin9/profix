@@ -29,6 +29,7 @@ export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: {
   { id: 'sales', label: 'Sales', optional: true, pages: [{ id: 'home', label: 'Sales Home' }, { id: 'pos', label: 'Point of Sale' }, { id: 'enquiries', label: 'Enquiries' }, { id: 'quotations', label: 'Quotations' }, { id: 'orders', label: 'Sales Orders' }, { id: 'invoices', label: 'Invoices' }, { id: 'returns', label: 'Sales Returns' }, { id: 'packages', label: 'Packages & Shipments' }, { id: 'last-rates', label: 'Customer Last Rates' }, { id: 'salesman-reports', label: 'Salesman Reports' }, { id: 'cash-collection', label: 'Cash Sales Collection' }, { id: 'salesmen', label: 'Salesmen' }, { id: 'price-lists', label: 'Price Lists' }, { id: 'commissions', label: 'Sales Commissions' }, { id: 'portal', label: 'Customer Portal' }] },
   { id: 'finance', label: 'Finance', optional: true, pages: [
     { id: 'home', label: 'Finance Home' },
+    { id: 'financial-statements', label: 'Financial Statements' },
     { id: 'pnl', label: 'Profit & Loss' }, { id: 'balance-sheet', label: 'Balance Sheet' }, { id: 'trial-balance', label: 'Trial Balance' },
     { id: 'ledger', label: 'General Ledger' }, { id: 'journal', label: 'Journal Entries' }, { id: 'recurring', label: 'Recurring Transactions' }, { id: 'accounts', label: 'Chart of Accounts' },
     { id: 'bills', label: 'Purchase Bills' }, { id: 'supplier-payments', label: 'Supplier Payments' }, { id: 'balances', label: 'Customer Balances' },

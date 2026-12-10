@@ -46,6 +46,7 @@ import { PunchMachinesPage } from './PunchMachines'
 import { PosPage, VariantsPage } from './Pos'
 import { ServerVariantsPage, ServerCommissionsPage, ServerPackagesPage } from './ServerSelling'
 import { PortalPage } from './Portal'
+import { FinancialStatementsPage } from './FinancialStatements'
 import { CostCentresPage, BudgetsPage, AssetsPage, PeriodClosePage, ClaimsPage, CashFlowPage } from './Control'
 import { ChequesPage, StatementsPage, Vat201Page, CorporateTaxPage, OpeningBalancesPage } from './Tax'
 import { EInvoicingPage } from './EInvoicing'
@@ -412,6 +413,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'sales/packages': return <Packages />
     case 'sales/price-lists': return <PriceLists />
     case 'sales/commissions': return <Commissions />
+    case 'finance/financial-statements': return <FinancialStatementsPage />
     case 'finance/pnl': return <ProfitLoss />
     case 'finance/balance-sheet': return <BalanceSheetPage />
     case 'finance/trial-balance': return <TrialBalancePage />

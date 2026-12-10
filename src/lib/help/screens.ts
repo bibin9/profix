@@ -541,6 +541,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Print to print or save as PDF.' },
     ] },
   ], terms: ['Profit & Loss (P&L)', 'Gross margin'] },
+  'finance:financial-statements': { purpose: 'All the financial statements on one page: Trial Balance, Profit & Loss, Balance Sheet, Cash Flow, Profit & Loss by Cost Centre and Budget vs Actual, as tabs under the title.', steps: [
+    { title: 'Read them', clicks: [{ do: 'Click a tab to switch statement. The dates you pick carry over to the next tab, and the branch follows the top bar.' }, { do: 'Click a line to see the entries behind it in the General Ledger. Print or Export works on the tab you are on.' }] },
+  ], terms: ['Trial balance', 'Profit & Loss (P&L)', 'Balance sheet'] },
   'finance:balance-sheet': { purpose: 'What the company owns (assets) and owes (liabilities) on a date, and the owners\' share (equity). Switch Ledgers / Groups to see it by account group, with sub-group totals you can fold open.', steps: [
     { title: 'Read it', clicks: [{ do: 'Choose the date. Click a line to see the entries behind it.' }] },
   ], terms: ['Balance sheet'] },

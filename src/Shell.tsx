@@ -68,6 +68,7 @@ const PAGE_BLURB: Record<string, string> = {
   'reports:profitability': 'Margin by item, customer, salesman and branch.', 'reports:insights': 'What changed and what needs you, in charts.',
   'reports:sales-reports': 'Pick a sales report: summary or detailed, filtered.', 'reports:sales-performance': 'Salesmen against target, month by month.',
   'reports:sales-margin': 'Revenue, cost and gross margin by invoice line.', 'reports:stock-valuation': 'Quantity and value on hand at each location.',
+  'finance:financial-statements': 'Trial balance, P&L, balance sheet and cash flow on one page.',
   'reports:receivables-aging': 'What customers owe, by how overdue it is.', 'reports:library': 'The full list of reports.', 'reports:low-stock': 'Locations below the reorder level.',
   'reports:overview': 'Key figures and charts on one page.', 'reports:approvals': 'Documents waiting for your approval.', 'reports:help': 'How each screen works, step by step.',
   'reports:builder': 'Make your own report: rows, columns, totals and charts.', 'reports:assist': 'Ask a question about your books in plain words.',
@@ -121,6 +122,8 @@ function PagePanel({ id, pages, here, go, views, onView }: { id: 'reports' | 'se
   const railBtn = (key: string, label: string, testid: string, icon: React.ReactNode, n?: number) =>
     <div key={key} className={cx('msub', sel === key && 'open')}><button type="button" className="tn-railbtn msub-head" aria-expanded={sel === key} onClick={() => setSel(key)} data-testid={testid}>
       {icon}<span className="msub-label">{t(label)}</span>{n != null && <b className="tn-rail-n">{n}</b>}<ChevronRight size={13} className="msub-chev" aria-hidden /></button></div>
+  const { allPagesOf, can } = useApp()
+  const fsOpen = id === 'reports' && can('finance', 'view') && allPagesOf('finance').some(p => p.id === 'financial-statements')
   const shortcuts = (id === 'reports' ? ['report-hub', 'mis', 'profitability'] : ['users', 'company', 'controls']).map(x => pages.find(p => p.id === x)).filter((p): p is PanelPage => !!p)
   const group = (x: Sec) => <Fragment key={x.id}><div className="tn-pane-head"><span className="tn-pane-title">{x.icon}{t(x.title)}</span></div>
     <div className="msub-list tn-grid" role="group" aria-label={x.title}>{x.list.map(item)}</div></Fragment>
@@ -132,11 +135,13 @@ function PagePanel({ id, pages, here, go, views, onView }: { id: 'reports' | 'se
     <div className="tn-pane">
       {sel === 'all' ? secs.map(group) : cur && group(cur)}
     </div>
-    {(shortcuts.length > 0 || views.length > 0) && <aside className="tn-aside" data-testid="tn-aside">
+    {(shortcuts.length > 0 || views.length > 0 || fsOpen) && <aside className="tn-aside" data-testid="tn-aside">
       {views.length > 0 && <><div className="tn-aside-title"><Bookmark size={12} aria-hidden /> {t('Saved views')}</div>
         {views.map(v => <button key={v.id} role="menuitem" className="tn-aside-row" onClick={() => onView(v.id)} data-testid={`view-${v.name}`}><span>{v.name}</span><ChevronRight size={14} aria-hidden /></button>)}</>}
       {shortcuts.length > 0 && <div className="tn-aside-title">{t(id === 'reports' ? 'Start here' : 'Most used')}</div>}
       {shortcuts.map(p => <button key={p.id} type="button" className="tn-aside-row" onClick={() => go(pageRoute(id, p.id))} data-testid={`${id === 'reports' ? 'r' : 's'}aside-${p.id}`}><span>{t(p.label)}</span><ChevronRight size={14} aria-hidden /></button>)}
+      {/* Financial Statements on one page (10 Dec): one click from Reports for anyone who may see the books */}
+      {fsOpen && <button type="button" className="tn-aside-row" onClick={() => go({ module: 'finance', page: 'financial-statements' })} data-testid="raside-financial-statements"><span>{t('Financial Statements')}</span><ChevronRight size={14} aria-hidden /></button>}
       {id === 'reports' && pages.some(p => p.id === 'library') && <button type="button" className="tn-aside-link" onClick={() => go({ module: 'reports', page: 'library' })} data-testid="raside-all">{t('All Reports')} <ChevronRight size={14} aria-hidden /></button>}
     </aside>}
   </div>

@@ -1,5 +1,6 @@
 import { ls, ss } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
+import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
 import { t as tr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
@@ -98,10 +99,14 @@ function presetRange(p: Preset, t: string): [string, string] {
   if (p === 'ytd') return [`${y}-01-01`, t]
   return [addDays(t, -364), t]
 }
-function usePeriod(initial: Preset = 'ytd') {
+function usePeriod(initial: Preset = 'ytd', share = false) {
   const t = today()
-  const [preset, setPreset] = useState<Preset>(initial)
-  const [range, setRange] = useState<[string, string]>(() => presetRange(initial, t))
+  // Financial Statements: a period picked on another statement tab carries over (share is only set by the statements)
+  const fs = useFinancialStatements(), sd = share && fs?.dates.from && fs.dates.to ? fs.dates : undefined
+  const sdPreset = sd ? (sd.preset && sd.preset !== 'custom' && presetRange(sd.preset as Preset, t).join() === `${sd.from},${sd.to}` ? sd.preset as Preset : 'custom') : undefined
+  const [preset, setPreset] = useState<Preset>(sdPreset ?? initial)
+  const [range, setRange] = useState<[string, string]>(() => sd ? [sd.from!, sd.to!] : presetRange(initial, t))
+  useShareDates(share ? { preset, from: range[0], to: range[1] } : {})
   const choose = (p: Preset) => { setPreset(p); if (p !== 'custom') setRange(presetRange(p, t)) }
   const bar = (
     <div className="toolbar slim period-bar" role="search" aria-label="Period">
@@ -155,7 +160,7 @@ const printBtn = <PrintBtn />
 export function ProfitLoss() {
   const { idx } = useApp()
   const entries = useBranchEntries()
-  const { from, to, bar } = usePeriod('ytd')
+  const { from, to, bar } = usePeriod('ytd', true)
   const p = profitAndLoss(idx, entries, from, to, { otherIncome: SERVER })
   const [view, setView] = useView()
   const amt = new Map([...p.income, ...p.cogs, ...p.opex, ...p.other].map(r => [r.code, r.amount]))
@@ -200,7 +205,9 @@ export function ProfitLoss() {
 export function BalanceSheetPage() {
   const { idx } = useApp()
   const entries = useBranchEntries()
-  const [asOf, setAsOf] = useState(today())
+  const fsAsOf = useFinancialStatements()?.dates.asOf
+  const [asOf, setAsOf] = useState(fsAsOf ?? today())
+  useShareDates({ asOf })
   const b = balanceSheet(idx, entries, asOf)
   const [view, setView] = useView()
   const amt = new Map([...b.assets, ...b.liabilities, ...b.equity].map(r => [r.code, r.amount]))
@@ -236,7 +243,9 @@ export function TrialBalancePage() {
   const onBar = useOnReportBar()
   const { idx } = useApp()
   const entries = useBranchEntries()
-  const [asOf, setAsOf] = useState(today())
+  const fsAsOf = useFinancialStatements()?.dates.asOf
+  const [asOf, setAsOf] = useState(fsAsOf ?? today())
+  useShareDates({ asOf })
   const tb = trialBalance(idx, entries, asOf)
   const [view, setView] = useView()
   const folds = useFolds()

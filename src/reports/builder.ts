@@ -414,6 +414,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Projects dashboard', what: 'Projects, hours and billing.', target: { page: ['projects', 'home'] } },
   ] },
   { area: 'Accounts', module: 'finance', reports: [
+    { name: 'Financial Statements', what: 'Trial balance, profit and loss, balance sheet, cash flow, cost centres and budget on one page, as tabs.', target: { page: ['finance', 'financial-statements'] } },
     { name: 'Customer Balances', what: 'What each customer owes, with credit limit and overdue.', target: { page: ['finance', 'balances'] } },
     { name: 'Monthly Ageing', what: 'Outstanding split by the month it was billed.', target: { page: ['finance', 'monthly-ageing'] } },
     { name: 'General Ledger', what: 'Every posting by account and voucher.', target: { page: ['finance', 'ledger'] } },

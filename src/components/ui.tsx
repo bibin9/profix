@@ -8,6 +8,7 @@ import { DrawerReset } from './drawerReset'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
 import { LIST_SOURCE, openListAsReport } from '../reports/builder'
+import { useFinancialStatements } from './statementTabs'
 
 export function Btn({ variant = 'default', size, icon, children, className, perm, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'link'; size?: 'sm'; icon?: ReactNode; perm?: [ModuleId, PermAction] }) {
   const { can, role, server, busy } = useApp()
@@ -67,7 +68,8 @@ function abbrOf(title: string) {
 }
 export function PageHeader({ title, subtitle, actions, crumbs }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
   const { route, can, defaultPage } = useApp()
-  const lk = `${route.module}:${route.page ?? defaultPage(route.module)}`
+  const fs = useFinancialStatements()
+  const lk =`${route.module}:${route.page ?? defaultPage(route.module)}`
   const asReport = LIST_SOURCE[lk] && can('reports', 'view') ? <button className="btn btn-ghost" onClick={() => openListAsReport(lk)} title="Open this list in the report builder: pick columns, filter, group, chart and save" data-testid="as-report"><BarChart3 size={16} /> {t('Report view')}</button> : null
   return (
     <div className="page-header">
@@ -78,6 +80,7 @@ export function PageHeader({ title, subtitle, actions, crumbs }: { title: string
         {subtitle && <div className="page-sub">{subtitle}</div>}
       </div>
       <div className="page-actions">{asReport}{actions}</div>
+      {fs && <div className="fs-tabs-row">{fs.tabs}</div>}
     </div>
   )
 }

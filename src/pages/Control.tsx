@@ -9,6 +9,7 @@ import { journalFor } from '../lib/accounting'
 import { fiscalYear } from '../lib/tax'
 import { pnlByCostCentre, budgetVsActual, setBudget, costCentres, closeChecklist, lockBooks, reopenBooks, postDepreciation, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, cashFlow } from '../lib/control'
 import { DataTable, type Row } from '../components/DataTable'
+import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
@@ -23,8 +24,10 @@ export function CostCentresPage() {
   const { idx, navigate } = useApp()
   const t = today()
   const fy = fiscalYear(idx.data, t)
-  const [from, setFrom] = useState(fy.from)
-  const [to, setTo] = useState(t)
+  const sd = useFinancialStatements()?.dates
+  const [from, setFrom] = useState(sd?.from ?? fy.from)
+  const [to, setTo] = useState(sd?.to ?? t)
+  useShareDates({ from, to })
   const entries = useMemo(() => journalFor(idx), [idx])
   const r = useMemo(() => pnlByCostCentre(idx, entries, from, to), [idx, entries, from, to])
   const best = [...r.ccs].sort((a, b) => r.profit[b.id] - r.profit[a.id])[0]
@@ -217,8 +220,10 @@ export function ClaimsPage() {
 export function CashFlowPage() {
   const { idx } = useApp()
   const t = today()
-  const [from, setFrom] = useState(fiscalYear(idx.data, t).from)
-  const [to, setTo] = useState(t)
+  const sd = useFinancialStatements()?.dates
+  const [from, setFrom] = useState(sd?.from ?? fiscalYear(idx.data, t).from)
+  const [to, setTo] = useState(sd?.to ?? t)
+  useShareDates({ from, to })
   const entries = useMemo(() => journalFor(idx), [idx])
   const cf = useMemo(() => cashFlow(idx, entries, from, to), [idx, entries, from, to])
   const sec = (s: 'Operating' | 'Investing' | 'Financing', title: string) => <>
