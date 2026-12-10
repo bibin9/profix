@@ -76,7 +76,7 @@ export function profitLines(idx: Index): ProfitLine[] {
   for (const inv of d.invoices) {
     if (inv.opening) continue // balances brought in from the old books: not a sale in these books
     const so = inv.soId ? soById.get(inv.soId) : undefined
-    const keys = [inv.id, inv.no, inv.deliveryNo ?? '', ...(delKeys.get(inv.id) ?? [])].filter(Boolean)
+    const keys = [inv.id, inv.no, inv.deliveryNo ?? '', ...(inv.issueDocs ?? []), ...(delKeys.get(inv.id) ?? [])].filter(Boolean)
     const ids = new Set(keys.flatMap(k => issues.get(k) ?? []))
     const bySku = new Map<string, { qty: number; cost: number }>()
     for (const id of ids) { const m = mov.get(id)!; const e = bySku.get(m.sku) ?? { qty: 0, cost: 0 }; e.qty += m.qty; e.cost += m.cost; bySku.set(m.sku, e) }

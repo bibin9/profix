@@ -46,11 +46,13 @@ export function EmptyState({ title, children, action, art = 'empty' }: { title: 
  * Warehouse picker removed, 9 Dec): same choices and same setting as the old picker, so every screen it filtered still
  * filters the same way. With one warehouse it is named; a report with its own Warehouse filter passes pick={false}.
  */
-export function ScopeBadge({ pick = true }: { pick?: boolean } = {}) {
+export function ScopeBadge({ pick = true, branch = true }: { pick?: boolean
+  /** false: leave the branch name out, where the top bar's Branch picker already shows it just above (Home, 10 Dec). */
+  branch?: boolean } = {}) {
   const s = useScope()
   const { idx, prefs, setPrefs } = useApp()
   const whs = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
-  return <span className="scope" title="Active branch and warehouse"><MapPin size={14} aria-hidden /> <b>{s.branch}</b><span className="scope-sep">·</span>
+  return <span className="scope" title="Active branch and warehouse"><MapPin size={14} aria-hidden /> {branch && <><b>{s.branch}</b><span className="scope-sep">·</span></>}
     {pick && whs.length > 1
       ? <select className="scope-wh" value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))} aria-label={t('Warehouse')} data-testid="warehouse-select">
         <option value="all">{t('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>

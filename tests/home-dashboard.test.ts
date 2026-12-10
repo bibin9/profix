@@ -99,3 +99,21 @@ test('layouts: every starter is valid, ends with the role board, and a damaged s
   assert.deepEqual(moveBy([1, 2, 3], 0, 1), [2, 1, 3])
   assert.deepEqual(moveBy([1, 2, 3], 0, -1), [1, 2, 3])
 })
+
+test('an invoice whose goods left on a separate delivery note (server books) carries the cost that delivery note posted', () => {
+  const d = seedData()
+  const base = buildIndex(d)
+  const before = profitLines(base)
+  // a costed invoice from the sample books, and the stock issues that carry its cost
+  const inv = d.invoices.find(i => !i.opening && before.some(l => l.invoiceId === i.id && l.status === 'posted'))!
+  const keys = new Set([inv.id, inv.no, inv.deliveryNo].filter(Boolean) as string[])
+  const moves = d.movements.filter(m => m.kind === 'ISSUE' && m.qty < 0 && [m.docId, m.docNo, m.refNo].some(k => k && keys.has(k)))
+  assert.ok(moves.length, 'sample invoice has stock issues')
+  // as the server keeps it: the issue belongs to the delivery note, and the invoice does not name it
+  for (const m of moves) { m.docId = 'dn-x'; m.docNo = 'DN-X'; m.refNo = 'DN-X' }
+  delete inv.deliveryNo
+  const cost = (ls: ReturnType<typeof profitLines>) => ls.filter(l => l.invoiceId === inv.id).map(l => l.cost)
+  assert.ok(cost(profitLines(buildIndex(d))).some(c => c === null), 'without the link the lines are not costed (the gap)')
+  inv.issueDocs = ['dn-x', 'DN-X']
+  assert.deepEqual(cost(profitLines(buildIndex(d))), cost(before), 'with the link: the same cost as the delivery note posted')
+})

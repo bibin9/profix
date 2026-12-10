@@ -192,6 +192,9 @@ export interface Invoice {
   lines?: ({ sku: string; qty: number; price: number } & LineDisc)[]; deliveryNo?: string
   /** Raised from the sales order before the goods leave (order → invoice → delivery note). deliveryNo is set once the delivery note goes out. */
   deliverLater?: boolean
+  /** Server books: the delivery notes (id and number) that took this invoice's goods out. Their stock issue carries
+   *  the cost of these lines in the profit figures. Read-only; nothing else uses it. */
+  issueDocs?: string[]
   /** Salesman credited with the sale. */
   salesmanId?: string
   /** Server: a cash sale (due the day it is made) or a credit sale. */

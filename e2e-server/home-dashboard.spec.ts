@@ -45,6 +45,8 @@ test('setup: a few sales through orders and deliveries in two branches and three
     await post(page, `/api/sales-orders/${so.id}/confirm`, {})
     await post(page, `/api/sales-orders/${so.id}/invoice`, { deliver: true })
   }
+  // a direct invoice whose goods leave on its own delivery note: its gross profit must come from that note's stock issue
+  await post(page, '/api/sales-invoices', { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '3', unitPrice: '95.00' }], deliver: true })
 })
 
 test('Owner: a colourful header, labelled cards, a dominant trend and the old board kept; each card and chart opens its report', async ({ page }) => {
@@ -67,6 +69,9 @@ test('Owner: a colourful header, labelled cards, a dominant trend and the old bo
   await shot(page, 'hd-01b-owner-desktop-fold')
 
   // the net sales card equals the Profitability report it opens, for the same period
+  // every sale here left on a delivery note with a posted cost: none is "not costed", gross profit is shown (10 Dec fix)
+  await expect(page.getByTestId('home-kpi-sales')).toContainText('gross profit AED')
+  await expect(page.getByTestId('home-kpi-sales')).not.toContainText('not costed')
   const card = (await page.getByTestId('home-kpi-sales').locator('.hk-value').innerText()).trim()
   await page.getByTestId('home-kpi-sales').click()
   await expect(page).toHaveURL(/#\/reports\/profitability/)
@@ -133,7 +138,8 @@ test('selecting a category filters the compatible widgets, says where it cannot,
   // changing the branch in the top bar starts again without the selection (the global context wins)
   await page.getByTestId('branch-select').selectOption({ label: 'Sharjah' })
   await expect(page.getByTestId('home-selection')).toHaveCount(0)
-  await expect(page.locator('.home-page .scope')).toContainText('Sharjah')
+  await expect(page.getByTestId('branch-select').locator('option:checked')).toHaveText('Sharjah')
+  await expect(page.locator('.home-page .scope b')).toHaveCount(0) // the branch is named once, in the top bar
 })
 
 test('Customize home: hide, move, resize, change chart and colour with the keyboard, save to the server, cancel, restore default', async ({ page }) => {

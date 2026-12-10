@@ -23,7 +23,10 @@ export async function reportDataRoutes(app: FastifyInstance) {
       `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", v.branch_id AS "branchId", v.wh,
               v.so_id AS "soId", v.subtotal, v.vat, v.total, v.paid, v.credited, v.opening, v.sale_type AS "saleType", v.salesman_id AS "salesmanId", v.currency, v.fx_rate AS "fxRate", v.terms_id AS "termsId",
               COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'discount', l.discount, 'net', l.net) ORDER BY l.line_no)
-                          FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id), '[]'::json) AS lines
+                          FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id), '[]'::json) AS lines,
+              -- the delivery notes that took this invoice's goods out: their stock issue carries the cost of these lines
+              COALESCE((SELECT json_agg(json_build_object('id', n.id, 'docNo', n.doc_no) ORDER BY n.doc_no)
+                          FROM delivery_note n WHERE n.company_id=v.company_id AND n.invoice_id=v.id), '[]'::json) AS deliveries
          FROM sales_invoice v
         WHERE v.company_id=$1 AND ($2::date IS NULL OR v.doc_date >= $2) AND ($3::date IS NULL OR v.doc_date <= $3) AND ($4::text[] IS NULL OR v.branch_id = ANY($4))
         ORDER BY v.doc_date DESC, v.doc_no DESC`, [p.companyId, q.from ?? null, q.to ?? null, branchesOf(p)])

@@ -289,7 +289,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
           <div className="hd-hello"><Greeting /><span className="hd-org" data-testid="home-org">{company}</span></div>
           <h1 className="hd-title">{tr('Home')}</h1>
           <div className="hd-context">
-            <ScopeBadge />
+            <ScopeBadge branch={false} />
             <label className="hd-period"><span>{tr('Period')}</span>
               <select value={layout.period} onChange={e => setPeriod(e.target.value as HomePeriod)} data-testid="home-period">
                 {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}

@@ -42,7 +42,9 @@ test('Owner lands on Home after sign-in: one search, the KPI board and big butto
 
   // a KPI opens its report, filtered to the branch in the top bar
   await page.getByTestId('branch-select').selectOption({ label: 'Sharjah' })
-  await expect(page.locator('.home-page .scope')).toContainText('Sharjah')
+  // the branch is named once, in the top bar; Home's own scope shows only the warehouse (10 Dec: branch was shown twice)
+  await expect(page.getByTestId('branch-select').locator('option:checked')).toHaveText('Sharjah')
+  await expect(page.locator('.home-page .scope b')).toHaveCount(0)
   await page.getByTestId('home-kpi-low').click()
   await expect(page).toHaveURL(/#\/reports\/low-stock/)
   await expect(page.locator('.chip', { hasText: 'Branch: Sharjah' })).toBeVisible()
@@ -90,7 +92,8 @@ test('every role gets its own board and buttons, only for what it may open', asy
   expect((await tiles(page)).slice(0, 4)).toEqual(['stock', 'transfers', 'grn', 'items'])
   for (const x of ['receipts', 'bills', 'bank', 'pnl', 'employees']) await expect(page.getByTestId(`home-go-${x}`)).toHaveCount(0)
   await expect(page.getByTestId('home-more-insights')).toHaveCount(0)
-  await expect(page.locator('.home-page .scope')).toContainText('Sharjah')
+  await expect(page.locator('.topbar')).toContainText('Sharjah') // named once, in the top bar (10 Dec)
+  await expect(page.locator('.home-page .scope')).toContainText('Sharjah') // his one warehouse, Sharjah's
   await shot(page, '03-warehouse-home-1440')
   await page.getByTestId('home-go-transfers').click()
   await expect(page).toHaveURL(/#\/inventory\/transfers/)
