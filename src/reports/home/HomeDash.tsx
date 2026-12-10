@@ -250,7 +250,7 @@ function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: {
         </ResponsiveContainer>
       </div>
       {/* the same bars as buttons: keyboard and screen-reader users select from here */}
-      <ul className="sr-list" aria-label={tr('Select a bar')}>
+      <ul className="hw-srlist" aria-label={tr('Select a bar')}>
         {rows.map(s => <li key={s.key}><button type="button" aria-pressed={isSel(s)} onClick={() => pick(s)} data-testid={`${testid}-pick-${s.key}`}>{s.name}: {money(s.value)}{s.share != null ? `, ${pct(s.share)}` : ''}</button>
           {open && <button type="button" onClick={() => open(s)}>{tr('Open')} {s.name}</button>}</li>)}
       </ul>
