@@ -10,7 +10,8 @@ import { addDays, daysBetween, fmtQty, round2 } from '../lib/util'
 import { backOrderedByLocation } from '../lib/backorders'
 
 export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'group' | 'sku' | 'customer'
-export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[] }
+export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
+  /** Every group, not just the top ten the bars show: the share pie needs the whole. */ whole?: { name: string; value: number }[] }
 export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => void; can?: (m: 'inventory' | 'procurement', a: 'create') => boolean }
 export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; empty?: string }
 export interface ReportDef {
@@ -48,7 +49,7 @@ const valuation: ReportDef = {
     }
     return {
       rows, groupable: ['branch', 'warehouse', 'category', 'group', 'sku'],
-      chart: { title: 'Value by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.value) },
+      chart: { title: 'Value by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.value), whole: chartFrom(rows, 'category', r => r.value, 500) },
       cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'barcode', label: 'Barcode', defaultHidden: true }, { key: 'category', label: 'Category' }, { key: 'group', label: 'Stock group' },
         { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse' }, { key: 'uom', label: 'Unit', defaultHidden: true },
         { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => `${fmtQty(r.qty)} ${r.uom}` }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
@@ -93,7 +94,7 @@ const ledger: ReportDef = {
     rows.reverse()
     return {
       rows, groupable: ['sku', 'warehouse', 'type', 'docNo', 'branch'],
-      chart: { title: 'Quantity moved by type', kind: 'bar', segmentKey: 'type', valueType: 'qty', data: chartFrom(rows, 'type', r => r.qtyIn + r.qtyOut) },
+      chart: { title: 'Quantity moved by type', kind: 'bar', segmentKey: 'type', valueType: 'qty', data: chartFrom(rows, 'type', r => r.qtyIn + r.qtyOut), whole: chartFrom(rows, 'type', r => r.qtyIn + r.qtyOut, 500) },
       extra: <LedgerSummaryTable rows={summary} open={open} />,
       cols: [{ key: 'date', label: 'Date', type: 'date', value: r => `${r.date}#${String(r.seq).padStart(6, '0')}` , render: r => <span className="nowrap">{r.date.split('-').reverse().join('/')}</span> },
         { key: 'docNo', label: 'Document', render: r => <button className="link" onClick={e => { e.stopPropagation(); if (r._doc) open(r._doc) }}>{r.docNo}</button> },
@@ -142,7 +143,7 @@ const inTransit: ReportDef = {
     })
     return {
       rows, groupable: ['transfer', 'from', 'to', 'sku', 'status'],
-      chart: { title: 'Outstanding quantity by destination', kind: 'bar', segmentKey: 'to', valueType: 'qty', data: chartFrom(rows, 'to', r => r.outstanding) },
+      chart: { title: 'Outstanding quantity by destination', kind: 'bar', segmentKey: 'to', valueType: 'qty', data: chartFrom(rows, 'to', r => r.outstanding), whole: chartFrom(rows, 'to', r => r.outstanding, 500) },
       cols: [{ key: 'transfer', label: 'Transfer', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'transfer', id: r._tid }) }}>{r.transfer}</button> },
         { key: 'status', label: 'Status', render: r => <span className={`pill pill-${r.status === 'Received' ? 'green' : r.status === 'In Transit' ? 'blue' : 'amber'}`}>{r.status}</span> },
         { key: 'from', label: 'Origin' }, { key: 'to', label: 'Destination' }, { key: 'dispatched_on', label: 'Dispatched', type: 'date' }, { key: 'days', label: 'Days', type: 'num', title: 'Days since dispatch' },
@@ -213,7 +214,7 @@ const procurement: ReportDef = {
     }
     return {
       rows, groupable: ['po', 'supplier', 'warehouse', 'status', 'sku'],
-      chart: { title: 'Outstanding value by status', kind: 'bar', segmentKey: 'status', valueType: 'aed', data: chartFrom(rows, 'status', r => r.outValue || 0) },
+      chart: { title: 'Outstanding value by status', kind: 'bar', segmentKey: 'status', valueType: 'aed', data: chartFrom(rows, 'status', r => r.outValue || 0), whole: chartFrom(rows, 'status', r => r.outValue || 0, 500) },
       cols: [{ key: 'po', label: 'PO', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'po', id: r._po }) }}>{r.po}</button> }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' },
         { key: 'supplier', label: 'Supplier' }, { key: 'warehouse', label: 'Warehouse' }, { key: 'status', label: 'Status', render: r => <span className={`pill pill-${r.status === 'Received' ? 'green' : r.status === 'Overdue' ? 'red' : r.status === 'Open' ? 'blue' : 'amber'}`}>{r.status}{r.overdue ? ` · ${r.overdue}d` : ''}</span> },
         skuCol(open), { key: 'name', label: 'Item', defaultHidden: true }, { key: 'ordered', label: 'Ordered qty', type: 'qty', total: true }, { key: 'received', label: 'Received qty', type: 'qty', total: true }, { key: 'outstanding', label: 'Outstanding', type: 'qty', total: true },
@@ -326,7 +327,7 @@ const salesMargin: ReportDef = {
     const pctTotal = (rs: Row[]) => { const r = sumBy(rs, x => x.revenue); return r ? sumBy(rs, x => x.margin) / r : 0 }
     return {
       rows, groupable: ['customer', 'category', 'sku', 'branch', 'warehouse'],
-      chart: { title: 'Gross margin by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.margin) },
+      chart: { title: 'Gross margin by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.margin), whole: chartFrom(rows, 'category', r => r.margin, 500) },
       cols: [{ key: 'date', label: 'Delivered', type: 'date' }, { key: 'so', label: 'Sales order', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'so', id: r._so }) }}>{r.so}</button> },
         { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse', defaultHidden: true }, skuCol(open), { key: 'name', label: 'Item', defaultHidden: true }, { key: 'category', label: 'Category', defaultHidden: true },
         { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'price', label: 'Unit price', type: 'aed', defaultHidden: true }, { key: 'revenue', label: 'Revenue', type: 'aed', total: true }, { key: 'cogs', label: 'COGS', type: 'aed', total: true },

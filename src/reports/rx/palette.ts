@@ -31,3 +31,7 @@ export const TONE_THEME: Record<MetricTone, string> = { blue: 'blue', teal: 'tea
 export const widgetTheme = (id: string, tone: MetricTone): WidgetTheme => WIDGET_THEMES.find(x => x.id === (id === 'auto' || !id ? TONE_THEME[tone] : id)) ?? WIDGET_THEMES[3]
 /** Slice colours for a share chart: the metric colours first, then lighter partners. */
 export const SLICES = ['#3275CC', '#087F83', '#7054D6', '#B57616', '#22345C', '#5FA8A8', '#A493F2', '#7FAEEB']
+/** Pie slices: bright, clearly different colours in a fixed order (teal, violet, amber, blue, rose, green, plum, olive),
+   each at least 3:1 against the light panels; "Others" is always slate. */
+export const PIE_COLORS = ['#0D7F85', '#6E4FE0', '#B8740F', '#2E6BC4', '#C23A6C', '#23804A', '#9B3FB5', '#6F7A0E']
+export const PIE_OTHERS = '#6B7A90'

@@ -19,10 +19,12 @@ import { cashPosition, entriesForBranch, journalFor, payablesFromBills, profitAn
 import { receivables } from '../../lib/metrics'
 import { AR_BUCKETS, arBucket } from '../defs'
 import { addDays, currencyCode, daysBetween, fmtDate, round2, today } from '../../lib/util'
-import { comparePeriod, filterLines, groupBy, marginOf, monthsBetween, pointsChange, changeOf, presets, profitLines, total } from './profit'
+import { comparePeriod, filterLines, groupBy, marginOf, shareOf, monthsBetween, pointsChange, changeOf, presets, profitLines, total } from './profit'
 import { openMisView } from './catalog'
 import { ActiveFilters, ChartPanel, Definitions, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, type Obs, type PeriodState } from './ui'
-import { MEASURE, money, pct, pp } from './fmt'
+import { MEASURE, money, moneyShort, pct, pp } from './fmt'
+import { RxPie } from '../rx/RxPie'
+import { pieSlices } from '../rx/pieSlices'
 import { BucketBars, SortedBars, TrendChart, Waterfall } from './charts'
 
 const KEY = 'qanat.execMis'
@@ -83,6 +85,7 @@ export function ExecutiveMis() {
   const facts = useMemo(() => profitLines(idx), [idx])
   const lines = useMemo(() => filterLines(facts, { from: p.from, to: p.to, branch }), [facts, p.from, p.to, branch])
   const byBranch = useMemo(() => groupBy(lines, l => l.branchId, l => l.branch), [lines])
+  const byCategory = useMemo(() => groupBy(lines, l => l.category || 'Not set'), [lines])
   const lineTotal = useMemo(() => total(lines), [lines])
   const belowCost = lines.filter(l => l.kind === 'sale' && l.gp != null && l.gp < -0.005)
   const uncosted = lines.filter(l => l.cost == null)
@@ -252,6 +255,16 @@ export function ExecutiveMis() {
           table={{ head: ['Branch', 'Net sales', 'Gross profit', 'Gross margin'], rows: byBranch.map(b => [b.label, money(b.net), money(b.gp), pct(marginOf(b))]), numeric: [false, true, true, true] }}>
           <SortedBars data={byBranch.map(b => ({ name: b.label, id: b.key, value: round2(b.gp) }))} label="Gross profit" onPick={d => { if (d.id) setPrefs(o => ({ ...o, branch: d.id!, warehouse: 'all' })); openMisView('branch', { p: { ...p } }) }} />
         </ChartPanel>
+        {pieSlices(byBranch.map(b => ({ name: b.label, value: b.net }))).slices.length >= 2 && <ChartPanel title="Sales mix by branch" question="Each branch's share of net sales in the period; click a branch to open branch profitability." testid="exec-mix-branch"
+          table={{ head: ['Branch', 'Net sales', 'Share'], rows: byBranch.map(b => [b.label, money(b.net), pct(shareOf(b.net, lineTotal.net))]), numeric: [false, true, true] }}>
+          <RxPie data={byBranch.map(b => ({ name: b.label, value: round2(b.net) }))} fmt={moneyShort} fmtFull={money} label={t('Sales mix by branch')} centre="Net sales" first={MEASURE.net} testid="exec-mix-branch-pie"
+            onPick={name => { const b = byBranch.find(x => x.label === name); if (b) { setPrefs(o => ({ ...o, branch: b.key, warehouse: 'all' })); openMisView('branch', { p: { ...p } }) } }} />
+        </ChartPanel>}
+        {pieSlices(byCategory.map(c => ({ name: c.label, value: c.gp }))).slices.length >= 2 && <ChartPanel title="Gross profit mix by category" question="Which item categories earn the period's gross profit; click one to open category gross profit." testid="exec-mix-category"
+          table={{ head: ['Category', 'Gross profit', 'Share'], rows: byCategory.map(c => [c.label, money(c.gp), pct(shareOf(c.gp, lineTotal.gp))]), numeric: [false, true, true] }}>
+          <RxPie data={byCategory.map(c => ({ name: c.label, value: round2(c.gp) }))} fmt={moneyShort} fmtFull={money} label={t('Gross profit mix by category')} centre="Gross profit" first={MEASURE.gp} testid="exec-mix-category-pie"
+            onPick={() => openMisView('category', { p: { ...p } })} />
+        </ChartPanel>}
       </div>
       {lineTotal.uncostedLines > 0 && <Notice>{lineTotal.uncostedLines} {t('invoice lines worth')} {money(lineTotal.uncostedNet)} {t('are not costed yet, so the branch margins above leave them out. The ledger figures include only what has been posted.')}</Notice>}
 

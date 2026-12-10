@@ -23,7 +23,9 @@ import {
   STATUS_LABEL, type Agg, type ProfitLine, type Scenario,
 } from './profit'
 import { ActiveFilters, ChartPanel, DataNeeded, Definitions, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, Select, type Obs, type PeriodState } from './ui'
-import { MEASURE, money, pct, pp } from './fmt'
+import { MEASURE, money, moneyShort, pct, pp } from './fmt'
+import { RxPie } from '../rx/RxPie'
+import { pieSlices } from '../rx/pieSlices'
 import { GroupedBars, MarginScatter, SortedBars, TrendChart, Waterfall } from './charts'
 
 /* ---------- state kept for the session, so leaving and coming back keeps the context ---------- */
@@ -289,6 +291,12 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
               onPick={d => open({ _id: d.id ?? d.name, key: d.id ?? d.name, label: d.name })} height={Math.max(200, 30 * shown.length + 40)} />
             {rest > 0 && <p className="mis-question">{t('Showing the top 12 of')} {sorted.length}. {t('The table below has every row; totals always include all of them.')}</p>}
           </ChartPanel>
+          {s.measure !== 'margin' && !two && spec.field !== 'invoiceId' && pieSlices(rows.map(a => ({ name: a.label, value: val(a) }))).slices.length >= 2 && <ChartPanel title={`${t('Share of')} ${t(s.measure === 'gp' ? 'gross profit' : 'net sales')} ${t('by')} ${t(label.toLowerCase())}`} question="How the total splits; small shares are grouped as Others. Click a slice to see its transactions." testid="mis-chart-share"
+            table={{ head: [label, s.measure === 'gp' ? 'Gross profit' : 'Net sales', 'Share'], rows: sorted.map(a => [a.label, money(val(a)), pct(shareOf(val(a), s.measure === 'gp' ? cur.gp : cur.net))]), numeric: [false, true, true] }}>
+            <RxPie data={rows.map(a => ({ name: a.label, value: round2(val(a)) }))} fmt={moneyShort} fmtFull={money} label={`${t('Share of')} ${t(s.measure === 'gp' ? 'gross profit' : 'net sales')}`} centre={s.measure === 'gp' ? 'Gross profit' : 'Net sales'}
+              first={s.measure === 'net' ? MEASURE.net : MEASURE.gp} size={176} testid="mis-share-pie"
+              onPick={name => { const a = rows.find(x => x.label === name); if (a) open({ _id: a.key, key: a.key, label: a.label }) }} />
+          </ChartPanel>}
           {spec.scatter && !two && <ChartPanel title="Sales against margin" question="Large sales at a thin margin sit bottom right; small, rich lines top left." testid="mis-chart-scatter"
             table={{ head: [label, 'Net sales', 'Gross margin %', 'Gross profit'], rows: rows.slice(0, 40).map(a => [a.label, money(a.net), pct(marginOf(a)), money(a.gp)]), numeric: [false, true, true, true] }}>
             <MarginScatter data={rows.filter(a => marginOf(a) != null && a.net > 0).slice(0, 120).map(a => ({ name: a.label, id: a.key, net: a.net, margin: marginOf(a)!, gp: Math.max(0, a.gp) }))} onPick={(id, name) => open({ _id: id, key: id, label: name })} />

@@ -15,6 +15,8 @@ import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } fr
 import { productWording } from '../lib/server'
 import { RxKpiCard, type RxKpi } from './rx/ReportViz'
 import { TONE_COLOR, toneOf } from './rx/palette'
+import { RxPie } from './rx/RxPie'
+import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
 import { t as tr } from '../lib/i18n'
 
@@ -95,6 +97,8 @@ export function ReportView({ id }: { id: string }) {
 
   // KPI widgets from the table's own totals (only columns that add up), the record count, and the chart in the metric colour
   const barColor = TONE_COLOR[toneOf(chart?.title ?? '')]
+  // the share pie: every group of the chart, when at least two are positive parts of the whole
+  const pieData = chart && chart.data.length && pieSlices(chart.whole ?? chart.data).slices.length >= 2 ? chart.whole ?? chart.data : null
   const kpis: RxKpi[] = (() => {
     if (!rows.length) return []
     const money = out.cols.filter(c => c.type === 'aed' && c.total).slice(0, 3)
@@ -166,7 +170,7 @@ export function ReportView({ id }: { id: string }) {
 
       {kpis.length > 1 && <div className="rx-kpis rv-kpis" role="list" aria-label={tr('Key figures')} data-testid="rv-kpis">{kpis.map(k => <div role="listitem" key={k.id}><RxKpiCard k={k} testid={`rv-kpi-${k.id}`} /></div>)}</div>}
       {(chart && chart.data.length > 0) || out.extra ? (
-        <div className={cx('report-top', !(chart && chart.data.length) && 'single')}>
+        <div className={cx('report-top', !(chart && chart.data.length) && 'single', pieData && 'with-pie')}>
           {chart && chart.data.length > 0 && (
             <div className="card chart-card">
               <div className="card-head"><h3>{chart.title}</h3><span className="muted small">Click a bar to filter the table</span></div>
@@ -183,6 +187,15 @@ export function ReportView({ id }: { id: string }) {
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
+            </div>
+          )}
+          {chart && pieData && (
+            <div className="card chart-card pie-card" data-testid="rv-pie">
+              <div className="card-head"><h3>{tr('Share of total')}</h3><span className="muted small">{chart.title} · {tr('click a slice to filter the table')}</span></div>
+              <RxPie data={pieData} fmt={fmtV} fmtFull={v => chart.valueType === 'aed' ? fmtAED(v) : fmtQty(v)} label={`${chart.title}: ${tr('share of total')}`} first={barColor} size={156} testid="rv-pie"
+                centre={chart.valueType === 'aed' ? 'Total' : chart.valueType === 'count' ? 'Count' : 'Quantity'}
+                picked={f.segment?.key === chart.segmentKey ? f.segment.value : null}
+                onPick={name => setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey}: ${name}` } })} />
             </div>
           )}
           {out.extra && <div className="card extra-card"><div className="card-head"><h3>Opening and closing quantity</h3></div>{out.extra}</div>}

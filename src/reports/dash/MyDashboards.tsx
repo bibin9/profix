@@ -3,8 +3,8 @@
    new dashboard and for deleting one. Widgets can be moved, resized and recoloured; everything works by keyboard.
    Figures come from dash/engine.ts; nothing is invented, and a widget the role may not see says so. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowDown, ArrowUp, BarChart3, Check, Hash, LayoutDashboard, List, Lock, Pencil, PieChart as PieIcon, Plus, Trash2, TrendingUp, X } from 'lucide-react'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ArrowDown, ArrowUp, BarChart3, Check, CircleDot, ExternalLink, Filter, Hash, LayoutDashboard, List, Lock, MousePointerClick, Pencil, PieChart as PieIcon, Plus, Table2, Trash2, TrendingUp, X } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { ls } from '../../lib/tenants'
 import { t } from '../../lib/i18n'
@@ -14,13 +14,16 @@ import { Btn, Modal, PageHeader } from '../../components/ui'
 import { money, moneyShort, pct } from '../mis/fmt'
 import { RxSpark } from '../rx/ReportViz'
 import { RxEmpty } from '../rx/RxEmpty'
-import { SLICES, WIDGET_THEMES, widgetTheme } from '../rx/palette'
+import { WIDGET_THEMES, widgetTheme } from '../rx/palette'
+import { RxPie } from '../rx/RxPie'
+import { openMisView } from '../mis/catalog'
+import { pieSlices } from '../rx/pieSlices'
 import {
   DASH_KEY, DIMS, MEASURES, PERIODS, TEMPLATES, VIZ, compute, defaultTitle, dimsFor, fromTemplate, measureById, move, normalise, parseStore, periodOf, vizFor,
-  type Access, type Cache, type DashCtx, type DashStore, type Dashboard, type MeasureDef, type Result, type SizeId, type VizId, type Widget,
+  type Access, type Cache, type DashCtx, type DashSel, type DashStore, type DimId, type Dashboard, type MeasureDef, type Result, type SizeId, type VizId, type Widget,
 } from './engine'
 
-const VIZ_ICON: Record<VizId, typeof Hash> = { kpi: Hash, trend: TrendingUp, bar: BarChart3, donut: PieIcon, table: List }
+const VIZ_ICON: Record<VizId, typeof Hash> = { kpi: Hash, trend: TrendingUp, bar: BarChart3, donut: CircleDot, pie: PieIcon, table: List }
 const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a * 100) / 100}` }
 const short = (s: string, n = 20) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const fmtShort = (m: MeasureDef, v: number | null) => v == null ? t('Not available') : m.kind === 'aed' ? moneyShort(v) : m.kind === 'pct' ? pct(v) : m.id === 'qty' ? fmtQty(v) : v.toLocaleString('en-GB')
@@ -48,6 +51,12 @@ export function MyDashboards() {
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const lastFocus = useRef<string | null>(null)
+  // cross-filter, as on Home: a bar, slice, row or month picked on one widget filters the others; it resets with the board, the branch or editing
+  const [selState, setSelState] = useState<{ sel: DashSel | null; key: string }>({ sel: null, key: '' })
+  const selKey = `${board.id}|${prefs.branch}|${editing}`
+  const sel = selState.key === selKey && !editing ? selState.sel : null
+  const pickSel = (x: DashSel) => setSelState({ sel: sel && sel.dim === x.dim && sel.value === x.value ? null : x, key: selKey })
+  const clearSel = () => setSelState({ sel: null, key: selKey })
 
   const ctx: DashCtx = useMemo(() => ({ idx, today: today(), branch: prefs.branch, branches: branchesAllowed }), [idx, prefs.branch, branchesAllowed])
   const cache = useMemo<Cache>(() => ({}), [idx]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -102,7 +111,12 @@ export function MyDashboards() {
               {templates.length > 0 && <Btn onClick={() => setCreating(true)}>Start from a template</Btn>}</>}>
             Add figures, trends, bar charts, shares and top lists. Each one reads the books for the period you choose.</RxEmpty>
             : <RxEmpty kind="board" title="No figures for your role yet" testid="dash-none">Dashboard widgets show sales, finance or stock figures. Your role cannot view those modules; an Owner can change this in Settings › Users & Roles.</RxEmpty>}</div>
-        : <div className={cx('dash-grid', editing && 'editing')} data-testid="dash-grid">
+        : <>{!editing && (sel
+          ? <div className="dash-sel" role="status" data-testid="dash-selection"><Filter size={14} aria-hidden /> <span>{t('Filtered by')} {t(DIMS.find(d => d.id === sel.dim)?.label ?? sel.dim)}: <b>{sel.label}</b></span>
+            <span className="muted small">{t('Pick it again to clear it.')}</span><span className="toolbar-spacer" />
+            <button type="button" className="dash-clear" onClick={clearSel} data-testid="dash-clear-selection"><X size={14} aria-hidden /> {t('Clear selection')}</button></div>
+          : <p className="dash-hint muted small" data-testid="dash-hint"><MousePointerClick size={14} aria-hidden /> {t('Click a bar, slice, row or month to filter the other widgets. Point at a chart for its figures.')}</p>)}
+        <div className={cx('dash-grid', editing && 'editing')} data-testid="dash-grid">
           {board.widgets.map((w, i) => {
             const m = measureById(w.measure)!
             const allowed = okMeasure(m)
@@ -111,9 +125,10 @@ export function MyDashboards() {
               onMove={by => { setWidgets(ws => move(ws, i, by)); focusLater(`${w.id}-${by < 0 ? 'up' : 'down'}`) }}
               onSize={s => setWidgets(ws => ws.map(x => x.id === w.id ? { ...x, size: s } : x))}
               onEdit={() => { setPanelNew(false); setPanel(w) }}
-              onRemove={() => { const next = board.widgets[i + 1] ?? board.widgets[i - 1]; setWidgets(ws => ws.filter(x => x.id !== w.id)); if (next) focusLater(`${next.id}-title`) }} />
+              onRemove={() => { const next = board.widgets[i + 1] ?? board.widgets[i - 1]; setWidgets(ws => ws.filter(x => x.id !== w.id)); if (next) focusLater(`${next.id}-title`) }}
+              sel={sel} onPick={editing ? undefined : pickSel} />
           })}
-        </div>}
+        </div></>}
 
       {panel && <WidgetPanel w={panel} isNew={panelNew} set={setPanel} onSave={savePanel} onClose={() => setPanel(null)} ok={okMeasure} ctx={ctx} cache={cache} />}
       {creating && <NewBoard templates={templates} onCreate={newBoard} onClose={() => setCreating(false)} count={st.boards.length} />}
@@ -125,11 +140,20 @@ export function MyDashboards() {
 }
 
 /* ---------- one widget ---------- */
-function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, onSize, onEdit, onRemove, preview }: {
+function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, onSize, onEdit, onRemove, preview, sel = null, onPick }: {
   w: Widget; m: MeasureDef; allowed: boolean; ctx: DashCtx; cache: Cache; editing?: boolean; first?: boolean; last?: boolean
   onMove?: (by: -1 | 1) => void; onSize?: (s: SizeId) => void; onEdit?: () => void; onRemove?: () => void; preview?: boolean
+  sel?: DashSel | null; onPick?: (s: DashSel) => void
 }) {
-  const r = useMemo<Result | null>(() => (allowed ? compute(w, ctx, cache) : null), [w, ctx, cache, allowed])
+  const { navigate } = useApp()
+  const r = useMemo<Result | null>(() => (allowed ? compute(w, ctx, cache, sel) : null), [w, ctx, cache, allowed, sel])
+  const [asTable, setAsTable] = useState(false)
+  // what a click on this widget picks: a month on a trend, the breakdown's group otherwise
+  const dimOf: DimId | undefined = w.viz === 'trend' ? 'month' : w.viz === 'kpi' ? undefined : w.dim
+  const pick = onPick && dimOf ? (name: string, key?: string) => onPick({ dim: dimOf, value: key ?? name, label: name, from: w.id }) : undefined
+  const picked = sel && dimOf && sel.dim === dimOf ? sel.value : null
+  const drill = !preview && allowed ? drillOf(w, m, sel, ctx.today, navigate) : null
+  const live = !editing && !preview && allowed && r?.kind === 'series' && r.data.length > 0
   const th = widgetTheme(w.theme, m.tone)
   const style = { '--w-solid': th.solid, '--w-solid2': th.solid2, '--w-chart': th.chart, '--w-soft': th.soft, '--w-line': th.line } as CSSProperties
   const title = w.title?.trim() || t(defaultTitle(w))
@@ -143,9 +167,17 @@ function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, o
         <span className="dw-ic" aria-hidden><Ic size={14} /></span>
         <h3 tabIndex={-1} data-wfocus={`${w.id}-title`}>{title}</h3>
         <span className="dw-per">{m.flow ? t(per.label) : t('Today')}</span>
+        {!editing && !preview && allowed && (live && w.viz !== 'table' || drill) && <span className="dw-acts">
+          {live && w.viz !== 'table' && <button type="button" className="dw-act" aria-pressed={asTable} onClick={() => setAsTable(v => !v)} title={t(asTable ? 'Show the chart' : 'Show as a table')} data-testid={`${tid}-table`}>
+            {asTable ? <BarChart3 size={13} aria-hidden /> : <Table2 size={13} aria-hidden />}<span>{t(asTable ? 'Chart' : 'Table')}</span></button>}
+          {drill && <button type="button" className="dw-act" onClick={drill.go} title={t(drill.label)} data-testid={`${tid}-open`}><ExternalLink size={13} aria-hidden /><span>{t('Report')}</span></button>}
+        </span>}
       </header>
+      {sel && r?.applied && r.applied.reason !== 'highlighted' && (r.applied.applied
+        ? <p className="dw-filter on" data-testid={`${tid}-filtered`}><Filter size={12} aria-hidden /> {t('Filtered by')} {t(DIMS.find(d => d.id === sel.dim)?.label ?? sel.dim)}: <b>{sel.label}</b></p>
+        : <p className="dw-filter off" data-testid={`${tid}-not-filtered`}><Filter size={12} aria-hidden /> {t(r.applied.reason ?? '')} {t('Showing all.')}</p>)}
       {!allowed ? <p className="dw-lock"><Lock size={14} aria-hidden /> {t(m.access === 'finance' ? 'Needs view access to Finance.' : m.access === 'inventory' ? 'Needs view access to Inventory.' : 'Needs view access to Sales.')}</p>
-        : r && <WidgetBody w={w} m={m} r={r} />}
+        : r && <WidgetBody w={w} m={m} r={r} pick={pick} picked={picked} asTable={asTable && live} />}
       {editing && <div className="dw-tools" role="group" aria-label={`${t('Arrange')} ${title}`}>
         {!first && <button type="button" onClick={() => onMove?.(-1)} aria-label={`${t('Move earlier')}: ${title}`} data-wfocus={`${w.id}-up`} data-testid={`${tid}-up`}><ArrowUp size={14} aria-hidden /></button>}
         {!last && <button type="button" onClick={() => onMove?.(1)} aria-label={`${t('Move later')}: ${title}`} data-wfocus={`${w.id}-down`} data-testid={`${tid}-down`}><ArrowDown size={14} aria-hidden /></button>}
@@ -158,7 +190,7 @@ function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, o
   )
 }
 
-function WidgetBody({ w, m, r }: { w: Widget; m: MeasureDef; r: Result }) {
+function WidgetBody({ w, m, r, pick, picked = null, asTable }: { w: Widget; m: MeasureDef; r: Result; pick?: (name: string, key?: string) => void; picked?: string | null; asTable?: boolean }) {
   const gid = `g${w.id.replace(/[^a-zA-Z0-9]/g, '')}`
   if (r.kind === 'value') {
     let delta = null
@@ -180,49 +212,78 @@ function WidgetBody({ w, m, r }: { w: Widget; m: MeasureDef; r: Result }) {
   if (!r.data.length) return <RxEmpty kind="chart" title={r.missing ?? 'Nothing to show for this period'}>{t('Try a longer period, or another branch.')}</RxEmpty>
   const label = `${t(m.label)}: ${r.data.slice(0, 6).map(d => `${d.name} ${fmtShort(m, d.value)}`).join(', ')}`
   const tip = (v: unknown) => [fmtFull(m, Number(v)), t(m.label)] as [string, string]
+  if (asTable) return <DataList w={w} m={m} r={r} pick={pick} picked={picked} />
   if (w.viz === 'trend') return (
-    <div className="dw-plot" role="img" aria-label={label}>
+    <div className={cx('dw-plot', pick && 'pickable')} role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={w.size === 's' ? 150 : 210}>
-        <AreaChart data={r.data} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+        <AreaChart data={r.data} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}
+          onClick={pick ? (e: { activeIndex?: number | string | null }) => { const d = e?.activeIndex != null ? r.data[Number(e.activeIndex)] : undefined; if (d) pick(d.name, d.key) } : undefined}>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--w-chart)" stopOpacity={0.45} /><stop offset="1" stopColor="var(--w-chart)" stopOpacity={0.04} /></linearGradient></defs>
           <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
           <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={10} />
           <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={m.kind === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} width={44} tickLine={false} axisLine={false} />
           <Tooltip formatter={tip} />
+          {picked && r.data.some(d => d.key === picked) && <ReferenceLine x={r.data.find(d => d.key === picked)!.name} stroke="var(--w-chart)" strokeWidth={2} strokeDasharray="4 3" />}
           <Area type="monotone" dataKey="value" stroke="var(--w-chart)" strokeWidth={2.5} fill={`url(#${gid})`} dot={r.data.length <= 14 ? { r: 3, fill: 'var(--w-chart)' } : false} isAnimationActive={chartAnim()} />
         </AreaChart>
       </ResponsiveContainer>
     </div>)
   if (w.viz === 'bar') return (
-    <div className="dw-plot" role="img" aria-label={label}>
+    <div className={cx('dw-plot', pick && 'pickable')} role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={Math.max(140, r.data.length * 26 + 16)}>
         <BarChart data={r.data} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="var(--w-chart)" stopOpacity={0.6} /><stop offset="1" stopColor="var(--w-chart)" stopOpacity={1} /></linearGradient></defs>
           <XAxis type="number" hide domain={[(d: number) => Math.min(0, d), 'dataMax']} />
           <YAxis type="category" dataKey="name" width={w.size === 's' ? 90 : 130} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s), w.size === 's' ? 13 : 20)} tickLine={false} axisLine={false} />
           <Tooltip formatter={tip} cursor={{ fillOpacity: 0.08 }} />
-          <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} isAnimationActive={chartAnim()}>{r.data.map(d => <Cell key={d.name} fill={d.value < 0 ? '#B42318' : `url(#${gid})`} />)}</Bar>
+          <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} isAnimationActive={chartAnim()} cursor={pick ? 'pointer' : undefined}
+            onClick={pick ? (d: { name?: string }) => { if (d?.name != null) pick(String(d.name)) } : undefined}>
+            {r.data.map(d => <Cell key={d.name} fill={d.value < 0 ? '#B42318' : `url(#${gid})`} fillOpacity={picked && picked !== d.name ? 0.3 : 1} />)}</Bar>
         </BarChart>
       </ResponsiveContainer>
       {r.more > 0 && <p className="dw-more">{r.more} {t('more not shown')}</p>}
     </div>)
-  if (w.viz === 'donut') {
-    const pos = r.data.filter(d => d.value > 0); const tot = pos.reduce((s, d) => s + d.value, 0) || 1
-    const pal = [widgetTheme(w.theme, m.tone).chart, ...SLICES.filter(c => c.toLowerCase() !== widgetTheme(w.theme, m.tone).chart.toLowerCase())]
-    return (
-      <div className="dw-donut">
-        <div role="img" aria-label={label}><PieChart width={150} height={150}><Pie data={pos} dataKey="value" nameKey="name" innerRadius={44} outerRadius={70} paddingAngle={2} stroke="none" isAnimationActive={chartAnim()}>
-          {pos.map((d, i) => <Cell key={d.name} fill={pal[i % pal.length]} />)}</Pie><Tooltip formatter={tip} /></PieChart></div>
-        <ul className="rx-legend">{pos.map((d, i) => <li key={d.name}><span className="sw" style={{ background: pal[i % pal.length] }} aria-hidden /><span className="nm" title={d.name}>{d.name}</span><b>{Math.round((d.value / tot) * 100)}%</b></li>)}</ul>
-      </div>)
+  if (w.viz === 'donut' || w.viz === 'pie') {
+    if (!pieSlices(r.data).slices.length) return <RxEmpty kind="chart" title="Nothing to split in this period">{t('Try a longer period, or another branch.')}</RxEmpty>
+    return <div className="dw-donut"><RxPie data={r.data} variant={w.viz} fmt={v => fmtShort(m, v)} fmtFull={v => fmtFull(m, v)} label={t(m.label)} first={widgetTheme(w.theme, m.tone).chart}
+      size={w.size === 's' ? 136 : 160} testid={`dw-${w.id}-pie`} minSlices={1}
+      onPick={pick ? name => pick(name) : undefined} picked={picked} /></div>
   }
-  const max = Math.max(...r.data.map(d => Math.abs(d.value)), 1e-9)
+  return <DataList w={w} m={m} r={r} pick={pick} picked={picked} />
+}
+
+/** The table of a breakdown: the Top list widget, and any chart switched to a table. A row picks its group, like a bar. */
+function DataList({ w, m, r, pick, picked }: { w: Widget; m: MeasureDef; r: Extract<Result, { kind: 'series' }>; pick?: (name: string, key?: string) => void; picked: string | null }) {
+  const rows = w.viz === 'table' || w.viz === 'bar' ? r.data : r.data.slice(0, 20)
+  const more = r.more + (r.data.length - rows.length)
+  const max = Math.max(...rows.map(d => Math.abs(d.value)), 1e-9)
+  const head = w.viz === 'trend' ? (r.data[0]?.key?.length === 7 ? 'Month' : 'Day') : DIMS.find(d => d.id === w.dim)?.label ?? ''
   return (
-    <table className="dw-table"><caption className="sr-only">{t(m.label)}</caption>
-      <thead><tr><th scope="col">#</th><th scope="col">{t(DIMS.find(d => d.id === w.dim)?.label ?? '')}</th><th scope="col" className="num">{t(m.label)}</th></tr></thead>
-      <tbody>{r.data.map((d, i) => <tr key={d.name}><td className="rank">{i + 1}</td><td className="nm"><span title={d.name}>{d.name}</span><span className="bar" aria-hidden><span style={{ width: `${Math.max(2, (Math.abs(d.value) / max) * 100)}%` }} /></span></td><td className={cx('num', d.value < 0 && 'neg')}>{fmtShort(m, d.value)}</td></tr>)}</tbody>
-      {r.more > 0 && <tfoot><tr><td colSpan={3}>{r.more} {t('more not shown')}</td></tr></tfoot>}
+    <table className={cx('dw-table', pick && 'pickable')}><caption className="sr-only">{t(m.label)}</caption>
+      <thead><tr><th scope="col">#</th><th scope="col">{t(head)}</th><th scope="col" className="num">{t(m.label)}</th></tr></thead>
+      <tbody>{rows.map((d, i) => { const on = picked != null && picked === (d.key ?? d.name); return <tr key={d.key ?? d.name} className={cx(on && 'picked', picked != null && !on && 'dim')}><td className="rank">{i + 1}</td>
+        <td className="nm">{pick ? <button type="button" className="dw-pick" aria-pressed={on} onClick={() => pick(d.name, d.key)} title={d.name}>{d.name}</button> : <span title={d.name}>{d.name}</span>}<span className="bar" aria-hidden><span style={{ width: `${Math.max(2, (Math.abs(d.value) / max) * 100)}%` }} /></span></td>
+        <td className={cx('num', d.value < 0 && 'neg')}>{fmtShort(m, d.value)}</td></tr> })}</tbody>
+      {more > 0 && <tfoot><tr><td colSpan={3}>{more} {t('more not shown')}</td></tr></tfoot>}
     </table>)
+}
+
+/** Where a widget's Report button goes: the Profitability view for its breakdown (with the other widgets' selection), or the stock and receivables reports. */
+const MIS_VIEW: Partial<Record<DimId, string>> = { month: 'trend', customer: 'customer', item: 'item', category: 'category', brand: 'brand', branch: 'branch', salesman: 'salesman', channel: 'channel', region: 'region' }
+function drillOf(w: Widget, m: MeasureDef, sel: DashSel | null, today: string, navigate: (r: never) => void): { label: string; go: () => void } | null {
+  if (m.flow) {
+    const view = w.viz === 'kpi' ? 'trend' : w.viz === 'trend' ? 'trend' : MIS_VIEW[w.dim ?? 'customer'] ?? 'trend'
+    const per = periodOf(w.period, today)
+    const other = sel && sel.from !== w.id ? sel : null
+    let p: Record<string, string> = { from: per.from, to: per.to, preset: w.period, compare: 'previous' }
+    const where: { field: string; value: string; label: string }[] = []
+    if (other?.dim === 'month') { const v = other.value; p = v.length === 7 ? { from: `${v}-01`, to: new Date(Date.UTC(+v.slice(0, 4), +v.slice(5, 7), 0)).toISOString().slice(0, 10), preset: 'custom', compare: 'previous' } : { from: v, to: v, preset: 'custom', compare: 'previous' } }
+    else if (other && other.dim === 'item') where.push({ field: 'sku', value: other.value.split(' ')[0], label: other.label })
+    else if (other && MIS_VIEW[other.dim] && other.dim !== w.dim) where.push({ field: other.dim, value: other.value, label: other.label })
+    return { label: 'Open the report behind this widget', go: () => openMisView(view, { p, where }) }
+  }
+  const page = m.id === 'ar' || m.id === 'ar-overdue' ? 'receivables-aging' : m.id === 'stock' || m.id === 'low-stock' ? 'stock-valuation' : null
+  return page ? { label: 'Open the report behind this widget', go: () => navigate({ module: 'reports', page } as never) } : null
 }
 
 /* ---------- side panel: add or change a widget, with a live preview ---------- */

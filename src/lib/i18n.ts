@@ -127,6 +127,17 @@ const DASH_AR: Record<string, string> = {
   'Month': 'الشهر', 'Salesman': 'المندوب', 'Region': 'المنطقة', 'Days overdue': 'أيام التأخير', 'Warehouse': 'المستودع', 'vs previous period': 'مقابل الفترة السابقة', 'more not shown': 'أخرى غير معروضة',
   'Key figures': 'الأرقام الرئيسية', 'Hide charts': 'إخفاء الرسوم', 'Show charts': 'إظهار الرسوم', 'Worked out from the rows below, after the filters.': 'محسوبة من الصفوف أدناه بعد المرشحات.',
   'over time': 'عبر الزمن', 'Top': 'أعلى', 'by': 'حسب', 'Share by': 'الحصة حسب', 'more in the table': 'أخرى في الجدول', 'Records': 'السجلات', 'Rows': 'الصفوف', 'average': 'المتوسط',
+  'Pie chart': 'رسم دائري', 'Others': 'أخرى', 'Total': 'الإجمالي', 'Count': 'العدد', 'Quantity': 'الكمية', 'legend': 'مفتاح الرسم', 'Share of total': 'الحصة من الإجمالي', 'share of total': 'الحصة من الإجمالي',
+  'click a slice to filter the table': 'انقر على شريحة لتصفية الجدول', 'Share of': 'حصة', 'gross profit': 'إجمالي الربح', 'net sales': 'صافي المبيعات', 'Share of net sales': 'حصة صافي المبيعات',
+  'Sales mix by branch': 'توزيع المبيعات حسب الفرع', 'Gross profit mix by category': 'توزيع إجمالي الربح حسب الفئة', 'Nothing to split in this period': 'لا يوجد ما يُوزَّع في هذه الفترة',
+  'negative value is not part of the pie': 'قيمة سالبة غير مشمولة في الرسم', 'negative values are not part of the pie': 'قيم سالبة غير مشمولة في الرسم',
+  'A full pie of how the total splits, with each slice\'s value and share.': 'رسم دائري كامل لتوزيع الإجمالي مع قيمة وحصة كل شريحة.',
+  "Each branch's share of net sales in the period; click a branch to open branch profitability.": 'حصة كل فرع من صافي المبيعات في الفترة؛ انقر على فرع لفتح ربحية الفروع.',
+  "Which item categories earn the period's gross profit; click one to open category gross profit.": 'فئات الأصناف التي تحقق إجمالي ربح الفترة؛ انقر على فئة لفتح إجمالي الربح حسب الفئة.',
+  'How the total splits; small shares are grouped as Others. Click a slice to see its transactions.': 'كيف يتوزع الإجمالي؛ تُجمع الحصص الصغيرة تحت أخرى. انقر على شريحة لعرض حركاتها.',
+  'Filtered by': 'مُصفّى حسب', 'Clear selection': 'مسح التحديد', 'Showing all.': 'يُعرض الكل.', 'Pick it again to clear it.': 'اختره مرة أخرى لمسحه.', 'Show the chart': 'عرض الرسم', 'Show as a table': 'عرض كجدول',
+  'Open the report behind this widget': 'فتح التقرير الخاص بهذا العنصر', 'Day': 'اليوم',
+  'Click a bar, slice, row or month to filter the other widgets. Point at a chart for its figures.': 'انقر على عمود أو شريحة أو صف أو شهر لتصفية العناصر الأخرى. أشر إلى الرسم لعرض أرقامه.',
   'No sales match': 'لا توجد مبيعات مطابقة', 'Widen the dates or clear a filter.': 'وسّع التواريخ أو امسح مرشحاً.', 'Clear filters': 'مسح المرشحات', 'Saved reports': 'التقارير المحفوظة', 'Only me': 'أنا فقط',
 }
 for (const [k, v] of Object.entries(DASH_AR)) if (!(k in AR)) AR[k] = v

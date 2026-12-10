@@ -2,7 +2,7 @@
    rows the report shows (after its filters). Nothing is invented: a widget or chart that the rows cannot support is
    left out, and an empty report shows no strip at all. Used by Sales Reports and the report builder. */
 import { useId, useMemo, useState } from 'react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BarChart3, ChevronDown, ChevronUp, Hash, PieChart as PieIcon, TrendingUp } from 'lucide-react'
 import { chartAnim } from '../../lib/motion'
 import { ls } from '../../lib/tenants'
@@ -10,7 +10,8 @@ import { t } from '../../lib/i18n'
 import { cx, fmtQty } from '../../lib/util'
 import { money, moneyShort } from '../mis/fmt'
 import type { Field, Row } from '../builder'
-import { SLICES, TONE_COLOR, toneOf, type MetricTone } from './palette'
+import { RxPie } from './RxPie'
+import { TONE_COLOR, toneOf, type MetricTone } from './palette'
 
 const KEY = 'qanat.rxViz'
 const PREF = ['amount', 'net', 'totalWithVat', 'margin', 'achieved', 'value', 'invoiced', 'outstanding', 'total', 'vat', 'cost', 'target', 'paid', 'billed', 'ordered', 'discount']
@@ -143,14 +144,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
         </figure>}
         {v.share && <figure className="rx-panel rx-panel-table" data-testid={`${testid}-share`}>
           <figcaption><PieIcon size={15} aria-hidden /> {t('Share by')} {t(v.share.label).toLowerCase()}</figcaption>
-          <div className="rx-donut">
-            <div className="rx-plot" role="img" aria-label={`${t('Share by')} ${t(v.share.label)}: ${v.share.data.map(d => `${d.name} ${moneyShort(d.value)}`).join(', ')}`}>
-              <PieChart width={150} height={150}><Pie data={v.share.data} dataKey="value" nameKey="name" innerRadius={44} outerRadius={70} paddingAngle={2} stroke="none" isAnimationActive={chartAnim()}>
-                  {v.share.data.map((d, i) => <Cell key={d.name} fill={SLICES[i % SLICES.length]} />)}
-                </Pie><Tooltip formatter={x => [money(Number(x)), pl]} /></PieChart>
-            </div>
-            <ul className="rx-legend">{(() => { const tot = v.share.data.reduce((s, d) => s + d.value, 0) || 1; return v.share.data.map((d, i) => <li key={d.name}><span className="sw" style={{ background: SLICES[i % SLICES.length] }} aria-hidden /><span className="nm">{d.name}</span><b>{Math.round((d.value / tot) * 100)}%</b></li>) })()}</ul>
-          </div>
+          <RxPie data={v.share.data} fmt={moneyShort} fmtFull={money} label={`${t('Share by')} ${t(v.share.label)}`} centre={pl} first={v.primary ? TONE_COLOR[toneOf(v.primary.key)] : undefined} testid={`${testid}-pie`} />
         </figure>}
       </div>}
     </div>

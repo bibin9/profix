@@ -12,6 +12,8 @@ import { Badge, Btn, EmptyState, PageHeader, ScopeBadge } from '../components/ui
 import { Delta, Kpi } from '../components/Kpi'
 import { chart } from '../lib/theme'
 import { TONE_COLOR } from './rx/palette'
+import { RxPie } from './rx/RxPie'
+import { pieSlices } from './rx/pieSlices'
 import { chartAnim } from '../lib/motion'
 import { addDays, cx, downloadText, fmtAED, fmtAEDShort, fmtAxis, fmtDate, today } from '../lib/util'
 import { UNTAGGED, salesmenOf } from '../lib/trade'
@@ -147,6 +149,7 @@ export function SalesPerformancePage() {
         {award('New-customer hunter', s.hunter, s.hunter ? `${s.hunter.newCustomers} new customer${s.hunter.newCustomers === 1 ? '' : 's'} won` : '', <UserPlus size={18} />, 'blue', 'sp-star-hunter')}
         {award('Fastest growing', s.growth, s.growth?.growth != null ? `+${pct(s.growth.growth)} on the previous period` : '', <Flame size={18} />, 'amber', 'sp-star-growth')}
       </div>
+      <div className="sp-grid sp-with-pie">
       <div className="card chart-card"><div className="card-head"><h3>Net sales by salesman</h3><span className="muted small">{periodText}</span></div>
         <ResponsiveContainer width="100%" height={Math.max(180, leaders.length * 46)}>
           <BarChart data={leaders.filter(r => r.net > 0 && r.id !== UNTAGGED)} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
@@ -156,6 +159,10 @@ export function SalesPerformancePage() {
             <Bar dataKey="target" name="Target for the period" fill={TONE_COLOR.amber} radius={[0, 6, 6, 0]} maxBarSize={10} isAnimationActive={chartAnim()} /><Legend />
           </BarChart>
         </ResponsiveContainer>
+      </div>
+        {pieSlices(leaders.map(r => ({ name: r.name, value: r.net }))).slices.length >= 2 && <div className="card chart-card" data-testid="sp-share"><div className="card-head"><h3>Share of net sales</h3><span className="muted small">{periodText}</span></div>
+          <RxPie data={leaders.map(r => ({ name: r.name, value: r.net }))} fmt={fmtAEDShort} fmtFull={fmtAED} label="Share of net sales by salesman" centre="Net sales" first={TONE_COLOR.blue} size={176} testid="sp-share-pie" />
+        </div>}
       </div>
     </>
   } else if (tab === 'areas') {

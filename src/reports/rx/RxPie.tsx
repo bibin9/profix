@@ -1,0 +1,63 @@
+/* A colourful pie or donut for parts of a whole, shared by the report screens and My dashboards.
+   - The total sits in the centre; choosing a slice (pointer, or the legend by keyboard) shows that slice's value and share there.
+   - The legend lists every slice with its value and percentage.
+   - Small slices (under 3% or past the sixth) are grouped as "Others", so the pie stays readable; Others lists what it holds.
+   - Only positive values can be parts of a whole: negative values (returns, losses) are left out and the note says how many.
+   - An optional onPick filters the screen by the slice (as a bar does). Nothing is drawn when there are fewer than minSlices parts (two by default). */
+import { useId, useMemo, useState } from 'react'
+import { Cell, Pie, PieChart, Sector, Tooltip } from 'recharts'
+import { chartAnim } from '../../lib/motion'
+import { t } from '../../lib/i18n'
+import { cx } from '../../lib/util'
+import { pieSlices, type PiePart } from './pieSlices'
+
+const pctTxt = (s: number) => `${s >= 0.995 ? 100 : s < 0.01 ? '<1' : Math.round(s * 100)}%`
+
+export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'donut', size = 168, max = 6, first, onPick, picked, testid, label, minSlices = 2 }: {
+  data: PiePart[]; fmt: (v: number) => string; fmtFull?: (v: number) => string; centre?: string; variant?: 'donut' | 'pie'; size?: number; max?: number
+  /** Colour of the largest slice (the measure's own colour); the rest follow the pie palette. */ first?: string
+  onPick?: (name: string) => void; picked?: string | null; testid?: string; label: string
+  /** Fewest slices worth drawing: report screens hide a one-slice pie; a dashboard widget the user chose still shows it. */ minSlices?: number
+}) {
+  const gid = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const { slices, total, negatives } = useMemo(() => pieSlices(data, max, 0.03, first), [data, max, first])
+  const [active, setActive] = useState<number | null>(null)
+  if (slices.length < Math.max(1, minSlices)) return null
+  const cur = active != null ? slices[active] : null
+  const r = size / 2, inner = variant === 'donut' ? Math.round(r * 0.58) : 0
+  const pick = (i: number) => { const s = slices[i]; if (onPick && !s.parts) onPick(s.name) }
+  return (
+    <div className={cx('rx-pie', variant)} data-testid={testid}>
+      <div className="rx-pie-fig" role="img" aria-label={`${label}. ${t('Total')} ${fmtFull(total)}. ${slices.map(s => `${s.name} ${fmtFull(s.value)} (${pctTxt(s.share)})`).join(', ')}`}
+        style={{ width: size, height: size }}>
+        <PieChart width={size} height={size}>
+          <defs>{slices.map((s, i) => <radialGradient key={i} id={`${gid}-${i}`} cx="50%" cy="50%" r="50%"><stop offset="55%" stopColor={s.color} stopOpacity={0.82} /><stop offset="100%" stopColor={s.color} stopOpacity={1} /></radialGradient>)}</defs>
+          <Pie data={slices} dataKey="value" nameKey="name" innerRadius={inner} outerRadius={r - 6} paddingAngle={slices.length > 1 ? 1.5 : 0} stroke="var(--rx-pie-gap, #fff)" strokeWidth={2}
+            isAnimationActive={chartAnim()} startAngle={90} endAngle={-270}
+            onMouseEnter={(_, i) => setActive(i)} onMouseLeave={() => setActive(null)} onClick={(_, i) => pick(i)}
+            activeShape={(p: object) => <Sector {...p} outerRadius={(p as { outerRadius: number }).outerRadius + 5} />}
+            {...({ activeIndex: active ?? undefined } as object)}>
+            {slices.map((s, i) => <Cell key={s.name} fill={`url(#${gid}-${i})`} cursor={onPick && !s.parts ? 'pointer' : 'default'} opacity={picked && picked !== s.name ? 0.35 : 1} />)}
+          </Pie>
+          {variant === 'pie' && <Tooltip formatter={(v, n) => [`${fmtFull(Number(v))} (${pctTxt(Number(v) / total)})`, String(n)]} />}
+        </PieChart>
+        {variant === 'donut' && <div className="rx-pie-centre" aria-hidden>
+          <span className="v">{fmt(cur ? cur.value : total)}</span>
+          <span className="l">{cur ? `${cur.name.length > 16 ? cur.name.slice(0, 15) + '…' : cur.name} · ${pctTxt(cur.share)}` : t(centre)}</span>
+        </div>}
+      </div>
+      <ul className="rx-pie-legend" aria-label={`${label}: ${t('legend')}`}>
+        {slices.map((s, i) => (
+          <li key={s.name} className={cx(active === i && 'on', picked === s.name && 'picked')}>
+            <button type="button" onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)} onFocus={() => setActive(i)} onBlur={() => setActive(null)}
+              onClick={() => pick(i)} aria-pressed={onPick && !s.parts ? picked === s.name : undefined} title={s.parts ? s.parts.join(', ') : fmtFull(s.value)}
+              data-testid={testid ? `${testid}-slice-${i}` : undefined}>
+              <span className="sw" style={{ background: s.color }} aria-hidden /><span className="nm">{s.name}</span>
+              <span className="val">{fmt(s.value)}</span><b>{pctTxt(s.share)}</b>
+            </button>
+          </li>))}
+        {negatives > 0 && <li className="rx-pie-note">{negatives} {t(negatives === 1 ? 'negative value is not part of the pie' : 'negative values are not part of the pie')}</li>}
+      </ul>
+    </div>
+  )
+}
