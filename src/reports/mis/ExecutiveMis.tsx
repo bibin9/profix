@@ -216,13 +216,13 @@ export function ExecutiveMis() {
 
       <h2 className="mis-section">{t('Performance in the period')}</h2>
       <div className="mis-metrics" data-testid="exec-period">
-        <Metric label="Net sales" value={P(pl.revenue)} prev={Q(prev?.revenue)} tone="blue" icon={<ShoppingCart size={15} />} tip="Sales accounts in the ledger, after discounts and returns, excluding VAT." missing="No postings in the period." testid="exec-net-sales" />
-        <Metric label="Cost of goods sold" value={P(pl.cost)} prev={Q(prev?.cost)} fav="down" tone="violet" missing="No postings in the period." testid="exec-cogs" />
-        <Metric label="Gross profit" value={P(pl.gross)} prev={Q(prev?.gross)} tone="teal" icon={<TrendingUp size={15} />} missing="No postings in the period." testid="exec-gp" />
+        <Metric label="Net sales" value={P(pl.revenue)} prev={Q(prev?.revenue)} tone="blue" icon={<ShoppingCart size={15} />} tip="Sales accounts in the ledger, after discounts and returns, excluding VAT." missing="No postings in the period." testid="exec-net-sales" rich />
+        <Metric label="Cost of goods sold" value={P(pl.cost)} prev={Q(prev?.cost)} fav="down" tone="violet" missing="No postings in the period." testid="exec-cogs" rich />
+        <Metric label="Gross profit" value={P(pl.gross)} prev={Q(prev?.gross)} tone="teal" icon={<TrendingUp size={15} />} missing="No postings in the period." testid="exec-gp" rich />
         <Metric label="Gross margin" kind="pct" value={posted ? gm : null} prev={Q(prevGm)} tone="teal" missing={posted ? 'No sales, so a margin cannot be worked out.' : 'No postings in the period.'} testid="exec-gm" />
         <Metric label="Operating expenses" value={P(pl.op)} prev={Q(prev?.op)} fav="down" tone="amber" missing="No postings in the period." testid="exec-opex" />
         <Metric label="Operating profit" value={P(opProfit)} prev={Q(prevOp)} tone="navy" missing="No postings in the period." testid="exec-op" />
-        <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <>{t('Net margin')} {pct(pl.net / pl.revenue)}</> : undefined} testid="exec-net" />
+        <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <>{t('Net margin')} {pct(pl.net / pl.revenue)}</> : undefined} testid="exec-net" rich />
         {target && <Metric label="Sales target achieved" kind="pct" value={target.achieved / target.amount} tone="blue" tip="Net sales of salespeople with a target ÷ their targets for these months." note={<>{money(target.achieved)} {t('of')} {money(target.amount)}</>} onClick={() => openMisView('targets', { p: { ...p } })} testid="exec-target" />}
       </div>
 

@@ -400,6 +400,7 @@ export interface LibEntry { name: string; erp?: string; what: string; target: Li
 const P = (source: string, columns: string[], o: Partial<BuilderSpec> = {}): LibTarget => ({ preset: { source, columns, conds: [], groupBy: '', chart: 'none', ...o } })
 export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] = [
   { area: 'Dashboards', module: 'reports', reports: [
+    { name: 'My dashboards', what: 'Your own dashboards: pick figures, trends, bar charts, shares and top lists, size and colour them, or start from a template.', target: { page: ['reports', 'my-dashboards'] } },
     { name: 'My dashboard', what: 'Stock, open orders and receivables for your role, branch and warehouse.', target: { page: ['reports', 'overview'] } },
     { name: 'Inventory dashboard', what: 'Stock value, low stock and movements.', target: { page: ['inventory', 'home'] } },
     { name: 'Procurement dashboard', what: 'Open orders, receipts due and supplier spend.', target: { page: ['procurement', 'home'] } },

@@ -1,0 +1,224 @@
+/* My dashboards: the widget catalogue, templates and the figures behind each widget.
+   Every figure comes from the books through the same functions the reports use (invoice-line profit facts, the
+   receivables and payables lists, the ledger's cash accounts and the stock movements). A widget whose figure the
+   books cannot give, or that the role may not see, says so instead of showing a number. Dashboards are saved per user
+   and per company in this browser. */
+import type { Index } from '../../lib/engine'
+import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
+import { cashPosition, entriesForBranch, journalFor, payablesFromBills } from '../../lib/accounting'
+import { addDays, daysBetween, round2, uid } from '../../lib/util'
+import { comparePeriod, filterLines, marginOf, presets, profitLines, type ProfitLine } from '../mis/profit'
+import { toneOf, type MetricTone } from '../rx/palette'
+
+export type MeasureId = 'net' | 'gp' | 'cost' | 'margin' | 'qty' | 'invoices' | 'customers' | 'ar' | 'ar-overdue' | 'ap' | 'cash' | 'stock' | 'low-stock'
+export type DimId = 'month' | 'customer' | 'item' | 'category' | 'brand' | 'branch' | 'salesman' | 'channel' | 'region' | 'age' | 'warehouse'
+export type VizId = 'kpi' | 'trend' | 'bar' | 'donut' | 'table'
+export type PeriodId = 'mtd' | 'last-month' | 'qtd' | 'ytd' | '90d' | '12m'
+export type SizeId = 's' | 'm' | 'l'
+export type Access = 'sales' | 'finance' | 'inventory'
+
+export interface MeasureDef { id: MeasureId; label: string; kind: 'aed' | 'pct' | 'num'; flow: boolean; access: Access; dims: DimId[]; tone: MetricTone; fav: 'up' | 'down' | 'none'; what: string }
+const SALES_DIMS: DimId[] = ['month', 'customer', 'item', 'category', 'brand', 'branch', 'salesman', 'channel', 'region']
+export const MEASURES: MeasureDef[] = [
+  { id: 'net', label: 'Net sales', kind: 'aed', flow: true, access: 'sales', dims: SALES_DIMS, tone: 'blue', fav: 'up', what: 'Invoiced line amounts after discounts, less returns, excluding VAT.' },
+  { id: 'gp', label: 'Gross profit', kind: 'aed', flow: true, access: 'sales', dims: SALES_DIMS, tone: 'teal', fav: 'up', what: 'Net sales of costed lines less their cost of goods sold.' },
+  { id: 'cost', label: 'Cost of goods sold', kind: 'aed', flow: true, access: 'sales', dims: SALES_DIMS, tone: 'violet', fav: 'none', what: 'Cost posted by the stock issues for the costed lines.' },
+  { id: 'margin', label: 'Gross margin', kind: 'pct', flow: true, access: 'sales', dims: SALES_DIMS, tone: 'teal', fav: 'up', what: 'Gross profit ÷ net sales of costed lines.' },
+  { id: 'qty', label: 'Quantity sold', kind: 'num', flow: true, access: 'sales', dims: SALES_DIMS, tone: 'navy', fav: 'up', what: 'Units invoiced, less units returned.' },
+  { id: 'invoices', label: 'Invoices', kind: 'num', flow: true, access: 'sales', dims: SALES_DIMS, tone: 'navy', fav: 'up', what: 'Sales invoices with at least one line in the period.' },
+  { id: 'customers', label: 'Customers buying', kind: 'num', flow: true, access: 'sales', dims: ['month', 'branch', 'salesman', 'channel', 'region'], tone: 'navy', fav: 'up', what: 'Customers with at least one invoice in the period.' },
+  { id: 'ar', label: 'Receivables', kind: 'aed', flow: false, access: 'finance', dims: ['customer', 'age', 'branch'], tone: 'navy', fav: 'none', what: 'Unpaid customer invoices today, including VAT.' },
+  { id: 'ar-overdue', label: 'Overdue receivables', kind: 'aed', flow: false, access: 'finance', dims: ['customer', 'branch'], tone: 'amber', fav: 'down', what: 'Unpaid customer invoices past their due date today.' },
+  { id: 'ap', label: 'Payables', kind: 'aed', flow: false, access: 'finance', dims: [], tone: 'violet', fav: 'none', what: 'Unpaid supplier bills today, including VAT.' },
+  { id: 'cash', label: 'Cash and bank', kind: 'aed', flow: false, access: 'finance', dims: [], tone: 'teal', fav: 'none', what: 'Ledger balance of every bank and cash account today.' },
+  { id: 'stock', label: 'Inventory value', kind: 'aed', flow: false, access: 'inventory', dims: ['category', 'warehouse', 'item'], tone: 'violet', fav: 'none', what: 'Quantity on hand today at the moving average cost.' },
+  { id: 'low-stock', label: 'Locations below reorder', kind: 'num', flow: false, access: 'inventory', dims: [], tone: 'amber', fav: 'down', what: 'Item and warehouse pairs below their reorder level.' },
+]
+export const measureById = (id: string) => MEASURES.find(m => m.id === id)
+export const DIMS: { id: DimId; label: string }[] = [
+  { id: 'month', label: 'Month' }, { id: 'customer', label: 'Customer' }, { id: 'item', label: 'Item' }, { id: 'category', label: 'Category' }, { id: 'brand', label: 'Brand' },
+  { id: 'branch', label: 'Branch' }, { id: 'salesman', label: 'Salesman' }, { id: 'channel', label: 'Channel' }, { id: 'region', label: 'Region' }, { id: 'age', label: 'Days overdue' }, { id: 'warehouse', label: 'Warehouse' },
+]
+export const VIZ: { id: VizId; label: string; what: string }[] = [
+  { id: 'kpi', label: 'Figure', what: 'One figure with its change and a sparkline.' },
+  { id: 'trend', label: 'Trend', what: 'A line over the months (or days) of the period.' },
+  { id: 'bar', label: 'Bar chart', what: 'The top entries of a breakdown, largest first.' },
+  { id: 'donut', label: 'Share', what: 'How the total splits across a few groups.' },
+  { id: 'table', label: 'Top list', what: 'A ranked table of a breakdown.' },
+]
+export const PERIODS: { id: PeriodId; label: string }[] = [
+  { id: 'mtd', label: 'This month' }, { id: 'last-month', label: 'Last month' }, { id: 'qtd', label: 'This quarter' }, { id: 'ytd', label: 'Year to date' }, { id: '90d', label: 'Last 90 days' }, { id: '12m', label: 'Last 12 months' },
+]
+/** Which shapes a measure can take: balances have no time series, and breakdowns need a dimension. */
+export function vizFor(m: MeasureDef): VizId[] {
+  const out: VizId[] = ['kpi']
+  if (m.flow) out.push('trend')
+  if (m.dims.some(d => d !== 'month')) out.push('bar', 'table')
+  if (m.dims.some(d => d !== 'month') && m.kind !== 'pct') out.push('donut')
+  return out
+}
+export const dimsFor = (m: MeasureDef, viz: VizId): DimId[] => viz === 'kpi' ? [] : viz === 'trend' ? ['month'] : m.dims.filter(d => d !== 'month')
+
+export interface Widget { id: string; title?: string; viz: VizId; measure: MeasureId; dim?: DimId; period: PeriodId; size: SizeId; theme: string; top?: number }
+export interface Dashboard { id: string; name: string; widgets: Widget[] }
+export interface DashStore { boards: Dashboard[]; active: string }
+
+/** A widget as it should be: the shape, breakdown and size the measure allows. */
+export function normalise(w: Widget): Widget {
+  const m = measureById(w.measure) ?? MEASURES[0]
+  const viz = vizFor(m).includes(w.viz) ? w.viz : 'kpi'
+  const dims = dimsFor(m, viz)
+  const dim = dims.length ? (w.dim && dims.includes(w.dim) ? w.dim : dims[0]) : undefined
+  return { ...w, measure: m.id, viz, dim, period: PERIODS.some(p => p.id === w.period) ? w.period : 'ytd', size: (['s', 'm', 'l'] as SizeId[]).includes(w.size) ? w.size : viz === 'kpi' ? 's' : 'm', theme: w.theme || 'auto', top: Math.min(20, Math.max(3, w.top ?? 8)) }
+}
+export const defaultTitle = (w: Widget) => {
+  const m = measureById(w.measure)!; const d = DIMS.find(x => x.id === w.dim)
+  return w.viz === 'kpi' ? m.label : w.viz === 'trend' ? `${m.label} by month` : w.viz === 'donut' ? `${m.label} share by ${d?.label.toLowerCase()}` : w.viz === 'table' ? `Top ${d?.label.toLowerCase()} by ${m.label.toLowerCase()}` : `${m.label} by ${d?.label.toLowerCase()}`
+}
+
+/* ---------- templates ---------- */
+const W = (viz: VizId, measure: MeasureId, o: Partial<Widget> = {}): Widget => normalise({ id: '', viz, measure, period: 'ytd', size: viz === 'kpi' ? 's' : 'm', theme: 'auto', ...o })
+export interface Template { id: string; name: string; what: string; access: Access; widgets: Widget[] }
+export const TEMPLATES: Template[] = [
+  { id: 'sales', name: 'Sales overview', what: 'Net sales, gross profit, margin and invoices, the monthly trend, top customers and items, the split by branch and gross profit by category.', access: 'sales', widgets: [
+    W('kpi', 'net', { theme: 'blue' }), W('kpi', 'gp', { theme: 'teal' }), W('kpi', 'margin'), W('kpi', 'invoices'),
+    W('trend', 'net', { period: '12m', size: 'l' }), W('bar', 'net', { dim: 'customer' }), W('donut', 'net', { dim: 'branch' }), W('table', 'net', { dim: 'item' }), W('bar', 'gp', { dim: 'category' }),
+  ] },
+  { id: 'profit', name: 'Profitability', what: 'Gross profit, cost and margin, gross profit by month, category and salesman.', access: 'sales', widgets: [
+    W('kpi', 'gp', { theme: 'teal' }), W('kpi', 'cost', { theme: 'violet' }), W('kpi', 'margin'), W('kpi', 'net', { theme: 'blue' }),
+    W('trend', 'gp', { period: '12m', size: 'l' }), W('bar', 'gp', { dim: 'category' }), W('bar', 'gp', { dim: 'salesman' }), W('table', 'margin', { dim: 'customer' }),
+  ] },
+  { id: 'cash', name: 'Cash and receivables', what: 'Receivables, overdue, payables and cash today, ageing and who owes most.', access: 'finance', widgets: [
+    W('kpi', 'cash', { theme: 'teal' }), W('kpi', 'ar', { theme: 'blue' }), W('kpi', 'ar-overdue'), W('kpi', 'ap', { theme: 'violet' }),
+    W('bar', 'ar', { dim: 'age' }), W('table', 'ar', { dim: 'customer' }), W('donut', 'ar', { dim: 'branch' }),
+  ] },
+  { id: 'stock', name: 'Inventory', what: 'Stock value and low stock today, value by category and warehouse.', access: 'inventory', widgets: [
+    W('kpi', 'stock', { theme: 'violet' }), W('kpi', 'low-stock'),
+    W('bar', 'stock', { dim: 'category' }), W('donut', 'stock', { dim: 'warehouse' }), W('table', 'stock', { dim: 'item', size: 'l' }),
+  ] },
+]
+export function fromTemplate(t: Template, name = t.name): Dashboard {
+  return { id: uid(), name, widgets: t.widgets.map(w => ({ ...w, id: uid() })) }
+}
+
+/* ---------- figures ---------- */
+export interface DashCtx { idx: Index; today: string; branch: string; branches: 'all' | string[] }
+export type Result =
+  | { kind: 'value'; value: number | null; prev: number | null; spark: number[]; note?: string; missing?: string }
+  | { kind: 'series'; data: { name: string; value: number }[]; more: number; missing?: string }
+export interface Cache { lines?: ProfitLine[]; je?: ReturnType<typeof journalFor> }
+
+export const periodOf = (p: PeriodId, today: string) => presets(today).find(x => x.id === p) ?? presets(today).find(x => x.id === 'ytd')!
+const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10) }
+const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+
+function linesIn(ctx: DashCtx, cache: Cache, from: string, to: string) {
+  cache.lines ??= profitLines(ctx.idx)
+  const own = ctx.branches === 'all' ? null : new Set(ctx.branches)
+  return filterLines(cache.lines, { from, to, branch: ctx.branch }).filter(l => !own || own.has(l.branchId))
+}
+function flowValue(m: MeasureId, ls: ProfitLine[]): number | null {
+  if (!ls.length) return m === 'margin' ? null : 0
+  if (m === 'invoices') return new Set(ls.filter(l => l.kind === 'sale').map(l => l.invoiceId)).size
+  if (m === 'customers') return new Set(ls.filter(l => l.kind === 'sale').map(l => l.customerId)).size
+  let net = 0, gp = 0, cost = 0, costed = 0, qty = 0
+  for (const l of ls) { net += l.net; qty += l.kind === 'return' ? -Math.abs(l.qty) : l.qty; if (l.cost != null && l.gp != null) { cost += l.cost; gp += l.gp; costed += l.net } }
+  return m === 'net' ? round2(net) : m === 'gp' ? round2(gp) : m === 'cost' ? round2(cost) : m === 'qty' ? round2(qty) : marginOf({ gp, costedNet: costed })
+}
+const dimKey: Partial<Record<DimId, (l: ProfitLine) => string>> = {
+  customer: l => l.customer, item: l => `${l.sku} ${l.item}`.trim(), category: l => l.category, brand: l => l.brand, branch: l => l.branch,
+  salesman: l => l.salesman, channel: l => l.channel, region: l => l.region, month: l => l.month,
+}
+function topList(m: Map<string, number>, top: number, sortByName = false) {
+  const all = [...m].map(([name, value]) => ({ name: name || '(blank)', value: round2(value) })).filter(x => Math.abs(x.value) > 0.004)
+  all.sort(sortByName ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.value - a.value)
+  return { data: all.slice(0, top), more: Math.max(0, all.length - top) }
+}
+
+/** The figure (or breakdown) a widget shows. */
+export function compute(w0: Widget, ctx: DashCtx, cache: Cache = {}): Result {
+  const w = normalise(w0); const m = measureById(w.measure)!; const { idx, today } = ctx
+  const per = periodOf(w.period, today)
+  if (m.flow) {
+    if (w.viz === 'kpi') {
+      const cur = linesIn(ctx, cache, per.from, per.to)
+      const cmp = comparePeriod(per, 'previous')
+      const prevLines = cmp ? linesIn(ctx, cache, cmp.from, cmp.to) : []
+      // sparkline: the six months ending with the period
+      const months: string[] = []; for (let i = 5; i >= 0; i--) months.push(addDays(`${per.to.slice(0, 7)}-01`, -i * 28).slice(0, 7))
+      const uniq = [...new Set(months)]
+      const spark = uniq.map(mo => flowValue(m.id, linesIn(ctx, cache, `${mo}-01`, monthEnd(mo) > per.to ? per.to : monthEnd(mo))) ?? 0)
+      return { kind: 'value', value: flowValue(m.id, cur), prev: prevLines.length ? flowValue(m.id, prevLines) : null, spark, missing: m.id === 'margin' && !cur.length ? 'No costed sales in this period.' : undefined }
+    }
+    const ls = linesIn(ctx, cache, per.from, per.to)
+    if (w.viz === 'trend') {
+      const days = daysBetween(per.from, per.to)
+      const buckets = new Map<string, ProfitLine[]>()
+      if (days <= 62) for (let d = per.from; d <= per.to; d = addDays(d, 1)) buckets.set(d, [])
+      else { let mo = per.from.slice(0, 7); while (mo <= per.to.slice(0, 7)) { buckets.set(mo, []); mo = addDays(`${mo}-28`, 7).slice(0, 7) } }
+      for (const l of ls) buckets.get(days <= 62 ? l.date : l.month)?.push(l)
+      const data = [...buckets].map(([k, v]) => ({ name: days <= 62 ? `${k.slice(8, 10)}/${k.slice(5, 7)}` : monthName(k), value: flowValue(m.id, v) ?? 0 }))
+      return { kind: 'series', data, more: 0, missing: ls.length ? undefined : 'No sales in this period.' }
+    }
+    const fn = dimKey[w.dim ?? 'customer']!
+    const groups = new Map<string, ProfitLine[]>(); for (const l of ls) { const k = fn(l); const a = groups.get(k); if (a) a.push(l); else groups.set(k, [l]) }
+    const vals = new Map([...groups].map(([k, v]) => [k, flowValue(m.id, v) ?? 0]))
+    const r = topList(vals, w.viz === 'donut' ? 6 : w.top ?? 8)
+    if (w.viz === 'donut' && r.more) { const rest = [...vals.values()].reduce((s, v) => s + v, 0) - r.data.reduce((s, d) => s + d.value, 0); if (rest > 0.004) r.data.push({ name: 'Others', value: round2(rest) }) }
+    return { kind: 'series', ...r, missing: ls.length ? undefined : 'No sales in this period.' }
+  }
+  // balances today
+  const own = ctx.branches === 'all' ? null : new Set(ctx.branches)
+  const branchOk = (b: string) => (ctx.branch === 'all' || b === ctx.branch) && (!own || own.has(b))
+  if (m.id === 'ar' || m.id === 'ar-overdue') {
+    const vals = new Map<string, number>(); let total = 0
+    for (const i of idx.data.invoices) {
+      if (i.date > today || !branchOk(i.branchId)) continue
+      const bal = invoiceBalance(i); if (bal <= 0.005) continue
+      const late = daysBetween(i.dueDate, today); if (m.id === 'ar-overdue' && late <= 0) continue
+      total += bal
+      const k = w.dim === 'age' ? (late <= 0 ? 'Not due' : late <= 30 ? '1–30 days' : late <= 60 ? '31–60 days' : late <= 90 ? '61–90 days' : 'Over 90 days')
+        : w.dim === 'branch' ? idx.branches.get(i.branchId)?.name ?? i.branchId : idx.data.customers.find(c => c.id === i.customerId)?.name ?? i.customerId
+      vals.set(k, (vals.get(k) ?? 0) + bal)
+    }
+    if (w.viz === 'kpi') return { kind: 'value', value: round2(total), prev: null, spark: [] }
+    return { kind: 'series', ...topList(vals, w.viz === 'donut' ? 6 : w.top ?? 8, w.dim === 'age') }
+  }
+  if (m.id === 'ap') return { kind: 'value', value: ctx.branch === 'all' && !own ? payablesFromBills(idx, today).total : null, prev: null, spark: [], missing: 'Supplier bills are not split by branch.' }
+  if (m.id === 'cash') {
+    cache.je ??= journalFor(idx)
+    const je = ctx.branch === 'all' ? cache.je : entriesForBranch(cache.je, ctx.branch)
+    return { kind: 'value', value: own && ctx.branch === 'all' ? null : round2(cashPosition(idx, je, today)), prev: null, spark: [], missing: 'Choose one of your branches to see its cash.' }
+  }
+  const whs = whInScope(idx, ctx.branch, 'all').filter(x => !own || own.has(x.branchId))
+  if (m.id === 'low-stock') return { kind: 'value', value: lowStock(idx, new Set(whs.map(x => x.id))).length, prev: null, spark: [] }
+  // inventory value
+  const st = stockAsOf(idx, today); const vals = new Map<string, number>(); let total = 0
+  for (const wh of whs) for (const it of idx.data.items) {
+    const q = st.get(key(it.sku, wh.id)) ?? 0; if (q <= 0) continue
+    const v = q * avgCostAsOf(idx, it.sku, today); total += v
+    const k = w.dim === 'warehouse' ? wh.name : w.dim === 'item' ? `${it.sku} ${it.name}` : it.category || '(blank)'
+    vals.set(k, (vals.get(k) ?? 0) + v)
+  }
+  if (w.viz === 'kpi') return { kind: 'value', value: whs.length ? round2(total) : null, prev: null, spark: [], missing: 'No warehouse in this branch.' }
+  return { kind: 'series', ...topList(vals, w.viz === 'donut' ? 6 : w.top ?? 8) }
+}
+
+/* ---------- saving ---------- */
+export const DASH_KEY = 'qanat.myDash'
+export function parseStore(raw: string | null | undefined): DashStore | null {
+  try {
+    const v = JSON.parse(raw ?? 'null')
+    if (!v || !Array.isArray(v.boards)) return null
+    const boards: Dashboard[] = v.boards.filter((b: Dashboard) => b && typeof b.id === 'string' && typeof b.name === 'string' && Array.isArray(b.widgets))
+      .map((b: Dashboard) => ({ id: b.id, name: b.name.slice(0, 60), widgets: b.widgets.filter(w => w && measureById(w.measure)).map(normalise) }))
+    if (!boards.length) return null
+    return { boards, active: boards.some(b => b.id === v.active) ? v.active : boards[0].id }
+  } catch { return null }
+}
+/** Moves a widget one place earlier or later. */
+export function move<T>(list: T[], i: number, by: -1 | 1): T[] {
+  const j = i + by; if (i < 0 || j < 0 || j >= list.length) return list
+  const out = [...list]; [out[i], out[j]] = [out[j], out[i]]; return out
+}
+export const toneOfMeasure = (id: MeasureId): MetricTone => measureById(id)?.tone ?? toneOf(id)

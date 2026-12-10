@@ -8,6 +8,7 @@ import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
 import { Btn, EmptyState, Modal, PageHeader, Section } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtQty, today, uid, cx } from '../lib/util'
 import { chartAnim } from '../lib/motion'
+import { ReportViz } from './rx/ReportViz'
 import { BUILDER_KEY as KEY, LIBRARY, MONTHS, reportsInGroup, SOURCES, builderLink, isNumeric, runSpec, sourceById, type BuilderSpec, type Cond, type LibEntry, type Op } from './builder'
 import { outTable, tableXlsx } from './outTable'
 import { downloadBytes } from '../lib/xlsx'
@@ -124,7 +125,7 @@ export function ReportBuilder() {
   return (
     <div className="report builder">
       <PageHeader title={title}
-        crumbs={<><button className="link" onClick={() => navigate({ module: 'reports', page: 'library' })}>All reports</button> <span aria-hidden>›</span> Report builder</>}
+        crumbs={<><button className="link" onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>Report library</button> <span aria-hidden>›</span> Report builder</>}
         subtitle={<span className="muted">Drag fields from the left into Columns, Rows (group by), Values (sum, average, count), Filters or Sort. Or use the + lists. Save it for yourself or for everyone.</span>}
         actions={<>
           <Btn icon={<Plus size={16} />} onClick={() => setSpec(() => blank(spec.source))} data-testid="rb-new">New</Btn>
@@ -244,6 +245,7 @@ export function ReportBuilder() {
             {out.pivot && <span className="chip">Month wise{out.pivot.by ? ` by ${out.pivot.by.label}` : ''}, {out.pivot.measure.label}</span>}
             <span className="chips-count" data-testid="rb-count">{out.rows.length} {out.rows.length === 1 ? 'record' : 'records'}{gField ? ` in ${groupRows.length} groups` : ''}</span>
           </div>
+          {!out.pivot && <ReportViz rows={out.rows} fields={src.fields} dateField={src.dateField} groupKey={spec.groupBy || undefined} charts={false} testid="rb-viz" />}
           {gField && !out.pivot && spec.chart !== 'none' && chartData.length > 0 && (
             <div className="card chart-card" data-testid="rb-chartcard">
               <div className="card-head"><h3>{measure} by {gField.label.toLowerCase()}</h3><span className="muted small">{spec.chart === 'line' ? '' : 'Click to drill into a group'}</span></div>

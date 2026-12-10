@@ -237,7 +237,7 @@ export function Workspace({ module: m }: { module: ModuleId }) {
           </LinkCard>}
           {lib.length > 0 && can('reports', 'view') && <LinkCard icon={<Wand2 size={15} />} title="Reports">
             {lib.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && builderLink({ ...r.target.preset, name: r.name })}>{r.name}</button></li>)}
-            <li><button className="link small" onClick={() => navigate({ module: 'reports', page: 'library' })}>All reports →</button></li>
+            <li><button className="link small" onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>Report library →</button></li>
           </LinkCard>}
         </div>
       </div>

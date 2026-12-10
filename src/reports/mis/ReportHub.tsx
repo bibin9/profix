@@ -7,7 +7,7 @@ import { useApp } from '../../lib/store'
 import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import type { ModuleId } from '../../lib/types'
-import { builderLink } from '../builder'
+import { builderLink, sourceById } from '../builder'
 import { CATEGORIES, favourites, hubEntries, misView, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
 import { MisPage, ReportHead } from './ui'
 
@@ -15,7 +15,7 @@ const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, p
 const HUB_CAT = 'qanat.reportHubCat'
 
 export function ReportHub() {
-  const { can, available, navigate, allPagesOf, user } = useApp()
+  const { can, available, navigate, allPagesOf, user, idx } = useApp()
   const all = useMemo(() => hubEntries(), [])
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<CatId | 'favs'>(() => (sessionStorage.getItem(HUB_CAT) as CatId | null) ?? 'executive')
@@ -57,6 +57,8 @@ export function ReportHub() {
   const dedupe = (list: HubEntry[]) => { const seen = new Set<string>(); return list.filter(e => { const k = `${e.name}|${JSON.stringify(e.target)}`; if (seen.has(k)) return false; seen.add(k); return true }) }
   const listed = s ? dedupe(visible.filter(hits)) : cat === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : visible.filter(e => e.cat === cat)
   const curCat = CATEGORIES.find(c => c.id === cat)
+  // reports saved from the report builder: everyone's shared ones and this user's own private ones
+  const savedShown = (idx.data.customReports ?? []).filter(r => (r.visibility !== 'private' || r.createdBy === user.id) && ok(sourceById(r.source)?.module ?? 'reports') && (!s || r.name.toLowerCase().includes(s)))
   const order: (CatId | 'favs')[] = ['favs', ...CATEGORIES.map(c => c.id)]
 
   const onTabKey = (ev: KeyboardEvent, i: number) => {
@@ -106,7 +108,7 @@ export function ReportHub() {
     <MisPage className="hub-page" testid="report-hub">
       <ReportHead eyebrow="Reports" title="Report library" tone="violet"
         what="Every report, grouped by the business question it answers. Star the ones you use; recently opened reports are kept on the right."
-        actions={<button type="button" className="mis-btn" onClick={() => navigate({ module: 'reports', page: 'library' })} data-testid="hub-classic"><BookOpen size={15} aria-hidden /> {t('All reports (classic list)')}</button>} />
+        actions={<button type="button" className="mis-btn" onClick={() => builderLink({ source: 'sales-invoices', columns: sourceById('sales-invoices')!.defaults, conds: [], groupBy: '', chart: 'none' })} data-testid="lib-builder"><Wand2 size={15} aria-hidden /> {t('Report builder')}</button>} />
       <label className="hub-search">
         <Search size={17} aria-hidden />
         <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search every report: name, purpose or keyword…')} aria-label={t('Search reports')} data-testid="hub-search" />
@@ -147,6 +149,11 @@ export function ReportHub() {
         </div>
 
         <aside className="hub-aside" aria-label={t('Shortcuts')}>
+          {savedShown.length > 0 && <div data-testid="hub-saved">
+            <h3><BookOpen size={13} aria-hidden /> {t('Saved reports')}</h3>
+            <ul>{savedShown.map(r => <li key={r.id}><button type="button" onClick={() => builderLink(r)} data-testid={`hub-saved-${r.name}`} title={`${sourceById(r.source)?.label ?? ''} · ${r.visibility === 'private' ? t('only you') : t('everyone')}`}>{r.name}</button>
+              {r.visibility === 'private' && <span className="hub-tag" data-testid={`hub-private-${r.name}`}>{t('Only me')}</span>}</li>)}</ul>
+          </div>}
           <div>
             <h3><Clock size={13} aria-hidden /> {t('Recently opened')}</h3>
             {recent.filter(id => byId.has(id)).length ? <ul>{recent.map(id => byId.get(id)).filter((e): e is HubEntry => !!e).map(e => <li key={e.id}><button type="button" onClick={() => open(e)} data-testid={`hub-recent-${e.id}`}>{t(e.name)}</button></li>)}</ul>

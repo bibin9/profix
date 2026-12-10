@@ -11,6 +11,7 @@ import { DataTable, toCsv, type Col, type Row } from '../components/DataTable'
 import { Badge, Btn, EmptyState, PageHeader, ScopeBadge } from '../components/ui'
 import { Delta, Kpi } from '../components/Kpi'
 import { chart } from '../lib/theme'
+import { TONE_COLOR } from './rx/palette'
 import { chartAnim } from '../lib/motion'
 import { addDays, cx, downloadText, fmtAED, fmtAEDShort, fmtAxis, fmtDate, today } from '../lib/util'
 import { UNTAGGED, salesmenOf } from '../lib/trade'
@@ -110,9 +111,9 @@ export function SalesPerformancePage() {
             <ComposedChart data={targets} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--line)" /><XAxis dataKey="name" tick={{ fontSize: 12 }} /><YAxis tickFormatter={ax} tick={{ fontSize: 12 }} width={52} />
               <Tooltip formatter={(v) => fmtAED(Number(v))} /><Legend />
-              <Bar dataKey="target" name="Target" fill={chart.muted} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />
-              <Bar dataKey="actual" name="Achieved" fill={chart.accent} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />
-              {!closed && <Bar dataKey="forecast" name="Forecast" fill={chart.light} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />}
+              <Bar dataKey="target" name="Target" fill={TONE_COLOR.amber} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />
+              <Bar dataKey="actual" name="Achieved" fill={TONE_COLOR.blue} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />
+              {!closed && <Bar dataKey="forecast" name="Forecast" fill="#9DBDE8" radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />}
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -151,8 +152,8 @@ export function SalesPerformancePage() {
           <BarChart data={leaders.filter(r => r.net > 0 && r.id !== UNTAGGED)} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
             <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 12 }} />
             <Tooltip formatter={(v) => fmtAED(Number(v))} />
-            <Bar dataKey="net" name="Net sales" fill={chart.dark} radius={[0, 6, 6, 0]} maxBarSize={26} isAnimationActive={chartAnim()}>{leaders.filter(r => r.net > 0 && r.id !== UNTAGGED).map((r, i) => <Cell key={r.id} fill={i === 0 ? chart.accent : chart.dark} />)}</Bar>
-            <Bar dataKey="target" name="Target for the period" fill={chart.muted} radius={[0, 6, 6, 0]} maxBarSize={10} isAnimationActive={chartAnim()} /><Legend />
+            <Bar dataKey="net" name="Net sales" fill={TONE_COLOR.blue} radius={[0, 6, 6, 0]} maxBarSize={26} isAnimationActive={chartAnim()}>{leaders.filter(r => r.net > 0 && r.id !== UNTAGGED).map((r, i) => <Cell key={r.id} fill={i === 0 ? '#22345C' : TONE_COLOR.blue} />)}</Bar>
+            <Bar dataKey="target" name="Target for the period" fill={TONE_COLOR.amber} radius={[0, 6, 6, 0]} maxBarSize={10} isAnimationActive={chartAnim()} /><Legend />
           </BarChart>
         </ResponsiveContainer>
       </div>

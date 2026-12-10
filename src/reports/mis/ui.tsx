@@ -77,10 +77,11 @@ export function ActiveFilters({ chips, onRemove, onReset, count }: { chips: { k:
 
 /* ---------- metric cards ---------- */
 export type Fav = 'up' | 'down' | 'none'
-export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = 'period', note, missing, tip, icon, tone = 'teal', onClick, testid }: {
+export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = 'period', note, missing, tip, icon, tone = 'teal', onClick, testid, rich }: {
   label: string; value: number | null; kind?: 'aed' | 'pct' | 'num' | 'qty'; prev?: number | null
   /** Which direction is good: higher sales are good, higher expenses are not. */ fav?: Fav
   basis?: 'period' | 'asof'; note?: ReactNode; missing?: string; tip?: string; icon?: ReactNode; tone?: 'teal' | 'violet' | 'blue' | 'amber' | 'navy'; onClick?: () => void; testid?: string
+  /** A headline figure: the card is filled with its tone and the text is white. */ rich?: boolean
 }) {
   const show = (v: number | null) => v == null ? t('Not available') : kind === 'aed' ? moneyShort(v) : kind === 'pct' ? pct(v) : kind === 'qty' ? fmtQty(v) : v.toLocaleString('en-GB')
   const exact = value == null ? '' : kind === 'aed' ? money(value) : kind === 'pct' ? pct(value, 2) : String(value)
@@ -95,7 +96,7 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
   }
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag className={cx('mis-metric', `tone-${tone}`, onClick && 'clickable', value == null && 'is-missing')} onClick={onClick} data-testid={testid} {...(onClick ? { type: 'button' as const } : {})}>
+    <Tag className={cx('mis-metric', `tone-${tone}`, onClick && 'clickable', value == null && 'is-missing', rich && 'rich')} onClick={onClick} data-testid={testid} {...(onClick ? { type: 'button' as const } : {})}>
       <div className="mis-metric-top">
         {icon && <span className="mis-metric-icon" aria-hidden>{icon}</span>}
         <span className="mis-metric-label">{t(label)}</span>

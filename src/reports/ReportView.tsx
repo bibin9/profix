@@ -2,7 +2,6 @@ import { DensityToggle } from '../components/TableBits'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { chartAnim } from '../lib/motion'
-import { chart as C } from '../lib/theme'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal } from 'lucide-react'
@@ -14,6 +13,10 @@ import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } from '../lib/util'
 import { productWording } from '../lib/server'
+import { RxKpiCard, type RxKpi } from './rx/ReportViz'
+import { TONE_COLOR, toneOf } from './rx/palette'
+import { cellValue } from '../components/DataTable'
+import { t as tr } from '../lib/i18n'
 
 export function useReportFilters(id: string): [Filters, ReportState] {
   const { reportState, prefs } = useApp()
@@ -90,6 +93,18 @@ export function ReportView({ id }: { id: string }) {
   const chart = out.chart
   const fmtV = (v: number) => chart?.valueType === 'aed' ? fmtAEDShort(v) : fmtQty(v)
 
+  // KPI widgets from the table's own totals (only columns that add up), the record count, and the chart in the metric colour
+  const barColor = TONE_COLOR[toneOf(chart?.title ?? '')]
+  const kpis: RxKpi[] = (() => {
+    if (!rows.length) return []
+    const money = out.cols.filter(c => c.type === 'aed' && c.total).slice(0, 3)
+    const list: RxKpi[] = money.map((c, i) => { const v = c.totalFn ? c.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(c, r)) || 0), 0)
+      return { id: c.key, label: c.label, value: fmtAEDShort(v), exact: fmtAED(v), tone: toneOf(c.key + ' ' + c.label), rich: i < 2 } })
+    const q = out.cols.find(c => c.type === 'qty' && c.total)
+    list.push({ id: 'count', label: 'Rows', value: rows.length.toLocaleString('en-GB'), tone: 'navy', rich: false, note: q ? `${fmtQty(q.totalFn ? q.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(q, r)) || 0), 0))} ${tr(q.label).toLowerCase()}` : undefined })
+    return list
+  })()
+
   return (
     <div className="report">
       <PageHeader title={view ? view.name : def.title}
@@ -149,6 +164,7 @@ export function ReportView({ id }: { id: string }) {
         <span className="chips-count">{rows.length} {rows.length === 1 ? 'row' : 'rows'}</span>
       </div>
 
+      {kpis.length > 1 && <div className="rx-kpis rv-kpis" role="list" aria-label={tr('Key figures')} data-testid="rv-kpis">{kpis.map(k => <div role="listitem" key={k.id}><RxKpiCard k={k} testid={`rv-kpi-${k.id}`} /></div>)}</div>}
       {(chart && chart.data.length > 0) || out.extra ? (
         <div className={cx('report-top', !(chart && chart.data.length) && 'single')}>
           {chart && chart.data.length > 0 && (
@@ -156,13 +172,14 @@ export function ReportView({ id }: { id: string }) {
               <div className="card-head"><h3>{chart.title}</h3><span className="muted small">Click a bar to filter the table</span></div>
               <ResponsiveContainer width="100%" height={150}>
                 <BarChart data={chart.data} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
+                  <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
                   <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} interval={0} tickFormatter={(v: string) => v.length > 16 ? v.slice(0, 15) + '…' : v} />
-                  <YAxis tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={70} />
+                  <YAxis tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity']} cursor={{ fill: '#f0f4f8' }} />
                   <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} isAnimationActive={chartAnim()} animationDuration={750}
                     onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey}: ${name}` } }) }}>
-                    {chart.data.map(d => <Cell key={d.name} fill={!f.segment || f.segment.value === d.name ? C.accent : C.light} />)}
+                    {chart.data.map(d => <Cell key={d.name} fill={!f.segment || f.segment.value === d.name ? `url(#rvg-${id})` : `${barColor}55`} />)}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>

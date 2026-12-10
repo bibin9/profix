@@ -51,13 +51,13 @@ export function FinanceDash() {
       {!emb && <Greeting />}
       {!emb && <PageHeader title="Finance Dashboard" subtitle={<><ScopeBadge /> <span className="muted">Last 30 days compared with the 30 days before, as of {dateLine()}.</span></>} />}
       {!emb && <div className="kpis kpis-6">
-        <Kpi testid="kpi-sales" label="Sales, last 30 days" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries · Sales & Margin`} icon={<Banknote size={18} />} spark={m.months.map(x => x.revenue)}
+        <Kpi rich="blue" testid="kpi-sales" label="Sales, last 30 days" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries · Sales & Margin`} icon={<Banknote size={18} />} spark={m.months.map(x => x.revenue)}
           delta={<Delta value={change(m.cur.revenue, m.prev.revenue)} />} onClick={() => goReport('sales-margin', { from, to: t })} />
-        <Kpi testid="kpi-margin" label="Gross margin" value={`${(m.cur.pct * 100).toFixed(1)}%`} sub={`${fmtAEDShort(m.cur.margin)} gross profit`} tone="green" icon={<Percent size={18} />}
+        <Kpi rich="teal" testid="kpi-margin" label="Gross margin" value={`${(m.cur.pct * 100).toFixed(1)}%`} sub={`${fmtAEDShort(m.cur.margin)} gross profit`} tone="green" icon={<Percent size={18} />}
           delta={<Delta value={m.cur.pct - m.prev.pct} points />} onClick={() => goReport('sales-margin', { from, to: t })} />
         <Kpi testid="kpi-ar" label="Overdue receivables" value={fmtAEDShort(m.ar.overdue)} sub={`of ${fmtAEDShort(m.ar.total)} unpaid · ${fmtAEDShort(m.ar.over60)} over 60 days`} tone={m.ar.over60 ? 'red' : 'amber'} icon={<Wallet size={18} />} onClick={() => goReport('receivables-aging')} />
         <Kpi testid="kpi-ap" label="Payables due in 14 days" value={fmtAEDShort(m.ap.dueSoon)} sub={`of ${fmtAEDShort(m.ap.total)} in open supplier bills`} tone="navy" icon={<ReceiptText size={18} />} onClick={() => navigate({ module: 'finance', page: 'bills' })} />
-        <Kpi testid="kpi-value" label="Inventory value" value={fmtAEDShort(m.inv.value)} sub={`${m.inv.lowSkus} low-stock SKUs · Valuation`} tone="blue" icon={<Boxes size={18} />} onClick={() => goReport('stock-valuation')} />
+        <Kpi rich="violet" testid="kpi-value" label="Inventory value" value={fmtAEDShort(m.inv.value)} sub={`${m.inv.lowSkus} low-stock SKUs · Valuation`} tone="blue" icon={<Boxes size={18} />} onClick={() => goReport('stock-valuation')} />
         <Kpi testid="kpi-cash" label="Cash and bank" value={fmtAEDShort(m.cash)} sub="Book balance · Bank & Cash" tone="green" icon={<Landmark size={18} />} onClick={() => navigate({ module: 'finance', page: 'bank' })} />
       </div>}
       <div className="ov-grid">
@@ -128,10 +128,10 @@ export function SalesDash() {
       {!emb && <PageHeader title="Sales Dashboard" subtitle={<><ScopeBadge /> <span className="muted">Pipeline, orders and customers as of {dateLine()}.{mine ? ` You own ${mine} open deal${mine === 1 ? '' : 's'}.` : ''}</span></>}
         actions={<Btn variant="primary" onClick={pipe}>Open pipeline</Btn>} />}
       {!emb && <div className="kpis">
-        <Kpi testid="kpi-pipe" label="Open pipeline" value={fmtAEDShort(m.p.open)} sub={`${m.p.openCount} open deals · Pipeline`} icon={<Target size={18} />} onClick={pipe} />
+        <Kpi rich="blue" testid="kpi-pipe" label="Open pipeline" value={fmtAEDShort(m.p.open)} sub={`${m.p.openCount} open deals · Pipeline`} icon={<Target size={18} />} onClick={pipe} />
         <Kpi testid="kpi-weighted" label="Weighted forecast" value={fmtAEDShort(m.p.weighted)} sub="Value × stage probability" tone="blue" icon={<Handshake size={18} />} onClick={pipe} />
-        <Kpi testid="kpi-won" label="Won, last 30 days" value={fmtAEDShort(m.p.won)} sub={`Win rate ${(m.p.winRate * 100).toFixed(0)}% of closed deals`} tone="green" icon={<Trophy size={18} />} onClick={pipe} />
-        <Kpi testid="kpi-sales" label="Sales, last 30 days" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries · Sales report`} tone="navy" icon={<ShoppingCart size={18} />} spark={m.months.map(x => x.revenue)}
+        <Kpi rich="teal" testid="kpi-won" label="Won, last 30 days" value={fmtAEDShort(m.p.won)} sub={`Win rate ${(m.p.winRate * 100).toFixed(0)}% of closed deals`} tone="green" icon={<Trophy size={18} />} onClick={pipe} />
+        <Kpi rich="blue" testid="kpi-sales" label="Sales, last 30 days" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries · Sales report`} tone="navy" icon={<ShoppingCart size={18} />} spark={m.months.map(x => x.revenue)}
           delta={<Delta value={change(m.cur.revenue, m.prev.revenue)} />} onClick={() => goReport('sales-margin', { from, to: t })} />
         <Kpi testid="kpi-so" label="Open sales orders" value={String(m.open.length)} sub={`${fmtAEDShort(m.open.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} awaiting delivery`} tone="amber" icon={<CalendarClock size={18} />} onClick={() => navigate({ module: 'sales', page: 'orders' })} />
       </div>}
@@ -257,8 +257,8 @@ export function HRDash() {
       {!emb && <PageHeader title="HR Dashboard" subtitle={<span className="muted">People, documents, leave and payroll as of {dateLine()}.</span>}
         actions={<Btn perm={['hr', 'create']} variant="primary" onClick={() => navigate({ module: 'hr', page: 'payroll' })}>{run ? `Open ${monthName(m)} payroll` : `Run ${monthName(m)} payroll`}</Btn>} />}
       {!emb && <div className="kpis kpis-4">
-        <Kpi testid="kpi-headcount" label="Headcount" value={String(emps.length)} sub={`${new Set(emps.map(e => e.department)).size} departments · Employees`} icon={<Users size={18} />} onClick={() => navigate({ module: 'hr', page: 'employees' })} />
-        <Kpi testid="kpi-payroll" label="Monthly payroll" value={fmtAEDShort(payroll)} sub={run ? `${monthName(m)}: ${run.status}` : `${monthName(m)} not run yet`} tone="blue" icon={<Banknote size={18} />} onClick={() => navigate({ module: 'hr', page: 'payroll' })} />
+        <Kpi rich="teal" testid="kpi-headcount" label="Headcount" value={String(emps.length)} sub={`${new Set(emps.map(e => e.department)).size} departments · Employees`} icon={<Users size={18} />} onClick={() => navigate({ module: 'hr', page: 'employees' })} />
+        <Kpi rich="violet" testid="kpi-payroll" label="Monthly payroll" value={fmtAEDShort(payroll)} sub={run ? `${monthName(m)}: ${run.status}` : `${monthName(m)} not run yet`} tone="blue" icon={<Banknote size={18} />} onClick={() => navigate({ module: 'hr', page: 'payroll' })} />
         <Kpi testid="kpi-docs" label="Documents expiring" value={String(docs.length)} sub="Within 60 days · Visas & Documents" tone={docs.some(d => d.days < 15) ? 'red' : 'amber'} icon={<IdCard size={18} />} onClick={() => navigate({ module: 'hr', page: 'documents' })} />
         <Kpi testid="kpi-away" label="On leave today" value={String(away.length)} sub={`${pending.length} requests to review · Leave`} tone="navy" icon={<CalendarDays size={18} />} onClick={() => navigate({ module: 'hr', page: 'leave' })} />
       </div>}

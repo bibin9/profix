@@ -7,10 +7,12 @@ import { DataTable, toCsv } from '../components/DataTable'
 import { Btn, PageHeader } from '../components/ui'
 import { cx, downloadText, today } from '../lib/util'
 import { downloadBytes } from '../lib/xlsx'
-import { MONTHS, builderLink, runSpec } from './builder'
+import { MONTHS, builderLink, runSpec, sourceById } from './builder'
 import { outTable, tableXlsx } from './outTable'
 import { SALES_REPORTS, salesSpec, type SalesFilters } from './salesReports'
 import { usePageExport } from '../lib/exportActions'
+import { ReportViz } from './rx/ReportViz'
+import { RxEmpty } from './rx/RxEmpty'
 import { useOnReportBar } from '../lib/exportActions'
 
 const AREAS = ['Sales', 'Targets, areas and customers', 'Profit and analysis', 'Month wise'] as const
@@ -90,10 +92,11 @@ export function SalesReportsPage() {
           </div>
           <div className="chips"><span className="chip">{def.name}</span><span className="chip">{period}</span>
             <span className="chips-count" data-testid="sr-count">{out.rows.length} {out.rows.length === 1 ? 'line' : 'lines'}{out.groups ? ` in ${out.groups.length} groups` : ''}</span></div>
+          {!monthWise && <ReportViz rows={out.rows} fields={sourceById(spec.source)?.fields ?? []} dateField={sourceById(spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}
           <div className="card table-card" data-testid="sr-table">
             <DataTable tools cols={table.cols} rows={table.rows} caption={def.name} highlight={table.bold}
               onRowClick={table.kind === 'records' || table.kind === 'levels' ? r => { if (table.clickable(r) && r._open) openDrawer(r._open) } : undefined}
-              empty="No sales match. Widen the dates or clear a filter." />
+              empty={<RxEmpty title="No sales match" testid="sr-empty" action={<Btn onClick={() => setF(x => ({ from: firstOfYear(), to: today(), code: '', detail: x.detail }))} data-testid="sr-reset">Clear filters</Btn>}>Widen the dates or clear a filter.</RxEmpty>} />
           </div>
           <p className="small muted">{def.what} Customise opens it in the report builder, where you can add columns such as colour, size, substance or customer slab, and save it for the company.</p>
         </section>

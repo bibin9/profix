@@ -1028,12 +1028,12 @@ test('buying: return goods with a debit note, and a mismatched supplier bill is 
 })
 
 test('report builder: all reports library, presets, filters, group by with chart, drill down, save and reopen', async ({ page }, info) => {
-  await page.goto('/#/reports/library')
-  await expect(page.getByRole('heading', { name: 'All reports' })).toBeVisible()
-  await expect(page.getByTestId('lib-area-finance')).toBeVisible()
+  await page.goto('/#/reports/report-hub')
+  await expect(page.getByRole('heading', { name: 'Report library' })).toBeVisible()
+  await expect(page.getByTestId('hub-cat-finance')).toBeVisible()
   await shot(page, `93-report-library-${info.project.name}`)
-  await page.getByTestId('lib-search').fill('sales register')
-  await page.getByTestId('lib-Sales Register').click()
+  await page.getByTestId('hub-search').fill('sales register')
+  await page.getByTestId('hub-panel').getByTestId('hub-lib-accounts-sales-register').click()
   await expect(page).toHaveURL(/#\/reports\/builder/)
   await expect(page.getByRole('heading', { name: 'Sales Register' })).toBeVisible()
   await expect(page.getByTestId('rb-source')).toHaveValue('sales-invoices')
@@ -1057,8 +1057,8 @@ test('report builder: all reports library, presets, filters, group by with chart
   await page.getByTestId('rb-save').click()
   await page.getByTestId('rb-name').fill('Unpaid invoices of one customer')
   await page.getByTestId('rb-save-confirm').click()
-  await page.goto('/#/reports/library')
-  await page.getByTestId('lib-saved-Unpaid invoices of one customer').click()
+  await page.goto('/#/reports/report-hub')
+  await page.getByTestId('hub-saved-Unpaid invoices of one customer').click()
   await expect(page.getByRole('heading', { name: 'Unpaid invoices of one customer' })).toBeVisible()
   // any list opens as a report
   await page.goto('/#/crm/customers')
@@ -2416,9 +2416,10 @@ test('four menus by default: Masters, Transactions, Reports and Settings reach e
   await page.getByTestId('tx-open-deal').click()
   await expect(page).toHaveURL(/#\/crm\/pipeline/)
   await expect(page.getByTestId('topnav-transactions')).toHaveClass(/active/)
-  // a module dashboard through Reports › All Reports
-  await menu(page, 'Reports', 'All Reports')
-  await page.getByTestId('lib-Finance dashboard').click()
+  // a module dashboard through Reports › Report Library
+  await menu(page, 'Reports', 'Report Library')
+  await page.getByTestId('hub-search').fill('Finance dashboard')
+  await page.getByTestId('hub-panel').getByTestId('hub-lib-dashboards-finance-dashboard').click()
   await expect(page).toHaveURL(/#\/finance/)
   // branches and warehouses are master data
   await menu(page, 'Masters', 'Inventory')

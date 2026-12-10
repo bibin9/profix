@@ -59,9 +59,15 @@ test('Report library: categories, keyboard, search, favourites, recents and feat
   await page.getByTestId('hub-featured-mis-executive').click()
   await expect(page).toHaveURL(/reports\/mis$/)
   await expect(page.getByTestId('exec-net-sales')).toBeVisible()
-  // the classic list is still there, unchanged
+  // the old All Reports address opens the Report Library, the one list of reports (10 Dec)
   await page.goto('/#/reports/library')
-  await expect(page.getByTestId('lib-search')).toBeVisible()
+  await expect(page).toHaveURL(/reports\/report-hub$/)
+  await expect(page.getByTestId('hub-search')).toBeVisible()
+  // All Reports is no longer in the Reports menu; Report Library is
+  await page.getByTestId('topnav-insights').click()
+  await expect(page.locator('.tn-menu')).toContainText('Report Library')
+  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'All Reports', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
 })
 
 test('Executive MIS: period and balances, comparison, charts with a table, drill-down, exceptions, print (finance)', async ({ page }) => {

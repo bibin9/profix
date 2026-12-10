@@ -29,9 +29,9 @@ test('Sales Reports: pick a report, Summary and Detailed, filter, export to Exce
 })
 
 test('Report builder: two group levels, footer sums and month-wise pivot', async ({ page }) => {
-  await page.goto('/#/reports/library')
-  await page.getByTestId('lib-search').fill('Customer + Item')
-  await page.getByTestId('lib-Customer + Item Wise').click()
+  await page.goto('/#/reports/report-hub')
+  await page.getByTestId('hub-search').fill('Customer + Item')
+  await page.getByTestId('hub-panel').getByTestId('hub-lib-selling-customer-item-wise').click()
   await expect(page.getByTestId('rb-levels')).toBeVisible()
   await expect(page.getByTestId('rb-table').locator('thead')).toContainText('Item')
   await page.getByTestId('rb-values-remove-qty').click()
@@ -59,10 +59,10 @@ test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening 
   await expect(page.getByRole('heading', { name: 'Inventory masters', level: 1 })).toBeVisible()
   await expect(page.getByTestId('ms-items')).toBeVisible()
   await expect(page.getByTestId('ms-customers')).toHaveCount(0)
-  // reports: Report Library, Executive MIS and Profitability & Margins, the six main reports, then More with the areas and tools
+  // reports: Report Library, Executive MIS, Profitability & Margins and My dashboards, the six main reports, then More with the areas and tools
   await page.getByTestId('topnav-insights').click()
   const rows = page.locator('.tn-menu .tn-page:not(.menu-more)')
-  await expect(rows).toHaveCount(9)
+  await expect(rows).toHaveCount(10)
   await expect(rows.first()).toContainText('Report Library')
   await shot(page, `193-reports-menu-${info.project.name}`)
   await page.getByTestId('more-reports').click()
@@ -76,7 +76,7 @@ test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening 
 })
 
 test('Report builder: drag fields into rows and values, average instead of sum, save it for me only', async ({ page }, info) => {
-  await page.goto('/#/reports/library')
+  await page.goto('/#/reports/report-hub')
   await page.getByTestId('lib-builder').click()
   await page.getByTestId('rb-source').selectOption('sales-items')
   // drag Customer into Rows and Amount into Values
@@ -107,11 +107,12 @@ test('Report builder: drag fields into rows and values, average instead of sum, 
   await page.getByTestId('rb-name').fill('My customer margins')
   await page.getByTestId('rb-vis-private').check()
   await page.getByTestId('rb-save-confirm').click()
-  await page.goto('/#/reports/library')
-  await expect(page.getByTestId('lib-private-My customer margins')).toBeVisible()
+  await page.goto('/#/reports/report-hub')
+  await expect(page.getByTestId('hub-private-My customer margins')).toBeVisible()
   // another user does not see it
   await page.getByTestId('user-menu').click()
   await page.getByTestId('as-sales').click()
-  await page.goto('/#/reports/library')
-  await expect(page.getByTestId('lib-saved-My customer margins')).toHaveCount(0)
+  await page.goto('/#/reports/report-hub')
+  await expect(page.getByTestId('report-hub')).toBeVisible()
+  await expect(page.getByTestId('hub-saved-My customer margins')).toHaveCount(0)
 })

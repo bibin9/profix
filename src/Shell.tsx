@@ -63,10 +63,10 @@ function MegaGroups({ variant, top, groups, aside }: { variant: 'sb' | 'tn'; top
   </div>
 }
 /** The Reports menu: the main reports first, then More with each area's reports (as in Transactions) and the report tools. */
-const REPORT_MAIN = ['insights', 'sales-reports', 'sales-performance', 'sales-margin', 'stock-valuation', 'receivables-aging', 'library', 'low-stock']
+const REPORT_MAIN = ['insights', 'sales-reports', 'sales-performance', 'sales-margin', 'stock-valuation', 'receivables-aging', 'low-stock']
 const REPORT_TOOLS = ['builder', 'assist']
 /** The report library, Executive MIS and Profitability & Margins come first, above the existing main reports (which all stay). */
-const REPORT_MIS = ['report-hub', 'mis', 'profitability']
+const REPORT_MIS = ['report-hub', 'mis', 'profitability', 'my-dashboards']
 /** A small heading above the first area and the first tool in the Reports menu's More list. */
 const reportHead = (mod: ModuleId, id: string, prev?: string) => mod !== 'reports' ? null : REPORT_GROUPS.some(g => g.id === id) && !REPORT_GROUPS.some(g => g.id === prev) ? 'By area' : REPORT_TOOLS.includes(id) && !REPORT_TOOLS.includes(prev ?? '') ? 'Tools' : null
 const reportMenu = <P extends { id: string }>(list: P[]) => {

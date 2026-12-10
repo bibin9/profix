@@ -140,7 +140,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const more: { id: string; label: string; icon: ReactNode; go: () => void }[] = [
     ...(opens('reports', 'insights') ? [{ id: 'insights', label: 'Company Insights', icon: <BarChart3 size={16} />, go: () => navigate({ module: 'reports', page: 'insights' }) }] : []),
     ...(!SERVER && opens('reports', 'overview') ? [{ id: 'overview', label: 'My Dashboard', icon: <LayoutDashboard size={16} />, go: () => navigate({ module: 'reports', page: 'overview' }) }] : []),
-    ...(opens('reports', 'library') ? [{ id: 'library', label: 'All Reports', icon: <BarChart3 size={16} />, go: () => navigate({ module: 'reports', page: 'library' }) }] : []),
+    ...(opens('reports', 'report-hub') ? [{ id: 'library', label: 'Report Library', icon: <BarChart3 size={16} />, go: () => navigate({ module: 'reports', page: 'report-hub' }) }] : []),
     ...(shown('transactions') ? [{ id: 'transactions', label: 'All Transactions', icon: <ReceiptText size={16} />, go: () => navigate({ module: 'transactions', page: 'home' }) }] : []),
     ...(shown('masters') ? [{ id: 'masters', label: 'All Masters', icon: <Database size={16} />, go: () => navigate({ module: 'masters', page: 'home' }) }] : []),
   ]

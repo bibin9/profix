@@ -112,6 +112,24 @@ const MIS_AR: Record<string, string> = {
   'Period figures cover': 'أرقام الفترة تغطي', 'Balances are as of': 'الأرصدة كما في', 'due in 14 days': 'مستحق خلال 14 يوماً', 'over 60 days': 'أكثر من 60 يوماً', 'of': 'من', 'Gross profit heatmap': 'خريطة حرارية لإجمالي الربح', 'Discount impact': 'أثر الخصومات', 'Returns and credit notes': 'المرتجعات والإشعارات الدائنة',
 }
 for (const [k, v] of Object.entries(MIS_AR)) if (!(k in AR)) AR[k] = v
+/** Colourful report workspace and My dashboards (10 Dec). Added only where the term is new. */
+const DASH_AR: Record<string, string> = {
+  'My dashboards': 'لوحاتي', 'My dashboard': 'لوحتي', 'Dashboard': 'لوحة', 'New dashboard': 'لوحة جديدة', 'Edit dashboard': 'تعديل اللوحة', 'Done': 'تم',
+  'Add widget': 'إضافة عنصر', 'Change widget': 'تغيير العنصر', 'Delete dashboard': 'حذف اللوحة', 'Dashboard name': 'اسم اللوحة', 'Add to dashboard': 'إضافة إلى اللوحة',
+  'Build your own dashboards from widgets, or start from a template. Saved for you, in this browser, for this company.': 'أنشئ لوحاتك من العناصر أو ابدأ من قالب. تُحفظ لك في هذا المتصفح ولهذه الشركة.',
+  'What to show': 'ما يُعرض', 'Shown as': 'طريقة العرض', 'Break down by': 'التفصيل حسب', 'How many': 'العدد', 'Size': 'الحجم', 'Colour': 'اللون', 'Title (optional)': 'العنوان (اختياري)', 'Preview': 'معاينة',
+  'Small': 'صغير', 'Medium': 'متوسط', 'Large': 'كبير', 'Full width': 'بعرض كامل', 'Figure': 'رقم', 'Trend': 'اتجاه', 'Bar chart': 'رسم أعمدة', 'Share': 'الحصة', 'Top list': 'القائمة الأعلى',
+  'Metric colour': 'لون المقياس', 'Teal': 'أزرق مخضر', 'Violet': 'بنفسجي', 'Blue': 'أزرق', 'Navy': 'كحلي', 'Amber': 'كهرماني',
+  'Year to date': 'منذ بداية السنة', 'This quarter': 'هذا الربع', 'Today': 'اليوم', 'Move earlier': 'نقل للأمام', 'Move later': 'نقل للخلف', 'Remove': 'إزالة', 'Change': 'تغيير', 'Arrange': 'ترتيب',
+  'Start from': 'البدء من', 'Blank dashboard': 'لوحة فارغة', 'Start from a template': 'البدء من قالب', 'Sales overview': 'نظرة على المبيعات', 'Profitability': 'الربحية', 'Cash and receivables': 'النقد والذمم المدينة', 'Inventory': 'المخزون',
+  'This dashboard has no widgets yet': 'لا توجد عناصر في هذه اللوحة بعد', 'No figures for your role yet': 'لا توجد أرقام لدورك بعد', 'Delete this dashboard?': 'حذف هذه اللوحة؟',
+  'Cost of goods sold': 'تكلفة البضاعة المباعة', 'Quantity sold': 'الكمية المباعة', 'Invoices': 'الفواتير', 'Customers buying': 'العملاء المشترون', 'Overdue receivables': 'الذمم المدينة المتأخرة', 'Payables': 'الذمم الدائنة', 'Locations below reorder': 'مواقع تحت حد إعادة الطلب',
+  'Month': 'الشهر', 'Salesman': 'المندوب', 'Region': 'المنطقة', 'Days overdue': 'أيام التأخير', 'Warehouse': 'المستودع', 'vs previous period': 'مقابل الفترة السابقة', 'more not shown': 'أخرى غير معروضة',
+  'Key figures': 'الأرقام الرئيسية', 'Hide charts': 'إخفاء الرسوم', 'Show charts': 'إظهار الرسوم', 'Worked out from the rows below, after the filters.': 'محسوبة من الصفوف أدناه بعد المرشحات.',
+  'over time': 'عبر الزمن', 'Top': 'أعلى', 'by': 'حسب', 'Share by': 'الحصة حسب', 'more in the table': 'أخرى في الجدول', 'Records': 'السجلات', 'Rows': 'الصفوف', 'average': 'المتوسط',
+  'No sales match': 'لا توجد مبيعات مطابقة', 'Widen the dates or clear a filter.': 'وسّع التواريخ أو امسح مرشحاً.', 'Clear filters': 'مسح المرشحات', 'Saved reports': 'التقارير المحفوظة', 'Only me': 'أنا فقط',
+}
+for (const [k, v] of Object.entries(DASH_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

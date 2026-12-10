@@ -205,6 +205,18 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Customise to open it in the report builder, add columns such as colour, size, substance or customer slab, and save it for the company.' },
     ] },
   ], terms: ['Transaction mode', 'POS'] },
+  'reports:my-dashboards': { purpose: 'Your own dashboards. Each widget shows one figure, trend, bar chart, share or top list from the books, for the period and branch you choose. Saved for you, for this company, in this browser.', steps: [
+    { title: 'Make a dashboard', clicks: [
+      { do: 'Click New dashboard, give it a name and pick a template (Sales overview, Profitability, Cash and receivables, Inventory) or Blank.', see: 'The dashboard opens with the template widgets, or empty.' },
+      { do: 'Click Edit dashboard, then Add widget.', see: 'A side panel with what to show, how to show it, the period, size and colour, and a live preview.' },
+      { do: 'Click Add to dashboard.', see: 'The widget is added at the end.' },
+    ] },
+    { title: 'Arrange and colour', clicks: [
+      { do: 'In Edit dashboard, use the up and down arrows on a widget to move it, and S, M or L to size it.', see: 'The layout changes at once and is kept.' },
+      { do: 'Click the pencil on a widget and pick a colour, or Metric colour to keep the report colours (sales blue, gross profit teal, cost violet).', see: 'The widget takes the colour.' },
+      { do: 'Click Done.', see: 'The editing buttons go away.' },
+    ] },
+  ], terms: ['Gross margin'] },
   'reports:report-hub': { purpose: 'Every report in eight business categories (Executive MIS, sales, profitability, purchasing, inventory, finance, HR, projects), with what each one answers. Find a report by name or purpose, star the ones you use and reopen recent ones.', steps: [
     { title: 'Find a report', clicks: [
       { do: 'Pick a category on the left (on a phone, tap a category to open it).', see: 'Its reports in the middle, each with one line on what it shows.' },

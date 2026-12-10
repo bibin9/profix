@@ -32,12 +32,14 @@ export function Delta({ value, good = true, points, label = 'vs previous' }: { v
   )
 }
 
-export function Kpi({ label, value, sub, icon, onClick, tone = 'teal', testid, delta, spark }: {
+export function Kpi({ label, value, sub, icon, onClick, tone = 'teal', testid, delta, spark, rich }: {
   label: string; value: string; sub: string; icon: React.ReactNode; onClick?: () => void; tone?: Tone; testid?: string
   delta?: React.ReactNode; spark?: number[]
+  /** A selected headline figure: a solid teal, violet, blue or navy widget with white text (report screens). */
+  rich?: 'teal' | 'violet' | 'blue' | 'navy'
 }) {
   return (
-    <button className={`kpi kpi-${tone}${onClick ? '' : ' kpi-static'}`} onClick={onClick} data-testid={testid} tabIndex={onClick ? undefined : -1}>
+    <button className={`kpi kpi-${tone}${onClick ? '' : ' kpi-static'}${rich ? ` kpi-rich kpi-rich-${rich}` : ''}`} onClick={onClick} data-testid={testid} tabIndex={onClick ? undefined : -1}>
       <span className="kpi-top"><span className="kpi-icon" aria-hidden>{icon}</span><span className="kpi-label">{t(label)}</span>{spark && <Spark values={spark} tone={tone} />}</span>
       <span className="kpi-value"><CountUp value={value} /></span>
       {delta && <span className="kpi-delta">{delta}</span>}

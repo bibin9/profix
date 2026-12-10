@@ -15,7 +15,6 @@ const ReportView = lazy(() => import('./reports/ReportView').then(m => ({ defaul
 import { reportById } from './reports/defs'
 const ReportBuilder = lazy(() => import('./reports/Builder').then(m => ({ default: m.ReportBuilder })))
 const ReportGroupPage = lazy(() => import('./reports/Builder').then(m => ({ default: m.ReportGroupPage })))
-const ReportLibrary = lazy(() => import('./reports/Builder').then(m => ({ default: m.ReportLibrary })))
 import { isReportGroup } from './lib/transactions'
 import { SalesReportsPage } from './reports/SalesReports'
 import { MisBoundary, MisLoading } from './reports/mis/shell'
@@ -23,6 +22,7 @@ import { MisBoundary, MisLoading } from './reports/mis/shell'
 const ReportHub = lazy(() => import('./reports/mis/ReportHub'))
 const ExecutiveMis = lazy(() => import('./reports/mis/ExecutiveMis'))
 const ProfitabilityPage = lazy(() => import('./reports/mis/Profitability'))
+const MyDashboards = lazy(() => import('./reports/dash/MyDashboards'))
 const SalesPerformancePage = lazy(() => import('./reports/SalesPerformance').then(m => ({ default: m.SalesPerformancePage })))
 import { ReportPrintHead, isReportPage } from './components/ReportShare'
 import { WORKSPACE_MODULES } from './pages/workspaceModules'
@@ -48,6 +48,7 @@ import { SERVER, loadStats } from './lib/server'
 import { accessBlock, ss } from './lib/tenants'
 import { companyHidesModule, companyHidesPage, editionHidesPage, editionName, industryLabel, serverLacksPage } from './lib/industry'
 import { WhatsAppPage } from './pages/WhatsApp'
+import './reports/rx/rx.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
@@ -94,6 +95,8 @@ function Main({ held }: { held?: boolean } = {}) {
   useEffect(() => { const x = route.module === 'masters' && route.page && route.page !== 'home' ? masterById(route.page) : undefined; if (x) navigate({ module: x.module, page: x.page }) }, [route, navigate])
   // the server's Dashboard is part of Home now: an old link or bookmark goes there, and the trail says Home (UX-015)
   useEffect(() => { if (SERVER && route.module === 'reports' && route.page === 'overview') navigate({ module: 'reports', page: 'home' }) }, [route, navigate])
+  // the Report Library is the one list of reports (10 Dec): an old All Reports link or bookmark opens it
+  useEffect(() => { if (route.module === 'reports' && route.page === 'library') navigate({ module: 'reports', page: 'report-hub' }) }, [route, navigate])
   let page: React.ReactNode
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
@@ -105,10 +108,11 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
   else if (route.module === 'reports') {
     const rp = route.page ?? defaultPage('reports')
-    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'report-hub', 'mis', 'profitability'].includes(rp))
+    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'report-hub', 'mis', 'profitability', 'my-dashboards'].includes(rp))
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
-      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'library' ? <ReportLibrary /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage />
-      : rp === 'report-hub' ? <MisBoundary><Suspense fallback={<MisLoading />}><ReportHub /></Suspense></MisBoundary> : rp === 'mis' ? <MisBoundary><Suspense fallback={<MisLoading />}><ExecutiveMis /></Suspense></MisBoundary> : rp === 'profitability' ? <MisBoundary><Suspense fallback={<MisLoading />}><ProfitabilityPage /></Suspense></MisBoundary>
+      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage />
+      : rp === 'my-dashboards' ? <MisBoundary><Suspense fallback={<MisLoading />}><MyDashboards /></Suspense></MisBoundary>
+      : rp === 'report-hub' || rp === 'library' ? <MisBoundary><Suspense fallback={<MisLoading />}><ReportHub /></Suspense></MisBoundary> : rp === 'mis' ? <MisBoundary><Suspense fallback={<MisLoading />}><ExecutiveMis /></Suspense></MisBoundary> : rp === 'profitability' ? <MisBoundary><Suspense fallback={<MisLoading />}><ProfitabilityPage /></Suspense></MisBoundary>
       : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
     // the home page: one box that searches everything, above the dashboard (8 Dec request)
     // on the server the role dashboard is part of Home, so an old Dashboard link opens Home (usability audit UX-015)
@@ -128,7 +132,7 @@ function Main({ held }: { held?: boolean } = {}) {
       <div className="workspace">
         {!mobile && prefs.navLayout === 'top' && <TopNav />}
         <Topbar onMenu={mobile ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
-        <main id="main" className="content" tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>{page}</Suspense></div></main>
+        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>{page}</Suspense></div></main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} />}
       <Drawers />

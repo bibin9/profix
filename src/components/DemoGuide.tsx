@@ -150,7 +150,7 @@ export function DemoGuide({ collapsed, nav }: { collapsed: boolean; nav?: boolea
       { label: 'End of service gratuity per employee', done: seen('hr', 'gratuity'), go: R('hr', 'gratuity') },
     ] },
     { id: 'reports', title: 'Reports & setup', minutes: 4, steps: [
-      { label: 'All reports: ERPNext’s standard reports by area', done: seen('reports', 'library'), go: R('reports', 'library') },
+      { label: 'Report library: every report by business question', done: seen('reports', 'report-hub') || seen('reports', 'library'), go: R('reports', 'report-hub') },
       { label: 'Open any list as a report: columns, filters, group, chart', done: seen('reports', 'builder'), go: R('crm', 'customers') },
       { label: 'Save a report for the whole company', done: grew('reports'), go: R('reports', 'builder') },
       { label: 'Approvals inbox and the audit log', done: seen('reports', 'approvals') && seen('settings', 'audit'), go: R('reports', 'approvals') },
