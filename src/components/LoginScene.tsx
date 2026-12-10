@@ -15,7 +15,7 @@ export function Logo3D({ height = 64 }: { height?: number }) {
 }
 
 /** A box drawn from three faces (top, front, side) on the tilted floor of the scene. Sizes are in px. */
-function Box({ x, y, w, d, h, tone, cls = '' }: { x: number; y: number; w: number; d: number; h: number; tone: 'teal' | 'violet' | 'blue' | 'amber'; cls?: string }) {
+export function Box({ x, y, w, d, h, tone, cls = '' }: { x: number; y: number; w: number; d: number; h: number; tone: 'teal' | 'violet' | 'blue' | 'amber'; cls?: string }) {
   const s = { ['--x' as string]: `${x}px`, ['--y' as string]: `${y}px`, ['--w' as string]: `${w}px`, ['--d' as string]: `${d}px`, ['--h' as string]: `${h}px` }
   return (
     <span className={`lv-box lv-${tone} ${cls}`} style={s} aria-hidden>

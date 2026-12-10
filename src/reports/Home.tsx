@@ -30,6 +30,8 @@ import { openMisView } from './mis/catalog'
 import { HOME_PERIODS, changeOf, loadedTime, periodRange, previousRange, salesIn, totals, type HomePeriod, type Scope, type Selection } from './home/data'
 import { clearLayout, kindDef, loadLayout, moveBy, normaliseLayout, saveLayout, starterLayout, type HomeLayout, type Size, type Starter, type ThemeId, type WidgetCfg } from './home/layout'
 import { SEL_LABEL } from './home/data'
+import { HomeScene } from './home/Home3D'
+import { useCardTilt, useHostTilt } from './home/tilt'
 import './home/home.css'
 
 /**
@@ -237,6 +239,9 @@ export function HomePage({ search }: { search?: ReactNode }) {
 
   /* ---------- edit mode: drag, keyboard moves, size and hide ---------- */
   const dragFrom = useRef<string | null>(null)
+  // visible 3D (10 Dec): the header picture turns toward the pointer, the headline cards lean toward it
+  const headRef = useRef<HTMLElement>(null), kpiRef = useRef<HTMLDivElement>(null)
+  useHostTilt(headRef); useCardTilt(kpiRef, board.length > 0)
   const setWidgets = (fn: (ws: WidgetCfg[]) => WidgetCfg[]) => setDraft(d => (d ? { ...d, widgets: fn(d.widgets) } : d))
   const editCtl = (cfg: WidgetCfg, i: number, n: number) => !editing ? undefined : {
     on: true, index: i, count: n,
@@ -284,7 +289,8 @@ export function HomePage({ search }: { search?: ReactNode }) {
 
   return (
     <div className={cx('overview home-page hd', editing && 'hd-editing')} data-testid="home-page">
-      <header className="hd-head" aria-label={tr('Home')}>
+      <header className="hd-head hd-has-scene" aria-label={tr('Home')} ref={headRef}>
+        <HomeScene />
         <div className="hd-head-main">
           <div className="hd-hello"><Greeting /><span className="hd-org" data-testid="home-org">{company}</span></div>
           <h1 className="hd-title">{tr('Home')}</h1>
@@ -319,7 +325,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
       {board.length > 0 && <section aria-labelledby="home-kpi-h" className="home-sec">
         <div className="hd-sec-head"><h2 id="home-kpi-h" className="home-h">{tr('At a glance')}</h2>
           {sel && <span className="hd-note" data-testid="home-kpi-note">{tr('These cards show the whole period and scope; the selection filters the charts below.')}</span>}</div>
-        <div className={`kpis home-kpis hd-kpis ${kpiCols}`} data-testid="home-kpis">{board.map((x, i) => <Fragment key={x.c.key}><KpiCard c={x.c} rich={i < 3} theme={(x.cfg.theme && x.cfg.theme !== 'auto' ? x.cfg.theme : i < 3 ? RICH[i] : x.c.tone === 'red' || x.c.tone === 'amber' ? 'amber' : x.c.tone === 'navy' ? 'navy' : x.c.tone === 'green' ? 'teal' : 'blue') as CardTheme} /></Fragment>)}</div>
+        <div className={`kpis home-kpis hd-kpis ${kpiCols}`} data-testid="home-kpis" ref={kpiRef}>{board.map((x, i) => <Fragment key={x.c.key}><KpiCard c={x.c} rich={i < 3} theme={(x.cfg.theme && x.cfg.theme !== 'auto' ? x.cfg.theme : i < 3 ? RICH[i] : x.c.tone === 'red' || x.c.tone === 'amber' ? 'amber' : x.c.tone === 'navy' ? 'navy' : x.c.tone === 'green' ? 'teal' : 'blue') as CardTheme} /></Fragment>)}</div>
       </section>}
 
       {(anyWidget || editing) && <section aria-labelledby="home-an-h" className="home-sec">
