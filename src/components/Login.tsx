@@ -3,7 +3,7 @@ import { AiBadge } from './AiBadge'
 import { ArrowRight, Boxes, Eye, EyeOff, Globe2, IdCard, Landmark, Lock, ShieldCheck, UserRound, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
-import { Art, LogoMark, Wordmark } from './Art'
+import { Art, Wordmark } from './Art'
 import { updateCompany } from '../lib/engine'
 import { COUNTRY_PACKS, countryOf, setCountry, type CountryId } from '../lib/country'
 import { EDITIONS, editionOf, industriesOf, industryDefaults, type IndustryId } from '../lib/industry'
@@ -12,6 +12,7 @@ import { EditionCompare } from './EditionCompare'
 import { useState } from 'react'
 import { PlayCircle } from 'lucide-react'
 import { LoginOrgBar, MultiCompanyPromo } from './Tenancy'
+import { Logo3D, LoginScene } from './LoginScene'
 
 const IND_AR: Record<IndustryId, string> = { trading: 'تجارة وتوزيع', retail: 'تجزئة', services: 'خدمات', manufacturing: 'تصنيع', contracting: 'مقاولات' }
 const IND_SHORT: Record<IndustryId, string> = { trading: 'Trading', retail: 'Retail', services: 'Services', manufacturing: 'Manufacturing', contracting: 'Contracting' }
@@ -126,12 +127,13 @@ export function ServerLogin() {
     setWait(false)
   }
   return (
-    <div className="login login-srv" data-testid="login">
+    <div className="login login-srv login-v2" data-testid="login">
       <section className="login-brand">
-        <div className="login-logo login-logo-lg" data-testid="login-logo"><Wordmark height={64} /></div>
+        <div className="login-logo login-logo-lg" data-testid="login-logo"><Logo3D height={64} /></div>
         <p className="login-tagline" data-testid="login-tagline">{ar ? <>أعمالك، <em>مُنجزة باحتراف.</em></> : <>Your business, <em>professionally fixed.</em></>}</p>
         <h1>{ar ? 'كل أعمالك في مكان واحد' : 'Your whole business, in one place.'}</h1>
         <ul className="login-chips-srv" aria-hidden>{(ar ? ['المخزون', 'المبيعات', 'المشتريات', 'المالية وضريبة القيمة المضافة'] : ['Inventory', 'Sales', 'Purchasing', 'Finance & VAT']).map(x => <li key={x}>{x}</li>)}</ul>
+        <LoginScene ar={ar} />
         <ul className="login-feats" aria-label={ar ? 'ما يقدمه PROfix' : 'What PROfix does'}>
           {([[Boxes, ar ? 'مخزون لكل فرع ومستودع' : 'Stock for every branch and store', ar ? 'استلام وصرف وتحويل لحظي' : 'Receive, issue and transfer in real time'],
             [Landmark, ar ? 'فواتير جاهزة لضريبة القيمة المضافة' : 'VAT-ready invoicing', ar ? 'المبيعات والمقبوضات والحسابات معًا' : 'Sales, receipts and accounts together'],
@@ -144,7 +146,7 @@ export function ServerLogin() {
       <section className="login-panel">
         <div className="login-top"><span /><button className="btn btn-ghost" onClick={() => setPrefs(p => ({ ...p, lang: ar ? 'en' : 'ar' }))} data-testid="login-lang"><Globe2 size={16} /> {ar ? 'English' : 'العربية'}</button></div>
         <form className="login-box" onSubmit={go} data-testid="server-login">
-          <div className="login-head"><span className="login-mark"><LogoMark size={40} /></span>
+          <div className="login-head"><span className="login-mark lv-mark" data-testid="login-card-logo"><Wordmark height={30} /></span>
             <div><h2>{change ? (ar ? 'اختر كلمة مرور جديدة' : 'Choose a new password') : ar ? 'تسجيل الدخول' : 'Sign in'}</h2>
               {!change && <p className="small muted">{ar ? 'مرحبًا بعودتك. أدخل بياناتك للمتابعة.' : 'Welcome back. Enter your details to continue.'}</p>}</div></div>
           {change ? <>
