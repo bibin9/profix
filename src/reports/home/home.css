@@ -322,3 +322,32 @@ html[dir='rtl'] .hd-head { background: radial-gradient(120% 140% at 0% 0%, rgba(
 .hd-panel { top: var(--top-h, 64px); }
 .top-layout .hd-panel { top: calc(54px + var(--top-h, 64px)); }
 .mobile-layout .hd-panel { top: 0; }
+
+/* ---------- visible 3D (10 Dec): CSS 3D only, the same language as the sign-in page ---------- */
+/* the header picture: PROfix standing in 3D over a small floor of stock and rising bars; it turns toward the pointer */
+.hd-head { --tx: 0; --ty: 0; }
+.hd-has-scene::after { display: none; }
+.hd-scene { position: absolute; z-index: 0; inset-inline-end: 8px; top: 16px; width: 320px; height: 300px; perspective: 1100px; pointer-events: none; transform: scale(.62); transform-origin: 100% 0; }
+html[dir='rtl'] .hd-scene { transform-origin: 0 0; }
+.hd-scene .lv-floor { border-color: rgba(255, 255, 255, .2); }
+.hd-scene-logo { position: absolute; z-index: 2; top: 0; inset-inline-start: -70px; color: #fff; --wm-accent: #5fe0dc; --lv-teal: #2bb3b1; }
+.hd-scene-logo .lv-logo3d-in { transform: rotateX(calc(var(--ty) * -14deg)) rotateY(calc(var(--tx) * 22deg)); }
+.hd-scene-logo .wordmark { direction: ltr; }
+.hd-head > .hd-head-main, .hd-head > .hd-actions { position: relative; z-index: 1; }
+@media (min-width: 1100px) { .hd-has-scene { padding-inline-end: 250px; min-height: 196px; } }
+@media (max-width: 1099px) { .hd-scene { display: none; } .hd-has-scene::after { display: block; } }
+@media (max-width: 980px) { .hd-has-scene::after { display: none; } }
+
+/* headline cards lean toward the pointer and catch a soft light where it is */
+.hd-kpis { perspective: 900px; }
+.hk { transform-style: preserve-3d; transition: transform .25s ease-out, box-shadow .25s ease-out; will-change: auto; }
+.hk.hk-tilting { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(6px); box-shadow: 0 18px 34px -12px rgba(17, 27, 50, .35); transition: transform .08s linear, box-shadow .2s ease-out; }
+.hk.hk-tilting::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background: radial-gradient(260px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 60%); mix-blend-mode: soft-light; }
+html.dark .hk.hk-tilting::before { background: radial-gradient(260px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 60%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hk, .hk.hk-tilting { transform: none !important; transition: none; }
+  .hd-scene .lv-stage, .hd-scene-logo .lv-logo3d-in { transform: none !important; transition: none; }
+}
+@media print { .hd-scene { display: none; } }

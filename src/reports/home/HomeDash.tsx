@@ -21,6 +21,7 @@ import { widgetTheme, SLICES } from '../rx/palette'
 import {
   SEL_LABEL, inventoryBy, lowStockRows, openInvoices, receivablesAgeing, salesBy, salesTrend, stockFlow,
   type Applied, type Range, type Scope, type SelDim, type Selection, type Slice,
+  AGE_BUCKETS,
 } from './data'
 import { kindDef, SIZE_LABEL, type Size, type WidgetCfg } from './layout'
 
@@ -223,7 +224,7 @@ function SalesBreakW(p: WP) {
         : single ? <div className="hw-single"><b>{r.rows[0].name}</b><span className="hw-big num">{money(r.rows[0].value)}</span><span className="muted">{tr('One branch is in scope. Choose All branches in the top bar to compare branches.')}</span></div>
         : table ? <DataTable testid={`${testid}-tbl`} caption={title} cols={[tr(SEL_LABEL[b.dim]), mLabel, tr('Share'), tr('Previous period'), ...(measure === 'net' ? [tr('Margin')] : [])]}
           rows={r.rows.map(s => ({ key: s.key, cells: [s.name, money(s.value), pct(s.share), s.prev != null ? money(s.prev) : '–', ...(measure === 'net' ? [pct(s.margin)] : [])], on: s.key === '__others' ? undefined : () => pick(s), sel: isSel(p, b.dim, s.key), open: source && s.key !== '__others' ? () => source(s) : undefined }))} />
-        : donut ? <Donut rows={r.rows} total={r.total} label={mLabel} tip={tip} pick={pick} isSel={s => isSel(p, b.dim, s.key)} anySel={p.sel?.dim === b.dim} testid={testid} />
+        : donut && r.rows.every(s => s.value >= 0) ? <Donut rows={r.rows} total={r.total} label={mLabel} tip={tip} pick={pick} isSel={s => isSel(p, b.dim, s.key)} anySel={p.sel?.dim === b.dim} testid={testid} />
         : <RankBars rows={r.rows} color={color} tip={tip} pick={pick} isSel={s => isSel(p, b.dim, s.key)} dim={s => dimmed(p, b.dim, s.key)} open={source} testid={testid} small={p.cfg.size === 's'} />}
     </Frame>
   )
@@ -258,7 +259,7 @@ function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: {
 }
 
 /** A donut with the total in the middle and a legend of buttons with each slice's value and share. */
-function Donut({ rows, total, label, tip, pick, isSel, anySel, testid }: { rows: Slice[]; total: number; label: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; anySel: boolean; testid: string }) {
+function Donut({ rows, total, label, tip, pick, isSel, anySel, testid, colors = SLICES }: { rows: Slice[]; total: number; label: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; anySel: boolean; testid: string; colors?: readonly string[] }) {
   const [hover, setHover] = useState<Slice | null>(null)
   const [others, setOthers] = useState(false)
   const shown = hover ?? rows.find(isSel) ?? null
@@ -270,7 +271,7 @@ function Donut({ rows, total, label, tip, pick, isSel, anySel, testid }: { rows:
             <Tooltip content={tip} />
             <Pie data={rows} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="92%" paddingAngle={1.5} stroke="var(--hd-card)" strokeWidth={2} isAnimationActive={chartAnim()}
               onMouseEnter={(d: { payload?: Slice }) => setHover(d.payload ?? null)} onMouseLeave={() => setHover(null)} onClick={(d: { payload?: Slice }) => d.payload && (d.payload.key === '__others' ? setOthers(o => !o) : pick(d.payload))} cursor="pointer">
-              {rows.map((s, i) => <Cell key={s.key} fill={s.key === '__others' ? '#9AA8BC' : SLICES[i % SLICES.length]} fillOpacity={anySel && !isSel(s) ? 0.35 : 1} />)}
+              {rows.map((s, i) => <Cell key={s.key} fill={s.key === '__others' ? '#9AA8BC' : colors[i % colors.length]} fillOpacity={anySel && !isSel(s) ? 0.35 : 1} />)}
             </Pie>
           </PieChart>
         </ResponsiveContainer>
@@ -284,7 +285,7 @@ function Donut({ rows, total, label, tip, pick, isSel, anySel, testid }: { rows:
         {rows.map((s, i) => <li key={s.key}>
           <button type="button" className={cx('hw-leg', isSel(s) && 'on', anySel && !isSel(s) && 'off')} aria-pressed={s.key === '__others' ? others : isSel(s)} onClick={() => s.key === '__others' ? setOthers(o => !o) : pick(s)}
             onMouseEnter={() => setHover(s)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(s)} onBlur={() => setHover(null)} data-testid={`${testid}-leg-${s.key}`}>
-            <i style={{ background: s.key === '__others' ? '#9AA8BC' : SLICES[i % SLICES.length] }} aria-hidden /><span className="hw-leg-name">{s.name}</span>
+            <i style={{ background: s.key === '__others' ? '#9AA8BC' : colors[i % colors.length] }} aria-hidden /><span className="hw-leg-name">{s.name}</span>
             <span className="hw-leg-val num">{short(s.value)}</span><span className="hw-leg-pct num">{pct(s.share, 0)}</span>
             {s.key === '__others' && (others ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />)}
           </button>
@@ -295,11 +296,13 @@ function Donut({ rows, total, label, tip, pick, isSel, anySel, testid }: { rows:
   )
 }
 
-/* Receivables by days past due: ordered bars. */
+/* Receivables by days past due: ordered bars, or a donut of how the money owed splits by age. */
 function AgeW(p: WP) {
   const goReport = useGoReport()
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const r = useMemo(() => receivablesAgeing(p.scope, p.sel), [p.scope, p.sel])
+  const slices = useMemo(() => r.rows.filter(d => d.value > 0.004).map((d): Slice => ({ key: d.name, name: tr(d.name), value: d.value, net: d.value, gp: 0, margin: null, share: d.share, prev: null, count: d.count })), [r])
+  const lateColor = (name: string) => C.late[AGE_BUCKETS.indexOf(name as typeof AGE_BUCKETS[number])] ?? '#9AA8BC'
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
   const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.rows[number] | undefined : undefined
     return d ? <TipBox title={d.name} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }
@@ -308,6 +311,10 @@ function AgeW(p: WP) {
       tools={<><ViewToggle table={table} set={setTable} testid="hw-ar-age" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ar-age" /></>}>
       {r.total <= 0.004 ? <Empty kind="zero">{tr('Nothing is owed by customers today. Every invoice in this scope is paid.')}</Empty> : table
         ? <DataTable testid="hw-ar-age-tbl" caption={tr('Receivables ageing')} cols={[tr('Days past due'), tr('Balance'), tr('Share'), tr('Invoices')]} rows={r.rows.map(d => ({ key: d.name, cells: [tr(d.name), money(d.value), pct(d.share), String(d.count)] }))} />
+        : p.cfg.viz === 'donut'
+        ? <Donut rows={slices} total={r.total} label={tr('Owed')} tip={({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as Slice | undefined : undefined
+            return d ? <TipBox title={d.name} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }}
+            pick={go} isSel={() => false} anySel={false} testid="hw-ar-age" colors={slices.map(x => lateColor(x.key))} />
         : <div className="hw-chart" style={{ height: 210 }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={r.rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} accessibilityLayer>

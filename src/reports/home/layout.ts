@@ -14,12 +14,12 @@ export type Need = 'sales' | 'finance' | 'stockValue' | 'stock' | 'reports' | 'n
 export interface KindDef { kind: WidgetKind; title: string; what: string; viz: Viz[]; size: Size; need: Need; measure?: boolean; dims?: string[]; panel: 'lavender' | 'teal' | 'blue' }
 export const KINDS: KindDef[] = [
   { kind: 'trend', title: 'Sales and gross profit trend', what: 'Net sales and gross profit by month, with the margin, for the last twelve months.', viz: ['combo', 'line', 'table'], size: 'l', need: 'sales', panel: 'blue' },
-  { kind: 'branch', title: 'Branch performance', what: 'Net sales or gross profit by branch, largest first.', viz: ['bar', 'table'], size: 's', need: 'sales', measure: true, panel: 'blue' },
+  { kind: 'branch', title: 'Branch performance', what: 'Net sales or gross profit by branch, largest first.', viz: ['bar', 'donut', 'table'], size: 's', need: 'sales', measure: true, panel: 'blue' },
   { kind: 'category', title: 'Sales by category', what: 'How net sales or gross profit split across product categories.', viz: ['donut', 'bar', 'table'], size: 's', need: 'sales', measure: true, panel: 'lavender' },
   { kind: 'channel', title: 'Sales channel mix', what: 'Direct invoices, point of sale, project and service billing.', viz: ['donut', 'bar', 'table'], size: 's', need: 'sales', measure: true, panel: 'lavender' },
   { kind: 'customers', title: 'Top customers', what: 'The customers with the most net sales or gross profit.', viz: ['bar', 'table'], size: 'm', need: 'sales', measure: true, panel: 'teal' },
   { kind: 'products', title: 'Top products', what: 'The items with the most net sales or gross profit.', viz: ['bar', 'table'], size: 'm', need: 'sales', measure: true, panel: 'teal' },
-  { kind: 'ar-age', title: 'Receivables ageing', what: 'Unpaid customer invoices today by days past due.', viz: ['bar', 'table'], size: 's', need: 'finance', panel: 'lavender' },
+  { kind: 'ar-age', title: 'Receivables ageing', what: 'Unpaid customer invoices today by days past due.', viz: ['bar', 'donut', 'table'], size: 's', need: 'finance', panel: 'lavender' },
   { kind: 'inventory', title: 'Inventory value', what: 'Stock on hand today at average cost, by warehouse or category.', viz: ['bar', 'donut', 'table'], size: 'm', need: 'stockValue', dims: ['warehouse', 'category'], panel: 'teal' },
   { kind: 'stock-flow', title: 'Stock received and issued', what: 'Value at cost of goods received and issued each month, with transfers.', viz: ['bar', 'table'], size: 'm', need: 'stock', panel: 'blue' },
   { kind: 'attention', title: 'Needs attention', what: 'Overdue invoices, low stock, approvals, orders to receive and what falls due soon.', viz: ['list'], size: 's', need: 'none', panel: 'blue' },
@@ -49,9 +49,10 @@ export const KPI_ORDER: Record<Starter, string[]> = {
 }
 const w = (kind: WidgetKind, o: Partial<WidgetCfg> = {}): WidgetCfg => ({ id: kind, kind, size: kindDef(kind)!.size, viz: kindDef(kind)!.viz[0], theme: 'auto', ...o })
 export const STARTER_WIDGETS: Record<Starter, WidgetCfg[]> = {
-  owner: [w('trend'), w('attention'), w('category'), w('branch'), w('ar-age'), w('customers'), w('products'), w('inventory'), w('stock-flow'), w('classic')],
-  finance: [w('trend'), w('attention'), w('ar-age'), w('branch'), w('category'), w('customers', { measure: 'gp' }), w('inventory', { dim: 'category' }), w('classic')],
-  sales: [w('trend'), w('attention'), w('category'), w('branch'), w('customers'), w('products'), w('classic')],
+  // pie charts (donuts) where the figure is a whole that splits into parts: sales by category, money owed by age, stock value by category (10 Dec)
+  owner: [w('trend'), w('attention'), w('category'), w('branch'), w('ar-age', { viz: 'donut' }), w('customers'), w('products'), w('inventory', { dim: 'category', viz: 'donut' }), w('stock-flow'), w('classic')],
+  finance: [w('trend'), w('attention'), w('ar-age', { viz: 'donut' }), w('branch'), w('category'), w('customers', { measure: 'gp' }), w('inventory', { dim: 'category', viz: 'donut' }), w('classic')],
+  sales: [w('trend'), w('attention'), w('category'), w('branch', { viz: 'donut' }), w('customers'), w('products'), w('classic')],
   warehouse: [w('inventory', { size: 'l' }), w('attention'), w('stock-flow'), w('inventory', { id: 'inventory-cat', dim: 'category', viz: 'donut' }), w('classic')],
   hr: [w('attention', { size: 'm' }), w('classic')],
 }

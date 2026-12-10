@@ -64,6 +64,22 @@ test('Owner: a colourful header, labelled cards, a dominant trend and the old bo
   await expect(page.getByTestId('home-kpi-sales')).toContainText('gross profit')
   // widgets the owner may see; the role dashboard is still part of Home
   for (const w of ['hw-trend', 'hw-attention', 'hw-category', 'hw-branch', 'hw-ar-age', 'hw-customers', 'hw-products', 'hw-inventory', 'hw-stock-flow', 'home-dash']) await expect(page.getByTestId(w)).toBeVisible()
+  // pie charts where a whole splits into parts: sales by category, money owed by age, stock value by category
+  for (const w of ['hw-category', 'hw-ar-age', 'hw-inventory']) await expect(page.getByTestId(`${w}-donut`)).toBeVisible()
+  // visible 3D: the header picture, and a card that leans toward the pointer
+  await expect(page.getByTestId('home-scene')).toBeVisible()
+  // the tests run with reduced motion: then nothing moves
+  let kb = (await page.getByTestId('home-kpi-sales').boundingBox())!
+  await page.mouse.move(kb.x + kb.width * 0.8, kb.y + kb.height * 0.3); await page.waitForTimeout(200)
+  await expect(page.getByTestId('home-kpi-sales')).not.toHaveClass(/hk-tilting/)
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await expect(page.getByTestId('home-kpis')).toBeVisible()
+  kb = (await page.getByTestId('home-kpi-sales').boundingBox())!
+  await page.mouse.move(kb.x + kb.width * 0.5, kb.y + kb.height * 0.5); await page.mouse.move(kb.x + kb.width * 0.8, kb.y + kb.height * 0.3, { steps: 3 })
+  await expect(page.getByTestId('home-kpi-sales')).toHaveClass(/hk-tilting/)
+  await shot(page, 'hd-13-3d-header-and-tilted-card')
+  await page.mouse.move(5, 5)
+  await expect(page.getByTestId('home-kpi-sales')).not.toHaveClass(/hk-tilting/)
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await expect(page.getByTestId('home-kpis')).toBeVisible()
   await page.waitForTimeout(600)
   await shot(page, 'hd-01-owner-desktop', true)
   await shot(page, 'hd-01b-owner-desktop-fold')
@@ -233,6 +249,7 @@ test('phone: one column, readable, tap to select, no sideways scroll; dark mode 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   const a = (await page.getByTestId('hw-category').boundingBox())!, b = (await page.getByTestId('hw-branch').boundingBox())!
   expect(Math.abs(a.width - b.width)).toBeLessThan(2) // stacked, full width each
+  await expect(page.getByTestId('home-scene')).toBeHidden() // the picture is for wide screens; touch screens get no tilt
   await shot(page, 'hd-09-owner-phone', true)
   await page.getByTestId('hw-category').locator('.hw-leg').first().tap()
   await expect(page.getByTestId('home-selection')).toBeVisible()
