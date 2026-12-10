@@ -981,9 +981,11 @@ test('inactive item and customer: switched off from their own screen, gone from 
 })
 
 async function openReport(page: import('@playwright/test').Page, name: string) {
+  // the old All Reports list became the Report Library on 10 Dec (its address opens the Library): search there and open the report by its name
   await page.goto('/#/reports/library')
-  await page.getByTestId('lib-search').fill(name)
-  await page.getByTestId(`lib-${name}`).click()
+  await page.getByTestId('hub-search').fill(name)
+  const exact = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`)
+  await page.getByTestId('hub-panel').locator('.hub-open').filter({ has: page.locator('b', { hasText: exact }) }).first().click()
 }
 
 test('sales reports on the server: the manager sets up a salesman with an area and targets; the salesman sells; reports group by salesman, business type, brand, cash or credit, and show receipts; the sales role cannot set targets', async ({ page }) => {
