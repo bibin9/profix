@@ -150,7 +150,9 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
       <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >
         <header className="drawer-head">
-          {drawers.length > 1 && <button className="icon-btn" onClick={closeDrawer} aria-label="Back"><ChevronLeft size={20} /></button>}
+          {/* Back on every panel (10 Dec request): over another panel it returns to that one; a panel opened from a
+              screen returns to the screen. A small "+ New" popup alone keeps just its Cancel and Close. */}
+          {(drawers.length > 1 || !quick) && <button className="icon-btn drawer-back" onClick={closeDrawer} aria-label="Back" title={drawers.length > 1 ? 'Back to the previous panel' : 'Back to the screen'} data-testid="drawer-back"><ChevronLeft size={20} /><span>{t('Back')}</span></button>}
           <div className="drawer-titles">
             <h2>{title}</h2>
             {subtitle && <div className="drawer-sub">{subtitle}</div>}

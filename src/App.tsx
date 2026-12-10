@@ -1,6 +1,7 @@
 import { HelpPage } from './components/Help'
-import { AppProvider, useApp } from './lib/store'
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { AppProvider, useApp, type Route } from './lib/store'
+import { replaceScreen } from './lib/backTrail'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia, GlobalSearch } from './Shell'
 import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
@@ -91,12 +92,15 @@ function Main({ held }: { held?: boolean } = {}) {
   useEffect(() => { const w = ss.get('qanat.welcome'); if (w) { ss.remove('qanat.welcome'); toast('ok', `Welcome to ${w}. Its books are completely separate from your other companies.`) } }, [toast])
   const vk = `v:${route.module}:${route.page ?? defaultPage(route.module)}`
   useEffect(() => { markDemo(vk) }, [vk, markDemo])
+  // an old address that only leads to another screen is replaced by it, in the browser's history and in Back's list,
+  // so Back and the browser's back skip it instead of being sent forward again (10 Dec, Back on every screen)
+  const redirect = useCallback((r: Route) => { const h = `#/${r.module}${r.page ? '/' + r.page : ''}`; replaceScreen(h); navigate(r) }, [navigate])
   // an old or typed address such as #/masters/items opens the screen at its own module's address
-  useEffect(() => { const x = route.module === 'masters' && route.page && route.page !== 'home' ? masterById(route.page) : undefined; if (x) navigate({ module: x.module, page: x.page }) }, [route, navigate])
+  useEffect(() => { const x = route.module === 'masters' && route.page && route.page !== 'home' ? masterById(route.page) : undefined; if (x) redirect({ module: x.module, page: x.page }) }, [route, redirect])
   // the server's Dashboard is part of Home now: an old link or bookmark goes there, and the trail says Home (UX-015)
-  useEffect(() => { if (SERVER && route.module === 'reports' && route.page === 'overview') navigate({ module: 'reports', page: 'home' }) }, [route, navigate])
+  useEffect(() => { if (SERVER && route.module === 'reports' && route.page === 'overview') redirect({ module: 'reports', page: 'home' }) }, [route, redirect])
   // the Report Library is the one list of reports (10 Dec): an old All Reports link or bookmark opens it
-  useEffect(() => { if (route.module === 'reports' && route.page === 'library') navigate({ module: 'reports', page: 'report-hub' }) }, [route, navigate])
+  useEffect(() => { if (route.module === 'reports' && route.page === 'library') redirect({ module: 'reports', page: 'report-hub' }) }, [route, redirect])
   let page: React.ReactNode
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false

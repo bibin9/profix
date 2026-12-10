@@ -2326,7 +2326,8 @@ test('masters: one menu for master data; add a customer and an item from inside 
   // Open shows the customer's record on top, and Back returns to the order as it was
   await page.getByTestId('so-customer-open').click()
   await expect(page.getByRole('dialog').getByRole('heading', { name: /Marina Lights Trading/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Back' }).click()
+  // the panel's own Back (the screen behind has a Back of its own since 10 Dec)
+  await page.getByRole('dialog').getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByRole('dialog').locator('.line-table')).toContainText('LED-NEW-01')
   await shot(page, `181-quick-create-${info.project.name}`)
 })

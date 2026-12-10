@@ -1,3 +1,4 @@
+import { clearTrail } from './backTrail'
 import { applyTheme, resolveTheme } from './theme'
 import { setLang } from './i18n'
 import { companyHidesModule, companyHidesPage } from './industry'
@@ -353,7 +354,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ss.set('qanat.auth', userId)
     setPrefsState(p => ({ ...p, currentUser: userId, branch: !u || u.branches === 'all' ? p.defaultBranch : u.branches[0], warehouse: 'all' }))
     setSignedIn(true); setDrawers([])
-    const h = '#/reports'; if (location.hash !== h) location.hash = h
+    const h = '#/reports'; clearTrail(h); if (location.hash !== h) location.hash = h
     setRoute({ module: 'reports' })
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, prefs.tourDone])
@@ -391,6 +392,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSignedIn(true); setDrawers([])
       // back to the page the link asked for, else Reports
       const h = asked.current ?? '#/reports'; asked.current = null
+      clearTrail(h)
       if (location.hash !== h) location.hash = h
       setRoute(parseHash('reports'))
       return true

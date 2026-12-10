@@ -3,7 +3,7 @@ import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Database, LayoutGrid, BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X } from 'lucide-react'
+import { Database, LayoutGrid, BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
@@ -17,6 +17,7 @@ import { TRANSACTIONS, REPORT_GROUPS, TX_GROUPS } from './lib/transactions'
 import type { Route } from './lib/store'
 import { findItem } from './drawers/common'
 import { t } from './lib/i18n'
+import { clearTrail, goBack, previousScreen, useBackTrail } from './lib/backTrail'
 import { RecentButton, useRecordRecent } from './components/Recent'
 import { LogoMark, Wordmark } from './components/Art'
 import { DemoGuide } from './components/DemoGuide'
@@ -814,6 +815,39 @@ export function TopNav() {
 }
 
 /** Location trail above each page: Group › Module › Page. */
+/** Back, at the start of every screen's top line (10 Dec request): returns to the screen the user came from, or,
+ *  on the first screen of the tab, one level up (a master list to Masters, an entry list to its Transactions area,
+ *  a module screen to the module's home, a module home to Home). Not shown on Home when there is nowhere to go back to. */
+function PageBack() {
+  const { route, navigate, pagesOf, defaultPage } = useApp()
+  useBackTrail()
+  const pid = route.page ?? defaultPage(route.module)
+  const prev = previousScreen()
+  const nameOf = (h: string) => {
+    const [mo, pg] = h.replace(/^#\/?/, '').split('/')
+    const m = MODULES.find(x => x.id === mo)
+    if (!m) return ''
+    const p = pg ?? defaultPage(m.id)
+    if (m.id === 'reports' && p === 'home') return 'Home'
+    const mx = masterOf(m.id, p)
+    if (mx) return mx.label
+    const pg2 = pagesOf(m.id).find(x => x.id === p) ?? m.pages.find(x => x.id === p)
+    return pg2 && p !== defaultPage(m.id) ? pg2.label : m.label
+  }
+  // one level up, when this is the first screen of the tab
+  const tx = TRANSACTIONS.find(x => x.module === route.module && x.page === pid)
+  const up: Route | null = route.module === 'reports' && pid === 'home' ? null
+    : masterOf(route.module, pid) ? { module: 'masters' }
+    : tx && route.module !== 'transactions' ? { module: 'transactions', page: tx.group }
+    : pid !== defaultPage(route.module) ? { module: route.module }
+    : { module: 'reports' }
+  if (!prev && !up) return null
+  const target = prev ? nameOf(prev) : up ? nameOf(`#/${up.module}${up.page ? '/' + up.page : ''}`) : ''
+  const label = target ? `${t('Back to')} ${t(target)}` : t('Back')
+  return <button type="button" className="page-back" onClick={() => { if (!goBack() && up) { clearTrail(`#/${up.module}${up.page ? '/' + up.page : ''}`); navigate(up) } }} title={label} aria-label={t('Back')} aria-description={label} data-testid="page-back" data-to={target}>
+    <ArrowLeft size={15} aria-hidden /> <span>{t('Back')}</span></button>
+}
+
 export function Breadcrumbs() {
   const { route, prefs, navigate, pagesOf, defaultPage } = useApp()
   const sec = prefs.sections.find(x => x.modules.includes(route.module))
@@ -824,6 +858,7 @@ export function Breadcrumbs() {
   const tx = TRANSACTIONS.find(x => x.module === route.module && x.page === pid)
   if (mx) return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+      <PageBack />
       <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
       <ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters' })}>{t('Masters')}</button>
       <ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(mx.label)}</b></span>
@@ -832,6 +867,7 @@ export function Breadcrumbs() {
   )
   return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+      <PageBack />
       <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
       {prefs.menu === 'full' ? sec && sec.modules.length > 1 && <><ChevronRight size={13} aria-hidden /><span>{t(sec.label)}</span></>
         // the four-menu layout has no "Operations" or "Finance & Relationships" menu: the trail names the menu the screen
