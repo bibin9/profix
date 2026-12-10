@@ -2712,3 +2712,50 @@ html[dir="rtl"] .page-back svg { transform: scaleX(-1); }
 /* a side panel's Back: the arrow is labelled, so it reads as Back and not as a stray icon */
 .drawer-head .drawer-back { display: inline-flex; align-items: center; gap: 4px; width: auto; padding: 0 10px 0 6px; font-weight: 600; font-size: 13px; color: var(--teal-2); }
 html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
+
+
+/* ---------- phones, 10 Dec mobile check (iPhone 375/390/430, Android 360/412): nothing is cut off at the right edge ----------
+   A one-column "1fr" grid grows to the widest thing inside it (a table, a long name), so cards and document panels ran off the
+   screen and were cut. On a phone every one-column layout is minmax(0, 1fr): the card stays on screen and a wide table scrolls
+   inside its own card. */
+@media (max-width: 760px) {
+  .mobile-layout .ov-grid, .mobile-layout .ins-grid, .mobile-layout .doc-grid, .mobile-layout .two-col, .mobile-layout .fin-stats,
+  .mobile-layout .rec-grid, .mobile-layout .doc-chips, .mobile-layout .ps-cols, .mobile-layout .kanban,
+  .soa-layout, .report-top, .report-top.with-pie, .sp-with-pie, .rb, .rb-design, .ws-body, .portal-layout, .est-grid, .pos-grid,
+  .doc-read, .takeoff-body, .help-layout, .rem-steps, .ms-two, .org-top, .admin-body, .admin-body.with-detail, .ipick-grid,
+  .paper-head, .paper-foot, .sp-grid, .wa-detail, .profile-grid, .mis-work, .hub, .edition-row, .login { grid-template-columns: minmax(0, 1fr) !important; }
+  .report-top.with-pie > .extra-card { grid-column: auto; }
+  .doc-grid > *, .soa-layout > *, .report-top > *, .profile-grid > *, .mis-work > *, .hub > *, .pos-grid > *, .portal-layout > *, .sp-grid > * { min-width: 0; }
+  /* a wide table scrolls sideways inside its own card instead of being cut by it */
+  .table-card, .card:has(> table.dt), .card:has(> .dt-wrap), .drawer .card:has(table) { overflow-x: auto; }
+  .card > table.dt:not(.line-cards), .drawer section.card > table.dt, table.dt.line-table:not(.line-cards) { display: block; max-width: 100%; overflow-x: auto; }
+  /* a chart with side margins inside its card keeps to the card (it was set to the full card width plus the margins) */
+  .content .card > .recharts-responsive-container { width: auto !important; }
+  .sp-podium { overflow-x: auto; }
+  /* order steps on a new order: one per row on a phone, also when there are four (the strip sets its own columns) */
+  .flow-strip ol { grid-template-columns: minmax(0, 1fr) !important; }
+  /* a dropdown or field never runs past its panel */
+  .drawer select, .drawer input:not([type=checkbox]):not([type=radio]), .info-note select { max-width: 100%; }
+  /* every table in a panel or on a screen scrolls sideways inside its own box (phone card lists and line cards are unchanged) */
+  .drawer table.dt:not(.line-cards), .content table.dt.jv-table:not(.line-cards) { display: block; max-width: 100%; overflow-x: auto; }
+  /* MIS figures: the Balance tag wraps under the label instead of being cut by the card */
+  .mis-metric-top { flex-wrap: wrap; min-width: 0; }
+  .mis-metric-label { min-width: 0; }
+  /* Home figures: the small trend line goes under the number when the tile is narrow */
+  .hk-row { flex-wrap: wrap; min-width: 0; }
+  /* cards with a fixed minimum width fit a phone */
+  .branch-grid, .lib-grid, .grp-cards, .org-cards { grid-template-columns: minmax(0, 1fr); }
+  .wf-cards { grid-template-columns: minmax(0, 1fr); }
+  /* the location badge on a screen wraps instead of running past the edge */
+  .scope { white-space: normal; flex-wrap: wrap; max-width: 100%; row-gap: 0; }
+  .scope .scope-wh { max-width: 100%; white-space: normal; text-align: start; }
+  /* a document's steps (Issued, Delivered, Due, Paid): two per row, labels never overlap */
+  .doc-steps { flex-wrap: wrap; row-gap: 10px; }
+  .doc-steps li { flex: 1 1 45%; }
+  .doc-steps li:not(:last-child)::after { display: none; }
+  .ds-text { white-space: normal; min-width: 0; }
+  /* document panel: the record count ("Invoice 12 of 16") gives its room to the document number; the arrows stay */
+  .drawer-head .doc-pos { display: none; }
+  /* a document's facts read two per row instead of one long column */
+  .drawer .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
