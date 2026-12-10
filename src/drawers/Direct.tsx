@@ -7,6 +7,7 @@ import { ForeignPanel } from './Fx'
 import { fmtFx } from '../lib/currency'
 import { Drawer, Field, Section } from '../components/ui'
 import { Btn, Actions } from './common'
+import { Plus } from 'lucide-react'
 import { ACC, receiveFromCustomer } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
 import { returnable } from '../lib/buying'
@@ -15,9 +16,12 @@ import { fmtAED, fmtDate, round2, today } from '../lib/util'
 import { receiptOnServer } from '../lib/server'
 
 export function ReceiptNew({ customerId }: { customerId?: string }) {
-  const { idx, act, openDrawer, closeDrawer, busy, server, serverAct } = useApp()
+  const { idx, act, openDrawer, closeDrawer, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   const [cust, setCust] = useState(customerId ?? '')
+  // nothing to allocate (server): the branch the advance is held in, the one in view or the user's first
+  const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
   const [bank, setBank] = useState<string>(ACC.bank)
   const [date, setDate] = useState(today())
   const [ref, setRef] = useState('')
@@ -28,19 +32,22 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
   const selDue = round2(open.filter(i => ticked.includes(i.id)).reduce((s, i) => s + invoiceBalance(i), 0))
   const amount = Number(amt || (ticked.length ? selDue : owing))
   const withDue = d.customers.filter(c => d.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0.005))
+  // start at any stage (10 Dec, server): money from a customer with nothing due is kept as their advance, applied to their next invoice
+  const noDue = server ? d.customers.filter(c => !c.inactive && !withDue.includes(c)) : []
   const foreign = d.invoices.filter(i => i.customerId === cust && i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
   const saveOnServer = () => {
     // allocate to the ticked invoices (or all open ones), oldest first, as far as the amount goes
     let left = round2(amount); const allocations: { invoiceId: string; amount: number }[] = []
     for (const i of open.filter(i => !ticked.length || ticked.includes(i.id))) { if (left <= 0.005) break; const a = round2(Math.min(left, invoiceBalance(i))); allocations.push({ invoiceId: i.id, amount: a }); left = round2(left - a) }
-    void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(r => { if (r) closeDrawer() })
+    void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(r => { if (r) closeDrawer() })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (
     <Drawer wide title="New customer receipt" subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0)} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0) || !(amount > 0)} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setAmt('') }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setAmt('') }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {noDue.length > 0 && <optgroup label="Nothing due: kept as an advance">{noDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</select></Field>
         <Field label="Received into"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="rcpt-bank">{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
         <Field label="Amount (AED)" hint={cust ? `Owes ${fmtAED(owing)}` : undefined}><input type="number" min={0} step={0.01} value={amt} placeholder={String(ticked.length ? selDue : owing)} onChange={e => setAmt(e.target.value)} data-testid="rcpt-amount" /></Field>
@@ -50,7 +57,8 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
         {open.length ? <table className="dt" data-testid="rcpt-invoices"><thead><tr><th aria-label="Pick" /><th>Invoice</th><th>Date</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th></tr></thead>
           <tbody>{open.map(i => <tr key={i.id}><td><input type="checkbox" checked={ticked.includes(i.id)} onChange={e => setTicked(t => e.target.checked ? [...t, i.id] : t.filter(x => x !== i.id))} aria-label={`Receive against ${i.no}`} data-testid={`rcpt-tick-${i.no}`} /></td>
             <td>{i.no}</td><td>{fmtDate(i.date)}</td><td className={i.dueDate < today() ? 'neg' : ''}>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
-          : <p className="muted">Nothing due.</p>}
+          : <p className="muted" data-testid="rcpt-nothing-due">Nothing due.{server && ' The amount received is kept as the customer\'s advance and set against their next invoice.'}</p>}
+        {server && !open.length && myBranches.length > 1 && <div className="form-grid"><Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="rcpt-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field></div>}
         <p className="small muted">Tick invoices to receive against them; leave all unticked to settle the oldest first. Foreign-currency invoices are received from the invoice itself.</p>
       </Section>}
       {cust && foreign.length > 0 && <Section title={`Invoices in other currencies (${foreign.length})`}>
@@ -80,10 +88,12 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
   return (
     <Drawer wide title={title} subtitle={hint}>
       {/* start at any stage (9 Dec): the source document is optional */}
+      {/* 10 Dec: the way in without a source is a button of its own, first, not a link inside a note */}
       {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && <div className="info-note" data-testid="pick-without">
-        {kind === 'grn' ? 'Goods came with no purchase order?' : kind === 'prn' ? 'Goods going back that were not bought on a purchase order?' : 'Goods coming back that are not on an invoice here?'}{' '}
-        <button className="link" onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
-          {kind === 'grn' ? 'Receive without a purchase order' : kind === 'prn' ? 'Return without a purchase order' : 'Return without an invoice'}</button></div>}
+        <p style={{ margin: '0 0 8px' }}>{kind === 'grn' ? 'Goods came with no purchase order? Receive them straight away: choose the supplier and the items.' : kind === 'prn' ? 'Goods going back that were not bought on a purchase order? Choose the supplier and the items.' : 'Goods coming back that are not on an invoice here? Choose the customer and the items.'}</p>
+        <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
+          {kind === 'grn' ? 'Receive without a purchase order' : kind === 'prn' ? 'Return without a purchase order' : 'Return without an invoice'}</Btn></div>}
+      {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && <p className="small muted" data-testid="pick-or">{kind === 'srn' ? 'Or choose the invoice the goods were sold on (optional):' : kind === 'grn' ? 'Or choose the purchase order the goods came in on (optional):' : 'Or choose the purchase order whose goods go back (optional):'}</p>}
       <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{matched.length} to choose from{matched.length > shown.length ? ` · the newest ${shown.length} shown: type to find another` : ''}</span></div>
       {shown.length ? <table className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>Date</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>
         <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>

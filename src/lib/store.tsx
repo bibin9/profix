@@ -107,12 +107,12 @@ export interface Route { module: ModuleId; page?: string }
 export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string } | { kind: 'item-edit'; sku: string }
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
-  | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number } }
-  | { kind: 'so'; id: string } | { kind: 'so-new'; fromQuote?: string } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }
-  | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new' } | { kind: 'quote-new'; fromEnquiry?: string } | { kind: 'quote'; id: string }
+  | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }
+  | { kind: 'so'; id: string } | { kind: 'so-new'; fromQuote?: string; customerId?: string; amend?: string } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }
+  | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'quote-new'; fromEnquiry?: string; customerId?: string } | { kind: 'quote'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
   | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new'; pick?: string } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'salesman-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
-  | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string }
+  | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string }
   | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage' } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
   | { kind: 'wo'; id: string } | { kind: 'wo-new'; bomId?: string } | { kind: 'bom'; id: string } | { kind: 'bom-new' }
   | { kind: 'project'; id: string } | { kind: 'project-new' } | { kind: 'time-new'; projectId?: string } | { kind: 'service'; id: string } | { kind: 'service-new' }
@@ -120,7 +120,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'employee'; id: string } | { kind: 'leave-new'; empId?: string } | { kind: 'payroll'; id: string } | { kind: 'payslip'; runId: string; empId: string }
   | { kind: 'lead'; id: string } | { kind: 'lead-new'; id?: string } | { kind: 'activity-new'; id?: string; type?: import('./crm').ActivityType; related?: { kind: import('./crm').RelatedKind; id: string } }
   | { kind: 'invoice-new'; customerId?: string } | { kind: 'receipt-new'; customerId?: string } | { kind: 'doc-pick'; for: 'grn' | 'srn' | 'prn' }
-  | { kind: 'grn'; id: string } | { kind: 'grn-new' } | { kind: 'ret-direct'; for: 'prn' | 'srn' })
+  | { kind: 'grn'; id: string } | { kind: 'grn-new'; supplierId?: string } | { kind: 'ret-direct'; for: 'prn' | 'srn'; partyId?: string } | { kind: 'dn-new'; customerId?: string })
 
 export interface ReportState { filters: Omit<Filters, 'branch' | 'warehouse'>; columns: string[] | null; sort: SavedView['sort']; groupBy: string; viewId: string | null }
 export interface Toast { id: string; kind: 'ok' | 'err' | 'info'; text: string; /** when it was shown, ms */ at?: number }

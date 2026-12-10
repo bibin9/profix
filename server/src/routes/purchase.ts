@@ -394,6 +394,37 @@ export async function purchaseRoutes(app: FastifyInstance) {
     })
   })
 
+  /**
+   * Change a confirmed order before any goods are received (10 Dec): quantities and prices changed, items added, lines
+   * removed. It goes back to draft for the change and is issued again, in one transaction.
+   */
+  app.post('/purchase-orders/:id/amend', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'create')
+    const id = (req.params as { id: string }).id
+    const b = POIn.extend({ version: z.number().int().positive() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await readPO(tx, p.companyId, id)
+      if (!before || !canBranch(p, before.branchId)) throw notFound('Purchase order')
+      if (before.status !== 'open') throw conflict(before.status === 'draft' ? 'This order is still a draft: edit it.' : `A ${before.status.replace('_', ' ')} order cannot be changed.`)
+      if (before.lines.some(l => D(l.received).gt(0) || D(l.billed).gt(0)) || before.grns?.length) throw conflict('Goods have been received on this order. Add items on the goods receipt instead.')
+      const s = await supplier(tx, p.companyId, b.supplierId)
+      const w = await warehouse(tx, p.companyId, b.wh)
+      requireBranch(p, w.branchId)
+      const r = await tx.query(`UPDATE purchase_order SET status='draft', doc_date=$3, supplier_id=$4, wh=$5, branch_id=$6, expected_date=$7, supplier_ref=$8, notes=$9, version=version+1
+                                 WHERE company_id=$1 AND id=$2 AND status='open' AND version=$10`,
+        [p.companyId, id, b.date, s.id, w.id, w.branchId, b.expectedDate ?? null, b.supplierRef, b.notes, b.version])
+      if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
+      await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, id])
+      await writePOLines(tx, p, id, b, s.vat_treatment)
+      const fxc = await fxCols(tx, p.companyId, b.fx)
+      await tx.query(`UPDATE purchase_order SET currency=$3, fx_rate=$4, status='open', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, fxc[0], fxc[1]])
+      { const { grns: _g, ...was } = before; void _g; await audit(tx, p, 'amend', 'purchase_order', id, was, b, req.ip) }
+      const o = (await readPO(tx, p.companyId, id))!
+      return { ...o, actions: poActions(p, o) }
+    })
+  })
+
   /** Status changes that move no stock: confirm (draft to open), cancel (nothing received), close (stop waiting for the rest). */
   for (const [action, from, to] of [['confirm', ['draft'], 'open'], ['cancel', ['draft', 'open'], 'cancelled'], ['close', ['partly_received'], 'closed']] as const) {
     app.post(`/purchase-orders/:id/${action}`, async req => {

@@ -103,10 +103,10 @@ export function EnquiryView({ id }: { id: string }) {
   )
 }
 
-export function EnquiryNew() {
+export function EnquiryNew({ customerId }: { customerId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort()
-  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>({ customerId: '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
+  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>({ customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>([])
   const save = () => {
     if (server) return void serverAct(() => enquiryOnServer({ customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 })) }), r => `Enquiry ${r.docNo} recorded.`)
@@ -128,19 +128,19 @@ export function EnquiryNew() {
 }
 
 /** New quotation: start from an open enquiry, or quote straight away (an enquiry is recorded behind it so the sales funnel stays whole). */
-export function QuoteNew({ fromEnquiry }: { fromEnquiry?: string } = {}) {
+export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; customerId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   const att = usePendingFiles()
   // open enquiries can be quoted from here too, on the server as well (UAT 8 Dec); there a quotation still starts direct
   const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
-  const [mode, setMode] = useState<'enquiry' | 'direct'>(fromEnquiry || (open.length && !server) ? 'enquiry' : 'direct')
+  const [mode, setMode] = useState<'enquiry' | 'direct'>(fromEnquiry || (open.length && !server && !customerId) ? 'enquiry' : 'direct')
   const [enq, setEnqState] = useState(fromEnquiry ?? open[0]?.id ?? '')
   // on the server the enquiry's lines are a starting point (9 Dec): change quantities and prices, add items or remove
   // lines before the quotation is issued; the enquiry itself stays as it was
   const seed = (id: string): EditLine[] => (open.find(x => x.id === id)?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.uom ? { uom: l.uom } : {}) }))
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
-  const [f, setF] = useState({ customerId: '', source: 'Email' as EnquirySource, wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
+  const [f, setF] = useState({ customerId: customerId ?? '', source: 'Email' as EnquirySource, wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>([])
   const owner = user.name.split(' ')[0]
   const custOf = (m: 'enquiry' | 'direct', enqId: string, custId: string) => m === 'enquiry' ? idx.data.enquiries.find(x => x.id === enqId)?.customerId : custId

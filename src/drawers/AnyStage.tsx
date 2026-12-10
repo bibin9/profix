@@ -2,13 +2,13 @@
 // received that way, and returns to a supplier or from a customer without their order or invoice. Server mode only:
 // the demo keeps its documents-from-documents flow.
 import { useEffect, useState } from 'react'
-import { PackageCheck, Undo2, FileText } from 'lucide-react'
+import { PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Drawer, Field, Section, KV } from '../components/ui'
 import { Btn, LineEditor, Actions, type EditLine } from './common'
 import { MasterSelect } from '../components/MasterSelect'
 import { ProfileLink } from '../components/ProfileLink'
-import { api, goodsReceiptOnServer, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
+import { api, deliveryNoteOnServer, goodsReceiptOnServer, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 
@@ -34,10 +34,11 @@ function useMyStores() {
 }
 
 /** A goods receipt without a purchase order: the supplier, the store, and the items at their cost. */
-export function GRNNew() {
+export function GRNNew({ supplierId }: { supplierId?: string } = {}) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
-  const [sup, setSup] = useState('')
+  // raised from the supplier's screen (10 Dec): the supplier is filled in
+  const [sup, setSup] = useState(supplierId ?? '')
   const [wh, setWh] = useState(first)
   const [dn, setDn] = useState('')
   const [lines, setLines] = useState<EditLine[]>([])
@@ -105,10 +106,10 @@ export function GRNView({ id }: { id: string }) {
 }
 
 /** A return without its source document: to a supplier (no purchase order) or from a customer (no invoice). */
-export function DirectReturnNew({ kind }: { kind: 'prn' | 'srn' }) {
+export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyId?: string }) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
-  const [party, setParty] = useState('')
+  const [party, setParty] = useState(partyId ?? '')
   const [wh, setWh] = useState(first)
   const [reason, setReason] = useState('')
   const [lines, setLines] = useState<EditLine[]>([])
@@ -182,5 +183,41 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
       <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Create invoice</Btn></Actions>
     </Section>
+  )
+}
+
+/** A delivery note without a sales order (10 Dec): the customer, the store and the goods going out. The stock leaves at
+ *  cost now; an order is kept behind the note so the goods are invoiced from it later, in part if need be. */
+export function DNNew({ customerId }: { customerId?: string } = {}) {
+  const { idx, serverAct, openDrawer, busy } = useApp()
+  const { whs, first } = useMyStores()
+  const [cust, setCust] = useState(customerId ?? '')
+  const [wh, setWh] = useState(first)
+  const [date, setDate] = useState(today())
+  const [vehicle, setVehicle] = useState('')
+  const [ref, setRef] = useState('')
+  const [lines, setLines] = useState<EditLine[]>([])
+  const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
+  const stockLines = lines.filter(l => l.sku && l.qty > 0 && !idx.items.get(l.sku)?.kind)
+  const ready = !!cust && !!wh && stockLines.length > 0
+  const save = () => void serverAct(() => deliveryNoteOnServer({ customerId: cust, wh, date, vehicle, customerRef: ref, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount })) }),
+    r => `Delivery note ${r.docNo} posted: the goods left ${idx.whs.get(wh)?.name}. Invoice them from order ${r.soNo} when you are ready.`)
+    .then(r => { if (r) openDrawer({ kind: 'so', id: r.soId }, true) })
+  return (
+    <Drawer wide title="New delivery note without a sales order" subtitle="Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note."
+      footer={<Actions><Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Deliver goods</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Goods leave from" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="dn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="dn-date" /></Field>
+        <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder="Optional" data-testid="dn-vehicle" /></Field>
+        <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional, e.g. their PO number" data-testid="dn-ref" /></Field>
+      </div>
+      <Section title="Goods going out">
+        <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={it => it.price} />
+        <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      </Section>
+      <p className="muted small">Only stock items go on a delivery note. Services on the list are kept on the order and invoiced with the goods. The customer's credit limit applies.</p>
+    </Drawer>
   )
 }

@@ -173,7 +173,7 @@ function PurchaseOrders() {
       { key: 'status', label: 'Status', render: r => <>{<StatusBadge status={r.status} />} {r.overdue > 0 && <StatusBadge status="Overdue" />}</> }]} />
 }
 function GoodsReceipts() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, server } = useApp()
   const scope = useWhScope()
   const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => p.receipts.map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
     value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })))
@@ -182,7 +182,8 @@ function GoodsReceipts() {
       lines: g.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), value: g.lines.reduce((s, l) => s + l.value, 0) })))
     .sort((a, b) => b.date.localeCompare(a.date))
   return <ListPage title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._po ? { kind: 'po', id: r._po } : { kind: 'grn', id: r._id })}
-    actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
+    actions={<>{server && <Btn perm={['procurement', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'grn-new' })} data-testid="grn-direct">Receive without a PO</Btn>}
+      <Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn></>}
     cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
 }
 
@@ -228,13 +229,14 @@ function DemoSupplierQuotes() {
       { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 function PurchaseReturns() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, server } = useApp()
   const scope = useWhScope()
   const rows: Row[] = [...idx.data.purchaseReturns].reverse().filter(r => scope.has(r.wh)).map(r => ({
     _id: r.id, no: r.no, dn: r.debitNoteNo, date: r.date, po: idx.data.pos.find(p => p.id === r.poId)?.no, supplier: idx.suppliers.get(r.supplierId)?.name, reason: r.reason,
     lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), total: r.total, treatment: r.mode === 'debit-note' ? 'Set off against bill' : r.billId ? 'Deducted on bill' : 'Off next bill' }))
   return <ListPage title="Purchase Returns" sub="Goods sent back to suppliers, each with a debit note. Start one with New purchase return, or from the purchase order." rows={rows} onRow={r => openDrawer({ kind: 'prn', id: r._id })}
-    actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'prn' })} data-testid="prn-new">New purchase return</Btn>}
+    actions={<>{server && <Btn perm={['procurement', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'ret-direct', for: 'prn' })} data-testid="prn-direct">Return without a PO</Btn>}
+      <Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'prn' })} data-testid="prn-new">New purchase return</Btn></>}
     cols={[{ key: 'no', label: 'Return' }, { key: 'dn', label: 'Debit note' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'lines', label: 'Items' }, { key: 'reason', label: 'Reason' },
       { key: 'total', label: 'Debit note total', type: 'aed', total: true }, { key: 'treatment', label: 'Treatment' }]} />
 }
@@ -275,7 +277,7 @@ function Quotations() {
       { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 function SalesOrders() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, server } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || s.status === tab)).map(s => ({
@@ -283,7 +285,8 @@ function SalesOrders() {
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'] }}
-    actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn>}
+    actions={<>{server && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
+      <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn></>}
     cols={[{ key: 'no', label: 'Order' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 function Invoices() {

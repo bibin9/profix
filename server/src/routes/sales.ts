@@ -846,22 +846,16 @@ export async function salesRoutes(app: FastifyInstance) {
    * Confirm: checks the credit limit, then reserves stock in the order's warehouse (as much as is
    * available; the rest waits). Reserved stock cannot be transferred or sold to someone else.
    */
-  app.post('/sales-orders/:id/confirm', async req => {
-    const p = me(req)
-    const id = (req.params as { id: string }).id
-    // release: Finance or the Owner lets an order on credit hold through the credit limit, with the reason kept in the audit trail
-    const body = z.object({ riskReason: RiskZ.optional(), release: z.string().trim().min(5, 'Say why the credit hold is released (at least 5 characters).').max(300).optional() }).parse(req.body ?? {})
-    if (body.release && !can(p, 'finance', 'post')) throw forbidden('Only Finance or the Owner can release a credit hold.')
-    if (!body.release && !can(p, 'sales', 'create')) throw forbidden()
-    return withCompany(db, p.companyId, async tx => {
+  /** Confirm a draft order: the credit check, then stock reserved (as much as is free). Shared by Confirm and by Change order. */
+  async function confirmOrder(tx: Tx, p: Principal, id: string, body: { riskReason?: string; release?: string }, ip?: string) {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
       const claim = await tx.query(`UPDATE sales_order SET status='confirmed', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
       const c = await customer(tx, p.companyId, o.customerId)
-      if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, req.ip)
+      if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, ip)
       else await checkCredit(tx, p.companyId, c, D(o.total), id)
-      const risk = await checkRisk(tx, p, c, D(o.total), `sales order ${o.docNo}`, body.riskReason, req.ip)
+      const risk = await checkRisk(tx, p, c, D(o.total), `sales order ${o.docNo}`, body.riskReason, ip)
       const short: string[] = []
       for (const l of [...o.lines].sort(bySku)) {
         if (l.kind !== 'stock') continue
@@ -874,9 +868,48 @@ export async function salesRoutes(app: FastifyInstance) {
         await tx.query(`UPDATE sales_line SET reserved_qty=$4, back_ordered_qty=$5 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`,
           [p.companyId, id, l.lineNo, take.toFixed(4), D(l.qty).minus(take).toFixed(4)])
       }
-      await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, req.ip)
+      await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, ip)
       const after = (await readSO(tx, p.companyId, id))!
       return { ...after, actions: soActions(p, after), shortages: short, ...(risk ? { riskWarning: risk } : {}) }
+  }
+
+  app.post('/sales-orders/:id/confirm', async req => {
+    const p = me(req)
+    const id = (req.params as { id: string }).id
+    // release: Finance or the Owner lets an order on credit hold through the credit limit, with the reason kept in the audit trail
+    const body = z.object({ riskReason: RiskZ.optional(), release: z.string().trim().min(5, 'Say why the credit hold is released (at least 5 characters).').max(300).optional() }).parse(req.body ?? {})
+    if (body.release && !can(p, 'finance', 'post')) throw forbidden('Only Finance or the Owner can release a credit hold.')
+    if (!body.release && !can(p, 'sales', 'create')) throw forbidden()
+    return withCompany(db, p.companyId, async tx => {
+      return confirmOrder(tx, p, id, body, req.ip)
+    })
+  })
+
+  /**
+   * Change a confirmed order before anything has gone out or been invoiced (10 Dec): change quantities and prices, add
+   * items, remove lines. What it held is let go, the lines are replaced, and it is confirmed again (credit check and
+   * stock held afresh) in one transaction. The quotation it came from is not touched.
+   */
+  app.post('/sales-orders/:id/amend', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot change sales orders.')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, version: z.number().int().positive(), riskReason: RiskZ.optional() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const o = await readSO(tx, p.companyId, id)
+      if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
+      requireBranch(p, o.branchId)
+      if (o.status !== 'confirmed') throw conflict(`A ${o.status.replace('_', ' ')} order cannot be changed here.`)
+      if (o.lines.some(l => D(l.delivered).gt(0) || D(l.invoiced).gt(0))) throw conflict('Goods on this order have been delivered or invoiced. Add items on its invoice instead (Invoice with changes).')
+      const r = await tx.query(`UPDATE sales_order SET status='draft', version=version+1 WHERE company_id=$1 AND id=$2 AND status='confirmed' AND version=$3`, [p.companyId, id, b.version])
+      if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
+      await releaseReservations(tx, p.companyId, o)
+      const c = await customer(tx, p.companyId, o.customerId)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount)
+      await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
+      await writeLines(tx, p.companyId, 'so', id, priced)
+      await audit(tx, p, 'amend', 'sales_order', id, { lines: o.lines.map(l => ({ sku: l.sku, qty: l.qty, unitPrice: l.unitPrice })), total: o.total }, { lines: b.lines, total: priced.total.toFixed(2) }, req.ip)
+      return confirmOrder(tx, p, id, { riskReason: b.riskReason }, req.ip)
     })
   })
 
@@ -943,6 +976,38 @@ export async function salesRoutes(app: FastifyInstance) {
       const dn = await deliverOrder(tx, p, id, b, req.ip)
       const after = (await readSO(tx, p.companyId, id))!
       return { ...after, actions: soActions(p, after), delivery: { id: dn.id, docNo: dn.docNo }, journal: dn.journal }
+    })
+  })
+
+  /**
+   * Delivery note without a sales order (start at any stage, 10 Dec): the customer, the store and the goods. The goods
+   * go out at cost (Dr Cost of Goods Sold, Cr Inventory) exactly as an order's delivery note does. A confirmed order is
+   * recorded behind it in the same transaction, so the delivery can be invoiced later, in part if need be, from that
+   * order like any other. The credit limit applies to the value delivered, as it does when an order is confirmed.
+   */
+  app.post('/delivery-notes', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
+    const b = SOIn.extend({ vehicle: z.string().max(40).default(''), riskReason: RiskZ.optional() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const c = await customer(tx, p.companyId, b.customerId)
+      const w = await warehouse(tx, p.companyId, b.wh)
+      requireBranch(p, w.branchId)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount)
+      if (!priced.lines.some(l => l.stock)) throw badRequest('A delivery note carries stock items. For services only, raise an invoice.')
+      await checkCredit(tx, p.companyId, c, priced.total)
+      const risk = await checkRisk(tx, p, c, priced.total, 'delivery note', b.riskReason, req.ip)
+      const id = randomUUID()
+      const soNo = await nextDocNo(tx, p.companyId, 'SO', b.date)
+      await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, customer_ref, notes, created_by, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'confirmed')`,
+        [p.companyId, id, soNo, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes || 'Recorded with a delivery note raised without a sales order.', p.userId])
+      await writeLines(tx, p.companyId, 'so', id, priced)
+      await tagFx(tx, 'sales_order', p.companyId, id, await fxCols(tx, p.companyId, b.fx))
+      await audit(tx, p, 'create', 'sales_order', id, null, { docNo: soNo, customerId: c.id, total: priced.total.toFixed(2), withDeliveryNote: true }, req.ip)
+      const o = (await readSO(tx, p.companyId, id))!
+      const dn = await deliverOrder(tx, p, id, { date: b.date, vehicle: b.vehicle, lines: o.lines.filter(l => l.kind === 'stock').map(l => ({ lineNo: l.lineNo, qty: D(l.qty) })) }, req.ip)
+      const after = (await readSO(tx, p.companyId, id))!
+      return { id: dn.id, docNo: dn.docNo, journal: dn.journal, soId: id, soNo, order: { ...after, actions: soActions(p, after) }, ...(risk ? { riskWarning: risk } : {}) }
     })
   })
 

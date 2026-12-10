@@ -3,6 +3,7 @@ import { Pencil, Printer, FileText, Plus, Wallet, Truck, ShoppingCart } from 'lu
 import { useApp, type DrawerSpec } from '../lib/store'
 import { Drawer, Section, StatusBadge } from '../components/ui'
 import { Btn, Actions } from './common'
+import { PartyStart } from './PartyStart'
 import { Attachments } from '../components/Attachments'
 import { invoiceBalance, avgCostAsOf, key } from '../lib/engine'
 import { billBalance } from '../lib/accounting'
@@ -57,7 +58,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       ]
       actions = <>
         {!p.inactive && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new', customerId: p.id })} data-testid="profile-new-invoice">New invoice</Btn>}
-        {!p.inactive && <Btn perm={['sales', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })}>New quotation</Btn>}
+        {!p.inactive && <Btn perm={['sales', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote-new', customerId: p.id })}>New quotation</Btn>}
         {due > 0 && <Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'receipt-new', customerId: p.id })} data-testid="profile-receive">Receive payment</Btn>}
       </>
     } else {
@@ -72,8 +73,8 @@ export function ProfileView({ of }: { of: ProfileOf }) {
         ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: o.lines.reduce((s, l) => s + l.qty * l.cost, 0), status: o.status, open: { kind: 'po', id: o.id } })),
       ]
       actions = <>
-        {!p.inactive && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
-        {!p.inactive && <Btn perm={['finance', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })}>New bill</Btn>}
+        {!p.inactive && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { supplierId: p.id } })}>New purchase order</Btn>}
+        {!p.inactive && <Btn perm={['finance', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'bill-new', supplierId: p.id })}>New bill</Btn>}
         {due > 0 && <Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: p.id })} data-testid="profile-pay">Pay supplier</Btn>}
       </>
     }
@@ -129,6 +130,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>
         <ExportButton own={{ pdf, html }} read={report} testid="profile-export" /></Actions>}>
       <div className="profile" data-testid="profile">
+        {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = d[of.type].find(x => x.id === of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}
         <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
         <div className="profile-grid">
           <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>

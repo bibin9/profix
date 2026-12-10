@@ -2161,6 +2161,7 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 
 /* Profile pages (customer, supplier, item): one screen with tiles, details, transactions, documents */
 .profile-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.party-start { border: 1px solid var(--line, #e5e7eb); border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; }
 .profile-tile { background: var(--surface, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
 .profile-tile .lbl, .profile-tile small { color: var(--muted, #64748b); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .profile-tile strong, .profile-tile .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }

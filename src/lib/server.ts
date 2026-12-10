@@ -938,6 +938,11 @@ const fxBody = (fx: DFx) => (fx && fx.currency !== currencyCode() && fx.rate > 0
 /** Lines as sent to the server since the financial review (9 Dec): the list price with the line discount % as given; the server works out every amount. */
 const pctLine = (l: { sku: string; qty: number; price: number; disc?: number }) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}) })
 const saleBody = (ls: SaleLine[], docDisc = 0) => ({ lines: ls.map(pctLine), ...(docDisc > 0 ? { docDiscount: dec(docDisc, 2) } : {}) })
+/** Change a confirmed order before anything went out or was invoiced (10 Dec): its lines replaced, confirmed again. */
+export async function amendSOOnServer(id: string, edited: { lines: SaleLine[]; docDisc?: number; riskReason?: string }) {
+  const cur = await api<{ version: number }>('GET', `/sales-orders/${id}`)
+  return api<{ id: string; docNo: string; shortages: string[] }>('POST', `/sales-orders/${id}/amend`, { ...saleBody(edited.lines, edited.docDisc), version: cur.version, ...(edited.riskReason ? { riskReason: edited.riskReason } : {}) })
+}
 /** The net and VAT the server will save for these lines, worked out its way in whole fils (half up): the line discount % on the
  *  rounded line amount, then the document discount spread by each line's net with the fils left on the last line, VAT per line. */
 export function serverPreview(ls: ScreenLine[], docDisc = 0, vatRate = 0.05) {
@@ -973,6 +978,10 @@ export const invoiceSOEditedOnServer = (id: string, date: string, lines: { lineN
 /** The delivery note from a confirmed order, before its invoice (9 Dec): all that is left, or the given order lines, in part. */
 export const deliverSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[]) =>
   api<{ delivery: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/deliver`, { date, ...(lines?.length ? { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) } : {}) })
+/** A delivery note without a sales order (10 Dec): the goods go out now; an order is kept behind it to invoice them later. */
+export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; lines: { sku: string; qty: number; price?: number }[] }) =>
+  api<{ id: string; docNo: string; soId: string; soNo: string; journal: string | null }>('POST', '/delivery-notes', { customerId: b.customerId, wh: b.wh, date: b.date, vehicle: b.vehicle ?? '', customerRef: b.customerRef ?? '',
+    lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), ...(l.price != null ? { unitPrice: dec(l.price, 4) } : {}) })) })
 /** One invoice as the server has it, with what each line delivered and what the customer has signed for. */
 export interface SInvDetail { id: string; docNo: string; date: string; soId: string | null; actions: string[]
   lines: { lineNo: number; sku: string; name: string; stock: boolean; qty: string; delivered: string; returned: string; received: string; toReceive: string; toDeliver: string }[]
@@ -998,8 +1007,8 @@ export async function salesOrderOnServer(p: { customerId: string; wh: string; da
   if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date, deliver: true, ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
   return { so: { ...so, status: c.status }, inv, held: undefined as string | undefined }
 }
-export const receiptOnServer = (p: { customerId: string; date: string; bankAccount: string; amount: number; reference?: string; allocations?: { invoiceId: string; amount: number }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/customer-receipts', { customerId: p.customerId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', allocations: (p.allocations ?? []).map(a => ({ invoiceId: a.invoiceId, amount: dec(a.amount, 2) })) })
+export const receiptOnServer = (p: { customerId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations?: { invoiceId: string; amount: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/customer-receipts', { customerId: p.customerId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), allocations: (p.allocations ?? []).map(a => ({ invoiceId: a.invoiceId, amount: dec(a.amount, 2) })) })
 
 /** Money in the currency of a foreign-currency invoice or bill, at the day's rate; the exchange difference is booked. */
 export const settleForeignOnServer = (p: { kind: 'invoice' | 'bill'; docId: string; amount: number; rate: number; bankAccount: string; date: string; reference?: string }) =>
@@ -1025,6 +1034,13 @@ export async function purchaseOrderOnServer(p: { supplierId: string; wh: string;
   const c = await api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${po.id}/confirm`, {})
   return c
 }
+/** Change a purchase order (10 Dec): a draft is edited and stays a draft; an issued order with nothing received yet is
+ *  changed and issued again. Lines changed, added or removed. */
+export async function amendPOOnServer(id: string, p: { supplierId: string; wh: string; expected: string; lines: { sku: string; qty: number; cost: number }[]; fx?: DFx }) {
+  const cur = await api<{ version: number; status: string; date: string; supplierRef: string; notes: string }>('GET', `/purchase-orders/${id}`)
+  const body = { supplierId: p.supplierId, wh: p.wh, date: String(cur.date).slice(0, 10), expectedDate: p.expected, supplierRef: cur.supplierRef ?? '', notes: cur.notes ?? '', lines: p.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.cost) })), ...fxBody(p.fx), version: cur.version }
+  return api<{ id: string; docNo: string; status: string }>(cur.status === 'draft' ? 'PUT' : 'POST', cur.status === 'draft' ? `/purchase-orders/${id}` : `/purchase-orders/${id}/amend`, body)
+}
 /** A draft purchase order (raised by a supplier-quote award or a back order) is confirmed, which issues it to the
  *  supplier, or cancelled. Usability audit 9 Dec: the draft had no button and could not move on. */
 export const confirmPOOnServer = (poId: string) => api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${poId}/confirm`, {})
@@ -1036,14 +1052,18 @@ export async function receivePOOnServer(poId: string, date: string, qtys: number
   return api<{ docNo: string }>('POST', `/purchase-orders/${poId}/receive`, { date, lines })
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
-export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty' }) {
+export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'
+  /** 10 Dec: the order's lines as changed on the bill (part quantities, another price, lines left out), and items not on the order, received into wh. */
+  edit?: { lines: { poLineNo: number; qty: number; price: number }[]; extra: { sku: string; qty: number; price: number }[]; wh?: string } }) {
   const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
-  const lines = po.lines.filter(l => n(l.toBill) > 0).map(l => ({ poLineNo: l.lineNo, qty: dec(n(l.toBill)) }))
+  const lines: Record<string, unknown>[] = p.edit
+    ? [...p.edit.lines.filter(l => l.qty > 0).map(l => ({ poLineNo: l.poLineNo, qty: dec(l.qty), unitPrice: dec(l.price) })), ...p.edit.extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) }))]
+    : po.lines.filter(l => n(l.toBill) > 0).map(l => ({ poLineNo: l.lineNo, qty: dec(n(l.toBill)) }))
   // other suppliers' charges for these goods (freight, customs, clearing): each becomes that supplier's own bill and is added to the items' cost
   const charges = (p.charges ?? []).filter(c => c.supplierId && Number(c.amount) > 0).map(c => ({ supplierId: c.supplierId, supplierInvoiceNo: c.supplierRef.trim(), chargeType: c.chargeType,
     amount: dec(Number(c.amount), 2), ...(c.taxCode ? { taxCode: c.taxCode } : {}), ...(c.description?.trim() ? { description: c.description.trim() } : {}) }))
   return api<{ id: string; docNo: string; charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }>('POST', '/purchase-bills',
-    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
+    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
 }
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
@@ -1091,8 +1111,8 @@ export const directCreditNoteOnServer = (b: { customerId: string; wh: string; re
 export const purchaseReturnOnServer = (b: { poId: string; reason: string; lines: { lineNo: number; qty: number }[] }) =>
   api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { poId: b.poId, reason: b.reason.trim(), lines: b.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty) })) })
 
-export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; allocations: { billId: string; amount: number }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
+export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; branchId?: string; allocations: { billId: string; amount: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), ...(p.branchId ? { branchId: p.branchId } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
 
 /* ---------------- value lists, your own lists, bank accounts, cost centres ---------------- */
 /** Add a value to a list from its master screen or a dropdown's "+ New" popup; the code comes back to select it. */
