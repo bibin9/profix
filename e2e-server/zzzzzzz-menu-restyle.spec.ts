@@ -281,7 +281,8 @@ test('Reports and Settings: the same wide panel in both looks, every screen stil
     for (const n of all) {
       await page.keyboard.press('Escape')
       await page.getByTestId('topnav-insights').click()
-      if (!(await page.getByTestId(n).count()) && await page.getByTestId('more-reports').count()) await page.getByTestId('more-reports').click()
+      // the panel opens on the section of the screen you are on: switch to the other one when the report is there
+      if (!(await page.getByTestId(n).count())) for (const sec of ['rnav-main', 'more-reports']) if (!(await page.getByTestId(n).count()) && await page.getByTestId(sec).count()) await page.getByTestId(sec).click()
       await page.getByTestId(n).click()
       await expect(page.locator('.tn-menu')).toHaveCount(0)
       await expect(page.getByText(/^No access/)).toHaveCount(0)
