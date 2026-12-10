@@ -2688,3 +2688,5 @@ html.dark .logo-box:not(.has) { background: var(--surface-2); }
 .tn-pmod.menu-off .tn-pane-head { opacity: .55; }
 .tn-aside-row + .tn-aside-title { margin-top: 12px; }
 .tn-aside-title svg { vertical-align: -1px; }
+/* the wordmark is a picture of the name: it reads left to right in Arabic too */
+.wordmark { direction: ltr; unicode-bidi: isolate; }

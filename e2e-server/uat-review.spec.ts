@@ -675,12 +675,16 @@ test('8 Dec design polish: statuses carry an icon as well as colour, cards 12px 
   await expect(page.locator('.table-card')).toBeVisible()
   const blue = page.locator('.table-card .badge-blue').first()
   if (await blue.count()) await expect(blue.locator('svg.badge-ico')).toHaveCount(0)
-  const r = await page.evaluate(() => ({
+  const sizes = () => page.evaluate(() => ({
     card: getComputedStyle(document.querySelector('.table-card')!).borderRadius,
     btn: getComputedStyle(document.querySelector('.page-head .btn, .btn')!).borderRadius,
     toolbarPad: getComputedStyle(document.querySelector('.toolbar')!).paddingLeft,
   }))
-  expect(r).toEqual({ card: '12px', btn: '8px', toolbarPad: '16px' })
+  // Daylight is the default look since 10 Dec: its cards are 14px (the user's brief: 12 to 16px corners); the company theme keeps 12px
+  expect(await sizes()).toEqual({ card: '14px', btn: '8px', toolbarPad: '16px' })
+  await page.getByTestId('user-menu').click(); await page.getByTestId('look-company').click()
+  expect(await sizes()).toEqual({ card: '12px', btn: '8px', toolbarPad: '16px' })
+  await page.getByTestId('user-menu').click(); await page.getByTestId('look-daylight').click()
   await shot(page, 'req-design-polish-invoices')
   await page.goto('/#/reports')
   await shot(page, 'req-design-polish-home')
