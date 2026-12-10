@@ -28,7 +28,7 @@ const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
-const CREATE = new Set<DrawerSpec['kind']>([...FULL, 'invoice-new', 'deal-new', 'wo-new', 'bom-new', 'project-new', 'time-new', 'service-new', 'asset-new', 'claim-new', 'leave-new', 'lead-new', 'activity-new'])
+const CREATE = new Set<DrawerSpec['kind']>([...FULL, 'rfq-ask', 'invoice-new', 'deal-new', 'wo-new', 'bom-new', 'project-new', 'time-new', 'service-new', 'asset-new', 'claim-new', 'leave-new', 'lead-new', 'activity-new'])
 const isCreate = (d: DrawerSpec) => CREATE.has(d.kind) && !('id' in d && d.id)
 
 /** The open drawers, newest on top. Those underneath stay mounted but hidden, so a half-filled document keeps its
@@ -84,6 +84,7 @@ function one(d: DrawerSpec, k: string) {
     case 'mr-new': return <MRNew key={k} />
     case 'rfq': return <RFQView key={k} id={d.id} />
     case 'rfq-new': return <RFQNew key={k} />
+    case 'rfq-ask': return <RFQNew key={k} preset={d.preset} />
     case 'prn': return <PRNView key={k} id={d.id} />
     case 'ste': return <STEView key={k} id={d.id} />
     case 'ste-new': return <STENew key={k} purpose={d.purpose} />

@@ -126,14 +126,15 @@ const assertActionable = (mr: MR) => {
 }
 
 /* ---- requests for quotation ------------------------------------------------------------------------------ */
-interface RfqRow { id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; status: string; supplierIds: string[];
+interface RfqRow { id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; soId: string | null; soNo: string | null; status: string; supplierIds: string[];
   awardSupplier: string | null; awardReason: string | null; awardedOn: string | null; poId: string | null; poNo: string | null; version: number }
 async function readRFQ(tx: Tx, companyId: string, id: string) {
   const r = (await tx.query<RfqRow>(
-    `SELECT q.id, q.doc_no AS "docNo", to_char(q.doc_date,'YYYY-MM-DD') AS date, to_char(q.due_date,'YYYY-MM-DD') AS "dueDate", q.wh, w.name AS "whName", q.branch_id AS "branchId", q.mr_id AS "mrId", m.doc_no AS "mrNo",
+    `SELECT q.id, q.doc_no AS "docNo", to_char(q.doc_date,'YYYY-MM-DD') AS date, to_char(q.due_date,'YYYY-MM-DD') AS "dueDate", q.wh, w.name AS "whName", q.branch_id AS "branchId", q.mr_id AS "mrId", m.doc_no AS "mrNo", q.so_id AS "soId", so.doc_no AS "soNo",
             q.status, q.supplier_ids AS "supplierIds", q.award_supplier AS "awardSupplier", q.award_reason AS "awardReason", to_char(q.awarded_on,'YYYY-MM-DD') AS "awardedOn", q.po_id AS "poId", o.doc_no AS "poNo", q.version
        FROM rfq q JOIN warehouse w ON w.company_id=q.company_id AND w.id=q.wh
        LEFT JOIN material_request m ON m.company_id=q.company_id AND m.id=q.mr_id LEFT JOIN purchase_order o ON o.company_id=q.company_id AND o.id=q.po_id
+       LEFT JOIN sales_order so ON so.company_id=q.company_id AND so.id=q.so_id
       WHERE q.company_id=$1 AND q.id=$2`, [companyId, id])).rows[0]
   if (!r) return null
   const lines = (await tx.query<{ sku: string; name: string; qty: string; lastCost: string }>(
@@ -155,7 +156,7 @@ async function readRFQ(tx: Tx, companyId: string, id: string) {
 }
 type RFQ = NonNullable<Awaited<ReturnType<typeof readRFQ>>>
 const rfqActions = (p: Principal, q: RFQ) => q.status === 'Open' && can(p, 'procurement', 'create') && canBranch(p, q.branchId) ? ['offer', 'award', 'cancel'] : []
-async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string; supplierIds: string[]; lines: { sku: string; qty: Decimal }[]; mrId?: string }, ip?: string) {
+async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string; supplierIds: string[]; lines: { sku: string; qty: Decimal }[]; mrId?: string; soId?: string }, ip?: string) {
   const w = await warehouse(tx, p.companyId, b.wh)
   requireBranch(p, w.branchId)
   const ids = [...new Set(b.supplierIds)]
@@ -165,13 +166,21 @@ async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string;
   await checkLines(tx, p.companyId, b.lines)
   const t = today()
   if (b.dueDate < t) throw badRequest('Quotes cannot be due in the past.')
+  let soNo: string | null = null
+  if (b.soId) {
+    // quotes for a sales order short of stock: the order must be one this user may see, and still open
+    const so = (await tx.query<{ doc_no: string; branch_id: string; status: string }>('SELECT doc_no, branch_id, status FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, b.soId])).rows[0]
+    if (!so || !canBranch(p, so.branch_id)) throw notFound('Sales order')
+    if (['cancelled', 'closed', 'draft'].includes(so.status)) throw conflict(`${so.doc_no} is not an open order.`)
+    soNo = so.doc_no
+  }
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'RFQ', t)
-  await tx.query(`INSERT INTO rfq (company_id, id, doc_no, doc_date, due_date, wh, branch_id, mr_id, status, supplier_ids, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Open',$9,$10)`,
-    [p.companyId, id, docNo, t, b.dueDate, w.id, w.branchId, b.mrId ?? null, sups, p.userId])
+  await tx.query(`INSERT INTO rfq (company_id, id, doc_no, doc_date, due_date, wh, branch_id, mr_id, so_id, status, supplier_ids, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Open',$10,$11)`,
+    [p.companyId, id, docNo, t, b.dueDate, w.id, w.branchId, b.mrId ?? null, b.soId ?? null, sups, p.userId])
   let n = 0
   for (const l of b.lines) await tx.query('INSERT INTO rfq_line (company_id, rfq_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
-  await audit(tx, p, 'create', 'rfq', id, null, { docNo, wh: w.id, suppliers: sups, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })), mrId: b.mrId ?? null }, ip)
+  await audit(tx, p, 'create', 'rfq', id, null, { docNo, wh: w.id, suppliers: sups, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })), mrId: b.mrId ?? null, ...(b.soId ? { soId: b.soId, soNo } : {}) }, ip)
   return { id, docNo }
 }
 async function loadRFQ(tx: Tx, p: Principal, id: string) {
@@ -329,7 +338,9 @@ export async function procurementRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'procurement', 'view')
     return withCompany(db, p.companyId, async tx => {
-      const ids = (await tx.query<{ id: string }>(`SELECT id FROM rfq WHERE company_id=$1 AND ($2::text[] IS NULL OR branch_id = ANY($2)) ORDER BY doc_date DESC, doc_no DESC LIMIT 300`, [p.companyId, branchesOf(p)])).rows
+      // ?soId= lists only the quotes raised from that sales order (the order panel shows them)
+      const soId = (req.query as { soId?: string }).soId || null
+      const ids = (await tx.query<{ id: string }>(`SELECT id FROM rfq WHERE company_id=$1 AND ($2::text[] IS NULL OR branch_id = ANY($2)) AND ($3::text IS NULL OR so_id = $3) ORDER BY doc_date DESC, doc_no DESC LIMIT 300`, [p.companyId, branchesOf(p), soId])).rows
       const out = []
       for (const r of ids) { const q = (await readRFQ(tx, p.companyId, r.id))!; out.push({ ...q, actions: rfqActions(p, q) }) }
       return { rows: out, canCreate: can(p, 'procurement', 'create') }
@@ -339,7 +350,7 @@ export async function procurementRoutes(app: FastifyInstance) {
   app.post('/rfqs', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'create')
-    const b = z.object({ wh: z.string().min(1), dueDate: dateStr.optional(), supplierIds: z.array(z.string().min(1)).max(20), lines: Lines }).parse(req.body)
+    const b = z.object({ wh: z.string().min(1), dueDate: dateStr.optional(), supplierIds: z.array(z.string().min(1)).max(20), lines: Lines, soId: z.string().min(1).optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const r = await insertRFQ(tx, p, { ...b, dueDate: b.dueDate ?? addDays(today(), 3) }, req.ip)
       const q = (await readRFQ(tx, p.companyId, r.id))!

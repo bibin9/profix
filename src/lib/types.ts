@@ -229,7 +229,7 @@ export interface MaterialRequest {
 export type RFQStatus = 'Open' | 'Awarded' | 'Cancelled'
 export interface SupplierOffer { supplierId: string; sku: string; price: number; leadDays: number }
 export interface RFQ {
-  id: string; no: string; date: string; dueDate: string; wh: string; mrId?: string; createdBy: string
+  id: string; no: string; date: string; dueDate: string; wh: string; mrId?: string; /** raised from a sales order short of stock */ soId?: string; createdBy: string
   lines: { sku: string; qty: number }[]; supplierIds: string[]; offers: SupplierOffer[]; status: RFQStatus
   award?: { supplierId: string; reason?: string; by: string; on: string }; poId?: string
 }

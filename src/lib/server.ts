@@ -1243,7 +1243,7 @@ export interface SMaterialRequest {
   plan: { sku: string; need: string; fromWh: string; fromName: string; transfer: string; buy: string; onOrder?: string; onOrderPOs?: string[] }[]; actions: string[]
 }
 export interface SRfq {
-  id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; status: string; supplierIds: string[]
+  id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; soId?: string | null; soNo?: string | null; status: string; supplierIds: string[]
   awardSupplier: string | null; awardReason: string | null; awardedOn: string | null; poId: string | null; poNo: string | null
   lines: { sku: string; name: string; qty: string; lastCost: string }[]; offers: { supplierId: string; sku: string; price: string; leadDays: number }[]
   suppliers: { supplierId: string; name: string; complete: boolean; priced: number; total: string; lead: number }[]; lowest: Record<string, string>; best: string | null; saving: string; actions: string[]
@@ -1267,8 +1267,8 @@ export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: str
 export const decideMrOnServer = (id: string, decision: 'approve' | 'reject', note: string) => api<SMaterialRequest>('POST', `/material-requests/${id}/${decision}`, { note })
 export const mrTransferOnServer = (id: string) => api<SMaterialRequest & { made: string[] }>('POST', `/material-requests/${id}/transfer`, {})
 export const mrRfqOnServer = (id: string, supplierIds: string[]) => api<{ mr: SMaterialRequest; rfq: SRfq }>('POST', `/material-requests/${id}/rfq`, { supplierIds })
-export const rfqsOnServer = () => api<{ rows: SRfq[]; canCreate: boolean }>('GET', '/rfqs')
-export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[] }) => api<SRfq>('POST', '/rfqs', b)
+export const rfqsOnServer = (soId?: string) => api<{ rows: SRfq[]; canCreate: boolean }>('GET', soId ? `/rfqs?soId=${encodeURIComponent(soId)}` : '/rfqs')
+export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string }) => api<SRfq>('POST', '/rfqs', b)
 export const rfqOfferOnServer = (id: string, b: { supplierId: string; sku: string; price: string; leadDays: number }) => api<SRfq>('POST', `/rfqs/${id}/offers`, b)
 export const awardRfqOnServer = (id: string, supplierId: string, reason: string) => api<{ rfq: SRfq; po: { id: string; docNo: string } }>('POST', `/rfqs/${id}/award`, { supplierId, reason })
 export const cancelRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/cancel`, {})

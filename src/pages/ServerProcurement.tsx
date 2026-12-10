@@ -15,6 +15,8 @@ import { rateOn, fmtFx } from '../lib/currency'
 import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
 import { CurrencySelect } from '../components/CurrencySelect'
 import { MasterSelect } from '../components/MasterSelect'
+import { takeFocusRfq } from '../lib/rfqAsk'
+import { NewSupplierLink } from '../components/NewSupplierLink'
 
 /* Functionality list item 5 on the server: material requests, supplier quotes, letters of credit and supplier
    scorecards. Each list opens its document in a panel on the same screen; each button shows only when the server
@@ -25,7 +27,7 @@ const q = (x: string | number) => { const v = Number(x); return Number.isInteger
 const useWhs = () => { const { idx, branchesAllowed } = useApp(); return idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId)) }
 const SupplierChips = ({ value, onChange, testid }: { value: string[]; onChange: (v: string[]) => void; testid?: string }) => {
   const { idx } = useApp()
-  return <div className="chips" data-testid={testid}>{idx.data.suppliers.filter(s => !s.internal).map(s => <label key={s.id} className="check"><input type="checkbox" checked={value.includes(s.id)} onChange={e => onChange(e.target.checked ? [...value, s.id] : value.filter(x => x !== s.id))} data-testid={testid ? `${testid}-${s.id}` : undefined} /> {s.name}</label>)}</div>
+  return <div className="chips" data-testid={testid}>{idx.data.suppliers.filter(s => !s.internal).map(s => <label key={s.id} className="check"><input type="checkbox" checked={value.includes(s.id)} onChange={e => onChange(e.target.checked ? [...value, s.id] : value.filter(x => x !== s.id))} data-testid={testid ? `${testid}-${s.id}` : undefined} /> {s.name}</label>)}<NewSupplierLink onAdd={id => onChange(value.includes(id) ? value : [...value, id])} testid={testid ? `${testid}-new` : undefined} /></div>
 }
 
 /* ---------------- material requests ---------------- */
@@ -105,8 +107,9 @@ export function ServerSupplierQuotesPage() {
   const whs = useWhs()
   const [data, setData] = useState<{ rows: SRfq[]; canCreate: boolean } | null>(null)
   const [cards, setCards] = useState<SScorecard[]>([])
-  const [tab, setTab] = useState('Open')
-  const [open, setOpen] = useState<string | null>(null)
+  const [focus] = useState(takeFocusRfq)
+  const [tab, setTab] = useState(focus ? 'All' : 'Open')
+  const [open, setOpen] = useState<string | null>(focus)
   const [form, setForm] = useState<{ wh: string; due: string; sups: string[]; lines: EditLine[] } | null>(null)
   const [pick, setPick] = useState('')
   const [reason, setReason] = useState('')
@@ -137,7 +140,7 @@ export function ServerSupplierQuotesPage() {
       </Section>}
       {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="rfq-panel">
-          <p className="small muted">Deliver to {rfq.whName} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers{rfq.mrNo ? ` · from ${rfq.mrNo}` : ''}{n(rfq.saving) > 0 ? ` · saving vs highest ${fmtAED(n(rfq.saving))}` : ''}</p>
+          <p className="small muted">Deliver to {rfq.whName} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers{rfq.mrNo ? ` · from ${rfq.mrNo}` : ''}{rfq.soNo ? ` · from sales order ${rfq.soNo}` : ''}{n(rfq.saving) > 0 ? ` · saving vs highest ${fmtAED(n(rfq.saving))}` : ''}</p>
           {rfq.status === 'Awarded' && <p className="banner ok small" data-testid="rfq-awarded">Awarded to {rfq.suppliers.find(s => s.supplierId === rfq.awardSupplier)?.name} on {fmtDate(rfq.awardedOn ?? '')}{rfq.awardReason ? ` · ${rfq.awardReason}` : ''}. Purchase order <button className="link" onClick={() => navigate({ module: 'procurement', page: 'orders' } as never)}>{rfq.poNo}</button>.</p>}
           <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
             <thead><tr><th>Item</th><th className="num">Qty</th>{rfq.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{s.name}</th>)}</tr></thead>

@@ -105,12 +105,15 @@ export function defaultFilters(): Omit<Filters, 'branch' | 'warehouse'> {
 export interface Route { module: ModuleId; page?: string }
 /** keep: the drawer underneath stays mounted (hidden) while this one is open, so a half-filled document keeps its entries.
  *  typed: what the user typed in a dropdown's search before choosing "+ New …"; the new record's name starts with it. */
+/** Supplier quotes asked for from another screen (10 Dec): the sales order short of stock, or the Low Stock list.
+ *  The request opens as a side panel over that screen, filled in with its warehouse and items. */
+export interface RfqPreset { wh: string; lines: { sku: string; qty: number }[]; soId?: string; soNo?: string; from: 'so' | 'low-stock' }
 export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string } | { kind: 'item-edit'; sku: string }
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
   | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }
   | { kind: 'so'; id: string } | { kind: 'so-new'; fromQuote?: string; customerId?: string; amend?: string } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }
-  | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'quote-new'; fromEnquiry?: string; customerId?: string } | { kind: 'quote'; id: string }
+  | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'rfq-ask'; preset: RfqPreset } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'quote-new'; fromEnquiry?: string; customerId?: string } | { kind: 'quote'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
   | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new'; pick?: string } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'salesman-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
   | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string }

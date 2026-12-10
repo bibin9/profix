@@ -113,13 +113,13 @@ export function mrToRFQ(d: Data, mrId: string, supplierIds: string[], userId: st
 }
 
 /* ---------------- request for quotation and supplier quotes ---------------- */
-export function createRFQ(d: Data, p: { wh: string; lines: { sku: string; qty: number }[]; supplierIds: string[]; dueDate?: string; mrId?: string; date?: string }, userId: string): RFQ {
+export function createRFQ(d: Data, p: { wh: string; lines: { sku: string; qty: number }[]; supplierIds: string[]; dueDate?: string; mrId?: string; soId?: string; date?: string }, userId: string): RFQ {
   const sups = [...new Set(p.supplierIds)].filter(id => d.suppliers.some(s => s.id === id))
   if (sups.length < 2) fail('Invite at least two suppliers so their prices can be compared.')
   const lines = p.lines.filter(l => l.sku && l.qty > 0)
   if (!lines.length) fail('Add at least one item.')
   const date = p.date ?? today()
-  const rfq: RFQ = { id: uid('rfq'), no: nextNo(d, 'RFQ'), date, dueDate: p.dueDate ?? addDays(date, 3), wh: p.wh, mrId: p.mrId, createdBy: userId, lines, supplierIds: sups, offers: [], status: 'Open' }
+  const rfq: RFQ = { id: uid('rfq'), no: nextNo(d, 'RFQ'), date, dueDate: p.dueDate ?? addDays(date, 3), wh: p.wh, mrId: p.mrId, ...(p.soId ? { soId: p.soId } : {}), createdBy: userId, lines, supplierIds: sups, offers: [], status: 'Open' }
   d.rfqs.push(rfq)
   audit(d, userId, rfq.id, rfq.no, 'Sent to suppliers', sups.map(s => supName(d, s)).join(', '))
   return rfq

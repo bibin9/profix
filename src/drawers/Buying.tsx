@@ -2,13 +2,13 @@ import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
-import { VAT_LABEL, SERVER, purchaseReturnOnServer } from '../lib/server'
+import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
-import { useApp } from '../lib/store'
+import { useApp, type RfqPreset } from '../lib/store'
 import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow, Badge } from '../components/ui'
 import { Btn, LineEditor, Actions, Postings, type EditLine } from './common'
 import { PartyBlock } from './Docs'
@@ -17,7 +17,10 @@ import { createMR, mrPlan, mrTransfer, mrToRFQ, mrOutstanding, createRFQ, record
 import { userName } from '../lib/approvals'
 import { addDays, fmtAED, fmtDate, today, round2, cx, csvEscape } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
-import type { RFQ } from '../lib/types'
+import type { RFQ, SalesOrder } from '../lib/types'
+import { liveSource, orderAllocation } from '../lib/backorders'
+import { useLinkedRfqs, useOpenRfq, useRfqOk } from '../lib/rfqAsk'
+import { NewSupplierLink } from '../components/NewSupplierLink'
 
 const csv = (name: string, rows: (string | number)[][]) => {
   const body = rows.map(r => r.map(c => { const e = csvEscape(c); return e.startsWith('"') ? e : `"${e}"` }).join(',')).join('\n')
@@ -82,7 +85,7 @@ export function MRView({ id }: { id: string }) {
         {actionable && <p className="muted small">Spare stock is what another warehouse holds above its reorder level after open sales orders. Anything it cannot cover goes to suppliers for quotes.</p>}
       </Section>
       {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
-        <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}</div>
+        <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="mr-new-supplier" /></div>
       </Section>}
       <History docId={mr.id} kind="material_request" />
     </Drawer>
@@ -90,20 +93,35 @@ export function MRView({ id }: { id: string }) {
 }
 
 /* =================== RFQ AND SUPPLIER QUOTE COMPARISON =================== */
-export function RFQNew() {
-  const { idx, act, openDrawer, prefs, user } = useApp()
-  const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN')
-  const [sups, setSups] = useState<string[]>(idx.data.suppliers.slice(0, 3).map(s => s.id))
+export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
+  const { idx, act, openDrawer, closeDrawer, prefs, user, server, serverAct, busy, branchesAllowed } = useApp()
+  // on the server, only warehouses of the user's branches, and no internal (inter-branch) suppliers
+  const whs = idx.data.warehouses.filter(w => !server || branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
+  const supList = idx.data.suppliers.filter(s => !s.internal)
+  const [wh, setWh] = useState(preset?.wh ?? (prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : whs[0]?.id ?? ''))
+  const [sups, setSups] = useState<string[]>(supList.slice(0, 3).map(s => s.id))
   const [due, setDue] = useState(addDays(today(), 3))
-  const [lines, setLines] = useState<EditLine[]>([])
-  const save = () => { let id = ''; if (act(d => { id = createRFQ(d, { wh, supplierIds: sups, dueDate: due, lines }, user.id).id }, 'Request for quotation sent.')) openDrawer({ kind: 'rfq', id }, true) }
+  const [lines, setLines] = useState<EditLine[]>(preset?.lines.map(l => ({ sku: l.sku, qty: l.qty })) ?? [])
+  const fromWhere = preset?.from === 'so' ? `the order ${preset.soNo ?? ''}`.trim() : preset?.from === 'low-stock' ? 'the Low Stock list' : ''
+  const save = () => {
+    const ls = lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: l.qty }))
+    if (server) {
+      // saved on the server; the side panel closes and the user is back on the order or list they came from
+      void serverAct(() => createRfqOnServer({ wh, dueDate: due, supplierIds: sups, lines: ls, ...(preset?.soId ? { soId: preset.soId } : {}) }),
+        r => `${r.docNo} sent to ${r.supplierIds.length} suppliers. Enter their prices under Procurement › Supplier Quotes to compare them.`).then(r => { if (r) closeDrawer() })
+      return
+    }
+    let id = ''
+    if (act(d => { id = createRFQ(d, { wh, supplierIds: sups, dueDate: due, lines: ls, ...(preset?.soId ? { soId: preset.soId } : {}) }, user.id).id }, 'Request for quotation sent.')) openDrawer({ kind: 'rfq', id }, true)
+  }
   return (
-    <Drawer wide title="New request for quotation" subtitle="Ask two or more suppliers to price the same items, then compare them side by side."
-      footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save} data-testid="rfq-save">Send to suppliers</Btn></Actions>}>
+    <Drawer wide title={preset ? 'Request supplier quotes' : 'New request for quotation'} subtitle={preset ? `Filled in from ${fromWhere}. Change the items, quantities or suppliers, then send. You stay on this screen.` : 'Ask two or more suppliers to price the same items, then compare them side by side.'}
+      footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" disabled={busy || sups.length < 2 || !lines.some(l => l.sku && l.qty > 0)} onClick={save} data-testid="rfq-save">Send to suppliers</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Deliver to"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
-        <Field label="Quotes due by"><input type="date" value={due} min={today()} onChange={e => setDue(e.target.value)} /></Field>
-        <Field label="Suppliers" wide><div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}</div></Field>
+        <Field label="Deliver to"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="rfq-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Quotes due by"><input type="date" value={due} min={today()} onChange={e => setDue(e.target.value)} data-testid="rfq-due" /></Field>
+        <Field label="Suppliers" wide><div className="chips" data-testid="rfq-sups">{supList.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} data-testid={`rfq-sups-${s.id}`} /> {s.name}</label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="rfq-new-supplier" /></div>
+          {sups.length < 2 && <p className="small bad-text" data-testid="rfq-sups-hint">Tick at least two suppliers so their prices can be compared.</p>}</Field>
       </div>
       <LineEditor side="buy" lines={lines} onChange={setLines} />
     </Drawer>
@@ -244,5 +262,43 @@ export function PRNView({ id }: { id: string }) {
       <Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
       <History docId={r.id} kind="purchase_return" />
     </Drawer>
+  )
+}
+
+/* =================== SUPPLIER QUOTES FROM A SALES ORDER (10 Dec) =================== */
+/** On a confirmed sales order that the warehouse cannot cover and nothing is sourcing yet: ask suppliers for quotes for
+ *  the short quantities, from the order itself. Once quotes are asked for, the button goes and the RFQ shows instead;
+ *  if that RFQ is cancelled, the button comes back. */
+function useSoRfq(so: SalesOrder) {
+  const { idx, openDrawer } = useApp()
+  const rfqOk = useRfqOk()
+  const linked = useLinkedRfqs(so.id)
+  const d = idx.data
+  const live = so.status === 'Confirmed' || so.status === 'Partly delivered'
+  const src = (sku: string) => { const l = so.lines.find(x => x.sku === sku); return l?.boSource ? l.boSource : liveSource(d, so.boSources?.[sku]) }
+  const short = live ? orderAllocation(d, so).filter(a => a.backOrdered > 0 && !src(a.sku)?.id) : []
+  const active = (linked ?? []).filter(r => r.status !== 'Cancelled')
+  const canAsk = rfqOk && linked !== null && short.length > 0 && !active.length
+  const ask = () => openDrawer({ kind: 'rfq-ask', keep: true, preset: { wh: so.wh, soId: so.id, soNo: so.no, from: 'so', lines: short.map(a => ({ sku: a.sku, qty: a.backOrdered })) } })
+  return { canAsk, short, linked: linked ?? [], ask }
+}
+/** The step in the order's action bar, beside the delivery and invoice steps. */
+export function SORfqButton({ so }: { so: SalesOrder }) {
+  const { busy } = useApp()
+  const r = useSoRfq(so)
+  return r.canAsk ? <Btn icon={<FileSearch size={16} />} disabled={busy} onClick={r.ask} data-testid="so-rfq">Request supplier quotes</Btn> : null
+}
+/** What is short and the quotes asked for from this order. */
+export function SOSupplierQuotes({ so }: { so: SalesOrder }) {
+  const { idx } = useApp()
+  const r = useSoRfq(so)
+  const openRfq = useOpenRfq()
+  if (!r.canAsk && !r.linked.length) return null
+  return (
+    <Section title="Supplier quotes">
+      {r.canAsk && <p className="small muted" data-testid="so-rfq-hint">{idx.whs.get(so.wh)?.name} is short of {r.short.map(a => `${a.backOrdered} × ${a.sku}`).join(', ')} for this order, and nothing is on order for it yet. Use <b>Request supplier quotes</b> below to ask two or more suppliers to price it, then award the best offer.</p>}
+      {r.linked.length > 0 && <table className="dt" data-testid="so-rfqs"><thead><tr><th>Request</th><th>Status</th><th>Quotes in</th><th>Purchase order</th></tr></thead>
+        <tbody>{r.linked.map(q => <tr key={q.id}><td><button className="link" onClick={() => openRfq(q.id)} data-testid={`so-rfq-${q.no}`}>{q.no}</button></td><td><StatusBadge status={q.status} /></td><td>{q.quoted} of {q.suppliers}</td><td>{q.poNo ?? <span className="muted">Not awarded yet</span>}</td></tr>)}</tbody></table>}
+    </Section>
   )
 }

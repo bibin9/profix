@@ -34,6 +34,7 @@ import { customerExposure } from '../lib/engine'
 import { countryName } from '../lib/trade'
 import { EInvoicePanel } from '../pages/EInvoicing'
 import { SOBackOrderPanel } from '../pages/BackOrders'
+import { SOSupplierQuotes, SORfqButton } from './Buying'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
@@ -818,6 +819,7 @@ export function SOView({ id }: { id: string }) {
         {server && so.status === 'Confirmed' && !dels.length && !invs.length && !!flow && flow.lines.every(l => !l.delivered && !l.toInvoice) && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Change order</Btn>}
         {flow && toInvoiceDelivered && canInvoice && !invEdit && <Btn icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice-edit" onClick={() => setInvEdit(true)}>Invoice with changes</Btn>}
         {canDeliver && <Btn perm={pp(['sales', 'post'])} icon={<Truck size={16} />} disabled={busy} data-testid="so-deliver" onClick={() => deliver()}>{dels.length ? 'Deliver and invoice the rest' : 'Deliver and invoice together'}</Btn>}
+        <SORfqButton so={so} />
         {out.length > 0 && so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={proforma} data-testid="so-proforma">Proforma invoice</Btn>}
         {so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Print order</Btn>}
         {invs.length === 1 && !canInvoice && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'invoice', id: invs[0].id })}>Open invoice {invs[0].no}</Btn>}
@@ -855,6 +857,7 @@ export function SOView({ id }: { id: string }) {
         {!dels.length && !hold && <p className="muted small">Confirmed orders reserve stock, reducing available quantity until delivery.</p>}
       </Section>
       <SOBackOrderPanel so={so} />
+      <SOSupplierQuotes so={so} />
       {dels.length > 0 && <Section title={`Deliveries (${dels.length})`}>
         <table className="dt"><thead><tr><th>Delivery note</th><th>Date</th><th>Items</th><th>Invoice</th><th /></tr></thead>
           <tbody>{dels.map(x => { const inv = idx.data.invoices.find(i => i.id === x.invoiceId); return <tr key={x.event.id}><td>{x.event.no}</td><td>{fmtDate(x.event.date)}</td><td>{x.event.lines.map(l => `${l.sku} × ${l.qty}`).join(', ')}</td>

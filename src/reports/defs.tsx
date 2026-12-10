@@ -12,7 +12,9 @@ import { backOrderedByLocation } from '../lib/backorders'
 export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'group' | 'sku' | 'customer'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
   /** Every group, not just the top ten the bars show: the share pie needs the whole. */ whole?: { name: string; value: number }[] }
-export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => void; can?: (m: 'inventory' | 'procurement', a: 'create') => boolean }
+export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => void; can?: (m: 'inventory' | 'procurement', a: 'create') => boolean
+  /** Low Stock: set when this user may ask suppliers for quotes; open holds the requests still waiting for prices. */
+  rfq?: { open: { no: string; wh: string; skus: string[] }[] } }
 export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; empty?: string }
 export interface ReportDef {
   id: string; title: string; short: string; description: string; method?: string
@@ -161,8 +163,10 @@ const low: ReportDef = {
   description: 'Locations where available stock is below the reorder level, with stock at other locations to transfer from.',
   method: 'Available = on hand − reserved for confirmed sales orders. Suggested quantity brings available to 2× reorder level, rounded up to a carton of 10. Current stock (live).',
   filters: ['branch', 'warehouse', 'category', 'group', 'sku'],
-  build: ({ idx, f, open, can }) => {
+  build: ({ idx, f, open, can, rfq }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
+    // an open request for quotation already asking for this item at this warehouse: shown instead of "Get quotes"
+    const asked = (sku: string, wh: string) => rfq?.open.find(q => q.wh === wh && q.skus.includes(sku))?.no ?? ''
     const canT = can ? can('inventory', 'create') : true, canP = can ? can('procurement', 'create') : true
     const waiting = backOrderedByLocation(idx.data)
     const rows: Row[] = lowStock(idx, whs).filter(r => itemOk(idx.items.get(r.sku), f)).map(r => {
@@ -185,6 +189,9 @@ const low: ReportDef = {
           <span className="row-actions">
             <button className="btn btn-sm btn-primary" disabled={!r._bestFrom || !canT} title={r._bestFrom ? 'Start a transfer to this warehouse' : 'No other location has stock'} onClick={e => { e.stopPropagation(); open({ kind: 'transfer-new', preset: { sku: r.sku, toWh: r._wh, fromWh: r._bestFrom, qty: r.suggested, reason: 'From Low Stock report' } }) }} aria-label={`Transfer ${r.suggested} ${r.sku} to ${r.warehouse}`}>Transfer {r.suggested}</button>
             <button className="btn btn-sm" disabled={!canP} onClick={e => { e.stopPropagation(); open({ kind: 'po-new', preset: { sku: r.sku, wh: r._wh, qty: r.suggested } }) }}>Purchase</button>
+            {rfq && (asked(r.sku, r._wh) ? <span className="muted small" title="Quotes already asked for" data-testid={`low-rfq-asked-${r.sku}-${r._wh}`}>{asked(r.sku, r._wh)}</span>
+              : <button className="btn btn-sm" data-testid={`low-rfq-${r.sku}-${r._wh}`} title="Ask two or more suppliers to price this and the other low items at this warehouse" aria-label={`Get supplier quotes for ${r.sku} at ${r.warehouse}`}
+                onClick={e => { e.stopPropagation(); const same = rows.filter(x => x._wh === r._wh && x.sku !== r.sku && !asked(x.sku, x._wh)); open({ kind: 'rfq-ask', preset: { wh: r._wh, from: 'low-stock', lines: [r, ...same].map(x => ({ sku: x.sku, qty: x.suggested })) } }) }}>Get quotes</button>)}
           </span>) }],
       empty: 'No low-stock items here. Every location in this selection is at or above its reorder level.',
     }

@@ -13,6 +13,7 @@ import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } from '../lib/util'
 import { productWording } from '../lib/server'
+import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
 import { RxKpiCard, type RxKpi } from './rx/ReportViz'
 import { TONE_COLOR, toneOf } from './rx/palette'
 import { RxPie } from './rx/RxPie'
@@ -47,7 +48,10 @@ export function ReportView({ id }: { id: string }) {
   const app = useApp()
   const { idx, prefs, setPrefs, setReportState, openDrawer, views, setViews, toast, markDemo } = app
   const [f, rs] = useReportFilters(id)
-  const out = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can }), [def, idx, f, openDrawer, app.can])
+  // Low Stock: "Get quotes" shows only where this user and company can ask suppliers for quotes (10 Dec)
+  const rfqOk = useRfqOk()
+  const rfqs = useLinkedRfqs(undefined, id === 'low-stock' && rfqOk)
+  const out = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open') } : undefined }), [def, idx, f, openDrawer, app.can, id, rfqOk, rfqs])
   const rows = useMemo(() => f.segment ? out.rows.filter(r => String(r[f.segment!.key]) === f.segment!.value) : out.rows, [out.rows, f.segment])
   const visibleKeys = rs.columns ?? out.cols.filter(c => !c.defaultHidden).map(c => c.key)
   const cols = out.cols.filter(c => c.locked || visibleKeys.includes(c.key))
