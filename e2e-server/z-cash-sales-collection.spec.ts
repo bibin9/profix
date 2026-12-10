@@ -127,9 +127,10 @@ test('owner: cash sales by days to collect, slowest salesman first; the slow fil
   await expect(page.getByTestId(`cc-status-${ids.unpaid.docNo}`)).toHaveCount(0)
   await expect(page.getByTestId('cc-salesmen')).toContainText('No cash sales')
   await page.getByTestId('branch-select').selectOption('all')
-  // the report is in All Reports, with the PDF / Excel / WhatsApp bar
+  // the report is in the Report Library (All Reports became the Library on 10 Dec): found by search
   await page.goto('/#/reports/library')
-  await expect(page.getByText('Cash Sales Collection').first()).toBeVisible()
+  await page.getByTestId('hub-search').fill('Cash Sales Collection')
+  await expect(page.getByTestId('hub-panel').locator('.hub-open').filter({ has: page.locator('b', { hasText: /^Cash Sales Collection(\s|$)/ }) }).first()).toBeVisible()
 })
 
 test('finance: Arjun opens the unpaid cash sale from the report, takes the payment there, and it turns Collected late', async ({ page }) => {

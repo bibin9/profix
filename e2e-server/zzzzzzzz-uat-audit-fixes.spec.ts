@@ -81,7 +81,7 @@ test('UAT-001: Stock by Location shows available (on hand less reserved) in cell
   await shot(page, 'uat001-03-after-delivery-no-hold')
 })
 
-for (const [who, route, heading] of [['layla', '/#/sales/orders', 'Sales Orders'], ['layla', '/#/reports/library', 'All reports'], ['aisha', '/#/sales/orders', 'Sales Orders'], ['arjun', '/#/finance/trial-balance', 'Trial Balance']] as const) {
+for (const [who, route, heading] of [['layla', '/#/sales/orders', 'Sales Orders'], ['layla', '/#/reports/library', 'Report library'], ['aisha', '/#/sales/orders', 'Sales Orders'], ['arjun', '/#/finance/trial-balance', 'Trial Balance']] as const) {
   test(`UAT-002: Skip to content keeps ${heading} open and focuses it, as ${who}`, async ({ page }) => {
     await signIn(page, who)
     await page.goto(route)
@@ -114,36 +114,27 @@ test('UAT-002: Skip to content on a phone keeps the screen', async ({ page }) =>
   await shot(page, 'uat002-phone-same-screen')
 })
 
-/** Opens every More, then counts the catalogue entries on the page: all, and those that can be opened. */
-const countLibrary = async (page: Page) => {
-  const closed = page.locator('.lib-more[aria-expanded="false"]')
-  while (await closed.count()) await closed.first().click()
-  const items = page.locator('.lib-grid .lib-item')
-  const total = await items.count()
-  const ready = await page.locator('.lib-grid .lib-item:not([disabled])').count()
-  const areas: { said: string; ready: number; off: number }[] = []
-  for (const a of await page.locator('.lib-grid .lib-area').all()) {
-    areas.push({ said: (await a.locator('h3 .small').textContent())!.trim(), ready: await a.locator('.lib-item:not([disabled])').count(), off: await a.locator('.lib-item[disabled]').count() })
-  }
-  return { total, ready, areas }
-}
-const said = (ready: number, off: number) => `${ready} ready${off ? ` · ${off} off` : ''}`
 
+/* UAT-003 again on the Report Library: All Reports left the menu on 10 Dec (user request) and its address opens the Library.
+   The same rule: every count shown matches the entries listed, per category and for a search (combined regression, 10 Dec). */
 for (const who of ['layla', 'aisha', 'yousuf', 'arjun', 'mariam']) {
-  test(`UAT-003: All reports counts match the entries shown, as ${who}`, async ({ page }) => {
+  test(`UAT-003: Report library counts match the reports listed, as ${who}`, async ({ page }) => {
     await signIn(page, who)
     await page.goto('/#/reports/library')
-    await expect(page.getByRole('heading', { name: 'All reports', level: 1 })).toBeVisible()
-    const c = await countLibrary(page)
-    expect(c.total).toBeGreaterThan(0)
-    await expect(page.getByTestId('lib-count')).toContainText(`${c.ready} of ${c.total} standard reports ready${c.total > c.ready ? `, ${c.total - c.ready} off` : ''},`)
-    for (const a of c.areas) expect(a.said).toBe(said(a.ready, a.off))
+    await expect(page.getByRole('heading', { name: 'Report library', level: 1 })).toBeVisible()
+    const panel = page.getByTestId('hub-panel')
+    const tabs = page.locator('.hub-cats [role="tab"]:not([data-testid="hub-cat-favs"])')
+    expect(await tabs.count()).toBeGreaterThan(0)
+    for (const tab of await tabs.all()) {
+      const n = Number((await tab.locator('.n').textContent())!.trim())
+      await tab.click()
+      await expect(panel.locator('.hub-item')).toHaveCount(n)
+    }
     await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, `uat003-${who}-counts`)
-    // a search recounts from what it finds
-    await page.getByTestId('lib-search').fill('stock')
-    const s = await countLibrary(page)
-    await expect(page.getByTestId('lib-count')).toContainText(`${s.ready} of ${s.total} matching standard reports ready`)
-    for (const a of s.areas) expect(a.said).toBe(said(a.ready, a.off))
-    await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, `uat003-${who}-search-stock`)
+    // a search counts what it finds
+    await page.getByTestId('hub-search').fill('stock')
+    const found = await panel.locator('.hub-item').count()
+    await expect(panel.locator('h2')).toHaveText(`${found} ${found === 1 ? 'report found' : 'reports found'}`)
+    await shot(page, `uat003-${who}-search-stock`)
   })
 }

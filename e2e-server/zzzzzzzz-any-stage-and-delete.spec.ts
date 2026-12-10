@@ -180,7 +180,9 @@ test('sales: the order invoice with a new rate, a line left out and a service ad
   // the warehouse (owner here, Dubai) sends part of it. Goods come in first without an order, so the delivery does not
   // depend on stock that earlier tests in the full run may have used up (combined regression, 9 Dec)
   await signIn(page, 'layla')
-  await api(page, 'POST', '/goods-receipts', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 6, unitCost: '20' }, { sku: 'LED-18', qty: 4, unitCost: '25' }] })
+  // other open orders in the full run hold stock back (reserved), so bring in what they hold as well (10 Dec)
+  const held = async (sku: string) => Math.max(0, Math.ceil(Number((await api<{ reserved: string }[]>(page, 'GET', `/stock?wh=WH-DXB-MAIN&sku=${sku}`))[0]?.reserved ?? 0)))
+  await api(page, 'POST', '/goods-receipts', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 6 + await held('LED-12'), unitCost: '20' }, { sku: 'LED-18', qty: 4 + await held('LED-18'), unitCost: '25' }] })
   await api(page, 'POST', `/sales-orders/${so.id}/deliver`, { lines: [{ lineNo: 1, qty: '6' }, { lineNo: 2, qty: '4' }] })
   await signIn(page, 'aisha')
   await fresh(page, '/#/sales/orders', 'Dubai')

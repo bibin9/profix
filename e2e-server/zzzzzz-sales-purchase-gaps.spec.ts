@@ -91,7 +91,13 @@ test('sales returns: the storekeeper is not offered a return it cannot save; Fin
 test('a credit note on a paid invoice: the rest is held as the customer\'s credit, listed on Customer Advances, refunded from a bank Finance picks; the next invoice uses what is left', async ({ page }) => {
   type Adv = { id: string; docNo: string; partyId: string; ref: string; amount: string; left: string; bankAccount: string }
   await signIn(page, 'layla')
-  const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c9', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 4 }], deliver: true } })).json() as { id: string; docNo: string; total: string }
+  // its own stock first: in the full run, earlier tests may have sold the sample LED-12 in Dubai (combined regression, 10 Dec)
+  const st = await (await page.request.get('/api/stock?wh=WH-DXB-MAIN&sku=LED-12')).json() as { reserved: string }[]
+  const held = Math.max(0, Math.ceil(Number(st[0]?.reserved ?? 0))) // open orders hold stock back
+  expect((await page.request.post('/api/goods-receipts', { data: { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 4 + held, unitCost: '20' }] } })).status()).toBe(200)
+  const ir = await page.request.post('/api/sales-invoices', { data: { customerId: 'c9', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 4 }], deliver: true } })
+  expect(ir.status(), await ir.text()).toBe(200)
+  const inv = await ir.json() as { id: string; docNo: string; total: string }
   expect((await page.request.post('/api/customer-receipts', { data: { customerId: 'c9', bankAccount: '1110', amount: inv.total, allocations: [{ invoiceId: inv.id, amount: inv.total }] } })).status()).toBe(200)
   await signIn(page, 'arjun')
   await openInvoice(page, inv.docNo)

@@ -85,9 +85,14 @@ test('Owner: a colourful header, labelled cards, a dominant trend and the old bo
   await shot(page, 'hd-01b-owner-desktop-fold')
 
   // the net sales card equals the Profitability report it opens, for the same period
-  // every sale here left on a delivery note with a posted cost: none is "not costed", gross profit is shown (10 Dec fix)
+  // a sale delivered on a delivery note has a posted cost, so it is never "not costed" (10 Dec fix). Only invoices whose
+  // goods are still to go out are: in the full run, earlier tests leave some of those (combined regression, 10 Dec)
   await expect(page.getByTestId('home-kpi-sales')).toContainText('gross profit AED')
-  await expect(page.getByTestId('home-kpi-sales')).not.toContainText('not costed')
+  const since = new Date(Date.now() + 4 * 3600e3 - 30 * 86400e3).toISOString().slice(0, 10)
+  const invs = await (await page.request.get('/api/sales-invoices')).json() as { date: string; delivered: boolean }[]
+  const waiting = invs.filter(i => String(i.date).slice(0, 10) >= since && !i.delivered).length
+  if (waiting) await expect(page.getByTestId('home-kpi-sales')).toContainText('not costed')
+  else await expect(page.getByTestId('home-kpi-sales')).not.toContainText('not costed')
   const card = (await page.getByTestId('home-kpi-sales').locator('.hk-value').innerText()).trim()
   await page.getByTestId('home-kpi-sales').click()
   await expect(page).toHaveURL(/#\/reports\/profitability/)
