@@ -12,7 +12,7 @@ import {
 import { EDITIONS, INDUSTRIES, type EditionId, type IndustryId } from '../lib/industry'
 import { COUNTRY_PACKS, type CountryId } from '../lib/country'
 import { Badge, Btn, PageHeader, Section, KV } from './ui'
-import { LogoMark } from './Art'
+import { Wordmark } from './Art'
 import { cx, fmtDate } from '../lib/util'
 
 /* ---------- which company is open ---------- */
@@ -210,7 +210,7 @@ export function BlockedCompany({ reason }: { reason: string }) {
   return (
     <div className="blocked" data-testid="blocked">
       <div className="blocked-card">
-        <div className="login-logo"><LogoMark size={36} /><span><b>PRO</b>fix</span></div>
+        <div className="login-logo"><Wordmark height={34} /></div>
         <OrgAvatar t={tenant} size={52} />
         <h1>{tenant.name}</h1>
         <StatusChip t={tenant} />
@@ -351,7 +351,7 @@ export function AdminConsole() {
   return (
     <div className="admin" data-testid="admin-console">
       <header className="admin-top">
-        <div className="login-logo"><LogoMark size={30} /><span><b>PRO</b>fix</span></div>
+        <div className="login-logo"><Wordmark height={28} /></div>
         <span className="admin-tag"><ShieldCheck size={14} /> Admin console</span>
         <span style={{ flex: 1 }} />
         <Btn icon={<Plus size={16} />} variant="primary" onClick={() => setSignup(true)} data-testid="admin-new">New company</Btn>

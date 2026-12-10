@@ -62,6 +62,134 @@ function MegaGroups({ variant, top, groups, aside }: { variant: 'sb' | 'tn'; top
     {aside && <aside className="tn-aside" data-testid="tn-aside">{aside(sel)}</aside>}
   </div>
 }
+/** One line under each Reports and Settings screen in the wide menu (10 Dec: Reports and Settings get the same panel as Masters and Transactions). */
+const PAGE_BLURB: Record<string, string> = {
+  'reports:report-hub': 'Every report in one place, by area, with search.', 'reports:mis': 'Sales, margin, profit, cash and stock for the period.',
+  'reports:profitability': 'Margin by item, customer, salesman and branch.', 'reports:insights': 'What changed and what needs you, in charts.',
+  'reports:sales-reports': 'Pick a sales report: summary or detailed, filtered.', 'reports:sales-performance': 'Salesmen against target, month by month.',
+  'reports:sales-margin': 'Revenue, cost and gross margin by invoice line.', 'reports:stock-valuation': 'Quantity and value on hand at each location.',
+  'reports:receivables-aging': 'What customers owe, by how overdue it is.', 'reports:library': 'The full list of reports.', 'reports:low-stock': 'Locations below the reorder level.',
+  'reports:overview': 'Key figures and charts on one page.', 'reports:approvals': 'Documents waiting for your approval.', 'reports:help': 'How each screen works, step by step.',
+  'reports:builder': 'Make your own report: rows, columns, totals and charts.', 'reports:assist': 'Ask a question about your books in plain words.',
+  'reports:ledger': 'Every stock movement, with opening and closing quantity.', 'reports:in-transit': 'Transfers dispatched but not yet received.',
+  'reports:procurement-status': 'Orders, receipts and bills, and what is still open.', 'reports:stock-aging': 'How long stock has been sitting, by age band.',
+  'settings:company': 'Name, logo, TRN, address and the look of documents.', 'settings:organization': 'Companies in the group and your plan.',
+  'settings:users': 'Who can sign in, their role and branches.', 'settings:controls': 'Credit limits, negative stock, prices and approvals.',
+  'settings:import': 'Bring in items, customers, suppliers and balances.', 'settings:navigation': 'Which menus and screens each person sees.',
+  'settings:custom-fields': 'Your own fields on items, customers and documents.', 'settings:workflows': 'Approval steps and automatic actions.',
+  'settings:api': 'Keys and webhooks for other systems.', 'settings:web-shop': 'Stock and orders with your WooCommerce shop.',
+  'settings:whatsapp': 'Send invoices, statements and reminders on WhatsApp.', 'settings:country': 'VAT, e-invoicing and the rules of your country.',
+  'settings:audit': 'Who changed what, and when.', 'settings:demo': 'Load or clear the sample company.',
+}
+const pageBlurb = (id: ModuleId, pid: string) => PAGE_BLURB[`${id}:${pid}`] ?? (id === 'reports' && REPORT_GROUPS.some(g => g.id === pid) ? 'Every report in this area.' : '')
+/** Settings in the wide menu, by kind; a screen not listed here shows under More settings. */
+const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
+  { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country', 'demo'] },
+  { id: 'set-people', label: 'People & access', pages: ['users', 'navigation', 'audit'] },
+  { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows'] },
+  { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp'] },
+]
+const SETTINGS_ICON: Record<string, React.ReactNode> = { 'set-company': <Building2 size={15} aria-hidden />, 'set-people': <Users size={15} aria-hidden />, 'set-rules': <ReceiptText size={15} aria-hidden />, 'set-connect': <ArrowLeftRight size={15} aria-hidden />, 'set-more': <Settings size={15} aria-hidden /> }
+type PanelPage = { id: string; label: string }
+/**
+ * The Reports and Settings menus as a wide panel, like Masters and Transactions: sections on the left, the open section's
+ * screens with a line each in the middle, shortcuts on the right. Reports keeps its two lists (the main reports, and More
+ * with each area and the tools, testid more-reports) and saved views; Settings opens on All settings. Every screen the
+ * menu listed before is still there, by the same name. Edit menu keeps the plain list with its eyes.
+ */
+function PagePanel({ id, pages, here, go, views, onView }: { id: 'reports' | 'settings'; pages: PanelPage[]; here: string | null; go: (r: Route) => void; views: { id: string; name: string }[]; onView: (id: string) => void }) {
+  const fold = useFold()
+  const f = id === 'reports' ? fold(id, pages, here, true) : null
+  type Sec = { id: string; label: string; title: string; list: PanelPage[]; testid: string; icon: React.ReactNode }
+  const secs: Sec[] = f
+    ? [{ id: 'main', label: 'Main reports', title: 'Main reports', list: f.main, testid: 'rnav-main', icon: <BarChart3 size={15} aria-hidden /> },
+      ...(f.more.length ? [{ id: 'more', label: `${t('More reports')} (${f.more.length})`, title: 'By area and tools', list: f.more, testid: 'more-reports', icon: <LayoutGrid size={15} aria-hidden /> }] : [])]
+    : (() => {
+      const known = SETTINGS_GROUPS.flatMap(g => g.pages)
+      const rest = pages.filter(p => !known.includes(p.id))
+      return [...SETTINGS_GROUPS.map(g => ({ id: g.id, label: g.label, title: g.label, list: g.pages.map(x => pages.find(p => p.id === x)).filter((p): p is PanelPage => !!p), testid: `snav-${g.id.slice(4)}`, icon: SETTINGS_ICON[g.id] })),
+        ...(rest.length ? [{ id: 'set-more', label: 'More settings', title: 'More settings', list: rest, testid: 'snav-more', icon: SETTINGS_ICON['set-more'] }] : [])].filter(g => g.list.length > 0)
+    })()
+  const [sel, setSel] = useState<string>(f ? (f.more.some(p => p.id === here) ? 'more' : 'main') : 'all')
+  const cur = secs.find(x => x.id === sel)
+  const item = (p: PanelPage, i: number, arr: PanelPage[]) => {
+    const hd = reportHead(id, p.id, arr[i - 1]?.id), blurb = pageBlurb(id, p.id)
+    return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}
+      <button role="menuitem" className={cx('tn-page', 'msub-item', here === p.id && 'active')} aria-current={here === p.id ? 'page' : undefined} onClick={() => go(pageRoute(id, p.id))} data-testid={`pnav-${id}-${p.id}`}>
+        <span className="tn-item-name">{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</span>{blurb && <small className="tn-blurb" aria-hidden>{t(blurb)}</small>}</button></Fragment>
+  }
+  const railBtn = (key: string, label: string, testid: string, icon: React.ReactNode, n?: number) =>
+    <div key={key} className={cx('msub', sel === key && 'open')}><button type="button" className="tn-railbtn msub-head" aria-expanded={sel === key} onClick={() => setSel(key)} data-testid={testid}>
+      {icon}<span className="msub-label">{t(label)}</span>{n != null && <b className="tn-rail-n">{n}</b>}<ChevronRight size={13} className="msub-chev" aria-hidden /></button></div>
+  const shortcuts = (id === 'reports' ? ['report-hub', 'mis', 'profitability'] : ['users', 'company', 'controls']).map(x => pages.find(p => p.id === x)).filter((p): p is PanelPage => !!p)
+  const group = (x: Sec) => <Fragment key={x.id}><div className="tn-pane-head"><span className="tn-pane-title">{x.icon}{t(x.title)}</span></div>
+    <div className="msub-list tn-grid" role="group" aria-label={x.title}>{x.list.map(item)}</div></Fragment>
+  return <div className="tn-mega">
+    <div className="tn-rail">
+      {!f && railBtn('all', 'All settings', 'snav-all', <LayoutGrid size={15} aria-hidden />, pages.length)}
+      {secs.map(x => railBtn(x.id, x.label, x.testid, x.icon, f ? undefined : x.list.length))}
+    </div>
+    <div className="tn-pane">
+      {sel === 'all' ? secs.map(group) : cur && group(cur)}
+    </div>
+    {(shortcuts.length > 0 || views.length > 0) && <aside className="tn-aside" data-testid="tn-aside">
+      {views.length > 0 && <><div className="tn-aside-title"><Bookmark size={12} aria-hidden /> {t('Saved views')}</div>
+        {views.map(v => <button key={v.id} role="menuitem" className="tn-aside-row" onClick={() => onView(v.id)} data-testid={`view-${v.name}`}><span>{v.name}</span><ChevronRight size={14} aria-hidden /></button>)}</>}
+      {shortcuts.length > 0 && <div className="tn-aside-title">{t(id === 'reports' ? 'Start here' : 'Most used')}</div>}
+      {shortcuts.map(p => <button key={p.id} type="button" className="tn-aside-row" onClick={() => go(pageRoute(id, p.id))} data-testid={`${id === 'reports' ? 'r' : 's'}aside-${p.id}`}><span>{t(p.label)}</span><ChevronRight size={14} aria-hidden /></button>)}
+      {id === 'reports' && pages.some(p => p.id === 'library') && <button type="button" className="tn-aside-link" onClick={() => go({ module: 'reports', page: 'library' })} data-testid="raside-all">{t('All Reports')} <ChevronRight size={14} aria-hidden /></button>}
+    </aside>}
+  </div>
+}
+/**
+ * Every other top menu as the same wide panel (10 Dec, the user's ask: the "All menus" layout and Edit menu too): the
+ * modules on the left with All open first, each module's screens in a grid on the right under its own heading (the module
+ * name still opens its home). Rarely used screens stay folded under More, the eyes of Edit menu stay on every module and
+ * screen, and every test id is the same as in the old list.
+ */
+function ModulesPanel({ mods, me, go, onView }: { mods: ModuleId[]; me: MenuEdit; go: (r: Route) => void; onView: (id: string) => void }) {
+  const app = useApp()
+  const { route, views } = app
+  const fold = useFold()
+  const [sel, setSel] = useState<string>('all')
+  const shown = sel === 'all' ? mods : mods.filter(m => m === sel)
+  const railBtn = (key: string, label: string, testid: string, icon: React.ReactNode, n: number) =>
+    <div key={key} className={cx('msub', sel === key && 'open')}><button type="button" className="tn-railbtn msub-head" aria-expanded={sel === key} onClick={() => setSel(key)} data-testid={testid}>
+      {icon}<span className="msub-label">{t(label)}</span><b className="tn-rail-n">{n}</b><ChevronRight size={13} className="msub-chev" aria-hidden /></button></div>
+  const pagesOf = (id: ModuleId) => menuPages(id, me.pages(id))
+  return <div className="tn-mega">
+    {mods.length > 1 && <div className="tn-rail">
+      {railBtn('all', 'All', 'pnav-all', <LayoutGrid size={15} aria-hidden />, mods.reduce((n, m) => n + pagesOf(m).length, 0))}
+      {mods.map(id => railBtn(id, moduleById(id).label, `pnav-mod-${id}`, MODULE_ICON[id], pagesOf(id).length))}
+    </div>}
+    <div className="tn-pane">
+      {shown.map(id => {
+        const m = moduleById(id)
+        const modOff = me.editing && me.modHidden(id)
+        const all = pagesOf(id)
+        const here = curIn(route, app.defaultPage, id)
+        const f = me.editing ? null : fold(id, all, here, true)
+        const list = f ? [...f.main, ...(f.shown ? f.more : [])] : all
+        return <div key={id} className={cx('tn-pmod', modOff && 'menu-off')}>
+          <div className="tn-pane-head"><span className="tn-row"><button role="menuitem" className={cx('tn-mod', here !== null && 'active')} onClick={() => go({ module: id })}>{MODULE_ICON[id]}{t(m.label)}</button>
+            {me.editing && m.optional && <Eye_ hidden={modOff} label={m.label} onClick={() => me.toggleMod(id)} testid={`eye-${id}`} />}</span></div>
+          {!modOff && <div className="msub-list tn-grid" role="group" aria-label={m.label}>
+            {list.map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); const blurb = pageBlurb(id, p.id)
+              return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
+                <button role="menuitem" className={cx('tn-page', 'msub-item', here === p.id && 'active')} aria-current={here === p.id ? 'page' : undefined} onClick={() => go(pageRoute(id, p.id))}>
+                  <span className="tn-item-name">{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</span>{blurb && <small className="tn-blurb" aria-hidden>{t(blurb)}</small>}</button>
+                {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}</div></Fragment> })}
+            {f && f.more.length > 0 && <div className="tn-row tn-more-row"><button className="tn-page menu-more" onClick={f.toggle} aria-expanded={f.shown} data-testid={`more-${id}`}>{f.shown ? t('Fewer') : `${t('More')} (${f.more.length})`}</button></div>}
+            {id === 'reports' && views.length > 0 && <>
+              <div className="tn-sub"><Bookmark size={12} /> Saved views</div>
+              {views.map(v => <button key={v.id} role="menuitem" className="tn-page msub-item" onClick={() => onView(v.id)} data-testid={`view-${v.name}`}><span className="tn-item-name">{v.name}</span></button>)}
+            </>}
+          </div>}
+        </div>
+      })}
+    </div>
+  </div>
+}
 /** The Reports menu: the main reports first, then More with each area's reports (as in Transactions) and the report tools. */
 const REPORT_MAIN = ['insights', 'sales-reports', 'sales-performance', 'sales-margin', 'stock-valuation', 'receivables-aging', 'low-stock']
 const REPORT_TOOLS = ['builder', 'assist']
@@ -490,8 +618,8 @@ function UserMenu() {
           <button role="menuitemcheckbox" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, dark: !p.dark })) }} aria-checked={!!prefs.dark} data-testid="dark-toggle"
             title={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'}>{prefs.dark ? <Sun size={15} /> : <Moon size={15} />} {t(prefs.dark ? 'Light mode' : 'Dark mode')}</button>
           <div className="look-pick" role="group" aria-label={t('Look')} data-testid="look-pick">
-            {([[undefined, 'Company theme'], ['daylight', 'Daylight'], ['midnight', 'Midnight']] as const).map(([id, name]) => <button key={name} role="menuitemradio" aria-checked={prefs.look === id} className={cx('look-opt', `look-${id ?? 'company'}`, prefs.look === id && 'on')}
-              onClick={() => { setOpen(false); setPrefs(p => ({ ...p, look: id })) }} data-testid={`look-${id ?? 'company'}`}><i aria-hidden />{t(name)}</button>)}
+            {([['company', 'Company theme'], ['daylight', 'Daylight'], ['midnight', 'Midnight']] as const).map(([id, name]) => <button key={name} role="menuitemradio" aria-checked={(prefs.look ?? 'daylight') === id} className={cx('look-opt', `look-${id}`, (prefs.look ?? 'daylight') === id && 'on')}
+              onClick={() => { setOpen(false); setPrefs(p => ({ ...p, look: id })) }} data-testid={`look-${id}`}><i aria-hidden />{t(name)}</button>)}
           </div>
           <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, density: p.density === 'compact' ? 'comfortable' : 'compact' })) }} data-testid="density-menu">{prefs.density === 'compact' ? <Rows3 size={15} /> : <Rows4 size={15} />} {t(prefs.density === 'compact' ? 'Comfortable tables' : 'Compact tables')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports', page: 'help' }) }} data-testid="menu-help"><BookOpen size={15} /> {t('Help & User Manual')}</button>
@@ -629,7 +757,7 @@ export function TopNav() {
                 {single ? MODULE_ICON[single.id] : null}{label}<ChevronDown size={14} aria-hidden />
               </button>
               {isOpen && (
-                <div className={cx('tn-menu', mods.length > 1 && 'multi', mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions') && 'mega')} role="menu"
+                <div className={cx('tn-menu', 'mega')} role="menu"
                   onKeyDown={e => {
                     // keyboard: arrows move through the menu's buttons in reading order, Home and End jump to the ends
                     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
@@ -640,7 +768,9 @@ export function TopNav() {
                     const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1)
                     items[n]!.focus()
                   }}>
-                  {mods.map(id => {
+                  {!(mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions' || (!me.editing && (mods[0] === 'reports' || mods[0] === 'settings'))))
+                    ? <div className="tn-col"><ModulesPanel mods={mods} me={me} go={go} onView={v => { setOpen(null); openSavedView(app, v) }} /></div>
+                    : mods.map(id => {
                     const m = moduleById(id)
                     const modOff = me.editing && me.modHidden(id)
                     return (
@@ -649,11 +779,12 @@ export function TopNav() {
                           {me.editing && m.optional && <Eye_ hidden={modOff} label={m.label} onClick={() => me.toggleMod(id)} testid={`eye-${id}`} />}</div>
                         {!modOff && id === 'masters' && <MasterSubmenu variant="tn" here={curIn(route, app.defaultPage, id)} onGo={go} edit={me.editing ? me : undefined} />}
                         {!modOff && id === 'transactions' && <TxSubmenu variant="tn" onGo={go} edit={me.editing ? me : undefined} onDone={() => setOpen(null)} />}
-                        {!modOff && !(id === 'masters' || id === 'transactions') && (() => { const all = menuPages(id, me.pages(id)); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
+                        {!modOff && mods.length === 1 && !me.editing && (id === 'reports' || id === 'settings') && <PagePanel id={id} pages={menuPages(id, me.pages(id))} here={curIn(route, app.defaultPage, id)} go={go} views={id === 'reports' ? views : []} onView={v => { setOpen(null); openSavedView(app, v) }} />}
+                        {!modOff && !(id === 'masters' || id === 'transactions') && !(mods.length === 1 && !me.editing && (id === 'reports' || id === 'settings')) && (() => { const all = menuPages(id, me.pages(id)); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                           <button role="menuitem" className={cx('tn-page', here === p.id && 'active')} onClick={() => go(pageRoute(id, p.id))}>{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</button>
                           {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}</div></Fragment> })}
                           {f && f.more.length > 0 && <div className="tn-row"><button className="tn-page menu-more" onClick={f.toggle} aria-expanded={f.shown} data-testid={`more-${id}`}>{f.shown ? t('Fewer') : `${t('More')} (${f.more.length})`}</button></div>}</> })()}
-                        {id === 'reports' && views.length > 0 && <>
+                        {id === 'reports' && views.length > 0 && !(mods.length === 1 && !me.editing) && <>
                           <div className="tn-sub"><Bookmark size={12} /> Saved views</div>
                           {views.map(v => <button key={v.id} role="menuitem" className="tn-page" onClick={() => { setOpen(null); openSavedView(app, v.id) }} data-testid={`view-${v.name}`}>{v.name}</button>)}
                         </>}

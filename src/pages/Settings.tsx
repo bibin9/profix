@@ -285,10 +285,11 @@ function IndustryFeatures() {
 }
 
 function ThemePicker() {
-  const { data, act } = useApp()
+  const { data, act, setPrefs } = useApp()
   const cur = data.company.theme ?? THEMES[0].id
   const [brand, setBrand] = useState(data.company.brandColor ?? '#0f766e')
-  const apply = (patch: { theme: string; brandColor?: string }, name: string) => act(d => updateCompany(d, patch), `Theme changed to ${name}.`)
+  // Daylight is everyone's look until they pick another (10 Dec), so picking the company's theme here also switches this user to it, to show it
+  const apply = (patch: { theme: string; brandColor?: string }, name: string) => { setPrefs(p => ({ ...p, look: 'company' })); act(d => updateCompany(d, patch), `Theme changed to ${name}.`) }
   const valid = isHex(brand)
   const used = valid ? resolveTheme('custom', brand).accent : ''
   return (

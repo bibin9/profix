@@ -1,15 +1,14 @@
-import { chart } from '../lib/theme'
 
-/** PROfix mark: a bold "P" with a check stroke (see lib/brand.ts for the printed version). Follows the theme colour. */
+/** PROfix mark (the user's logo, 9 Dec): the "ix" of the wordmark on a navy square, the i's dot and the x's rising stroke in
+ *  cyan. Used where the full wordmark does not fit (narrow top bar, phone bar, small cards) and as the favicon. */
 export function LogoMark({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="logo-mark">
-      <defs>
-        <linearGradient id="pfxmark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={chart.light} /><stop offset="1" stopColor={chart.accent} /></linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#pfxmark)" />
-      <path d="M10.5 24.5V7.8h6a5.2 5.2 0 0 1 0 10.4h-6" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M16.4 22.6l2.7 2.7 5.6-6.4" fill="none" stroke={chart.logoLine} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      <rect width="32" height="32" rx="8" fill="#111b32" />
+      <rect x="6.5" y="13" width="4.6" height="13" rx=".6" fill="#f1f5fc" />
+      <circle cx="8.8" cy="8.2" r="2.9" fill="#6fd8d8" />
+      <polygon points="13,13 17.6,13 26,26 21.4,26" fill="#f1f5fc" />
+      <polygon points="13,26 17.6,26 26,13 21.4,13" fill="#6fd8d8" />
     </svg>
   )
 }

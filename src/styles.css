@@ -2663,3 +2663,28 @@ html[dir="rtl"] .lv-floor { transform: rotateX(58deg) rotateZ(36deg); }
   .lv-logo3d-face, .lv-logo3d-layer, .lv-coin, .lv-card, .lv-bar { animation: none !important; }
   .lv-logo3d-in, .lv-stage, .lv-card { transition: none; }
 }
+
+/* ---------- Reports and Settings menus as the same wide panel (10 Dec) ---------- */
+.tn-railbtn { background: none; border: 0; border-radius: 8px; cursor: pointer; font: inherit; text-align: start; }
+.tn-rail .tn-railbtn svg:not(.msub-chev) { color: var(--teal); flex: none; }
+.tn-rail .tn-railbtn:hover { background: var(--card); color: var(--teal-2); }
+.tn-rail .tn-railbtn:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.tn-rail-n { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tn-grid > .tn-sub { grid-column: 1 / -1; padding: 10px 12px 2px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.tn-pane .tn-grid + .tn-pane-head { margin-top: 14px; }
+.tn-pane .tn-item-name .ai-badge { margin-inline-start: 6px; vertical-align: middle; }
+/* the empty logo box on Company Profile follows a dark look (a saved logo keeps its white backing) */
+html.dark .logo-box:not(.has) { background: var(--surface-2); }
+/* every other menu as the panel (All menus layout and Edit menu, 10 Dec) */
+.tn-mega:not(:has(> .tn-rail)) { grid-template-columns: minmax(0, 1fr); }
+.tn-menu.mega:has(.tn-pmod) { overflow-y: auto; }
+.tn-pmod + .tn-pmod { margin-top: 16px; }
+.tn-pmod .tn-pane-head .tn-row { display: flex; align-items: center; gap: 6px; }
+.tn-menu .tn-pmod .tn-pane-head .tn-mod { display: inline-flex; align-items: center; gap: 8px; width: auto; padding: 4px 8px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border-radius: 8px; }
+.tn-menu .tn-pmod .tn-pane-head .tn-mod svg { color: var(--teal); }
+.tn-menu .tn-pmod .tn-pane-head .tn-mod:hover, .tn-menu .tn-pmod .tn-pane-head .tn-mod.active { color: var(--teal-2); background: var(--teal-soft); }
+.tn-grid > .tn-more-row { grid-column: 1 / -1; }
+.tn-grid .menu-more { width: auto; color: var(--teal-2); font-weight: 600; }
+.tn-pmod.menu-off .tn-pane-head { opacity: .55; }
+.tn-aside-row + .tn-aside-title { margin-top: 12px; }
+.tn-aside-title svg { vertical-align: -1px; }

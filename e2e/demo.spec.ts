@@ -557,9 +557,10 @@ test('company insights: highlights, risks and drilldowns', async ({ page }, info
 test('theme picker changes colours across the app and persists', async ({ page }, info) => {
   const teal = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--teal').trim())
   await page.goto('/#/settings/company')
-  // the default is Navy & Teal (the palette chosen on 8 Dec 2026)
-  expect(await teal()).toBe('#0f766e')
+  // everyone sees Daylight until they pick a look (the user's 10 Dec ask); the company's own theme is still Navy & Teal
+  expect(await teal()).toBe('#087f83')
   await expect(page.getByTestId('theme-teal')).toHaveAttribute('aria-pressed', 'true')
+  // picking a company theme here switches this user to the company theme, so the change shows
   await page.getByTestId('theme-plum').click()
   await expect(page.getByTestId('theme-plum')).toHaveAttribute('aria-pressed', 'true')
   expect(await teal()).toBe('#994162')

@@ -484,7 +484,8 @@ export interface Prefs {
   defaultBranch: string; landing: ModuleId; sidebarCollapsed: boolean; presentation: boolean
   branch: string; warehouse: string; demoGuide: boolean; navLayout: 'sidebar' | 'top'; currentUser: string; v?: number; dark?: boolean
   /** The user's own look (redesign 9 Dec): a full-look theme over the company's theme; unset keeps the company's. */
-  look?: 'daylight' | 'midnight'
+  /** The look this user picked; none picked means Daylight (the user's 10 Dec ask). 'company' is the company's own theme. */
+  look?: 'daylight' | 'midnight' | 'company'
   lang?: 'en' | 'ar'; density?: 'comfortable' | 'compact'; tourDone?: boolean
   /** simple (default): only Masters, Transactions, Reports and Settings in the menu, which together reach every screen. full: every module's own menu too. */
   menu?: 'simple' | 'full'

@@ -4,7 +4,7 @@ import { useApp } from '../lib/store'
 import { updateCompany } from '../lib/engine'
 import { INDUSTRIES, industriesOf, industryDefaults, type IndustryId } from '../lib/industry'
 import { ss } from '../lib/tenants'
-import { LogoMark } from './Art'
+import { Wordmark } from './Art'
 
 /** Session flag: the industry screen has been passed in this tab, so the sign-in screen shows next. */
 export const INDUSTRY_PICKED = 'profix.industry-picked'
@@ -45,7 +45,7 @@ export function IndustryPick({ onDone }: { onDone: () => void }) {
   return (
     <div className="ipick" data-testid="industry-pick" dir={ar ? 'rtl' : undefined}>
       <header className="ipick-top">
-        <div className="ipick-logo"><LogoMark size={34} /><span><b>PRO</b>fix</span></div>
+        <div className="ipick-logo"><Wordmark height={32} /></div>
         <ol className="ipick-steps" aria-label="Setup steps">
           <li className="on"><span>1</span>{ar ? 'النشاط' : 'Industry'}</li>
           <li><span>2</span>{ar ? 'الباقة والدخول' : 'Edition and sign in'}</li>

@@ -58,7 +58,7 @@ test('Transactions: wide panel, area cards, one area at a time with descriptions
   await expect(menu(page)).toHaveCount(0)
 })
 
-test('Masters: the same wide panel; Reports and Settings keep their list', async ({ page }) => {
+test('Masters: the same wide panel; Reports opens one too (10 Dec)', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.getByTestId('topnav-masters').click()
   await expect(menu(page)).toHaveClass(/mega/)
@@ -69,7 +69,8 @@ test('Masters: the same wide panel; Reports and Settings keep their list', async
   await page.getByTestId('mnav-item-payment-terms').click()
   await expect(page.locator('.tn-menu')).toHaveCount(0)
   await page.getByTestId('topnav-insights').click()
-  await expect(menu(page)).not.toHaveClass(/mega/)
+  // Reports and Settings open the same wide panel since the user's 10 Dec ask (they used to keep a plain list)
+  await expect(menu(page)).toHaveClass(/mega/)
   await expect(menu(page).locator('.tn-page', { hasText: 'Company Insights' })).toBeVisible()
   await shot(page, 'rs-04-finance-reports')
 })
@@ -260,4 +261,124 @@ test('Masters: Customers, Suppliers and Salesmen are under Accounts, not CRM, in
   await page.goto('/#/masters/home')
   await expect(page.getByTestId('ms-group-finance').getByTestId('ms-customers')).toBeVisible()
   await expect(page.getByTestId('ms-new-customers')).toHaveCount(0)
+})
+
+test('Reports and Settings: the same wide panel in both looks, every screen still listed and opening, as every role; Edit menu keeps its eyes', async ({ page }) => {
+  test.setTimeout(300_000)
+  const names = async () => menu(page).locator('[data-testid^="pnav-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!))
+  for (const who of ['layla', 'arjun', 'aisha', 'yousuf', 'mariam']) {
+    await signIn(page, who)
+    // Reports: main reports first with a line under each, More reports for the areas and tools, Start here on the right
+    await page.getByTestId('topnav-insights').click()
+    await expect(menu(page)).toHaveClass(/mega/)
+    await expect(page.getByTestId('rnav-main')).toHaveAttribute('aria-expanded', 'true')
+    const main = await names()
+    if (await page.getByTestId('more-reports').count()) await page.getByTestId('more-reports').click()
+    const all = [...new Set([...main, ...(await names())])]
+    expect(all.length, who).toBeGreaterThan(2)
+    await shot(page, `rs-20-${who}-reports-more`)
+    // every report screen in the menu opens, with no "No access"
+    for (const n of all) {
+      await page.keyboard.press('Escape')
+      await page.getByTestId('topnav-insights').click()
+      if (!(await page.getByTestId(n).count()) && await page.getByTestId('more-reports').count()) await page.getByTestId('more-reports').click()
+      await page.getByTestId(n).click()
+      await expect(page.locator('.tn-menu')).toHaveCount(0)
+      await expect(page.getByText(/^No access/)).toHaveCount(0)
+    }
+    // Settings, for the roles that have it
+    if (await page.getByTestId('topnav-setup').count()) {
+      await page.getByTestId('topnav-setup').click()
+      await expect(menu(page)).toHaveClass(/mega/)
+      await expect(page.getByTestId('snav-all')).toHaveAttribute('aria-expanded', 'true')
+      const set = await names()
+      await shot(page, `rs-21-${who}-settings`)
+      for (const n of set) {
+        await page.keyboard.press('Escape')
+        await page.getByTestId('topnav-setup').click()
+        await page.getByTestId(n).click()
+        await expect(page.locator('.tn-menu')).toHaveCount(0)
+        await expect(page.getByText(/^No access/)).toHaveCount(0)
+      }
+    }
+  }
+  // the Owner: a section on the left shows only its screens; Start here and Most used open their screen
+  await signIn(page, 'layla')
+  await page.getByTestId('topnav-setup').click()
+  await page.getByTestId('snav-people').click()
+  await expect(menu(page).getByRole('menuitem', { name: 'Users & Roles', exact: true })).toBeVisible()
+  await expect(menu(page).getByRole('menuitem', { name: 'Company Profile', exact: true })).toHaveCount(0)
+  await page.getByTestId('saside-company').click()
+  await expect(page).toHaveURL(/#\/settings\/company/)
+  await page.getByTestId('topnav-insights').click()
+  await page.getByTestId('raside-mis').click()
+  await expect(page).toHaveURL(/#\/reports\/mis/)
+  // both looks
+  for (const look of ['daylight', 'midnight']) {
+    await page.getByTestId('user-menu').click(); await page.getByTestId(`look-${look}`).click()
+    await page.getByTestId('topnav-insights').click()
+    await expect(menu(page)).toHaveClass(/mega/)
+    await shot(page, `rs-22-${look}-reports-menu`)
+    await page.keyboard.press('Escape')
+    await page.getByTestId('topnav-setup').click()
+    await shot(page, `rs-23-${look}-settings-menu`)
+    await page.keyboard.press('Escape')
+  }
+  await page.getByTestId('user-menu').click(); await page.getByTestId('look-company').click()
+  // keyboard: arrow down from the button opens the panel and moves through it
+  await page.getByTestId('topnav-insights').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu(page)).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.tn-menu button:focus')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('topnav-insights')).toBeFocused()
+  // Edit menu: the same panel, with an eye on each screen as before (10 Dec: every menu is the panel)
+  await page.getByTestId('menu-edit').click()
+  await page.getByTestId('topnav-insights').click()
+  await expect(menu(page)).toHaveClass(/mega/)
+  await expect(page.getByTestId('eye-reports-insights')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('menu-edit').click()
+})
+
+test('All menus layout: every module menu opens the same panel, All first, each screen opens, More and Edit menu eyes work; the new logo mark shows', async ({ page }) => {
+  test.setTimeout(240_000)
+  await signIn(page, 'layla')
+  await page.goto('/#/settings/navigation')
+  await page.getByTestId('menu-full').click()
+  // the bar is tight with every menu on: the logo shows as the new mark (the old one was a "P"), never the old shape
+  await expect(page.locator('.tn-logo .logo-mark polygon')).toHaveCount(2)
+  const ids = await page.locator('nav.topnav [data-testid^="topnav-"]').evaluateAll(e => e.map(x => x.getAttribute('data-testid')!))
+  expect(ids).toContain('topnav-operations')
+  for (const id of ids) {
+    await page.getByTestId(id).click()
+    await expect(menu(page)).toHaveClass(/mega/)
+    await shot(page, `rs-30-full-${id}`)
+    await page.keyboard.press('Escape')
+  }
+  // Operations: All shows every module; a module on the left shows only its screens; More opens the folded ones
+  await page.getByTestId('topnav-operations').click()
+  await expect(page.getByTestId('pnav-all')).toHaveAttribute('aria-expanded', 'true')
+  await expect(menu(page).getByRole('menuitem', { name: 'Purchase Orders', exact: true })).toBeVisible()
+  await expect(menu(page).getByRole('menuitem', { name: 'Quotations', exact: true })).toBeVisible()
+  await page.getByTestId('pnav-mod-procurement').click()
+  await expect(menu(page).getByRole('menuitem', { name: 'Quotations', exact: true })).toHaveCount(0)
+  const more = page.getByTestId('more-procurement')
+  if (await more.count()) { const before = await menu(page).getByRole('menuitem').count(); await more.click(); expect(await menu(page).getByRole('menuitem').count()).toBeGreaterThan(before) }
+  await menu(page).getByRole('menuitem', { name: 'Purchase Orders', exact: true }).click()
+  await expect(page).toHaveURL(/#\/procurement\/orders/)
+  await expect(page.locator('.tn-menu')).toHaveCount(0)
+  // Edit menu in this layout: the panel keeps an eye on each module and screen; hiding one hides it, showing it brings it back
+  await page.getByTestId('menu-edit').click()
+  await page.getByTestId('topnav-money').click()
+  await expect(menu(page)).toHaveClass(/mega/)
+  await expect(page.getByTestId('eye-crm')).toBeVisible()
+  await page.getByTestId('eye-crm-campaigns').click()
+  await page.getByTestId('eye-crm-campaigns').click()
+  await shot(page, 'rs-31-full-edit-money')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('menu-mode').click()
+  await page.getByTestId('menu-edit').click()
+  await expect(page.getByTestId('topnav-operations')).toHaveCount(0)
 })
