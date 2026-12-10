@@ -8,6 +8,7 @@ import { D } from '../money.js'
 import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import * as proc from '../process/engine.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const num = (label: string) => z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,4})?$/.test(v), `${label}: a number of zero or more`)
@@ -66,6 +67,7 @@ export async function crmRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       await partyFor(tx, p.companyId, b.customerId)
       const wh = await storeFor(tx, p, b.wh)
+      await proc.requireStep(tx, p, 'sales', 'enquiry', wh ? (await tx.query<{ b: string }>('SELECT branch_id AS b FROM warehouse WHERE company_id=$1 AND id=$2', [p.companyId, wh])).rows[0]?.b ?? null : null)
       const lines = await cleanLines(tx, p.companyId, b.lines, false)
       const date = b.date ?? today()
       const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'ENQ', date)

@@ -9,6 +9,7 @@ import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockOut, warehouse, checkQty, stockItem, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
+import * as proc from '../process/engine.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -403,6 +404,7 @@ export async function settleRoutes(app: FastifyInstance) {
     // without an order (9 Dec): the supplier, the store and the items, each at the price the supplier credits
     const direct = !(req.body as { poId?: unknown } | null)?.poId
     return withCompany(db, p.companyId, async tx => {
+      await proc.requireStep(tx, p, 'purchase', 'purchase_return', null)
       const r = direct
         ? await postDirectPurchaseReturn(tx, p, z.object({
             supplierId: z.string().min(1, 'Choose the supplier the goods go back to.'), wh: z.string().min(1, 'Choose the store the goods leave from.'), date: docDate, reason,

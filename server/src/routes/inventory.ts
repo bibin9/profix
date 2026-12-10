@@ -10,6 +10,7 @@ import { postJournal, itemCostCentres, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
 import { checkListValue } from '../lists.js'
 import { me } from '../app.js'
+import * as proc from '../process/engine.js'
 import { FxIn, fxCols } from '../fx.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 
@@ -158,16 +159,18 @@ async function checkTransferInput(tx: Tx, p: Principal, b: z.infer<typeof Transf
 }
 /** Save a draft transfer (the Transfers screen, and a transfer raised for a back order). Stock does not move until it is dispatched. */
 export async function createTransferDraft(tx: Tx, p: Principal, b: z.infer<typeof TransferIn>, ip?: string) {
-  await checkTransferInput(tx, p, b)
+  const { from } = await checkTransferInput(tx, p, b)
+  await proc.requireFields(tx, p, 'transfer', 'transfer', from.branchId, { notes: b.notes })
   const id = randomUUID()
-  const docNo = await nextDocNo(tx, p.companyId, 'TRF', b.date)
+  const docNo = await proc.docNo(tx, p, 'transfer', 'TRF', b.date, from.branchId)
   await tx.query('INSERT INTO transfer (company_id, id, doc_no, doc_date, from_wh, to_wh, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
     [p.companyId, id, docNo, b.date, b.fromWh, b.toWh, b.notes, p.userId])
   let n = 0
   for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
   await audit(tx, p, 'create', 'transfer', id, null, { docNo, fromWh: b.fromWh, toWh: b.toWh, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, ip)
+  await proc.pin(tx, p, 'transfer', id, from.branchId)
   const t = (await readTransfer(tx, p.companyId, id))!
-  return { ...t, actions: transferActions(p, t) }
+  return proc.decorateOne(tx, p, 'transfer', { ...t, actions: transferActions(p, t) })
 }
 
 export async function inventoryRoutes(app: FastifyInstance) {
@@ -371,16 +374,18 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const out: object[] = []
       const docs = await readTransferMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
       for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: transferActions(p, o) }) }
-      return [...out, ...rows.slice(300)]
+      return [...await proc.decorate(tx, p, 'transfer', out as { id: string; actions: string[] }[]), ...rows.slice(300)]
     })
   })
 
   app.get('/transfers/:id', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
-    const t = await withCompany(db, p.companyId, tx => readTransfer(tx, p.companyId, (req.params as { id: string }).id))
-    if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
-    return { ...t, actions: transferActions(p, t) }
+    return withCompany(db, p.companyId, async tx => {
+      const t = await readTransfer(tx, p.companyId, (req.params as { id: string }).id)
+      if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
+      return proc.decorateOne(tx, p, 'transfer', { ...t, actions: transferActions(p, t) })
+    })
   })
 
 
@@ -404,6 +409,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
       if (!before || !(canBranch(p, before.fromBranch) || canBranch(p, before.toBranch))) throw notFound('Transfer')
       if (before.status !== 'draft') throw conflict(`This transfer is already ${before.status.replace('_', ' ')} and can no longer be edited.`)
       await checkTransferInput(tx, p, b)
+      await proc.requireFields(tx, p, 'transfer', 'transfer', before.fromBranch, { notes: b.notes }, await proc.docDef(tx, p.companyId, 'transfer', id))
+      // a changed transfer is a different transfer: an approval asked for or given on the old one no longer counts
+      await proc.cancelPending(tx, p, 'transfer', id, 'the transfer was changed', req.ip)
       const r = await tx.query(`UPDATE transfer SET doc_date=$3, from_wh=$4, to_wh=$5, notes=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$7`,
         [p.companyId, id, b.date, b.fromWh, b.toWh, b.notes, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this transfer after you opened it. Reload and try again.')
@@ -413,7 +421,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
       await audit(tx, p, 'update', 'transfer', id, before, b, req.ip)
       const t = (await readTransfer(tx, p.companyId, id))!
-      return { ...t, actions: transferActions(p, t) }
+      return proc.decorateOne(tx, p, 'transfer', { ...t, actions: transferActions(p, t) })
     })
   })
 
@@ -426,6 +434,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
       const r = await tx.query(`UPDATE transfer SET status='cancelled', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!r.rowCount) throw conflict('Only a draft transfer can be cancelled. A dispatched transfer must be received.')
+      await proc.cancelPending(tx, p, 'transfer', id, 'the transfer was cancelled', req.ip)
       await audit(tx, p, 'cancel', 'transfer', id, { status: t.status }, { status: 'cancelled' }, req.ip)
       return { ok: true }
     })
@@ -445,6 +454,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const t = await readTransfer(tx, p.companyId, id)
       if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
       requireBranch(p, t.fromBranch)
+      // Process Setup: a transfer held for approval is dispatched only once approved (checked here, on the server)
+      if (t.status === 'draft') await proc.assertGate(tx, p, 'transfer', id)
       // Claim the transfer: a second dispatch (double click, two users) finds it no longer a draft.
       const claim = await tx.query(`UPDATE transfer SET status='dispatched', dispatched_by=$3, dispatched_at=now(), version=version+1
                                      WHERE company_id=$1 AND id=$2 AND status='draft' RETURNING doc_no`, [p.companyId, id, p.userId])
@@ -466,6 +477,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: 'transfer_dispatch', sourceId: id,
         narration: `Transfer ${t.docNo} dispatched from ${t.fromName} to ${t.toName}`, lines: [{ purpose: 'transit', debit: total }, { purpose: 'inventory', credit: total }] })
       await audit(tx, p, 'dispatch', 'transfer', id, { status: 'draft' }, { status: 'dispatched', value: total.toFixed(2) }, req.ip)
+      await proc.event(tx, p, 'transfer', 'transfer.dispatched', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.toBranch, title: `Transfer ${t.docNo} is on its way`, body: `${p.name} dispatched ${t.docNo} from ${t.fromName} to ${t.toName}.` })
       const after = (await readTransfer(tx, p.companyId, id))!
       return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
     })
@@ -535,6 +547,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
           : [{ purpose: 'inventory', debit: total, branchId: t.toBranch }, { purpose: 'inter_branch', credit: total, branchId: t.toBranch },
              { purpose: 'inter_branch', debit: total, branchId: t.fromBranch }, { purpose: 'transit', credit: total, branchId: t.fromBranch }] })
       await audit(tx, p, 'receive', 'transfer', id, { status }, { status: newStatus, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
+      await proc.event(tx, p, 'transfer', 'transfer.received', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.fromBranch, title: `Transfer ${t.docNo} received`, body: `${p.name} received ${t.docNo} at ${t.toName}.` })
       const after = (await readTransfer(tx, p.companyId, id))!
       return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
     })

@@ -9,6 +9,7 @@ import { D, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { stockItem, warehouse, checkQty, today } from '../stock.js'
 import { me } from '../app.js'
+import * as proc from '../process/engine.js'
 import { baseCurrency } from '../fx.js'
 import { createPO, openPOLines } from './purchase.js'
 
@@ -174,6 +175,9 @@ async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string;
     if (['cancelled', 'closed', 'draft'].includes(so.status)) throw conflict(`${so.doc_no} is not an open order.`)
     soNo = so.doc_no
   }
+  // Process Setup: supplier quotes switched off, or allowed only from an approved purchase request
+  await proc.requireStep(tx, p, 'purchase', 'rfq', w.branchId)
+  if (!b.mrId && !b.soId) await proc.requirePrior(tx, p, 'purchase', 'material_request', w.branchId, 'ask suppliers for quotes from an approved purchase request', () => ({}))
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'RFQ', t)
   await tx.query(`INSERT INTO rfq (company_id, id, doc_no, doc_date, due_date, wh, branch_id, mr_id, so_id, status, supplier_ids, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Open',$10,$11)`,
@@ -244,6 +248,7 @@ export async function procurementRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       await checkLines(tx, p.companyId, b.lines)
       if (!b.purpose) throw badRequest('Say what the items are needed for.')
+      await proc.requireStep(tx, p, 'purchase', 'material_request', w.branchId)
       const t = today()
       if (b.neededBy < t) throw badRequest('The needed-by date cannot be in the past.')
       const id = randomUUID()
@@ -296,6 +301,7 @@ export async function procurementRoutes(app: FastifyInstance) {
           const docNo = await nextDocNo(tx, p.companyId, 'TRF', today())
           await tx.query('INSERT INTO transfer (company_id, id, doc_no, doc_date, from_wh, to_wh, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
             [p.companyId, tid, docNo, today(), from, mr.wh, `For ${mr.docNo}: ${mr.purpose}`.slice(0, 1000), p.userId])
+          await proc.pin(tx, p, 'transfer', tid, (await warehouse(tx, p.companyId, from)).branchId)
           let n = 0
           for (const l of lines) {
             await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, tid, ++n, l.sku, l.qty])
@@ -395,7 +401,7 @@ export async function procurementRoutes(app: FastifyInstance) {
       const po = await createPO(tx, p, {
         supplierId: s.supplierId, wh: q.wh, date: t, expectedDate: addDays(t, Math.max(1, s.lead)), supplierRef: q.docNo, notes: `From ${q.docNo}${b.reason ? ` · ${b.reason}` : ''}`,
         lines: q.lines.map(l => ({ sku: l.sku, description: '', qty: D(l.qty), unitPrice: D(q.offers.find(o => o.supplierId === s.supplierId && o.sku === l.sku)!.price), taxCode: undefined })), fx: undefined,
-      }, req.ip)
+      }, req.ip, { fromRfq: true })
       await tx.query(`UPDATE rfq SET status='Awarded', award_supplier=$3, award_reason=$4, awarded_by=$5, awarded_on=$6, po_id=$7, version=version+1 WHERE company_id=$1 AND id=$2`,
         [p.companyId, id, s.supplierId, b.reason || null, p.userId, t, po.id])
       await audit(tx, p, 'award', 'rfq', id, { status: 'Open' }, { status: 'Awarded', supplierId: s.supplierId, reason: b.reason, poNo: po.docNo }, req.ip)

@@ -9,6 +9,7 @@ import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
+import * as proc from '../process/engine.js'
 import { partyTerms } from './pricing.js'
 import { FxIn, fxCols, tagFx, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { checkListValue } from '../lists.js'
@@ -138,6 +139,13 @@ export async function readGRNs(tx: Tx, companyId: string, ids: string[]): Promis
 }
 export const readGRN = async (tx: Tx, companyId: string, id: string) => (await readGRNs(tx, companyId, [id]))[0] ?? null
 
+/** An order as the screens get it: its next steps, as this company's Process Setup allows them (approval, returns switched off). */
+async function poOut<T extends PODoc>(tx: Tx, p: Principal, o: T) {
+  const d = await proc.decorateOne(tx, p, 'purchase_order', { ...o, actions: poActions(p, o) })
+  const def = await proc.currentDef(tx, p, 'purchase', o.branchId)
+  return def?.steps.purchase_return === 'disabled' ? { ...d, actions: d.actions.filter(a => a !== 'return') } : d
+}
+
 /** The next valid steps on an order for this user, so screens show only buttons that will work. */
 function poActions(p: Principal, o: PODoc) {
   const a: string[] = []
@@ -262,20 +270,28 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
 
 /** A draft purchase order. Used by the order screen and by awarding a request for quotation. */
 export const PurchaseOrderIn = POIn
-export async function createPO(tx: Tx, p: Principal, b: z.infer<typeof POIn>, ip?: string) {
+export async function createPO(tx: Tx, p: Principal, b: z.infer<typeof POIn>, ip?: string, opts: { fromRfq?: boolean } = {}) {
   const s = await supplier(tx, p.companyId, b.supplierId)
   const w = await warehouse(tx, p.companyId, b.wh)
   requireBranch(p, w.branchId)
+  // Process Setup: where supplier quotes or a purchase request are mandatory, an order comes from an awarded RFQ
+  if (!opts.fromRfq) {
+    const amount = () => ({ amount: b.lines.reduce((t, l) => t + l.qty.mul(l.unitPrice).toNumber(), 0) })
+    await proc.requirePrior(tx, p, 'purchase', 'rfq', w.branchId, 'award a request for quotation to make the purchase order', amount)
+    await proc.requirePrior(tx, p, 'purchase', 'material_request', w.branchId, 'raise a purchase request, have it approved and ask suppliers for quotes; the order comes from the quote awarded', amount)
+  }
+  await proc.requireFields(tx, p, 'purchase', 'purchase_order', w.branchId, { supplierRef: b.supplierRef, expectedDate: b.expectedDate, notes: b.notes })
   const id = randomUUID()
-  const docNo = await nextDocNo(tx, p.companyId, 'PO', b.date)
+  const docNo = await proc.docNo(tx, p, 'purchase', 'PO', b.date, w.branchId)
   await tx.query(`INSERT INTO purchase_order (company_id, id, doc_no, doc_date, supplier_id, wh, branch_id, expected_date, supplier_ref, notes, created_by)
                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [p.companyId, id, docNo, b.date, s.id, w.id, w.branchId, b.expectedDate ?? null, b.supplierRef, b.notes, p.userId])
   await writePOLines(tx, p, id, b, s.vat_treatment)
   await tagFx(tx, 'purchase_order', p.companyId, id, await fxCols(tx, p.companyId, b.fx))
   await audit(tx, p, 'create', 'purchase_order', id, null, { docNo, supplierId: s.id, wh: w.id, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), unitPrice: l.unitPrice.toFixed() })) }, ip)
+  await proc.pin(tx, p, 'purchase_order', id, w.branchId)
   const o = (await readPO(tx, p.companyId, id))!
-  return { ...o, actions: poActions(p, o) }
+  return poOut(tx, p, o)
 }
 
 /** Open purchase order lines for an item (awaiting approval, open or partly received; never cancelled, closed or
@@ -315,7 +331,14 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const out: object[] = []
       const docs = await readPOMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
       for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: poActions(p, o) }) }
-      return [...out, ...rows.slice(300)]
+      const returnsOff = new Map<string, boolean>()
+      const dec = await proc.decorate(tx, p, 'purchase_order', out as (PODoc & { actions: string[] })[])
+      for (const d of dec) {
+        if (!d.actions.includes('return')) continue
+        if (!returnsOff.has(d.branchId)) returnsOff.set(d.branchId, (await proc.currentDef(tx, p, 'purchase', d.branchId))?.steps.purchase_return === 'disabled')
+        if (returnsOff.get(d.branchId)) d.actions = d.actions.filter(a => a !== 'return')
+      }
+      return [...dec, ...rows.slice(300)]
     })
   })
 
@@ -356,9 +379,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.get('/purchase-orders/:id', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'view')
-    const o = await withCompany(db, p.companyId, tx => readPO(tx, p.companyId, (req.params as { id: string }).id))
-    if (!o || !canBranch(p, o.branchId)) throw notFound('Purchase order')
-    return { ...o, actions: poActions(p, o) }
+    return withCompany(db, p.companyId, async tx => {
+      const o = await readPO(tx, p.companyId, (req.params as { id: string }).id)
+      if (!o || !canBranch(p, o.branchId)) throw notFound('Purchase order')
+      return poOut(tx, p, o)
+    })
   })
 
   app.post('/purchase-orders', async req => {
@@ -380,6 +405,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const s = await supplier(tx, p.companyId, b.supplierId)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
+      await proc.requireFields(tx, p, 'purchase', 'purchase_order', w.branchId, { supplierRef: b.supplierRef, expectedDate: b.expectedDate, notes: b.notes }, await proc.docDef(tx, p.companyId, 'purchase_order', id))
+      // a changed order is a different order: an approval asked for or given on the old one no longer counts
+      await proc.cancelPending(tx, p, 'purchase_order', id, 'the order was changed', req.ip)
       const r = await tx.query(`UPDATE purchase_order SET doc_date=$3, supplier_id=$4, wh=$5, branch_id=$6, expected_date=$7, supplier_ref=$8, notes=$9, version=version+1
                                  WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$10`,
         [p.companyId, id, b.date, s.id, w.id, w.branchId, b.expectedDate ?? null, b.supplierRef, b.notes, b.version])
@@ -390,7 +418,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       await tx.query('UPDATE purchase_order SET currency=$3, fx_rate=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1]])
       { const { grns: _g, ...was } = before; void _g; await audit(tx, p, 'update', 'purchase_order', id, was, b, req.ip) }
       const o = (await readPO(tx, p.companyId, id))!
-      return { ...o, actions: poActions(p, o) }
+      return poOut(tx, p, o)
     })
   })
 
@@ -418,10 +446,13 @@ export async function purchaseRoutes(app: FastifyInstance) {
       await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, id])
       await writePOLines(tx, p, id, b, s.vat_treatment)
       const fxc = await fxCols(tx, p.companyId, b.fx)
-      await tx.query(`UPDATE purchase_order SET currency=$3, fx_rate=$4, status='open', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, fxc[0], fxc[1]])
-      { const { grns: _g, ...was } = before; void _g; await audit(tx, p, 'amend', 'purchase_order', id, was, b, req.ip) }
+      await tx.query(`UPDATE purchase_order SET currency=$3, fx_rate=$4, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, fxc[0], fxc[1]])
+      // Process Setup: if the changed order now needs approval it stays a draft until it is approved; otherwise it is issued again
+      const g = await proc.gateState(tx, p, 'purchase_order', id)
+      if (!g.needs) await tx.query(`UPDATE purchase_order SET status='open' WHERE company_id=$1 AND id=$2`, [p.companyId, id])
+      { const { grns: _g, ...was } = before; void _g; await audit(tx, p, 'amend', 'purchase_order', id, was, { ...b, ...(g.needs ? { status: 'draft', approvalNeeded: g.needs.message } : {}) }, req.ip) }
       const o = (await readPO(tx, p.companyId, id))!
-      return { ...o, actions: poActions(p, o) }
+      return { ...await poOut(tx, p, o), ...(g.needs ? { approvalNeeded: g.needs.message } : {}) }
     })
   })
 
@@ -435,11 +466,15 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const o = await readPO(tx, p.companyId, id)
         if (!o || !canBranch(p, o.branchId)) throw notFound('Purchase order')
         if (action === 'cancel' && o.lines.some(l => D(l.received).gt(0))) throw conflict('Goods have been received on this order. Close it instead of cancelling.')
+        // Process Setup: an order held for approval is confirmed only once approved (checked here, on the server)
+        if (action === 'confirm' && o.status === 'draft') await proc.assertGate(tx, p, 'purchase_order', id)
+        if (action === 'cancel') await proc.cancelPending(tx, p, 'purchase_order', id, 'the order was cancelled', req.ip)
         const r = await tx.query(`UPDATE purchase_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status = ANY($4)`, [p.companyId, id, to, from])
         if (!r.rowCount) throw conflict(`A ${o.status.replace('_', ' ')} order cannot be ${action === 'confirm' ? 'confirmed' : action === 'cancel' ? 'cancelled' : 'closed'}.`)
         await audit(tx, p, action, 'purchase_order', id, { status: o.status }, { status: to }, req.ip)
+        if (action === 'confirm') await proc.event(tx, p, 'purchase', 'purchase_order.confirmed', { docType: 'purchase_order', docId: id, docNo: o.docNo, branchId: o.branchId, makerId: o.createdBy, title: `Purchase order ${o.docNo} confirmed`, body: `${p.name} confirmed ${o.docNo} to ${o.supplierName}: AED ${D(o.total).toFixed(2)}.` })
         const after = (await readPO(tx, p.companyId, id))!
-        return { ...after, actions: poActions(p, after) }
+        return poOut(tx, p, after)
       })
     })
   }
@@ -461,6 +496,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const o = (await readPO(tx, p.companyId, id))!
       const want: { lineNo: number; qty: Decimal; batches?: z.infer<typeof BatchInZ>[] }[] = b.lines ?? o.lines.filter(l => D(l.toReceive).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toReceive) }))
       if (!want.length) throw conflict('Everything on this order has been received.')
+      // Process Setup: where part receipts are switched off, everything still due on the order is received in one go
+      proc.requireWhole(await proc.ruleOf(tx, p, 'purchase', 'partialReceipt', { docType: 'purchase_order', id }), 'receipt',
+        o.lines.map(l => ({ sku: l.sku, left: l.toReceive, qty: want.find(x => x.lineNo === l.lineNo)?.qty.toFixed(4) ?? null })))
       const seen = new Set<number>()
       const rows = want.map(w => {
         if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
@@ -471,7 +509,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         return { ...l, take: w.qty, batches: w.batches }
       }).sort(bySku)
       const rid = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'GRN', b.date)
+      const docNo = await proc.docNo(tx, p, 'purchase', 'GRN', b.date, o.branchId)
       await tx.query(`INSERT INTO goods_receipt (company_id, id, doc_no, doc_date, po_id, supplier_id, wh, delivery_note, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [p.companyId, rid, docNo, b.date, id, o.supplierId, o.wh, b.deliveryNote, p.userId])
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: o.supplierId, sourceId: id }
@@ -491,8 +529,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
         narration: `Goods received ${docNo} against ${o.docNo} from ${o.supplierName}`,
         lines: [{ purpose: 'inventory', debit: total }, { purpose: 'grni', credit: total, partyId: o.supplierId }] })
       await audit(tx, p, 'receive', 'purchase_order', id, { status: st }, { receipt: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
+      await proc.event(tx, p, 'purchase', 'goods_receipt.posted', { docType: 'purchase_order', docId: id, docNo, branchId: o.branchId, makerId: o.createdBy, title: `Goods received on ${o.docNo}`, body: `${p.name} received goods from ${o.supplierName} on ${docNo}.` })
       const after = (await readPO(tx, p.companyId, id))!
-      return { ...after, actions: poActions(p, after), receipt: { id: rid, docNo }, journal: j?.docNo ?? null }
+      return { ...await poOut(tx, p, after), receipt: { id: rid, docNo }, journal: j?.docNo ?? null }
     })
   })
 
@@ -532,6 +571,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const w = await warehouse(tx, p.companyId, whId)
       const branchId = o?.branchId ?? w.branchId
       requireBranch(p, branchId)
+      // Process Setup: where a purchase order is mandatory, goods are received against an order
+      if (!o) await proc.requirePrior(tx, p, 'purchase', 'purchase_order', branchId, 'raise the purchase order first and receive against it', () => ({ amount: b.lines.reduce((t, l) => t + l.qty.mul(l.unitCost ?? 0).toNumber(), 0) }))
+      else proc.requireWhole(await proc.ruleOf(tx, p, 'purchase', 'partialReceipt', { docType: 'purchase_order', id: o.id }), 'receipt',
+        o.lines.map(l => ({ sku: l.sku, left: l.toReceive, qty: b.lines.find(x => x.lineNo === l.lineNo)?.qty.toFixed(4) ?? null })))
       const seen = new Set<number>()
       type Row = { poLine?: POLine; sku: string; qty: Decimal; cost: Decimal; stock: boolean; taxCode: string | null; description: string; batches?: z.infer<typeof BatchInZ>[] }
       const rows: Row[] = []
@@ -560,7 +603,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         }
       }
       const rid = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'GRN', b.date)
+      const docNo = await proc.docNo(tx, p, 'purchase', 'GRN', b.date, branchId)
       await tx.query(`INSERT INTO goods_receipt (company_id, id, doc_no, doc_date, po_id, supplier_id, wh, delivery_note, posted_by, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [p.companyId, rid, docNo, b.date, o?.id ?? null, s.id, whId, b.deliveryNote, p.userId, branchId])
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: s.id, ...(o ? { sourceId: o.id } : {}) }
