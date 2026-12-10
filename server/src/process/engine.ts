@@ -252,6 +252,15 @@ async function factsOf(tx: Tx, companyId: string, docType: DocType, d: DocRow, w
   return f
 }
 
+/** On a level where everyone named must approve: is one of this user's places still open? (One Finance user approving fills the Finance place.) */
+function stillOpen(req: Req, n: Names, slots: string[], steps: Step[]): boolean {
+  const level = req.rule.levels[req.current_level - 1]
+  if (!level || level.need !== 'all') return true
+  const filled = new Set<string>()
+  for (const s of steps) if (s.request_id === req.id && s.level_no === req.current_level && s.decision === 'approved') { const id = s.acting_for ?? s.approver_id; filled.add(`role:${n.users.get(id)?.roleId}`); filled.add(`user:${id}`) }
+  return slots.some(x => x === 'escalation' || x === 'owner' || !filled.has(x))
+}
+
 interface Names { roles: Map<string, { name: string; perms: Perms }>; users: Map<string, { name: string; email: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }>; branches: Map<string, string> }
 async function names(tx: Tx, companyId: string): Promise<Names> {
   const roles = new Map((await tx.query<{ id: string; name: string; perms: Perms }>('SELECT id, name, perms FROM role WHERE company_id=$1', [companyId])).rows.map(r => [r.id, { name: r.name, perms: r.perms }]))
@@ -391,7 +400,7 @@ export async function decorate<T extends WithActions>(tx: Tx, p: Principal, docT
       steps ??= (await tx.query<Step>(`SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2)`, [p.companyId, [...reqs.values()].map(r => r.id)])).rows
       const mine = live.status === 'pending' ? approvers(live, n, dels).get(p.userId) : undefined
       const decided = mine && steps.some(s => s.request_id === live.id && s.level_no === live.current_level && s.approver_id === p.userId)
-      const canDecide = !!mine && !decided
+      const canDecide = !!mine && !decided && stillOpen(live, n, mine.slots, steps)
       const v = view(live, n, steps, canDecide)
       if (live.status === 'approved') { out.push({ ...doc, approval: v }); continue }
       if (live.status === 'pending') {
@@ -511,7 +520,7 @@ export async function submit(tx: Tx, p: Principal, docType: DocType, id: string,
 /** Approve, reject (with a reason) or send back for revision (with a reason). */
 export async function decide(tx: Tx, p: Principal, requestId: string, decision: 'approved' | 'rejected' | 'sent_back', reason: string, ip?: string) {
   const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
-  if (!req) throw notFound('Approval request')
+  if (!req || !canBranch(p, req.branch_id)) throw notFound('Approval request')
   const n = await names(tx, p.companyId)
   await escalateDue(tx, p.companyId, [req], n)
   const d = (await docRows(tx, p.companyId, req.doc_type, [req.doc_id])).get(req.doc_id)
@@ -524,6 +533,7 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
   if (!mine) throw forbidden(req.requested_by === p.userId ? 'You cannot approve a document you raised yourself.' : 'This approval is not waiting for you.')
   const prior = (await tx.query<Step>('SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id=$2 AND level_no=$3', [p.companyId, req.id, req.current_level])).rows
   if (prior.some(s => s.approver_id === p.userId)) throw conflict('You have already decided this approval.')
+  if (!stillOpen(req, n, mine.slots, prior)) throw conflict('A colleague in your role has already approved this level.')
   if (decision !== 'approved' && reason.trim().length < 3) throw badRequest(decision === 'rejected' ? 'Say why it is rejected.' : 'Say what should be revised.')
   await tx.query(`INSERT INTO approval_step (company_id, request_id, level_no, approver_id, acting_for, decision, reason, escalated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [p.companyId, req.id, req.current_level, p.userId, mine.actingFor, decision, reason.trim(), mine.slots.includes('escalation')])
@@ -602,7 +612,7 @@ export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all'
   for (const r of reqs) {
     const mine = r.status === 'pending' ? approvers(r, n, dels).get(p.userId) : undefined
     const decided = steps.some(s => s.request_id === r.id && s.level_no === r.current_level && s.approver_id === p.userId)
-    const canDecide = !!mine && !decided
+    const canDecide = !!mine && !decided && stillOpen(r, n, mine.slots, steps)
     if (scope === 'mine' && !canDecide) continue
     if (scope === 'all' && !canBranch(p, r.branch_id)) continue
     if (scope !== 'mine' && r.requested_by !== p.userId && !canDecide && !can(p, 'settings', 'view') && !can(p, 'finance', 'view')) continue
