@@ -108,6 +108,8 @@ function Main({ held }: { held?: boolean } = {}) {
   useEffect(() => { if (route.module === 'reports' && !route.page && askedForReports()) redirect({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : 'home' }) }, [route, redirect, pagesOf])
   // the Report Library is the one list of reports (10 Dec): an old All Reports link or bookmark opens it
   useEffect(() => { if (route.module === 'reports' && route.page === 'library') redirect({ module: 'reports', page: 'report-hub' }) }, [route, redirect])
+  // UAT 11 Dec: a chart's label measuring span keeps its last word (e.g. "Abu Dhabi") at the end of the page; empty it when the screen changes
+  useEffect(() => { document.getElementById('recharts_measurement_span')?.replaceChildren() }, [route])
   let page: React.ReactNode
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
