@@ -22,7 +22,7 @@ import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
-import { Drawer, StatusBadge, KV, Field, Section, Badge, DocStepper, AsideBlock, AsideRow, Modal, type DocNav } from '../components/ui'
+import { Drawer, StatusBadge, KV, Field, Section, Badge, DocStepper, AsideBlock, AsideRow, Modal, Ltr, type DocNav } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
 import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
@@ -70,9 +70,9 @@ export function PartyBlock({ title, id, type }: { title: string; id: string; typ
     <AsideBlock title={title}>
       <button className="link" onClick={() => openDrawer({ kind: 'party', type, id })}>{p.name}</button>
       <AsideRow label="Contact">{p.contact}</AsideRow>
-      <AsideRow label="Phone">{p.phone}</AsideRow>
-      <AsideRow label="Credit terms">{tf('{n} days', { n: p.creditDays })}</AsideRow>
-      {p.trn && <AsideRow label="TRN">{p.trn}</AsideRow>}
+      <AsideRow label="Phone">{p.phone ? <Ltr testid="party-phone">{p.phone}</Ltr> : p.phone}</AsideRow>
+      <AsideRow label="Credit terms"><span data-testid="party-credit-terms">{tf('{n} days', { n: p.creditDays })}</span></AsideRow>
+      {p.trn && <AsideRow label="TRN"><Ltr>{p.trn}</Ltr></AsideRow>}
       <PartyBalance type={type} id={id} />
     </AsideBlock>
   )
@@ -722,9 +722,9 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             <MasterSelect kind="customer" value={customerId} onChange={pickCustomer} testid="so-customer" disabled={!!quote || !!amendSo}><option value="">Choose customer…</option>{d.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.stage !== 'Customer' ? ` (${c.stage})` : ''}</option>)}</MasterSelect>
             {cust ? <div className="paper-cust" data-testid="so-cust-card">
               <b>{cust.name}</b>
-              <span>{[cust.contact, cust.phone].filter(Boolean).join(' · ')}</span>
+              <span>{cust.contact}{cust.contact && cust.phone ? ' · ' : ''}{cust.phone && <Ltr testid="so-cust-phone">{cust.phone}</Ltr>}</span>
               <span>{[cust.city, cust.trn ? `TRN ${cust.trn}` : ''].filter(Boolean).join(' · ')}</span>
-              <span className="paper-chips"><span className="pchip">{cust.creditDays} days credit</span>{limit > 0 && <span className={cx('pchip', over && 'warn')}>Limit {fmtAED(limit)}</span>}<span className={cx('pchip', owes > 0 && late.length > 0 && 'warn')}>Owes {fmtAED(owes)}</span>{rating && <GradeChip r={rating} />}</span>
+              <span className="paper-chips"><span className="pchip">{tf('{n} days credit', { n: cust.creditDays })}</span>{limit > 0 && <span className={cx('pchip', over && 'warn')}>Limit {fmtAED(limit)}</span>}<span className={cx('pchip', owes > 0 && late.length > 0 && 'warn')}>Owes {fmtAED(owes)}</span>{rating && <GradeChip r={rating} />}</span>
             </div> : <p className="muted small paper-empty">Pick the customer. Their price list, salesman and credit terms come with them.</p>}
           </div>
           <div className="paper-meta">

@@ -1,4 +1,4 @@
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { CustomFieldsSection } from '../components/Customize'
@@ -27,7 +27,7 @@ export function EmployeeView({ id }: { id: string }) {
         <AsideBlock title="WPS salary account">{e.payMethod === 'card' ? <><AsideRow label="Paid to">Payroll card</AsideRow><AsideRow label="Card">••••{e.cardNo?.slice(-4)}</AsideRow></> : <><AsideRow label="Bank">{e.bank}</AsideRow><AsideRow label="IBAN">{e.iban}</AsideRow></>}<AsideRow label="Personal ID">{e.laborCardNo}</AsideRow><AsideRow label="Visa">{e.visaType ?? 'Employment'}</AsideRow></AsideBlock>
       </>}
       footer={<Actions><Btn perm={['hr', 'create']} onClick={() => openDrawer({ kind: 'leave-new', empId: e.id })}>Request leave</Btn></Actions>}>
-      <KV items={[['Nationality', e.nationality], ['Joined', fmtDate(e.joinDate)], ['Email', e.email], ['Phone', e.phone], ['Annual leave left', `${e.leaveBalance} days`], ['Salary advance outstanding', fmtAED(e.advance)]]} />
+      <KV items={[['Nationality', e.nationality], ['Joined', fmtDate(e.joinDate)], ['Email', e.email], ['Phone', e.phone], ['Annual leave left', tf('{n} days', { n: e.leaveBalance })], ['Salary advance outstanding', fmtAED(e.advance)]]} />
       <Section title="Documents">
         <div className="doc-chips">{docs.map(([n, d]) => { const days = daysBetween(today(), d); return (
           <div key={n} className={`doc-chip ${days < 0 ? 'expired' : days < 30 ? 'urgent' : days < 60 ? 'soon' : 'ok'}`}><b>{n}</b><span>{fmtDate(d)}</span><small>{days < 0 ? `Expired ${-days} days ago` : `${days} days left`}</small></div>) })}</div>

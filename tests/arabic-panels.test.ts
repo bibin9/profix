@@ -3,7 +3,7 @@
 // with an Arabic entry in MORE_AR. These checks keep the Arabic complete and the templates intact.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { setLang, t, tf, tStatus } from '../src/lib/i18n'
+import { setLang, t, tf, tfParts, tStatus, iso, isoLtr } from '../src/lib/i18n'
 import { MORE_AR } from '../src/lib/i18n-more'
 
 after(() => setLang('en'))
@@ -56,4 +56,19 @@ test('templates fill their values in Arabic and stay as before in English', () =
   assert.equal(tf('{n} days', { n: 30 }), '30 days')
   assert.equal(tf('Total ({n} rows)', { n: 12 }), 'Total (12 rows)')
   assert.equal(t('Deliver without an order'), 'Deliver without an order')
+})
+
+// UAT: a phone number and "30 days" printed reversed inside Arabic text.
+test('values inside a translated sentence keep their own direction in Arabic only', () => {
+  setLang('ar')
+  assert.equal(tf('{n} days', { n: 30 }), '⁨30⁩ يوماً')
+  assert.equal(iso('+971 50 123 4567'), '⁨+971 50 123 4567⁩')
+  assert.equal(isoLtr('+971 50 123 4567'), '⁦+971 50 123 4567⁩')
+  assert.equal(tf('{amount} due', { amount: 'AED 1,250.00' }), 'مستحق ⁨AED 1,250.00⁩')
+  const parts = tfParts<string | object>('{n} days', { n: '7' })
+  assert.equal(parts[0], '⁨7⁩')
+  setLang('en')
+  assert.equal(iso('+971 50 123 4567'), '+971 50 123 4567')
+  assert.equal(tf('{amount} due', { amount: 'AED 1,250.00' }), 'AED 1,250.00 due')
+  assert.deepEqual(tfParts<string>('{n} days', { n: '7' }), ['7', ' days'])
 })

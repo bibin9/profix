@@ -4,7 +4,7 @@ import { pageIcon } from './PageIcon'
 import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
-import { t, tStatus } from '../lib/i18n'
+import { getLang, t, tStatus } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
@@ -314,8 +314,18 @@ export function Section({ title, actions, children, className }: { title?: React
   )
 }
 
+/** A value that carries digits (an amount, a date, a document number) keeps its own direction inside Arabic text. */
+const valueOf = (v: ReactNode): ReactNode => typeof v === 'string' ? (getLang() === 'ar' && /\d/.test(v) ? <bdi>{t(v)}</bdi> : t(v)) : typeof v === 'number' && getLang() === 'ar' ? <bdi>{v}</bdi> : v
+/** A value keeps its own direction inside Arabic text (first strong character decides; digits alone run left to right). */
+export function Iso({ children }: { children: ReactNode }) {
+  return getLang() === 'ar' ? <bdi>{children}</bdi> : <>{children}</>
+}
+/** Always left to right, also inside Arabic text: a phone number, an IBAN, a TRN (UAT 11 Dec: the phone printed reversed). */
+export function Ltr({ children, testid }: { children: ReactNode; testid?: string }) {
+  return <bdi dir="ltr" className="ltr" data-testid={testid}>{children}</bdi>
+}
 export function KV({ items }: { items: [string, ReactNode][] }) {
-  return <dl className="kv">{items.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{typeof v === 'string' ? t(v) : v}</dd></div>)}</dl>
+  return <dl className="kv">{items.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{valueOf(v)}</dd></div>)}</dl>
 }
 
 export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current' | 'todo'
@@ -339,5 +349,5 @@ export function AsideBlock({ title, children }: { title: string; children: React
   return <section className="aside-block"><h4>{t(title)}</h4>{children}</section>
 }
 export function AsideRow({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="aside-row"><span>{t(label)}</span><b>{typeof children === 'string' ? t(children) : children}</b></div>
+  return <div className="aside-row"><span>{t(label)}</span><b>{valueOf(children)}</b></div>
 }
