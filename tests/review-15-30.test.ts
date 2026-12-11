@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { byUnit, fmtByUnit } from '../src/lib/metrics'
 import { billSourceLabel } from '../src/lib/accounting'
+import { soDeliveryStatus } from '../src/lib/server'
 import type { Index } from '../src/lib/engine'
 import type { Bill } from '../src/lib/types'
 
@@ -77,4 +78,14 @@ test('26: a Business type column that is blank for every customer starts hidden'
   const col = { key: 'category', label: 'Business type', render: () => null, value: (r: Record<string, unknown>) => (r.category as string) ?? '' }
   assert.ok(emptyColumns([col], [{ _id: '1', category: '' }, { _id: '2' }]).has('category'))
   assert.ok(!emptyColumns([col], [{ _id: '1', category: 'Hospitality' }, { _id: '2' }]).has('category'))
+})
+
+test('UAT 11 Dec: an invoiced sales order with goods to follow is not Delivered', () => {
+  assert.equal(soDeliveryStatus({ status: 'Delivered' }, true), 'Confirmed')
+  assert.equal(soDeliveryStatus({ status: 'Delivered', serverDeliveries: [{ invoiceId: '', event: { id: 'd', no: 'DN-1', date: '2026-12-01', wh: 'w', lines: [] } }] }, true), 'Partly delivered')
+  assert.equal(soDeliveryStatus({ status: 'Delivered' }, false), 'Delivered')
+  const flow = { actions: ['deliver'], lines: [{ lineNo: 1, sku: 'A', kind: 'stock' as const, delivered: 0, toDeliver: 2, toInvoice: 0 }] }
+  assert.equal(soDeliveryStatus({ status: 'Partly delivered', serverFlow: flow }, false), 'Confirmed')
+  // a closed order (it can no longer deliver) keeps its status
+  assert.equal(soDeliveryStatus({ status: 'Delivered', serverFlow: { ...flow, actions: [] } }, false), 'Delivered')
 })
