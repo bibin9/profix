@@ -3303,3 +3303,16 @@ html.dark .p360-tip { color: #E6ECF6; }
 /* the Details and Bank details cards share the narrow column on a wide screen */
 .profile-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .profile-grid > * { min-width: 0; }
+/* Phone pass, second look on UAT (12 Dec): a panel is never wider than the screen beside a scrollbar (it sat 12px off the left
+   edge), a card's first line has no column divider, the blocked-delete note stays inside the footer, a card's "Document" name
+   is not underlined, and a line card's Remove button no longer covers the "Unit price" name under it */
+.drawer { max-width: 100%; }
+@media (max-width: 760px) {
+  .drawer table.dt.dt-stack td:first-child, .line-cards td:first-child { box-shadow: none !important; }
+  .drawer-foot .drawer-del:has(.del-blocked), .drawer-foot .del-blocked { max-width: 100%; }
+  .drawer table.dt.dt-stack td.link { text-decoration: none; }
+  .line-cards td.lc-item { min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .dt-cardable .dt tbody td:first-child { box-shadow: none !important; }
+}
