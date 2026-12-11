@@ -1279,6 +1279,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:demo': { purpose: 'The sample company used for demos, stored only in this browser.', steps: [
     { title: 'Start fresh', clicks: [{ do: 'Click Reset demo data to undo everything done in the demo.' }] },
   ] },
+  'settings:danger': { purpose: 'Owner only: clear every transaction and master to start the company again. A backup is taken first and can be downloaded here.', steps: [
+    { title: 'Clear the company', clicks: [{ do: 'Check the list of what will be cleared, then click Factory reset.' }, { do: 'Type the company name and your password, then click Clear everything.' }] },
+    { title: 'Keep a copy', clicks: [{ do: 'Under the backups, click Download to save a backup taken before a reset.' }] },
+  ] },
 }
 
 /* Reports are grouped like Transactions: one help page per group. */
