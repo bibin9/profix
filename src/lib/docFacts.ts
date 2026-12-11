@@ -126,3 +126,24 @@ export function pendingHint(side: 'sell' | 'buy'): string {
   return side === 'buy' ? "Optional: the supplier's quotation or invoice, or a signed note. Uploaded when you save."
     : "Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save."
 }
+
+/**
+ * Round 3 (UAT retest): the lines of a new stock transfer that ask for more than the From warehouse has free. A transfer
+ * never takes stock below zero (dispatchTransfer and the server refuse it whatever the negative-stock setting), so this is
+ * shortStockLines with stock blocked, and each short line carries what is available so the form can say it.
+ */
+export function transferShortLines<L extends { sku: string; qty: number }>(lines: L[], fromWh: string, o: { isStock: (sku: string) => boolean; avail: (sku: string) => number }): (L & { avail: number })[] {
+  return shortStockLines(lines, { wh: fromWh, negativeStock: 'block', isStock: o.isStock, avail: o.avail }).map(l => ({ ...l, avail: o.avail(l.sku) }))
+}
+
+/**
+ * Round 3 (UAT retest): the To warehouse a new transfer starts with. When only one warehouse other than From is open to the
+ * user, in the company or in the branch they are working in, it is the only place the stock can go, so it is chosen; with
+ * more than one it stays empty for the user to choose. Never the From warehouse.
+ */
+export function defaultTransferTo(whs: { id: string; branchId: string }[], fromWh: string, branch = 'all'): string {
+  const others = whs.filter(w => w.id !== fromWh)
+  if (others.length === 1) return others[0].id
+  if (branch !== 'all') { const inBranch = others.filter(w => w.branchId === branch); if (inBranch.length === 1) return inBranch[0].id }
+  return ''
+}

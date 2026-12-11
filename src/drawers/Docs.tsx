@@ -24,7 +24,7 @@ import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib
 import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
 import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
-import { deliversGoods, invoiceNextStep, poUnitsLeft, proformaOffered, receiptStillDue, shortStockLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
+import { defaultTransferTo, deliversGoods, invoiceNextStep, poUnitsLeft, proformaOffered, receiptStillDue, shortStockLines, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
@@ -52,7 +52,7 @@ import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
 import { useBuyChecks } from '../lib/useBuyChecks'
 import { hasWarning, onOrderQty, openPOLines } from '../lib/onorder'
-import { itemAttention } from '../lib/itemChecks'
+import { itemAttention, transferable } from '../lib/itemChecks'
 
 function useStock() {
   const { idx } = useApp()
@@ -256,10 +256,17 @@ export function ItemDrawer({ sku }: { sku: string }) {
 export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }) {
   const { idx, prefs, act, openDrawer, server, serverAct } = useApp()
   const st = useStock()
-  const [fromWh, setFrom] = useState(preset?.fromWh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
-  const [toWh, setTo] = useState(preset?.toWh ?? '')
+  const [fromWh, setFromWh] = useState(preset?.fromWh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
+  // round 3: with only one other warehouse in the company (or in the branch in the top bar) To starts on it; never on From
+  const [toWh, setToWh] = useState(() => preset?.toWh ?? defaultTransferTo(idx.data.warehouses, fromWh, prefs.branch))
+  const [toChosen, setToChosen] = useState(!!preset?.toWh)
+  const setTo = (v: string) => { setToWh(v); setToChosen(true) }
+  const setFrom = (v: string) => { setFromWh(v); if (!toChosen || toWh === v) setToWh(defaultTransferTo(idx.data.warehouses, v, prefs.branch)) }
   const [note, setNote] = useState(preset?.reason ?? '')
   const [lines, setLines] = useState<EditLine[]>(preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
+  // round 3: dispatch takes the stock out of From at once and never below zero, so it waits until every line fits; a draft can still be saved
+  const short = transferShortLines(lines, fromWh, { isStock: sku => transferable(idx.items.get(sku)), avail: sku => st.avail(sku, fromWh) })
+  const shortWhy = short.length ? tf('Not enough stock in {wh}: {lines}. Lower the quantity or choose another source warehouse to dispatch; you can still save a draft.', { wh: idx.whs.get(fromWh)?.name ?? fromWh, lines: short.map(l => tf('{sku} needs {qty}, {avail} available', { sku: l.sku, qty: fmtQty(l.qty), avail: fmtQty(l.avail) })).join('; ') }) : ''
   const save = (dispatch: boolean) => {
     if (server) {
       void serverAct(() => transferOnServer({ fromWh, toWh, note, lines }, dispatch), r => r.waiting ? `Transfer ${r.docNo} saved as draft. ${r.waiting}` : dispatch ? `Transfer ${r.docNo} created and dispatched. Stock is now in transit.` : `Transfer ${r.docNo} saved as draft.`)
@@ -274,7 +281,7 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
   const it = preset?.sku ? idx.items.get(preset.sku) : undefined
   return (
     <Drawer wide title="New stock transfer" subtitle={<ScopeLine />}
-      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} onClick={() => save(true)}>Save and dispatch</Btn><Btn perm={['inventory', 'create']} onClick={() => save(false)} data-testid="transfer-save-draft">Save draft</Btn></Actions>}>
+      footer={<Actions>{shortWhy && <span className="small neg save-missing" data-testid="transfer-short">{shortWhy}</span>}<Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={short.length > 0} title={shortWhy || undefined} onClick={() => save(true)} data-testid="transfer-save-dispatch">Save and dispatch</Btn><Btn perm={['inventory', 'create']} onClick={() => save(false)} data-testid="transfer-save-draft">Save draft</Btn></Actions>}>
       {preset?.reason && it && preset.toWh && (
         <div className="callout" data-testid="transfer-context">
           <b>{it.sku} {it.name}</b> · {idx.whs.get(preset.toWh)?.name} has {st.avail(it.sku, preset.toWh)} available against a reorder level of {it.reorderLevel}. {preset.reason}.
@@ -285,7 +292,7 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
         <WhSelect label="To (destination)" value={toWh} onChange={setTo} exclude={fromWh} testid="transfer-to" />
         <Field label="Note" wide><input value={note} onChange={e => setNote(e.target.value)} placeholder="Optional reason or reference" /></Field>
       </div>
-      <LineEditor lines={lines} onChange={setLines} info={(sku, qty) => {
+      <LineEditor lines={lines} onChange={setLines} pick={transferable} pickRefused={i => tf('{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.', { sku: i.sku })} info={(sku, qty) => {
         if (!fromWh) return null
         const a = st.avail(sku, fromWh)
         return <span className={qty > a ? 'neg' : ''}>{idx.whs.get(fromWh)?.name.replace(' Warehouse', '')}: <b>{a}</b> available{toWh ? <> · {idx.whs.get(toWh)?.name.replace(' Warehouse', '')}: {st.onHand(sku, toWh)} on hand</> : null}{qty > a ? ' · not enough stock' : ''}</span>

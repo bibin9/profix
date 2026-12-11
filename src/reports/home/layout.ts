@@ -116,13 +116,32 @@ export const SPAN_MID: Record<Size, number> = { s: 6, m: 6, l: 12, xl: 12 }
 /** The columns each widget takes so every row is full (UX review 11 Dec: "Sales and gross margin" and "Sales by category"
  *  left a third of the row empty). Widgets keep their order and size; when the next one does not fit in what is left of a
  *  row, the last widget in the row widens to the row's end. */
-export function fillRows(sizes: Size[], span: Record<Size, number>, cols = 12): number[] {
+export function fillRows(sizes: Size[], span: Record<Size, number>, cols = 12, pair?: boolean[]): number[] {
   const out = sizes.map(s => Math.min(cols, span[s]))
-  let used = 0
+  let used = 0, start = 0
+  // round 3 (UAT retest): a row of compact cards only (pair: a donut with its legend, or a short bar list) shares the
+  // row equally, so a narrow Branch performance no longer sits beside a wide Receivables ageing; any other row widens its last card
+  const close = (end: number) => {
+    const left = cols - used; if (left <= 0) return
+    const n = end - start + 1, even = cols / n
+    if (pair && n > 1 && Number.isInteger(even) && out.slice(start, end + 1).every((w, k) => pair[start + k] && w <= even)) for (let k = start; k <= end; k++) out[k] = even
+    else out[end] += left
+  }
   out.forEach((n, i) => {
-    if (used + n > cols) { out[i - 1] += cols - used; used = 0 }
+    if (used + n > cols) { close(i - 1); used = 0; start = i }
     used += n
-    if (i === out.length - 1 && used < cols) out[i] += cols - used
+    if (i === out.length - 1 && used < cols) close(i)
   })
   return out
 }
+/** Round 3: the cards that pair at equal widths in fillRows: a donut or legend card (ageing, sales by category, channel,
+ *  inventory) and a short bar list (branch, top customers, top products). */
+export const PAIRS_EVENLY: WidgetKind[] = ['ar-age', 'category', 'channel', 'inventory', 'branch', 'customers', 'products']
+export const pairsEvenly = (kind: WidgetKind) => PAIRS_EVENLY.includes(kind)
+/** Round 3: the height of a ranked bar chart. Three bars or more keep the height they had; one or two bars get a short
+ *  chart sized to the bars (with a floor, so it still reads as a chart) and their card stops stretching to the row (fewBars). */
+export const FEW_BARS_MIN = 96
+export function rankBarsHeight(n: number): number {
+  return fewBars(n) ? Math.max(FEW_BARS_MIN, n * 36 + 40) : Math.max(120, n * 34 + 16)
+}
+export const fewBars = (n: number) => n >= 1 && n <= 2

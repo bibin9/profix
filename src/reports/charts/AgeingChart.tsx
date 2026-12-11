@@ -2,12 +2,12 @@
  * suppliers (amber), each in the same five bands of days past due, so the two can be compared band by band. The bars are
  * shared by the Monthly Ageing page (the card below) and the Home widget. Loaded with the chart library only when shown. */
 import { useMemo, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../../lib/store'
 import { t as tr, isRtl } from '../../lib/i18n'
 import { chartAnim } from '../../lib/motion'
 import { currencyCode, fmtDate, today } from '../../lib/util'
-import { ageingBoth, type AgeRow, type Ageing } from './ageing'
+import { ageingBoth, lopsided, minBarPx, type AgeRow, type Ageing } from './ageing'
 import { ChartCard, FcEmpty, FcKey, FcTable, FcTip } from './ChartCard'
 import { FC, fcAxisNum, fcMoney, fcShort, fcTick } from './fc'
 import './charts.css'
@@ -24,11 +24,15 @@ function AgeTip({ active, payload }: { active?: boolean; payload?: readonly { pa
   ]} />
 }
 
-/** The grouped columns: per band, receivables then payables. */
-export function AgeingBars({ a, height = 240 }: { a: Ageing; height?: number }) {
+/** The grouped columns: per band, receivables then payables. showSmall (Home, round 3): when one side is under 5% of the
+ *  other, each bar is labelled with its value and a bar above zero is at least 3px high, on the same axis. */
+export function AgeingBars({ a, height = 240, showSmall }: { a: Ageing; height?: number; showSmall?: boolean }) {
   const data = a.rows.map(r => ({ ...r, short: tr(SHORT[r.band] ?? r.band) }))
+  const small = !!showSmall && lopsided(a.receivable, a.payable)
+  const floor = (v: number | undefined | null) => minBarPx(Number(v ?? 0), small)
+  const label = small ? <LabelList position="top" formatter={(v: unknown) => (Math.abs(Number(v)) > 0.004 ? fcAxisNum(Number(v)) : '')} className="fc-barlabel" /> : null
   return (
-    <div className="fc-chart fc-vars" style={{ height }} data-testid="ageing-bars">
+    <div className="fc-chart fc-vars" style={{ height }} data-testid="ageing-bars" data-small={small || undefined}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="22%" accessibilityLayer>
           <CartesianGrid vertical={false} stroke={FC.grid} />
@@ -36,8 +40,8 @@ export function AgeingBars({ a, height = 240 }: { a: Ageing; height?: number }) 
           <YAxis orientation={isRtl() ? 'right' : 'left'} tick={fcTick} tickFormatter={fcAxisNum} width={46} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 10, fontSize: 11, fill: 'var(--fc-axis)' }} />
           <Tooltip content={AgeTip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
           <ReferenceLine y={0} stroke="var(--fc-axis)" />
-          <Bar dataKey="receivable" name={tr('Customers owe us')} fill={FC.blue} radius={[4, 4, 0, 0]} maxBarSize={30} isAnimationActive={chartAnim()} />
-          <Bar dataKey="payable" name={tr('We owe suppliers')} fill={FC.amber} radius={[4, 4, 0, 0]} maxBarSize={30} isAnimationActive={chartAnim()} />
+          <Bar dataKey="receivable" name={tr('Customers owe us')} fill={FC.blue} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} isAnimationActive={chartAnim()}>{label}</Bar>
+          <Bar dataKey="payable" name={tr('We owe suppliers')} fill={FC.amber} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} isAnimationActive={chartAnim()}>{label}</Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>
