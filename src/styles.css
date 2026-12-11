@@ -2955,3 +2955,9 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .tr-route-names { display: flex; justify-content: space-between; max-width: 420px; font-size: 12px; color: var(--muted); }
 .tr-route-names span { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [dir="rtl"] .tr-route svg { transform: scaleX(-1); }
+
+/* the picture beside each page title (graphics review 11 Dec) */
+.page-title-row { display: flex; align-items: center; gap: 10px; }
+.page-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--teal-soft); color: var(--teal); }
+.mobile-layout .page-icon { width: 28px; height: 28px; border-radius: 8px; }
+@media print { .page-icon { display: none; } }
