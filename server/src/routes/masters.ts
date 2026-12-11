@@ -216,6 +216,20 @@ const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, addres
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
+/**
+ * A TRN belongs to one customer and one supplier (the same company on both sides is fine). A second
+ * customer, or a second supplier, with the same TRN is refused. On an edit the check runs only when the
+ * TRN changes, so records that already shared one before this check can still be edited (11 Dec).
+ */
+async function trnFree(tx: Tx, companyId: string, kind: string, trn: string | null | undefined, selfId?: string) {
+  if (!trn) return
+  // two saves at once with the same TRN wait for each other here
+  await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`party-trn:${companyId}:${kind}:${trn}`])
+  const r = (await tx.query<{ code: string; name: string }>(
+    `SELECT code, name FROM party WHERE company_id=$1 AND kind=$2 AND trn=$3 AND id <> $4 ORDER BY code LIMIT 1`,
+    [companyId, kind, trn, selfId ?? ''])).rows[0]
+  if (r) throw conflict(`TRN ${trn} is already on ${kind} ${r.code} · ${r.name}. Open that ${kind} instead of adding it again.`)
+}
 const SHARED = ['name', 'contact', 'phone', 'email', 'address', 'address2', 'area', 'city', 'state', 'po_box', 'postal_code', 'country', 'trn'] as const
 
 /** Batch tracking must be on for the company, and can be switched on or off for an item only while it has no stock. */
@@ -568,6 +582,7 @@ export async function masterRoutes(app: FastifyInstance) {
       const id = randomUUID()
       return withCompany(db, p.companyId, async tx => {
         await partyLists(tx, p.companyId, b)
+        await trnFree(tx, p.companyId, kind, b.trn)
         const code = b.code || await nextCode(tx, p.companyId, kind.toUpperCase(), prefix)
         await tx.query(
           `INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days, credit_limit, vat_treatment, currency, stage,
@@ -594,6 +609,11 @@ export async function masterRoutes(app: FastifyInstance) {
         const before = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, id])).rows[0]
         if (!before) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
         await partyLists(tx, p.companyId, b, before)
+        if ((b.trn ?? null) !== (before.trn ?? null)) {
+          await trnFree(tx, p.companyId, kind, b.trn, id)
+          // the linked record on the other side takes the same TRN, so it is checked there too
+          if (before.counterpartId) await trnFree(tx, p.companyId, kind === 'customer' ? 'supplier' : 'customer', b.trn, before.counterpartId)
+        }
         const r = await tx.query(
           `UPDATE party SET name=$4, contact=$5, phone=$6, email=$7, address=$8, city=$9, country=$10, trn=$11, credit_days=$12, credit_limit=$13,
                   vat_treatment=$14, currency=$15, stage=$16, active=$17, address2=$19, area=$20, state=$21, po_box=$22, postal_code=$23, version=version+1
