@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 // Start a purchase or a return at any stage (9 Dec): a goods receipt without a purchase order, the bill for goods
 // received that way, and returns to a supplier or from a customer without their order or invoice. Server mode only:
 // the demo keeps its documents-from-documents flow.
@@ -28,13 +29,13 @@ export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: stri
     return () => { on = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, idx])
-  if (!rows) return <p className="muted small">Loading…</p>
-  if (!rows.length) return <p className="muted small">{empty ?? 'No finance postings for this document.'}</p>
+  if (!rows) return <p className="muted small">{tx('Loading…')}</p>
+  if (!rows.length) return <p className="muted small">{empty ?? tx('No finance postings for this document.')}</p>
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   const groups = [...rows.reduce((m, l) => m.set(l.docNo, [...(m.get(l.docNo) ?? []), l]), new Map<string, PRow[]>()).values()]
     .sort((a, b) => String(a[0]!.date).localeCompare(String(b[0]!.date)) || a[0]!.docNo.localeCompare(b[0]!.docNo))
   return <div className="postings">{groups.map(g => <div key={g[0]!.docNo} className="posting"><div className="posting-head"><b>{g[0]!.docNo}</b> · {fmtDate(String(g[0]!.date).slice(0, 10))} · {g[0]!.narration}</div>
-    <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
+    <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>{tx('Account')}</th><th className="num">{tx('Debit')}</th><th className="num">{tx('Credit')}</th></tr></thead>
       <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
 }
 
@@ -105,17 +106,17 @@ export function GRNView({ id }: { id: string }) {
       footer={po ? <Actions><Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn></Actions> : undefined}>
       <KV items={[['Purchase order', po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">
-        <table className="dt" data-testid="grn-lines"><thead><tr><th>Item</th><th>From</th><th className="num">Qty</th><th className="num">Cost</th><th className="num">Value</th><th className="num">Billed</th></tr></thead>
+        <table className="dt" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th><th className="num">{tx('Billed')}</th></tr></thead>
           <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>
             <td>{l.poLineNo !== null ? 'Order line' : <span className="muted">Not on an order</span>}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.value)}</td>
             <td className="num">{l.poLineNo !== null ? <span className="muted">on the order</span> : fmtQty(l.billed)}</td></tr>)}</tbody></table>
       </Section>
       {canBill && <Section title="Bill the supplier for these goods">
-        <table className="dt" data-testid="grn-bill"><thead><tr><th>Item</th><th className="num">Still to bill</th><th className="num">Bill now</th><th className="num">Price</th></tr></thead>
+        <table className="dt" data-testid="grn-bill"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Still to bill')}</th><th className="num">{tx('Bill now')}</th><th className="num">{tx('Price')}</th></tr></thead>
           <tbody>{billable.map(l => <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.toBill)}</td>
             <td className="num"><input type="number" className="amt" min={0} max={l.toBill} value={qty[l.lineNo!] ?? l.toBill} onChange={e => setQty(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`grn-bill-qty-${l.sku}`} /></td>
             <td className="num"><input type="number" className="amt" min={0} step={0.01} value={price[l.lineNo!] ?? l.cost} onChange={e => setPrice(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`grn-bill-price-${l.sku}`} /></td></tr>)}</tbody></table>
-        <div className="totals"><span>Net {fmtAED(billNet)}</span><span>{VAT_LABEL} {fmtAED(billNet * VAT_RATE)}</span></div>
+        <div className="totals"><span>{tx('Net')} {fmtAED(billNet)}</span><span>{VAT_LABEL} {fmtAED(billNet * VAT_RATE)}</span></div>
         <div className="form-grid"><Field label="Supplier invoice number" required><input value={ref} onChange={e => setRef(e.target.value)} data-testid="grn-bill-ref" /></Field></div>
         <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0} onClick={bill} data-testid="grn-bill-post">Post bill</Btn></Actions>
         <p className="muted small">A price above or below the receipt cost is posted as a price difference.</p>
@@ -158,7 +159,7 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
       </div>
       <Section title={prn ? 'Items going back' : 'Items coming back'}>
         <LineEditor side={prn ? 'buy' : 'sell'} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price} />
-        <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{prn ? 'Debit note' : 'Credit note'} {fmtAED(net * (1 + VAT_RATE))}</b></div>
+        <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{prn ? 'Debit note' : 'Credit note'} {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
     </Drawer>
   )
@@ -192,7 +193,7 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
   return (
     <Section title="Invoice with changes">
       <p className="muted small" data-testid="so-inv-edit-note">Change the quantity (up to what is delivered and not invoiced), the rate or the description, leave lines out, or add items the order did not have. The order keeps its own lines; what is still to invoice on it stays right.</p>
-      <table className="dt" data-testid="so-inv-edit"><thead><tr><th>Item</th><th className="num">Delivered, not invoiced</th><th className="num">Invoice now</th><th className="num">Rate</th><th>Description</th></tr></thead>
+      <table className="dt" data-testid="so-inv-edit"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Delivered, not invoiced')}</th><th className="num">{tx('Invoice now')}</th><th className="num">{tx('Rate')}</th><th>{tx('Description')}</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.lineNo} className={gone[r.lineNo] ? 'muted' : undefined}><td><b>{r.sku}</b> <span className="muted">{idx.items.get(r.sku)?.name}</span><div><button className="link small" onClick={() => setGone(x => ({ ...x, [r.lineNo]: !x[r.lineNo] }))} data-testid={`so-inv-remove-${r.sku}`}>{gone[r.lineNo] ? 'Put back' : 'Leave out'}</button></div></td><td className="num">{fmtQty(r.toInvoice)}</td>
           <td className="num"><input type="number" className="amt" min={0} max={r.toInvoice} disabled={gone[r.lineNo]} value={gone[r.lineNo] ? 0 : qty[r.lineNo] ?? r.toInvoice} onChange={e => setQty(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Invoice quantity for ${r.sku}`} data-testid={`so-inv-qty-${r.sku}`} /></td>
           <td className="num"><input type="number" className="amt" min={0} step={0.01} disabled={gone[r.lineNo]} value={price[r.lineNo] ?? r.line?.price ?? 0} onChange={e => setPrice(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Rate for ${r.sku}`} data-testid={`so-inv-price-${r.sku}`} /></td>
@@ -200,7 +201,7 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
       {over && <p className="error small">{over.sku}: only {fmtQty(over.toInvoice)} is delivered and not yet invoiced.</p>}
       <h4 className="small">Items not on the order</h4>
       <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" defaultAmount={it => it.price} />
-      <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Create invoice</Btn></Actions>
     </Section>
   )
@@ -235,7 +236,7 @@ export function DNNew({ customerId }: { customerId?: string } = {}) {
       </div>
       <Section title="Goods going out">
         <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={it => it.price} />
-        <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>
+        <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
       <p className="muted small">Only stock items go on a delivery note. Services on the list are kept on the order and invoiced with the goods. The customer's credit limit applies.</p>
     </Drawer>

@@ -98,7 +98,7 @@ export function ServerProjectView({ id }: { id: string }) {
         {p.invoices.length > 0 && <div className="mt" data-testid="prj-invoices">{p.invoices.map(i => <div key={i.invoiceId} className="wh-row small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: i.invoiceId })}>{i.invoiceNo}</button><span>{fmtDate(i.date)} · {i.hours ? `${n(i.hours)} h · ` : i.percent ? `${n(i.percent)}% · ` : ''}{fmtAED(n(i.total))}</span></div>)}</div>}
       </Section>}
       <Section title={`Tasks (${tasks.length})`}>
-        <div className="dt-wrap"><table className="dt compact" data-testid="prj-tasks"><thead><tr><th>Task</th><th>Who</th><th>Due</th><th className="num">Hours</th><th>Status</th></tr></thead>
+        <div className="dt-wrap"><table className="dt compact" data-testid="prj-tasks"><thead><tr><th>{tr('Task')}</th><th>{tr('Who')}</th><th>{tr('Due')}</th><th className="num">{tr('Hours')}</th><th>{tr('Status')}</th></tr></thead>
           <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td>{t.empName ?? 'Unassigned'}</td><td>{fmtDate(t.due)}</td><td className="num">{n(t.hours)}{n(t.estHours) ? ` / ${n(t.estHours)}` : ''}</td><td><StatusBadge status={t.status} /></td></tr>)}</tbody></table></div>
         {has('add_task') && <div className="form-grid mt">
           <Field label="New task *"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="e.g. Install emergency lights" data-testid="task-title" /></Field>

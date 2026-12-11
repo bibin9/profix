@@ -1,3 +1,4 @@
+import { t as tx, tf } from '../lib/i18n'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
@@ -8,6 +9,9 @@ import { Btn, Modal } from './ui'
 export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null
   blockers: { label: string; no: string; kind?: string; id?: string; count?: number }[] }
 
+/** The server's reason in the screen's language: "Posted to the books, so it is kept." and its undo step are two sentences. */
+const POSTED = 'Posted to the books, so it is kept. '
+const reasonText = (r: string | null) => !r ? '' : r.startsWith(POSTED) ? `${tx(POSTED.trim())} ${tx(r.slice(POSTED.length))}` : tx(r)
 /** Screens that a blocking document opens in. */
 const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment', 'grn'])
 
@@ -31,7 +35,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
     api<DeleteCheck>('GET', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}/dependents`).then(r => { if (live) setC(r) }).catch(() => { if (live) setC(null) })
     return () => { live = false }
   }, [server, type, id, lazy])
-  const blockList = (x: DeleteCheck) => x.blockers.slice(0, 8).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{b.label}{' '}
+  const blockList = (x: DeleteCheck) => x.blockers.slice(0, 8).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{tx(b.label)}{' '}
     {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => { setAsk(false); openDrawer({ kind: b.kind, id: b.id } as DrawerSpec) }}>{b.no}</button> : <b>{b.no}</b>}</li>)
   if (lazy) {
     if (!server || perm === false) return null
@@ -42,13 +46,13 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
       if (r) onDeleted?.()
     }
     return <>
-      <button className="link small danger" onClick={e => { e.stopPropagation(); void check() }} data-testid={`rec-del-${id}`}>Delete</button>
-      {ask && c && <Modal title={c.deletable ? `Delete ${c.name}?` : `${c.name} can't be deleted`} onClose={() => setAsk(false)} actions={c.deletable ? <>
+      <button className="link small danger" onClick={e => { e.stopPropagation(); void check() }} data-testid={`rec-del-${id}`}>{tx('Delete')}</button>
+      {ask && c && <Modal title={c.deletable ? tf('Delete {name}?', { name: c.name }) : tf("{name} can't be deleted", { name: c.name })} onClose={() => setAsk(false)} actions={c.deletable ? <>
         <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-keep" autoFocus>Keep it</Btn>
         <Btn variant="danger" onClick={() => void go()} data-testid="rec-delete-yes">Delete</Btn></> : <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-ok" autoFocus>OK</Btn>}>
-        {!c.allowed ? <p>Your role cannot delete it.</p> : c.deletable ? <p>Nothing uses {c.name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.</p>
-          : <div data-testid="rec-delete-why"><p>{c.reason}</p>{c.blockers.length > 0 && <><p className="small">Used by:</p><ul className="small">{blockList(c)}</ul>
-            {c.blockers.length > 8 && <p className="small muted">and {c.blockers.length - 8} more.</p>}</>}</div>}
+        {!c.allowed ? <p>{tx('Your role cannot delete it.')}</p> : c.deletable ? <p>{tf('Nothing uses {name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.', { name: c.name })}</p>
+          : <div data-testid="rec-delete-why"><p>{reasonText(c.reason)}</p>{c.blockers.length > 0 && <><p className="small">{tx('Used by:')}</p><ul className="small">{blockList(c)}</ul>
+            {c.blockers.length > 8 && <p className="small muted">{tf('and {n} more.', { n: c.blockers.length - 8 })}</p>}</>}</div>}
       </Modal>}
     </>
   }
@@ -58,11 +62,11 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
     const more = c.blockers.length - shown.length
     return <span className="del-blocked" data-testid="rec-delete-blocked">
       {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
-      <span className="small muted" data-testid="rec-delete-why">Can't delete: {c.reason}{shown.length ? ' Used by ' : ''}
-        {shown.map((b, i) => <span key={`${b.label}${b.no}`}>{i ? ', ' : ''}{b.label}{' '}
+      <span className="small muted" data-testid="rec-delete-why">{tx("Can't delete:")} {reasonText(c.reason)}{shown.length ? ` ${tx('Used by')} ` : ''}
+        {shown.map((b, i) => <span key={`${b.label}${b.no}`}>{i ? ', ' : ''}{tx(b.label)}{' '}
           {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => openDrawer({ kind: b.kind, id: b.id } as DrawerSpec)}>{b.no}</button> : <b>{b.no}</b>}
-          {b.count && b.count > 1 && /record|line/.test(b.no) === false ? ` (${b.count} in all)` : ''}</span>)}
-        {more > 0 ? ` and ${more} more` : ''}{shown.length ? '.' : ''}</span>
+          {b.count && b.count > 1 && /record|line/.test(b.no) === false ? ` (${tf('{n} in all', { n: b.count })})` : ''}</span>)}
+        {more > 0 ? ` ${tf('and {n} more', { n: more })}` : ''}{shown.length ? '.' : ''}</span>
     </span>
   }
   const go = async () => {

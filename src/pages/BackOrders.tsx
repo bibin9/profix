@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarClock, PackageX, ShoppingCart, Truck, ClipboardList } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -157,7 +158,7 @@ export function SOBackOrderPanel({ so }: { so: SalesOrder }) {
   return (
     <Section title="Waiting for stock" actions={shown('inventory') && pagesOf('inventory').some(p => p.id === 'back-orders') ? <Btn size="sm" onClick={() => navigate({ module: 'inventory', page: 'back-orders' })} data-testid="so-open-back-orders">Open Back Orders</Btn> : undefined}>
       <div className="banner warn" data-testid="so-back-ordered"><b>Back-ordered.</b> {idx.whs.get(so.wh)?.name} does not have all of this order yet. What it has is held for the order; the rest comes to it first when stock arrives. You can deliver what is held now.</div>
-      <table className="dt"><thead><tr><th>Item</th><th className="num">Held</th><th className="num">Back-ordered</th><th>Sourcing</th><th>Expected</th></tr></thead>
+      <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Held')}</th><th className="num">{tx('Back-ordered')}</th><th>{tx('Sourcing')}</th><th>{tx('Expected')}</th></tr></thead>
         <tbody>{waitingLines.map(a => { const s = src(a.sku); return <tr key={a.sku}><td><b>{a.sku}</b> <span className="muted">{idx.items.get(a.sku)?.name}</span></td><td className="num">{a.allocated}</td><td className="num"><b className="neg" data-testid={`so-bo-${a.sku}`}>{a.backOrdered}</b></td>
           <td>{s?.id && s.no ? <button className="link" onClick={() => openDrawer(s.type === 'po' ? { kind: 'po', id: s.id! } : { kind: 'transfer', id: s.id! })}>{s.no}</button> : <span className="muted">Not sourced yet</span>}</td>
           <td>{s?.expected ? fmtDate(s.expected) : <span className="muted">—</span>}</td></tr> })}</tbody></table>

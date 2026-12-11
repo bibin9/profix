@@ -147,6 +147,15 @@ for (const [k, v] of Object.entries(MORE_AR)) if (!(k in AR)) AR[k] = v
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
 }
+/** A sentence with values in it (UAT 11 Dec, Arabic panels): the English template is the key, e.g. '{n} days', and its
+ *  Arabic in MORE_AR, e.g. '{n} يوماً'; each {name} is filled in after translating, so the words move and the values stay. */
+export function tf(template: string, vals: Record<string, string | number>): string {
+  return t(template).replace(/\{(\w+)\}/g, (m, k: string) => (k in vals ? String(vals[k]) : m))
+}
+/** The same, for a sentence whose values are elements (a bold amount, a link): the translated words and the values in order. */
+export function tfParts<T>(template: string, vals: Record<string, T>): (string | T)[] {
+  return t(template).split(/(\{\w+\})/).filter(x => x !== '').map(x => { const m = /^\{(\w+)\}$/.exec(x); return m && m[1] in vals ? vals[m[1]] : x })
+}
 /** Translate only when the whole child is a plain string. */
 export function tn<T>(v: T): T | string { return typeof v === 'string' ? t(v) : v }
 

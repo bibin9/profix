@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useState } from 'react'
 import { ProfileLink } from '../components/ProfileLink'
 import { MasterSelect } from '../components/MasterSelect'
@@ -21,11 +22,11 @@ export function BOMView({ id }: { id: string }) {
       footer={<Actions>{!b.isDefault && <Btn perm={['manufacturing', 'post']} disabled={busy} onClick={() => act(d => setDefaultBOM(d, b.id, user.id), `${b.no} is now the default for ${b.sku}.`)}>Make default</Btn>}
         <Btn perm={['manufacturing', 'create']} variant="primary" onClick={() => openDrawer({ kind: 'wo-new', bomId: b.id })} data-testid="bom-make">Make this</Btn></Actions>}>
       <Section title="Components">
-        <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Cost per unit made</th></tr></thead>
+        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Cost per unit made')}</th></tr></thead>
           <tbody>{c.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.unit)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title={`Operations (${opsMinutes(b)} minutes)`}>
-        <table className="dt"><thead><tr><th>Step</th><th className="num">Minutes</th><th className="num">Rate per hour</th><th className="num">Cost</th></tr></thead>
+        <table className="dt"><thead><tr><th>{tx('Step')}</th><th className="num">{tx('Minutes')}</th><th className="num">{tx('Rate per hour')}</th><th className="num">{tx('Cost')}</th></tr></thead>
           <tbody>{b.operations.map(o => <tr key={o.name}><td>{o.name}</td><td className="num">{o.minutes}</td><td className="num">{fmtAED(o.ratePerHour)}</td><td className="num">{fmtAED(o.minutes / 60 * o.ratePerHour)}</td></tr>)}</tbody></table>
       </Section>
       <History docId={b.id} />
@@ -56,7 +57,7 @@ export function BOMNew() {
         <button className="link small" onClick={() => setLines(ls => [...ls, { sku: '', qty: '1' }])} data-testid="bom-add-line"><Plus size={13} /> Add component</button>
       </Section>
       <Section title="Operations">
-        <table className="dt jv-table"><thead><tr><th>Step</th><th className="num">Minutes</th><th className="num">AED per hour</th><th /></tr></thead><tbody>{ops.map((o, i) => <tr key={i}>
+        <table className="dt jv-table"><thead><tr><th>{tx('Step')}</th><th className="num">{tx('Minutes')}</th><th className="num">{tx('AED per hour')}</th><th /></tr></thead><tbody>{ops.map((o, i) => <tr key={i}>
           <td><input value={o.name} onChange={e => setOps(os => os.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} aria-label={`Operation ${i + 1}`} /></td>
           <td className="num"><input type="number" min={0} className="amt" value={o.minutes} onChange={e => setOps(os => os.map((x, j) => j === i ? { ...x, minutes: e.target.value } : x))} aria-label={`Minutes ${i + 1}`} /></td>
           <td className="num"><input type="number" min={0} className="amt" value={o.rate} onChange={e => setOps(os => os.map((x, j) => j === i ? { ...x, rate: e.target.value } : x))} aria-label={`Rate ${i + 1}`} /></td>
@@ -91,7 +92,7 @@ export function WOView({ id }: { id: string }) {
         {short.length > 0 && <Btn perm={['manufacturing', 'create']} disabled={busy} onClick={() => act(d => requestShortages(d, wo.id, user.id), 'Material request raised for the shortages.')} data-testid="wo-request">{wo.mrIds?.length ? 'Request again' : 'Request missing materials'}</Btn>}
       </Actions> : undefined}>
       <Section title={live ? `Materials for the ${left} still to make` : 'Materials'}>
-        <table className="dt" data-testid="wo-needs"><thead><tr><th>Component</th><th className="num">Needed</th><th className="num">Free in stock</th><th className="num">Short</th></tr></thead>
+        <table className="dt" data-testid="wo-needs"><thead><tr><th>{tx('Component')}</th><th className="num">{tx('Needed')}</th><th className="num">{tx('Free in stock')}</th><th className="num">{tx('Short')}</th></tr></thead>
           <tbody>{needs.map(n => <tr key={n.sku}><td><b>{n.sku}</b> <span className="muted">{idx.items.get(n.sku)?.name}</span></td><td className="num">{n.need}</td><td className="num">{n.free}</td><td className="num">{n.short ? <b className="neg">{n.short}</b> : '—'}</td></tr>)}</tbody></table>
       </Section>
       {(wo.mrIds ?? []).length > 0 && <p className="small" data-testid="wo-mrs">Materials requested: {(wo.mrIds ?? []).map(id => idx.data.materialRequests.find(m => m.id === id)).filter(Boolean).map(m => <button key={m!.id} className="link" onClick={() => openDrawer({ kind: 'mr', id: m!.id })}>{m!.no} ({m!.status})</button>)}</p>}

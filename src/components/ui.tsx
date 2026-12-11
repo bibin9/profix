@@ -23,7 +23,7 @@ export function Btn({ variant = 'default', size, icon, children, className, perm
 }
 
 export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'teal' | 'amber' | 'red' | 'blue' | 'green' | 'navy'; children: ReactNode }) {
-  return <span className={cx('badge', `badge-${tone}`)}>{children}</span>
+  return <span className={cx('badge', `badge-${tone}`)}>{typeof children === 'string' ? tStatus(children) : children}</span>
 }
 export function StatusBadge({ status }: { status: string }) {
   const tone = ({ Draft: 'neutral', 'In Transit': 'blue', 'Partially Received': 'amber', Received: 'green', Open: 'blue', Confirmed: 'blue', Delivered: 'green', Paid: 'green', Overdue: 'red', Low: 'red', OK: 'green', Lead: 'neutral', Qualified: 'blue', Customer: 'green', Inactive: 'neutral', Quoted: 'blue', Sent: 'blue', Accepted: 'green', Declined: 'red', Expired: 'amber', Lost: 'red', Pending: 'amber', Approved: 'green', Rejected: 'red', 'Awaiting approval': 'amber', 'Partly fulfilled': 'blue', Fulfilled: 'green', Awarded: 'green', Cancelled: 'neutral', 'On hold': 'red', 'Partly delivered': 'amber', 'On credit hold': 'red', Credited: 'neutral', 'No charge': 'neutral', 'Credit due': 'amber', 'Partly paid': 'blue', 'Partly paid, overdue': 'red', Unpaid: 'blue', 'In hand': 'blue', Deposited: 'amber', Cleared: 'green', Bounced: 'red', Issued: 'blue', Filed: 'green', 'Not filed': 'amber', 'Due to file': 'red', 'Material Issue': 'amber', 'Material Receipt': 'blue', 'Stock Count': 'neutral', 'Expiring soon': 'amber', Good: 'green', 'No expiry': 'neutral', 'In stock': 'green', Sold: 'blue', 'In transit': 'amber', Submitted: 'amber', Active: 'green', Disposed: 'neutral', 'Fully depreciated': 'neutral', 'Over budget': 'red', 'On track': 'green', Behind: 'amber', 'No budget': 'neutral', 'To do': 'neutral', 'In progress': 'blue', Done: 'green', Completed: 'green', Scheduled: 'blue', Resolved: 'green', Closed: 'neutral', Urgent: 'red', High: 'amber', Medium: 'blue', Default: 'green', 'Not started': 'neutral', 'In process': 'blue' } as const)[status] ?? 'neutral'
@@ -54,11 +54,11 @@ export function ScopeBadge({ pick = true, branch = true }: { pick?: boolean
   const s = useScope()
   const { idx, prefs, setPrefs } = useApp()
   const whs = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
-  return <span className="scope" title="Active branch and warehouse"><MapPin size={14} aria-hidden /> {branch && <><b>{s.branch}</b><span className="scope-sep">·</span></>}
+  return <span className="scope" title="Active branch and warehouse"><MapPin size={14} aria-hidden /> {branch && <><b>{t(s.branch)}</b><span className="scope-sep">·</span></>}
     {pick && whs.length > 1
       ? <select className="scope-wh" value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))} aria-label={t('Warehouse')} data-testid="warehouse-select">
         <option value="all">{t('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
-      : pick && whs.length === 1 ? <span data-testid="warehouse-fixed">{whs[0]!.name}</span> : s.warehouse}</span>
+      : pick && whs.length === 1 ? <span data-testid="warehouse-fixed">{whs[0]!.name}</span> : t(s.warehouse)}</span>
 }
 
 /** Short forms in a screen's title, said in plain words under it (usability audit UX-009). */
@@ -160,17 +160,17 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         <header className="drawer-head">
           {/* Back on every panel (10 Dec request): over another panel it returns to that one; a panel opened from a
               screen returns to the screen. A small "+ New" popup alone keeps just its Cancel and Close. */}
-          {(drawers.length > 1 || !quick) && <button className="icon-btn drawer-back" onClick={closeDrawer} aria-label="Back" title={drawers.length > 1 ? 'Back to the previous panel' : 'Back to the screen'} data-testid="drawer-back"><ChevronLeft size={20} /><span>{t('Back')}</span></button>}
+          {(drawers.length > 1 || !quick) && <button className="icon-btn drawer-back" onClick={closeDrawer} aria-label="Back" title={t(drawers.length > 1 ? 'Back to the previous panel' : 'Back to the screen')} data-testid="drawer-back"><ChevronLeft size={20} /><span>{t('Back')}</span></button>}
           <div className="drawer-titles">
-            <h2>{title}</h2>
+            <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitle}</div>}
           </div>
           {nav && <div className="doc-nav" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
-            <span className="doc-pos" data-testid="doc-pos">{nav.label} <b>{nav.pos}</b> of {nav.total}</span>
+            <span className="doc-pos" data-testid="doc-pos">{t(nav.label)} <b>{nav.pos}</b> {t('of')} {nav.total}</span>
             <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
             <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
-          <button className="icon-btn" onClick={closeAllDrawers} aria-label="Close"><X size={20} /></button>
+          <button className="icon-btn" onClick={closeAllDrawers} aria-label={t('Close')}><X size={20} /></button>
         </header>
         {head && <div className="drawer-strip">{head}</div>}
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
@@ -223,8 +223,8 @@ export function Modal({ title, children, onClose, actions, onEscape }: { title: 
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); (onEscape ?? onClose)() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal" role="alertdialog" aria-modal="true" aria-label={title} ref={box} tabIndex={-1}>
-        <h2>{title}</h2>
+      <div className="modal" role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1}>
+        <h2>{t(title)}</h2>
         <div className="modal-body">{children}</div>
         <div className="modal-actions">{saveFirst(actions)}</div>
       </div>
@@ -245,7 +245,8 @@ function saveFirst(actions: ReactNode): ReactNode {
 export function Field({ label, children, hint, wide, required }: { label: string; children: ReactNode; hint?: ReactNode; wide?: boolean; required?: boolean }) {
   // a date box shows the date as the browser's language writes it (12/01/2026 in US English): the day-first date is said under it (UX-019)
   const dp = isValidElement<{ type?: string; value?: unknown }>(children) && children.type === 'input' && children.props.type === 'date' && typeof children.props.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(children.props.value) ? children.props.value : ''
-  return <label className={cx('field', wide && 'field-wide', required && 'field-required')}><span className="field-label">{label}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
+  // the label is shown in the screen's language; data-label keeps the English name the error messages use (markInvalidFields)
+  return <label className={cx('field', wide && 'field-wide', required && 'field-required')} data-label={label}><span className="field-label">{t(label)}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
 }
 /** The labels of required fields left blank, in form order: [label, value] pairs; a blank string, undefined or null counts as missing. */
 export function missingFields(pairs: [string, unknown][]): string[] {
@@ -258,7 +259,7 @@ function markInvalidFields(text: string) {
   const root = Array.from(document.querySelectorAll<HTMLElement>('.drawer')).at(-1) ?? document.querySelector<HTMLElement>('main')
   if (!root) return
   const fields = Array.from(root.querySelectorAll<HTMLElement>('label.field'))
-  const nameOf = (f: HTMLElement) => (f.querySelector('.field-label')?.textContent ?? '').replace(/\*/g, '').trim()
+  const nameOf = (f: HTMLElement) => (f.dataset.label ?? f.querySelector('.field-label')?.textContent ?? '').replace(/\*/g, '').trim()
   const req = /^Fill in the required fields: (.+?)\.?$/.exec(text)
   const wanted = req ? req[1].split(', ').map(x => x.trim()) : null
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -314,7 +315,7 @@ export function Section({ title, actions, children, className }: { title?: React
 }
 
 export function KV({ items }: { items: [string, ReactNode][] }) {
-  return <dl className="kv">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+  return <dl className="kv">{items.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{typeof v === 'string' ? t(v) : v}</dd></div>)}</dl>
 }
 
 export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current' | 'todo'
@@ -323,20 +324,20 @@ export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current
 /** Horizontal status tracker for documents. */
 export function DocStepper({ steps }: { steps: Step[] }) {
   return (
-    <ol className="doc-steps" aria-label="Document progress" data-testid="doc-steps">
+    <ol className="doc-steps" aria-label={t('Document progress')} data-testid="doc-steps">
       {steps.map((s, i) => (
         <li key={s.label} className={`ds-${s.state}${s.here ? ' ds-here' : ''}`} aria-current={s.state === 'current' ? 'step' : undefined} data-testid={s.testid}>
           <span className="ds-dot" aria-hidden>{s.state === 'done' ? '✓' : i + 1}</span>
-          {s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={`Open the ${s.label.toLowerCase()}`}><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</button>
-            : <span className="ds-text"><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</span>}
+          {s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={t(`Open the ${s.label.toLowerCase()}`)}><b>{tStatus(s.label)}</b>{s.sub && <small>{typeof s.sub === 'string' ? t(s.sub) : s.sub}</small>}</button>
+            : <span className="ds-text"><b>{tStatus(s.label)}</b>{s.sub && <small>{typeof s.sub === 'string' ? t(s.sub) : s.sub}</small>}</span>}
         </li>
       ))}
     </ol>
   )
 }
 export function AsideBlock({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="aside-block"><h4>{title}</h4>{children}</section>
+  return <section className="aside-block"><h4>{t(title)}</h4>{children}</section>
 }
 export function AsideRow({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="aside-row"><span>{label}</span><b>{children}</b></div>
+  return <div className="aside-row"><span>{t(label)}</span><b>{typeof children === 'string' ? t(children) : children}</b></div>
 }

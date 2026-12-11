@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 /* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
 import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
@@ -65,7 +66,7 @@ export function LeadView({ id }: { id: string }) {
       {!closed && l.status !== 'Unqualified' && <Section title="Status">
         <div className="stepper" role="group" aria-label="Lead status">
           {(['New', 'Contacted', 'Qualified'] as const).map(s => <button key={s} disabled={busy || !can('crm', 'create')} className={cx(l.status === s && 'on')} aria-pressed={l.status === s} onClick={() => status(s)} data-testid={`lead-status-${s}`}>{s}</button>)}
-          <button disabled className="">Converted</button>
+          <button disabled className="">{tx('Converted')}</button>
         </div>
       </Section>}
       {unq !== null && <Section title="Why is this lead not qualified?">
@@ -224,7 +225,7 @@ export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: str
             </div>
             {a.status === 'Open' && edit && closing !== a.id && <span className="rem-acts">
               <button className="link small" onClick={() => setClosing(a.id)} data-testid={`ap-done-${a.no}`}><CheckCircle2 size={13} /> Done</button>
-              <button className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })}>Edit</button>
+              <button className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })}>{tx('Edit')}</button>
               <button className="link small" onClick={() => void run(x => cancelActivity(x, a.id, user.id), () => cancelActivityOnServer(a.id), 'Cancelled.')} data-testid={`ap-cancel-${a.no}`}><XCircle size={13} /> Cancel</button></span>}
           </li> })}
         </ul>)}

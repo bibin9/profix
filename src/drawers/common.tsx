@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ScanLine, Trash2, Plus } from 'lucide-react'
@@ -73,16 +74,16 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
     <div className="lines">
       <div className="scan-row">
         <label className="scan"><ScanLine size={16} aria-hidden />
-          <input value={code} onChange={e => setCode(e.target.value)} placeholder="Scan or type barcode / SKU, then Enter" aria-label="Scan or type barcode or SKU"
+          <input value={code} onChange={e => setCode(e.target.value)} placeholder={tx('Scan or type barcode / SKU, then Enter')} aria-label={tx('Scan or type barcode or SKU')}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} data-testid="scan-input" /></label>
-        <MasterSelect kind="item" value="" aria-label="Add item" onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
-          <option value="">Add item…</option>{idx.data.items.map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} available` : ''}</option> })}
+        <MasterSelect kind="item" value="" aria-label={tx('Add item')} onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
+          <option value="">{tx('Add item…')}</option>{idx.data.items.map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} ${tx('available')}` : ''}</option> })}
         </MasterSelect>
       </div>
       <table className="dt line-table line-cards">
-        <thead><tr><th>Item</th><th className="num">Quantity</th>{amountLabel && <th className="num">{amountLabel} ({cur})</th>}{withDisc && <th className="num">Disc %</th>}{withDisc && <th className="num">Net ({cur})</th>}{info && <th>{withDisc ? 'Stock, last rate and checks' : 'Availability'}</th>}<th aria-label="Remove" /></tr></thead>
+        <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Quantity')}</th>{amountLabel && <th className="num">{tx(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tx('Disc %')}</th>}{withDisc && <th className="num">{tx('Net')} ({cur})</th>}{info && <th>{tx(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tx('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={withDisc ? 7 : 5} className="empty-cell">No lines yet. Scan a barcode or pick an item above.</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={withDisc ? 7 : 5} className="empty-cell">{tx('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)
@@ -91,7 +92,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
             return (
               <tr key={l.sku}>
                 <td className="lc-item"><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
-                <td className="num" data-label="Quantity"><span className="qty-in">
+                <td className="num" data-label={tx('Quantity')}><span className="qty-in">
                   {l.mix && it
                     ? <input className="qty-mix" value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
                       onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, { qty: parseQty(it, v) }) } catch { /* still typing */ } }}
@@ -105,13 +106,13 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                     setLine(i, { mix: false, uom: v, qty: Math.max(1, Math.round(l.qty / f)) * nf, amount: amountIn(it, v, defaultAmount && side === 'sell' ? defaultAmount(it) : l.amount) })
                   }}>
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
-                    <option value={MIX}>Mixed units…</option></select> : <span className="muted">{it?.uom}</span>}
+                    <option value={MIX}>{tx('Mixed units…')}</option></select> : <span className="muted">{it?.uom}</span>}
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}</span></td>
-                {amountLabel && <td className="num" data-label={`${amountLabel} (${cur})`}><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
-                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">per {l.mix ? it?.uom : l.uom}</small>}</td>}
-                {withDisc && <td className="num" data-label="Disc %"><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
+                {amountLabel && <td className="num" data-label={`${tx(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">{tx('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
+                {withDisc && <td className="num" data-label={tx('Disc %')}><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
-                {withDisc && <td className="num" data-label={`Net (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
+                {withDisc && <td className="num" data-label={`${tx('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
                 {info && <td className="small lc-info">{info(l.sku, l.qty)}</td>}
                 <td className="lc-remove"><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button></td>
               </tr>
@@ -127,23 +128,23 @@ export function Postings({ sourceId }: { sourceId: string }) {
   const { idx } = useApp()
   const entries = journalFor(idx).filter(e => e.source?.id === sourceId)
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
-  if (!entries.length) return <p className="muted small">No finance postings yet. They appear when stock is posted.</p>
+  if (!entries.length) return <p className="muted small">{tx('No finance postings yet. They appear when stock is posted.')}</p>
   return (
     <div className="postings">
       {entries.map(e => (
         <div key={e.id} className="posting">
           <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {e.memo}</div>
           <table className="dt compact-table">
-            <thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
+            <thead><tr><th>{tx('Account')}</th><th className="num">{tx('Debit')}</th><th className="num">{tx('Credit')}</th></tr></thead>
             <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
           </table>
         </div>
       ))}
-      {!SERVER && <p className="demo-note">Illustrative posting for the demo. Ledger mapping and 5% VAT treatment are not a statutory accounting configuration.</p>}
+      {!SERVER && <p className="demo-note">{tx('Illustrative posting for the demo. Ledger mapping and 5% VAT treatment are not a statutory accounting configuration.')}</p>}
     </div>
   )
 }
 
-export function AddLineHint() { return <span className="muted small"><Plus size={12} /> Tip: a scanner gun works in the scan box.</span> }
+export function AddLineHint() { return <span className="muted small"><Plus size={12} /> {tx('Tip: a scanner gun works in the scan box.')}</span> }
 export function Actions({ children }: { children: React.ReactNode }) { return <div className="drawer-actions">{children}</div> }
 export { Btn }

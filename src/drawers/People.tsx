@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { CustomFieldsSection } from '../components/Customize'
@@ -31,9 +32,9 @@ export function EmployeeView({ id }: { id: string }) {
         <div className="doc-chips">{docs.map(([n, d]) => { const days = daysBetween(today(), d); return (
           <div key={n} className={`doc-chip ${days < 0 ? 'expired' : days < 30 ? 'urgent' : days < 60 ? 'soon' : 'ok'}`}><b>{n}</b><span>{fmtDate(d)}</span><small>{days < 0 ? `Expired ${-days} days ago` : `${days} days left`}</small></div>) })}</div>
       </Section>
-      <Section title="Leave history">{leaves.length ? <table className="dt"><thead><tr><th>Request</th><th>Type</th><th>Dates</th><th className="num">Days</th><th>Status</th></tr></thead><tbody>{leaves.map(l => <tr key={l.id}><td>{l.no}</td><td>{l.type}</td><td>{fmtDate(l.from)} – {fmtDate(l.to)}</td><td className="num">{l.days}</td><td><StatusBadge status={l.status} /></td></tr>)}</tbody></table> : <p className="muted">No leave taken yet.</p>}</Section>
+      <Section title="Leave history">{leaves.length ? <table className="dt"><thead><tr><th>{tx('Request')}</th><th>{tx('Type')}</th><th>{tx('Dates')}</th><th className="num">{tx('Days')}</th><th>{tx('Status')}</th></tr></thead><tbody>{leaves.map(l => <tr key={l.id}><td>{l.no}</td><td>{l.type}</td><td>{fmtDate(l.from)} – {fmtDate(l.to)}</td><td className="num">{l.days}</td><td><StatusBadge status={l.status} /></td></tr>)}</tbody></table> : <p className="muted">No leave taken yet.</p>}</Section>
       <Section title="Payslips">{slips.length ? slips.map(r => { const l = r.lines.find(x => x.empId === e.id)!; return (
-        <div key={r.id} className="wh-row"><span><b>{monthName(r.month)}</b> <span className="muted small">{r.no}</span></span><span>{fmtAED(l.net)} <button className="link small" onClick={() => openDrawer({ kind: 'payslip', runId: r.id, empId: e.id })} data-testid={`slip-${r.month}`}>View payslip</button></span></div>) }) : <p className="muted">No approved payroll yet.</p>}</Section>
+        <div key={r.id} className="wh-row"><span><b>{monthName(r.month)}</b> <span className="muted small">{r.no}</span></span><span>{fmtAED(l.net)} <button className="link small" onClick={() => openDrawer({ kind: 'payslip', runId: r.id, empId: e.id })} data-testid={`slip-${r.month}`}>{tx('View payslip')}</button></span></div>) }) : <p className="muted">No approved payroll yet.</p>}</Section>
       <CustomFieldsSection doctype="employee" id={e.id} perm={['hr', 'create']} />
     </Drawer>
   )
@@ -84,10 +85,10 @@ export function PayrollView({ id }: { id: string }) {
       </Actions>}>
       {expiring.length > 0 && <div className="callout warn"><b>{expiring.length} employee document{expiring.length === 1 ? '' : 's'} expired.</b> WPS transfers can be rejected for expired labour cards. Check HR › Visas & Documents.</div>}
       <div className="table-wrap"><table className="dt" data-testid="payroll-lines">
-        <thead><tr><th>Employee</th><th className="num">Basic</th><th className="num">Allowances</th><th className="num">Overtime</th>{t.commission > 0 && <th className="num">Commission</th>}<th className="num">Unpaid</th><th className="num">Deductions</th><th className="num">Net pay (AED)</th><th /></tr></thead>
+        <thead><tr><th>{tx('Employee')}</th><th className="num">{tx('Basic')}</th><th className="num">{tx('Allowances')}</th><th className="num">{tx('Overtime')}</th>{t.commission > 0 && <th className="num">{tx('Commission')}</th>}<th className="num">{tx('Unpaid')}</th><th className="num">{tx('Deductions')}</th><th className="num">{tx('Net pay (AED)')}</th><th /></tr></thead>
         <tbody>{r.lines.map(l => <tr key={l.empId}><td>{emp.get(l.empId)?.name}</td><td className="num">{fmtNum(l.basic)}</td><td className="num">{fmtNum(l.housing + l.transport + l.other)}</td><td className="num">{l.overtime ? fmtNum(l.overtime) : ''}</td>{t.commission > 0 && <td className="num" data-testid={`payroll-comm-${l.empId}`}>{l.commission ? fmtNum(l.commission) : ''}</td>}
           <td className="num">{l.unpaidDays || ''}</td><td className="num">{l.absenceDeduction + l.advanceDeduction ? fmtNum(l.absenceDeduction + l.advanceDeduction) : ''}</td><td className="num"><b>{fmtNum(l.net)}</b></td>
-          <td><button className="link small" onClick={() => openDrawer({ kind: 'payslip', runId: r.id, empId: l.empId })}>Payslip</button></td></tr>)}</tbody>
+          <td><button className="link small" onClick={() => openDrawer({ kind: 'payslip', runId: r.id, empId: l.empId })}>{tx('Payslip')}</button></td></tr>)}</tbody>
         <tfoot><tr><td>Total ({r.lines.length})</td><td className="num">{fmtNum(r.lines.reduce((s, l) => s + l.basic, 0))}</td><td className="num">{fmtNum(r.lines.reduce((s, l) => s + l.housing + l.transport + l.other, 0))}</td><td className="num">{fmtNum(t.overtime)}</td>{t.commission > 0 && <td className="num">{fmtNum(t.commission)}</td>}<td /><td className="num">{fmtNum(t.deductions)}</td><td className="num">{fmtNum(t.net)}</td><td /></tr></tfoot>
       </table></div>
       {r.status !== 'Draft' && <Section title="Finance posting"><Postings sourceId={r.id} /></Section>}
@@ -109,8 +110,8 @@ export function Payslip({ runId, empId }: { runId: string; empId: string }) {
         <div className="ps-head"><div><b>{data.company.legalName}</b><small>{data.company.address}</small></div><div className="ps-title">PAYSLIP<small>{monthName(r.month)}</small></div></div>
         <div className="ps-grid"><span>Employee</span><b>{e.name}</b><span>Designation</span><b>{e.designation}</b><span>Employee no.</span><b>{e.no}</b><span>Bank / IBAN</span><b>{e.bank} · {e.iban}</b></div>
         <div className="ps-cols">
-          <table><thead><tr><th>Earnings</th><th className="num">AED</th></tr></thead><tbody>{earn.filter(([, v]) => v).map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{fmtAED(v).replace('AED ', '')}</td></tr>)}</tbody></table>
-          <table><thead><tr><th>Deductions</th><th className="num">AED</th></tr></thead><tbody>{ded.filter(([, v]) => v).map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{fmtAED(v).replace('AED ', '')}</td></tr>)}{!ded.some(([, v]) => v) && <tr><td className="muted">None</td><td /></tr>}</tbody></table>
+          <table><thead><tr><th>{tx('Earnings')}</th><th className="num">{tx('AED')}</th></tr></thead><tbody>{earn.filter(([, v]) => v).map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{fmtAED(v).replace('AED ', '')}</td></tr>)}</tbody></table>
+          <table><thead><tr><th>{tx('Deductions')}</th><th className="num">{tx('AED')}</th></tr></thead><tbody>{ded.filter(([, v]) => v).map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{fmtAED(v).replace('AED ', '')}</td></tr>)}{!ded.some(([, v]) => v) && <tr><td className="muted">None</td><td /></tr>}</tbody></table>
         </div>
         <div className="ps-net"><span>Net pay</span><b data-testid="payslip-net">{fmtAED(l.net)}</b></div>
         <p className="muted small">Paid by WPS salary transfer{r.paidOn ? ` on ${fmtDate(r.paidOn)}` : ''}. Annual leave balance: {e.leaveBalance} days. Demo payslip.</p>
