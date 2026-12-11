@@ -1,6 +1,9 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  // UAT 11 Dec (5e): a part-paid bill past its due date, as on invoices
+  'Partly paid, overdue': 'مدفوعة جزئياً، متأخرة',
+  'On hold': 'موقوفة',
   // UAT 11 Dec (5d): the message after invoicing a sales order
   'Tax invoice {inv} raised from {so} for {amount}.': 'أُصدرت الفاتورة الضريبية {inv} من {so} بمبلغ {amount}.',
   'Tax invoice {inv} raised from {so}.': 'أُصدرت الفاتورة الضريبية {inv} من {so}.',

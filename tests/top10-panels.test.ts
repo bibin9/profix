@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { salesChain, purchaseChain, transferChain, soPanelStatus, chainPostingDocs, invoicedMessage, SALES_STEPS, PURCHASE_STEPS, TRANSFER_STEPS, type SalesFacts } from '../src/lib/chain'
+import { billStatus } from '../src/lib/accounting'
 
 const money = (n: number) => `AED ${n.toFixed(2)}`
 const sale = (x: Partial<SalesFacts>): SalesFacts => ({ deliveries: [], toDeliver: false, invoices: [], toInvoice: false, balance: 0, money, ...x })
@@ -135,4 +136,15 @@ test('5d: the message after invoicing an order names the invoice and says truly 
   assert.match(invoicedMessage({ ...base, deliverLeft: true }), /still to deliver\.$/)
   assert.match(invoicedMessage({ ...base, deliverLeft: true, invoiceLeft: true }), /still to deliver and invoice\.$/)
   assert.match(invoicedMessage({ ...base, total: undefined }), /^Tax invoice INV-2026-00007 raised from SO-2026-00003\. /)
+})
+
+test('5e: a part-paid bill says Partly paid, as an invoice does, not Open', () => {
+  const bill = { total: 1000, paid: 0, credits: 0, dueDate: '2026-12-31' }
+  assert.equal(billStatus(bill, '2026-12-11'), 'Open')
+  assert.equal(billStatus({ ...bill, paid: 400 }, '2026-12-11'), 'Partly paid')
+  assert.equal(billStatus({ ...bill, paid: 400 }, '2027-01-05'), 'Partly paid, overdue')
+  assert.equal(billStatus({ ...bill, credits: 100 }, '2026-12-11'), 'Partly paid')
+  assert.equal(billStatus({ ...bill, paid: 1000 }, '2026-12-11'), 'Paid')
+  assert.equal(billStatus({ ...bill, paid: 900, credits: 100 }, '2027-01-05'), 'Paid')
+  assert.equal(billStatus(bill, '2027-01-05'), 'Overdue')
 })
