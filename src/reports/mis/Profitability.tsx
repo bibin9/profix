@@ -23,7 +23,8 @@ import {
   changeOf, comparePeriod, concentration, filterLines, firstPurchase, groupBy, marginOf, markupOf, monthsBetween, pointsChange, presets, profitBridge, profitLines, shareOf, total, whatIf,
   STATUS_LABEL, type Agg, type ProfitLine, type Scenario,
 } from './profit'
-import { ActiveFilters, ChartPanel, DataNeeded, Definitions, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, Select, type Obs, type PeriodState } from './ui'
+import { GP_LABEL } from '../../lib/moneyfigures'
+import { ActiveFilters, ChartPanel, DataNeeded, Definitions, GpWhyDiffer, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, Select, type Obs, type PeriodState } from './ui'
 import { MEASURE, money, moneyShort, pct, pp } from './fmt'
 import { RxPie } from '../rx/RxPie'
 import { pieSlices } from '../rx/pieSlices'
@@ -201,9 +202,9 @@ function GpMetrics({ cur, prev: p0, cmp: c0, extra }: { cur: Agg; prev: Agg | nu
   const cmp = c0 && !!p0 && p0.lines > 0, prev = cmp ? p0 : null
   return (
     <div className="mis-metrics" data-testid="mis-metrics">
-      <Metric label="Net sales" value={cur.net} prev={cmp ? prev?.net ?? 0 : undefined} tone="blue" tip="Invoiced line amounts after discounts, less returns, excluding VAT." testid="m-net" rich />
+      <Metric label="Net sales, before VAT" value={cur.net} prev={cmp ? prev?.net ?? 0 : undefined} tone="blue" tip="Invoiced line amounts after discounts, less returns, excluding VAT." testid="m-net" rich />
       <Metric label="Cost of goods sold" value={cur.cost} prev={cmp ? prev?.cost ?? 0 : undefined} fav="none" tone="violet" tip="Cost posted by the stock issues for the costed lines." testid="m-cogs" rich />
-      <Metric label="Gross profit" value={cur.gp} prev={cmp ? prev?.gp ?? 0 : undefined} tone="teal" tip="Net sales of costed lines less their cost of goods sold. Not net profit." testid="m-gp" rich />
+      <Metric label={GP_LABEL} value={cur.gp} prev={cmp ? prev?.gp ?? 0 : undefined} tone="teal" tip="Net sales of costed lines less their cost of goods sold. Not net profit." testid="m-gp" rich />
       <Metric label="Gross margin" kind="pct" value={marginOf(cur)} prev={cmp && prev ? marginOf(prev) : undefined} tone="teal" tip="Gross profit ÷ net sales of costed lines. Change in percentage points." missing="No costed sales in this selection." testid="m-margin" />
       <Metric label="Markup" kind="pct" value={markupOf(cur)} prev={cmp && prev ? markupOf(prev) : undefined} tone="navy" tip="Gross profit ÷ cost. Not the same as margin." missing="No cost in this selection." testid="m-markup" />
       <Metric label="Not costed yet" value={cur.uncostedNet} fav="none" tone="amber" note={cur.uncostedLines ? `${cur.uncostedLines} ${t('lines kept out of the margin')}` : t('Every line has a recognised cost')} testid="m-uncosted" />
@@ -412,7 +413,7 @@ function PnlView({ ctx, expenses }: { ctx: Ctx; expenses?: boolean }) {
   useExport(ctx, expenses ? 'Expense breakdown' : 'Profit and loss', cols, rows, ['From the general ledger'])
   const opProfit = round2(cur.gross - cur.op)
   const prevOp = prev ? round2(prev.gross - prev.op) : null
-  const steps = [{ name: t('Revenue'), value: cur.revenue, total: true }, { name: t('Cost of sales'), value: -cur.cost }, { name: t('Gross profit'), value: cur.gross, total: true },
+  const steps = [{ name: t('Revenue'), value: cur.revenue, total: true }, { name: t('Cost of sales'), value: -cur.cost }, { name: t('Gross profit (ledger)'), value: cur.gross, total: true },
     { name: t('Operating expenses'), value: -cur.op }, { name: t('Operating profit'), value: opProfit, total: true }, { name: t('Other income'), value: cur.otherTotal }, { name: t('Net profit'), value: cur.net, total: true }]
   const obs: Obs[] = []
   if (cmp && prev) {
@@ -429,7 +430,7 @@ function PnlView({ ctx, expenses }: { ctx: Ctx; expenses?: boolean }) {
       <div className="mis-metrics" data-testid="mis-metrics">
         <Metric label="Revenue" value={cur.revenue} prev={prev?.revenue} tone="blue" tip="Sales accounts in the ledger (4000 to 4099), net of returns and discounts." testid="m-rev" rich />
         <Metric label="Cost of sales" value={cur.cost} prev={prev?.cost} fav="down" tone="violet" tip="Every 5000s account: cost of goods sold, stock adjustments and price differences." rich />
-        <Metric label="Gross profit" value={cur.gross} prev={prev?.gross} tone="teal" rich />
+        <Metric label="Gross profit (ledger)" value={cur.gross} prev={prev?.gross} tone="teal" tip="Revenue less cost of sales in the ledger. It counts sales with no cost posted yet in full, so it can differ from gross profit on costed sales." testid="m-gp-ledger" rich />
         <Metric label="Gross margin" kind="pct" value={marginOf({ gp: cur.gross, costedNet: cur.revenue })} prev={prev ? marginOf({ gp: prev.gross, costedNet: prev.revenue }) : undefined} tone="teal" missing="No revenue in the period." />
         <Metric label="Operating expenses" value={cur.op} prev={prev?.op} fav="down" tone="amber" />
         <Metric label="Operating profit" value={opProfit} prev={prevOp} tone="navy" tip="Gross profit less operating expenses, before other income." />
@@ -444,6 +445,7 @@ function PnlView({ ctx, expenses }: { ctx: Ctx; expenses?: boolean }) {
         </ChartPanel>
       </div>
       <Observations items={obs} />
+      {facts.lines > 0 && <GpWhyDiffer ledger={cur} costed={facts} testid="mis-gp-why" />}
       <Notice testid="mis-reconcile">{t('Reconciliation')}: {t('ledger revenue')} {money(cur.revenue)} {t('against invoice-line net sales')} {money(facts.net)}{Math.abs(diffNet) < 0.01 ? ` — ${t('they agree.')}` : ` — ${t('difference')} ${money(diffNet)}. ${t('Differences come from postings that are not invoice lines (manual journals to sales accounts, early-payment discounts, opening invoices, credit notes without returned goods) and from ledger postings in other periods.')}`}</Notice>
       <section className="mis-table" data-testid="mis-table">
         <div className="mis-table-head"><h2>{t(expenses ? 'Expenses by account' : 'Profit and loss by account')}</h2><p className="mis-question">{t('From the general ledger for the period. Open General Ledger in Finance for the postings behind an account.')}</p></div>

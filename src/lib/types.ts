@@ -116,6 +116,8 @@ export interface Transfer {
   actions?: string[]
   /** Server mode: warehouse names, for a branch this user does not have. */
   fromName?: string; toName?: string
+  /** Server mode: the value its dispatch posted (sent) and its receipts posted so far (received), to the fils. */
+  value?: { sent: number; received: number }
 }
 
 export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Received'
@@ -434,6 +436,8 @@ export interface CtSettings { entertainment: number; fines: number; exemptIncome
 export interface OpeningBatch { id: string; no: string; date: string; by: string; postedOn: string; journalId: string; invoiceIds: string[]; billIds: string[] }
 export type PaymentKind = 'receipt' | 'supplier' | 'payroll' | 'refund'
 export interface Payment { id: string; no: string; date: string; kind: PaymentKind; partyId: string; bankAccount: string; amount: number; ref: string; allocations: { docId: string; amount: number }[]
+  /** The part of a customer receipt kept as a customer advance when it was posted (AED), because it was more than the invoices matched. */
+  advance?: number
   /** Paid or received in a foreign currency: amount in that currency, the rate on the day, and the realised exchange difference (AED, + = gain). */
   fx?: { currency: string; rate: number; amount: number; diff: number; journalId?: string } }
 export interface ManualJournal { id: string; no: string; date: string; memo: string; lines: { account: string; debit: number; credit: number; cc?: string }[]; auto?: boolean; costCentre?: string
