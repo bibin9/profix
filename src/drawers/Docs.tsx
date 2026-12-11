@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { printSalesOrder } from '../lib/salesPrint'
 import { returnable } from '../lib/buying'
 import { ProfileLink } from '../components/ProfileLink'
@@ -284,7 +285,7 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
 }
 
 /** The transfer as a picture (graphics, 11 Dec): two warehouses joined by a road, with the van at the stage it has reached. */
-function TransferRoute({ from, to, stage }: { from: string; to: string; stage: 0 | 1 | 2 }) {
+function TransferRoute({ from, to, stage, qty }: { from: string; to: string; stage: 0 | 1 | 2; qty?: { units: number; sent: number; got: number } }) {
   const x = [62, 200, 338][stage]
   return (
     <div className="tr-route" data-testid="tr-route" data-stage={stage}>
@@ -300,6 +301,7 @@ function TransferRoute({ from, to, stage }: { from: string; to: string; stage: 0
         </g>
       </svg>
       <div className="tr-route-names"><span>{from}</span><span>{to}</span></div>
+      {qty && <div className="tr-route-qty" data-testid="tr-route-qty"><span>{fmtQty(qty.units)} {tx('units')} · {tx('sent')} {fmtQty(qty.sent)}</span><span>{tx('received')} {fmtQty(qty.got)}</span></div>}
     </div>
   )
 }
@@ -325,7 +327,7 @@ export function TransferView({ id }: { id: string }) {
   }
   return (
     <Drawer wide nav={nav} del={{ type: 'transfer', id: t.id }} title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden /> {to.name} · created {fmtDate(t.date)}{t.note ? ` · ${t.note}` : ''}</>}
-      head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} /><DocStepper steps={[
+      head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} qty={{ units, sent: t.dispatch ? units : 0, got: t.lines.reduce((a, l) => a + l.received, 0) }} /><DocStepper steps={[
         { label: 'Drafted', sub: fmtDate(t.date), state: 'done' },
         { label: 'Dispatched', sub: t.dispatch ? fmtDate(t.dispatch.date) : 'Waiting', state: t.dispatch ? 'done' : 'current' },
         { label: t.status === 'Partially Received' ? 'Partly received' : 'Received', sub: t.status === 'Received' ? fmtDate(t.receipts.at(-1)!.date) : t.dispatch ? `${fmtQty(units - outUnits)} of ${fmtQty(units)} units` : '', state: t.status === 'Received' ? 'done' : t.dispatch ? 'current' : 'todo' },
