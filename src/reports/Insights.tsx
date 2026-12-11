@@ -10,7 +10,7 @@ import { PageHeader, ScopeBadge } from '../components/ui'
 import { Delta, Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtAEDShort, today, fmtAxis } from '../lib/util'
 import { lowStock, whInScope } from '../lib/engine'
-import { change, inventory, monthly, pipeline, receivables, salesBetween } from '../lib/metrics'
+import { change, inventory, monthly, pipeline, receivables, salesBetween, fmtByUnit } from '../lib/metrics'
 import { payablesFromBills, journalFor, profitAndLoss, cashPosition } from '../lib/accounting'
 import { docAlerts, monthOf } from '../lib/hr'
 import { reportById } from './defs'
@@ -147,7 +147,7 @@ export function Insights() {
           {stock && <><div className="card-head"><h3>{tr('Inventory health')}</h3><button className="link" onClick={() => goReport('stock-aging')}>Stock aging</button></div>
           <div className="mini-stats">
             <button onClick={() => goReport('stock-aging')}><span>Over 90 days</span><b>{fmtAEDShort(m.aged)}</b><small>{m.inv.value ? pctAbs(m.aged / m.inv.value) : '0%'} of value</small></button>
-            <button onClick={() => goReport('in-transit')}><span>In transit</span><b>{fmtAEDShort(m.inv.transitValue)}</b><small>{m.inv.transitUnits} units</small></button>
+            <button onClick={() => goReport('in-transit')}><span>In transit</span><b>{fmtAEDShort(m.inv.transitValue)}</b><small>{fmtByUnit(m.inv.transitByUnit)}</small></button>
             <button onClick={() => goReport('low-stock')}><span>Below reorder</span><b>{m.inv.low}</b><small>locations</small></button>
           </div></>}
         </div>}
