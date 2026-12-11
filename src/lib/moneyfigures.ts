@@ -1,6 +1,6 @@
 /* The money figures the UAT review (11 Dec) found shown differently on different screens: one rule for each, here,
    so every screen that shows the figure uses the same one. Pure functions, unit-tested in tests/moneyfigures.test.ts. */
-import type { Movement, Transfer } from './types'
+import type { Movement, Payment, Transfer } from './types'
 import { round2 } from './util'
 
 /**
@@ -46,4 +46,13 @@ export function grossProfitBridge(ledger: { revenue: number; cost: number }, cos
 export function overdrawnAccounts(accounts: { code: string; name: string; bank?: boolean }[], balanceOf: (code: string) => number): { code: string; name: string; balance: number }[] {
   return accounts.filter(a => a.bank).map(a => ({ code: a.code, name: a.name, balance: round2(balanceOf(a.code)) }))
     .filter(a => a.balance < 0).sort((a, b) => a.balance - b.balance || a.code.localeCompare(b.code))
+}
+
+/** Review item 6: how much of a customer receipt went to the customer's advance. The server stores it when the receipt is posted;
+ * the demo works it out as the money not matched to an invoice. A foreign-currency receipt never leaves an advance. 0 means none. */
+export function receiptAdvance(p: Pick<Payment, 'amount' | 'allocations' | 'advance' | 'fx'>): number {
+  if (p.advance != null) return round2(p.advance)
+  if (p.fx) return 0
+  const left = round2(p.amount - p.allocations.reduce((s, a) => s + a.amount, 0))
+  return left > 0 ? left : 0
 }

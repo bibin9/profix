@@ -5,7 +5,7 @@ import { usePageExport } from '../lib/exportActions'
 import { t as tr, tStatus } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BankMatch } from './AiTools'
-import { overdrawnAccounts } from '../lib/moneyfigures'
+import { overdrawnAccounts, receiptAdvance } from '../lib/moneyfigures'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
@@ -397,10 +397,12 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
   // the invoices (or bills) each receipt settled, by number, so a row links straight to them (review 11 Dec)
   const docs = new Map<string, { no: string; kind: 'invoice' | 'bill' }>([...idx.data.invoices.map(i => [i.id, { no: i.no, kind: 'invoice' as const }] as const), ...idx.data.bills.map(b => [b.id, { no: b.no, kind: 'bill' as const }] as const)])
   const settled = (p: Payment) => p.allocations.filter(a => a.amount > 0 && docs.has(a.docId)).map(a => ({ id: a.docId, ...docs.get(a.docId)! }))
-  const rows: Row[] = idx.data.payments.filter(p => p.kind === kind).map(p => { const s = settled(p); return { _id: p.id, no: p.no, date: p.date, party: kind === 'receipt' ? idx.customers.get(p.partyId)?.name : idx.suppliers.get(p.partyId)?.name, ref: p.ref, bank: acc.get(p.bankAccount), amount: p.amount, settles: s.map(x => x.no).join(', '), _settles: s } }).reverse()
+  const rows: Row[] = idx.data.payments.filter(p => p.kind === kind).map(p => { const s = settled(p); return { _id: p.id, no: p.no, date: p.date, party: kind === 'receipt' ? idx.customers.get(p.partyId)?.name : idx.suppliers.get(p.partyId)?.name, ref: p.ref, bank: acc.get(p.bankAccount), amount: p.amount, settles: s.map(x => x.no).join(', '), _settles: s, ...(kind === 'receipt' ? { toAdvance: receiptAdvance(p) } : {}) } }).reverse()
   const payCols: Col[] = [{ key: 'no', label: kind === 'receipt' ? 'Receipt' : 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'party', label: kind === 'receipt' ? 'Customer' : 'Supplier' }, { key: 'ref', label: 'Reference' },
     { key: 'settles', label: kind === 'receipt' ? 'Invoices settled' : 'Bills paid', render: r => { const s = r._settles as { id: string; no: string; kind: 'invoice' | 'bill' }[]; return s.length ? <span className="settles" data-testid={`settles-${r.no}`}>{s.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: x.kind, id: x.id }) }}>{x.no}</button></span>)}</span> : <span className="muted small">{tr(kind === 'receipt' ? 'Not matched to an invoice' : 'Not matched to a bill')}</span> } },
-    { key: 'bank', label: 'Paid via' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]
+    { key: 'bank', label: 'Paid via' }, { key: 'amount', label: 'Amount', type: 'aed', total: true },
+    // review 11 Dec: the part of a receipt kept as a customer advance (more than the invoices matched); blank when none
+    ...(kind === 'receipt' ? [{ key: 'toAdvance', label: 'To advance', type: 'aed', total: true, render: r => (r.toAdvance as number) > 0 ? <span data-testid={`to-advance-${r.no}`}>{fmtAED(r.toAdvance as number)}</span> : '' } as Col] : [])]
   const g = useGridControls(rows, payCols, { title: kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments' })
   return (
     <div>

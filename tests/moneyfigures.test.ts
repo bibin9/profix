@@ -1,7 +1,7 @@
 /* UAT review (11 Dec), money figures: one rule for each figure that showed differently on different screens. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { transferValue, grossProfitBridge, GP_LABEL, overdrawnAccounts } from '../src/lib/moneyfigures'
+import { transferValue, grossProfitBridge, GP_LABEL, overdrawnAccounts, receiptAdvance } from '../src/lib/moneyfigures'
 import { round2 } from '../src/lib/util'
 
 test('1: a transfer shows what its journals posted, not today\'s average cost', () => {
@@ -44,4 +44,15 @@ test('5: a bank or cash account below zero is named with its balance; others are
   bal['1130'] = -400
   assert.deepEqual(overdrawnAccounts(accounts, c => bal[c] ?? 0).map(a => a.code), ['1130', '1110'])
   assert.deepEqual(overdrawnAccounts([], () => -1), [])
+})
+
+test('6: the receipts list shows what part of a receipt went to the customer advance, blank when none', () => {
+  // server: the advance stored when the receipt was posted (1,000 received, 600 matched to invoices)
+  assert.equal(receiptAdvance({ amount: 1000, advance: 400, allocations: [{ docId: 'i1', amount: 600 }] }), 400)
+  assert.equal(receiptAdvance({ amount: 600, advance: 0, allocations: [{ docId: 'i1', amount: 600 }] }), 0)
+  // demo: the money not matched to an invoice, to the fils
+  assert.equal(receiptAdvance({ amount: 100.1, allocations: [{ docId: 'i1', amount: 33.37 }, { docId: 'i2', amount: 33.37 }] }), 33.36)
+  assert.equal(receiptAdvance({ amount: 66.74, allocations: [{ docId: 'i1', amount: 33.37 }, { docId: 'i2', amount: 33.37 }] }), 0)
+  // a foreign-currency receipt: the AED cash and the AED settled differ by the exchange difference, which is not an advance
+  assert.equal(receiptAdvance({ amount: 370, allocations: [{ docId: 'i1', amount: 367.25 }], fx: { currency: 'USD', rate: 3.7, amount: 100, diff: 2.75 } }), 0)
 })
