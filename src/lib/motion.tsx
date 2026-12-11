@@ -30,6 +30,15 @@ export function shownAt(target: NonNullable<ReturnType<typeof parseShown>>, n: n
   return target.lead ? sign + target.pre + body + target.post : target.pre + sign + body + target.post
 }
 
+/** Eased progress (0 to 1) of a count started at `t0`. A frame's timestamp can be earlier than the moment the count
+ *  started (it is the start of the frame, and a busy or throttled page runs frames late), so progress is held at 0 until
+ *  time has passed. Without that hold the cubic easing turned a slightly negative progress into about −600 times the
+ *  value: "AED −139,025" on the way to AED 313 (UX review 11 Dec, problem 2). */
+export function easeAt(now: number, t0: number, ms: number): number {
+  const p = Math.min(1, Math.max(0, (now - t0) / ms))
+  return 1 - Math.pow(1 - p, 3)
+}
+
 /** Counts the first number in a formatted value to its new value, keeping its prefix, suffix, commas, decimals and sign.
  *  The first time it counts from zero; after that it counts from the value shown before, so a figure never runs in from
  *  a large or negative number it never had (UX review 11 Dec, problem 2). A change of unit (K to M) starts from zero. */
@@ -46,9 +55,9 @@ export function CountUp({ value, ms = 700 }: { value: string; ms?: number }) {
     if (from === target.n) { setShown(value); return }
     let raf = 0; const t0 = performance.now()
     const tick = (now: number) => {
-      const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3)
-      setShown(p < 1 ? shownAt(target, from + (target.n - from) * e) : value)
-      if (p < 1) raf = requestAnimationFrame(tick)
+      const e = easeAt(now, t0, ms)
+      setShown(e < 1 ? shownAt(target, from + (target.n - from) * e) : value)
+      if (e < 1) raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(raf); setShown(value) }

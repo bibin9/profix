@@ -28,3 +28,12 @@ test('a value with no number is shown as it is', () => {
   assert.equal(parseShown('n/a'), null)
   assert.equal(parseShown('Not available'), null)
 })
+test('a frame stamped before the count started does not push the figure below zero (the cause of "AED −139,025")', async () => {
+  const { easeAt } = await import('../src/lib/motion')
+  assert.equal(easeAt(1000 - 4600, 1000, 700), 0) // the old formula gave −606 here: 313 × −606 ≈ −189,000
+  assert.equal(easeAt(1000, 1000, 700), 0)
+  assert.equal(easeAt(1700, 1000, 700), 1)
+  assert.equal(easeAt(9999, 1000, 700), 1)
+  const mid = easeAt(1350, 1000, 700)
+  assert.ok(mid > 0 && mid < 1)
+})
