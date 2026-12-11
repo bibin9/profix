@@ -18,7 +18,7 @@ import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from
 import { cashPosition, entriesForBranch, journalFor, payablesFromBills, profitAndLoss } from '../../lib/accounting'
 import { receivables } from '../../lib/metrics'
 import { AR_BUCKETS, arBucket } from '../defs'
-import { addDays, currencyCode, daysBetween, fmtDate, round2, today } from '../../lib/util'
+import { addDays, currencyCode, daysBetween, fmtDate, fmtRange, round2, today } from '../../lib/util'
 import { comparePeriod, filterLines, groupBy, marginOf, shareOf, monthsBetween, pointsChange, changeOf, presets, profitLines, total } from './profit'
 import { openMisView } from './catalog'
 import { ActiveFilters, ChartPanel, Definitions, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, type Obs, type PeriodState } from './ui'
@@ -174,7 +174,7 @@ export function ExecutiveMis() {
   const branchName = branch === 'all' ? t('All branches') : idx.branches.get(branch)?.name ?? branch
   const read = (): ShareReport => ({
     title: 'Executive MIS', company: idx.data.company.legalName,
-    subtitle: [`${fmtDate(p.from)} – ${fmtDate(p.to)}`, branchName, cmp ? `Compared with ${fmtDate(cmp.from)} – ${fmtDate(cmp.to)}` : '', `Balances as of ${fmtDate(asOf)}`, `Values in ${currencyCode()}; period figures exclude VAT, balances include it`].filter(Boolean).join(' · '),
+    subtitle: [`${fmtRange(p.from, p.to)}`, branchName, cmp ? `Compared with ${fmtRange(cmp.from, cmp.to)}` : '', `Balances as of ${fmtDate(asOf)}`, `Values in ${currencyCode()}; period figures exclude VAT, balances include it`].filter(Boolean).join(' · '),
     tables: [
       { caption: 'Summary', header: ['Basis', 'Figure', 'This period / balance', ...(cmp ? ['Comparison'] : [])], rows: rows.map(r => ({ cells: [String(r.section), String(r.name), r.amount == null ? 'Not available' : r.isPct ? pct(r.amount) : String(r.amount), ...(cmp ? [r.section !== 'Period' || r.prev == null ? '' : r.isPct ? pct(r.prev) : String(r.prev)] : [])] })) },
       { caption: 'Receivables by age', header: ['Age', 'Outstanding'], rows: arAge.map(b => ({ cells: [b.name, String(b.value)] })) },
@@ -218,7 +218,7 @@ export function ExecutiveMis() {
       <PeriodBar p={p} set={x => setP(o => ({ ...o, ...x }))} today={today()} asOf={asOf}>
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
       </PeriodBar>
-      <ActiveFilters chips={[{ k: 'p', label: `${fmtDate(p.from)} – ${fmtDate(p.to)}`, fixed: true }, { k: 'branch', label: `${t('Branch')}: ${branchName}`, fixed: branch === allBranch }, ...(cmp ? [{ k: 'c', label: `${t('Compared with')} ${fmtDate(cmp.from)} – ${fmtDate(cmp.to)}`, fixed: true }] : [])]}
+      <ActiveFilters chips={[{ k: 'p', label: `${fmtRange(p.from, p.to)}`, fixed: true }, { k: 'branch', label: `${t('Branch')}: ${branchName}`, fixed: branch === allBranch }, ...(cmp ? [{ k: 'c', label: `${t('Compared with')} ${fmtRange(cmp.from, cmp.to)}`, fixed: true }] : [])]}
         onRemove={() => setPrefs(o => ({ ...o, branch: allBranch, warehouse: 'all' }))} onReset={() => setPrefs(o => ({ ...o, branch: allBranch, warehouse: 'all' }))} />
       {!posted && <Notice tone="warn" testid="exec-no-postings">{t('Nothing is posted in the ledger for this period and branch, so period figures show as not available rather than zero.')}</Notice>}
       {cmp && posted && !prevPosted && <Notice testid="exec-no-compare">{t('The comparison period has no postings, so no comparison is shown.')}</Notice>}

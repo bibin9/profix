@@ -7,7 +7,8 @@ import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, 
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
+import { itemChecks } from '../lib/itemChecks'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
@@ -64,9 +65,11 @@ import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
 
-function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions }: {
+function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
   tabs?: { value: string; set: (v: string) => void; options: string[] }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
+  /** A note between the tools and the table, e.g. the item data checks. */
+  notice?: React.ReactNode
 }) {
   const g = useGridControls(rows, cols, { title, search })
   const lc = useListColumns(g.id, cols, rows)
@@ -81,6 +84,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         <DensityToggle />
         {lc.chooser}
       </div>
+      {notice}
       <div className="card table-card"><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={empty}
         rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
     </div>
@@ -101,7 +105,7 @@ function Items() {
     return { _id: i.sku, _uom: i.uom, ...i, ...cfRow(idx.data, 'item', i.sku), avg: avgCostAsOf(idx, i.sku, today()), total, here }
   })
   return (
-    <ListPage title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
+    <ListPage notice={<ItemDataChecks />} title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
       rowActions={[
         { label: 'Open', icon: <Eye size={15} />, onClick: r => openDrawer({ kind: 'item', sku: r.sku }) },
         { label: 'Transfer', icon: <ArrowLeftRight size={15} />, onClick: r => openDrawer({ kind: 'transfer-new', preset: { sku: r.sku } }), show: () => can('inventory', 'create') },
@@ -117,6 +121,29 @@ function Items() {
         { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'minPrice', label: 'Bottom price', type: 'aed' }, { key: 'price', label: 'List price', type: 'aed', render: r => <InlineNumber value={r.price} money disabled={!editable} label={`List price for ${r.sku}`} onSave={saveNum(r.sku, 'price', 'list price')} testid={`edit-price-${r.sku}`} /> },
         { key: 'reorderLevel', label: 'Reorder level', type: 'num', render: r => <InlineNumber value={r.reorderLevel} disabled={!editable} label={`Reorder level for ${r.sku}`} onSave={saveNum(r.sku, 'reorderLevel', 'reorder level')} testid={`edit-reorder-${r.sku}`} /> },
         { key: 'here', label: 'On hand (scope)', type: 'qty', total: true }, { key: 'total', label: 'On hand (all)', type: 'qty', total: true }]} />
+  )
+}
+/** What on the item list needs a look (UX review 11 Dec, problem 14): list price 0, a category written two ways, names in
+ *  capitals. It only points; nothing is changed until someone opens the item. */
+function ItemDataChecks() {
+  const { idx, openDrawer } = useApp()
+  const c = useMemo(() => itemChecks(idx.data.items), [idx.data.items])
+  const [open, setOpen] = useState(false)
+  const n = c.noPrice.length + c.categoryClashes.length + c.shouting.length
+  if (!n) return null
+  const skus = (xs: string[]) => <>{xs.slice(0, 8).map((k, i) => <Fragment key={k}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: k })}>{k}</button></Fragment>)}{xs.length > 8 && ` ${t('and')} ${xs.length - 8} ${t('more')}`}</>
+  return (
+    <div className="banner info item-checks" data-testid="item-checks">
+      <div><b>{t('Item data to check')}:</b> {[c.noPrice.length && `${c.noPrice.length} ${t(c.noPrice.length === 1 ? 'item has list price 0' : 'items have list price 0')}`,
+        c.categoryClashes.length && `${c.categoryClashes.length} ${t(c.categoryClashes.length === 1 ? 'category is written two ways' : 'categories are written two ways')}`,
+        c.shouting.length && `${c.shouting.length} ${t(c.shouting.length === 1 ? 'name is in capitals' : 'names are in capitals')}`].filter(Boolean).join(' · ')}
+        {' '}<button type="button" className="link" aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="item-checks-toggle">{t(open ? 'Hide' : 'Show')}</button></div>
+      {open && <ul className="item-checks-list">
+        {c.noPrice.length > 0 && <li data-testid="item-checks-price">{t('List price 0')}: {skus(c.noPrice)}</li>}
+        {c.categoryClashes.map(g => <li key={g.join('|')} data-testid="item-checks-category">{t('Same category, different capitals')}: {g.join(', ')}</li>)}
+        {c.shouting.length > 0 && <li data-testid="item-checks-caps">{t('Names in capitals, check the spelling')}: {skus(c.shouting)}</li>}
+      </ul>}
+    </div>
   )
 }
 function StockByLocation() {

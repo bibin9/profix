@@ -17,7 +17,7 @@ import { CountUp, parseShown } from '../lib/motion'
 import { marginMeaningful } from './mis/fmt'
 import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
-import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, today } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, fmtRange, today } from '../lib/util'
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
 import { inventory, pipeline, receivables } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
@@ -304,7 +304,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
               <select value={layout.period} onChange={e => setPeriod(e.target.value as HomePeriod)} data-testid="home-period">
                 {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}
               </select></label>
-            <span className="hd-dates num" data-testid="home-dates">{range.from.split('-').reverse().join('/')} – {range.to.split('-').reverse().join('/')}</span>
+            <span className="hd-dates num" data-testid="home-dates">{fmtRange(range.from, range.to)}</span>
             <span className="hd-refresh" data-testid="home-refreshed">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)}
               <button type="button" className="hd-ghost" onClick={refresh} disabled={refreshing} aria-label={tr('Refresh the figures')} data-testid="home-refresh"><RefreshCw size={14} className={refreshing ? 'spin' : undefined} aria-hidden /></button></span>
           </div>

@@ -8,7 +8,7 @@ import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
-import { cx, fmtDate } from './lib/util'
+import { cx, fmtDate, lowerWords } from './lib/util'
 import { api, SERVER } from './lib/server'
 import type { SearchGroup } from './lib/server'
 import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
@@ -323,7 +323,7 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
         {/* no area open: the user's Quick Create choices, which used to sit in the top bar's corner */}
         {!sel && qc.map(q => <button key={q.id} type="button" role="menuitem" className="tn-aside-row new" onClick={() => { onDone?.(); q.run() }} data-testid={`taside-qc-${q.id}`}><Plus size={14} aria-hidden /><span>{q.label}</span></button>)}
         {(sel ? list.length === 0 : qc.length === 0) && <p className="tn-aside-empty">{t('Nothing to start here for your role.')}</p>}
-        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? x.create.label ?? `${t('New')} ${t(x.label)}` : x.start?.label}</span></button>)}
+        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? x.create.label ?? `${t('New')} ${lowerWords(t(x.label))}` : x.start?.label}</span></button>)}
         {approvals && <button type="button" className="tn-aside-link" onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="taside-approvals">{t('Waiting for approval')} <ChevronRight size={14} aria-hidden /></button>}</> }} />
 }
 

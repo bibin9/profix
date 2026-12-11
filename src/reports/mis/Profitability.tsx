@@ -17,7 +17,7 @@ import { avgCostAsOf, deliveriesOf, invoiceLines, key, stockAsOf } from '../../l
 import { entriesForBranch, journalFor, profitAndLoss } from '../../lib/accounting'
 import { projectSummary } from '../../lib/projects'
 import { SERVER } from '../../lib/server'
-import { currencyCode, cx, fmtDate, round2, today } from '../../lib/util'
+import { currencyCode, cx, fmtDate, fmtRange, round2, today } from '../../lib/util'
 import { MIS_NAV, MIS_VIEWS, FAMILIES, misView, noteRecent, type MisView } from './catalog'
 import {
   changeOf, comparePeriod, concentration, filterLines, firstPurchase, groupBy, marginOf, markupOf, monthsBetween, pointsChange, presets, profitBridge, profitLines, shareOf, total, whatIf,
@@ -90,9 +90,9 @@ export function ProfitabilityPage() {
   const drill = (field: Field, value: string, label: string, next = 'line') => set({ where: [...s.where.filter(w => w.field !== field), { field, value, label }], view: next, trail: [...s.trail, { view: s.view, label: view.name }].slice(-6) })
   const branchName = branch === 'all' ? t('All branches') : idx.branches.get(branch)?.name ?? branch
   const chips = [
-    { k: 'period', label: `${fmtDate(s.p.from)} – ${fmtDate(s.p.to)}`, fixed: true },
+    { k: 'period', label: `${fmtRange(s.p.from, s.p.to)}`, fixed: true },
     { k: 'branch', label: `${t('Branch')}: ${branchName}`, fixed: branch === allBranch },
-    ...(cmp ? [{ k: 'cmp', label: `${t('Compared with')} ${fmtDate(cmp.from)} – ${fmtDate(cmp.to)}`, fixed: true }] : []),
+    ...(cmp ? [{ k: 'cmp', label: `${t('Compared with')} ${fmtRange(cmp.from, cmp.to)}`, fixed: true }] : []),
     ...s.where.map((w, i) => ({ k: `w${i}`, label: `${t(FIELD_LABEL[w.field])}: ${w.label}` })),
   ]
   const removeChip = (k: string) => { if (k === 'branch') setPrefs(p => ({ ...p, branch: allBranch, warehouse: 'all' })); else if (k.startsWith('w')) set({ where: s.where.filter((_, i) => `w${i}` !== k) }) }
@@ -242,7 +242,7 @@ function useExport(ctx: Ctx, title: string, cols: Col[], rows: Row[], extraHead:
       const c = co.filter(x => !x.noCsv)
       return {
         title: ti, company: idx.data.company.legalName,
-        subtitle: [`${fmtDate(s.p.from)} – ${fmtDate(s.p.to)}`, c0.branch === 'all' ? 'All branches' : idx.branches.get(c0.branch)?.name ?? '', ...s.where.map(w => `${FIELD_LABEL[w.field]}: ${w.label}`), cmp ? `Compared with ${fmtDate(cmp.from)} – ${fmtDate(cmp.to)}` : '', `Values in ${currencyCode()} excluding VAT`, ...eh].filter(Boolean).join(' · '),
+        subtitle: [`${fmtRange(s.p.from, s.p.to)}`, c0.branch === 'all' ? 'All branches' : idx.branches.get(c0.branch)?.name ?? '', ...s.where.map(w => `${FIELD_LABEL[w.field]}: ${w.label}`), cmp ? `Compared with ${fmtRange(cmp.from, cmp.to)}` : '', `Values in ${currencyCode()} excluding VAT`, ...eh].filter(Boolean).join(' · '),
         tables: [
           { caption: ti, header: c.map(x => x.label), rows: ro.map(r => ({ cells: c.map(x => { const v = x.value ? x.value(r) : r[x.key]; return x.type === 'pct' ? (typeof v === 'number' && v > -999 ? `${(v * 100).toFixed(1)}%` : 'n/a') : v == null ? '' : String(v) }) })) },
           { caption: 'Definitions', header: ['Term', 'Meaning'], rows: DEFS.map(([k, v]) => ({ cells: [k, v] })) },

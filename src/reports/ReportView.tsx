@@ -11,7 +11,7 @@ import type { Filters, SavedView } from '../lib/types'
 import { reportById, rangePresets, type ReportDef } from './defs'
 import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
-import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } from '../lib/util'
+import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
 import { RxKpiCard, type RxKpi } from './rx/ReportViz'
@@ -31,7 +31,7 @@ export function filterChips(def: ReportDef, f: Filters, names: { branch: string;
   const chips: { k: string; label: string }[] = []
   const d = defaultFilters()
   if (def.filters.includes('asOf')) chips.push({ k: 'asOf', label: `As of ${fmtDate(f.asOf)}` })
-  if (def.filters.includes('range')) chips.push({ k: 'range', label: `${fmtDate(f.from)} – ${fmtDate(f.to)}` })
+  if (def.filters.includes('range')) chips.push({ k: 'range', label: `${fmtRange(f.from, f.to)}` })
   if (f.branch !== 'all') chips.push({ k: 'branch', label: `Branch: ${names.branch}` })
   if (f.warehouse !== 'all') chips.push({ k: 'warehouse', label: `Warehouse: ${names.warehouse}` })
   if (f.category !== 'all' && def.filters.includes('category')) chips.push({ k: 'category', label: `Category: ${f.category}` })

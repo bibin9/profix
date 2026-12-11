@@ -2,7 +2,7 @@
    alternative, observations, definitions and data-requirement notes. Every number shown comes from the caller. */
 import { useState, type ReactNode } from 'react'
 import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2, X, AlertTriangle, Lightbulb, Database } from 'lucide-react'
-import { cx, fmtDate, fmtQty } from '../../lib/util'
+import { cx, fmtDate, fmtRange, fmtQty } from '../../lib/util'
 import { t } from '../../lib/i18n'
 import { presets, type CompareMode } from './profit'
 import { marginMeaningful, meaningOf, money, moneyShort, pct, pp } from './fmt'
@@ -55,7 +55,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }
           {open ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />} {t(open ? 'Fewer filters' : 'More filters')}{moreCount ? ` (${moreCount})` : ''}</button>}
       </div>
       {more && open && <div className="mis-filter-row mis-filter-more">{more}</div>}
-      {asOf && <div className="mis-basis"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtDate(p.from)} – {fmtDate(p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
+      {asOf && <div className="mis-basis"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtRange(p.from, p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
     </section>
   )
 }

@@ -560,6 +560,29 @@ test('UX review 11 Dec, problem 13: empty columns start hidden behind Columns; O
   }
 })
 
+test('UX review 11 Dec, problem 14: one date style for periods, sentence case in Start new, item data checks', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await signIn(page, 'arjun')
+  // Home's period reads like every report: "12 Nov – 11 Dec 2026", the year once
+  await page.goto('/#/reports/home')
+  await expect(page.getByTestId('home-dates')).toHaveText(/^\d{2} [A-Z][a-z]{2}( \d{4})? – \d{2} [A-Z][a-z]{2} \d{4}$/)
+  await shot(page, 'ux14-home-period')
+  // Start new in the Transactions menu: "New sales order", not "New Sales Order"
+  await page.getByTestId('topnav-transactions').click()
+  await page.getByTestId('tnav-purchase').click()
+  await expect(page.getByTestId('taside-new-purchase-order')).toHaveText('New purchase order')
+  await shot(page, 'ux14-start-new-sentence-case')
+  await page.keyboard.press('Escape')
+  // the Items list points at items to check, and changes nothing
+  await page.goto('/#/inventory/items')
+  const checks = page.getByTestId('item-checks')
+  if (await checks.count()) {
+    await checks.getByTestId('item-checks-toggle').click()
+    await expect(checks.locator('li').first()).toBeVisible()
+    await shot(page, 'ux14-item-checks')
+  }
+})
+
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')
