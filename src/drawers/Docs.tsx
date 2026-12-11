@@ -19,6 +19,7 @@ import { fmtFx } from '../lib/currency'
 import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check, Banknote } from 'lucide-react'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
+import { transferValue } from '../lib/moneyfigures'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
@@ -319,6 +320,7 @@ export function TransferView({ id }: { id: string }) {
   const may = (a: string) => !server || !!t.actions?.includes(a)
   const canReceive = (t.status === 'In Transit' || t.status === 'Partially Received') && may('receive')
   const units = t.lines.reduce((a, l) => a + l.qty, 0), outUnits = t.dispatch ? t.lines.reduce((a, l) => a + l.qty - l.received, 0) : 0
+  const posted = transferValue(t, idx.data.movements)
   const recQty = (sku: string, out: number) => rec[sku] ?? out
   const openLedger = () => {
     setReportState('ledger', s => ({ ...s, filters: { ...defaultFilters(), from: addDays(t.date, -1) < addDays(today(), -29) ? addDays(t.date, -1) : addDays(today(), -29), sku: t.lines.length === 1 ? t.lines[0].sku : 'all' }, viewId: null }))
@@ -341,7 +343,11 @@ export function TransferView({ id }: { id: string }) {
           <AsideRow label="Lines">{t.lines.length}</AsideRow>
           <AsideRow label="Units">{fmtQty(units)}</AsideRow>
           <AsideRow label="Still in transit">{t.dispatch ? fmtQty(outUnits) : '—'}</AsideRow>
-          <AsideRow label="Value at cost">{fmtAED(t.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, today()), 0))}</AsideRow>
+          {/* the posted figures, so the card agrees with the journals to the fils (UAT 11 Dec); a draft has posted nothing yet */}
+          {posted ? <>
+            <AsideRow label={tx('Value sent')}><span data-testid="transfer-value-sent">{fmtAED(posted.sent)}</span></AsideRow>
+            {t.status !== 'In Transit' && <AsideRow label={t.status === 'Received' ? tx('Value received') : tx('Received so far')}><span data-testid="transfer-value-received">{fmtAED(posted.received)}</span></AsideRow>}
+          </> : <AsideRow label={tx('Value at cost (estimate)')}>{fmtAED(t.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, today()), 0))}</AsideRow>}
           {t.note && <AsideRow label="Reason">{t.note}</AsideRow>}
         </AsideBlock>
         {/* the document's own steps; the History section below is the audit trail, so the two no longer share a name (problem 29) */}

@@ -116,6 +116,8 @@ export interface Transfer {
   actions?: string[]
   /** Server mode: warehouse names, for a branch this user does not have. */
   fromName?: string; toName?: string
+  /** Server mode: the value its dispatch posted (sent) and its receipts posted so far (received), to the fils. */
+  value?: { sent: number; received: number }
 }
 
 export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Received'
