@@ -12,7 +12,7 @@ import { fmtFx } from '../lib/currency'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { downloadText, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { downloadText, fmtAED, fmtAEDShort, today, fmtRange } from '../lib/util'
 
 export function GroupPage() {
   const onBar = useOnReportBar()
@@ -63,7 +63,7 @@ export function GroupPage() {
         actions={<>{exportBtn}{canPost && !nc && <Btn icon={<Plus size={16} />} onClick={() => setNc({ name: '', legalName: '', trn: '', branch: '__new', country: 'ae' })} data-testid="grp-new">Add company</Btn>}</>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Building2 size={18} />} label="Companies" value={String(list.length)} sub={`${d.branches.length} branches`} />
-        <Kpi icon={<TrendingUp size={18} />} label="Group net profit" value={fmtAEDShort(g.groupProfit)} sub={`${fmtDate(from)} to ${fmtDate(to)}`} testid="grp-profit" />
+        <Kpi icon={<TrendingUp size={18} />} label="Group net profit" value={fmtAEDShort(g.groupProfit)} sub={`${fmtRange(from, to)}`} testid="grp-profit" />
         <Kpi icon={<Scissors size={18} />} label="Eliminated" value={fmtAEDShort(g.elimIncome)} sub="inter-company income and charges" testid="grp-elim" />
         <Kpi icon={<Scale size={18} />} label="Open between companies" value={fmtAEDShort(owedTotal)} sub={`${bal.reduce((s, b) => s + b.open, 0)} unpaid invoices`} />
       </div>

@@ -19,13 +19,18 @@ const signIn = async (page: Page, who: string) => {
 const NAME = 'Reset Test Trading'
 
 for (const who of ['arjun', 'aisha', 'yousuf', 'mariam']) {
-  test(`${who}: no Factory reset on Company Profile, and the server refuses it`, async ({ page }) => {
+  test(`${who}: no Factory reset on Company Profile or the Danger zone, and the server refuses it`, async ({ page }) => {
     await signIn(page, who)
     await page.goto('/#/settings/company')
     await expect(page.locator('main')).toBeVisible()
     await page.waitForLoadState('networkidle')
     await expect(page.getByTestId('factory-reset')).toHaveCount(0)
     await shot(page, `fr-01-no-factory-reset-${who}`)
+    // review 11 Dec, batch 6: Factory reset lives under Settings › Data tools › Danger zone, for the Owner only
+    await page.goto('/#/settings/danger')
+    await expect(page.locator('main')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByTestId('factory-reset')).toHaveCount(0)
     const r = await page.request.post('/api/company/factory-reset', { data: { password: PW, confirmName: 'Marwa Coast Trading LLC' } })
     expect(r.status()).toBe(403)
   })
@@ -56,7 +61,8 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
   // the screens open in the test company
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible()
-  await page.goto('/#/settings/company')
+  // review 11 Dec, batch 6: the reset moved from Company Profile to Settings › Data tools › Danger zone
+  await page.goto('/#/settings/danger')
   const box = page.getByTestId('factory-reset')
   await expect(box).toBeVisible()
   await expect(page.getByTestId('factory-reset-areas')).toContainText('Customers and suppliers')

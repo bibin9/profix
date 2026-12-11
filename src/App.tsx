@@ -8,6 +8,7 @@ import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/Indu
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
 import { Toasts, EmptyState } from './components/ui'
+import { t } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
 const Overview = lazy(() => import('./reports/Overview').then(m => ({ default: m.Overview })))
 const Insights = lazy(() => import('./reports/Insights').then(m => ({ default: m.Insights })))
@@ -42,7 +43,7 @@ import { MastersHome } from './pages/Masters'
 import { TransactionsHub, ControlsPage } from './pages/Trade'
 import { DataImportPage } from './pages/DataImport'
 import { masterById } from './lib/masters'
-import { NavigationSettings, DemoSettings, CompanySettings } from './pages/Settings'
+import { NavigationSettings, DemoSettings, CompanySettings, DangerZonePage } from './pages/Settings'
 import { UsersRoles } from './pages/Users'
 import { cx } from './lib/util'
 import { AdminConsole, BlockedCompany, OrganizationPage, TenantRoot, useAdminRoute, useTenant } from './components/Tenancy'
@@ -83,7 +84,7 @@ function DemoGate({ signedIn }: { signedIn: boolean }) {
   return picked ? <><Login onChangeIndustry={() => { ss.remove(INDUSTRY_PICKED); setPicked(false) }} /><Toasts /></> : <><IndustryPick onDone={() => setPicked(true)} /><Toasts /></>
 }
 function Main({ held }: { held?: boolean } = {}) {
-  const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf } = useApp()
+  const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf, allPagesOf } = useApp()
   const mobile = useMedia('(max-width: 760px)')
   const [menu, setMenu] = useState(false)
   // the phone menu closes when an entry panel opens, so it never covers the form (UAT review F12);
@@ -107,6 +108,8 @@ function Main({ held }: { held?: boolean } = {}) {
   useEffect(() => { if (route.module === 'reports' && !route.page && askedForReports()) redirect({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : 'home' }) }, [route, redirect, pagesOf])
   // the Report Library is the one list of reports (10 Dec): an old All Reports link or bookmark opens it
   useEffect(() => { if (route.module === 'reports' && route.page === 'library') redirect({ module: 'reports', page: 'report-hub' }) }, [route, redirect])
+  // UAT 11 Dec: a chart's label measuring span keeps its last word (e.g. "Abu Dhabi") at the end of the page; empty it when the screen changes
+  useEffect(() => { document.getElementById('recharts_measurement_span')?.replaceChildren() }, [route])
   let page: React.ReactNode
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
@@ -131,7 +134,9 @@ function Main({ held }: { held?: boolean } = {}) {
   }
   else if (route.module === 'masters') page = <MastersHome key={route.page ?? 'home'} group={route.page ?? 'home'} />
   else if (route.module === 'transactions') page = <TransactionsHub key={route.page ?? 'home'} group={route.page ?? 'home'} />
-  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'process' ? <ProcessSetupPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
+  // Data tools are for the Owner only (review 11 Dec, batch 6): another role that opens the address sees why it is closed
+  else if (route.module === 'settings' && (route.page === 'demo' || route.page === 'danger') && !allPagesOf('settings').some(p => p.id === route.page)) page = <EmptyState art="lock" title="Only the Owner can open Data tools">{t('Sample data and Factory reset are kept for the company Owner.')}</EmptyState>
+  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'danger' ? <DangerZonePage /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'process' ? <ProcessSetupPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
   else if (WORKSPACE_MODULES.includes(route.module) && (route.page ?? defaultPage(route.module)) === 'home') page = <Workspace module={route.module} />
   else page = <ModulePage key={route.module + route.page} route={route} />
   return (

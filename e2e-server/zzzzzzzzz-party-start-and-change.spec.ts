@@ -78,16 +78,20 @@ test('roles: each sees only the documents it may raise from the supplier and cus
   // warehouse: receive without a PO, and deliver without an order, from their own pages
   await signIn(page, 'yousuf')
   await page.goto('/#/procurement/receipts')
-  await expect(page.getByTestId('grn-direct')).toBeVisible()
+  // review 11 Dec, batch 6: one New button; receiving without a PO is the first choice inside it
+  await expect(page.getByTestId('grn-direct')).toHaveCount(0)
+  await page.getByTestId('grn-new').click()
+  await expect(page.getByTestId('pick-without-btn')).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.goto('/#/sales/orders')
   await expect(page.getByTestId('dn-new')).toBeVisible()
   await shot(page, 'ps-02-yousuf-deliver-without-order')
 })
 
-test('owner: goods received without a PO from the supplier screen, supplier filled in; the GRN page has its own button', async ({ page }) => {
+test('owner: goods received without a PO from the supplier screen, supplier filled in; the GRN page offers it inside New goods receipt', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/procurement/receipts')
-  await expect(page.getByTestId('grn-direct')).toBeVisible()
+  await expect(page.getByTestId('grn-direct')).toHaveCount(0)
   await page.getByTestId('grn-new').click()
   await expect(page.getByTestId('pick-without-btn')).toBeVisible()
   await expect(page.getByTestId('pick-or')).toContainText('optional')
