@@ -21,6 +21,7 @@ import { ChevronRight, FolderPlus, FolderTree, List } from 'lucide-react'
 import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, type GroupNode } from '../lib/coa'
 const PRIMARY_COUNT = PRIMARY_GROUPS.length
 import type { Account, Payment } from '../lib/types'
+import { useStartTab } from '../lib/startTab'
 
 /* ---------------- account groups (Tally style): one tree, totals rolled up ---------------- */
 const drcr = (n: number) => `${fmtAED(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`
@@ -360,12 +361,15 @@ export function ChartOfAccounts() {
 }
 
 /* ---------------- payables ---------------- */
+const BILL_TABS = ['Open', 'Overdue', 'Paid', 'All']
 export function Bills() {
   const { idx, openDrawer } = useApp()
-  const [tab, setTab] = useState('Open')
   const t = today()
   const ap = payablesFromBills(idx, t)
-  const rows: Row[] = idx.data.bills.filter(b => tab === 'All' || (tab === 'Open' ? billBalance(b) > 0 : tab === 'Overdue' ? billBalance(b) > 0 && b.dueDate < t : billBalance(b) <= 0))
+  const inTab = (tb: string, b: (typeof idx.data.bills)[number]) => tb === 'All' || (tb === 'Open' ? billBalance(b) > 0 : tb === 'Overdue' ? billBalance(b) > 0 && b.dueDate < t : billBalance(b) <= 0)
+  // opens on Open, or on the first tab with bills when nothing is open (UAT review 11 Dec)
+  const [tab, setTab] = useStartTab('Open', BILL_TABS, tb => idx.data.bills.filter(b => inTab(tb, b)).length)
+  const rows: Row[] = idx.data.bills.filter(b => inTab(tab, b))
     .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: billSourceLabel(b, b.poId ? idx.data.pos.find(p => p.id === b.poId)?.no : undefined), total: b.total, balance: billBalance(b),
       status: billBalance(b) <= 0 ? 'Paid' : b.dueDate < t ? 'Overdue' : 'Open' })).reverse()
   const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier' }, { key: 'source', label: 'Source' }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },
@@ -384,7 +388,7 @@ export function Bills() {
         {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title="See the goods receipts waiting for a bill"><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></button>
           : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>
-      <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{['Open', 'Overdue', 'Paid', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div>{g.dateBox}<span className="chips-count">{g.count} bills</span><DensityToggle /></div>
+      <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{BILL_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div>{g.dateBox}<span className="chips-count">{g.count} bills</span><DensityToggle /></div>
       <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={billCols} />{g.pager}</div>
       <DemoScope />
     </div>

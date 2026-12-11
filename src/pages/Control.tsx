@@ -15,6 +15,7 @@ import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../com
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
 import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
+import { useStartTab } from '../lib/startTab'
 
 const monthEnd = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10)
 const lastMonth = () => addDays(`${today().slice(0, 7)}-01`, -1).slice(0, 7)
@@ -154,11 +155,13 @@ function DemoPeriodClosePage() {
 }
 
 /* ---------------- fixed assets ---------------- */
+const ASSET_TABS = ['Active', 'Disposed', 'All'] as const
 export function AssetsPage() {
   const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
   const [month, setMonth] = useState(lastMonth())
-  const [show, setShow] = useState<'Active' | 'Disposed' | 'All'>('Active')
   const assets = idx.data.assets ?? []
+  // opens on Active, or on the first tab with assets when none is active (UAT review 11 Dec); a picked tab is kept
+  const [show, setShow] = useStartTab<'Active' | 'Disposed' | 'All'>('Active', ASSET_TABS, tb => assets.filter(a => tb === 'All' || (tb === 'Active' ? !a.disposed : a.disposed)).length)
   const live = assets.filter(a => !a.disposed)
   const due = live.filter(a => a.purchaseDate.slice(0, 7) < month && !a.depreciated.some(x => x.month === month) && depreciationLeft(a) > 0)
   const rows: Row[] = assets.filter(a => show === 'All' || (show === 'Active' ? !a.disposed : a.disposed)).map(a => ({ _id: a.id, no: a.no, name: a.name, category: a.category, branch: idx.data.branches.find(b => b.id === a.branchId)?.name ?? a.branchId,
@@ -174,7 +177,7 @@ export function AssetsPage() {
         <Kpi testid="asset-due" label={`Due for ${month}`} value={String(due.length)} sub={due.length ? fmtAEDShort(due.reduce((s, a) => s + Math.min(monthlyDep(a), depreciationLeft(a)), 0)) : 'Posted'} tone={due.length ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
       <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['Active', 'Disposed', 'All'] as const).map(o => <button key={o} role="tab" aria-selected={show === o} className={show === o ? 'on' : ''} onClick={() => setShow(o)}>{tStatus(o)}</button>)}</div>
+        <div className="seg" role="tablist">{ASSET_TABS.map(o => <button key={o} role="tab" aria-selected={show === o} className={show === o ? 'on' : ''} onClick={() => setShow(o)}>{tStatus(o)}</button>)}</div>
         <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="dep-month" /></Field>
         {/* shown only when there is something to post for a month that has ended (full test, 9 Dec) */}
         {due.length > 0 && !(server && monthEnd(month) > today()) && <Btn perm={['finance', 'post']} disabled={busy} onClick={() => server
@@ -192,10 +195,13 @@ export function AssetsPage() {
 }
 
 /* ---------------- expense claims ---------------- */
+const CLAIM_TABS = ['Open', 'Submitted', 'Approved', 'Paid', 'Rejected', 'All']
 export function ClaimsPage() {
   const { idx, openDrawer } = useApp()
-  const [status, setStatus] = useState('Open')
   const claims = idx.data.claims ?? []
+  const inTab = (tb: string, st: string) => tb === 'All' || (tb === 'Open' ? st === 'Submitted' || st === 'Approved' : st === tb)
+  // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
+  const [status, setStatus] = useStartTab('Open', CLAIM_TABS, tb => claims.filter(c => inTab(tb, c.status)).length)
   const emp = (id: string) => idx.data.employees.find(e => e.id === id)?.name ?? claims.find(c => c.empId === id)?.empName ?? id
   const rows: Row[] = claims.filter(c => status === 'All' || (status === 'Open' ? c.status === 'Submitted' || c.status === 'Approved' : c.status === status))
     .map(c => ({ _id: c.id, no: c.no, emp: emp(c.empId), date: c.date, what: c.lines.map(l => l.description).join('; '), vat: c.lines.reduce((s, l) => s + l.vat, 0), total: claimTotal(c), status: c.status })).sort((a, b) => String(b.date).localeCompare(String(a.date)))
@@ -209,7 +215,7 @@ export function ClaimsPage() {
         <Kpi testid="claim-owed" label="Approved, to reimburse" value={fmtAEDShort(sum('Approved'))} sub="Owed to staff (2310)" tone="blue" icon={<Wallet size={18} />} onClick={() => setStatus('Approved')} />
         <Kpi label="Reimbursed" value={fmtAEDShort(sum('Paid'))} sub={`${claims.filter(c => c.status === 'Paid').length} claims`} tone="green" icon={<CheckCircle2 size={18} />} onClick={() => setStatus('Paid')} />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Submitted', 'Approved', 'Paid', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o === 'Open' ? 'Not yet paid' : o}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{CLAIM_TABS.map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o === 'Open' ? 'Not yet paid' : o}</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'claim', id: String(r._id) })} empty={<EmptyState title="No claims here">Submit one with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Claim' }, { key: 'emp', label: 'Employee' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'what', label: 'Expenses' }, { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
       <DemoScope>Mirrors ERPNext's expense claim: approval books the cost to the employee's branch and recovers VAT on tax invoices; payment clears what is owed to the employee. A version for sale can also pay claims through the next payroll.</DemoScope>

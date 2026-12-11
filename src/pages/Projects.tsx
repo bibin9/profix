@@ -9,6 +9,7 @@ import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
 import { ServerProjectsList, ServerTasksPage, ServerTimesheetsPage, ServerServiceCallsPage } from '../drawers/ServerProjects'
 import { addDays, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
+import { useStartTab } from '../lib/startTab'
 
 const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`)
 
@@ -16,11 +17,13 @@ export function ProjectsList() {
   return useApp().server ? <ServerProjectsList /> : <DemoProjectsList />
 }
 
+const PRJ_TABS = ['Open', 'On hold', 'Completed', 'All']
 function DemoProjectsList() {
   const { idx, openDrawer } = useApp()
-  const [status, setStatus] = useState('Open')
   const all = idx.data.projects ?? []
   const sums = useMemo(() => all.map(p => projectSummary(idx, p.id)), [idx, all])
+  // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
+  const [status, setStatus] = useStartTab('Open', PRJ_TABS, tb => all.filter(p => tb === 'All' || p.status === tb).length)
   const shown = sums.filter(s => status === 'All' || s.pr.status === status)
   const rows: Row[] = shown.map(s => ({ _id: s.pr.id, no: s.pr.no, name: s.pr.name, customer: idx.customers.get(s.pr.customerId)?.name, billing: s.pr.billing === 'time' ? `Time · AED ${s.pr.rate}/h` : `Fixed · ${fmtAEDShort(s.pr.contractValue)}`,
     end: s.pr.end, progress: s.progress, hours: s.hours, cost: s.cost, budget: s.budgetUsed, billed: s.billed, toBill: s.toBill, margin: s.margin, status: s.pr.status }))
@@ -36,7 +39,7 @@ function DemoProjectsList() {
         <Kpi testid="prj-margin" label="Margin so far" value={fmtAEDShort(open.reduce((s, x) => s + x.margin, 0))} sub={`Billed ${fmtAEDShort(open.reduce((s, x) => s + x.billed, 0))} against cost ${fmtAEDShort(open.reduce((s, x) => s + x.cost, 0))}`} tone="green" icon={<Clock size={18} />} />
         <Kpi testid="prj-over" label="Cost running ahead" value={String(over.length)} sub={over.map(o => o.pr.no).join(', ') || 'All within budget'} tone={over.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'On hold', 'Completed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{PRJ_TABS.map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._id) })} empty={<EmptyState title="No projects here">Start one with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Project' }, { key: 'name', label: 'Name' }, { key: 'customer', label: 'Customer' }, { key: 'billing', label: 'Billing' }, { key: 'end', label: 'Ends', type: 'date' },
           { key: 'progress', label: 'Tasks done', render: r => <span className="bar-cell"><span className="bar-fill" style={{ width: `${Number(r.progress) * 60}px` }} /> {pct(Number(r.progress))}</span> },
@@ -133,11 +136,14 @@ export function ServiceCallsPage() {
   return useApp().server ? <ServerServiceCallsPage /> : <DemoServiceCallsPage />
 }
 
+const SVC_TABS = ['Open', 'Resolved', 'Closed', 'All']
 function DemoServiceCallsPage() {
   const { idx, openDrawer } = useApp()
-  const [status, setStatus] = useState('Open')
   const t0 = today()
   const calls = idx.data.serviceCalls ?? []
+  const inTab = (tb: string, st: string) => tb === 'All' || (tb === 'Open' ? st === 'Open' || st === 'Scheduled' : st === tb)
+  // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
+  const [status, setStatus] = useStartTab('Open', SVC_TABS, tb => calls.filter(c => inTab(tb, c.status)).length)
   const live = calls.filter(c => c.status === 'Open' || c.status === 'Scheduled')
   const late = live.filter(c => slaDue(c) < t0)
   const rows: Row[] = calls.filter(c => status === 'All' || (status === 'Open' ? c.status === 'Open' || c.status === 'Scheduled' : c.status === status)).sort((a, b) => b.opened.localeCompare(a.opened))
@@ -152,7 +158,7 @@ function DemoServiceCallsPage() {
         <Kpi label="Under warranty" value={String(calls.filter(c => c.warranty).length)} sub="No charge to the customer" tone="green" icon={<ShieldCheck size={18} />} />
         <Kpi label="Visits charged" value={fmtAEDShort(calls.reduce((s, c) => s + (c.charge ?? 0), 0))} sub="Invoiced to Project & Service Income" tone="navy" icon={<Receipt size={18} />} onClick={() => setStatus('Resolved')} />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Resolved', 'Closed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{SVC_TABS.map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'service', id: String(r._id) })} highlight={r => (r.status === 'Open' || r.status === 'Scheduled') && String(r.due) < t0} empty={<EmptyState title="No calls here" />}
         cols={[{ key: 'no', label: 'Call' }, { key: 'customer', label: 'Customer' }, { key: 'issue', label: 'Problem' }, { key: 'priority', label: 'Priority', render: r => <StatusBadge status={String(r.priority)} /> }, { key: 'opened', label: 'Opened', type: 'date' },
           { key: 'due', label: 'Respond by', type: 'date' }, { key: 'tech', label: 'Technician' }, { key: 'visit', label: 'Visit', type: 'date' }, { key: 'warranty', label: 'Warranty' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
