@@ -47,5 +47,7 @@ test('17: a transfer\'s dispatch and receipt both post under the transfer, so it
   assert.equal((await send('POST', `/api/transfers/${id}/receive`, {}, OWN)).statusCode, 200)
   const all = (await get(`/api/journals?sourceId=${id}`, FIN)).json() as Row[]
   assert.deepEqual([...new Set(all.map(l => l.sourceType))].sort(), ['transfer_dispatch', 'transfer_receipt'])
-  assert.equal(new Set(all.map(l => l.docNo)).size, 2) // two journals, shown under two headings
+  // Dubai to Sharjah is between two branches: the receipt posts one journal in each branch (UAT 11 Dec, money figures),
+  // so no journal carries an Inter-branch debit and credit that cancel out; each journal is shown under its own heading
+  assert.equal(new Set(all.map(l => l.docNo)).size, 3)
 })

@@ -126,6 +126,8 @@ html.dark .mis-plot .recharts-default-tooltip { background: #16213A !important; 
 .mis-defs summary { cursor: pointer; font-weight: 700; display: flex; gap: 6px; align-items: center; }
 .mis-defs dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 24px; margin: 10px 0 0; }
 .mis-defs dt { font-weight: 700; font-size: .88em; } .mis-defs dd { margin: 2px 0 0; color: var(--mis-text-2); font-size: .86em; }
+.mis-why { margin-top: 10px; font-size: .9em; } .mis-why summary { flex-wrap: wrap; } .mis-why summary .muted { font-weight: 400; }
+.mis-why-table { width: 100%; max-width: 640px; margin-top: 8px; border-collapse: collapse; } .mis-why-table td { padding: 4px 6px; border-top: 1px solid var(--mis-line); } .mis-why-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .mis-why-table tr.total td { border-top: 2px solid var(--mis-line); }
 
 /* detail tables reuse DataTable: give them the MIS header colour */
 .mis .table-card, .mis .mis-table { background: var(--mis-panel); border: 1px solid var(--mis-line); border-radius: var(--mis-radius); box-shadow: var(--mis-shadow); margin-top: 14px; overflow: hidden; }

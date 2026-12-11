@@ -15,7 +15,7 @@ import { VAT_RATE } from '../lib/engine'
 /** The ledger entry a server document posted, read from the server. */
 export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: string; sourceIds?: string[]; empty?: string }) {
   const { idx } = useApp()
-  type PRow = { docNo: string; date: string; narration: string; account: string; debit: string; credit: string }
+  type PRow = { docNo: string; date: string; narration: string; account: string; debit: string; credit: string; branchId?: string }
   const [rows, setRows] = useState<PRow[] | null>(null)
   // several documents can post for one (review 11 Dec, problem 17): a transfer's dispatch and each receipt, or an
   // order's goods receipts and bills; each journal is shown under its own heading
@@ -35,7 +35,9 @@ export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: stri
     .sort((a, b) => String(a[0]!.date).localeCompare(String(b[0]!.date)) || a[0]!.docNo.localeCompare(b[0]!.docNo))
   return <div className="postings">{groups.map(g => <div key={g[0]!.docNo} className="posting"><div className="posting-head"><b>{g[0]!.docNo}</b> · {fmtDate(String(g[0]!.date).slice(0, 10))} · {g[0]!.narration}</div>
     <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
-      <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
+      {/* a journal with lines in two branches (an older transfer receipt: Inter-branch debited at one branch and credited
+          at the other) names the branch on each line, so the pair reads as two branches' books, not as lines that cancel */}
+      <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}{new Set(g.map(x => x.branchId)).size > 1 && l.branchId ? <span className="muted"> · {idx.branches.get(l.branchId)?.name ?? l.branchId}</span> : null}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
 }
 
 /** The stores this user may work in, with the one in view first. */
