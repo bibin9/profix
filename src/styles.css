@@ -3316,3 +3316,10 @@ html.dark .p360-tip { color: #E6ECF6; }
 @media (max-width: 600px) {
   .dt-cardable .dt tbody td:first-child { box-shadow: none !important; }
 }
+
+/* Phone pass, third look on UAT (12 Dec): the item name on an entry line card is not a sticky first column,
+   so the Remove button at its corner stays on top and can be tapped */
+@media (max-width: 760px) {
+  .line-cards td.lc-item { position: static; }
+  .line-cards td.lc-remove { z-index: 2; }
+}

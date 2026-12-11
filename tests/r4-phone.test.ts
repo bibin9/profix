@@ -67,3 +67,10 @@ test('second look: the panel fits beside a scrollbar, cards have no first-column
   assert.match(block, /\.dt-cardable \.dt tbody td:first-child \{ box-shadow: none !important; \}/)
   assert.match(block, /\.line-cards td\.lc-item \{ min-height: 44px; \}/)
 })
+
+test('third look: the Remove button on an entry line card sits above the item name', () => {
+  const block = css.slice(css.indexOf('Phone pass, third look on UAT (12 Dec)'))
+  assert.ok(block.length > 100, 'third-look block is missing')
+  assert.match(block, /\.line-cards td\.lc-item \{ position: static; \}/)
+  assert.match(block, /\.line-cards td\.lc-remove \{ z-index: 2; \}/)
+})
