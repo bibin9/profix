@@ -5,6 +5,7 @@ import { useApp } from '../lib/store'
 import { t as tr } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { journalFor } from '../lib/accounting'
+import { footRoom } from '../lib/docFacts'
 import { Btn } from '../components/ui'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
@@ -162,8 +163,8 @@ const onPhoneChange = (cb: () => void) => {
   return () => mq.removeEventListener?.('change', cb)
 }
 export function FootActions({ first, rest, max = 3 }: { first: ReactElement[]; rest: ReactElement[]; max?: number }) {
-  // one More per footer: on a phone the panel's own More (drawer-foot-more, UAT 11 Dec phone pass) lays every step out in rows
-  // when the footer runs past the screen, so here nothing is capped and this list's More is not shown
+  // UAT retest (7): on a phone the footer no longer runs off the screen sideways. The valid next steps stay in view with at
+  // most one more step; the rest go under this More, and the footer wraps (styles.css), so every step can be reached
   const phone = useSyncExternalStore(onPhoneChange, phoneNow, () => false)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -175,7 +176,7 @@ export function FootActions({ first, rest, max = 3 }: { first: ReactElement[]; r
     document.addEventListener('mousedown', down); window.addEventListener('keydown', key, true)
     return () => { document.removeEventListener('mousedown', down); window.removeEventListener('keydown', key, true) }
   }, [open])
-  const room = phone ? rest.length : Math.max(0, max - first.length)
+  const room = footRoom(phone, max, first.length, rest.length)
   const shownRest = rest.slice(0, room), more = rest.slice(room)
   return <div className="drawer-actions foot-capped">{first}{shownRest}
     {more.length > 0 && <div className="foot-more" ref={ref}>

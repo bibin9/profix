@@ -3120,6 +3120,16 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 }
 .drawer-foot-more { display: none; }
 @media (max-width: 760px) { .drawer-foot .drawer-foot-more { display: inline-flex; } }
+/* UAT retest (7): a footer whose steps are capped (FootActions: the next steps, one more, and More) wraps on a phone instead of
+   scrolling sideways, so no button is cut off at the screen's edge */
+@media (max-width: 760px) {
+  .drawer-foot:has(.foot-capped) { flex-wrap: wrap; overflow-x: visible; }
+  .drawer-foot:has(.foot-capped) .drawer-foot-row { flex-wrap: wrap; flex: 1 1 100%; max-width: 100%; }
+  .drawer-foot:has(.foot-capped) .drawer-actions.foot-capped { flex-wrap: wrap; flex: 1 1 auto; max-width: 100%; }
+  .drawer-foot:has(.foot-capped) .drawer-del { flex: 1 1 100%; max-width: 100%; }
+  .drawer-foot:has(.foot-capped) .btn { max-width: 100%; white-space: normal; }
+  .drawer-foot:has(.foot-capped) .drawer-foot-more { display: none; }
+}
 /* Phones: a list's filters folded behind its Filters button (search and the record count stay in view) */
 .lt-filters { display: none; }
 @media (max-width: 760px) {

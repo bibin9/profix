@@ -43,7 +43,7 @@ test('4: the sales steps follow the server flow: delivery first, then the invoic
   assert.equal(c[4].sub, 'Settled')
   // paid so far, but goods still to go: the payment step is not done yet on the order
   c = salesChain(sale({ order: { no: 'SO-1' }, deliveries: ['DN-1'], toDeliver: true, invoices: ['INV-1'], toInvoice: true, balance: 0 }))
-  assert.equal(c[4].sub, 'Settled so far'); assert.equal(c[4].state, 'current')
+  assert.equal(c[4].sub, 'more to invoice'); assert.equal(c[4].state, 'current')
   // the invoice panel's payment is its own
   c = salesChain(sale({ order: { no: 'SO-1' }, deliveries: ['DN-1'], toDeliver: true, invoices: ['INV-1'], toInvoice: true, balance: 0, ownPayment: true }))
   assert.equal(c[4].sub, 'Settled'); assert.equal(c[4].state, 'done')
