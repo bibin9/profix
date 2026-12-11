@@ -248,6 +248,18 @@ export async function inventoryRoutes(app: FastifyInstance) {
         ORDER BY s.sku, s.seq LIMIT 5000`, [p.companyId, q.sku?.toUpperCase() ?? null, branches, q.q?.trim() || null])).rows }
   })
 
+  /** Changes of stock value that moved no goods (bill price differences, landed charges, landed cost vouchers), in the
+   *  order they were posted, so the screens that rebuild the average cost from the stock moves come to the same stock
+   *  value as the ledger (retest 11 Dec). Value only, so only for those who may see stock value. */
+  app.get('/stock-cost-adjustments', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    if (!seesCost(p)) return []
+    return (await cq(db, p.companyId,
+      `SELECT a.id, to_char(a.adj_date,'YYYY-MM-DD') AS date, a.sku, a.amount, a.after_move_id AS "afterMoveId", a.source_type AS "sourceType", a.source_id AS "sourceId", a.doc_no AS "docNo"
+         FROM item_cost_adjust a WHERE a.company_id=$1 ORDER BY a.adj_date, a.after_move_id, a.id`, [p.companyId])).rows
+  })
+
   app.get('/stock-moves', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')

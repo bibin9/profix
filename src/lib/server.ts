@@ -13,7 +13,7 @@ import { emptyData } from './seed'
 import { withFields, orApproval, procOf, type ApprovalView } from './process'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
-import type { Asset, GoodsReceiptDoc } from './types'
+import type { Asset, GoodsReceiptDoc, CostAdjustment } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
@@ -158,6 +158,7 @@ interface SItem { paper?: import('./paper').PaperSpec | null; costCentre?: strin
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
 interface SParty { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
+interface SCostAdj { id: string; date: string; sku: string; amount: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean }
 interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[]; deliveries?: { id: string; docNo: string }[] }
@@ -328,6 +329,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     sadvs: safe(api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: safe(api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: safe(api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: safe(api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
     grns: safe(api<SGrn[]>('GET', '/goods-receipts'), []),
+    costAdj: safe(api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
@@ -374,7 +376,10 @@ export async function loadServerData(me: Me): Promise<Data> {
     : [{ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true }]
   if (!us.some(u => u.id === me.user.id)) us.push({ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true })
   d.users = us
-  d.movements = moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), ...(m.batchNo ? { batch: m.batchNo } : {}) }))
+  d.movements = moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), srvId: Number(m.id), ...(m.batchNo ? { batch: m.batchNo } : {}) }))
+  // stock value changed without goods moving (bill price differences, landed charges): the screens' average cost and
+  // stock value then match the ledger (retest 11 Dec: Items 3,000 against Inventory 3,024)
+  d.costAdjustments = (await early.costAdj).map(a => ({ date: a.date, sku: a.sku, amount: n(a.amount), afterMoveId: Number(a.afterMoveId), source: a.sourceType, docNo: a.docNo }))
   d.seq = d.movements.length
   // exchange rates set on the server (AED for 1 unit, from a date)
   d.fxRates = fxr.map((r, i) => ({ id: `fx-${i}`, currency: r.currency, date: String(r.date).slice(0, 10), rate: r.rate }))
