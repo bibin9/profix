@@ -229,7 +229,7 @@ export function ExecutiveMis() {
         <Metric label="Cost of goods sold" value={P(pl.cost)} prev={Q(prev?.cost)} fav="down" tone="violet" missing="No postings in the period." testid="exec-cogs" rich />
         <Metric label="Gross profit" value={hasLines ? lineTotal.gp : null} prev={prevHasLines ? prevLineTotal!.gp : undefined} tone="teal" icon={<TrendingUp size={15} />} missing="No invoiced sales in the period."
           tip="Net sales of invoice lines with a posted cost, less that cost. The same figure as Home and Profitability & Margins."
-          note={hasLines && lineTotal.uncostedNet > 0.005 ? <span data-testid="exec-gp-reconcile">{money(lineTotal.uncostedNet)} {t('of sales has no cost yet and is left out')} · {t('ledger')} {money(pl.gross)}</span> : undefined} testid="exec-gp" rich />
+          note={hasLines && lineTotal.uncostedNet > 0.005 ? <span data-testid="exec-gp-reconcile">{money(lineTotal.uncostedNet)} {t('of sales has no cost yet and is left out')}. {t('The ledger figure further down')} ({money(pl.gross)}) {t('counts those sales in full.')}</span> : undefined} testid="exec-gp" rich />
         <Metric label="Gross margin" kind="pct" value={hasLines ? lineGm : null} prev={prevHasLines ? prevLineGm : undefined} tone="teal" tip="Gross profit ÷ net sales of costed invoice lines." missing={hasLines ? 'No costed sales, so a margin cannot be worked out.' : 'No invoiced sales in the period.'} testid="exec-gm" />
         <Metric label="Operating expenses" value={P(pl.op)} prev={Q(prev?.op)} fav="down" tone="amber" missing="No postings in the period." testid="exec-opex" />
         <Metric label="Operating profit" value={P(opProfit)} prev={Q(prevOp)} tone="navy" missing="No postings in the period." testid="exec-op" />
