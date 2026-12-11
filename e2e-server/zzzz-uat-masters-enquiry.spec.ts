@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
+/** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
+async function stepInView(page: Page, id: string) {
+  const b = page.getByTestId(id)
+  await expect(b).toHaveCount(1)
+  if (!(await b.isVisible())) await page.getByTestId('foot-more').click()
+  await expect(b).toBeVisible()
+  return b
+}
+
 /* UAT feedback of 8 Dec on masters and the enquiry flow, each scenario from the first step to the last, as each role:
    search finds words in between, a 0 is replaced by what is typed, masters say Save and stay on a blank form for the
    next record, a same-name warning that goes once the name differs, an error that goes once it is corrected, the
@@ -339,7 +348,8 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await expect(page.getByTestId('so-journey')).toContainText(enqNo)
   await expect(page.getByTestId('journey-so')).toContainText(soNo)
   // 9 Dec: the delivery note is the next step after the order; the invoice follows it
-  await expect(page.getByTestId('journey-delivery')).toHaveClass(/now/)
+  await expect(page.getByTestId('journey-delivery')).toHaveClass(/ds-current/)
+  await stepInView(page, 'so-print')
   const soHtml = await printed(page, () => page.getByTestId('so-print').click())
   expect(soHtml).toContain('Sales Order'); expect(soHtml).toContain(soNo)
   await shot(page, 'uat-23-sales-order-steps')

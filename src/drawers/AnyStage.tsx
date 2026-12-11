@@ -4,8 +4,11 @@
 import { useEffect, useState } from 'react'
 import { PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Drawer, Field, Section, KV, DocStepper } from '../components/ui'
-import { Btn, LineEditor, Actions, type EditLine } from './common'
+import { PurchaseChain } from './Chain'
+import { Drawer, Field, Section, KV } from '../components/ui'
+import { Btn, LineEditor, Actions, Postings, type EditLine } from './common'
+import type { DrawerSpec } from '../lib/store'
+import { t as tr } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
@@ -38,6 +41,29 @@ export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: stri
       {/* a journal with lines in two branches (an older transfer receipt: Inter-branch debited at one branch and credited
           at the other) names the branch on each line, so the pair reads as two branches' books, not as lines that cancel */}
       <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}{new Set(g.map(x => x.branchId)).size > 1 && l.branchId ? <span className="muted"> · {idx.branches.get(l.branchId)?.name ?? l.branchId}</span> : null}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
+}
+
+/** A linked document whose postings belong to this one's chain: its delivery notes and invoices, goods receipts and bills, and the
+ *  payments against them. open: the panel it opens in, if it has one. */
+export interface LinkedDoc { id: string; no: string; open?: DrawerSpec }
+/**
+ * The Finance posting section of a document that posts nothing itself, or not everything itself (UAT 11 Dec, 5c: sales orders,
+ * purchase orders and transfers said "No finance postings yet" though their delivery notes, receipts, invoices and bills had
+ * posted). Finance (who may read the ledger) sees the journals of the document and its linked documents, each under its own
+ * number. Anyone else is told plainly where the postings sit, with each linked document named and opening where it can.
+ * The demo keeps its illustrative postings, now including the linked documents' entries.
+ */
+export function LinkedPostings({ ownId, docs, what, none }: { ownId: string; docs: LinkedDoc[]; what: string
+  /** what to say when nothing has posted yet, e.g. "Nothing posts for a sales order itself: its delivery notes and invoices post when they are made." */
+  none: string }) {
+  const { server, can, openDrawer } = useApp()
+  if (!server) return <Postings sourceId={ownId} sourceIds={docs.map(x => x.id)} empty={none} />
+  const named = docs.length > 0 && <span data-testid="postings-linked">{docs.map((x, i) => <span key={x.id}>{i ? ', ' : ''}{x.open ? <button className="link" onClick={() => openDrawer({ ...x.open!, keep: true } as DrawerSpec)}>{x.no}</button> : <b>{x.no}</b>}</span>)}</span>
+  if (can('finance', 'view')) return <>
+    {docs.length > 0 && <p className="muted small" data-testid="postings-where">{tr('The postings of this {what} are on its linked documents:').replace('{what}', tr(what))} {named}</p>}
+    <ServerPostings sourceIds={[ownId, ...docs.map(x => x.id)]} empty={tr(none)} />
+  </>
+  return <p className="muted small" data-testid="postings-where">{docs.length ? <>{tr('The postings of this {what} are on its linked documents:').replace('{what}', tr(what))} {named}. {tr('The ledger itself is open to Finance.')}</> : tr(none)}</p>
 }
 
 /** The stores this user may work in, with the one in view first. */
@@ -97,13 +123,8 @@ export function GRNView({ id }: { id: string }) {
     r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
   return (
     <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no}</>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
-      // the same progress steps as the other panels (problem 29): received, then billed (on the order, or here)
-      head={<DocStepper steps={[
-        ...(po ? [{ label: 'Purchase order', sub: po.no, state: 'done' as const }] : []),
-        { label: 'Received', sub: fmtDate(g.date), state: 'done' },
-        { label: 'Billed', sub: po && !g.lines.some(l => l.poLineNo === null) ? `On ${po.no}` : billable.length ? 'To bill' : 'Billed',
-          state: po && !g.lines.some(l => l.poLineNo === null) ? (po.status === 'Received' || po.status === 'Partially Received' ? 'current' : 'todo') : billable.length ? 'current' : 'done' },
-      ]} />}
+      // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
+      head={<PurchaseChain here="receipt" receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
       footer={po ? <Actions><Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn></Actions> : undefined}>
       <KV items={[['Purchase order', po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">

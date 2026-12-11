@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
+/** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
+async function stepInView(page: Page, id: string) {
+  const b = page.getByTestId(id)
+  await expect(b).toHaveCount(1)
+  if (!(await b.isVisible())) await page.getByTestId('foot-more').click()
+  await expect(b).toBeVisible()
+  return b
+}
+
 /* Supplier quotes for a trading company in the demo (10 Dec): a sales order short of stock asks suppliers for quotes
    from a side panel over the order; Low Stock does the same per warehouse. Starter has no supplier quote comparison,
    so neither shows there. */
@@ -27,8 +36,9 @@ test('trading, Business: the short order asks for quotes from a side panel; then
   const big = info.project.name === '1440x900'
   await as(page, 'owner')
   await order(page, 10) // Sharjah has 6 LED-12: 4 short
-  await expect(page.getByTestId('so-rfq')).toBeVisible()
+  await stepInView(page, 'so-rfq')
   await expect(page.getByTestId('so-rfq-hint')).toContainText('4 × LED-12')
+  await stepInView(page, 'so-rfq')
   await page.getByTestId('so-rfq').click()
   await expect(dialog(page)).toContainText('Request supplier quotes')
   await expect(dialog(page).getByTestId('rfq-wh')).toHaveValue('WH-SHJ')

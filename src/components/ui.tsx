@@ -99,7 +99,10 @@ export const DrawerTop = createContext(true)
 export const DrawerFull = createContext(false)
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+  /** The panel's line table (its Section has className "doc-lines") needs the panel's whole width (UAT 11 Dec): on a desktop the
+   *  side cards follow the table in a row instead of sitting beside it, so no column runs under a card or is cut off. */
+  linesWide?: boolean
   /** With quick: a larger popup, for the full form of a record opened from a document (More details). */
   big?: boolean
   /** Unsaved entries in it: Esc, the backdrop and Close ask before throwing them away (UAT review F13). */
@@ -173,7 +176,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
           <button className="icon-btn" onClick={closeAllDrawers} aria-label="Close"><X size={20} /></button>
         </header>
         {head && <div className="drawer-strip">{head}</div>}
-        {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
+        {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide')}><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
           <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div></footer>
           : cancel ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
@@ -319,16 +322,23 @@ export function KV({ items }: { items: [string, ReactNode][] }) {
 
 export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current' | 'todo'
   /** Opens the step's document (a link); here: the document on screen. */
-  onClick?: () => void; here?: boolean; testid?: string }
+  onClick?: () => void; here?: boolean; testid?: string
+  /** a second line under the step (e.g. the enquiry a quotation came from), outside the step's own link */
+  extra?: ReactNode
+  /** the step does not apply to this document (a direct sale has no quotation): shown passed, in a lighter style */
+  skip?: boolean }
 /** Horizontal status tracker for documents. */
 export function DocStepper({ steps }: { steps: Step[] }) {
   return (
     <ol className="doc-steps" aria-label="Document progress" data-testid="doc-steps">
       {steps.map((s, i) => (
-        <li key={s.label} className={`ds-${s.state}${s.here ? ' ds-here' : ''}`} aria-current={s.state === 'current' ? 'step' : undefined} data-testid={s.testid}>
-          <span className="ds-dot" aria-hidden>{s.state === 'done' ? '✓' : i + 1}</span>
-          {s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={`Open the ${s.label.toLowerCase()}`}><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</button>
-            : <span className="ds-text"><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</span>}
+        <li key={s.label} className={`ds-${s.state}${s.here ? ' ds-here' : ''}${s.skip ? ' ds-skip' : ''}`} aria-current={s.state === 'current' ? 'step' : undefined} data-testid={s.testid}>
+          <span className="ds-dot" aria-hidden>{s.state === 'done' ? (s.skip ? '–' : '✓') : i + 1}</span>
+          {(() => {
+            const text = s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={`Open the ${s.label.toLowerCase()}`}><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</button>
+              : <span className="ds-text"><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</span>
+            return s.extra ? <span className="ds-body">{text}{s.extra}</span> : text
+          })()}
         </li>
       ))}
     </ol>
