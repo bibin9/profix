@@ -2896,3 +2896,13 @@ html[dir="rtl"] .num, html[dir="rtl"] bdi, html[dir="rtl"] .doc-no { unicode-bid
 [data-testid="bank-match"] .dt td:first-child { min-width: 150px; max-width: 260px; overflow-wrap: anywhere; }
 [data-testid="bank-match"] .bm-why { display: block; margin-top: 2px; }
 [data-testid="bank-match"] .dt td:last-child { white-space: nowrap; }
+
+/* Phones: the panel footer is one row that scrolls sideways, with the main button first and
+   nothing cut at the left edge (review: five buttons over three rows filled a quarter of the screen) */
+@media (max-width: 760px) {
+  .drawer-foot { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); max-width: 100%; box-sizing: border-box; scroll-padding-inline: 12px; }
+  .drawer-foot .drawer-foot-row, .drawer-foot .drawer-actions, .drawer-foot .drawer-del { display: flex; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; min-width: 0; }
+  .drawer-foot .btn, .drawer-foot .btn-primary { flex: 0 0 auto; }
+  .drawer-foot .btn-primary { order: -1; }
+  .drawer-foot-row > .btn-primary, .drawer-foot > .btn-primary { order: -1; }
+}
