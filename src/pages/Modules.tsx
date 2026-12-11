@@ -17,7 +17,7 @@ import { useListColumns } from '../components/ColumnChooser'
 import { t, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
-import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, deliveredQty } from '../lib/engine'
+import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { quoteStatus } from '../drawers/Quotes'
 import { ProfitLoss, BalanceSheetPage, TrialBalancePage, GeneralLedger, JournalEntries, ChartOfAccounts, Bills, PaymentsList, BankCash } from './Finance'
@@ -63,7 +63,7 @@ import type { ArtName } from '../components/Art'
 import { daysBetween, fmtAED, fmtQty, today, cx, round2, lastMonths } from '../lib/util'
 import { Spark } from '../components/Kpi'
 import { byUnit, fmtByUnit } from '../lib/metrics'
-import type { Item, ModuleId, SalesOrder } from '../lib/types'
+import type { Item, ModuleId } from '../lib/types'
 import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
@@ -351,13 +351,6 @@ function Quotations() {
     cols={[{ key: 'no', label: 'Quotation' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Valid until', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
-/** Share of an order's quantity that has gone out (graphics, 11 Dec): null when the order has no quantity. */
-const shippedShare = (s: SalesOrder) => {
-  const want = s.lines.reduce((a, l) => a + Number(l.qty), 0)
-  if (!(want > 0)) return null
-  const got = s.lines.reduce((a, l) => a + Math.min(Number(l.qty), deliveredQty(s, l.sku)), 0)
-  return Math.max(0, Math.min(1, got / want))
-}
 /** A small progress bar with its percentage, for "how far along" columns. */
 function ShareBar({ v, testid }: { v: number | null; testid?: string }) {
   if (v == null) return <span className="muted small">—</span>
@@ -371,7 +364,7 @@ function SalesOrders() {
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || s.status === tab)).map(s => ({
     _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: s.status, delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
-    shipped: shippedShare(s),
+    shipped: soShippedShare(s),
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'] }}
