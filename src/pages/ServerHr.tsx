@@ -1,4 +1,4 @@
-import { t as tr } from '../lib/i18n'
+import { t as tr, tf } from '../lib/i18n'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Banknote, CalendarDays, Check, Download, FileText, IdCard, Pencil, Plus, RefreshCw, Trash2, UserMinus, Users, Wallet, X } from 'lucide-react'
@@ -176,7 +176,7 @@ export function ServerEmployeesPage() {
   const alerts = rows.filter(e => e.docs.length)
   return (
     <div>
-      <PageHeader title="Employees" subtitle={<span className="muted">{rows.length} {status === 'Active' ? 'people working' : 'people who have left'}. HR adds and edits people; Finance pays advances and final settlements.</span>}
+      <PageHeader title="Employees" subtitle={<span className="muted">{tf(status === 'Active' ? '{n} people working. HR adds and edits people; Finance pays advances and final settlements.' : '{n} people who have left. HR adds and edits people; Finance pays advances and final settlements.', { n: rows.length })}</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ initial: blankEmp(firstBranch) }); setOpen(null) }} data-testid="emp-new">New employee</Btn> : undefined} />
       {status === 'Active' && <div className="kpis kpis-4">
         <Kpi testid="hr-headcount" label="Headcount" value={String(rows.length)} sub={`${new Set(rows.map(e => e.branchId)).size} branches`} icon={<Users size={18} />} onClick={() => setDept('All')} />

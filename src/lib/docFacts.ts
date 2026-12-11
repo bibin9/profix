@@ -1,0 +1,71 @@
+/**
+ * UAT retest (button and status fixes): the small rules behind which button or line a document panel shows, kept here so
+ * they can be tested without a screen. Each one answers "is this the valid next step now?" from the document's own facts.
+ */
+import type { Data, PurchaseOrder } from './types'
+import { unbilledReceipts } from './accounting'
+
+/** Each document once, by id (UAT retest 5b: the sales order's Amounts card listed the same invoice twice). */
+export function uniqueById<T extends { id: string }>(xs: T[]): T[] {
+  const seen = new Set<string>()
+  return xs.filter(x => (seen.has(x.id) ? false : (seen.add(x.id), true)))
+}
+
+/**
+ * A purchase order's units still to come in (ordered less received, never below zero) and received but not billed yet.
+ * A cancelled or closed (fully received) order has nothing more to come.
+ */
+export function poUnitsLeft(d: Data, po: PurchaseOrder): { toCome: number; unbilled: number } {
+  const toCome = po.cancelled || po.status === 'Received' ? 0 : po.lines.reduce((s, l) => s + Math.max(0, l.qty - l.received), 0)
+  const unbilled = unbilledReceipts(d, po.id).reduce((s, r) => s + r.lines.reduce((t, l) => t + Math.max(0, l.qty), 0), 0)
+  return { toCome, unbilled }
+}
+
+/** Nothing has come in on a live purchase order yet: its Receipt step reads "Not received yet", not "Partly received" (3c). */
+export function poNothingReceived(po: Pick<PurchaseOrder, 'status' | 'cancelled' | 'lines'>): boolean {
+  return !po.cancelled && po.status !== 'Received' && po.lines.every(l => !(l.received > 0))
+}
+
+type SoFlowLine = { kind: string; toDeliver: number; toInvoice: number }
+/**
+ * The Proforma invoice is offered while something on the order is still to be invoiced (it asks for payment before the tax
+ * invoice); once the order is fully invoiced the customer pays the invoice itself, so Proforma goes (UAT retest 3a).
+ * Server: from the order's lines (left to invoice, or still to deliver and then invoice); demo: what is left to invoice.
+ */
+export function proformaOffered(o: { cancelled: boolean; undelivered: number; flow?: { lines: SoFlowLine[] }; leftToInvoice: number }): boolean {
+  if (o.cancelled || o.undelivered <= 0) return false
+  if (o.flow) return o.flow.lines.some(l => l.toInvoice > 0.0001 || l.toDeliver > 0.0001)
+  return o.leftToInvoice > 0.0001
+}
+
+/** A sales order line that goes out on a delivery note: a stock item. Services and non-stock items have no delivered count (5a). */
+export function deliversGoods(flowKind: string | undefined, itemKind: string | undefined): boolean {
+  if (flowKind) return flowKind === 'stock'
+  return itemKind !== 'service' && itemKind !== 'nonstock'
+}
+
+/**
+ * The invoice panel's "Next: record what the customer signed for": only while goods delivered on the invoice are still to be
+ * signed for (3b). It goes as soon as the delivery receipt covers them.
+ */
+export function receiptStillDue(detail: { actions: string[]; lines: { toReceive: string | number }[] } | null | undefined): boolean {
+  return !!detail && detail.actions.includes('delivery_receipt') && detail.lines.some(l => Number(l.toReceive) > 0.0001)
+}
+
+/**
+ * A payment out of a bank or cash account (UAT retest 2): the account's balance now and after the payment, and whether the
+ * payment takes it below zero. Overdrafts can be right, so this only warns; the user confirms in the same panel.
+ */
+export function bankAfterPayment(before: number, amount: number): { before: number; after: number; overdrawn: boolean } {
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  const after = r2(before - (amount > 0 ? amount : 0))
+  return { before: r2(before), after, overdrawn: amount > 0 && after < -0.004 }
+}
+
+/**
+ * A panel footer on a phone (UAT retest 7): the valid next steps stay in view with at most one more action; the rest go under
+ * More, so every button can be reached without scrolling sideways. On a computer `max` steps show in all.
+ */
+export function footRoom(phone: boolean, max: number, first: number, rest: number): number {
+  return Math.min(rest, Math.max(0, (phone ? Math.min(max, 2) : max) - first))
+}

@@ -1,4 +1,4 @@
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { CheckCircle2, XCircle, Circle, GitBranch } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -44,7 +44,7 @@ export function WorkflowBar({ doctype, id }: { doctype: WFDoctype; id: string })
   const who = (u: string) => idx.data.users.find(x => x.id === u)?.name ?? u
   return (
     <div className={cx('wf-bar', s.rejected ? 'rejected' : s.done ? 'done' : 'pending')} data-testid="wf-bar">
-      <div className="wf-head"><GitBranch size={16} aria-hidden /> <b>{s.wf.name}</b> <span className="muted small">· applies from {fmtAED(s.wf.minAmount)} · this one {fmtAED(s.doc.amount)}</span></div>
+      <div className="wf-head"><GitBranch size={16} aria-hidden /> <b>{s.wf.name}</b> <span className="muted small">· {tf('applies from {min} · this one {amount}', { min: fmtAED(s.wf.minAmount), amount: fmtAED(s.doc.amount) })}</span></div>
       <ol className="wf-steps">
         {s.wf.steps.map((st, i) => { const h = s.st.history.find(x => x.step === st.name)
           const state = h?.action === 'Rejected' ? 'rejected' : i < s.st.step ? 'done' : i === s.st.step && !s.rejected ? 'current' : 'todo'

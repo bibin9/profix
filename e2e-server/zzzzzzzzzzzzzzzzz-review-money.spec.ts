@@ -99,9 +99,10 @@ test('item 7: a purchase order shows Partly received only after goods arrive (Sh
   await signIn(page, 'yousuf')
   await page.goto('/#/procurement/orders')
   await page.getByRole('row', { name: new RegExp(po.docNo) }).first().click()
-  // nothing received yet: Partly received is not ticked or current; receiving is the next step
-  await expect(page.getByTestId('po-step-partly')).toHaveClass(/ds-todo/)
-  await expect(page.getByTestId('po-step-fully')).toHaveClass(/ds-current/)
+  // nothing received yet: the step reads "Not received yet" (UAT retest 3c), not "Partly received · 0 of 6"; receiving is the next step
+  await expect(page.getByTestId('po-step-partly')).toHaveCount(0)
+  await expect(page.getByTestId('po-step-none')).toHaveClass(/ds-current/)
+  await expect(page.getByTestId('po-step-none')).toContainText('Not received yet')
   await shot(page, 'rm-05-po-open-nothing-received')
   await page.getByTestId('po-receive-MCB-32').fill('2')
   await page.getByTestId('po-receive').click()

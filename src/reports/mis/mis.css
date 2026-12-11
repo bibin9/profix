@@ -259,6 +259,7 @@ html.dark .hub-search { background: #101a30; }
 .hub-feature .d { display: block; font-size: .86em; color: #dfe6f2; margin-top: 2px; }
 .hub-feature:focus-visible, .hub-open:focus-visible, .hub-cat:focus-visible, .hub-star:focus-visible { outline: 3px solid var(--mis-primary); outline-offset: 2px; }
 .hub-needs { color: var(--mis-amber-text) !important; }
+.hub-also { font-style: italic; }
 html.dark .hub-feature.navy { background: #1E2B47; border-color: #2A3856; }
 
 /* Executive MIS */

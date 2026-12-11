@@ -26,6 +26,10 @@ import {
   AGE_BUCKETS,
 } from './data'
 import { kindDef, SIZE_LABEL, type Size, type WidgetCfg } from './layout'
+import { select } from './data'
+import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
+import { ageingBoth } from '../charts/ageing'
+import { AgeingBars, AgeingLegend, AgeingStats, AgeingTable } from '../charts/AgeingChart'
 
 /* ---------- formatting ---------- */
 const money = (v: number) => (v < -0.004 ? `−${fmtAED(-v)}` : fmtAED(v))
@@ -119,6 +123,8 @@ function Widget(p: Omit<DashProps, 'edit' | 'widgets'> & { cfg: WidgetCfg; edit?
     case 'inventory': return <InventoryW {...p} />
     case 'stock-flow': return <FlowW {...p} />
     case 'attention': return <AttentionW {...p} />
+    case 'margin-6m': return <MarginW {...p} />
+    case 'ageing-both': return <AgeBothW {...p} />
     case 'classic': return <Frame cfg={p.cfg} title="Your figures" meta={tr('Your role dashboard')} basis="list" sel={null} edit={p.edit} testid="home-dash">{p.classic}</Frame>
   }
 }
@@ -310,7 +316,7 @@ function AgeW(p: WP) {
   const lateColor = (name: string) => C.late[AGE_BUCKETS.indexOf(name as typeof AGE_BUCKETS[number])] ?? '#9AA8BC'
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
   const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.rows[number] | undefined : undefined
-    return d ? <TipBox title={d.name} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }
+    return d ? <TipBox title={tr(d.name)} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }
   return (
     <Frame cfg={p.cfg} title="Receivables ageing" meta={`${tr('Unpaid invoices incl. VAT')}, ${currencyCode()} · ${money(r.total)} ${tr('open')}, ${money(r.overdue)} ${tr('overdue')}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-ar-age"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-ar-age" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ar-age" /></>}>
@@ -324,7 +330,7 @@ function AgeW(p: WP) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={r.rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke={C.grid} />
-              <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => v.replace(' days', 'd')} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => isRtl() ? tr(v) : v.replace(' days', 'd')} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(181,118,22,.08)' }} />
               <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={go} isAnimationActive={chartAnim()}>
@@ -494,5 +500,97 @@ function DataTable({ caption, cols, rows, testid }: { caption: string; cols: str
         {rows.some(x => x.open) && <td>{r.open && <button type="button" className="hw-rowopen" onClick={r.open} aria-label={`${tr('Open')} ${r.cells[0]}`}><ExternalLink size={14} /></button>}</td>}
       </tr>)}</tbody>
     </table></div>
+  )
+}
+
+/* Net sales and gross margin, the last six months (four charts, 12 Dec). Two panels on one month axis: the columns are net
+ * sales in money, the line under them the gross margin in per cent, so each measure keeps its own scale and no chart has two
+ * value axes. The months are the same profit facts as Profitability: invoice lines net of VAT, with their posted cost. */
+function MarginW(p: WP) {
+  const [table, setTable] = useState(p.cfg.viz === 'table')
+  const only = useMemo(() => (p.sel && p.sel.dim !== 'month' ? (ls: Parameters<typeof select>[0]) => select(ls, p.sel, 'month') : undefined), [p.sel])
+  const data = useMemo(() => salesMarginMonths(p.scope, 6, only), [p.scope, only])
+  const tot = useMemo(() => salesMarginTotal(data), [data])
+  const applied: Applied = p.sel ? (p.sel.dim === 'month' ? { applied: false, reason: 'The selected month is highlighted.' } : { applied: true }) : { applied: false }
+  const any = data.some(d => Math.abs(d.net) > 0.004)
+  const anyMargin = data.some(d => d.margin != null)
+  const cc = currencyCode()
+  const selMonth = p.sel?.dim === 'month' ? p.sel.value : null
+  const pick = (i: unknown) => { const d = data[Number(i)]; if (d) toggleSel(p, 'month', d.month, d.name) }
+  const span = data.length ? `${data[0].name} – ${data[data.length - 1].name}` : ''
+  const tip = ({ active, payload }: TipProps) => {
+    const d = active ? (payload?.[0]?.payload as typeof data[number] | undefined) : undefined
+    if (!d) return null
+    return <TipBox title={d.name} rows={[
+      { label: tr('Net sales'), value: money(d.net), tone: C.net },
+      { label: tr('Gross profit'), value: d.gp == null ? tr('not available: no posted cost') : money(d.gp) },
+      { label: tr('Gross margin'), value: d.margin == null ? '–' : pct(d.margin), tone: C.gp },
+      ...(d.uncostedNet ? [{ label: tr('Not costed yet'), value: money(d.uncostedNet) }] : []),
+      { label: tr('Invoices'), value: String(d.invoices) },
+    ]} hint={d.month === p.scope.today.slice(0, 7) ? tr('This month so far') : tr('Click to filter the other widgets to this month')} />
+  }
+  const go = () => openMisView('trend', { p: { from: `${data[0]?.month}-01`, to: p.scope.today, preset: 'custom', compare: 'previous' }, where: misWhere(p.sel) })
+  const xAxis = <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} interval={0} minTickGap={2} />
+  return (
+    <Frame cfg={p.cfg} title="Sales and gross margin, last 6 months" basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-margin6"
+      meta={`${span} · ${tr('Net sales')}, ${cc} ${tr('excl. VAT')} · ${tr('this month so far')}`}
+      tools={<><ViewToggle table={table} set={setTable} testid="hw-margin6" /><OpenLink label="Open Profitability by period" go={go} testid="hw-margin6" /></>}
+      foot={<span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross margin %')} <span className="muted">{tr('Margin counts only lines with a posted cost.')}</span></span>}>
+      {!any ? <Empty>{tr('No sales in the last six months for this scope.')}</Empty> : table
+        ? <DataTable testid="hw-margin6-tbl" caption={tr('Net sales and gross margin by month, last six months')} cols={[tr('Month'), tr('Net sales'), tr('Gross profit'), tr('Gross margin'), tr('Not costed')]}
+          rows={data.map(d => ({ key: d.month, cells: [d.name, money(d.net), d.gp == null ? '–' : money(d.gp), d.margin == null ? '–' : pct(d.margin), d.uncostedNet ? money(d.uncostedNet) : '–'], on: () => toggleSel(p, 'month', d.month, d.name), sel: selMonth === d.month }))} />
+        : <>
+          <p className="hw-m6-sum" data-testid="hw-margin6-sum"><b className="num">{short(tot.net)}</b> {tr('net sales in six months')}{tot.margin != null && <> · <b className="num">{pct(tot.margin)}</b> {tr('gross margin')}</>}</p>
+          <div className="hw-chart" style={{ height: 190 }} data-testid="hw-margin6-bars">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} syncId={`m6-${p.cfg.id}`} margin={{ top: 18, right: 8, bottom: 0, left: 0 }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(e?.activeTooltipIndex)} accessibilityLayer>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                {xAxis}
+                <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={46} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
+                <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
+                <ReferenceLine y={0} stroke="var(--hd-axis)" />
+                <Bar dataKey="net" name={tr('Net sales')} radius={[4, 4, 0, 0]} maxBarSize={34} cursor="pointer" isAnimationActive={chartAnim()}>
+                  {data.map(d => <Cell key={d.month} fill={C.net} fillOpacity={selMonth ? (selMonth === d.month ? 1 : 0.3) : 1} stroke={selMonth === d.month ? 'var(--hd-sel)' : undefined} strokeWidth={selMonth === d.month ? 2 : 0} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="hw-chart" style={{ height: 112 }} data-testid="hw-margin6-line" role="group" aria-label={tr('Gross margin % by month')}>
+            {anyMargin ? <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data} syncId={`m6-${p.cfg.id}`} margin={{ top: 14, right: 8, bottom: 0, left: 0 }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(e?.activeTooltipIndex)} accessibilityLayer>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                {xAxis}
+                <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={46} axisLine={false} tickLine={false} domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]} tickCount={3} />
+                <Tooltip content={tip} />
+                <ReferenceLine y={0} stroke="var(--hd-axis)" />
+                <Line dataKey="margin" name={tr('Gross margin %')} stroke={C.gp} strokeWidth={2} dot={{ r: 4, fill: C.gp, strokeWidth: 0 }} activeDot={{ r: 6 }} connectNulls={false} isAnimationActive={chartAnim()} />
+              </LineChart>
+            </ResponsiveContainer> : <p className="muted hw-m6-nomargin">{tr('No gross margin yet: none of these sales has a posted cost.')}</p>}
+          </div>
+        </>}
+    </Frame>
+  )
+}
+
+/* Receivables and payables side by side in the same bands of days past due (four charts, 12 Dec). Balances today, with
+ * VAT, for the branches in scope; a branch selected on another widget narrows it, other selections do not apply. */
+function AgeBothW(p: WP) {
+  const [table, setTable] = useState(p.cfg.viz === 'table')
+  const byBranch = p.sel?.dim === 'branch' ? p.sel.value : null
+  const a = useMemo(() => ageingBoth(p.scope.idx, p.scope.today, { branch: byBranch ?? p.scope.branch, branches: p.scope.branches }), [p.scope, byBranch])
+  const applied: Applied = !p.sel ? { applied: false } : byBranch ? { applied: true } : { applied: false, reason: `Receivables and payables are balances today; they are not split by ${SEL_LABEL[p.sel.dim].toLowerCase()}.` }
+  const empty = a.receivable < 0.005 && a.payable < 0.005
+  const goReport = useGoReport()
+  const go = () => goReport('receivables-aging', { branch: p.scope.branch })
+  return (
+    <Frame cfg={p.cfg} title="Receivables and payables by age" basis="balance" applied={applied} sel={p.sel} edit={p.edit} testid="hw-ageing-both"
+      meta={`${tr('days past the due date')}, ${currencyCode()} ${tr('incl. VAT')}`}
+      tools={<><ViewToggle table={table} set={setTable} testid="hw-ageing-both" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ageing-both" /></>}
+      foot={!empty && <span className="hw-legend fc-vars fc-legend"><AgeingLegend /></span>}>
+      {empty ? <Empty>{tr('Nothing is owed either way: every invoice and bill is settled.')}</Empty> : <>
+        <AgeingStats a={a} />
+        {table ? <AgeingTable a={a} testid="hw-ageing-both-tbl" /> : <AgeingBars a={a} height={p.cfg.size === 's' ? 210 : 240} />}
+      </>}
+    </Frame>
   )
 }

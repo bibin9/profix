@@ -2,7 +2,7 @@ import { riskCheck } from './ratings'
 import { termsOnCreate } from './terms'
 import { CURRENCIES, fxTag } from './currency'
 import { wfGuard } from './customize'
-import type { DocFx,
+import type { CostAdjustment, DocFx,
   Data, DocLine, Item, Movement, MovementKind, DocType, Transfer, PurchaseOrder, SalesOrder,
   Invoice, Party, Branch, Warehouse, Account, Uom, LineUnit, LineDisc, Deal, DealStage, Enquiry, EnquirySource, Quotation, SODelivery,
 } from './types'
@@ -472,7 +472,23 @@ export function buildIndex(data: Data): Index {
     value += left * fallback
     return qty > 0 ? value / qty : fallback
   }
+  // value changes with no goods moving (a bill at a different price from its receipt, landed charges): the server
+  // spreads each over the stock held at that moment, so apply it just before the first move posted after it
+  const adjs = [...(data.costAdjustments ?? [])].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.afterMoveId - b.afterMoveId))
+  let ai = 0
+  const applyAdj = (a: CostAdjustment) => {
+    const st = state.get(a.sku)
+    if (!st || st.qty <= 0 || !a.amount) return
+    if (fifo) {
+      const q = st.layers.reduce((s, l) => s + l.qty, 0)
+      if (q > 0) { for (const l of st.layers) l.cost += a.amount / q; st.avg = st.layers.reduce((s, l) => s + l.qty * l.cost, 0) / q }
+      else st.avg += a.amount / st.qty
+    } else st.avg += a.amount / st.qty
+    const tl = avgTimeline.get(a.sku) ?? []
+    tl.push({ date: a.date, avg: st.avg }); avgTimeline.set(a.sku, tl)
+  }
   for (const m of sorted) {
+    while (ai < adjs.length && (m.date > adjs[ai]!.date || (m.date === adjs[ai]!.date && (m.srvId ?? 0) > adjs[ai]!.afterMoveId))) applyAdj(adjs[ai++]!)
     const st = state.get(m.sku) ?? { qty: 0, avg: items.get(m.sku)?.cost ?? 0, layers: [] }
     if (m.kind === 'OPENING' || m.kind === 'RECEIPT' || m.kind === 'RETURN_IN' || m.kind === 'ADJUST_IN') {
       const c = (m.unitCost ?? st.avg) + (landed.get(m.id) ?? 0)
@@ -501,6 +517,7 @@ export function buildIndex(data: Data): Index {
     tl.push({ date: m.date, avg: st.avg }); avgTimeline.set(m.sku, tl)
     bal.set(key(m.sku, m.wh), (bal.get(key(m.sku, m.wh)) ?? 0) + m.qty)
   }
+  while (ai < adjs.length) applyAdj(adjs[ai++]!)
   const reserved = new Map<string, number>()
   for (const so of data.salesOrders) if (soReserves(so)) for (const l of so.lines) reserved.set(key(l.sku, so.wh), (reserved.get(key(l.sku, so.wh)) ?? 0) + l.qty - deliveredQty(so, l.sku))
   return {

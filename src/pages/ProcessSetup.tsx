@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { companyWhen } from '../lib/when'
 import { ArrowDown, Bell, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, ListChecks, Scale, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ApiError } from '../lib/server'
@@ -15,7 +16,7 @@ import {
 
 const MODE_LABEL: Record<StepMode, string> = { mandatory: 'Mandatory', optional: 'Optional', disabled: 'Off' }
 const money = (n: number) => `AED ${n.toLocaleString('en-US')}`
-const when = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+const when = (iso: string | null) => iso ? companyWhen(iso) : ''
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const num = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? undefined : Number(s))
 const newId = () => `r-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`

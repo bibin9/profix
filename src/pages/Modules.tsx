@@ -8,13 +8,15 @@ import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, 
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
+// four charts (12 Dec): stock by branch loads with the chart library only when Items opens
+const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
 import { itemChecks, displayCase } from '../lib/itemChecks'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
-import { t, tStatus } from '../lib/i18n'
+import { t, tf, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
@@ -69,7 +71,7 @@ import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
-import { useStartTab } from '../lib/startTab'
+import { ALL_TAB, offerShowAll, useStartTab } from '../lib/startTab'
 
 function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
@@ -93,21 +95,27 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   const [filtersOpen, setFiltersOpen] = useState(false)
   const foldable = phone && !!(tabs || g.dateBox)
   const applied = tabs && tabs.value !== tabs.options[0] ? 1 : 0
+  // a tab with nothing in it while the list has records elsewhere: say so, with one button back to every record (retest review 11 Dec)
+  const tabEmpty = !!tabs && offerShowAll(tabs.value, tabs.options, rows.length)
   return (
     <div>
-      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={actions} info={info} />
+      {/* nothing at all yet: the empty state's button is the one primary action, so the header's New steps back (retest review 11 Dec) */}
+      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{t(sub)}</span>}</>} actions={firstUse?.none && firstUse.action && actions ? <span className="pg-actions-quiet" data-testid="list-actions-quiet">{actions}</span> : actions} info={info} />
       {summary}
       <div className={cx('toolbar slim', foldable && !filtersOpen && 'lt-folded')}>
         {g.searchBox}
         {foldable && <button type="button" className="btn btn-default lt-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="list-filters-toggle"><SlidersHorizontal size={16} aria-hidden /> {t(filtersOpen ? 'Hide filters' : 'Filters')}{applied ? ` (${applied})` : ''}</button>}
         {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{tStatus(o)}</button>)}</div>}
         {g.dateBox}
+        {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
+        {(g.q.trim() || g.preset !== 'All dates') && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates') }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
         <span className="chips-count">{g.count} {t('records')}</span>
         <DensityToggle />
         {lc.chooser}
       </div>
       {notice}
-      <div className={cx('card table-card', flow && 'list-flow')}><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState> : empty}
+      <div className={cx('card table-card', flow && 'list-flow')}><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState>
+        : empty ?? (tabEmpty && tabs ? <EmptyState art="search" title={tf('Nothing under {tab}', { tab: tStatus(tabs.value) })} action={<Btn onClick={() => tabs.set(ALL_TAB)} data-testid="list-show-all">Show all</Btn>}>{t('Pick another tab, or show every record.')}</EmptyState> : undefined)}
         rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
     </div>
   )
@@ -127,7 +135,7 @@ function Items() {
     return { _id: i.sku, _uom: i.uom, ...i, ...cfRow(idx.data, 'item', i.sku), avg: avgCostAsOf(idx, i.sku, today()), total, here }
   })
   return (
-    <ListPage flow notice={<ItemDataChecks />} title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
+    <ListPage flow notice={<><ItemDataChecks /><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><StockByBranchCard picker /></Suspense></>} title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
       rowActions={[
         { label: 'Open', icon: <Eye size={15} />, onClick: r => openDrawer({ kind: 'item', sku: r.sku }) },
         { label: 'Transfer', icon: <ArrowLeftRight size={15} />, onClick: r => openDrawer({ kind: 'transfer-new', preset: { sku: r.sku } }), show: () => can('inventory', 'create') },
@@ -361,7 +369,7 @@ function Quotations() {
     enquiry: idx.data.enquiries.find(e => e.id === q.enquiryId)?.no ?? '', so: idx.data.salesOrders.find(s => s.id === q.soId)?.no ?? '' }))
   const decided = all.filter(q => q.status !== 'Sent')
   const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
-  return <ListPage title="Quotations" sub={`Quotes sent to customers. Accepting one creates the sales order with the same lines. Win rate ${Math.round(winRate * 100)}% of decided quotes.`} rows={rows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
+  return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${tf('Win rate {pct}% of decided quotes.', { pct: Math.round(winRate * 100) })}`} rows={rows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     tabs={{ value: tab, set: setTab, options: [...QT_TABS] }}
     firstUse={{ none: !all.length, art: 'quote', title: 'No quotations yet', text: 'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}

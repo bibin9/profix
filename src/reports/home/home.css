@@ -428,3 +428,8 @@ html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }
   .hd .hd-quick, .hd .hd-customize { min-width: 0; max-width: 100%; justify-content: center; text-align: center; white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
   .hd .hd-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+/* four charts (12 Dec): the six-month sales and margin widget, its total line and the margin panel under the columns */
+.hw-m6-sum { margin: 0 0 4px; font-size: .9em; color: var(--hd-text-2); }
+.hw-m6-sum b { color: var(--hd-text); font-size: 1.05em; }
+.hw-m6-nomargin { margin: 0; padding: 28px 8px; text-align: center; font-size: .88em; }

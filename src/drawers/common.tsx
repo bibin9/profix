@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } 
 import { MasterSelect } from '../components/MasterSelect'
 import { ScanLine, Trash2, Plus, MoreHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { t as tr } from '../lib/i18n'
+import { t as tr, tAccount, tMemo } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { journalFor } from '../lib/accounting'
+import { footRoom } from '../lib/docFacts'
 import { Btn } from '../components/ui'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
@@ -136,10 +137,10 @@ export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sou
     <div className="postings">
       {entries.map(e => (
         <div key={e.id} className="posting">
-          <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {e.memo}</div>
+          <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {tMemo(e.memo)}</div>
           <table className="dt compact-table">
             <thead><tr><th>{tr('Account')}</th><th className="num">{tr('Debit')}</th><th className="num">{tr('Credit')}</th></tr></thead>
-            <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
+            <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(acc.get(l.account))}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
           </table>
         </div>
       ))}
@@ -162,8 +163,8 @@ const onPhoneChange = (cb: () => void) => {
   return () => mq.removeEventListener?.('change', cb)
 }
 export function FootActions({ first, rest, max = 3 }: { first: ReactElement[]; rest: ReactElement[]; max?: number }) {
-  // one More per footer: on a phone the panel's own More (drawer-foot-more, UAT 11 Dec phone pass) lays every step out in rows
-  // when the footer runs past the screen, so here nothing is capped and this list's More is not shown
+  // UAT retest (7): on a phone the footer no longer runs off the screen sideways. The valid next steps stay in view with at
+  // most one more step; the rest go under this More, and the footer wraps (styles.css), so every step can be reached
   const phone = useSyncExternalStore(onPhoneChange, phoneNow, () => false)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -175,7 +176,7 @@ export function FootActions({ first, rest, max = 3 }: { first: ReactElement[]; r
     document.addEventListener('mousedown', down); window.addEventListener('keydown', key, true)
     return () => { document.removeEventListener('mousedown', down); window.removeEventListener('keydown', key, true) }
   }, [open])
-  const room = phone ? rest.length : Math.max(0, max - first.length)
+  const room = footRoom(phone, max, first.length, rest.length)
   const shownRest = rest.slice(0, room), more = rest.slice(room)
   return <div className="drawer-actions foot-capped">{first}{shownRest}
     {more.length > 0 && <div className="foot-more" ref={ref}>

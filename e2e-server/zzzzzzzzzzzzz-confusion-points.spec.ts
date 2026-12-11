@@ -78,7 +78,16 @@ test('a wrong link shows Page not found without lighting up Reports', async ({ p
 test('Company Profile: Save at the foot, Factory reset in its own danger area', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/settings/company')
+  // retest 11 Dec: the foot's Save is a sticky bar that shows only while something is unsaved, with Discard beside it
+  await expect(page.getByTestId('company-save-foot')).toHaveCount(0)
+  const name = page.getByTestId('company-name')
+  const was = await name.inputValue()
+  await name.fill(`${was} x`)
   await expect(page.getByTestId('company-save-foot')).toBeVisible()
+  await expect(page.getByTestId('company-unsaved')).toContainText('One unsaved change')
+  await page.getByTestId('company-discard').click()
+  await expect(page.getByTestId('company-name')).toHaveValue(was)
+  await expect(page.getByTestId('company-save-foot')).toHaveCount(0)
   // review 11 Dec, batch 6: the danger area moved to Settings › Data tools › Danger zone; Company Profile points to it
   await expect(page.getByTestId('danger-zone-link')).toBeVisible()
   await page.goto('/#/settings/danger')

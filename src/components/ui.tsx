@@ -1,4 +1,4 @@
-import { Children, Fragment, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
+import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { DeleteRecord } from './DeleteRecord'
 import { pageIcon } from './PageIcon'
 import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
@@ -67,6 +67,13 @@ function abbrOf(title: string) {
   const hits = Object.keys(ABBR).filter(k => new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`).test(title))
   return hits.length ? hits.map(k => `${k}: ${ABBR[k]}`).join(' · ') : ''
 }
+/** A screen's description, in the reader's language: a plain sentence, or a span holding only one, goes through t() (retest
+ *  item 6: page descriptions stayed English on Arabic screens). Anything richer is shown as given; it translates its own parts. */
+function subtitleText(sub: ReactNode): ReactNode {
+  if (typeof sub === 'string') return t(sub)
+  if (isValidElement<{ children?: ReactNode }>(sub) && sub.type === 'span' && typeof sub.props.children === 'string') return cloneElement(sub, undefined, t(sub.props.children))
+  return sub
+}
 export function PageHeader({ title, subtitle, actions, info }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode
   /** A longer explanation of the screen, behind a small info button beside the title, so the data starts higher (UX review 11 Dec, D7). */
   info?: ReactNode }) {
@@ -83,7 +90,7 @@ export function PageHeader({ title, subtitle, actions, info }: { title: string; 
         <div className="page-title-row">{icon && <span className="page-icon" aria-hidden data-testid="page-icon">{icon}</span>}<h1>{t(title)}</h1>
           {info && <button type="button" className="page-info-btn" aria-expanded={infoOpen} aria-controls="page-info-text" onClick={() => setInfoOpen(o => !o)} title={t('About this screen')} aria-label={t('About this screen')} data-testid="page-info"><Info size={15} aria-hidden /></button>}</div>
         {abbrOf(title) && <div className="page-abbr small muted" data-testid="page-abbr">{abbrOf(title)}</div>}
-        {subtitle && <div className="page-sub">{subtitle}</div>}
+        {subtitle && <div className="page-sub">{subtitleText(subtitle)}</div>}
         {info && infoOpen && <div className="page-info-text" id="page-info-text" data-testid="page-info-text">{info}</div>}
       </div>
       <div className="page-actions">{asReport}{actions}</div>

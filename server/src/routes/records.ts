@@ -47,7 +47,7 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   pick_list: { label: 'Pick list' }, pick_list_line: { label: 'Pick list', parent: { table: 'pick_list', fk: 'pick_id' } },
   price_list_price: { label: 'Price list', parent: { table: 'price_list', fk: 'list_id' } },
   landed_cost_alloc: { label: 'Purchase bill', kind: 'bill', parent: { table: 'purchase_bill', fk: 'bill_id' } },
-  landed_voucher: { label: 'Landed cost voucher' }, landed_voucher_alloc: { label: 'Landed cost voucher' },
+  landed_voucher: { label: 'Landed cost voucher' }, item_cost_adjust: { label: 'Stock cost change' }, landed_voucher_alloc: { label: 'Landed cost voucher' },
   party: { label: 'Customer or supplier', kind: 'party' }, item: { label: 'Item', kind: 'item' }, warehouse: { label: 'Warehouse' },
   bank_account: { label: 'Bank account' }, payroll_run: { label: 'Payroll' }, pdc: { label: 'Post-dated cheque' }, package: { label: 'Package' },
   qc_inspection: { label: 'Quality inspection' }, ncr: { label: 'Non-conformance report' }, contra: { label: 'Contra (set-off)' },

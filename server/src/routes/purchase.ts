@@ -7,7 +7,7 @@ import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, confl
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
-import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
+import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue, recordCostAdjust } from '../stock.js'
 import { me } from '../app.js'
 import * as proc from '../process/engine.js'
 import { partyTerms } from './pricing.js'
@@ -245,6 +245,7 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
       if (toStock.gt(0) && fifo) avgAfter = await addCostToLayers(tx, p.companyId, it.sku, toStock, held)
       else if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, avgAfter.toFixed(4)])
       await addBookValue(tx, p.companyId, it.sku, toStock)
+      await recordCostAdjust(tx, p.companyId, { sku: it.sku, date: f.date, amount: toStock, sourceType: 'bill_landed', sourceId: id, docNo })
       await tx.query(`INSERT INTO landed_cost_alloc (company_id, bill_id, charge_bill_id, bill_line_no, sku, qty, amount, to_stock, to_cogs, avg_before, avg_after)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, f.billId, id, it.lineNo, it.sku, it.qty.toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])
@@ -843,6 +844,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
               if (fifo) await addCostToLayers(tx, p.companyId, rl.sku, toStock, held)
               else await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, rl.sku, D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4).toFixed(4)])
               await addBookValue(tx, p.companyId, rl.sku, toStock)
+              await recordCostAdjust(tx, p.companyId, { sku: rl.sku, date: b.date, amount: toStock, sourceType: 'bill_price', sourceId: id, docNo })
             }
           }
           if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
@@ -1056,6 +1058,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         if (toStock.gt(0) && fifo) avgAfter = await addCostToLayers(tx, p.companyId, l.sku, toStock, held)
         else if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku, avgAfter.toFixed(4)])
         await addBookValue(tx, p.companyId, l.sku, toStock)
+        await recordCostAdjust(tx, p.companyId, { sku: l.sku, date: b.date, amount: toStock, sourceType: 'landed_voucher', sourceId: id, docNo })
         await tx.query(`INSERT INTO landed_voucher_alloc (company_id, voucher_id, po_line_no, sku, qty, unit_cost, amount, to_stock, to_cogs, avg_before, avg_after) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
           [p.companyId, id, l.poLineNo, l.sku, qty.toFixed(4), D(l.unitCost).toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])
         if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
