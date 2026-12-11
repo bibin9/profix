@@ -35,7 +35,7 @@ export function FactoryReset() {
       await reload()
       await load()
       toast('ok', `Factory reset done: ${r.rows.toLocaleString()} records cleared. Backup ${r.backupId} kept.`)
-      navigate({ module: 'settings', page: 'company' })
+      navigate({ module: 'settings', page: 'danger' })
     } catch (e) {
       setErr(e instanceof ApiError || e instanceof Error ? e.message : String(e))
     } finally { setRunning(false) }

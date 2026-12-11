@@ -8,7 +8,7 @@ export function Greeting() {
   const { user, role } = useApp()
   const h = new Date().getHours()
   const part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
-  return <div className="hello">{tr(part)}, <b>{user.name.split(' ')[0]}</b><span className="hello-role">{role.name}</span></div>
+  return <div className="hello">{tr(part)}, <b>{user.name.split(' ')[0]}</b><span className="hello-role">{tr(role.name)}</span></div>
 }
 
 export function useGoReport() {

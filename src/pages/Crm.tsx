@@ -14,7 +14,7 @@ import { CAMPAIGN_CHANNELS, addContact, audience, campaignResults, campaignStatu
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { addDays, fmtAED, fmtDate, today, fmtRange } from '../lib/util'
 import { useStartTab } from '../lib/startTab'
 
 /** CRM › Contacts: the people at each customer and supplier. */
@@ -125,7 +125,7 @@ export function CampaignsPage() {
 
       {sel && res && <Section title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, t))}>{campaignStatus(sel, t)}</Badge></>}>
         <div data-testid="cmp-detail">
-          <p className="small muted">{sel.no} · {sel.channel} · {fmtDate(sel.start)} to {fmtDate(sel.end)} · audience: {sel.stages.length ? sel.stages.join(', ') : 'all stages'}{sel.cities.length ? ` in ${sel.cities.join(', ')}` : ''}{sel.sentOn ? ` · sent ${fmtDate(sel.sentOn)} to ${sel.reached} contacts` : ''}</p>
+          <p className="small muted">{sel.no} · {sel.channel} · {fmtRange(sel.start, sel.end)} · audience: {sel.stages.length ? sel.stages.join(', ') : 'all stages'}{sel.cities.length ? ` in ${sel.cities.join(', ')}` : ''}{sel.sentOn ? ` · sent ${fmtDate(sel.sentOn)} to ${sel.reached} contacts` : ''}</p>
           {sel.message && <p className="cmp-msg">“{sel.message}”</p>}
           <div className="cmp-funnel" data-testid="cmp-funnel">
             {([['Reached', sel.reached ?? (sel.channel === 'Email' || sel.channel === 'WhatsApp' ? 0 : '—')], ['Enquiries', res.enquiries], ['Quotations', res.quotes], ['Orders', res.orders], ['Won', fmtAED(res.won)], ['Spent', `${fmtAED(sel.spent)} of ${fmtAED(sel.budget)}`], ['Return', res.roi === null ? '—' : `${res.roi.toFixed(1)} ×`], ['Cost per enquiry', res.costPerEnquiry === null ? '—' : fmtAED(res.costPerEnquiry)]] as [string, string | number][]).map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}

@@ -17,7 +17,7 @@ import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components
 import { DensityToggle } from '../components/TableBits'
 import { Kpi, Spark } from '../components/Kpi'
 import { NOT_MEANINGFUL, marginMeaningful } from '../reports/mis/fmt'
-import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today, cx, lastMonths } from '../lib/util'
+import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today, cx, lastMonths, fmtRange } from '../lib/util'
 import { ChevronRight, FolderPlus, FolderTree, List } from 'lucide-react'
 import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, type GroupNode } from '../lib/coa'
 const PRIMARY_COUNT = PRIMARY_GROUPS.length
@@ -174,7 +174,7 @@ export function ProfitLoss() {
   const margin = p.revenue ? p.net / p.revenue : 0
   return (
     <div>
-      <PageHeader title="Profit & Loss" subtitle={<span className="muted">{fmtDate(from)} to {fmtDate(to)} · from posted documents and journals<BranchNote /></span>} actions={printBtn} />
+      <PageHeader title="Profit & Loss" subtitle={<span className="muted">{fmtRange(from, to)} · from posted documents and journals<BranchNote /></span>} actions={printBtn} />
       {bar}
       <div className="kpis kpis-4">
         <Kpi testid="pl-revenue" label="Revenue" value={fmtAEDShort(p.revenue)} sub="Sales net of VAT" icon={<Landmark size={18} />} onClick={() => {}} />

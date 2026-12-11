@@ -36,7 +36,8 @@ const MIS_CAT: Record<string, CatId> = { ppv: 'purchasing', landed: 'purchasing'
 /** Existing library reports that answer a profitability question are also listed under Profitability. */
 const ALSO_PROFIT = new Set(['Gross Profit', 'Profit and Loss Statement', 'Profit and Loss by Cost Centre', 'Budget Variance Report', 'Profit Report', 'Sales with Cost', 'Sales Profit Analysis Report', 'Project Summary'])
 /** A report renamed after its id was set keeps its old id, so favourites, recents and links still find it. */
-const OLD_SLUG: Record<string, string> = { 'Salesman by month': 'sales-man-month-wise' }
+// Purchase dashboard and Purchase Tracker were Procurement … before the Purchase naming (review 11 Dec, batch 6)
+const OLD_SLUG: Record<string, string> = { 'Salesman by month': 'sales-man-month-wise', 'Purchase dashboard': 'procurement-dashboard', 'Purchase Tracker': 'procurement-tracker' }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 /* The Profitability & Margins hub's own views (see Profitability.tsx), by report family A to I. */
