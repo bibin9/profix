@@ -7,7 +7,7 @@ import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, 
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { itemChecks } from '../lib/itemChecks'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -297,10 +297,20 @@ function PurchaseReturns() {
 }
 
 /* ---------------- Sales ---------------- */
+/** A list's first tab, moved to All once when that tab is empty and the list is not (UAT check 11 Dec: Enquiries opened on
+ *  Open, 0 of 4, and Quotations on Sent, 0, so both looked empty). A tab the user picks is never changed. */
+function useStartTab(initial: string, count: (tab: string) => number) {
+  const [tab, setTabRaw] = useState(initial)
+  const touched = useRef(false)
+  const emptyHere = count(tab) === 0, anyAll = count('All') > 0
+  useEffect(() => { if (!touched.current && tab === initial && emptyHere && anyAll) setTabRaw('All') }, [emptyHere, anyAll]) // eslint-disable-line react-hooks/exhaustive-deps
+  return [tab, (t: string) => { touched.current = true; setTabRaw(t) }] as const
+}
+
 function Enquiries() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useState('Open')
+  const [tab, setTab] = useStartTab('Open', tb => idx.data.enquiries.filter(e => scope.has(e.wh) && (tb === 'All' || e.status === tb)).length)
   const rows: Row[] = [...idx.data.enquiries].reverse().filter(e => scope.has(e.wh) && (tab === 'All' || e.status === tab)).map(e => ({
     _id: e.id, no: e.no, date: e.date, customer: idx.customers.get(e.customerId)?.name, subject: e.subject, source: e.source, owner: e.owner, value: docValue(e.lines), status: e.status,
     // what was asked for, item by item with the quantity (UAT 8 Dec: "enquiry item list with qty")
@@ -318,7 +328,7 @@ function Enquiries() {
 function Quotations() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useState('Sent')
+  const [tab, setTab] = useStartTab('Sent', tb => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length)
   const all = [...idx.data.quotations].reverse().filter(q => scope.has(q.wh))
   const rows: Row[] = all.filter(q => tab === 'All' || quoteStatus(q) === tab).map(q => ({
     _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),
