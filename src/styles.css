@@ -3174,3 +3174,38 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 
 /* a hint inside a field reads as a hint, not as filled-in data (UX review 11 Dec, Company profile bank details) */
 .ph-hint::placeholder { color: var(--muted); opacity: .7; font-style: italic; }
+
+/* ---------- Brand logo: larger, with a raised 3D look (owner request 11 Dec 2026) ----------
+   The PROfix name in the top bar, the side menu and the phone bar grows by about a third and
+   sits raised off the bar: a few stacked one-pixel shadows give it depth, and a soft shadow
+   under it lifts it off the background. Only adds to the earlier rules above. */
+.tn-logo .logo-text .wordmark,
+.sb-logo .logo-text .wordmark { height: 30px; width: auto; }
+.tn-logo .logo-mark, .sb-logo .logo-mark { width: 36px; height: 36px; }
+.logo .wordmark, .logo .logo-mark {
+  filter:
+    drop-shadow(1px 1px 0 #0a5f5f)
+    drop-shadow(1px 1px 0 #084a4a)
+    drop-shadow(1px 1px 0 #063838)
+    drop-shadow(0 5px 7px rgba(0, 0, 0, .45));
+  transition: transform .18s ease, filter .18s ease;
+}
+.tn-logo:hover .logo .wordmark, .sb-logo:hover .logo .wordmark,
+.tn-logo:focus-visible .logo .wordmark, .sb-logo:focus-visible .logo .wordmark { transform: translateY(-1px); }
+.tn-logo { padding-top: 2px; padding-bottom: 2px; }
+/* the light side menu on phones and the phone top bar: a lighter teal edge so it reads on white */
+.sb-mobile .logo .wordmark, .mob-logo .wordmark {
+  filter:
+    drop-shadow(1px 1px 0 #9fd6d6)
+    drop-shadow(1px 1px 0 #7cc3c3)
+    drop-shadow(0 4px 5px rgba(17, 27, 50, .22));
+}
+.mob-logo .wordmark { height: 24px; width: auto; }
+html.dark .sb-mobile .logo .wordmark, html.dark .mob-logo .wordmark {
+  filter:
+    drop-shadow(1px 1px 0 #0a5f5f)
+    drop-shadow(1px 1px 0 #063838)
+    drop-shadow(0 4px 6px rgba(0, 0, 0, .5));
+}
+@media (prefers-reduced-motion: reduce) { .logo .wordmark, .logo .logo-mark { transition: none; } }
+@media print { .logo .wordmark, .logo .logo-mark, .mob-logo .wordmark { filter: none; } }
