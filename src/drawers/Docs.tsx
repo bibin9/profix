@@ -29,7 +29,7 @@ import { confirmSOOnServer } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown } from './common'
 import { SOInvoiceEdit, ServerPostings, LinkedPostings, type LinkedDoc } from './AnyStage'
-import { chainPostingDocs, soPanelStatus, type ChainDoc } from '../lib/chain'
+import { chainPostingDocs, soPanelStatus, invoicedMessage, type ChainDoc } from '../lib/chain'
 import { ApprovalBox, History } from '../components/Approvals'
 import { audit, createPOWithApproval } from '../lib/approvals'
 import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today, currencyCode } from '../lib/util'
@@ -806,14 +806,25 @@ export function SOView({ id }: { id: string }) {
   const sendOrderDn = (lines?: { sku: string; qty: number }[]) => void serverAct(() => deliverSOOnServer(so.id, today(), lines ? byLineNo(lines).filter(x => flow?.lines.find(l => l.lineNo === x.lineNo)?.kind === 'stock') : undefined),
     r => `Delivery note ${r.delivery.docNo} created. Stock issued from ${idx.whs.get(so.wh)?.name}. Next: invoice what went out.`).then(r => { if (r && lines) setPart({}) })
   // server mode: the order is invoiced (and delivered) on the server, by order line; one call, so nothing is left half done (UAT retest R01)
+  // UAT 11 Dec (5d): the message after invoicing says what the invoice billed, whether its goods went out already, and what is
+  // left on the order (it said "Stock stays reserved; send the delivery note" also for goods already delivered)
+  const invoicedToast = (r: { docNo: string; total?: string; lines?: { soLineNo?: number | null; stock: boolean; qty: string; toDeliver?: string }[] }) => {
+    const ls = r.lines ?? []
+    const on = (lineNo: number, f: (l: typeof ls[number]) => number) => ls.filter(l => l.soLineNo === lineNo).reduce((s, l) => s + f(l), 0)
+    return invoicedMessage({ invNo: r.docNo, soNo: so.no, total: r.total != null ? Number(r.total) : undefined, money: fmtAED,
+      goodsToGo: ls.filter(l => l.stock).reduce((s, l) => s + Number(l.toDeliver ?? 0), 0), hasGoods: ls.some(l => l.stock),
+      deliverLeft: !!flow?.lines.some(l => l.kind === 'stock' && l.toDeliver - on(l.lineNo, x => Number(x.toDeliver ?? 0)) > 0.0001),
+      // what the invoice billed of delivered goods is its quantity less what it still has to send
+      invoiceLeft: !!flow?.lines.some(l => l.toInvoice - on(l.lineNo, x => Number(x.qty) - Number(x.toDeliver ?? 0)) > 0.0001) }, tx)
+  }
   const onServer = (lines: { sku: string; qty: number }[] | undefined, withDelivery: boolean) => {
     const byLine = lines?.map(x => ({ lineNo: so.lines.find(l => l.sku === x.sku)?.lineNo ?? 0, qty: x.qty })).filter(x => x.lineNo > 0 && x.qty > 0)
     return serverAct(() => invoiceSOOnServer(so.id, today(), byLine, withDelivery), r => withDelivery
       ? (r.delivery ? `Delivered and invoiced: ${r.docNo} with delivery note ${r.delivery.docNo}. Stock issued from ${idx.whs.get(so.wh)?.name}.` : `Tax invoice ${r.docNo} raised.`)
-      : `Tax invoice ${r.docNo} raised from ${so.no}. Stock stays reserved; send the delivery note when the goods go out.`)
+      : invoicedToast(r))
       .then(r => { if (r && !withDelivery) openDrawer({ kind: 'invoice', id: r.id }); return !!r })
   }
-  const raise = (lines?: { sku: string; qty: number }[]) => { if (server) { void onServer(lines, false).then(ok => { if (ok && lines) setPart({}) }); return false } let invId = ''; const ok = act(d => { const inv = invoiceSO(d, so.id, today(), lines); invId = inv.id; audit(d, user.id, so.id, so.no, lines ? 'Part invoiced' : 'Invoiced', inv.no); audit(d, user.id, inv.id, inv.no, 'Invoice raised from the sales order', `${so.no} · goods to follow on a delivery note`) }, () => 'Tax invoice raised from the order. Stock stays reserved; send the delivery note when the goods go out.'); if (ok && invId) openDrawer({ kind: 'invoice', id: invId }); return ok }
+  const raise = (lines?: { sku: string; qty: number }[]) => { if (server) { void onServer(lines, false).then(ok => { if (ok && lines) setPart({}) }); return false } let invId = '', invNo = ''; const ok = act(d => { const inv = invoiceSO(d, so.id, today(), lines); invId = inv.id; invNo = inv.no; audit(d, user.id, so.id, so.no, lines ? 'Part invoiced' : 'Invoiced', inv.no); audit(d, user.id, inv.id, inv.no, 'Invoice raised from the sales order', `${so.no} · goods to follow on a delivery note`) }, () => `${tx('Tax invoice {inv} raised from {so}.').replace('{inv}', invNo).replace('{so}', so.no)} ${tx('Stock stays reserved; send the delivery note when the goods go out.')}`); if (ok && invId) openDrawer({ kind: 'invoice', id: invId }); return ok }
   const sendDn = (invId: string) => server ? void serverAct(() => deliverInvoiceOnServer(invId, today()), r => `Delivery note ${r.delivery.docNo} created. Stock issued from the warehouse.`) : act(d => { const dl = deliverInvoice(d, invId); const inv = d.invoices.find(i => i.id === invId)!; audit(d, user.id, so.id, so.no, 'Delivery note sent', `${dl.event.no} for ${inv.no}`); audit(d, user.id, inv.id, inv.no, 'Delivered', dl.event.no) }, () => 'Delivery note created. Stock issued from the warehouse.')
   const deliver = (lines?: { sku: string; qty: number }[]) => server ? (void onServer(lines, true).then(ok => { if (ok && lines) setPart({}) }), false) : act(d => { const inv = deliverSO(d, so.id, today(), lines); audit(d, user.id, so.id, so.no, lines ? 'Part delivered and invoiced' : 'Delivered and invoiced', inv.no) }, () => lines ? 'Part delivery confirmed. Stock issued and an invoice raised for what went out.' : 'Delivery confirmed. Stock issued and invoice raised.')
   const proforma = () => { const p = proformaFor(idx.data, so.id); printDocument(idx.data, { kind: 'proforma', no: `PF-${so.no}`, date: today(), customerId: so.customerId, lines: p.lines, meta: [['Sales order', so.no], ['Order date', fmtDate(so.date)], ['Valid until', fmtDate(p.validUntil)]], note: 'Proforma invoice for advance payment. This is not a tax invoice; a tax invoice is issued on delivery.', ...(so.fx ? { fx: so.fx } : {}) }) }

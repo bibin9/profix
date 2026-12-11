@@ -1,7 +1,7 @@
 // UAT 11 Dec, top 10 fixes, batch 1 (panels and status texts): the browser-side logic of each fix.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { salesChain, purchaseChain, transferChain, soPanelStatus, chainPostingDocs, SALES_STEPS, PURCHASE_STEPS, TRANSFER_STEPS, type SalesFacts } from '../src/lib/chain'
+import { salesChain, purchaseChain, transferChain, soPanelStatus, chainPostingDocs, invoicedMessage, SALES_STEPS, PURCHASE_STEPS, TRANSFER_STEPS, type SalesFacts } from '../src/lib/chain'
 
 const money = (n: number) => `AED ${n.toFixed(2)}`
 const sale = (x: Partial<SalesFacts>): SalesFacts => ({ deliveries: [], toDeliver: false, invoices: [], toInvoice: false, balance: 0, money, ...x })
@@ -121,4 +121,18 @@ test('5c: an order lists the documents that post for it, with the payments again
   const po = chainPostingDocs({ grns: [{ id: 'g1', no: 'GRN-1' }], bills: [{ id: 'b1', no: 'BILL-1' }], payments: [{ id: 'sp', no: 'PAY-1', allocations: [{ docId: 'b1' }] }] })
   assert.deepEqual(po.map(d => d.kind), ['grn', 'bill', 'payment'])
   assert.deepEqual(chainPostingDocs({}), [])
+})
+
+test('5d: the message after invoicing an order names the invoice and says truly whether its goods went out', () => {
+  const base = { invNo: 'INV-2026-00007', soNo: 'SO-2026-00003', total: 1050, money, goodsToGo: 0, hasGoods: true, deliverLeft: false, invoiceLeft: false }
+  const delivered = invoicedMessage(base)
+  assert.match(delivered, /^Tax invoice INV-2026-00007 raised from SO-2026-00003 for AED 1050\.00\./)
+  assert.match(delivered, /already delivered/)
+  assert.doesNotMatch(delivered, /Stock stays reserved|send the delivery note/)
+  assert.match(delivered, /Nothing is left to invoice/)
+  assert.match(invoicedMessage({ ...base, goodsToGo: 3 }), /still in the store: send the delivery note/)
+  assert.match(invoicedMessage({ ...base, hasGoods: false }), /service lines/)
+  assert.match(invoicedMessage({ ...base, deliverLeft: true }), /still to deliver\.$/)
+  assert.match(invoicedMessage({ ...base, deliverLeft: true, invoiceLeft: true }), /still to deliver and invoice\.$/)
+  assert.match(invoicedMessage({ ...base, total: undefined }), /^Tax invoice INV-2026-00007 raised from SO-2026-00003\. /)
 })

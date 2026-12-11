@@ -1,6 +1,17 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  // UAT 11 Dec (5d): the message after invoicing a sales order
+  'Tax invoice {inv} raised from {so} for {amount}.': 'أُصدرت الفاتورة الضريبية {inv} من {so} بمبلغ {amount}.',
+  'Tax invoice {inv} raised from {so}.': 'أُصدرت الفاتورة الضريبية {inv} من {so}.',
+  'Its goods are still in the store: send the delivery note when they go out.': 'بضاعتها ما زالت في المخزن: أرسل مذكرة التسليم عند خروجها.',
+  'It bills goods that were already delivered.': 'تُفوتر بضاعة سُلّمت بالفعل.',
+  'It bills the service lines; nothing goes out on a delivery note.': 'تُفوتر بنود الخدمات؛ لا يخرج شيء بمذكرة تسليم.',
+  'The rest of the order is still to deliver and invoice.': 'باقي الأمر لم يُسلَّم ولم يُفوتر بعد.',
+  'The rest of the order is still to deliver.': 'باقي الأمر لم يُسلَّم بعد.',
+  'The rest of the order is still to invoice.': 'باقي الأمر لم يُفوتر بعد.',
+  'Nothing is left to invoice on the order.': 'لم يبقَ شيء للفوترة في الأمر.',
+  'Stock stays reserved; send the delivery note when the goods go out.': 'يبقى المخزون محجوزاً؛ أرسل مذكرة التسليم عند خروج البضاعة.',
   // UAT 11 Dec (5c): where an order's finance postings sit
   'The postings of this {what} are on its linked documents:': 'قيود هذا {what} موجودة على مستنداته المرتبطة:',
   'The ledger itself is open to Finance.': 'دفتر الأستاذ نفسه متاح لقسم المالية.',

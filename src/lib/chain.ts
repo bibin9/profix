@@ -162,3 +162,36 @@ export function chainPostingDocs(x: {
   add('payment', (x.payments ?? []).filter(p => (p.allocations ?? []).some(a => owed.has(a.docId))))
   return out
 }
+
+/** What an invoice raised from a sales order did (UAT 11 Dec, 5d). */
+export interface InvoicedFacts {
+  invNo: string; soNo: string
+  /** the invoice total, when known */
+  total?: number
+  money: (n: number) => string
+  /** stock units on the invoice that are still to go out on a delivery note */
+  goodsToGo: number
+  /** the invoice carries stock items */
+  hasGoods: boolean
+  /** goods on the order, not on this invoice, still to go out */
+  deliverLeft: boolean
+  /** delivered goods or services on the order still to invoice after this invoice */
+  invoiceLeft: boolean
+}
+/**
+ * The message after an invoice is raised from a sales order: its number and total, whether its goods went out already or still
+ * have to, and what is left on the order. (It said "Stock stays reserved; send the delivery note" even when the invoice billed
+ * goods that had already been delivered.) tr translates each sentence; {…} are filled in after.
+ */
+export function invoicedMessage(f: InvoicedFacts, tr: (s: string) => string = s => s): string {
+  const fill = (s: string, v: Record<string, string>) => Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(x), tr(s))
+  const out = [fill(f.total != null ? 'Tax invoice {inv} raised from {so} for {amount}.' : 'Tax invoice {inv} raised from {so}.', { inv: f.invNo, so: f.soNo, amount: f.total != null ? f.money(f.total) : '' })]
+  if (f.goodsToGo > 0) out.push(tr('Its goods are still in the store: send the delivery note when they go out.'))
+  else if (f.hasGoods) out.push(tr('It bills goods that were already delivered.'))
+  else out.push(tr('It bills the service lines; nothing goes out on a delivery note.'))
+  if (f.deliverLeft && f.invoiceLeft) out.push(tr('The rest of the order is still to deliver and invoice.'))
+  else if (f.deliverLeft) out.push(tr('The rest of the order is still to deliver.'))
+  else if (f.invoiceLeft) out.push(tr('The rest of the order is still to invoice.'))
+  else out.push(tr('Nothing is left to invoice on the order.'))
+  return out.join(' ')
+}
