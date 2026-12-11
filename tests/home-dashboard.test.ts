@@ -4,7 +4,7 @@ import { seedData } from '../src/lib/seed'
 import { buildIndex } from '../src/lib/engine'
 import { receivables, inventory } from '../src/lib/metrics'
 import { round2, today } from '../src/lib/util'
-import { profitLines } from '../src/reports/mis/profit'
+import { marginOf, profitLines, total } from '../src/reports/mis/profit'
 import { periodRange, previousRange, receivablesAgeing, salesBy, salesIn, salesTrend, inventoryBy, totals, type Scope } from '../src/reports/home/data'
 import { KINDS, KPI_ORDER, STARTER_WIDGETS, moveBy, normaliseLayout, starterLayout } from '../src/reports/home/layout'
 
@@ -116,4 +116,16 @@ test('an invoice whose goods left on a separate delivery note (server books) car
   assert.ok(cost(profitLines(buildIndex(d))).some(c => c === null), 'without the link the lines are not costed (the gap)')
   inv.issueDocs = ['dn-x', 'DN-X']
   assert.deepEqual(cost(profitLines(buildIndex(d))), cost(before), 'with the link: the same cost as the delivery note posted')
+})
+
+test('gross profit and margin are one calculation: Home equals Executive MIS and Profitability (shared total and marginOf) for every period', () => {
+  for (const p of ['30d', 'ytd'] as const) {
+    const r = periodRange(p, T)
+    const lines = salesIn(all, r.from, r.to)
+    const home = totals(lines), shared = total(lines)
+    assert.equal(home.gp, shared.gp)
+    assert.equal(home.costedNet, shared.costedNet)
+    assert.equal(home.uncostedNet, shared.uncostedNet)
+    assert.equal(home.margin, marginOf(shared))
+  }
 })

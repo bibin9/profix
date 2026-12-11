@@ -18,6 +18,17 @@ export function fmtDate(iso?: string): string {
   const [y, m, d] = iso.split('-').map(Number)
   return `${pad(d)} ${MONTHS[m - 1]} ${y}`
 }
+/** A period in the app's one date style (UX review 11 Dec, problem 14): "12 Nov – 11 Dec 2026", the year once when both ends share it. */
+export function fmtRange(from?: string, to?: string): string {
+  if (!from || !to) return `${fmtDate(from)} – ${fmtDate(to)}`
+  if (from.slice(0, 4) !== to.slice(0, 4)) return `${fmtDate(from)} – ${fmtDate(to)}`
+  return `${fmtDate(from).replace(/ \d{4}$/, '')} – ${fmtDate(to)}`
+}
+/** Menu text in sentence case (UX review 11 Dec, problem 14): "Sales Order" → "sales order" after a verb, so the menu reads
+ *  "New sales order". Words in capitals (LPO, VAT, LC) and words in other scripts stay as they are. */
+export function lowerWords(label: string): string {
+  return label.replace(/\b([A-Z])([a-z]+)\b/g, (_, a: string, b: string) => a.toLowerCase() + b)
+}
 export function shortDate(iso: string): string {
   const [, m, d] = iso.split('-').map(Number)
   return `${d} ${MONTHS[m - 1]}`

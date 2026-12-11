@@ -1,4 +1,4 @@
-import { DashEmbed } from '../lib/dashEmbed'
+import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
 import { lazy, Suspense } from 'react'
 // the dashboard's charts load after the rest of Home (redesign 9 Dec)
 const Overview = lazy(() => import('./Overview').then(m => ({ default: m.Overview })))
@@ -13,10 +13,11 @@ import {
 import { useApp, defaultFilters } from '../lib/store'
 import { ScopeBadge } from '../components/ui'
 import { Delta, Spark, type Tone } from '../components/Kpi'
-import { CountUp } from '../lib/motion'
+import { CountUp, parseShown } from '../lib/motion'
+import { marginMeaningful } from './mis/fmt'
 import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
-import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, today } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, fmtRange, today } from '../lib/util'
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
 import { inventory, pipeline, receivables } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
@@ -87,8 +88,11 @@ type CardTheme = 'teal' | 'violet' | 'blue' | 'navy' | 'amber'
 const RICH: CardTheme[] = ['blue', 'teal', 'violet']
 interface Card { key: string; label: string; value: string; sub: string; basis: string; icon: ReactNode; tone: Tone; alert?: boolean; delta?: ReactNode; spark?: number[]; onClick?: () => void }
 function KpiCard({ c, theme, rich }: { c: Card; theme: CardTheme; rich: boolean }) {
+  // colour by meaning (UX review 11 Dec, problem 4): a negative figure is red and a zero grey, whatever the card's colour
+  const n = parseShown(c.value)?.n
+  const meaning = n == null ? null : n < 0 ? 'loss' : Math.abs(n) < 0.005 ? 'zero' : null
   return (
-    <button type="button" className={cx('hk', rich ? `hk-rich hk-${theme}` : `hk-soft hk-edge-${theme}`, c.alert && 'hk-alert', !c.onClick && 'hk-static')} onClick={c.onClick} data-testid={`home-kpi-${c.key}`} tabIndex={c.onClick ? undefined : -1}
+    <button type="button" className={cx('hk', rich ? `hk-rich hk-${theme}` : `hk-soft hk-edge-${theme}`, c.alert && 'hk-alert', !c.onClick && 'hk-static', meaning && `hk-is-${meaning}`)} data-meaning={meaning ?? undefined} onClick={c.onClick} data-testid={`home-kpi-${c.key}`} tabIndex={c.onClick ? undefined : -1}
       aria-label={`${tr(c.label)}: ${c.value}. ${c.sub}. ${c.basis}`}>
       <span className="hk-top"><span className="hk-icon" aria-hidden>{c.icon}</span><span className="hk-label">{tr(c.label)}</span></span>
       <span className="hk-basis">{c.basis}</span>
@@ -207,7 +211,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   if (sales) {
     const c = sales.cur
     cards.push({ key: 'sales', label: 'Net sales', value: fmtAEDShort(c.net), basis: periodBasis, icon: <Banknote size={18} />, tone: 'blue',
-      sub: `${c.invoices} ${tr(c.invoices === 1 ? 'invoice' : 'invoices')} · ${c.margin != null ? `${tr('gross profit')} ${fmtAEDShort(c.gp)} (${(c.margin * 100).toFixed(1)}% ${tr('margin')})` : c.net ? tr('gross profit not available: no posted cost yet') : tr('no sales')}${c.uncostedNet && c.margin != null ? ` · ${fmtAEDShort(c.uncostedNet)} ${tr('not costed')}` : ''}`,
+      sub: `${c.invoices} ${tr(c.invoices === 1 ? 'invoice' : 'invoices')} · ${c.margin != null ? `${tr('gross profit')} ${fmtAEDShort(c.gp)} (${marginMeaningful(c.margin) ? `${(c.margin * 100).toFixed(1)}% ${tr('margin')}` : tr('margin not meaningful: sales are very small')})` : c.net ? tr('gross profit not available: no posted cost yet') : tr('no sales')}${c.uncostedNet && c.margin != null ? ` · ${fmtAEDShort(c.uncostedNet)} ${tr('not costed')}` : ''}`,
       delta: sales.change != null ? <Delta value={sales.change} label={tr('vs previous period')} /> : <span className="hk-nocmp">{tr('No sales in the previous period to compare')}</span>, spark: sales.spark,
       onClick: opens('reports', 'profitability') && (can('sales', 'view') || seeFin) ? () => openMisView('trend', { p: { from: range.from, to: range.to, preset: range.id === '30d' ? 'custom' : range.id, compare: 'previous' }, where: [] }) : opens('reports', 'sales-margin') ? () => goReport('sales-margin', { from: range.from, to: range.to }) : undefined })
   }
@@ -283,7 +287,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const quick = (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)).slice(0, 4)
   const kpiCols = board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
   const classic = SERVER && can('reports', 'view')
-    ? <DashEmbed.Provider value={true}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></DashEmbed.Provider> : null
+    ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
   const anyWidget = layout.widgets.some(w => !w.hidden && allowed(w))
   const company = data.company.name
 
@@ -300,7 +304,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
               <select value={layout.period} onChange={e => setPeriod(e.target.value as HomePeriod)} data-testid="home-period">
                 {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}
               </select></label>
-            <span className="hd-dates num" data-testid="home-dates">{range.from.split('-').reverse().join('/')} – {range.to.split('-').reverse().join('/')}</span>
+            <span className="hd-dates num" data-testid="home-dates">{fmtRange(range.from, range.to)}</span>
             <span className="hd-refresh" data-testid="home-refreshed">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)}
               <button type="button" className="hd-ghost" onClick={refresh} disabled={refreshing} aria-label={tr('Refresh the figures')} data-testid="home-refresh"><RefreshCw size={14} className={refreshing ? 'spin' : undefined} aria-hidden /></button></span>
           </div>

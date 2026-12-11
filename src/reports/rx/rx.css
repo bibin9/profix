@@ -322,3 +322,27 @@ html.dark .dw-filter.off { background: rgba(255, 255, 255, .06); color: #A9B6CA;
 .dw.solid .dw-act { border-color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .12); }
 .dw.solid .dw-filter.on, .dw.solid .dw-filter.off { background: rgba(255, 255, 255, .16); color: #fff; }
 @media print { .dash-hint, .dash-clear, .dw-acts { display: none !important; } }
+
+/* a trend with fewer than three periods of figures (UX review 11 Dec, problem 3) */
+.thin-trend { padding: 8px 4px 4px; }
+.thin-trend-figs { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+.thin-trend-col { display: flex; flex-direction: column; gap: 4px; min-width: 160px; }
+.thin-trend-when { font-size: .85em; font-weight: 600; color: var(--muted, #5B6678); text-transform: uppercase; letter-spacing: .02em; }
+.thin-trend-fig { display: flex; justify-content: space-between; gap: 16px; }
+.thin-trend-fig .l { color: var(--muted, #5B6678); }
+.thin-trend-fig b { font-variant-numeric: tabular-nums; }
+.thin-trend-note { margin: 12px 0 0; color: var(--muted, #5B6678); font-size: .92em; max-width: 60ch; }
+html.dark .thin-trend-when, html.dark .thin-trend-fig .l, html.dark .thin-trend-note { color: #A9B6CA; }
+
+/* colour by meaning (UX review 11 Dec, problem 4): a loss is red, a warning amber, zero grey, whatever the card's tone */
+.mis-metric.is-loss { --tone: #B42318; }
+.mis-metric.is-loss .mis-metric-value { color: #B42318; }
+.mis-metric.is-warn { --tone: #B57616; }
+.mis-metric.is-warn .mis-metric-value { color: #8A5A10; font-size: 1.05em; font-weight: 650; }
+.mis-metric.is-zero .mis-metric-value { color: var(--mis-text-2, #5B6678); }
+.mis-metric.rich.is-loss { --rich: #A01F14; --rich-2: #B42318; }
+.mis-metric.rich.is-warn { --rich: #8A5A10; --rich-2: #A36B14; }
+.mis-metric.rich.is-zero { --rich: #4B5568; --rich-2: #5B6678; }
+.mis-metric.rich.is-loss .mis-metric-value, .mis-metric.rich.is-warn .mis-metric-value, .mis-metric.rich.is-zero .mis-metric-value { color: #fff; }
+html.dark .mis-metric.is-loss:not(.rich) .mis-metric-value { color: #FF8A80; }
+html.dark .mis-metric.is-warn:not(.rich) .mis-metric-value { color: #F2C46B; }

@@ -11,7 +11,7 @@ import type { Filters, SavedView } from '../lib/types'
 import { reportById, rangePresets, type ReportDef } from './defs'
 import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
-import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } from '../lib/util'
+import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
 import { RxKpiCard, type RxKpi } from './rx/ReportViz'
@@ -31,7 +31,7 @@ export function filterChips(def: ReportDef, f: Filters, names: { branch: string;
   const chips: { k: string; label: string }[] = []
   const d = defaultFilters()
   if (def.filters.includes('asOf')) chips.push({ k: 'asOf', label: `As of ${fmtDate(f.asOf)}` })
-  if (def.filters.includes('range')) chips.push({ k: 'range', label: `${fmtDate(f.from)} – ${fmtDate(f.to)}` })
+  if (def.filters.includes('range')) chips.push({ k: 'range', label: `${fmtRange(f.from, f.to)}` })
   if (f.branch !== 'all') chips.push({ k: 'branch', label: `Branch: ${names.branch}` })
   if (f.warehouse !== 'all') chips.push({ k: 'warehouse', label: `Warehouse: ${names.warehouse}` })
   if (f.category !== 'all' && def.filters.includes('category')) chips.push({ k: 'category', label: `Category: ${f.category}` })
@@ -117,7 +117,7 @@ export function ReportView({ id }: { id: string }) {
     <div className="report">
       <PageHeader title={view ? view.name : def.title}
         crumbs={<><button className="link" onClick={() => app.navigate({ module: 'reports', page: 'overview' })}>Reports</button> <span aria-hidden>›</span> {view ? <>{def.title} <span aria-hidden>›</span> saved view</> : def.title}</>}
-        subtitle={<><ScopeBadge pick={!def.filters.includes('warehouse')} /> <span className="muted">{def.description}</span></>}
+        subtitle={<>{view && <span className="muted" data-testid="saved-view-of">Saved view of {def.title} · </span>}<ScopeBadge pick={!def.filters.includes('warehouse')} branch={false} /> <span className="muted">{def.description}</span></>}
         actions={<>
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
           {exportBtn}
@@ -140,8 +140,7 @@ export function ReportView({ id }: { id: string }) {
           <label className="tf"><span>Period</span><select value="" onChange={e => { const p = rangePresets(today())[Number(e.target.value)]; if (p) setF({ from: p.from, to: p.to }) }}>
             <option value="">Quick range…</option>{rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}</select></label>
         </>}
-        {def.filters.includes('branch') && <label className="tf"><span>Branch</span><select value={prefs.branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))}>
-          <option value="all">All branches</option>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+        {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the filter chips name it */}
         {def.filters.includes('warehouse') && <label className="tf"><span>Warehouse</span><select value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))}>
           <option value="all">All warehouses</option>{whOptions.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
         {def.filters.includes('category') && <label className="tf"><span>Category</span><select value={f.category} onChange={e => setF({ category: e.target.value, group: 'all' })}>

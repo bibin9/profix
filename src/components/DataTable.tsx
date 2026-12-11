@@ -15,6 +15,9 @@ export interface Col {
   render?: (r: Row) => ReactNode; value?: (r: Row) => string | number; noSort?: boolean; noCsv?: boolean; title?: string; sticky?: boolean
   /** A customer, supplier or SKU column links to the profile by default; true leaves it as plain text. */
   noProfile?: boolean
+  /** On a phone, a list whose columns name these shows each row as a compact card (UX review 11 Dec, problem 12):
+   *  number and status on top, the party and the amount below, the rest behind More. */
+  card?: 'title' | 'status' | 'party' | 'amount'
 }
 export type Sort = { key: string; dir: 'asc' | 'desc' } | null
 const isNum = (c: Col) => c.type === 'qty' || c.type === 'aed' || c.type === 'pct' || c.type === 'num'
@@ -99,6 +102,10 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const sorted = useMemo(() => sortRows(filtered, cols, effSort), [filtered, cols, effSort])
   // and a long table shows 50 rows a page, unless the page pages it itself (totalsOf) or it is grouped
   const [size, setSize] = useState(50)
+  // compact phone cards: rows opened to show every column
+  const rowCards = !!onRowClick && !groupBy && cols.some(c => c.card)
+  const [openCards, setOpenCards] = useState<Set<string>>(() => new Set())
+  const toggleCard = (id: string) => setOpenCards(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const [page, setPage] = useState(0)
   useEffect(() => { setPage(0) }, [rows.length, effSort, size, q, preset])
   const printing = usePrinting()
@@ -138,12 +145,17 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     else setSort(null)
   }
   const renderRow = (r: Row) => (
-    <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl')} onClick={onRowClick ? () => onRowClick(r) : undefined}
+    <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', rowCards && openCards.has(r._id) && 'card-open')} onClick={onRowClick ? () => onRowClick(r) : undefined}
       tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter') onRowClick(r) } : undefined}>
-      {cols.map(c => <td key={c.key} data-label={t(c.label)} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r')}>{cell(c, r)}</td>)}
-      {rowActions && <td className="acts-cell"><span className="row-acts">{rowActions.filter(a => !a.show || a.show(r)).map(a => (
-        <button key={a.label} type="button" className="row-act" title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
-      ))}</span></td>}
+      {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r')}>{cell(c, r)}</td>)}
+      {rowCards && <td className="card-more-cell"><button type="button" className="link small" aria-expanded={openCards.has(r._id)} data-testid="card-more"
+        onClick={e => { e.stopPropagation(); toggleCard(r._id) }}>{openCards.has(r._id) ? t('Less') : t('More')}</button></td>}
+      {rowActions && (() => {
+        // the first action (usually Open) stays in view on every row; the others show on hover or focus (UX review 11 Dec, problem 13)
+        const acts = rowActions.filter(a => !a.show || a.show(r))
+        const btn = (a: RowAction, key?: boolean) => <button key={a.label} type="button" className={cx('row-act', key && 'row-key-act')} title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
+        return <td className="acts-cell">{acts[0] && btn(acts[0], true)}{acts.length > 1 && <span className="row-acts">{acts.slice(1).map(a => btn(a))}</span>}</td>
+      })()}
     </tr>
   )
   return (
@@ -152,7 +164,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
       {dateCol && <select value={preset} onChange={e => setPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.filter(p => p !== 'Custom').map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
       {(q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
     </div>}
-    <div className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && 'dt-cardable')}>
+    <div className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && 'dt-cardable', rowCards && 'dt-rowcards')}>
       <table className="dt">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
@@ -170,11 +182,12 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
                 </th>
               )
             })}
+            {rowCards && <th className="card-more-cell" aria-hidden />}
             {rowActions && <th className="acts-cell" aria-label="Row actions" />}
           </tr>
         </thead>
         <tbody>
-          {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0)} className="empty-cell">{typeof empty === 'string' ? t(empty) : empty ?? t('No records match these filters.')}</td></tr>}
+          {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0) + (rowCards ? 1 : 0)} className="empty-cell">{typeof empty === 'string' ? t(empty) : empty ?? t('No records match these filters.')}</td></tr>}
           {groups ? groups.map(([g, rs]) => (
             <Fragment key={g}>
               <tr className="group-row">
@@ -189,6 +202,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
           <tfoot>
             <tr>
               {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? `Total (${(totalsOf ?? sorted).length} rows)` : null}</td>)}
+              {rowCards && <td className="card-more-cell" />}
               {rowActions && <td className="acts-cell" />}
             </tr>
           </tfoot>

@@ -21,6 +21,9 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
 }) {
   const gid = useId().replace(/[^a-zA-Z0-9]/g, '')
   const { slices, total, negatives } = useMemo(() => pieSlices(data, max, 0.03, first), [data, max, first])
+  // the centre adds up the positive parts only; the note gives the left-out amount and the true total, so the pie never
+  // claims a total that disagrees with the card above it (UX review 11 Dec, problem 1)
+  const negSum = useMemo(() => Math.round(data.reduce((s, d) => s + (d.value < 0 ? d.value : 0), 0) * 100) / 100, [data])
   const [active, setActive] = useState<number | null>(null)
   if (slices.length < Math.max(1, minSlices)) return null
   const cur = active != null ? slices[active] : null
@@ -43,7 +46,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
         </PieChart>
         {variant === 'donut' && <div className="rx-pie-centre" aria-hidden>
           <span className="v">{fmt(cur ? cur.value : total)}</span>
-          <span className="l">{cur ? `${cur.name.length > 16 ? cur.name.slice(0, 15) + '…' : cur.name} · ${pctTxt(cur.share)}` : t(centre)}</span>
+          <span className="l">{cur ? `${cur.name.length > 16 ? cur.name.slice(0, 15) + '…' : cur.name} · ${pctTxt(cur.share)}` : negatives > 0 ? `${t(centre)} · ${t('positive parts')}` : t(centre)}</span>
         </div>}
       </div>
       <ul className="rx-pie-legend" aria-label={`${label}: ${t('legend')}`}>
@@ -56,7 +59,8 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
               <span className="val">{fmt(s.value)}</span><b>{pctTxt(s.share)}</b>
             </button>
           </li>))}
-        {negatives > 0 && <li className="rx-pie-note">{negatives} {t(negatives === 1 ? 'negative value is not part of the pie' : 'negative values are not part of the pie')}</li>}
+        {negatives > 0 && <li className="rx-pie-note">{negatives} {t(negatives === 1 ? 'negative value is not part of the pie' : 'negative values are not part of the pie')} ({fmtFull(negSum)}).
+          {' '}<span data-testid={testid ? `${testid}-net-total` : undefined}>{t('Total with them')}: {fmtFull(total + negSum)}</span></li>}
       </ul>
     </div>
   )

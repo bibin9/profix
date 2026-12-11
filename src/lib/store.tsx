@@ -184,6 +184,14 @@ function parseHash(landing: ModuleId): Route {
   return { module: landing }
 }
 
+/** Home's own address on the server (#/reports/home); the offline demo keeps #/reports. */
+const HOME_HASH = () => (SERVER ? '#/reports/home' : '#/reports')
+/** A route to Reports with no page means Home on the server: give it Home's own address. */
+const homeRoute = (r: Route): Route => (SERVER && r.module === 'reports' && !r.page ? { ...r, page: 'home' } : r)
+/** True when the address bar asks for Reports itself (#/reports), as a shared link or bookmark does: on the server that
+ *  opens the Report Library, not Home (UX review 11 Dec, problem 5). */
+export const askedForReports = () => SERVER && /^#\/?reports\/?$/.test(location.hash)
+
 /** On the server, a shared link (#/finance/bills, or /finance/bills) is kept through sign-in (UAT review F14). */
 function askedRoute(): string | null {
   if (!SERVER) return null
@@ -301,7 +309,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (ok) toast('ok', typeof ok === 'function' ? ok() : ok)
     return true
   }, [toast])
-  const navigate = useCallback((r: Route) => {
+  const navigate = useCallback((r0: Route) => {
+    // on the server Home has its own address, #/reports/home, so a shared #/reports link can open the Report Library
+    // (UX review 11 Dec, problem 5); going "home" from anywhere in the app still lands on Home
+    const r = homeRoute(r0)
     const h = `#/${r.module}${r.page ? '/' + r.page : ''}`
     if (location.hash !== h) location.hash = h
     setRoute(r); setDrawers([])
@@ -354,8 +365,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ss.set('qanat.auth', userId)
     setPrefsState(p => ({ ...p, currentUser: userId, branch: !u || u.branches === 'all' ? p.defaultBranch : u.branches[0], warehouse: 'all' }))
     setSignedIn(true); setDrawers([])
-    const h = '#/reports'; clearTrail(h); if (location.hash !== h) location.hash = h
-    setRoute({ module: 'reports' })
+    const h = HOME_HASH(); clearTrail(h); if (location.hash !== h) location.hash = h
+    setRoute(homeRoute({ module: 'reports' }))
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, prefs.tourDone])
   const signOut = useCallback(() => { setHeldFor(null); if (SERVER) { void serverLogout().catch(() => {}); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
@@ -391,7 +402,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setHeldFor(null)
       setSignedIn(true); setDrawers([])
       // back to the page the link asked for, else Reports
-      const h = asked.current ?? '#/reports'; asked.current = null
+      const h = asked.current ?? HOME_HASH(); asked.current = null
       clearTrail(h)
       if (location.hash !== h) location.hash = h
       setRoute(parseHash('reports'))
@@ -407,8 +418,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPrefsState(p => ({ ...p, branch: 'all', warehouse: 'all' }))
       await reload()
       const name = dataRef.current?.myCompanies?.find(c => c.id === companyId)?.name ?? dataRef.current?.company.name
-      const h = '#/reports'; if (location.hash !== h) location.hash = h
-      setRoute({ module: 'reports' })
+      const h = HOME_HASH(); if (location.hash !== h) location.hash = h
+      setRoute(homeRoute({ module: 'reports' }))
       toast('ok', `Now working in ${name}.`)
       return true
     } catch (e) {

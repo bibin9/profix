@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { DashEmbed } from '../lib/dashEmbed'
+import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
 import { AiHighlights } from '../pages/AiTools'
 import { t as tr } from '../lib/i18n'
 import { chartAnim } from '../lib/motion'
@@ -26,6 +26,7 @@ export function Overview() {
 
 function OperationsDash({ warehouse }: { warehouse: boolean }) {
   const emb = useContext(DashEmbed)
+  const homeAtt = useContext(HomeAttention)
   const [weeks, setWeeks] = useState(12)
   const { idx, prefs, openDrawer, navigate, setReportState, setPrefs, can, branchesAllowed } = useApp()
   const seeAR = can('finance', 'view'), seePO = can('procurement', 'view')
@@ -146,7 +147,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
           </ResponsiveContainer>
         </div>
       </div>
-      <div className="card attention">
+      {!homeAtt && <div className="card attention">
         <div className="card-head"><h3>{tr('Needs attention')} <span className="count">{attention.length}</span></h3><span className="muted small">Issues the team can act on now</span></div>
         {attention.length === 0 ? <div className="empty"><div className="empty-title">All clear</div><div className="empty-text">No stock, transfer, purchasing or collection issues for this branch.</div></div> : (
           <ul className="att-list">
@@ -160,7 +161,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
           </ul>
         )}
         {attention.length > 8 && <div className="muted small pad-s">Showing 8 of {attention.length}. Open the Low Stock or Procurement reports for the full list.</div>}
-      </div>
+      </div>}
     </div>
   )
 }

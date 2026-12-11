@@ -72,7 +72,7 @@ export function QuickActions() {
   }, [])
   return <>
     <button className={cx('btn btn-ghost layout-toggle qa-btn', open && 'btn-on')} onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="dialog"
-      title={t('Quick Actions: every screen in one place (Alt+Q)')} aria-label={t('Quick Actions')} data-testid="quick-actions"><Zap size={18} /></button>
+      title={t('Quick Actions: every screen in one place (Alt+Q)')} aria-label={t('Quick Actions')} data-testid="quick-actions"><Zap size={18} /><span className="hide-sm">{t('Quick actions')}</span></button>
     {open && createPortal(<QuickPanel close={close} />, document.body)}
   </>
 }

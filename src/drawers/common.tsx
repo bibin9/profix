@@ -32,11 +32,13 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 const MIX = '__mix__'
 /** Line entry with barcode/SKU scanning. Keyboard-style scanners type the code and press Enter. A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
   /** Show a discount % column and the net line value (sales documents). */
   withDisc?: boolean
   info?: (sku: string, qty: number) => React.ReactNode
+  /** Stock to show beside each item in the Add item picker, e.g. what the chosen store has (UX review 11 Dec, problem 11). */
+  stockAt?: (sku: string) => number | undefined
   /** buy: purchase documents start in the item's buying unit; sell: sales documents in its selling unit (at that unit's price). */
   side?: 'buy' | 'sell' | 'stock'
   /** The document is in a foreign currency: prices are typed and shown in it, and kept in AED at the rate. */
@@ -73,7 +75,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
           <input value={code} onChange={e => setCode(e.target.value)} placeholder="Scan or type barcode / SKU, then Enter" aria-label="Scan or type barcode or SKU"
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} data-testid="scan-input" /></label>
         <MasterSelect kind="item" value="" aria-label="Add item" onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
-          <option value="">Add item…</option>{idx.data.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}
+          <option value="">Add item…</option>{idx.data.items.map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} available` : ''}</option> })}
         </MasterSelect>
       </div>
       <table className="dt line-table line-cards">

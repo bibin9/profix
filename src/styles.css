@@ -2811,3 +2811,54 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .proc-box .inline-form { margin: 0; }
 .modal:has(.ps-pop) { width: min(720px, 94vw); margin-top: 6vh; }
 .ps-pop { min-width: 0; }
+
+/* UX review 11 Dec, problem 7: the payment form wraps instead of pushing Record payment past the edge */
+.pay-form { flex-wrap: wrap; align-items: center; }
+.pay-form > * { min-width: 0; }
+.pay-form > input { flex: 1 1 140px; }
+.pay-form > .btn { flex: 0 0 auto; }
+
+/* UX review 11 Dec, problem 12: on a phone a document list reads as compact rows (number and status on top, the party
+   and the amount due below, row actions in reach); More shows every other column with its name (UX-012 kept) */
+.dt .card-more-cell { display: none; }
+@media (max-width: 600px) {
+  .dt-rowcards .dt tbody tr:not(.group-row) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 2px; padding: 8px 12px; }
+  .dt-rowcards .dt tbody td[data-card] { padding: 0 !important; }
+  .dt-rowcards .dt tbody td[data-card]::before { content: none; }
+  .dt-rowcards .dt tbody td[data-card='title'] { order: 1; flex: 1 1 auto; font-weight: 600; justify-content: flex-start; }
+  .dt-rowcards .dt tbody td[data-card='status'] { order: 2; flex: 0 0 auto; }
+  .dt-rowcards .dt tbody td[data-card='party'] { order: 3; flex: 1 1 55%; justify-content: flex-start; text-align: start; color: var(--muted); font-weight: 400; min-width: 0; }
+  .dt-rowcards .dt tbody td[data-card='amount'] { order: 4; flex: 0 0 auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .dt-rowcards .dt tbody td[data-card='more'] { display: none; order: 5; flex: 1 1 100%; }
+  .dt-rowcards .dt tbody tr.card-open td[data-card='more'] { display: flex; padding: 2px 0 !important; }
+  .dt-rowcards .dt tbody tr.card-open td[data-card='more']::before { content: attr(data-label); }
+  .dt-rowcards .dt tbody td.card-more-cell { display: flex; order: 6; flex: 1 1 auto; padding: 0 !important; justify-content: flex-start; }
+  .dt-rowcards .dt tbody td.card-more-cell::before, .dt-rowcards .dt tbody td.acts-cell::before { content: none; }
+  .dt-rowcards .dt tbody td.card-more-cell .link { min-height: 32px; }
+  .dt-rowcards .dt tbody td.acts-cell { order: 7; flex: 0 0 auto; }
+  .dt-rowcards .dt tbody td.acts-cell { position: static; width: auto; }
+  .dt-rowcards .dt tbody td.acts-cell .row-acts { position: static; transform: none; opacity: 1; pointer-events: auto; box-shadow: none; }
+  .dt-rowcards .dt tbody td:first-child { position: static; box-shadow: none; }
+  .dt-rowcards .dt tbody td.empty-cell { flex: 1 1 100%; }
+  .dt-rowcards .dt tbody td.empty-cell::before { content: none; }
+}
+
+/* UX review 11 Dec, problem 13: each row keeps its key action (Open) in view; the other actions still show on hover */
+.dt td.acts-cell:has(.row-key-act) { width: 40px; padding: 0 6px !important; text-align: end; }
+.dt .row-key-act { display: inline-grid; background: var(--card); opacity: .7; }
+.dt tbody tr:hover .row-key-act, .dt .row-key-act:focus-visible { opacity: 1; }
+.dt .row-key-act ~ .row-acts { inset-inline-end: 44px; }
+@media (max-width: 600px) { .dt-rowcards .dt td.acts-cell:has(.row-key-act) { width: auto; } .dt-rowcards .dt td.acts-cell { display: flex; gap: 2px; } }
+
+/* Columns chooser on lists */
+.col-chooser { position: relative; }
+.col-chooser > summary { list-style: none; }
+.col-chooser > summary::-webkit-details-marker { display: none; }
+.col-chooser-pop { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(15, 27, 45, .14); padding: 10px 12px; min-width: 230px; max-height: 60vh; overflow: auto; display: grid; gap: 4px; }
+.col-chooser-pop label { display: flex; align-items: center; gap: 8px; font-size: .92em; min-height: 30px; }
+.col-chooser-pop .muted { margin-inline-start: auto; font-size: .82em; }
+
+/* UX review 11 Dec, problem 14: item data checks above the Items list */
+.item-checks { margin: 0 0 12px; }
+.item-checks-list { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; }

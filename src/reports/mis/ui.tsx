@@ -2,20 +2,20 @@
    alternative, observations, definitions and data-requirement notes. Every number shown comes from the caller. */
 import { useState, type ReactNode } from 'react'
 import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2, X, AlertTriangle, Lightbulb, Database } from 'lucide-react'
-import { cx, fmtDate, fmtQty } from '../../lib/util'
+import { cx, fmtDate, fmtRange, fmtQty } from '../../lib/util'
 import { t } from '../../lib/i18n'
 import { presets, type CompareMode } from './profit'
-import { money, moneyShort, pct, pp } from './fmt'
+import { marginMeaningful, meaningOf, money, moneyShort, pct, pp } from './fmt'
 import './mis.css'
 
 /* ---------- page frame ---------- */
 export function MisPage({ children, className, testid }: { children: ReactNode; className?: string; testid?: string }) {
   return <div className={cx('mis', className)} data-testid={testid}>{children}</div>
 }
-export function ReportHead({ title, what, crumbs, actions, eyebrow, tone = 'teal' }: { title: string; what: ReactNode; crumbs?: ReactNode; actions?: ReactNode; eyebrow?: string; tone?: 'teal' | 'violet' | 'blue' | 'amber' }) {
+export function ReportHead({ title, what, actions, eyebrow, tone = 'teal' }: { title: string; what: ReactNode; crumbs?: ReactNode; actions?: ReactNode; eyebrow?: string; tone?: 'teal' | 'violet' | 'blue' | 'amber' }) {
   return (
     <header className={cx('mis-head', `tone-${tone}`)}>
-      {crumbs && <nav className="mis-crumbs" aria-label={t('Breadcrumb')}>{crumbs}</nav>}
+      {/* crumbs: the page's breadcrumb above already shows the trail, so it is not repeated here (UX review 11 Dec, problem 9) */}
       <div className="mis-head-row">
         <div className="mis-head-text">
           {eyebrow && <div className="mis-eyebrow">{t(eyebrow)}</div>}
@@ -55,7 +55,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }
           {open ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />} {t(open ? 'Fewer filters' : 'More filters')}{moreCount ? ` (${moreCount})` : ''}</button>}
       </div>
       {more && open && <div className="mis-filter-row mis-filter-more">{more}</div>}
-      {asOf && <div className="mis-basis"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtDate(p.from)} – {fmtDate(p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
+      {asOf && <div className="mis-basis"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtRange(p.from, p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
     </section>
   )
 }
@@ -83,10 +83,13 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
   basis?: 'period' | 'asof'; note?: ReactNode; missing?: string; tip?: string; icon?: ReactNode; tone?: 'teal' | 'violet' | 'blue' | 'amber' | 'navy'; onClick?: () => void; testid?: string
   /** A headline figure: the card is filled with its tone and the text is white. */ rich?: boolean
 }) {
-  const show = (v: number | null) => v == null ? t('Not available') : kind === 'aed' ? moneyShort(v) : kind === 'pct' ? pct(v) : kind === 'qty' ? fmtQty(v) : v.toLocaleString('en-GB')
+  const show = (v: number | null) => v == null ? t('Not available') : kind === 'aed' ? moneyShort(v) : kind === 'pct' ? (marginMeaningful(v) ? pct(v) : t('Not meaningful')) : kind === 'qty' ? fmtQty(v) : v.toLocaleString('en-GB')
+  // colour by meaning (UX review 11 Dec, problem 4): a loss is red and a zero grey, whatever the card's tone; a margin too large to mean anything is not shown as a figure
+  const capped = kind === 'pct' && value != null && !marginMeaningful(value)
+  const meaning = capped ? 'warn' : meaningOf(value, fav)
   const exact = value == null ? '' : kind === 'aed' ? money(value) : kind === 'pct' ? pct(value, 2) : String(value)
   let delta: ReactNode = null
-  if (value != null && prev != null) {
+  if (value != null && prev != null && !capped && (kind !== 'pct' || marginMeaningful(prev))) {
     const d = kind === 'pct' ? (value - prev) * 100 : Math.abs(prev) > 0.005 ? (value - prev) / Math.abs(prev) : null
     const dir = value > prev + 1e-9 ? 'up' : value < prev - 1e-9 ? 'down' : 'flat'
     const good = fav === 'none' || dir === 'flat' ? 'neutral' : dir === fav ? 'good' : 'bad'
@@ -96,7 +99,7 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
   }
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag className={cx('mis-metric', `tone-${tone}`, onClick && 'clickable', value == null && 'is-missing', rich && 'rich')} onClick={onClick} data-testid={testid} {...(onClick ? { type: 'button' as const } : {})}>
+    <Tag className={cx('mis-metric', `tone-${tone}`, onClick && 'clickable', value == null && 'is-missing', rich && 'rich', meaning && `is-${meaning}`)} data-meaning={meaning ?? undefined} onClick={onClick} data-testid={testid} {...(onClick ? { type: 'button' as const } : {})}>
       <div className="mis-metric-top">
         {icon && <span className="mis-metric-icon" aria-hidden>{icon}</span>}
         <span className="mis-metric-label">{t(label)}</span>
@@ -105,6 +108,7 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
       </div>
       <div className="mis-metric-value" title={exact}>{show(value)}</div>
       {value == null && missing && <div className="mis-metric-note">{missing}</div>}
+      {capped && <div className="mis-metric-note" data-testid={testid ? `${testid}-capped` : undefined}>{t('Sales are very small this period')}</div>}
       {delta}
       {note && <div className="mis-metric-note">{note}</div>}
     </Tag>

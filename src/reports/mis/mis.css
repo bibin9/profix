@@ -263,3 +263,8 @@ html.dark .hub-feature.navy { background: #1E2B47; border-color: #2A3856; }
 .mis-head { border: 0 !important; box-shadow: none !important; padding-block: 4px 8px !important; padding-inline: 18px 0 !important; border-radius: 0 !important; overflow: visible !important; }
 .mis-head::before { border-radius: 3px; }
 .tag-need { white-space: nowrap; align-self: center; flex: none; line-height: 1.5; }
+/* UX review 11 Dec, problem 13: the Columns chooser sits at the right of the table title */
+.mis .mis-table-head:has(.col-chooser) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.mis .mis-table-head:has(.col-chooser) > h2 { flex: 1 1 auto; }
+.mis .mis-table-head .col-chooser { order: 2; }
+.mis .mis-table-head:has(.col-chooser) > .mis-question { order: 3; flex-basis: 100%; }

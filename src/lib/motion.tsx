@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /** True when the operating system asks for less motion. Read live so a change applies on the next render. */
 export function reducedMotion(): boolean {
@@ -7,22 +7,57 @@ export function reducedMotion(): boolean {
 /** Recharts animation flag: on, unless the user prefers less motion. */
 export const chartAnim = () => !reducedMotion()
 
-const NUM = /-?\d[\d,]*(\.\d+)?/
+// a number inside a formatted value: an optional sign (ASCII hyphen or the typographic minus U+2212), digits with commas, decimals
+const NUM = /[-\u2212]?\d[\d,]*(\.\d+)?/
 
-/** Counts the first number in a formatted value up from zero whenever the value changes, keeping its prefix, suffix, commas and decimals. */
+/** Splits a formatted value into prefix, signed number and suffix, or null when it holds no number. */
+export function parseShown(value: string): { pre: string; n: number; dec: number; commas: boolean; minus: string; lead: boolean; post: string } | null {
+  const m = value.match(NUM)
+  if (!m) return null
+  const raw = m[0]
+  let pre = value.slice(0, m.index), neg = raw[0] === '-' || raw[0] === '\u2212', minus = raw[0] === '\u2212' ? '\u2212' : '-', lead = false
+  // a sign written before the currency ("−AED 1,200.00") belongs to the number too
+  if (!neg && /^[-\u2212]/.test(pre)) { neg = true; lead = true; minus = pre[0]; pre = pre.slice(1) }
+  const digits = raw[0] === '-' || raw[0] === '\u2212' ? raw.slice(1) : raw
+  return { pre, n: (neg ? -1 : 1) * parseFloat(digits.replace(/,/g, '')), dec: m[1] ? m[1].length - 1 : 0, commas: digits.includes(','), minus, lead, post: value.slice((m.index ?? 0) + raw.length) }
+}
+
+/** The text shown at step `n` of a count: the target's prefix, suffix, commas, decimals and minus sign, with `n` as the number. */
+export function shownAt(target: NonNullable<ReturnType<typeof parseShown>>, n: number): string {
+  const abs = Math.abs(n), s = abs.toFixed(target.dec)
+  const body = target.commas ? Number(s).toLocaleString('en-US', { minimumFractionDigits: target.dec, maximumFractionDigits: target.dec }) : s
+  const sign = n < 0 && Number(s) !== 0 ? target.minus : ''
+  return target.lead ? sign + target.pre + body + target.post : target.pre + sign + body + target.post
+}
+
+/** Eased progress (0 to 1) of a count started at `t0`. A frame's timestamp can be earlier than the moment the count
+ *  started (it is the start of the frame, and a busy or throttled page runs frames late), so progress is held at 0 until
+ *  time has passed. Without that hold the cubic easing turned a slightly negative progress into about −600 times the
+ *  value: "AED −139,025" on the way to AED 313 (UX review 11 Dec, problem 2). */
+export function easeAt(now: number, t0: number, ms: number): number {
+  const p = Math.min(1, Math.max(0, (now - t0) / ms))
+  return 1 - Math.pow(1 - p, 3)
+}
+
+/** Counts the first number in a formatted value to its new value, keeping its prefix, suffix, commas, decimals and sign.
+ *  The first time it counts from zero; after that it counts from the value shown before, so a figure never runs in from
+ *  a large or negative number it never had (UX review 11 Dec, problem 2). A change of unit (K to M) starts from zero. */
 export function CountUp({ value, ms = 700 }: { value: string; ms?: number }) {
-  const [shown, setShown] = useState(value)
+  const target0 = parseShown(value)
+  const [shown, setShown] = useState(() => (target0 && !reducedMotion() ? shownAt(target0, 0) : value))
+  const last = useRef<{ pre: string; post: string; n: number } | null>(null)
   useEffect(() => {
-    const m = value.match(NUM)
-    if (!m || reducedMotion()) { setShown(value); return }
-    const raw = m[0], target = parseFloat(raw.replace(/,/g, '')), dec = m[1] ? m[1].length - 1 : 0, commas = raw.includes(',')
-    const pre = value.slice(0, m.index), post = value.slice((m.index ?? 0) + raw.length)
-    const fmt = (n: number) => { const s = n.toFixed(dec); return commas ? Number(s).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : s }
+    const target = parseShown(value)
+    if (!target || reducedMotion()) { setShown(value); last.current = target && { pre: target.pre, post: target.post, n: target.n }; return }
+    const prev = last.current
+    const from = prev && prev.pre === target.pre && prev.post === target.post ? prev.n : 0
+    last.current = { pre: target.pre, post: target.post, n: target.n }
+    if (from === target.n) { setShown(value); return }
     let raf = 0; const t0 = performance.now()
     const tick = (now: number) => {
-      const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3)
-      setShown(p < 1 ? pre + fmt(target * e) + post : value)
-      if (p < 1) raf = requestAnimationFrame(tick)
+      const e = easeAt(now, t0, ms)
+      setShown(e < 1 ? shownAt(target, from + (target.n - from) * e) : value)
+      if (e < 1) raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(raf); setShown(value) }

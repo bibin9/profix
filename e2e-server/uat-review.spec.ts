@@ -305,7 +305,10 @@ test('F12 and F13: on a phone the menu closes when a form opens; Escape on a fil
   await page.setViewportSize({ width: 1280, height: 860 })
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
+  // keep the store the form opened with: picking a customer can bring their usual store (UX review 11 Dec, problem 11)
+  const shipFrom308 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  if (shipFrom308) await page.getByTestId('so-wh').selectOption(shipFrom308)
   await page.getByPlaceholder(/Scan or type/).fill('LED-12')
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await page.keyboard.press('Escape')
@@ -341,7 +344,246 @@ test('F14: a link opened while signed out (#/finance/bills or /finance/bills) is
   await page.getByTestId('login-email').fill('arjun@marwacoast.example')
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page).toHaveURL(/#\/reports$/)
+  // Home has its own address now, so a shared #/reports link can open Reports (UX review 11 Dec, problem 5)
+  await expect(page).toHaveURL(/#\/reports\/home$/)
+  await expect(page.getByTestId('home-page')).toBeVisible()
+  await expect(page.getByTestId('breadcrumbs')).not.toContainText('Reports')
+})
+
+test('UX review 11 Dec, problem 5: a shared #/reports link opens the Report Library after sign-in; the trail is built from the real route', async ({ page }) => {
+  await page.context().clearCookies()
+  await page.goto('/#/reports')
+  await page.getByTestId('login-email').fill('arjun@marwacoast.example')
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page).toHaveURL(/#\/reports\/report-hub$/)
+  await expect(page.getByTestId('home-page')).toHaveCount(0)
+  await expect(page.getByTestId('breadcrumbs')).toContainText('Report Library')
+  await shot(page, 'ux5-shared-reports-link-opens-library')
+  // Home from the trail: the trail reads Home alone, never "Home › Reports › Home"
+  await page.getByTestId('breadcrumbs').getByRole('button', { name: 'Home' }).click()
+  await expect(page).toHaveURL(/#\/reports\/home$/)
+  await expect(page.getByTestId('home-page')).toBeVisible()
+  await expect(page.getByTestId('breadcrumbs')).not.toContainText('Reports')
+  await shot(page, 'ux5-home-trail')
+  // a report's trail: Home › Reports › the report; Reports opens the Report Library
+  await page.goto('/#/reports/mis')
+  await expect(page.getByTestId('breadcrumbs')).toContainText('Executive MIS')
+  await page.getByTestId('breadcrumbs').getByRole('button', { name: 'Reports' }).click()
+  await expect(page).toHaveURL(/#\/reports\/report-hub$/)
+})
+
+test('UX review 11 Dec, problem 6: buttons show only as the valid next step', async ({ page }) => {
+  await signIn(page, 'arjun')
+  // the new invoice: Post is off until there is a customer and a line, and says what is missing
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await expect(page.getByTestId('inv-save')).toBeDisabled()
+  await expect(page.getByTestId('save-missing')).toHaveText('Add a customer and an item line to post the invoice.')
+  await shot(page, 'ux6-new-invoice-empty')
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await expect(page.getByTestId('save-missing')).toHaveText('Add an item line to post the invoice.')
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
+  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  const dlg = page.getByRole('dialog')
+  await dlg.locator('input[type=number]').first().fill('1')
+  await expect(page.getByTestId('save-missing')).toHaveCount(0)
+  await expect(page.getByTestId('inv-save')).toBeEnabled()
+  await shot(page, 'ux6-new-invoice-ready')
+  await page.getByTestId('inv-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
+  // the posted invoice: no greyed Delete, the way to reverse it instead
+  const dr = page.locator('.drawer').last()
+  await expect(dr.getByTestId('rec-delete-blocked')).toBeVisible()
+  await expect(dr.getByTestId('rec-delete')).toHaveCount(0)
+  await expect(dr.getByTestId('inv-reverse')).toHaveText('Reverse with credit note')
+  await shot(page, 'ux6-posted-invoice-reverse')
+  await dr.getByTestId('inv-reverse').click()
+  await expect(page.locator('.drawer').last()).toContainText(/Return goods on INV-/)
+  // the Report Library: no Export or WhatsApp until a report is open
+  await page.goto('/#/reports/report-hub')
+  await expect(page.getByTestId('report-share')).toHaveCount(0)
+  await shot(page, 'ux6-report-library-no-share')
+  await page.goto('/#/reports/mis')
+  await expect(page.getByTestId('report-share')).toBeVisible()
+})
+
+test('UX review 11 Dec, problem 7: an unpaid invoice has one stepper and Receive payment in the footer', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
+  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await page.getByRole('dialog').locator('input[type=number]').first().fill('1')
+  await page.getByTestId('inv-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
+  const dr = page.locator('.drawer').last()
+  // one stepper: the journey strip carries the payment step, the header stepper is not repeated
+  await expect(dr.getByTestId('inv-journey')).toBeVisible()
+  await expect(dr.getByTestId('doc-steps')).toHaveCount(0)
+  await expect(dr.getByTestId('journey-paid')).toContainText('open')
+  // Receive payment is in the footer, in view without scrolling, and takes you to the form
+  await expect(dr.getByTestId('inv-receive')).toBeInViewport()
+  await shot(page, 'ux7-unpaid-invoice-footer')
+  await dr.getByTestId('inv-receive').click()
+  await expect(dr.getByTestId('inv-pay-amount')).toBeFocused()
+  await expect(dr.getByTestId('inv-pay-save')).toBeInViewport()
+  const box = await dr.getByTestId('inv-pay-save').boundingBox(), body = await dr.locator('.drawer-body').boundingBox()
+  expect(box!.x + box!.width).toBeLessThanOrEqual(body!.x + body!.width) // the button no longer runs past the edge
+  await shot(page, 'ux7-payment-form')
+  await dr.getByTestId('inv-pay-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Receipt \S+ of .* recorded against INV-/)
+  // paid: the step is done and its button goes
+  await expect(dr.getByTestId('inv-receive')).toHaveCount(0)
+  await expect(dr.getByTestId('journey-paid')).toContainText('Settled')
+  await shot(page, 'ux7-paid')
+})
+
+test('UX review 11 Dec, problem 11: Ship from follows the customer; the item picker shows what the store has', async ({ page }) => {
+  await signIn(page, 'arjun')
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  // with All branches and no store picked by hand, a customer with past orders brings their usual store, and says so
+  if (await page.getByTestId('so-wh-from').count()) {
+    await expect(page.getByTestId('so-wh-from')).toHaveText('Usual store for Desert Rose Interiors')
+    await expect(page.getByTestId('so-wh')).not.toHaveValue('')
+  }
+  await shot(page, 'ux11-ship-from-customer')
+  // a store picked by hand stays when the customer changes
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await expect(page.getByTestId('so-wh-from')).toHaveCount(0)
+  await page.getByTestId('so-customer').selectOption({ label: 'Al Majaz Electrical Works' })
+  await expect(page.getByTestId('so-wh')).toHaveValue('WH-DXB-MAIN')
+  // the Add item picker shows what that store has available, as you look
+  await expect(page.getByTestId('line-add-item').locator('option[value="LED-12"]')).toHaveText(/^LED-12 · .+ · -?[\d,.]+ available$/)
+  await shot(page, 'ux11-item-picker-stock')
+})
+
+test('UX review 11 Dec, problem 9: one Needs attention list, one breadcrumb and one branch picker per page', async ({ page }) => {
+  await signIn(page, 'arjun')
+  await page.goto('/#/reports/home')
+  await expect(page.getByTestId('hw-attention')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Needs attention/ })).toHaveCount(1)
+  // the list is not cut off by an inner scroll
+  const body = page.getByTestId('hw-attention').locator('.hw-body')
+  expect(await body.evaluate(e => e.scrollHeight <= e.clientHeight + 1)).toBe(true)
+  await shot(page, 'ux9-home-one-attention-list')
+  for (const r of ['mis', 'profitability']) {
+    await page.goto(`/#/reports/${r}`)
+    await expect(page.getByTestId('breadcrumbs')).toBeVisible()
+    await expect(page.locator('.mis-crumbs')).toHaveCount(0)
+    await expect(page.getByTestId('exec-branch')).toHaveCount(0)
+    await expect(page.getByTestId('mis-branch')).toHaveCount(0)
+    await expect(page.getByTestId('branch-select')).toBeVisible()
+    await shot(page, `ux9-${r}-one-trail-one-branch`)
+  }
+})
+
+test('UX review 11 Dec, problem 10: Report builder is listed once; header icons carry a label', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/reports/report-hub')
+  await expect(page.getByTestId('lib-builder')).toBeVisible()
+  await expect(page.getByTestId('hub-builder')).toHaveCount(0)
+  for (const [id, label] of [['settings-btn', 'Settings'], ['notif-btn', 'Alerts'], ['quick-actions', 'Quick actions'], ['find-process', 'Find a process'], ['recent-btn', 'Recent']]) await expect(page.getByTestId(id)).toContainText(label)
+  await shot(page, 'ux10-header-labels')
+})
+
+test('UX review 11 Dec, problem 12: on a phone an invoice is a compact row, More shows the rest; Home puts the KPIs first', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/sales/invoices')
+  const row = page.locator('.dt-rowcards tbody tr').first()
+  await expect(row.locator('td[data-card="title"]')).toBeVisible()
+  await expect(row.locator('td[data-card="status"]')).toBeVisible()
+  await expect(row.locator('td[data-card="party"]')).toBeVisible()
+  await expect(row.locator('td[data-card="amount"]')).toBeVisible()
+  // the other columns wait behind More, and every one is there with its name when it is opened (UX-012 kept)
+  await expect(row.locator('td[data-card="more"]').first()).toBeHidden()
+  const short = (await row.boundingBox())!.height
+  expect(short).toBeLessThan(110)
+  await shot(page, 'ux12-invoices-compact')
+  await row.getByTestId('card-more').click()
+  await expect(row.locator('td[data-card="more"]').first()).toBeVisible()
+  await expect(row.getByTestId('card-more')).toHaveText('Less')
+  await shot(page, 'ux12-invoices-more')
+  // the row still opens the invoice
+  await row.locator('td[data-card="title"]').click()
+  await expect(page.locator('.drawer').last()).toBeVisible()
+  // Home: a short header, then the KPIs, then the search
+  await page.goto('/#/reports/home')
+  const kpis = page.getByTestId('home-kpis')
+  await expect(kpis).toBeVisible()
+  const head = await page.locator('.hd-head').boundingBox()
+  expect(head!.height).toBeLessThan(260)
+  const search = page.locator('.home-search-wrap')
+  if (await search.count()) expect((await kpis.boundingBox())!.y).toBeLessThan((await search.boundingBox())!.y)
+  await shot(page, 'ux12-home-phone')
+})
+
+test('UX review 11 Dec, problem 13: empty columns start hidden behind Columns; Open stays on every row', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/inventory/items')
+  const cols = page.getByTestId('list-columns')
+  await expect(cols).toBeVisible()
+  // a column with nothing in any row is listed as empty and left off the table until it is ticked
+  await cols.locator('summary').click()
+  const emptyOnes = cols.locator('label', { hasText: 'empty' })
+  const n = await emptyOnes.count()
+  await shot(page, 'ux13-items-columns')
+  if (n) {
+    const name = (await emptyOnes.first().innerText()).replace(/empty$/, '').trim()
+    await expect(page.locator('.table-card thead th', { hasText: name })).toHaveCount(0)
+    await emptyOnes.first().locator('input').check()
+    await expect(page.locator('.table-card thead th', { hasText: name })).toHaveCount(1)
+    await cols.getByTestId('cols-reset').click()
+    await expect(page.locator('.table-card thead th', { hasText: name })).toHaveCount(0)
+  }
+  await cols.locator('summary').click()
+  // the row's Open button shows without hovering; Transfer still shows on hover
+  const row = page.locator('tbody tr', { has: page.getByRole('cell', { name: 'LED-12', exact: true }) }).first()
+  await page.mouse.move(0, 0)
+  await expect(row.getByRole('button', { name: 'Open LED-12' })).toBeVisible()
+  await row.hover()
+  await expect(row.getByRole('button', { name: 'Transfer LED-12' })).toBeVisible()
+  await shot(page, 'ux13-items-key-action')
+  // Profitability by item opens on its key columns; the rest are one tick away
+  await page.goto('/#/reports/profitability')
+  await page.getByTestId('mis-view-item').click()
+  const mc = page.getByTestId('mis-table').getByTestId('list-columns')
+  if (await mc.count()) {
+    expect(await page.getByTestId('mis-table').locator('thead th').count()).toBeLessThan(12)
+    await shot(page, 'ux13-profit-by-item')
+  }
+})
+
+test('UX review 11 Dec, problem 14: one date style for periods, sentence case in Start new, item data checks', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await signIn(page, 'arjun')
+  // Home's period reads like every report: "12 Nov – 11 Dec 2026", the year once
+  await page.goto('/#/reports/home')
+  await expect(page.getByTestId('home-dates')).toHaveText(/^\d{2} [A-Z][a-z]{2}( \d{4})? – \d{2} [A-Z][a-z]{2} \d{4}$/)
+  await shot(page, 'ux14-home-period')
+  // Start new in the Transactions menu: "New sales order", not "New Sales Order"
+  await page.getByTestId('topnav-transactions').click()
+  await page.getByTestId('tnav-purchase').click()
+  await expect(page.getByTestId('taside-new-purchase-order')).toHaveText('New purchase order')
+  await shot(page, 'ux14-start-new-sentence-case')
+  await page.keyboard.press('Escape')
+  // the Items list points at items to check, and changes nothing
+  await page.goto('/#/inventory/items')
+  const checks = page.getByTestId('item-checks')
+  if (await checks.count()) {
+    await checks.getByTestId('item-checks-toggle').click()
+    await expect(checks.locator('li').first()).toBeVisible()
+    await shot(page, 'ux14-item-checks')
+  }
 })
 
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
@@ -349,7 +591,10 @@ test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, th
   await signIn(page, 'layla')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
+  // keep the store the form opened with: picking a customer can bring their usual store (UX review 11 Dec, problem 11)
+  const shipFrom591 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  if (shipFrom591) await page.getByTestId('so-wh').selectOption(shipFrom591)
   await page.getByPlaceholder(/Scan or type/).fill('LED-12')
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   const dr = page.locator('.drawer').last()
@@ -567,7 +812,7 @@ test('8 Dec request: global search on the home page and in the top bar finds mas
   expect(b.status()).toBe(200)
   const bill = await b.json() as { id: string; docNo: string }
   const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c4', wh: 'WH-SHJ', deliver: true, lines: [{ sku: 'LED-12', qty: '1', unitPrice: '38' }] } })).json() as { id: string; docNo: string }
-  await page.goto('/#/reports')
+  await page.goto('/#/reports/home')
   // home page: the big box, grouped results
   const home = page.getByTestId('home-search')
   await expect(home).toBeVisible()
@@ -686,7 +931,7 @@ test('8 Dec design polish: statuses carry an icon as well as colour, cards 12px 
   expect(await sizes()).toEqual({ card: '12px', btn: '8px', toolbarPad: '16px' })
   await page.getByTestId('user-menu').click(); await page.getByTestId('look-daylight').click()
   await shot(page, 'req-design-polish-invoices')
-  await page.goto('/#/reports')
+  await page.goto('/#/reports/home')
   await shot(page, 'req-design-polish-home')
 })
 

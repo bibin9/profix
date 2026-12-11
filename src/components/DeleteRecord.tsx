@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { api } from '../lib/server'
@@ -13,12 +13,15 @@ const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr
 
 /**
  * Delete on a master or document (9 Dec). Server mode only: the server decides. Offered only to a role that may delete it.
- * While nothing uses the record, Delete asks once, then deletes it and closes the screen. While something does, the
- * button is shown disabled with the reason and the records that block it, each a link to open it.
+ * While nothing uses the record, Delete asks once, then deletes it and closes the screen. While something does, no
+ * Delete button is shown (UX review 11 Dec, problem 6: only the valid next step is a button): a short note gives the
+ * reason and the records that block it, each a link to open it, and what to do instead where the screen says.
  */
-export function DeleteRecord({ type, id, onDeleted, lazy, perm }: { type: string; id: string; onDeleted?: () => void
+export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { type: string; id: string; onDeleted?: () => void
   /** a row of a long list: the check runs when Delete is pressed, and a popup then confirms it or says what blocks it */
-  lazy?: boolean; perm?: boolean }) {
+  lazy?: boolean; perm?: boolean
+  /** UX review 11 Dec, problem 6: what to do instead when it can't be deleted, e.g. reverse a posted invoice with a credit note */
+  instead?: ReactNode }) {
   const { server, serverAct, closeDrawer, openDrawer, busy } = useApp()
   const [c, setC] = useState<DeleteCheck | null>(null)
   const [ask, setAsk] = useState(false)
@@ -54,7 +57,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm }: { type: string
     const shown = c.blockers.slice(0, 4)
     const more = c.blockers.length - shown.length
     return <span className="del-blocked" data-testid="rec-delete-blocked">
-      <Btn variant="ghost" icon={<Trash2 size={15} />} disabled title={c.reason ?? 'Something still uses it.'} data-testid="rec-delete">Delete</Btn>
+      {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
       <span className="small muted" data-testid="rec-delete-why">Can't delete: {c.reason}{shown.length ? ' Used by ' : ''}
         {shown.map((b, i) => <span key={`${b.label}${b.no}`}>{i ? ', ' : ''}{b.label}{' '}
           {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => openDrawer({ kind: b.kind, id: b.id } as DrawerSpec)}>{b.no}</button> : <b>{b.no}</b>}

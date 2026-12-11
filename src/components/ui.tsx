@@ -25,7 +25,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'teal
   return <span className={cx('badge', `badge-${tone}`)}>{children}</span>
 }
 export function StatusBadge({ status }: { status: string }) {
-  const tone = ({ Draft: 'neutral', 'In Transit': 'blue', 'Partially Received': 'amber', Received: 'green', Open: 'blue', Confirmed: 'blue', Delivered: 'green', Paid: 'green', Overdue: 'red', Low: 'red', OK: 'green', Lead: 'neutral', Qualified: 'blue', Customer: 'green', Inactive: 'neutral', Quoted: 'blue', Sent: 'blue', Accepted: 'green', Declined: 'red', Expired: 'amber', Lost: 'red', Pending: 'amber', Approved: 'green', Rejected: 'red', 'Awaiting approval': 'amber', 'Partly fulfilled': 'blue', Fulfilled: 'green', Awarded: 'green', Cancelled: 'neutral', 'On hold': 'red', 'Partly delivered': 'amber', 'On credit hold': 'red', Credited: 'neutral', 'Credit due': 'amber', 'Partly paid': 'blue', 'Partly paid, overdue': 'red', Unpaid: 'blue', 'In hand': 'blue', Deposited: 'amber', Cleared: 'green', Bounced: 'red', Issued: 'blue', Filed: 'green', 'Not filed': 'amber', 'Due to file': 'red', 'Material Issue': 'amber', 'Material Receipt': 'blue', 'Stock Count': 'neutral', 'Expiring soon': 'amber', Good: 'green', 'No expiry': 'neutral', 'In stock': 'green', Sold: 'blue', 'In transit': 'amber', Submitted: 'amber', Active: 'green', Disposed: 'neutral', 'Fully depreciated': 'neutral', 'Over budget': 'red', 'On track': 'green', Behind: 'amber', 'No budget': 'neutral', 'To do': 'neutral', 'In progress': 'blue', Done: 'green', Completed: 'green', Scheduled: 'blue', Resolved: 'green', Closed: 'neutral', Urgent: 'red', High: 'amber', Medium: 'blue', Default: 'green', 'Not started': 'neutral', 'In process': 'blue' } as const)[status] ?? 'neutral'
+  const tone = ({ Draft: 'neutral', 'In Transit': 'blue', 'Partially Received': 'amber', Received: 'green', Open: 'blue', Confirmed: 'blue', Delivered: 'green', Paid: 'green', Overdue: 'red', Low: 'red', OK: 'green', Lead: 'neutral', Qualified: 'blue', Customer: 'green', Inactive: 'neutral', Quoted: 'blue', Sent: 'blue', Accepted: 'green', Declined: 'red', Expired: 'amber', Lost: 'red', Pending: 'amber', Approved: 'green', Rejected: 'red', 'Awaiting approval': 'amber', 'Partly fulfilled': 'blue', Fulfilled: 'green', Awarded: 'green', Cancelled: 'neutral', 'On hold': 'red', 'Partly delivered': 'amber', 'On credit hold': 'red', Credited: 'neutral', 'No charge': 'neutral', 'Credit due': 'amber', 'Partly paid': 'blue', 'Partly paid, overdue': 'red', Unpaid: 'blue', 'In hand': 'blue', Deposited: 'amber', Cleared: 'green', Bounced: 'red', Issued: 'blue', Filed: 'green', 'Not filed': 'amber', 'Due to file': 'red', 'Material Issue': 'amber', 'Material Receipt': 'blue', 'Stock Count': 'neutral', 'Expiring soon': 'amber', Good: 'green', 'No expiry': 'neutral', 'In stock': 'green', Sold: 'blue', 'In transit': 'amber', Submitted: 'amber', Active: 'green', Disposed: 'neutral', 'Fully depreciated': 'neutral', 'Over budget': 'red', 'On track': 'green', Behind: 'amber', 'No budget': 'neutral', 'To do': 'neutral', 'In progress': 'blue', Done: 'green', Completed: 'green', Scheduled: 'blue', Resolved: 'green', Closed: 'neutral', Urgent: 'red', High: 'amber', Medium: 'blue', Default: 'green', 'Not started': 'neutral', 'In process': 'blue' } as const)[status] ?? 'neutral'
   // status is never colour alone (design direction): done ✓, waiting ◷, needs action !
   const icon = tone === 'green' ? <Check size={12} strokeWidth={3} aria-hidden className="badge-ico" /> : tone === 'amber' ? <Clock3 size={12} strokeWidth={2.5} aria-hidden className="badge-ico" /> : tone === 'red' ? <AlertCircle size={12} strokeWidth={2.5} aria-hidden className="badge-ico" /> : null
   return <Badge tone={tone}>{icon}{t(status)}</Badge>
@@ -66,7 +66,7 @@ function abbrOf(title: string) {
   const hits = Object.keys(ABBR).filter(k => new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`).test(title))
   return hits.length ? hits.map(k => `${k}: ${ABBR[k]}`).join(' · ') : ''
 }
-export function PageHeader({ title, subtitle, actions, crumbs }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
   const { route, can, defaultPage } = useApp()
   const fs = useFinancialStatements()
   const lk =`${route.module}:${route.page ?? defaultPage(route.module)}`
@@ -74,7 +74,7 @@ export function PageHeader({ title, subtitle, actions, crumbs }: { title: string
   return (
     <div className="page-header">
       <div>
-        {crumbs && <div className="crumbs">{crumbs}</div>}
+        {/* crumbs: no second trail under the page's own breadcrumb (UX review 11 Dec, problem 9) */}
         <h1>{t(title)}</h1>
         {abbrOf(title) && <div className="page-abbr small muted" data-testid="page-abbr">{abbrOf(title)}</div>}
         {subtitle && <div className="page-sub">{subtitle}</div>}
@@ -100,7 +100,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   /** A master's own New form (not a "+ New" popup): Cancel beside its Save, which asks first if something was typed (audit 9 Dec). */
   cancel?: boolean
   /** Delete for this record (server mode): offered while nothing uses it, else shown disabled with what blocks it (9 Dec). */
-  del?: { type: string; id: string } }) {
+  /** instead: shown in place of Delete when the record can't be deleted (UX review 11 Dec, problem 6) */
+  del?: { type: string; id: string; instead?: ReactNode } }) {
   const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll, toasts } = useApp()
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
   const reset = useContext(DrawerReset)
@@ -167,10 +168,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {head && <div className="drawer-strip">{head}</div>}
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div>}</div></footer>
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div></footer>
           : cancel ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div>}</div></footer>
-          : del ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div></div></footer>
+            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div></footer>
+          : del ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div></div></footer>
           : footer && <footer className="drawer-foot">{footer}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>

@@ -8,8 +8,8 @@ import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
-import { cx, fmtDate } from './lib/util'
-import { api } from './lib/server'
+import { cx, fmtDate, lowerWords } from './lib/util'
+import { api, SERVER } from './lib/server'
 import type { SearchGroup } from './lib/server'
 import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
 import { REPORT_PAGE_GROUP } from './reports/builder'
@@ -323,7 +323,7 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
         {/* no area open: the user's Quick Create choices, which used to sit in the top bar's corner */}
         {!sel && qc.map(q => <button key={q.id} type="button" role="menuitem" className="tn-aside-row new" onClick={() => { onDone?.(); q.run() }} data-testid={`taside-qc-${q.id}`}><Plus size={14} aria-hidden /><span>{q.label}</span></button>)}
         {(sel ? list.length === 0 : qc.length === 0) && <p className="tn-aside-empty">{t('Nothing to start here for your role.')}</p>}
-        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? x.create.label ?? `${t('New')} ${t(x.label)}` : x.start?.label}</span></button>)}
+        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? x.create.label ?? `${t('New')} ${lowerWords(t(x.label))}` : x.start?.label}</span></button>)}
         {approvals && <button type="button" className="tn-aside-link" onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="taside-approvals">{t('Waiting for approval')} <ChevronRight size={14} aria-hidden /></button>}</> }} />
 }
 
@@ -682,7 +682,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
       </div>
       <div className="top-actions">
         {/* menu layout and light/dark mode live in the account menu (UX-018: a calmer top bar) */}
-        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Setup: company, theme, users, navigation" aria-label="Setup and settings"><Settings size={18} /></button>}
+        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Setup: company, theme, users, navigation" aria-label="Setup and settings"><Settings size={18} /><span className="hide-sm">{t('Settings')}</span></button>}
         <RecentButton />
         <Notifications />
         <button className="btn btn-ghost layout-toggle lang-btn" onClick={() => setPrefs(p => ({ ...p, lang: p.lang === 'ar' ? 'en' : 'ar' }))} data-testid="lang-toggle"
@@ -754,7 +754,8 @@ export function TopNav() {
           const single = mods.length === 1 ? moduleById(mods[0]) : null
           const label = t(single ? single.label : sec.label)
           // in the four-menu layout an entry screen of a module lights up Transactions, a master list Masters, anything else Reports
-          const active = mods.some(id => curIn(route, app.defaultPage, id) !== null) || (prefs.menu !== 'full' && !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && sec.id === (TRANSACTIONS.some(x => x.module === route.module && x.page === (route.page ?? app.defaultPage(route.module))) ? 'transactions' : masterOf(route.module, route.page ?? app.defaultPage(route.module)) ? 'masters' : 'insights'))
+          // Home is not part of the Reports menu, so no menu lights up on Home (UX review 11 Dec, problem 5)
+          const active = !(SERVER && route.module === 'reports' && (route.page ?? app.defaultPage('reports')) === 'home') && (mods.some(id => curIn(route, app.defaultPage, id) !== null) || (prefs.menu !== 'full' && !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && sec.id === (TRANSACTIONS.some(x => x.module === route.module && x.page === (route.page ?? app.defaultPage(route.module))) ? 'transactions' : masterOf(route.module, route.page ?? app.defaultPage(route.module)) ? 'masters' : 'insights')))
           const isOpen = open === sec.id
           return (
             <div key={sec.id} className="tn-group">
@@ -865,6 +866,16 @@ export function Breadcrumbs() {
       <span className="crumbs-help"><HelpButton /></span>
     </nav>
   )
+  // the trail is built from the real route (UX review 11 Dec, problem 5): Home is not a page under Reports, so on Home
+  // it reads "Home" alone, not "Home › Reports › Home"; the Reports step opens Reports itself, the Report Library
+  if (route.module === 'reports' && pid === 'home') return (
+    <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+      <PageBack />
+      <span aria-current="page" className="crumbs-home"><Home size={14} aria-hidden /> <b>{t('Home')}</b></span>
+      <span className="crumbs-help"><HelpButton /></span>
+    </nav>
+  )
+  const reportsHome = route.module === 'reports' && SERVER && pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined
   return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
       <PageBack />
@@ -873,7 +884,7 @@ export function Breadcrumbs() {
         // the four-menu layout has no "Operations" or "Finance & Relationships" menu: the trail names the menu the screen
         // is reached from, Transactions, and opens its area (usability audit 9 Dec)
         : tx && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'transactions', page: tx.group })}>{t('Transactions')}</button></>}
-      <ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: route.module })}>{t(m.label)}</button>
+      {!(reportsHome && pid === reportsHome) && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button></>}
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
       <span className="crumbs-help">{isReportPage(route.module, pid) && <ReportShare />}<HelpButton /></span>
     </nav>

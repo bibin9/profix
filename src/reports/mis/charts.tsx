@@ -3,12 +3,30 @@ import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, Res
 import { chartAnim } from '../../lib/motion'
 import { currencyCode } from '../../lib/util'
 import { MEASURE, money, pct } from './fmt'
+import { ThinTrend, tooThinForTrend } from '../rx/ThinTrend'
 
 const axis = { fontSize: 12, fill: MEASURE.axis }
 /** Axis numbers without the currency, which is named once at the top of the axis (no wrapped tick labels). */
 const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
 const unitTop = () => ({ value: currencyCode(), position: 'top' as const, offset: 10, fontSize: 11, fill: MEASURE.axis })
 const short = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+
+/** An axis label that wraps onto up to two lines instead of running into its neighbour ("31–60 days61–90 days"). */
+export function wrapLabel(s: string, width = 12): string[] {
+  if (s.length <= width) return [s]
+  const words = s.split(' '), lines: string[] = ['']
+  for (const w of words) {
+    const cur = lines[lines.length - 1]
+    if (!cur) lines[lines.length - 1] = w
+    else if ((cur + ' ' + w).length <= width || lines.length === 2) lines[lines.length - 1] = cur + ' ' + w
+    else lines.push(w)
+  }
+  return lines.slice(0, 2).map((l, i) => (i === 1 && l.length > width + 2 ? l.slice(0, width + 1) + '…' : l))
+}
+function WrapTick({ x = 0, y = 0, payload, width = 12 }: { x?: number; y?: number; payload?: { value?: string }; width?: number }) {
+  const lines = wrapLabel(String(payload?.value ?? ''), width)
+  return <text x={x} y={y + 12} textAnchor="middle" fontSize={axis.fontSize} fill={axis.fill}>{lines.map((l, i) => <tspan key={i} x={x} dy={i ? 14 : 0}>{l}</tspan>)}</text>
+}
 
 type Fmt = 'aed' | 'pct' | 'num'
 const fmt = (v: number, f: Fmt) => (f === 'aed' ? money(v) : f === 'pct' ? pct(v) : v.toLocaleString('en-GB'))
@@ -23,10 +41,14 @@ function Tip({ active, payload, label, f, labels }: { active?: boolean; payload?
 }
 
 /** Time trend: one line per measure; comparison series dashed. */
-export function TrendChart({ data, series, height = 260 }: { data: Record<string, string | number | null>[]; series: { key: string; label: string; color: string; dashed?: boolean; fmt?: Fmt; right?: boolean }[]; height?: number }) {
+export function TrendChart({ data, series, height = 260, thin = 'month' }: { data: Record<string, string | number | null>[]; series: { key: string; label: string; color: string; dashed?: boolean; fmt?: Fmt; right?: boolean }[]; height?: number; thin?: 'month' | 'period' | false }) {
   const f = Object.fromEntries(series.map(s => [s.key, s.fmt ?? 'aed'])) as Record<string, Fmt>
   const labels = Object.fromEntries(series.map(s => [s.key, s.label]))
   const hasRight = series.some(s => s.right)
+  // fewer than three periods with figures: the figures and a sentence, not a near-empty chart (UX review 11 Dec, problem 3)
+  if (thin && tooThinForTrend(data, series.filter(s => !s.right).map(s => s.key)))
+    return <ThinTrend rows={data.map(d => ({ ...d, name: String(d.name) }))} unit={thin} of={data.length} testid="trend-thin"
+      series={series.map(s => ({ key: s.key, label: s.label, fmt: (v: number) => fmt(v, f[s.key]) }))} />
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 22, right: hasRight ? 8 : 16, bottom: 4, left: 4 }}>
@@ -84,28 +106,34 @@ export function GroupedBars({ data, series, height = 260 }: { data: Record<strin
 
 /** Waterfall: each step floats from the running total; totals start at zero. */
 export function Waterfall({ steps, height = 280 }: { steps: { name: string; value: number; total?: boolean }[]; height?: number }) {
-  const data: { name: string; base: number; bar: number; value: number; kind: string }[] = []
-  for (let i = 0, run = 0; i < steps.length; i++) {
-    const s = steps[i]
-    if (s.total) { run = s.value; data.push({ name: s.name, base: Math.min(0, s.value), bar: Math.abs(s.value), value: s.value, kind: 'total' }); continue }
-    const start = run; run += s.value
-    data.push({ name: s.name, base: Math.min(start, run), bar: Math.abs(s.value), value: s.value, kind: s.value >= 0 ? 'up' : 'down' })
-  }
+  const data = waterfallBars(steps)
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
-        <XAxis dataKey="name" tick={axis} interval={0} tickFormatter={(v: string) => short(v, 14)} />
-        <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
+        <XAxis dataKey="name" tick={<WrapTick width={12} />} interval={0} height={40} />
+        <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]} />
         <Tooltip content={({ active, payload }) => active && payload?.length ? <div className="mis-tooltip"><b>{String(payload[0].payload.name)}</b><div><span>{payload[0].payload.kind === 'total' ? 'Total' : payload[0].payload.value >= 0 ? 'Adds' : 'Takes away'}</span><span>{money(Number(payload[0].payload.value))}</span></div></div> : null} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine y={0} stroke={MEASURE.axis} />
-        <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} />
-        <Bar dataKey="bar" stackId="w" radius={[4, 4, 4, 4]} maxBarSize={48} isAnimationActive={chartAnim()} animationDuration={500}>
+        {/* each step floats from where the running total stood to where it ends; totals stand on zero */}
+        <Bar dataKey="range" radius={[4, 4, 4, 4]} maxBarSize={48} isAnimationActive={chartAnim()} animationDuration={500}>
           {data.map(d => <Cell key={d.name} fill={d.kind === 'total' ? MEASURE.net : d.kind === 'up' ? MEASURE.gp : MEASURE.cost} />)}
         </Bar>
       </BarChart>
     </ResponsiveContainer>
   )
+}
+
+/** The bars of a profit waterfall: each step floats from the running total before it to the one after; a total stands on zero. */
+export function waterfallBars(steps: { name: string; value: number; total?: boolean }[]) {
+  const data: { name: string; range: [number, number]; value: number; kind: 'total' | 'up' | 'down' }[] = []
+  let run = 0
+  for (const s of steps) {
+    if (s.total) { run = s.value; data.push({ name: s.name, range: [Math.min(0, s.value), Math.max(0, s.value)], value: s.value, kind: 'total' }); continue }
+    const start = run; run += s.value
+    data.push({ name: s.name, range: [Math.min(start, run), Math.max(start, run)], value: s.value, kind: s.value >= 0 ? 'up' : 'down' })
+  }
+  return data
 }
 
 /** Net sales against gross margin, one dot per item or customer; dot size is gross profit. */
@@ -133,7 +161,7 @@ export function BucketBars({ data, height = 220, color = MEASURE.net }: { data: 
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
-        <XAxis dataKey="name" tick={axis} interval={0} />
+        <XAxis dataKey="name" tick={<WrapTick width={9} />} interval={0} height={40} />
         <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
         <Tooltip content={<Tip f={{ value: 'aed' }} labels={{ value: 'Outstanding' }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <Bar dataKey="value" name="Outstanding" radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={chartAnim()} animationDuration={500}>

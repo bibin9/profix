@@ -8,6 +8,7 @@ import { useApp } from '../../lib/store'
 import { ss } from '../../lib/tenants'
 import { t } from '../../lib/i18n'
 import { DataTable, type Col, type Row } from '../../components/DataTable'
+import { useListColumns } from '../../components/ColumnChooser'
 import { EmptyState, ScopeBadge } from '../../components/ui'
 import { useOnReportBar } from '../../lib/exportActions'
 import { useMisExport } from './exportMis'
@@ -16,7 +17,7 @@ import { avgCostAsOf, deliveriesOf, invoiceLines, key, stockAsOf } from '../../l
 import { entriesForBranch, journalFor, profitAndLoss } from '../../lib/accounting'
 import { projectSummary } from '../../lib/projects'
 import { SERVER } from '../../lib/server'
-import { currencyCode, cx, fmtDate, round2, today } from '../../lib/util'
+import { currencyCode, cx, fmtDate, fmtRange, round2, today } from '../../lib/util'
 import { MIS_NAV, MIS_VIEWS, FAMILIES, misView, noteRecent, type MisView } from './catalog'
 import {
   changeOf, comparePeriod, concentration, filterLines, firstPurchase, groupBy, marginOf, markupOf, monthsBetween, pointsChange, presets, profitBridge, profitLines, shareOf, total, whatIf,
@@ -59,7 +60,6 @@ export function ProfitabilityPage() {
   const app = useApp()
   const { idx, prefs, setPrefs, can, openDrawer, navigate, user, toast, branchesAllowed } = app
   // a user limited to some branches never sees or chooses the others
-  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const allBranch = branchesAllowed === 'all' ? 'all' : branchesAllowed[0] ?? 'all'
   const onBar = useOnReportBar()
   const [s, setS] = useState<State>(initial)
@@ -90,9 +90,9 @@ export function ProfitabilityPage() {
   const drill = (field: Field, value: string, label: string, next = 'line') => set({ where: [...s.where.filter(w => w.field !== field), { field, value, label }], view: next, trail: [...s.trail, { view: s.view, label: view.name }].slice(-6) })
   const branchName = branch === 'all' ? t('All branches') : idx.branches.get(branch)?.name ?? branch
   const chips = [
-    { k: 'period', label: `${fmtDate(s.p.from)} – ${fmtDate(s.p.to)}`, fixed: true },
+    { k: 'period', label: `${fmtRange(s.p.from, s.p.to)}`, fixed: true },
     { k: 'branch', label: `${t('Branch')}: ${branchName}`, fixed: branch === allBranch },
-    ...(cmp ? [{ k: 'cmp', label: `${t('Compared with')} ${fmtDate(cmp.from)} – ${fmtDate(cmp.to)}`, fixed: true }] : []),
+    ...(cmp ? [{ k: 'cmp', label: `${t('Compared with')} ${fmtRange(cmp.from, cmp.to)}`, fixed: true }] : []),
     ...s.where.map((w, i) => ({ k: `w${i}`, label: `${t(FIELD_LABEL[w.field])}: ${w.label}` })),
   ]
   const removeChip = (k: string) => { if (k === 'branch') setPrefs(p => ({ ...p, branch: allBranch, warehouse: 'all' })); else if (k.startsWith('w')) set({ where: s.where.filter((_, i) => `w${i}` !== k) }) }
@@ -126,8 +126,7 @@ export function ProfitabilityPage() {
           {exportBtn}<button className="mis-btn" onClick={() => window.print()}><Printer size={15} aria-hidden /> {t('Print')}</button></>} />
       <div className="mis-print-brand"><span>{idx.data.company.legalName} · TRN {idx.data.company.trn}</span><span>{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</span></div>
       <PeriodBar p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
-        <label className="mis-f"><span>{t('Branch')}</span><select value={branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))} data-testid="mis-branch">
-          {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
       </PeriodBar>
       <ActiveFilters chips={chips} onRemove={removeChip} onReset={reset} count={<>{lines.length.toLocaleString('en-GB')} {t('lines')}</>} />
       <div className="mis-view-pick mis-filters"><label className="mis-f" style={{ flex: 1 }}><span>{t('Report')}</span>
@@ -243,7 +242,7 @@ function useExport(ctx: Ctx, title: string, cols: Col[], rows: Row[], extraHead:
       const c = co.filter(x => !x.noCsv)
       return {
         title: ti, company: idx.data.company.legalName,
-        subtitle: [`${fmtDate(s.p.from)} – ${fmtDate(s.p.to)}`, c0.branch === 'all' ? 'All branches' : idx.branches.get(c0.branch)?.name ?? '', ...s.where.map(w => `${FIELD_LABEL[w.field]}: ${w.label}`), cmp ? `Compared with ${fmtDate(cmp.from)} – ${fmtDate(cmp.to)}` : '', `Values in ${currencyCode()} excluding VAT`, ...eh].filter(Boolean).join(' · '),
+        subtitle: [`${fmtRange(s.p.from, s.p.to)}`, c0.branch === 'all' ? 'All branches' : idx.branches.get(c0.branch)?.name ?? '', ...s.where.map(w => `${FIELD_LABEL[w.field]}: ${w.label}`), cmp ? `Compared with ${fmtRange(cmp.from, cmp.to)}` : '', `Values in ${currencyCode()} excluding VAT`, ...eh].filter(Boolean).join(' · '),
         tables: [
           { caption: ti, header: c.map(x => x.label), rows: ro.map(r => ({ cells: c.map(x => { const v = x.value ? x.value(r) : r[x.key]; return x.type === 'pct' ? (typeof v === 'number' && v > -999 ? `${(v * 100).toFixed(1)}%` : 'n/a') : v == null ? '' : String(v) }) })) },
           { caption: 'Definitions', header: ['Term', 'Meaning'], rows: DEFS.map(([k, v]) => ({ cells: [k, v] })) },
@@ -268,6 +267,8 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
   const cols = useMemo(() => aggCols(label, cur.net, cur.gp, cmp ? prevRows : undefined), [label, cur.net, cur.gp, cmp, prevRows])
   const tableRows = useMemo(() => rows.map(toRow), [rows])
   useExport(ctx, `${ctx.view.name} — ${label}`, cols, tableRows)
+  // the detail table opens on its key columns; the rest are under Columns, and the export keeps every column (UX review 11 Dec, problem 13)
+  const lc = useListColumns(`mis-${ctx.view.id}`, cols, tableRows)
   const val = (a: Agg) => s.measure === 'gp' ? a.gp : s.measure === 'net' ? a.net : marginOf(a) ?? 0
   const sorted = [...rows].filter(a => s.measure !== 'margin' || marginOf(a) != null).sort((a, b) => val(b) - val(a))
   const shown = sorted.slice(0, 12)
@@ -305,8 +306,8 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
         <Observations items={gpObservations(rows, cur, prev, spec.label, ctx)} />
       </>}
       <section className="mis-table" data-testid="mis-table">
-        <div className="mis-table-head"><h2>{t('Detail')}: {t(label.toLowerCase())}</h2><p className="mis-question">{t('Click a row to see its invoice lines. Totals cover every row, not just this page.')}</p></div>
-        <DataTable tools cols={cols} rows={tableRows} onRowClick={open} caption={`${ctx.view.name} — ${label}`} empty={t('No sales match these filters.')} />
+        <div className="mis-table-head"><h2>{t('Detail')}: {t(label.toLowerCase())}</h2><p className="mis-question">{t('Click a row to see its invoice lines. Totals cover every row, not just this page.')}</p>{lc.chooser}</div>
+        <DataTable tools cols={lc.visibleCols} rows={tableRows} onRowClick={open} caption={`${ctx.view.name} — ${label}`} empty={t('No sales match these filters.')} />
       </section>
     </>
   )
@@ -336,12 +337,13 @@ function LineView({ ctx, rows: given, title }: { ctx: Ctx; rows?: ProfitLine[]; 
   const cols = useMemo(() => lineCols(ctx), []) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => ls.map(lineRow), [ls])
   useExport(ctx, title ?? ctx.view.name, cols, rows)
+  const lc = useListColumns('mis-lines', cols, rows)
   return (
     <>
       <GpMetrics cur={cur} prev={prev} cmp={!!prev} />
       <section className="mis-table" data-testid="mis-table">
-        <div className="mis-table-head"><h2>{t(title ?? 'Invoice lines')}</h2><p className="mis-question">{t('Click a document number to open the invoice. Returns show as negative lines under their credit note.')}</p></div>
-        <DataTable tools cols={cols} rows={rows} onRowClick={r => r.invoiceId && ctx.openDrawer({ kind: 'invoice', id: r.invoiceId })} caption={title ?? 'Invoice lines'} empty={t('No invoice lines match these filters.')} />
+        <div className="mis-table-head"><h2>{t(title ?? 'Invoice lines')}</h2><p className="mis-question">{t('Click a document number to open the invoice. Returns show as negative lines under their credit note.')}</p>{lc.chooser}</div>
+        <DataTable tools cols={lc.visibleCols} rows={rows} onRowClick={r => r.invoiceId && ctx.openDrawer({ kind: 'invoice', id: r.invoiceId })} caption={title ?? 'Invoice lines'} empty={t('No invoice lines match these filters.')} />
       </section>
     </>
   )
@@ -618,7 +620,7 @@ function ConcentrationView({ ctx }: { ctx: Ctx }) {
       <div className="mis-grid"><ChartPanel wide title="Cumulative share, largest first" question="How quickly do the biggest names add up?" testid="mis-chart-pareto"
         legend={[{ color: MEASURE.net, label: 'Cumulative net sales' }, { color: MEASURE.gp, label: 'Cumulative gross profit' }]}
         table={{ head: ['Rank', 'Name', 'Cumulative net sales', 'Cumulative gross profit'], rows: ranked.slice(0, 30).map(r => [r.rank, String(r.label), pct(r.cumNet), pct(r.cumGp)]), numeric: [true, false, true, true] }}>
-        <TrendChart data={ranked.slice(0, 40).map(r => ({ name: String(r.rank), net: r.cumNet, gp: r.cumGp }))} series={[{ key: 'net', label: 'Cumulative net sales', color: MEASURE.net, fmt: 'pct' }, { key: 'gp', label: 'Cumulative gross profit', color: MEASURE.gp, fmt: 'pct' }]} />
+        <TrendChart thin={false} data={ranked.slice(0, 40).map(r => ({ name: String(r.rank), net: r.cumNet, gp: r.cumGp }))} series={[{ key: 'net', label: 'Cumulative net sales', color: MEASURE.net, fmt: 'pct' }, { key: 'gp', label: 'Cumulative gross profit', color: MEASURE.gp, fmt: 'pct' }]} />
       </ChartPanel></div>
       <section className="mis-table" data-testid="mis-table"><div className="mis-table-head"><h2>{t('Ranking')}</h2></div><DataTable cols={allCols} rows={ranked} caption="Concentration" onRowClick={r => ctx.drill(by === 'customer' ? 'customerId' : 'sku', String(r.key), String(r.label))} /></section>
     </>

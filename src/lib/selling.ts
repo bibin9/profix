@@ -64,6 +64,8 @@ export function refundCustomer(d: Data, invoiceId: string, amount: number, bankA
 }
 export const invoiceStatus = (inv: Invoice, on = today()) => {
   const b = invoiceBalance(inv)
+  // UX review 11 Dec, problem 8: an invoice of AED 0.00 was never paid; it is shown as No charge
+  if (Math.abs(inv.total) < 0.005 && !inv.paid && !inv.credits) return 'No charge'
   return b < -0.004 ? 'Credit due' : b <= 0.004 ? (inv.credits ? 'Credited' : 'Paid') : inv.paid > 0 || inv.credits ? (inv.dueDate < on ? 'Partly paid, overdue' : 'Partly paid') : inv.dueDate < on ? 'Overdue' : 'Unpaid'
 }
 
@@ -125,4 +127,18 @@ export function seedSelling(d: Data, T: string) {
     const so = d.salesOrders.find(s => s.id === inv.soId)
     if (so && balance(d, l.sku, so.wh) >= 0) createSalesReturn(d, { invoiceId: inv.id, lines: [{ sku: l.sku, qty: 2 }], reason: 'Two units arrived damaged', date: addDays(inv.date, 6) }, 'u4')
   }
+}
+
+/** The store a customer's goods usually leave from: the store on their newest sales order, else the main store of the
+ *  branch that billed them last. Undefined for a new customer, so the form keeps its own default (UX review 11 Dec, problem 11). */
+export function customerStore(d: Pick<Data, 'salesOrders' | 'invoices' | 'warehouses'>, customerId: string): string | undefined {
+  if (!customerId) return undefined
+  const usable = (id?: string) => !!id && d.warehouses.some(w => w.id === id && !w.subcontractor)
+  const newest = <T extends { date: string; no: string }>(xs: T[]) => [...xs].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
+  const so = newest(d.salesOrders.filter(s => s.customerId === customerId && usable(s.wh)))[0]
+  if (so) return so.wh
+  const inv = newest(d.invoices.filter(i => i.customerId === customerId && i.branchId))[0]
+  if (!inv) return undefined
+  const pool = d.warehouses.filter(w => w.branchId === inv.branchId && !w.subcontractor)
+  return (pool.find(w => /MAIN/i.test(w.id) || /\bmain\b/i.test(w.name)) ?? pool[0])?.id
 }
