@@ -38,7 +38,7 @@ import { customerExposure } from '../lib/engine'
 import { countryName } from '../lib/trade'
 import { EInvoicePanel } from '../pages/EInvoicing'
 import { SOBackOrderPanel } from '../pages/BackOrders'
-import { SOSupplierQuotes, SORfqButton } from './Buying'
+import { SOSupplierQuotes, SOFootActions } from './Buying'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
@@ -865,19 +865,21 @@ export function SOView({ id }: { id: string }) {
           {invs.length > 0 && <AsideRow label="Balance due">{fmtAED(bal)}</AsideRow>}
         </AsideBlock>
       </>} subtitle={<><ProfileLink type="customers" id={so.customerId} /> · ship from {idx.whs.get(so.wh)?.name} · ordered {fmtDate(so.date)}</>}
-      footer={<Actions>
-        {dnOk && pendingDn.map(i => <Btn key={i.id} perm={pp(['sales', 'post'])} variant="primary" icon={<Truck size={16} />} disabled={busy} data-testid={`so-send-dn-${i.no}`} onClick={() => sendDn(i.id)}>Send delivery note for {i.no}</Btn>)}
-        {flow && dnNext && dnOk && !partOn && <Btn variant={pendingDn.length ? undefined : 'primary'} icon={<Truck size={16} />} disabled={busy} data-testid="so-send-dn" onClick={() => sendOrderDn()}>{dels.length ? 'Deliver the rest' : 'Create delivery note'}</Btn>}
-        {canInvoice && !partOn && <Btn perm={pp(['sales', 'post'])} variant={pendingDn.length || (flow && dnNext && dnOk) ? undefined : 'primary'} icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice" onClick={() => raise()}>{flow ? (toInvoiceDelivered ? 'Invoice delivered goods' : 'Create invoice') : invs.length ? 'Invoice the rest' : 'Create invoice'}</Btn>}
-        {/* 10 Dec: a confirmed order can still be changed (items added, changed or removed) until something goes out or is invoiced */}
-        {server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && !!flow && flow.lines.every(l => !l.delivered && !l.toInvoice) && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Change order</Btn>}
-        {flow && toInvoiceDelivered && canInvoice && !invEdit && <Btn icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice-edit" onClick={() => setInvEdit(true)}>Invoice with changes</Btn>}
-        {canDeliver && !partOn && <Btn perm={pp(['sales', 'post'])} icon={<Truck size={16} />} disabled={busy} data-testid="so-deliver" onClick={() => deliver()}>{dels.length ? 'Deliver and invoice the rest' : 'Deliver and invoice together'}</Btn>}
-        <SORfqButton so={so} />
-        {out.length > 0 && so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={proforma} data-testid="so-proforma">Proforma invoice</Btn>}
-        {so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Print order</Btn>}
-        {invs.length === 1 && !canInvoice && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'invoice', id: invs[0].id })}>Open invoice {invs[0].no}</Btn>}
-      </Actions>}>
+      // UAT 11 Dec: at most three steps in view; the delivery and invoice steps stay in view, the rest go under More
+      footer={<SOFootActions so={so} first={[
+        ...(dnOk ? pendingDn.map(i => <Btn key={i.id} perm={pp(['sales', 'post'])} variant="primary" icon={<Truck size={16} />} disabled={busy} data-testid={`so-send-dn-${i.no}`} onClick={() => sendDn(i.id)}>Send delivery note for {i.no}</Btn>) : []),
+        flow && dnNext && dnOk && !partOn && <Btn key="dn" variant={pendingDn.length ? undefined : 'primary'} icon={<Truck size={16} />} disabled={busy} data-testid="so-send-dn" onClick={() => sendOrderDn()}>{dels.length ? 'Deliver the rest' : 'Create delivery note'}</Btn>,
+        canInvoice && !partOn && <Btn key="inv" perm={pp(['sales', 'post'])} variant={pendingDn.length || (flow && dnNext && dnOk) ? undefined : 'primary'} icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice" onClick={() => raise()}>{flow ? (toInvoiceDelivered ? 'Invoice delivered goods' : 'Create invoice') : invs.length ? 'Invoice the rest' : 'Create invoice'}</Btn>,
+        canDeliver && !partOn && <Btn key="del" perm={pp(['sales', 'post'])} icon={<Truck size={16} />} disabled={busy} data-testid="so-deliver" onClick={() => deliver()}>{dels.length ? 'Deliver and invoice the rest' : 'Deliver and invoice together'}</Btn>,
+      ]} rest={[
+        /* 10 Dec: a confirmed order can still be changed (items added, changed or removed) until something goes out or is invoiced */
+        server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && !!flow && flow.lines.every(l => !l.delivered && !l.toInvoice) && can('sales', 'create') && <Btn key="amend" icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Change order</Btn>,
+        flow && toInvoiceDelivered && canInvoice && !invEdit && <Btn key="inv-edit" icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice-edit" onClick={() => setInvEdit(true)}>Invoice with changes</Btn>,
+        invs.length === 1 && !canInvoice && <Btn key="open-inv" icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'invoice', id: invs[0].id })} data-testid="so-open-invoice">Open invoice {invs[0].no}</Btn>,
+      ]} after={[
+        out.length > 0 && so.status !== 'Cancelled' && <Btn key="pf" icon={<Printer size={16} />} onClick={proforma} data-testid="so-proforma">Proforma invoice</Btn>,
+        so.status !== 'Cancelled' && <Btn key="print" icon={<Printer size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Print order</Btn>,
+      ]} />}>
       <WorkflowBar doctype="so" id={so.id} />
       {server && procDraft && <ProcessBox docType="sales_order" id={so.id} no={so.no} proc={so.proc} next={so.proc?.actions.includes('confirm') ? { label: 'Confirm sales order', run: () => confirmSOOnServer(so.id), done: `Sales order ${so.no} confirmed. Stock is reserved until delivery.` } : undefined} />}
       <FxLine fx={so.fx} total={round2(net * (1 + VAT_RATE))} what="sales order" />

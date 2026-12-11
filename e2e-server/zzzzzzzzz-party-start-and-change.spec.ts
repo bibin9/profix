@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
+/** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
+async function stepInView(page: Page, id: string) {
+  const b = page.getByTestId(id)
+  await expect(b).toHaveCount(1)
+  if (!(await b.isVisible())) await page.getByTestId('foot-more').click()
+  await expect(b).toBeVisible()
+  return b
+}
+
 /* 10 Dec: every document can start without its source, from the supplier's or customer's own screen with the party
    filled in, and a document made from another can be changed (items added, changed, removed) before anything happens
    to it. Supplier screen: purchase order, goods receipt, bill, payment, purchase return. Customer screen: enquiry,
@@ -139,7 +148,7 @@ test('sales: a new sales order copies a quotation, every line editable; then the
   const qd = await api<{ lines: { sku: string; qty: string }[] }>(page, 'GET', `/quotations/${q.id}`)
   expect(qd.lines.map(l => [l.sku, Number(l.qty)])).toEqual([['LED-12', 6], ['LED-18', 2]])
   // the confirmed order: Change order, add an item, change a quantity
-  await expect(drawer(page).getByTestId('so-amend')).toBeVisible()
+  await stepInView(page, 'so-amend')
   await drawer(page).getByTestId('so-amend').click()
   await expect(drawer(page).getByTestId('so-amend-note')).toBeVisible()
   await drawer(page).getByTestId('qty-LED-06').fill('1')

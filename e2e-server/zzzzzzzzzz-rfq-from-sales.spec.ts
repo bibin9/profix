@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
+/** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
+async function stepInView(page: Page, id: string) {
+  const b = page.getByTestId(id)
+  await expect(b).toHaveCount(1)
+  if (!(await b.isVisible())) await page.getByTestId('foot-more').click()
+  await expect(b).toBeVisible()
+  return b
+}
+
 /* Supplier quotes for a trading company (10 Dec). A trading company has no material requests, so a sales order that its
    warehouse cannot cover asks suppliers for quotes itself, and the Low Stock list does the same for items below their
    reorder level. Each opens a side panel filled in with the items; the user stays on the order or the list.
@@ -46,11 +55,12 @@ test('owner: an order Sharjah cannot cover asks suppliers for quotes from the or
   await post(page, '/adjustments', { wh: 'WH-SHJ', reason: 'found', lines: [{ sku: A, qty: 6, unitCost: 20 }, { sku: C, qty: 2, unitCost: 15 }] })
   so1 = await order(page, 'c4', 'WH-SHJ', [{ sku: A, qty: 10 }, { sku: B, qty: 3 }])
   await openOrder(page, so1.docNo)
-  await expect(page.getByTestId('so-rfq')).toBeVisible()
+  await stepInView(page, 'so-rfq')
   await expect(page.getByTestId('so-rfq-hint')).toContainText(`4 × ${A}`)
   await expect(page.getByTestId('so-rfq-hint')).toContainText(`3 × ${B}`)
   await shot(page, 'rfq-so-01-order-short-owner')
 
+  await stepInView(page, 'so-rfq')
   await page.getByTestId('so-rfq').click()
   const panel = page.locator('.drawer').last()
   await expect(panel).toContainText('Request supplier quotes')
@@ -133,6 +143,7 @@ test('a cancelled request brings the button back; an order the warehouse covers 
   so3 = await order(page, 'c2', 'WH-DXB-MAIN', [{ sku: 'LED-12', qty: 1 }])
   await signIn(page, 'arjun') // Finance buys
   await openOrder(page, so2.docNo)
+  await stepInView(page, 'so-rfq')
   await page.getByTestId('so-rfq').click()
   await expect(page.locator('.drawer').last().getByTestId('rfq-new-supplier')).toHaveCount(0) // Finance does not set up suppliers
   await page.locator('.drawer').last().getByTestId('rfq-save').click()
@@ -142,7 +153,7 @@ test('a cancelled request brings the button back; an order the warehouse covers 
   await post(page, `/rfqs/${r.id}/cancel`, {})
   await openOrder(page, so2.docNo)
   await expect(page.getByTestId('so-rfqs')).toContainText('Cancelled')
-  await expect(page.getByTestId('so-rfq')).toBeVisible()
+  await stepInView(page, 'so-rfq')
   await page.getByTestId('so-rfqs').scrollIntoViewIfNeeded()
   await shot(page, 'rfq-so-06-finance-cancelled-asks-again')
 
@@ -223,8 +234,8 @@ test('phone: the order and the side panel fit at 390 wide', async ({ page }) => 
   await signIn(page, 'layla')
   const s = await order(page, 'c4', 'WH-SHJ', [{ sku: B, qty: 2 }])
   await openOrder(page, s.docNo)
+  await stepInView(page, 'so-rfq')
   await page.getByTestId('so-rfq').scrollIntoViewIfNeeded()
-  await expect(page.getByTestId('so-rfq')).toBeVisible()
   await page.getByTestId('so-rfq').click()
   await expect(page.locator('.drawer').last()).toContainText('Request supplier quotes')
   const w = await page.evaluate(() => document.documentElement.scrollWidth)
