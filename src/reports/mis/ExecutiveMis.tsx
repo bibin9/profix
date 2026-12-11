@@ -40,7 +40,8 @@ const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); retu
 const DEFS: [string, string][] = [
   ['Net sales', 'Sales (revenue) accounts in the general ledger for the period, after discounts and returns, excluding VAT.'],
   ['Cost of goods sold', 'Cost-of-sales accounts in the ledger: the cost posted when goods left stock, with stock adjustments and price differences.'],
-  ['Gross profit and margin', 'Net sales less cost of goods sold. Margin = gross profit ÷ net sales; changes are in percentage points (pp).'],
+  ['Gross profit and margin', 'Net sales of invoice lines with a posted cost, less that cost: the same figure as Home and Profitability & Margins. Margin = gross profit ÷ those net sales; changes are in percentage points (pp). Sales whose goods have not left stock yet have no cost, so they are left out and shown under the card.'],
+  ['Gross profit (ledger)', 'Sales accounts less cost-of-sales accounts in the general ledger. It counts sales that have no cost posted yet in full, so it can be higher than gross profit; operating and net profit start from it.'],
   ['Operating expenses', 'Expense accounts that are not cost of sales.'],
   ['Operating profit', 'Gross profit less operating expenses.'],
   ['Net profit', 'Operating profit plus other (non-trading) income. Interest, depreciation and tax are not separated because accounts are not tagged for them.'],
@@ -87,6 +88,8 @@ export function ExecutiveMis() {
   const byBranch = useMemo(() => groupBy(lines, l => l.branchId, l => l.branch), [lines])
   const byCategory = useMemo(() => groupBy(lines, l => l.category || 'Not set'), [lines])
   const lineTotal = useMemo(() => total(lines), [lines])
+  // gross profit and margin: the one shared calculation (costed invoice lines), as Home and Profitability show them
+  const prevLineTotal = useMemo(() => (cmp ? total(filterLines(facts, { from: cmp.from, to: cmp.to, branch })) : null), [facts, cmp?.from, cmp?.to, branch]) // eslint-disable-line react-hooks/exhaustive-deps
   const belowCost = lines.filter(l => l.kind === 'sale' && l.gp != null && l.gp < -0.005)
   const uncosted = lines.filter(l => l.cost == null)
 
@@ -131,18 +134,23 @@ export function ExecutiveMis() {
 
   const gm = marginOf({ gp: pl.gross, costedNet: pl.revenue })
   const prevGm = prev ? marginOf({ gp: prev.gross, costedNet: prev.revenue }) : null
+  const lineGm = marginOf(lineTotal), prevLineGm = prevLineTotal && prevLineTotal.lines > 0 ? marginOf(prevLineTotal) : null
+  const hasLines = lineTotal.lines > 0, prevHasLines = !!prevLineTotal && prevLineTotal.lines > 0
   const opProfit = round2(pl.gross - pl.op), prevOp = prev ? round2(prev.gross - prev.op) : null
   const P = (v: number) => (posted ? v : null)
   const Q = (v: number | undefined | null) => (prevPosted && v != null ? v : undefined)
-  const steps = [{ name: t('Net sales'), value: pl.revenue, total: true }, { name: t('Cost of goods sold'), value: -pl.cost }, { name: t('Gross profit'), value: pl.gross, total: true },
+  const steps = [{ name: t('Net sales'), value: pl.revenue, total: true }, { name: t('Cost of goods sold'), value: -pl.cost }, { name: t('Gross profit (ledger)'), value: pl.gross, total: true },
     { name: t('Operating expenses'), value: -pl.op }, { name: t('Operating profit'), value: opProfit, total: true }, ...(SERVER || pl.otherTotal ? [{ name: t('Other income'), value: pl.otherTotal }] : []), { name: t('Net profit'), value: pl.net, total: true }]
 
   // the summary table: every figure on the page with its basis, for the table view and export
   const rows: Row[] = [
     { _id: 'rev', section: 'Period', name: 'Net sales', amount: P(pl.revenue), prev: Q(prev?.revenue) },
     { _id: 'cogs', section: 'Period', name: 'Cost of goods sold', amount: P(pl.cost), prev: Q(prev?.cost) },
-    { _id: 'gp', section: 'Period', name: 'Gross profit', amount: P(pl.gross), prev: Q(prev?.gross) },
-    { _id: 'gm', section: 'Period', name: 'Gross margin', amount: posted ? gm : null, prev: Q(prevGm), isPct: true },
+    { _id: 'gp', section: 'Period', name: 'Gross profit (ledger)', amount: P(pl.gross), prev: Q(prev?.gross) },
+    { _id: 'gm', section: 'Period', name: 'Gross margin (ledger)', amount: posted ? gm : null, prev: Q(prevGm), isPct: true },
+    { _id: 'gp-lines', section: 'Period', name: 'Gross profit (costed invoice lines)', amount: hasLines ? lineTotal.gp : null, prev: prevHasLines ? prevLineTotal!.gp : undefined },
+    { _id: 'gm-lines', section: 'Period', name: 'Gross margin (costed invoice lines)', amount: hasLines ? lineGm : null, prev: prevHasLines ? prevLineGm : undefined, isPct: true },
+    { _id: 'uncosted', section: 'Period', name: 'Sales not costed yet', amount: lineTotal.uncostedNet },
     { _id: 'opex', section: 'Period', name: 'Operating expenses', amount: P(pl.op), prev: Q(prev?.op) },
     { _id: 'op', section: 'Period', name: 'Operating profit', amount: P(opProfit), prev: Q(prevOp) },
     ...(SERVER || pl.otherTotal ? [{ _id: 'oth', section: 'Period', name: 'Other income', amount: P(pl.otherTotal), prev: Q(prev?.otherTotal) }] : []),
@@ -221,8 +229,10 @@ export function ExecutiveMis() {
       <div className="mis-metrics" data-testid="exec-period">
         <Metric label="Net sales" value={P(pl.revenue)} prev={Q(prev?.revenue)} tone="blue" icon={<ShoppingCart size={15} />} tip="Sales accounts in the ledger, after discounts and returns, excluding VAT." missing="No postings in the period." testid="exec-net-sales" rich />
         <Metric label="Cost of goods sold" value={P(pl.cost)} prev={Q(prev?.cost)} fav="down" tone="violet" missing="No postings in the period." testid="exec-cogs" rich />
-        <Metric label="Gross profit" value={P(pl.gross)} prev={Q(prev?.gross)} tone="teal" icon={<TrendingUp size={15} />} missing="No postings in the period." testid="exec-gp" rich />
-        <Metric label="Gross margin" kind="pct" value={posted ? gm : null} prev={Q(prevGm)} tone="teal" missing={posted ? 'No sales, so a margin cannot be worked out.' : 'No postings in the period.'} testid="exec-gm" />
+        <Metric label="Gross profit" value={hasLines ? lineTotal.gp : null} prev={prevHasLines ? prevLineTotal!.gp : undefined} tone="teal" icon={<TrendingUp size={15} />} missing="No invoiced sales in the period."
+          tip="Net sales of invoice lines with a posted cost, less that cost. The same figure as Home and Profitability & Margins."
+          note={hasLines && lineTotal.uncostedNet > 0.005 ? <span data-testid="exec-gp-reconcile">{money(lineTotal.uncostedNet)} {t('of sales has no cost yet and is left out')} · {t('ledger')} {money(pl.gross)}</span> : undefined} testid="exec-gp" rich />
+        <Metric label="Gross margin" kind="pct" value={hasLines ? lineGm : null} prev={prevHasLines ? prevLineGm : undefined} tone="teal" tip="Gross profit ÷ net sales of costed invoice lines." missing={hasLines ? 'No costed sales, so a margin cannot be worked out.' : 'No invoiced sales in the period.'} testid="exec-gm" />
         <Metric label="Operating expenses" value={P(pl.op)} prev={Q(prev?.op)} fav="down" tone="amber" missing="No postings in the period." testid="exec-opex" />
         <Metric label="Operating profit" value={P(opProfit)} prev={Q(prevOp)} tone="navy" missing="No postings in the period." testid="exec-op" />
         <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <>{t('Net margin')} {pct(pl.net / pl.revenue)}</> : undefined} testid="exec-net" rich />
@@ -239,9 +249,9 @@ export function ExecutiveMis() {
 
       <div className="mis-grid">
         <ChartPanel wide title="Monthly trend" question="Net sales, gross profit and net profit from the ledger; months with no postings are left blank." testid="exec-trend"
-          legend={[{ color: MEASURE.net, label: 'Net sales' }, { color: MEASURE.gp, label: 'Gross profit' }, { color: MEASURE.cost, label: 'Net profit' }, { color: MEASURE.prior, label: 'Gross margin %', dashed: true }]}
-          table={{ head: ['Month', 'Net sales', 'Gross profit', 'Net profit', 'Gross margin'], rows: trend.map(m => [m.name, m.revenue == null ? t('Not available') : money(m.revenue), m.gp == null ? '—' : money(m.gp), m.net == null ? '—' : money(m.net), m.revenue == null ? '—' : pct(m.margin)]), numeric: [false, true, true, true, true] }}>
-          <TrendChart data={trend} series={[{ key: 'revenue', label: 'Net sales', color: MEASURE.net }, { key: 'gp', label: 'Gross profit', color: MEASURE.gp }, { key: 'net', label: 'Net profit', color: MEASURE.cost }, { key: 'margin', label: 'Gross margin %', color: MEASURE.prior, dashed: true, fmt: 'pct', right: true }]} />
+          legend={[{ color: MEASURE.net, label: 'Net sales' }, { color: MEASURE.gp, label: 'Gross profit (ledger)' }, { color: MEASURE.cost, label: 'Net profit' }, { color: MEASURE.prior, label: 'Gross margin %', dashed: true }]}
+          table={{ head: ['Month', 'Net sales', 'Gross profit (ledger)', 'Net profit', 'Gross margin (ledger)'], rows: trend.map(m => [m.name, m.revenue == null ? t('Not available') : money(m.revenue), m.gp == null ? '—' : money(m.gp), m.net == null ? '—' : money(m.net), m.revenue == null ? '—' : pct(m.margin)]), numeric: [false, true, true, true, true] }}>
+          <TrendChart data={trend} series={[{ key: 'revenue', label: 'Net sales', color: MEASURE.net }, { key: 'gp', label: 'Gross profit (ledger)', color: MEASURE.gp }, { key: 'net', label: 'Net profit', color: MEASURE.cost }, { key: 'margin', label: 'Gross margin %', color: MEASURE.prior, dashed: true, fmt: 'pct', right: true }]} />
         </ChartPanel>
         <ChartPanel title="From sales to net profit" question="Where the period's sales went." testid="exec-waterfall"
           table={{ head: ['Step', 'Amount'], rows: steps.map(s => [s.name, money(s.value)]), numeric: [false, true] }}>
@@ -266,7 +276,7 @@ export function ExecutiveMis() {
             onPick={() => openMisView('category', { p: { ...p } })} />
         </ChartPanel>}
       </div>
-      {lineTotal.uncostedLines > 0 && <Notice>{lineTotal.uncostedLines} {t('invoice lines worth')} {money(lineTotal.uncostedNet)} {t('are not costed yet, so the branch margins above leave them out. The ledger figures include only what has been posted.')}</Notice>}
+      {lineTotal.uncostedLines > 0 && <Notice>{lineTotal.uncostedLines} {t('invoice lines worth')} {money(lineTotal.uncostedNet)} {t('are not costed yet, so gross profit, gross margin and the branch margins leave them out. The ledger counts them in full, which is why gross profit (ledger) is higher.')}</Notice>}
 
       <section className="mis-panel mis-exceptions" data-testid="exec-exceptions">
         <div className="mis-panel-head"><div><h2><AlertTriangle size={16} aria-hidden /> {t('Needs attention')}</h2><p className="mis-question">{t('Counted on the end date, or in the period for invoice lines.')}</p></div></div>

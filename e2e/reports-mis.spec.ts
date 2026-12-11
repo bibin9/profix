@@ -82,6 +82,9 @@ test('Executive MIS: period and balances, comparison, charts with a table, drill
   const cell = async (name: string) => money(await page.getByTestId('exec-table').locator('tbody tr', { hasText: new RegExp(`^${name}`) }).first().locator('td').nth(2).innerText())
   const ns = await cell('PeriodNet sales'), cogs = await cell('PeriodCost of goods sold'), gp = await cell('PeriodGross profit')
   expect(Math.abs(ns - cogs - gp)).toBeLessThan(0.02)
+  // problem 1 (UX review 11 Dec): the ledger figure is labelled as such, and the card shows the shared costed-lines figure
+  await expect(page.getByTestId('exec-table')).toContainText('Gross profit (ledger)')
+  await expect(page.getByTestId('exec-table')).toContainText('Gross profit (costed invoice lines)')
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot(page, 'mis-10-executive-top')
   await page.getByTestId('exec-trend').scrollIntoViewIfNeeded()

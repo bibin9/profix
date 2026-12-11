@@ -16,7 +16,7 @@
 import type { Index } from '../../lib/engine'
 import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
 import { addDays, daysBetween, round2 } from '../../lib/util'
-import { comparePeriod, monthsBetween, presets, profitLines, type ProfitLine } from '../mis/profit'
+import { comparePeriod, marginOf, monthsBetween, presets, profitLines, total, type ProfitLine } from '../mis/profit'
 
 /* ---------- periods ---------- */
 export type HomePeriod = '30d' | 'mtd' | 'last-month' | 'qtd' | 'ytd' | '90d' | '12m'
@@ -73,15 +73,13 @@ export function select(lines: ProfitLine[], sel: Selection | null, skip?: SelDim
 /* ---------- totals ---------- */
 export interface Totals { net: number; costedNet: number; cost: number; gp: number; margin: number | null; uncostedNet: number; uncostedLines: number; invoices: number; returnsNet: number; qty: number }
 export function totals(lines: ProfitLine[]): Totals {
-  let net = 0, costedNet = 0, cost = 0, uncostedNet = 0, uncostedLines = 0, returnsNet = 0, qty = 0
+  // money figures come from the one shared calculation (mis/profit.ts total and marginOf), so Home, Executive MIS and
+  // Profitability can never disagree on gross profit or margin (UX review 11 Dec, problem 1)
+  const a = total(lines)
+  let qty = 0
   const inv = new Set<string>()
-  for (const l of lines) {
-    net += l.net; qty += l.kind === 'return' ? -Math.abs(l.qty) : l.qty
-    if (l.kind === 'return') returnsNet += l.net; else inv.add(l.invoiceId)
-    if (l.cost == null) { uncostedNet += l.net; uncostedLines++ } else { costedNet += l.net; cost += l.cost }
-  }
-  const gp = costedNet - cost
-  return { net: round2(net), costedNet: round2(costedNet), cost: round2(cost), gp: round2(gp), margin: costedNet > 0.005 ? gp / costedNet : null, uncostedNet: round2(uncostedNet), uncostedLines, invoices: inv.size, returnsNet: round2(returnsNet), qty: round2(qty) }
+  for (const l of lines) { qty += l.kind === 'return' ? -Math.abs(l.qty) : l.qty; if (l.kind !== 'return') inv.add(l.invoiceId) }
+  return { net: a.net, costedNet: a.costedNet, cost: a.cost, gp: a.gp, margin: marginOf(a), uncostedNet: a.uncostedNet, uncostedLines: a.uncostedLines, invoices: inv.size, returnsNet: a.returnsNet, qty: round2(qty) }
 }
 export const changeOf = (cur: number, prev: number | null | undefined): number | null => (prev == null || Math.abs(prev) < 0.005 ? null : (cur - prev) / Math.abs(prev))
 
