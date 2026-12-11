@@ -84,7 +84,7 @@ test('Executive MIS: period and balances, comparison, charts with a table, drill
   expect(Math.abs(ns - cogs - gp)).toBeLessThan(0.02)
   // problem 1 (UX review 11 Dec): the ledger figure is labelled as such, and the card shows the shared costed-lines figure
   await expect(page.getByTestId('exec-table')).toContainText('Gross profit (ledger)')
-  await expect(page.getByTestId('exec-table')).toContainText('Gross profit (costed invoice lines)')
+  await expect(page.getByTestId('exec-table')).toContainText('Gross profit on costed sales')
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot(page, 'mis-10-executive-top')
   await page.getByTestId('exec-trend').scrollIntoViewIfNeeded()

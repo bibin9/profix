@@ -19,6 +19,8 @@ import { fmtFx } from '../lib/currency'
 import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check, Banknote } from 'lucide-react'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
+import { transferValue } from '../lib/moneyfigures'
+import { poSteps } from '../lib/postatus'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
@@ -324,6 +326,7 @@ export function TransferView({ id }: { id: string }) {
   const may = (a: string) => !server || !!t.actions?.includes(a)
   const canReceive = (t.status === 'In Transit' || t.status === 'Partially Received') && may('receive')
   const units = t.lines.reduce((a, l) => a + l.qty, 0), outUnits = t.dispatch ? t.lines.reduce((a, l) => a + l.qty - l.received, 0) : 0
+  const posted = transferValue(t, idx.data.movements)
   const recQty = (sku: string, out: number) => rec[sku] ?? out
   const openLedger = () => {
     setReportState('ledger', s => ({ ...s, filters: { ...defaultFilters(), from: addDays(t.date, -1) < addDays(today(), -29) ? addDays(t.date, -1) : addDays(today(), -29), sku: t.lines.length === 1 ? t.lines[0].sku : 'all' }, viewId: null }))
@@ -342,7 +345,11 @@ export function TransferView({ id }: { id: string }) {
           <AsideRow label="Lines">{t.lines.length}</AsideRow>
           <AsideRow label="Units">{fmtQty(units)}</AsideRow>
           <AsideRow label="Still in transit">{t.dispatch ? fmtQty(outUnits) : '—'}</AsideRow>
-          <AsideRow label="Value at cost">{fmtAED(t.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, today()), 0))}</AsideRow>
+          {/* the posted figures, so the card agrees with the journals to the fils (UAT 11 Dec); a draft has posted nothing yet */}
+          {posted ? <>
+            <AsideRow label={tx('Value sent')}><span data-testid="transfer-value-sent">{fmtAED(posted.sent)}</span></AsideRow>
+            {t.status !== 'In Transit' && <AsideRow label={t.status === 'Received' ? tx('Value received') : tx('Received so far')}><span data-testid="transfer-value-received">{fmtAED(posted.received)}</span></AsideRow>}
+          </> : <AsideRow label={tx('Value at cost (estimate)')}>{fmtAED(t.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, today()), 0))}</AsideRow>}
           {t.note && <AsideRow label="Reason">{t.note}</AsideRow>}
         </AsideBlock>
         {/* the document's own steps; the History section below is the audit trail, so the two no longer share a name (problem 29) */}
@@ -470,10 +477,21 @@ export function POView({ id }: { id: string }) {
   const overdue = canReceive && po.expected < today()
   // goods received and not all sent back yet: only then can more go back
   const canReturn = returnable(idx.data, po.id).some(r => r.left > 0)
+  const ord = po.lines.reduce((a, l) => a + l.qty, 0), rcv = po.lines.reduce((a, l) => a + l.received, 0)
+  // on the server each goods receipt is shown as posted, with its own number and date (UAT retest R02)
+  const grns = po.grns ?? po.receipts
+  // the steps follow what has come in, so Partly received is not shown before any goods arrive (review 11 Dec)
+  const steps = poSteps(po, grns.length)
+  // review 11 Dec, item 7, kept inside the one purchase stepper: under its Receipt step, how far the goods have come in
+  const receiptProgress = po.cancelled ? undefined : <span className="ds-from po-progress" data-testid="po-receipt-progress">
+    <span className={`ds-${steps.partly}`} data-testid="po-step-partly">{steps.partly === 'done' ? '✓ ' : ''}{tx('Partly received')}{steps.partly === 'done' && <> · {steps.oneDelivery ? tx('In one delivery') : grns.length ? fmtDate(grns[0].date) : ''}</>}</span>
+    {' · '}
+    <span className={`ds-${steps.fully}`} data-testid="po-step-fully">{steps.fully === 'done' ? '✓ ' : ''}{tx('Fully received')}: {po.status === 'Received' && grns.length ? fmtDate(grns.at(-1)!.date) : `${fmtQty(rcv)} of ${fmtQty(ord)} units`}</span>
+  </span>
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), the same on the order, its receipts and its bills
-      head={<PurchaseChain here="po" poId={po.id} testid="po-steps" />}
+      head={<PurchaseChain here="po" poId={po.id} testid="po-steps" receiptExtra={receiptProgress} />}
       aside={<>
         <PartyBlock title="Supplier" id={po.supplierId} type="suppliers" />
         <AsideBlock title="Delivery">

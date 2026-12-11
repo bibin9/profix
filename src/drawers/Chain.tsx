@@ -83,9 +83,11 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
 }
 
 /** Order → Receipt → Bill → Payment, from a purchase order, a goods receipt or a bill. */
-export function PurchaseChain({ here, poId, receiptId, billId, testid, billable }: { here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string
+export function PurchaseChain({ here, poId, receiptId, billId, testid, billable, receiptExtra }: { here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string
   /** a goods receipt's own lines still to bill (server) */
-  billable?: boolean }) {
+  billable?: boolean
+  /** a line under the Receipt step: on the purchase order, how far its goods have come in (Partly received, Fully received) */
+  receiptExtra?: ReactNode }) {
   const { idx, openDrawer } = useApp()
   const d = idx.data
   const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
@@ -109,7 +111,7 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable 
   const bill1 = bills.length === 1 ? bills[0] : undefined
   const steps: Step[] = [
     toStep(co, { testid: 'chain-order', here: here === 'po', ...(po ? { onClick: open({ kind: 'po', id: po.id }) } : {}) }),
-    toStep(cr, { testid: 'chain-receipt', here: here === 'receipt', ...(rec1 && here !== 'receipt' ? { onClick: open({ kind: 'grn', id: rec1.id }) } : {}) }),
+    toStep(cr, { testid: 'chain-receipt', here: here === 'receipt', ...(receiptExtra ? { extra: receiptExtra } : {}), ...(rec1 && here !== 'receipt' ? { onClick: open({ kind: 'grn', id: rec1.id }) } : {}) }),
     toStep(cb, { testid: 'chain-bill', here: here === 'bill', ...(bill1 && here !== 'bill' ? { onClick: open({ kind: 'bill', id: bill1.id }) } : {}) }),
     toStep(cp, { testid: 'chain-payment' }),
   ]

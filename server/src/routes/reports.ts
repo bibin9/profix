@@ -119,8 +119,8 @@ export async function reportRoutes(app: FastifyInstance) {
 
 /** The VAT 201 figures for a period (shared by the report and by filing). */
 export async function vatReturnData(tx: Tx, companyId: string, from: string, to: string) {
-  const sales = (await tx.query<{ city: string; kind: string; net: string; vat: string }>(
-    `SELECT b.city, t.kind, sum(x.net) AS net, sum(x.vat) AS vat FROM (
+  const sales = (await tx.query<{ branch: string; branch_name: string; city: string; kind: string; net: string; vat: string }>(
+    `SELECT b.id AS branch, b.name AS branch_name, b.city, t.kind, sum(x.net) AS net, sum(x.vat) AS vat FROM (
        SELECT v.branch_id, l.tax_code, l.net, l.vat FROM sales_invoice v JOIN sales_invoice_line l ON l.company_id=v.company_id AND l.invoice_id=v.id
         WHERE v.company_id=$1 AND v.doc_date BETWEEN $2 AND $3 AND NOT v.opening
        UNION ALL
@@ -136,7 +136,7 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
        -- inter-company charges with VAT (sister companies with their own TRNs) are standard-rated supplies
        SELECT c.branch_id, 'SR', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='out' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
        JOIN branch b ON b.company_id=$1 AND b.id=x.branch_id JOIN tax_code t ON t.company_id=$1 AND t.code=x.tax_code
-     GROUP BY b.city, t.kind`, [companyId, from, to])).rows
+     GROUP BY b.id, b.name, b.city, t.kind ORDER BY b.name`, [companyId, from, to])).rows
   const buys = (await tx.query<{ kind: string; net: string; vat: string }>(
     `SELECT kind, sum(net) AS net, sum(vat) AS vat FROM (
        SELECT t.kind, l.net, l.vat FROM purchase_bill b JOIN purchase_bill_line l ON l.company_id=b.company_id AND l.bill_id=b.id
@@ -163,16 +163,22 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
        SELECT 'standard', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
       GROUP BY kind`, [companyId, from, to])).rows
   const box = () => ({ amount: D(0), vat: D(0) })
-  const em = new Map(EMIRATES.map(([code, name]) => [code, { code, name, ...box() }]))
-  const unknown = { code: '', name: 'Emirate not known', ...box() }
+  // each emirate also keeps what each of its branches sold, so the return can show that Dubai's box 1 is every branch in
+  // Dubai, not one branch (UAT 11 Dec: box 1b Dubai 147.40 beside Home's Dubai branch sales 134.40)
+  type Em = { code: string; name: string; amount: Decimal; vat: Decimal; branches: Map<string, { id: string; name: string; amount: Decimal; vat: Decimal }> }
+  const em = new Map<string, Em>(EMIRATES.map(([code, name]) => [code, { code, name, ...box(), branches: new Map() }]))
+  const unknown: Em = { code: '', name: 'Emirate not known', ...box(), branches: new Map() }
   const zero = box(), exempt = box(), rcOut = box(), exp = box(), rcIn = box()
   const warnings: string[] = []
   for (const r of sales) {
     if (r.kind === 'standard') {
       const e = emirateOf(r.city)
       const t = e ? em.get(e[0])! : unknown
-      if (!e) warnings.push(`A branch in "${r.city || 'no city'}" has standard-rated sales: set its city to an emirate.`)
+      const w = `A branch in "${r.city || 'no city'}" has standard-rated sales: set its city to an emirate.`
+      if (!e && !warnings.includes(w)) warnings.push(w)
       t.amount = t.amount.plus(r.net); t.vat = t.vat.plus(r.vat)
+      const br = t.branches.get(r.branch) ?? { id: r.branch, name: r.branch_name, ...box() }
+      br.amount = br.amount.plus(r.net); br.vat = br.vat.plus(r.vat); t.branches.set(r.branch, br)
     } else if (r.kind === 'zero') zero.amount = zero.amount.plus(r.net)
     else if (r.kind === 'exempt') exempt.amount = exempt.amount.plus(r.net)
   }
@@ -197,7 +203,8 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
   const due = outVat.minus(inVat)
   return {
     from, to,
-    box1: box1.map(x => ({ emirate: x.code, name: x.name, amount: f2(x.amount), vat: f2(x.vat) })),
+    box1: box1.map(x => ({ emirate: x.code, name: x.name, amount: f2(x.amount), vat: f2(x.vat),
+      branches: [...x.branches.values()].map(b => ({ id: b.id, name: b.name, amount: f2(b.amount), vat: f2(b.vat) })) })),
     box2: { amount: '0.00', vat: '0.00', note: 'Tourist refund scheme: not used.' },
     box3: out(rcOut), box4: { amount: f2(zero.amount) }, box5: { amount: f2(exempt.amount) },
     box6: { amount: '0.00', vat: '0.00', note: 'Imports through UAE customs are in box 3 as reverse charge.' }, box7: { amount: '0.00', vat: '0.00' },
