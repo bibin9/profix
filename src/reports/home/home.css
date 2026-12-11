@@ -360,3 +360,18 @@ html.dark .hk.hk-tilting::before { background: radial-gradient(260px circle at v
 .hk-soft.hk-is-zero .hk-value { color: #5B6678; }
 html.dark .hd .hk-soft.hk-is-loss .hk-value { color: #FF9C8F; }
 html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }
+
+/* UX review 11 Dec, problem 12: on a phone the header is one short band and the KPIs come first, then search */
+@media (max-width: 640px) {
+  .hd { display: flex; flex-direction: column; }
+  .hd > * { min-width: 0; }
+  .hd .hd-head { order: 1; padding: 10px 12px; gap: 6px 10px; margin-bottom: 10px; }
+  .hd .hd-title { font-size: 1.1em; margin: 0; }
+  .hd .hd-context { font-size: .82em; gap: 4px 8px; }
+  .hd .hd-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .hd .hd-quick, .hd .hd-customize { flex: 0 0 auto; min-height: 34px; padding: 6px 12px; }
+  .hd .hd-editbar { order: 2; }
+  .hd .home-sec:has(> [data-testid='home-kpis']) { order: 3; }
+  .hd .home-search-wrap { order: 4; margin-bottom: 12px; }
+  .hd > :not(.hd-head):not(.hd-editbar):not(.home-search-wrap):not(.home-sec:has(> [data-testid='home-kpis'])) { order: 5; }
+}

@@ -491,6 +491,38 @@ test('UX review 11 Dec, problem 10: Report builder is listed once; header icons 
   await shot(page, 'ux10-header-labels')
 })
 
+test('UX review 11 Dec, problem 12: on a phone an invoice is a compact row, More shows the rest; Home puts the KPIs first', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/sales/invoices')
+  const row = page.locator('.dt-rowcards tbody tr').first()
+  await expect(row.locator('td[data-card="title"]')).toBeVisible()
+  await expect(row.locator('td[data-card="status"]')).toBeVisible()
+  await expect(row.locator('td[data-card="party"]')).toBeVisible()
+  await expect(row.locator('td[data-card="amount"]')).toBeVisible()
+  // the other columns wait behind More, and every one is there with its name when it is opened (UX-012 kept)
+  await expect(row.locator('td[data-card="more"]').first()).toBeHidden()
+  const short = (await row.boundingBox())!.height
+  expect(short).toBeLessThan(110)
+  await shot(page, 'ux12-invoices-compact')
+  await row.getByTestId('card-more').click()
+  await expect(row.locator('td[data-card="more"]').first()).toBeVisible()
+  await expect(row.getByTestId('card-more')).toHaveText('Less')
+  await shot(page, 'ux12-invoices-more')
+  // the row still opens the invoice
+  await row.locator('td[data-card="title"]').click()
+  await expect(page.locator('.drawer').last()).toBeVisible()
+  // Home: a short header, then the KPIs, then the search
+  await page.goto('/#/reports/home')
+  const kpis = page.getByTestId('home-kpis')
+  await expect(kpis).toBeVisible()
+  const head = await page.locator('.hd-head').boundingBox()
+  expect(head!.height).toBeLessThan(260)
+  const search = page.locator('.home-search-wrap')
+  if (await search.count()) expect((await kpis.boundingBox())!.y).toBeLessThan((await search.boundingBox())!.y)
+  await shot(page, 'ux12-home-phone')
+})
+
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')
