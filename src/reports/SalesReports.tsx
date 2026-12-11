@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Printer, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { tCount } from '../lib/i18n'
 import { DataTable, toCsv } from '../components/DataTable'
 import { Btn, PageHeader } from '../components/ui'
 import { cx, downloadText, today } from '../lib/util'
@@ -91,7 +92,7 @@ export function SalesReportsPage() {
             {isSales && <>{text('salesman', 'Salesman', 'salesman')}{text('item', 'Item name', 'item')}{text('department', 'Department', 'department')}{text('category', 'Category', 'category')}{text('brand', 'Brand', 'brand')}</>}
           </div>
           <div className="chips"><span className="chip">{def.name}</span><span className="chip">{period}</span>
-            <span className="chips-count" data-testid="sr-count">{out.rows.length} {out.rows.length === 1 ? 'line' : 'lines'}{out.groups ? ` in ${out.groups.length} groups` : ''}</span></div>
+            <span className="chips-count" data-testid="sr-count">{tCount(out.rows.length, 'line', 'lines')}{out.groups ? ` in ${out.groups.length} groups` : ''}</span></div>
           {!monthWise && <ReportViz rows={out.rows} fields={sourceById(spec.source)?.fields ?? []} dateField={sourceById(spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}
           <div className="card table-card" data-testid="sr-table">
             <DataTable tools cols={table.cols} rows={table.rows} caption={def.name} highlight={table.bold}

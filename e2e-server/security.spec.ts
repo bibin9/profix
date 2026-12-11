@@ -41,9 +41,9 @@ test('a user who may only manage users: the starting password must be changed fi
   // the Users screen offers only what the server will accept
   await page.goto('/#/settings/users')
   await expect(page.getByTestId('users-table')).toBeVisible()
-  await expect(page.getByRole('combobox', { name: `Role for Nadia Rahman ${tag}` })).toBeDisabled()
-  await expect(page.getByRole('combobox', { name: 'Role for Layla Haddad' })).toBeDisabled()
-  await expect(page.getByRole('checkbox', { name: 'Active Layla Haddad' })).toBeDisabled()
+  // retest 11 Dec: a row the server would refuse to change has no Edit at all (her own, and an Owner's)
+  await expect(page.getByRole('button', { name: `Edit Nadia Rahman ${tag}` })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit Layla Haddad' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Add user' }).click()
   const opts = await page.getByTestId('user-add-role').locator('option').allTextContents()
   expect(opts).toContain('User admin')

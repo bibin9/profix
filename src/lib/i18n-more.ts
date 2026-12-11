@@ -2749,6 +2749,18 @@ export const MORE_AR: Record<string, string> = {
   'up': 'ارتفاع',
   'vs previous': 'مقارنة بالسابق',
   'warehouse': 'مستودع',
+  // UAT retest: buttons and panels
+  'Not applicable': 'غير منطبق',
+  'Not delivered on a delivery note: a service or non-stock item': 'لا يُسلَّم بإذن تسليم: خدمة أو صنف غير مخزني',
+  'Not received yet': 'لم يُستلم بعد',
+  '{n} units to come': '{n} وحدة قادمة',
+  '{n} units to bill': '{n} وحدة للفوترة من المورد',
+  '{amount} paid': 'دُفع {amount}',
+  'This payment takes {account} below zero': 'هذه الدفعة تجعل رصيد {account} أقل من الصفر',
+  'Balance now': 'الرصيد الآن',
+  'After this payment': 'بعد هذه الدفعة',
+  'Pay it anyway: the account goes overdrawn': 'ادفع على أي حال: سيصبح الحساب مكشوفًا',
+  'Or pay from another account, or lower the amount.': 'أو ادفع من حساب آخر، أو خفّض المبلغ.',
   // four charts (12 Dec): sales and gross margin, last six months, on Home
   'Sales and gross margin, last 6 months': 'المبيعات وهامش الربح الإجمالي، آخر 6 أشهر',
   'Net sales by month as columns, with the gross margin % for each month under them.': 'صافي المبيعات لكل شهر كأعمدة، وتحتها نسبة هامش الربح الإجمالي لكل شهر.',

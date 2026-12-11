@@ -1,4 +1,4 @@
-import { t as tr } from '../lib/i18n'
+import { t as tr, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { Plus, Users, Wallet, IdCard, CalendarDays, Check, X, Play, AlertTriangle, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -34,7 +34,7 @@ export function Employees() {
   const payroll = emps.reduce((s, e) => s + fixedPay(e), 0)
   return (
     <div>
-      <PageHeader title="Employees" subtitle={<span className="muted">{emps.length} people across {new Set(emps.map(e => e.branchId)).size} branches.</span>}
+      <PageHeader title="Employees" subtitle={<span className="muted">{tf('{n} people across {b} branches.', { n: emps.length, b: new Set(emps.map(e => e.branchId)).size })}</span>}
         actions={<>{can('settings', 'view') && <Btn perm={['hr', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, 'employees')} data-testid="emp-import">Import employees</Btn>}
           <Btn perm={['hr', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'leave-new' })}>New leave request</Btn></>} />
       <div className="kpis kpis-4">

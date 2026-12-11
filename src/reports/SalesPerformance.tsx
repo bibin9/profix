@@ -1,4 +1,4 @@
-import { isRtl } from '../lib/i18n'
+import { isRtl, t } from '../lib/i18n'
 /* Sales Performance: targets and achievement, who sold the most, which region and area the revenue came from and
    which salesman led there, what each type of customer buys, and how the customer base is moving. Each tab opens in
    the report builder for anyone who wants to cut it another way. */
@@ -327,7 +327,7 @@ function Matrix({ title, rows, cols, testid, leader, share, actions }: { title: 
     <div className="card sp-matrix" data-testid={testid}>
       <div className="card-head"><h3>{title}</h3>{actions}</div>
       <div className="sp-scroll"><table>
-        <thead><tr><th />{cols.map(c => <th key={c}>{c === UNTAGGED ? 'Not tagged' : c}</th>)}<th>Total</th></tr></thead>
+        <thead><tr><th />{cols.map(c => <th key={c}>{c === UNTAGGED ? t('Not tagged') : c}</th>)}<th>Total</th></tr></thead>
         <tbody>{rows.map(r => {
           const best = Math.max(...cols.map(c => r.cells[c] ?? 0))
           return <tr key={r.key}><th>{r.key}</th>{cols.map(c => { const v = r.cells[c] ?? 0

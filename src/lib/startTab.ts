@@ -21,3 +21,13 @@ export function useStartTab<T extends string>(initial: T, tabs: readonly T[], co
   if (picked === null && auto === null && tabs.some(t => count(t) > 0)) setAuto(startTab(initial, tabs, count))
   return [picked ?? auto ?? initial, setPicked] as const
 }
+
+/** The tab that shows every record. */
+export const ALL_TAB = 'All'
+/**
+ * Whether a list should offer "Show all" (retest review 11 Dec): the chosen tab has no records and the list has an All tab
+ * to go back to. A list with nothing at all shows its own first-use empty state instead (firstUse in ListPage).
+ */
+export function offerShowAll(value: string, options: readonly string[], rowsShown: number): boolean {
+  return rowsShown === 0 && value !== ALL_TAB && options.includes(ALL_TAB)
+}

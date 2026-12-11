@@ -4,6 +4,7 @@ import { DocStepper, type Step } from '../components/ui'
 import { salesChain, purchaseChain, transferChain, type ChainStep, type SalesFacts } from '../lib/chain'
 import { deliveriesOf, invoiceBalance, quoteExpired, soToInvoice } from '../lib/engine'
 import { billBalance, unbilledReceipts } from '../lib/accounting'
+import { poUnitsLeft, uniqueById } from '../lib/docFacts'
 import { invoiceStatus } from '../lib/selling'
 import { cx, fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { t, tf, tStatus } from '../lib/i18n'
@@ -24,7 +25,9 @@ export function ChainBox({ steps, testid, hint, hintTestid }: { steps: Step[]; t
 // the line under a step is made of parts joined by ' · ' (a document number, a state); each part is translated on its own,
 // and a part with an amount, a date or a count in it keeps the value as it is and translates the words around it (UAT 11 Dec, Arabic)
 const PART_TEMPLATES: [RegExp, string, string][] = [[/^(.+) open$/, '{amount} open', 'amount'], [/^(.+) to refund$/, '{amount} to refund', 'amount'],
-  [/^due (.+)$/, 'due {date}', 'date'], [/^Expected (.+)$/, 'Expected {date}', 'date'], [/^(.+) units on the way$/, '{n} units on the way', 'n']]
+  [/^due (.+)$/, 'due {date}', 'date'], [/^Expected (.+)$/, 'Expected {date}', 'date'], [/^(.+) units on the way$/, '{n} units on the way', 'n'],
+  // UAT retest: what is paid and what is still to come in or to bill, the amount and count kept as they are
+  [/^(.*\d.*) paid$/, '{amount} paid', 'amount'], [/^(.+) units to come$/, '{n} units to come', 'n'], [/^(.+) units to bill$/, '{n} units to bill', 'n']]
 const tPart = (x: string) => {
   for (const [re, tpl, key] of PART_TEMPLATES) { const m = re.exec(x); if (m) return tf(tpl, { [key]: m[1] }) }
   return tStatus(x)
@@ -55,7 +58,7 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
   const { inv, so, q, e } = saleOf(d, { enquiryId, quoteId, soId, invoiceId })
   const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
   const dels = so ? so.serverDeliveries ?? deliveriesOf(so) : []
-  const invs = so ? d.invoices.filter(i => i.soId === so.id || i.id === so.invoiceId || dels.some(x => x.invoiceId === i.id)) : inv ? [inv] : []
+  const invs = uniqueById(so ? d.invoices.filter(i => i.soId === so.id || i.id === so.invoiceId || dels.some(x => x.invoiceId === i.id)) : inv ? [inv] : [])
   const flow = server ? so?.serverFlow : undefined
   const quoteStatus = q ? (quoteExpired(q) ? 'Expired' : q.status) : ''
   const orderFacts = so ? { no: so.no, held: so.status === 'On credit hold', draft: so.status === 'Draft' || so.status === 'Awaiting approval' ? so.status : undefined, cancelled: so.status === 'Cancelled' } : undefined
@@ -73,7 +76,7 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
     invoices: here === 'invoice' && inv && !so ? [inv.no] : invs.map(i => i.no), toInvoice,
     balance: payDocs.reduce((s, i) => s + invoiceBalance(i), 0), paid: payDocs.reduce((s, i) => s + i.paid, 0),
     noCharge: payDocs.length > 0 && payDocs.every(i => invoiceStatus(i) === 'No charge'),
-    due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, ownPayment: here === 'invoice', money: fmtAED,
+    due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, ownPayment: here === 'invoice', ownInvoice: here === 'invoice', money: fmtAED,
   }
   const [cq, co, cd, ci, cp] = salesChain(facts)
   const inv1 = inv ?? (invs.length === 1 ? invs[0] : undefined)
@@ -103,7 +106,10 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   const po = d.pos.find(p => p.id === (poId ?? bill?.poId ?? grn?.poId))
   const recs = po ? (po.grns ?? po.receipts).map(r => ({ id: r.id, no: r.no })) : grn ? [{ id: grn.id, no: grn.no }] : bill?.receiptNo ? [{ id: bill.receiptIds[0] ?? '', no: bill.receiptNo }] : []
   const bills = po ? d.bills.filter(b => b.poId === po.id) : grn ? d.bills.filter(b => b.receiptIds.includes(grn.id)) : bill ? [bill] : []
-  const toReceive = !!po && !po.cancelled && po.status !== 'Received'
+  // UAT retest (3d, 4): what is still to come and to bill is counted from the order's lines, so a step never says "more to come"
+  // or "more to bill" when nothing is left, and says how many units when something is
+  const u = po ? poUnitsLeft(d, po) : undefined
+  const toReceive = !!po && !po.cancelled && po.status !== 'Received' && (u?.toCome ?? 0) > 0.0001
   const toBill = po ? unbilledReceipts(d, po.id).length > 0 || (toReceive && po.status !== 'Awaiting approval') : !!billable
   const payDocs = here === 'bill' && bill ? [bill] : bills
   const balance = payDocs.reduce((s, b) => s + billBalance(b), 0), paid = payDocs.reduce((s, b) => s + b.paid, 0)
@@ -111,8 +117,9 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   const noOrder = po ? undefined : grn || src === 'receipt' ? 'receipt' as const : src === 'goods' || src === 'mixed' ? 'goods' as const : 'expense' as const
   const [co, cr, cb, cp] = purchaseChain({
     order: po ? { no: po.no, date: fmtDate(po.date), expected: fmtDate(po.expected), awaitingApproval: po.status === 'Awaiting approval' && !!po.approvalId, draft: po.status === 'Awaiting approval' && !po.approvalId, cancelled: !!po.cancelled } : undefined,
-    noOrder, receipts: recs.map(r => r.no), toReceive, bills: bills.map(b => b.no), toBill,
+    noOrder, receipts: here === 'bill' && bill?.receiptNo ? [bill.receiptNo] : recs.map(r => r.no), toReceive, bills: here === 'bill' && bill ? [bill.no] : bills.map(b => b.no), toBill,
     balance, paid, due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, money: fmtAED,
+    unitsToCome: u?.toCome, unitsToBill: u ? u.unbilled + (toReceive && po!.status !== 'Awaiting approval' ? u.toCome : 0) : undefined, qty: fmtQty, ownBill: here === 'bill',
   })
   const rec1 = recs.length === 1 && d.grns?.some(g => g.id === recs[0].id) ? recs[0] : undefined
   const bill1 = bills.length === 1 ? bills[0] : undefined
