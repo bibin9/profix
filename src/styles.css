@@ -2985,3 +2985,9 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .sum-spark { display: block; margin-top: 4px; line-height: 0; }
 .sum-spark .spark { width: 72px; height: 22px; }
 .tr-route-qty { display: flex; justify-content: space-between; max-width: 420px; font-size: 12px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* users and roles: initials in a circle coloured by role (graphics review 11 Dec) */
+.user-cell { display: flex; align-items: center; gap: 8px; }
+.user-cell .avatar { width: 28px; height: 28px; font-size: 11px; flex: none; font-weight: 700; }
+.role-dot.role-navy { background: var(--navy); } .role-dot.role-blue { background: var(--blue); } .role-dot.role-teal { background: var(--teal); }
+.role-dot.role-amber { background: var(--amber); } .role-dot.role-violet { background: #7c3aed; } .role-dot.role-green { background: var(--green); } .role-dot.role-gray { background: var(--muted); }
