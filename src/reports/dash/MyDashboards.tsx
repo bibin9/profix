@@ -7,7 +7,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, Res
 import { ArrowDown, ArrowUp, BarChart3, Check, CircleDot, ExternalLink, Filter, Hash, LayoutDashboard, List, Lock, MousePointerClick, Pencil, PieChart as PieIcon, Plus, Table2, Trash2, TrendingUp, X } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { ls } from '../../lib/tenants'
-import { t } from '../../lib/i18n'
+import { t, isRtl } from '../../lib/i18n'
 import { cx, fmtQty, today } from '../../lib/util'
 import { chartAnim } from '../../lib/motion'
 import { Btn, Modal, PageHeader } from '../../components/ui'
@@ -220,8 +220,8 @@ function WidgetBody({ w, m, r, pick, picked = null, asTable }: { w: Widget; m: M
           onClick={pick ? (e: { activeIndex?: number | string | null }) => { const d = e?.activeIndex != null ? r.data[Number(e.activeIndex)] : undefined; if (d) pick(d.name, d.key) } : undefined}>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--w-chart)" stopOpacity={0.45} /><stop offset="1" stopColor="var(--w-chart)" stopOpacity={0.04} /></linearGradient></defs>
           <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
-          <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={10} />
-          <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={m.kind === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} width={44} tickLine={false} axisLine={false} />
+          <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={10} />
+          <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={m.kind === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} width={44} tickLine={false} axisLine={false} />
           <Tooltip formatter={tip} />
           {picked && r.data.some(d => d.key === picked) && <ReferenceLine x={r.data.find(d => d.key === picked)!.name} stroke="var(--w-chart)" strokeWidth={2} strokeDasharray="4 3" />}
           <Area type="monotone" dataKey="value" stroke="var(--w-chart)" strokeWidth={2.5} fill={`url(#${gid})`} dot={r.data.length <= 14 ? { r: 3, fill: 'var(--w-chart)' } : false} isAnimationActive={chartAnim()} />
@@ -233,8 +233,8 @@ function WidgetBody({ w, m, r, pick, picked = null, asTable }: { w: Widget; m: M
       <ResponsiveContainer width="100%" height={Math.max(140, r.data.length * 26 + 16)}>
         <BarChart data={r.data} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="var(--w-chart)" stopOpacity={0.6} /><stop offset="1" stopColor="var(--w-chart)" stopOpacity={1} /></linearGradient></defs>
-          <XAxis type="number" hide domain={[(d: number) => Math.min(0, d), 'dataMax']} />
-          <YAxis type="category" dataKey="name" width={w.size === 's' ? 90 : 130} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s), w.size === 's' ? 13 : 20)} tickLine={false} axisLine={false} />
+          <XAxis reversed={isRtl()} type="number" hide domain={[(d: number) => Math.min(0, d), 'dataMax']} />
+          <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={w.size === 's' ? 90 : 130} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s), w.size === 's' ? 13 : 20)} tickLine={false} axisLine={false} />
           <Tooltip formatter={tip} cursor={{ fillOpacity: 0.08 }} />
           <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} isAnimationActive={chartAnim()} cursor={pick ? 'pointer' : undefined}
             onClick={pick ? (d: { name?: string }) => { if (d?.name != null) pick(String(d.name)) } : undefined}>

@@ -2876,3 +2876,11 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .save-bar > span { margin-inline-end: auto; font-weight: 600; }
 .unsaved-dot { color: var(--amber, #b45309); font-weight: 700; }
 .pick-list { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Arabic screens (review, Arabic section): a line still in English keeps its own direction, so its full stop stays at
+   the end and "30 days" does not read "days 30"; it still sits on the right like the Arabic around it. */
+html[dir="rtl"] p, html[dir="rtl"] li, html[dir="rtl"] dd, html[dir="rtl"] .hint, html[dir="rtl"] .muted.small,
+html[dir="rtl"] .drawer-sub, html[dir="rtl"] .kv dd { unicode-bidi: plaintext; text-align: right; }
+html[dir="rtl"] .dt td:not(.num) { unicode-bidi: plaintext; text-align: right; }
+/* figures, dates and document numbers stay in one piece inside Arabic text */
+html[dir="rtl"] .num, html[dir="rtl"] bdi, html[dir="rtl"] .doc-no { unicode-bidi: isolate; }

@@ -1,3 +1,4 @@
+import { tStatus } from '../lib/i18n'
 import { useState } from 'react'
 import { MessageCircle, PlugZap, ScrollText, FileText, Users, Send, CheckCheck, AlertTriangle, Smartphone, Cloud, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -142,7 +143,7 @@ function Messages() {
   const cust = (id?: string) => d.customers.find(c => c.id === id)?.name ?? ''
   if (!(d.waMessages ?? []).length) return <EmptyState title="No WhatsApp messages yet">Open an invoice and click WhatsApp to send the first one.</EmptyState>
   return <>
-    <div className="toolbar slim"><div className="seg">{['All', 'Invoice', 'Quotation', 'Statement', 'Payment reminder', 'Failed'].map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)} data-testid={`wa-filter-${k.split(' ')[0].toLowerCase()}`}>{k}</button>)}</div></div>
+    <div className="toolbar slim"><div className="seg">{['All', 'Invoice', 'Quotation', 'Statement', 'Payment reminder', 'Failed'].map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)} data-testid={`wa-filter-${k.split(' ')[0].toLowerCase()}`}>{tStatus(k)}</button>)}</div></div>
     <div className="card table-card" data-testid="wa-messages"><DataTable compact onRowClick={r => setOpen(String(r._id))} highlight={r => r._id === open} empty="Nothing here."
       rows={list.map(m => ({ _id: m.id, at: waTime(m.at), kind: WA_KIND_LABEL[m.kind], doc: m.docNo ?? '', cust: cust(m.customerId), to: showNumber(m.to), via: m.via === 'cloud' ? 'Cloud API' : 'Manual', status: m.status, by: d.users.find(u => u.id === m.by)?.name ?? '' }))}
       cols={[{ key: 'at', label: 'Time' }, { key: 'kind', label: 'Type' }, { key: 'doc', label: 'Document' }, { key: 'cust', label: 'Customer' }, { key: 'to', label: 'To' }, { key: 'via', label: 'Sent by' },

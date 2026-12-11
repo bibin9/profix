@@ -19,7 +19,7 @@ import { TONE_COLOR, toneOf } from './rx/palette'
 import { RxPie } from './rx/RxPie'
 import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
-import { t as tr } from '../lib/i18n'
+import { t as tr, isRtl } from '../lib/i18n'
 
 export function useReportFilters(id: string): [Filters, ReportState] {
   const { reportState, prefs } = useApp()
@@ -181,8 +181,8 @@ export function ReportView({ id }: { id: string }) {
                 <BarChart data={chart.data} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
                   <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} interval={0} tickFormatter={(v: string) => v.length > 16 ? v.slice(0, 15) + '…' : v} />
-                  <YAxis tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
+                  <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} interval={0} tickFormatter={(v: string) => v.length > 16 ? v.slice(0, 15) + '…' : v} />
+                  <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity']} cursor={{ fill: '#f0f4f8' }} />
                   <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} isAnimationActive={chartAnim()} animationDuration={750}
                     onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey}: ${name}` } }) }}>

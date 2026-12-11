@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import { DashEmbed } from '../lib/dashEmbed'
-import { t as tr } from '../lib/i18n'
+import { t as tr, isRtl } from '../lib/i18n'
 import { chartAnim } from '../lib/motion'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
@@ -66,7 +66,7 @@ export function FinanceDash() {
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={m.buckets} margin={{ top: 6, right: 8, left: 4, bottom: 0 }} onClick={() => goReport('receivables-aging')}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
-              <XAxis dataKey="name" tick={AXIS} /><YAxis tick={AXIS} tickFormatter={fmtAxis} width={74} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={AXIS} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={AXIS} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={v => [fmtAED(Number(v)), 'Balance']} cursor={{ fill: '#eef3f7' }} />
               <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750}>{m.buckets.map((b, i) => <Cell key={b.name} fill={tones[i]} />)}</Bar>
             </BarChart>
@@ -77,7 +77,7 @@ export function FinanceDash() {
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={m.cats} layout="vertical" margin={{ top: 6, right: 16, left: 8, bottom: 0 }} onClick={() => goReport('sales-margin', { from: addDays(t, -(catDays - 1)), to: t })}>
               <CartesianGrid horizontal={false} stroke="#e6eaf0" />
-              <XAxis type="number" tick={AXIS} tickFormatter={fmtAxis} /><YAxis type="category" dataKey="name" tick={{ fontSize: 13, fill: '#1a202c' }} width={96} />
+              <XAxis reversed={isRtl()} type="number" tick={AXIS} tickFormatter={fmtAxis} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={{ fontSize: 13, fill: '#1a202c' }} width={96} />
               <Tooltip formatter={(v, _n, p) => [`${fmtAED(Number(v))} · ${((p?.payload?.pct ?? 0) * 100).toFixed(1)}% margin`, 'Gross profit']} cursor={{ fill: '#eef3f7' }} />
               <Bar dataKey="margin" fill={chart.accent} radius={[0, 6, 6, 0]} maxBarSize={30} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
             </BarChart>
@@ -141,7 +141,7 @@ export function SalesDash() {
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={m.stages} margin={{ top: 6, right: 8, left: 4, bottom: 0 }} onClick={pipe}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
-              <XAxis dataKey="name" tick={AXIS} /><YAxis tick={AXIS} tickFormatter={fmtAxis} width={74} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={AXIS} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={AXIS} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={(v, _n, p) => [`${fmtAED(Number(v))} · ${p?.payload?.count} deals`, 'Value']} cursor={{ fill: '#eef3f7' }} />
               <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750}>{m.stages.map((s, i) => <Cell key={s.name} fill={colors[i]} />)}</Bar>
             </BarChart>
@@ -275,7 +275,7 @@ export function HRDash() {
           <div className="card-head"><h3>{tr('Headcount by department')}</h3></div>
           <ResponsiveContainer width="100%" height={230}>
             <BarChart data={byDept} layout="vertical" margin={{ left: 8, right: 16 }}>
-              <CartesianGrid horizontal={false} stroke="var(--line-2)" /><XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} /><YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 12 }} />
+              <CartesianGrid horizontal={false} stroke="var(--line-2)" /><XAxis reversed={isRtl()} type="number" allowDecimals={false} tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={110} tick={{ fontSize: 12 }} />
               <Tooltip /><Bar dataKey="value" name="People" fill={chart.accent} radius={[0, 6, 6, 0]} maxBarSize={24} isAnimationActive={chartAnim()} animationDuration={750} />
             </BarChart>
           </ResponsiveContainer>

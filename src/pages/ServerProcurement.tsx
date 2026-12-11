@@ -1,3 +1,4 @@
+import { tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -81,7 +82,7 @@ export function ServerMaterialRequestsPage() {
           <History docId={mr.id} kind="material_request" />
         </div>
       </Section>}
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="mr-list"><DataTable tools rows={shown.map(m => ({ _id: m.id, no: m.docNo, date: m.date, needed: m.neededBy, wh: m.whName, purpose: m.purpose, lines: m.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', '), by: m.requestedByName ?? '', status: m.status }))}
         onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No material requests here."
         cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lines', label: 'Items' }, { key: 'by', label: 'Requested by' },
@@ -160,7 +161,7 @@ export function ServerSupplierQuotesPage() {
           <History docId={rfq.id} kind="rfq" />
         </div>
       </Section>}
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Awarded', 'Cancelled', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Awarded', 'Cancelled', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="rfq-list"><DataTable tools rows={shown.map(r => { const b = r.suppliers.find(s => s.supplierId === r.best)
         return { _id: r.id, no: r.docNo, date: r.date, due: r.dueDate, wh: r.whName, items: r.lines.length, quoted: `${new Set(r.offers.map(o => o.supplierId)).size} of ${r.supplierIds.length}`, best: b?.name ?? '', bestTotal: n(b?.total), awarded: r.suppliers.find(s => s.supplierId === r.awardSupplier)?.name ?? '', status: r.status } })}
         onRowClick={r => { setOpen(String(r._id)); setForm(null); setPick(''); setReason('') }} empty="No requests for quotation here."

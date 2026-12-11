@@ -1,3 +1,4 @@
+import { isRtl } from '../lib/i18n'
 /* Sales Performance: targets and achievement, who sold the most, which region and area the revenue came from and
    which salesman led there, what each type of customer buys, and how the customer base is moving. Each tab opens in
    the report builder for anyone who wants to cut it another way. */
@@ -111,7 +112,7 @@ export function SalesPerformancePage() {
         <div className="card chart-card"><div className="card-head"><h3>Target and achieved, {monthLabel(month)}</h3></div>
           <ResponsiveContainer width="100%" height={250}>
             <ComposedChart data={targets} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke="var(--line)" /><XAxis dataKey="name" tick={{ fontSize: 12 }} /><YAxis tickFormatter={ax} tick={{ fontSize: 12 }} width={52} />
+              <CartesianGrid vertical={false} stroke="var(--line)" /><XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={ax} tick={{ fontSize: 12 }} width={52} />
               <Tooltip formatter={(v) => fmtAED(Number(v))} /><Legend />
               <Bar dataKey="target" name="Target" fill={TONE_COLOR.amber} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />
               <Bar dataKey="actual" name="Achieved" fill={TONE_COLOR.blue} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />
@@ -153,7 +154,7 @@ export function SalesPerformancePage() {
       <div className="card chart-card"><div className="card-head"><h3>Net sales by salesman</h3><span className="muted small">{periodText}</span></div>
         <ResponsiveContainer width="100%" height={Math.max(180, leaders.length * 46)}>
           <BarChart data={leaders.filter(r => r.net > 0 && r.id !== UNTAGGED)} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
-            <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 12 }} />
+            <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis reversed={isRtl()} type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={140} tick={{ fontSize: 12 }} />
             <Tooltip formatter={(v) => fmtAED(Number(v))} />
             <Bar dataKey="net" name="Net sales" fill={TONE_COLOR.blue} radius={[0, 6, 6, 0]} maxBarSize={26} isAnimationActive={chartAnim()}>{leaders.filter(r => r.net > 0 && r.id !== UNTAGGED).map((r, i) => <Cell key={r.id} fill={i === 0 ? '#22345C' : TONE_COLOR.blue} />)}</Bar>
             <Bar dataKey="target" name="Target for the period" fill={TONE_COLOR.amber} radius={[0, 6, 6, 0]} maxBarSize={10} isAnimationActive={chartAnim()} /><Legend />
@@ -178,7 +179,7 @@ export function SalesPerformancePage() {
         <div className="card chart-card"><div className="card-head"><h3>Net sales by {level}</h3><span className="muted small">{periodText}</span></div>
           <ResponsiveContainer width="100%" height={Math.max(200, Math.min(areas.length, 12) * 30)}>
             <BarChart data={areas.slice(0, 12)} layout="vertical" margin={{ top: 4, right: 20, left: 8, bottom: 0 }}>
-              <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis type="category" dataKey="key" width={level === 'area' ? 170 : 130} tick={{ fontSize: 12 }} />
+              <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis reversed={isRtl()} type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="key" width={level === 'area' ? 170 : 130} tick={{ fontSize: 12 }} />
               <Tooltip formatter={(v) => fmtAED(Number(v))} />
               {people.map((p, i) => <Bar key={p} dataKey={(r: { salesmen: Record<string, number> }) => r.salesmen[p] ?? 0} name={p} stackId="s" fill={SERIES()[i % 8]} maxBarSize={24} isAnimationActive={chartAnim()} />)}
               <Legend />
@@ -217,7 +218,7 @@ export function SalesPerformancePage() {
         <div className="card chart-card"><div className="card-head"><h3>Net sales by {label.toLowerCase()}</h3><span className="muted small">{periodText}</span></div>
           <ResponsiveContainer width="100%" height={Math.max(200, segs.length * 34)}>
             <BarChart data={segs} layout="vertical" margin={{ top: 4, right: 20, left: 8, bottom: 0 }}>
-              <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis type="category" dataKey="key" width={150} tick={{ fontSize: 12 }} interval={0} />
+              <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis reversed={isRtl()} type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="key" width={150} tick={{ fontSize: 12 }} interval={0} />
               <Tooltip formatter={(v) => fmtAED(Number(v))} />
               <Bar dataKey="net" name="Net sales" radius={[0, 6, 6, 0]} maxBarSize={26} isAnimationActive={chartAnim()}>{segs.map((r, i) => <Cell key={r.key} fill={SERIES()[i % 8]} />)}</Bar>
             </BarChart>

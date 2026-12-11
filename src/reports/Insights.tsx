@@ -1,5 +1,5 @@
 import { AiHighlights } from '../pages/AiTools'
-import { t as tr } from '../lib/i18n'
+import { t as tr, isRtl } from '../lib/i18n'
 import { chartAnim } from '../lib/motion'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
@@ -118,7 +118,7 @@ export function Insights() {
           <ResponsiveContainer width="100%" height={224}>
             <ComposedChart data={m.months} margin={{ top: 6, right: 8, left: 4, bottom: 0 }} onClick={(s: { activeIndex?: number | string | null }) => { const x = s?.activeIndex != null ? m.months[Number(s.activeIndex)] : undefined; if (x) goReport('sales-margin', { from: x.from, to: x.to }) }}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
-              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} /><YAxis tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={(v, n) => [fmtAED(Number(v)), n]} cursor={{ fill: '#eef3f7' }} />
               <Legend wrapperStyle={{ fontSize: 13 }} />
               <Bar dataKey="revenue" name="Sales" fill={chart.dark} radius={[6, 6, 0, 0]} maxBarSize={44} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />

@@ -2,7 +2,7 @@ import { ls, ss } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
-import { t as tr } from '../lib/i18n'
+import { t as tr, tStatus } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BankMatch } from './AiTools'
 import { takeFocus } from '../components/AiBadge'
@@ -317,7 +317,7 @@ export function JournalEntries() {
       <PageHeader title="Journal Entries" subtitle={<span className="muted">Automatic postings from documents plus manual journals. Click a line to open its source.</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'journal-new' })} data-testid="journal-new">New journal entry</Btn>} />
       {bar}
-      <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{tStatus(k)}</button>)}</div>
         <span className="chips-count">{rows.length} lines</span><DensityToggle /></div>
       <div className="card table-card"><DataTable tools cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' }, { key: 'account', label: 'Account' },
         ...(tagged ? [{ key: 'branch', label: 'Branch' }, { key: 'cc', label: 'Cost centre' }] : []),
@@ -382,7 +382,7 @@ export function Bills() {
         {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title="See the goods receipts waiting for a bill"><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></button>
           : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>
-      <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{['Open', 'Overdue', 'Paid', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div>{g.dateBox}<span className="chips-count">{g.count} bills</span><DensityToggle /></div>
+      <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{['Open', 'Overdue', 'Paid', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div>{g.dateBox}<span className="chips-count">{g.count} bills</span><DensityToggle /></div>
       <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={billCols} />{g.pager}</div>
       <DemoScope />
     </div>

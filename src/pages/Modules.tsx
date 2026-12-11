@@ -13,7 +13,7 @@ import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
-import { t } from '../lib/i18n'
+import { t, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf } from '../lib/engine'
@@ -84,7 +84,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
       {summary}
       <div className="toolbar slim">
         {g.searchBox}
-        {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{o}</button>)}</div>}
+        {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{tStatus(o)}</button>)}</div>}
         {g.dateBox}
         <span className="chips-count">{g.count} {t('records')}</span>
         <DensityToggle />

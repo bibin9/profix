@@ -1,3 +1,4 @@
+import { isRtl } from '../../lib/i18n'
 /* Chart wrappers for the MIS screens (Recharts, two-dimensional, zero-based value axes). Loaded with the lazy screens. */
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
 import { chartAnim } from '../../lib/motion'
@@ -53,9 +54,9 @@ export function TrendChart({ data, series, height = 260, thin = 'month' }: { dat
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 22, right: hasRight ? 8 : 16, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
-        <XAxis dataKey="name" tick={axis} />
-        <YAxis yAxisId="l" tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
-        {hasRight && <YAxis yAxisId="r" orientation="right" tick={axis} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={48} />}
+        <XAxis reversed={isRtl()} dataKey="name" tick={axis} />
+        <YAxis orientation={isRtl() ? 'right' : 'left'} yAxisId="l" tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
+        {hasRight && <YAxis yAxisId="r" orientation={isRtl() ? 'left' : 'right'} tick={axis} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={48} />}
         <Tooltip content={<Tip f={f} labels={labels} />} />
         <ReferenceLine yAxisId="l" y={0} stroke={MEASURE.axis} />
         {series.map(s => <Line key={s.key} yAxisId={s.right ? 'r' : 'l'} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={s.dashed ? 2 : 2.5} strokeDasharray={s.dashed ? '6 4' : undefined}
@@ -74,8 +75,8 @@ export function SortedBars({ data, measure = 'aed', color = MEASURE.gp, onPick, 
     <ResponsiveContainer width="100%" height={h}>
       <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 4 }}>
         <CartesianGrid horizontal={false} stroke={MEASURE.grid} />
-        <XAxis type="number" tick={axis} tickFormatter={measure === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} label={measure === 'aed' ? { value: currencyCode(), position: 'insideBottomRight', offset: -2, fontSize: 11, fill: MEASURE.axis } : undefined} height={measure === 'aed' ? 36 : 30} />
-        <YAxis type="category" dataKey="name" tick={axis} width={150} tickFormatter={(v: string) => short(v)} interval={0} />
+        <XAxis reversed={isRtl()} type="number" tick={axis} tickFormatter={measure === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} label={measure === 'aed' ? { value: currencyCode(), position: 'insideBottomRight', offset: -2, fontSize: 11, fill: MEASURE.axis } : undefined} height={measure === 'aed' ? 36 : 30} />
+        <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={axis} width={150} tickFormatter={(v: string) => short(v)} interval={0} />
         <Tooltip content={<Tip f={{ value: measure }} labels={{ value: label }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine x={0} stroke={MEASURE.axis} />
         <Bar dataKey="value" name={label} radius={[0, 5, 5, 0]} maxBarSize={22} cursor={onPick ? 'pointer' : undefined} isAnimationActive={chartAnim()} animationDuration={500}
@@ -94,8 +95,8 @@ export function GroupedBars({ data, series, height = 260 }: { data: Record<strin
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
-        <XAxis dataKey="name" tick={{ ...axis, fontSize: 11 }} interval={0} angle={-25} textAnchor="end" height={64} tickFormatter={(v: string) => short(v, 18)} />
-        <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
+        <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axis, fontSize: 11 }} interval={0} angle={-25} textAnchor="end" height={64} tickFormatter={(v: string) => short(v, 18)} />
+        <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
         <Tooltip content={<Tip f={f} labels={Object.fromEntries(series.map(s => [s.key, s.label]))} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine y={0} stroke={MEASURE.axis} />
         {series.map((s, i) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={34} fillOpacity={i ? 0.85 : 1} isAnimationActive={chartAnim()} animationDuration={500} />)}
@@ -111,8 +112,8 @@ export function Waterfall({ steps, height = 280 }: { steps: { name: string; valu
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
-        <XAxis dataKey="name" tick={<WrapTick width={12} />} interval={0} height={40} />
-        <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]} />
+        <XAxis reversed={isRtl()} dataKey="name" tick={<WrapTick width={12} />} interval={0} height={40} />
+        <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]} />
         <Tooltip content={({ active, payload }) => active && payload?.length ? <div className="mis-tooltip"><b>{String(payload[0].payload.name)}</b><div><span>{payload[0].payload.kind === 'total' ? 'Total' : payload[0].payload.value >= 0 ? 'Adds' : 'Takes away'}</span><span>{money(Number(payload[0].payload.value))}</span></div></div> : null} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine y={0} stroke={MEASURE.axis} />
         {/* each step floats from where the running total stood to where it ends; totals stand on zero */}
@@ -142,8 +143,8 @@ export function MarginScatter({ data, onPick, height = 300 }: { data: { name: st
     <ResponsiveContainer width="100%" height={height}>
       <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
         <CartesianGrid stroke={MEASURE.grid} />
-        <XAxis type="number" dataKey="net" name="Net sales" tick={axis} tickFormatter={axisNum} label={{ value: `Net sales (${currencyCode()})`, position: 'insideBottom', offset: -2, fontSize: 12, fill: MEASURE.axis }} height={38} />
-        <YAxis type="number" dataKey="margin" name="Gross margin" tick={axis} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={52} />
+        <XAxis reversed={isRtl()} type="number" dataKey="net" name="Net sales" tick={axis} tickFormatter={axisNum} label={{ value: `Net sales (${currencyCode()})`, position: 'insideBottom', offset: -2, fontSize: 12, fill: MEASURE.axis }} height={38} />
+        <YAxis orientation={isRtl() ? 'right' : 'left'} type="number" dataKey="margin" name="Gross margin" tick={axis} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={52} />
         <ZAxis type="number" dataKey="gp" range={[40, 360]} />
         <ReferenceLine y={0} stroke={MEASURE.neg} strokeDasharray="4 3" />
         <Tooltip content={({ active, payload }) => active && payload?.length ? <div className="mis-tooltip"><b>{String(payload[0].payload.name)}</b>
@@ -161,8 +162,8 @@ export function BucketBars({ data, height = 220, color = MEASURE.net }: { data: 
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
-        <XAxis dataKey="name" tick={<WrapTick width={9} />} interval={0} height={40} />
-        <YAxis tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
+        <XAxis reversed={isRtl()} dataKey="name" tick={<WrapTick width={9} />} interval={0} height={40} />
+        <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
         <Tooltip content={<Tip f={{ value: 'aed' }} labels={{ value: 'Outstanding' }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <Bar dataKey="value" name="Outstanding" radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={chartAnim()} animationDuration={500}>
           {data.map((d, i) => <Cell key={d.name} fill={color} fillOpacity={0.45 + (0.55 * i) / Math.max(1, data.length - 1)} />)}

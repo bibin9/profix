@@ -1,3 +1,4 @@
+import { tStatus } from '../lib/i18n'
 import { ls } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -170,7 +171,7 @@ export function SalesmanReportsPage() {
         <Kpi label="Overdue on their accounts" value={fmtAEDShort(tot.overdue)} sub="Past due date, still unpaid" tone={tot.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
       <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['Summary', 'By customer', 'By item', 'By month', 'Invoices'] as SmTab[]).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`smr-tab-${o}`}>{o}</button>)}</div>
+        <div className="seg" role="tablist">{(['Summary', 'By customer', 'By item', 'By month', 'Invoices'] as SmTab[]).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`smr-tab-${o}`}>{tStatus(o)}</button>)}</div>
         <label className="tf"><span>Salesman</span><select value={sm} onChange={e => setSm(e.target.value)} data-testid="smr-salesman"><option value="all">All salesmen</option>{salesmenOf(d).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={UNTAGGED}>Not tagged</option></select></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
@@ -308,7 +309,7 @@ export function DamagePage() {
         <Kpi label="Most common" value={(() => { const c = new Map<string, number>(); list.forEach(e => c.set(e.damageType ?? 'Other', (c.get(e.damageType ?? 'Other') ?? 0) + 1)); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—' })()} sub="Reason" tone="blue" icon={<AlertTriangle size={18} />} />
         <Kpi label="Stock count losses" value={fmtAEDShort(-(d.stockEntries ?? []).filter(e => e.purpose === 'Stock Count' && e.date.startsWith(year)).reduce((s, e) => s + Math.min(0, -val(e.id)), 0))} sub="Unexplained shortages (5100)" tone="teal" icon={<ShieldCheck size={18} />} />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['All', ...DAMAGE_TYPES].map(o => <button key={o} role="tab" aria-selected={type === o} className={type === o ? 'on' : ''} onClick={() => setType(o)}>{o}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['All', ...DAMAGE_TYPES].map(o => <button key={o} role="tab" aria-selected={type === o} className={type === o ? 'on' : ''} onClick={() => setType(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No damage written off">Record broken or expired goods with New damage entry.</EmptyState>}
         cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'type', label: 'What happened', render: r => <StatusBadge status={r.type} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'items', label: 'Items' }, { key: 'reason', label: 'Details' }, { key: 'account', label: 'Charged to' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>
     </div>

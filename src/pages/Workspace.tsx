@@ -1,3 +1,4 @@
+import { isRtl } from '../lib/i18n'
 // Module home pages, after ERPNext's "workspaces": shortcuts with live counts, number cards,
 // one trend chart, and link cards for every screen, report and create action of the module.
 import { backOrderRows } from '../lib/backorders'
@@ -221,7 +222,7 @@ export function Workspace({ module: m }: { module: ModuleId }) {
           <div className="card-head"><h3>{ws.chart.title}</h3><span className="small muted">Last 6 months</span></div>
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={ws.chart.data} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}>
-              <CartesianGrid vertical={false} stroke="#e6eaf0" /><XAxis dataKey="name" tick={{ fontSize: 12 }} /><YAxis tickFormatter={fmt} width={70} tick={{ fontSize: 12 }} />
+              <CartesianGrid vertical={false} stroke="#e6eaf0" /><XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmt} width={70} tick={{ fontSize: 12 }} />
               <Tooltip formatter={v => ws.chart.aed ? fmtAED(Number(v)) : String(v)} cursor={{ fill: '#f0f4f8' }} />
               <Bar dataKey="value" fill="var(--teal, #0f766e)" radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={chartAnim()} />
             </BarChart>

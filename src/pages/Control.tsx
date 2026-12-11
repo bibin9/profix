@@ -1,3 +1,4 @@
+import { tStatus } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -173,7 +174,7 @@ export function AssetsPage() {
         <Kpi testid="asset-due" label={`Due for ${month}`} value={String(due.length)} sub={due.length ? fmtAEDShort(due.reduce((s, a) => s + Math.min(monthlyDep(a), depreciationLeft(a)), 0)) : 'Posted'} tone={due.length ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
       <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['Active', 'Disposed', 'All'] as const).map(o => <button key={o} role="tab" aria-selected={show === o} className={show === o ? 'on' : ''} onClick={() => setShow(o)}>{o}</button>)}</div>
+        <div className="seg" role="tablist">{(['Active', 'Disposed', 'All'] as const).map(o => <button key={o} role="tab" aria-selected={show === o} className={show === o ? 'on' : ''} onClick={() => setShow(o)}>{tStatus(o)}</button>)}</div>
         <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="dep-month" /></Field>
         {/* shown only when there is something to post for a month that has ended (full test, 9 Dec) */}
         {due.length > 0 && !(server && monthEnd(month) > today()) && <Btn perm={['finance', 'post']} disabled={busy} onClick={() => server
