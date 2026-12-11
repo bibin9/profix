@@ -4,17 +4,20 @@ import type { ModuleId } from '../../lib/types'
 import { LIBRARY, type LibEntry, type LibTarget } from '../builder'
 import { ss, ls } from '../../lib/tenants'
 
-export type CatId = 'executive' | 'sales' | 'profit' | 'purchasing' | 'inventory' | 'finance' | 'hr' | 'projects'
+/* Seven areas (UAT review 11 Dec, "Reports menu"), named the same in the Reports menu and in these tabs. The ids stay as
+   they were, so saved tabs, favourites and test ids keep working; Projects and operations joined HR as "HR and Projects". */
+export type CatId = 'executive' | 'sales' | 'profit' | 'purchasing' | 'inventory' | 'finance' | 'hr'
 export const CATEGORIES: { id: CatId; label: string; blurb: string; icon: string }[] = [
-  { id: 'executive', label: 'Executive MIS', blurb: 'The company on one page: sales, margin, cash, receivables, payables and stock, with what needs attention.', icon: 'gauge' },
-  { id: 'sales', label: 'Sales and customers', blurb: 'What sold, to whom, by whom and through which channel.', icon: 'cart' },
-  { id: 'profit', label: 'Profitability and margins', blurb: 'Gross profit by product, customer, branch and salesperson, the P&L and margin exceptions.', icon: 'percent' },
-  { id: 'purchasing', label: 'Purchasing and suppliers', blurb: 'Orders, receipts, supplier spend and purchase prices.', icon: 'truck' },
-  { id: 'inventory', label: 'Inventory and warehouses', blurb: 'Stock on hand, value, ageing, movements and shortages.', icon: 'boxes' },
-  { id: 'finance', label: 'Finance and accounts', blurb: 'Ledgers, statements, receivables, payables, VAT and cash.', icon: 'landmark' },
-  { id: 'hr', label: 'HR and payroll', blurb: 'Headcount, attendance, payroll cost and end of service.', icon: 'users' },
-  { id: 'projects', label: 'Projects and operations', blurb: 'Project margin, hours, service calls and production.', icon: 'kanban' },
+  { id: 'executive', label: 'Overview', blurb: 'The company on one page: Executive MIS and the dashboards of each area.', icon: 'gauge' },
+  { id: 'sales', label: 'Sales and customers', blurb: 'What sold, to whom, by whom and through which channel, and the CRM pipeline.', icon: 'cart' },
+  { id: 'profit', label: 'Profit', blurb: 'Gross profit by product, customer, branch and salesperson, the P&L and margin exceptions.', icon: 'percent' },
+  { id: 'purchasing', label: 'Purchasing', blurb: 'Orders, receipts, supplier spend, purchase prices, landed cost and write-offs.', icon: 'truck' },
+  { id: 'inventory', label: 'Stock', blurb: 'Stock on hand, value, ageing, movements and shortages.', icon: 'boxes' },
+  { id: 'finance', label: 'Finance and VAT', blurb: 'Financial statements, ledgers, receivables, payables, VAT and cash.', icon: 'landmark' },
+  { id: 'hr', label: 'HR and Projects', blurb: 'Headcount, attendance, payroll cost and end of service; projects, service calls and production.', icon: 'users' },
 ]
+/** A tab id kept from before (Projects and operations is now part of HR and Projects); anything unknown opens Overview. */
+export const catOf = (v: string | null | undefined): CatId => v === 'projects' ? 'hr' : CATEGORIES.some(c => c.id === v) ? v as CatId : 'executive'
 
 /** What a report needs and whether the books hold it. */
 export type Readiness = 'ready' | 'limited' | 'needs-data'
@@ -25,9 +28,16 @@ export interface HubEntry {
   readiness?: Readiness; needs?: string; keywords?: string
 }
 
-const AREA_CAT: Record<string, CatId> = { Dashboards: 'executive', Accounts: 'finance', Selling: 'sales', Buying: 'purchasing', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'projects', Projects: 'projects' }
+const AREA_CAT: Record<string, CatId> = { Dashboards: 'executive', Accounts: 'finance', Selling: 'sales', Buying: 'purchasing', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'hr', Projects: 'hr' }
+/** Reports that belong to another area than their library area: landed cost is a purchasing question. */
+const CAT_OF_NAME: Record<string, CatId> = { 'Landed Cost Report': 'purchasing' }
+/** Views of Profitability & Margins that answer a purchasing question sit under Purchasing. */
+const MIS_CAT: Record<string, CatId> = { ppv: 'purchasing', landed: 'purchasing', 'write-offs': 'purchasing' }
 /** Existing library reports that answer a profitability question are also listed under Profitability. */
 const ALSO_PROFIT = new Set(['Gross Profit', 'Profit and Loss Statement', 'Profit and Loss by Cost Centre', 'Budget Variance Report', 'Profit Report', 'Sales with Cost', 'Sales Profit Analysis Report', 'Project Summary'])
+/** A report renamed after its id was set keeps its old id, so favourites, recents and links still find it. */
+// Purchase dashboard and Purchase Tracker were Procurement … before the Purchase naming (review 11 Dec, batch 6)
+const OLD_SLUG: Record<string, string> = { 'Salesman by month': 'sales-man-month-wise', 'Purchase dashboard': 'procurement-dashboard', 'Purchase Tracker': 'procurement-tracker' }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 /* The Profitability & Margins hub's own views (see Profitability.tsx), by report family A to I. */
@@ -90,20 +100,77 @@ export const MIS_VIEWS: MisView[] = [
 ]
 export const misView = (id: string) => MIS_VIEWS.find(v => v.id === id)
 
-/** Library reports placed in the eight categories, plus the MIS views. */
+/** Library reports placed in the seven areas, plus the MIS views. */
 export function hubEntries(): HubEntry[] {
   const out: HubEntry[] = [
     { id: 'mis-executive', name: 'Executive MIS', what: 'Sales, margin, profit, cash, receivables, payables and stock on one page, against the previous period.', cat: 'executive', module: 'finance', target: { page: ['reports', 'mis'] }, keywords: 'dashboard kpi summary management' },
     { id: 'mis-profit-hub', name: 'Profitability & Margins', what: 'Every profitability report in one workspace: P&L, branch, item, customer, salesperson, invoice and more.', cat: 'profit', module: 'sales', target: { page: ['reports', 'profitability'] }, keywords: 'gross profit margin markup' },
   ]
-  for (const v of MIS_VIEWS) out.push({ id: `mis-${v.id}`, name: v.name, what: v.what, cat: 'profit', module: v.module, target: { mis: v.id }, readiness: v.readiness, needs: v.needs, keywords: v.family })
+  for (const v of MIS_VIEWS) out.push({ id: `mis-${v.id}`, name: v.name, what: v.what, cat: MIS_CAT[v.id] ?? 'profit', module: v.module, target: { mis: v.id }, readiness: v.readiness, needs: v.needs, keywords: v.family })
   for (const a of LIBRARY) for (const e of a.reports as LibEntry[]) {
-    const cat = /CRM|Pipeline|Opportunity|Forecast/.test(e.name) ? 'sales' : AREA_CAT[a.area] ?? 'executive'
+    const cat = CAT_OF_NAME[e.name] ?? (/CRM|Pipeline|Opportunity|Forecast/.test(e.name) ? 'sales' : AREA_CAT[a.area] ?? 'executive')
     const base = { name: e.name, what: e.what, module: a.module, target: e.target, keywords: `${a.area} ${e.erp ?? ''}`, ...('later' in e.target ? { readiness: 'needs-data' as const, needs: e.target.later } : {}) }
-    out.push({ id: `lib-${slug(a.area)}-${slug(e.name)}`, cat, ...base })
+    out.push({ id: `lib-${slug(a.area)}-${OLD_SLUG[e.name] ?? slug(e.name)}`, cat, ...base })
     if (ALSO_PROFIT.has(e.name)) out.push({ id: `lib-profit-${slug(e.name)}`, cat: 'profit', ...base })
   }
   return out
+}
+
+/* ---------- one heading per subject, so near-duplicates sit together (UAT review 11 Dec) ---------- */
+const SUBJECTS: Partial<Record<CatId, [RegExp, string][]>> = {
+  sales: [
+    [/CRM|Pipeline|Opportunit|Forecast|Enquir|Quotation/, 'Enquiries, quotations and pipeline'],
+    [/Sales ?Man|Salesman|Sales Person|Target/i, 'Sales by salesman'],
+    [/Pending SO|Order Analysis|Delivery Note|Returns/, 'Orders, deliveries and returns'],
+    [/Customer|Business Type/, 'Sales by customer'],
+    [/Item|Category|Brand|Group|Department|Division/, 'Sales by item'],
+    [/Region|Area|Territory/, 'Sales by region'],
+    [/Month|Date|Trend/, 'Sales by period'],
+    [/Cash|Credit Card|Credit Sales|Transaction Mode/, 'Sales by payment type'],
+    [/Profit|Cost/, 'Sales profit'],
+    [/./, 'Sales overview'],
+  ],
+  finance: [
+    [/VAT|E-Invoicing|FTA|Tax/, 'VAT and tax'],
+    [/Financial Statements|Trial Balance|Profit and Loss|Balance Sheet|Cash Flow|Budget|Gross Profit/, 'Statements and profit and loss'],
+    [/Receivable|Customer|Statement of Account|Monthly Ageing/, 'Customers and receivables'],
+    [/Payable|Supplier|Payment Entries/, 'Suppliers and payables'],
+    [/Asset|Depreciation/, 'Fixed assets'],
+    [/Register/, 'Sales and purchase registers'],
+    [/Cheque|Bank/, 'Bank and cheques'],
+    [/./, 'Ledgers'],
+  ],
+  purchasing: [[/Price|Landed|Write-off|Rates/i, 'Prices and costs'], [/Supplier/, 'Suppliers'], [/./, 'Orders and receipts']],
+  executive: [[/Executive|My dashboard/, 'Company and your own'], [/./, 'Dashboards by area']],
+}
+/** The heading a report is listed under in its tab ('' when the tab has no headings). */
+export function subjectOf(e: HubEntry): string {
+  if (e.cat === 'profit') {
+    if ('mis' in e.target) { const v = misView(e.target.mis); return v ? v.family.replace(/^[A-Z] · /, '') : '' }
+    if (e.id === 'mis-profit-hub') return 'Company financial performance'
+    return /Loss|Budget/.test(e.name) ? 'Company financial performance' : /Project/.test(e.name) ? 'Projects and services' : 'Transaction profitability'
+  }
+  if (e.cat === 'hr') return e.module === 'hr' ? 'HR and payroll' : e.module === 'manufacturing' ? 'Production' : 'Projects'
+  const rules = SUBJECTS[e.cat]
+  return rules?.find(([re]) => re.test(e.name))?.[1] ?? ''
+}
+/** A report that cannot show figures until something is set up. */
+export const needsSetup = (e: HubEntry) => e.readiness === 'needs-data' || 'later' in e.target
+/** A tab's reports in sections: each subject together, in the order it first appears; reports that need setup last. */
+export function hubSections(list: HubEntry[]): { subject: string; entries: HubEntry[] }[] {
+  const out: { subject: string; entries: HubEntry[] }[] = []
+  const add = (subject: string, e: HubEntry) => { const s = out.find(x => x.subject === subject); if (s) s.entries.push(e); else out.push({ subject, entries: [e] }) }
+  for (const e of list) if (!needsSetup(e)) add(subjectOf(e), e)
+  for (const e of list) if (needsSetup(e)) add(NEEDS_SETUP, e)
+  return out
+}
+export const NEEDS_SETUP = 'Needs setup'
+
+/* ---------- the Library tab to open (the Reports menu's "More in this area") ---------- */
+export const HUB_CAT = 'qanat.reportHubCat'
+export function setLibraryTab(cat: CatId) {
+  try { sessionStorage.setItem(HUB_CAT, cat) } catch { /* ignore */ }
+  window.dispatchEvent(new CustomEvent('qanat-hub-cat', { detail: cat }))
 }
 
 /* ---------- favourites and recently opened (per user, per company, in this browser) ---------- */

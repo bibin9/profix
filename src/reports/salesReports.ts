@@ -57,7 +57,7 @@ export const SALES_REPORTS: SalesReportDef[] = [
   { id: 'pending-enquiry', name: 'Pending Enquiry List', area: 'Profit and analysis', what: 'Open enquiries not yet quoted.', fixed: true,
     spec: { source: 'enquiries', columns: ['no', 'date', 'customer', 'subject', 'owner', 'value', 'status'], conds: [{ field: 'status', op: '=', value: 'Open' }], groupBy: '', chart: 'none', sort: { key: 'date', dir: 'asc' } } },
 
-  { id: 'mw-salesman', name: 'Sales Man Month Wise', area: 'Month wise', what: 'Each salesman\'s sales by month.', fixed: true, spec: MW('salesman') },
+  { id: 'mw-salesman', name: 'Salesman by month', area: 'Month wise', what: 'Each salesman\'s sales by month.', fixed: true, spec: MW('salesman') },
   { id: 'mw-customer', name: 'Customer Month Wise', area: 'Month wise', what: 'Each customer\'s sales by month.', fixed: true, spec: MW('customer') },
   { id: 'mw-sales', name: 'Sales Month Wise', area: 'Month wise', what: 'Total sales by month.', fixed: true, spec: MW('') },
   { id: 'mw-item-qty', name: 'Item Month Wise (Qty)', area: 'Month wise', what: 'Quantity sold of each item by month.', fixed: true, spec: MW('item', 'qty') },

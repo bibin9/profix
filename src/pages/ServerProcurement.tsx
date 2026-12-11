@@ -18,6 +18,7 @@ import { CurrencySelect } from '../components/CurrencySelect'
 import { MasterSelect } from '../components/MasterSelect'
 import { takeFocusRfq } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
+import { useStartTab } from '../lib/startTab'
 
 /* Functionality list item 5 on the server: material requests, supplier quotes, letters of credit and supplier
    scorecards. Each list opens its document in a panel on the same screen; each button shows only when the server
@@ -32,11 +33,12 @@ const SupplierChips = ({ value, onChange, testid }: { value: string[]; onChange:
 }
 
 /* ---------------- material requests ---------------- */
+const MR_TABS = ['Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All']
+const RFQ_TABS = ['Open', 'Awarded', 'Cancelled', 'All']
 export function ServerMaterialRequestsPage() {
   const { idx, busy, serverAct, prefs } = useApp()
   const whs = useWhs()
   const [data, setData] = useState<{ rows: SMaterialRequest[]; canCreate: boolean } | null>(null)
-  const [tab, setTab] = useState('Open')
   const [open, setOpen] = useState<string | null>(null)
   const [form, setForm] = useState<{ wh: string; neededBy: string; purpose: string; lines: EditLine[] } | null>(null)
   const [note, setNote] = useState('')
@@ -45,7 +47,10 @@ export function ServerMaterialRequestsPage() {
   useEffect(() => { void reload() }, [idx.data])
   const rows = data?.rows ?? []
   const isOpen = (s: string) => ['Awaiting approval', 'Approved', 'Partly fulfilled'].includes(s)
-  const shown = rows.filter(m => tab === 'All' || (tab === 'Open' ? isOpen(m.status) : m.status === tab))
+  const inTab = (tb: string, s: string) => tb === 'All' || (tb === 'Open' ? isOpen(s) : s === tb)
+  // opens on Open, or on the first tab with requests when Open is empty (UAT review 11 Dec)
+  const [tab, setTab] = useStartTab('Open', MR_TABS, tb => rows.filter(m => inTab(tb, m.status)).length)
+  const shown = rows.filter(m => inTab(tab, m.status))
   const mr = rows.find(m => m.id === open)
   const done = (r: SMaterialRequest | undefined) => { if (r) { void reload(); setNote('') } }
   const save = () => form && void serverAct(() => createMrOnServer({ wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }), r => `${r.docNo} sent for approval.`)
@@ -82,7 +87,7 @@ export function ServerMaterialRequestsPage() {
           <History docId={mr.id} kind="material_request" />
         </div>
       </Section>}
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{MR_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="mr-list"><DataTable tools rows={shown.map(m => ({ _id: m.id, no: m.docNo, date: m.date, needed: m.neededBy, wh: m.whName, purpose: m.purpose, lines: m.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', '), by: m.requestedByName ?? '', status: m.status }))}
         onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No material requests here."
         cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lines', label: 'Items' }, { key: 'by', label: 'Requested by' },
@@ -109,7 +114,6 @@ export function ServerSupplierQuotesPage() {
   const [data, setData] = useState<{ rows: SRfq[]; canCreate: boolean } | null>(null)
   const [cards, setCards] = useState<SScorecard[]>([])
   const [focus] = useState(takeFocusRfq)
-  const [tab, setTab] = useState(focus ? 'All' : 'Open')
   const [open, setOpen] = useState<string | null>(focus)
   const [form, setForm] = useState<{ wh: string; due: string; sups: string[]; lines: EditLine[] } | null>(null)
   const [pick, setPick] = useState('')
@@ -117,6 +121,8 @@ export function ServerSupplierQuotesPage() {
   const reload = () => rfqsOnServer().then(setData, () => setData({ rows: [], canCreate: false }))
   useEffect(() => { void reload(); scorecardsOnServer(365).then(r => setCards(r.rows), () => setCards([])) }, [idx.data])
   const rows = data?.rows ?? []
+  // a request opened from elsewhere shows under All; otherwise Open, or the first tab with requests when Open is empty
+  const [tab, setTab] = useStartTab(focus ? 'All' : 'Open', RFQ_TABS, tb => rows.filter(r => tb === 'All' || r.status === tb).length)
   const rfq = rows.find(r => r.id === open)
   const shown = rows.filter(r => tab === 'All' || r.status === tab)
   const full = rfq?.suppliers.filter(s => s.complete) ?? []
@@ -161,7 +167,7 @@ export function ServerSupplierQuotesPage() {
           <History docId={rfq.id} kind="rfq" />
         </div>
       </Section>}
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Awarded', 'Cancelled', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{RFQ_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="rfq-list"><DataTable tools rows={shown.map(r => { const b = r.suppliers.find(s => s.supplierId === r.best)
         return { _id: r.id, no: r.docNo, date: r.date, due: r.dueDate, wh: r.whName, items: r.lines.length, quoted: `${new Set(r.offers.map(o => o.supplierId)).size} of ${r.supplierIds.length}`, best: b?.name ?? '', bestTotal: n(b?.total), awarded: r.suppliers.find(s => s.supplierId === r.awardSupplier)?.name ?? '', status: r.status } })}
         onRowClick={r => { setOpen(String(r._id)); setForm(null); setPick(''); setReason('') }} empty="No requests for quotation here."

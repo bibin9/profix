@@ -179,6 +179,12 @@ html.dark .mis-plot .recharts-default-tooltip { background: #16213A !important; 
 .hub-tag.need { border-style: dashed; color: var(--mis-amber-text); border-color: var(--mis-amber); }
 .hub-tag.limited { color: var(--mis-blue-text); border-color: var(--mis-blue); }
 .hub-tag.new { background: var(--mis-primary); color: var(--mis-on-primary); border-color: var(--mis-primary); }
+/* one heading per subject in a Library tab, so near-duplicates sit together (UAT review 11 Dec) */
+.hub-section + .hub-section { margin-top: 10px; }
+.hub-subject { margin: 6px 12px 4px; font-size: .78em; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--mis-text-2); display: flex; align-items: center; gap: 6px; }
+.hub-subject .n { font-weight: 600; opacity: .75; }
+.hub-subject.need { color: var(--mis-amber-text); border-top: 1px dashed var(--mis-amber); padding-top: 8px; }
+.hub-tag.need { background: var(--mis-amber-soft, transparent); }
 .hub-aside { padding: 14px; position: sticky; top: 8px; display: grid; gap: 14px; }
 .hub-aside h3 { font-size: .78em; text-transform: uppercase; letter-spacing: .07em; color: var(--mis-text-2); margin: 0 0 6px; }
 .hub-aside ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }

@@ -8,7 +8,7 @@ import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, 
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { itemChecks, displayCase } from '../lib/itemChecks'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -68,6 +68,7 @@ import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
+import { useStartTab } from '../lib/startTab'
 
 function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
@@ -269,32 +270,35 @@ function Variants() { const { server } = useApp(); return server ? <ServerVarian
 function Commissions() { const { server } = useApp(); return server ? <ServerCommissionsPage /> : <CommissionsPage /> }
 function Packages() { const { server } = useApp(); return server ? <ServerPackagesPage /> : <PackagesPage /> }
 function MaterialRequests() { const { server } = useApp(); return server ? <ServerMaterialRequestsPage /> : <DemoMaterialRequests /> }
+const MR_TABS: readonly string[] = ['Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All']
 function DemoMaterialRequests() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useState('Open')
   const open = (st: string) => ['Awaiting approval', 'Approved', 'Partly fulfilled'].includes(st)
-  const rows: Row[] = [...idx.data.materialRequests].reverse().filter(m => scope.has(m.wh) && (tab === 'All' || (tab === 'Open' ? open(m.status) : m.status === tab))).map(m => ({
+  const inTab = (tb: string, st: string) => tb === 'All' || (tb === 'Open' ? open(st) : st === tb)
+  const [tab, setTab] = useStartTab('Open', MR_TABS, tb => idx.data.materialRequests.filter(m => scope.has(m.wh) && inTab(tb, m.status)).length)
+  const rows: Row[] = [...idx.data.materialRequests].reverse().filter(m => scope.has(m.wh) && inTab(tab, m.status)).map(m => ({
     _id: m.id, no: m.no, date: m.date, needed: m.neededBy, wh: idx.whs.get(m.wh)?.name, purpose: m.purpose, by: userName(idx.data, m.requestedBy),
     lines: m.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), status: m.status }))
   return <ListPage title="Material Requests" sub="Branches and sites ask for items. Once approved, fill them from a warehouse with spare stock or request supplier quotes." rows={rows} onRow={r => openDrawer({ kind: 'mr', id: r._id })}
-    tabs={{ value: tab, set: setTab, options: ['Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All'] }}
+    tabs={{ value: tab, set: setTab, options: [...MR_TABS] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'mr-new' })} data-testid="mr-new">New material request</Btn>}
     cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lines', label: 'Items' }, { key: 'by', label: 'Requested by' },
       { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 function SupplierQuotes() { const { server } = useApp(); return server ? <ServerSupplierQuotesPage /> : <DemoSupplierQuotes /> }
+const RFQ_TABS: readonly string[] = ['Open', 'Awarded', 'Cancelled', 'All']
 function DemoSupplierQuotes() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useState('Open')
+  const [tab, setTab] = useStartTab('Open', RFQ_TABS, tb => idx.data.rfqs.filter(r => scope.has(r.wh) && (tb === 'All' || r.status === tb)).length)
   const rows: Row[] = [...idx.data.rfqs].reverse().filter(r => scope.has(r.wh) && (tab === 'All' || r.status === tab)).map(r => {
     const c = compareRFQ(idx.data, r)
     return { _id: r.id, no: r.no, date: r.date, due: r.dueDate, wh: idx.whs.get(r.wh)?.name, items: r.lines.length, suppliers: r.supplierIds.length, quoted: new Set(r.offers.map(o => o.supplierId)).size,
       best: c.best ? `${idx.suppliers.get(c.best)?.name}` : '', bestTotal: c.suppliers.find(s => s.supplierId === c.best)?.total ?? 0, awarded: r.award ? idx.suppliers.get(r.award.supplierId)?.name : '', status: r.status }
   })
   return <ListPage title="Supplier Quotes (RFQ)" sub="Requests for quotation sent to several suppliers, with their prices compared side by side." rows={rows} onRow={r => openDrawer({ kind: 'rfq', id: r._id })}
-    tabs={{ value: tab, set: setTab, options: ['Open', 'Awarded', 'Cancelled', 'All'] }}
+    tabs={{ value: tab, set: setTab, options: [...RFQ_TABS] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'rfq-new' })} data-testid="rfq-new">New request for quotation</Btn>}
     cols={[{ key: 'no', label: 'RFQ' }, { key: 'date', label: 'Sent', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'wh', label: 'Deliver to' }, { key: 'items', label: 'Items', type: 'num' },
       { key: 'quoted', label: 'Quotes in', render: r => `${r.quoted} of ${r.suppliers}` }, { key: 'best', label: 'Lowest offer' }, { key: 'bestTotal', label: 'Lowest total', type: 'aed' }, { key: 'awarded', label: 'Awarded to' },
@@ -314,20 +318,14 @@ function PurchaseReturns() {
 }
 
 /* ---------------- Sales ---------------- */
-/** A list's first tab, moved to All once when that tab is empty and the list is not (UAT check 11 Dec: Enquiries opened on
- *  Open, 0 of 4, and Quotations on Sent, 0, so both looked empty). A tab the user picks is never changed. */
-function useStartTab(initial: string, count: (tab: string) => number) {
-  const [tab, setTabRaw] = useState(initial)
-  const touched = useRef(false)
-  const emptyHere = count(tab) === 0, anyAll = count('All') > 0
-  useEffect(() => { if (!touched.current && tab === initial && emptyHere && anyAll) setTabRaw('All') }, [emptyHere, anyAll]) // eslint-disable-line react-hooks/exhaustive-deps
-  return [tab, (t: string) => { touched.current = true; setTabRaw(t) }] as const
-}
+/* Lists open on their default tab when it has records, otherwise on the first tab that has some (useStartTab, lib/startTab:
+   UAT check and review 11 Dec, Enquiries opened on Open, 0 of 4). A tab the user picks is never changed. */
 
+const ENQ_TABS: readonly string[] = ['Open', 'Quoted', 'Lost', 'All']
 function Enquiries() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useStartTab('Open', tb => idx.data.enquiries.filter(e => scope.has(e.wh) && (tb === 'All' || e.status === tb)).length)
+  const [tab, setTab] = useStartTab('Open', ENQ_TABS, tb => idx.data.enquiries.filter(e => scope.has(e.wh) && (tb === 'All' || e.status === tb)).length)
   const rows: Row[] = [...idx.data.enquiries].reverse().filter(e => scope.has(e.wh) && (tab === 'All' || e.status === tab)).map(e => ({
     _id: e.id, no: e.no, date: e.date, customer: idx.customers.get(e.customerId)?.name, subject: e.subject, source: e.source, owner: e.owner, value: docValue(e.lines), status: e.status,
     // what was asked for, item by item with the quantity (UAT 8 Dec: "enquiry item list with qty")
@@ -335,7 +333,7 @@ function Enquiries() {
     qty: e.lines.reduce((t, l) => t + l.qty, 0),
     quote: idx.data.quotations.find(q => q.id === e.quoteId)?.no ?? '' }))
   return <ListPage title="Enquiries" sub="Customer requests by phone, email, WhatsApp or walk-in. Prepare a quotation from any open enquiry." rows={rows} onRow={r => openDrawer({ kind: 'enquiry', id: r._id })}
-    tabs={{ value: tab, set: setTab, options: ['Open', 'Quoted', 'Lost', 'All'] }}
+    tabs={{ value: tab, set: setTab, options: [...ENQ_TABS] }}
     firstUse={{ none: !idx.data.enquiries.some(e => scope.has(e.wh)), art: 'enquiry', title: 'No enquiries yet', text: 'When a customer asks for a price by phone, email, WhatsApp or in person, record it here and turn it into a quotation.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-first">Record the first enquiry</Btn> }}
     actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-new">New enquiry</Btn>}
@@ -344,10 +342,11 @@ function Enquiries() {
       { key: 'source', label: 'Customer asked by' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
+const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Sent', 'Accepted', 'Declined', 'Expired', 'All']
 function Quotations() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useStartTab('Sent', tb => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length)
+  const [tab, setTab] = useStartTab('Sent', QT_TABS, tb => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length)
   const all = [...idx.data.quotations].reverse().filter(q => scope.has(q.wh))
   const rows: Row[] = all.filter(q => tab === 'All' || quoteStatus(q) === tab).map(q => ({
     _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),
@@ -355,7 +354,7 @@ function Quotations() {
   const decided = all.filter(q => q.status !== 'Sent')
   const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
   return <ListPage title="Quotations" sub={`Quotes sent to customers. Accepting one creates the sales order with the same lines. Win rate ${Math.round(winRate * 100)}% of decided quotes.`} rows={rows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
-    tabs={{ value: tab, set: setTab, options: ['Draft', 'Awaiting approval', 'Sent', 'Accepted', 'Declined', 'Expired', 'All'] }}
+    tabs={{ value: tab, set: setTab, options: [...QT_TABS] }}
     firstUse={{ none: !all.length, art: 'quote', title: 'No quotations yet', text: 'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}
     // one New button per list (review 11 Dec, batch 6): an enquiry starts on Enquiries; New quotation can still start from one

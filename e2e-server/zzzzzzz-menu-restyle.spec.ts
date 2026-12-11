@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
 /* Menu restyle (9 Dec, after the user's Hostinger reference): Masters and Transactions open a wide panel with the areas in
-   a rail and the open area's screens, each with its description, beside it; with no area open, a card per area. One area
+   a rail and the open area's screens, each with its description, beside it; with no area open, what can be started (the
+   areas are no longer repeated as cards: UAT review 11 Dec, entries listed twice). One area
    at a time; a second click closes it. Role filters and Edit menu work as before. Phones: a full-width sheet with a close
    button. Nothing is saved. */
 const PW = 'Profix-e2e-2026'
@@ -17,19 +18,21 @@ const signIn = async (page: Page, who: string) => {
 }
 const menu = (page: Page) => page.locator('.tn-menu')
 
-test('Transactions: wide panel, area cards, one area at a time with descriptions, and a click opens the screen', async ({ page }) => {
+test('Transactions: wide panel, areas listed once in the rail with counts, one area at a time with descriptions, and a click opens the screen', async ({ page }) => {
   await signIn(page, 'layla')
   await page.getByTestId('topnav-transactions').click()
   await expect(menu(page)).toHaveClass(/mega/)
   // the panel spans most of the window, under the bar
   const box = (await menu(page).boundingBox())!
   expect(box.width).toBeGreaterThan(1000)
-  // no area open on Home: a card per area
-  await expect(page.getByTestId('tgroup-sales-card')).toBeVisible()
-  await expect(page.getByTestId('tgroup-finance-card')).toContainText(/\d+ screens/)
+  // no area open on Home: each area is listed once, in the rail with its number of screens; no second set of cards
+  await expect(page.getByTestId('tnav-sales')).toBeVisible()
+  await expect(page.getByTestId('tnav-finance').locator('.tn-rail-n')).toHaveText(/\d+/)
+  await expect(menu(page).locator('[data-testid$="-card"]')).toHaveCount(0)
+  await expect(page.getByTestId('tn-idle')).toContainText('Start new')
   await shot(page, 'rs-01-owner-transactions-cards')
-  // a card opens its area; its screens show with their descriptions
-  await page.getByTestId('tgroup-purchase-card').click()
+  // a rail button opens its area; its screens show with their descriptions
+  await page.getByTestId('tnav-purchase').click()
   await expect(page.getByTestId('tnav-purchase')).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByTestId('tnav-item-purchase-order')).toBeVisible()
   await expect(page.getByTestId('tnav-item-purchase-order').locator('.tn-blurb')).not.toBeEmpty()
@@ -42,10 +45,10 @@ test('Transactions: wide panel, area cards, one area at a time with descriptions
   await expect(page.getByTestId('tnav-item-purchase-order')).toHaveCount(0)
   await expect(page.getByTestId('tnav-all-sales')).toBeVisible()
   await shot(page, 'rs-02-owner-transactions-sales')
-  // a second click closes it again: the cards are back
+  // a second click closes it again: the Start new list is back
   await page.getByTestId('tnav-sales').click()
   await expect(page.getByTestId('tnav-sales')).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByTestId('tgroup-sales-card')).toBeVisible()
+  await expect(page.getByTestId('tn-idle')).toBeVisible()
   // a screen opens and the menu closes; reopened, its area is the one shown
   await page.getByTestId('tnav-sales').click()
   await page.getByTestId('tnav-item-quotation').click()
@@ -79,8 +82,8 @@ test('role filters are unchanged in the new panel: the storekeeper and HR see on
   await page.setViewportSize({ width: 1280, height: 800 })
   await signIn(page, 'yousuf')
   await page.getByTestId('topnav-transactions').click()
-  await expect(page.getByTestId('tgroup-inventory-card')).toBeVisible()
-  await expect(page.getByTestId('tgroup-finance-card')).toHaveCount(0)
+  await expect(page.getByTestId('tnav-inventory')).toBeVisible()
+  await expect(page.getByTestId('tnav-finance')).toHaveCount(0)
   await expect(page.getByTestId('tnav-hr')).toHaveCount(0)
   await page.getByTestId('tnav-purchase').click()
   await expect(page.locator('[data-testid^="tnav-item-"]', { hasText: /Purchase Bill|Letter of Credit/ })).toHaveCount(0)
@@ -176,9 +179,13 @@ test('top bar: no Quick Create in the corner on a computer; its choices are unde
   await signIn(page, 'layla')
   await expect(page.getByTestId('quick-create')).toHaveCount(0)
   await page.getByTestId('topnav-transactions').click()
-  await expect(page.getByTestId('tn-aside')).toContainText('Start new')
+  await expect(page.getByTestId('tn-idle')).toContainText('Start new')
   await expect(page.getByTestId('taside-qc-invoice')).toBeVisible()
   await expect(page.getByTestId('taside-qc-bill')).toBeVisible()
+  // Item is a master: started from Masters, not from Transactions › Start new (UAT review 11 Dec); nothing listed twice
+  await expect(page.getByTestId('taside-qc-item')).toHaveCount(0)
+  await expect(page.getByTestId('taside-approvals')).toHaveCount(0)
+  await expect(page.getByTestId('tnav-approvals')).toBeVisible()
   // an open area lists that area's New buttons instead
   await page.getByTestId('tnav-purchase').click()
   await expect(page.getByTestId('taside-new-purchase-order')).toBeVisible()
@@ -268,21 +275,21 @@ test('Reports and Settings: the same wide panel in both looks, every screen stil
   const names = async () => menu(page).locator('[data-testid^="pnav-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!))
   for (const who of ['layla', 'arjun', 'aisha', 'yousuf', 'mariam']) {
     await signIn(page, who)
-    // Reports: main reports first with a line under each, More reports for the areas and tools, Start here on the right
+    // Reports (UAT review 11 Dec): Start here on top, the seven areas in the rail, the open area's reports with a line under each
     await page.getByTestId('topnav-insights').click()
     await expect(menu(page)).toHaveClass(/mega/)
-    await expect(page.getByTestId('rnav-main')).toHaveAttribute('aria-expanded', 'true')
-    const main = await names()
-    if (await page.getByTestId('more-reports').count()) await page.getByTestId('more-reports').click()
-    const all = [...new Set([...main, ...(await names())])]
+    const areas = await menu(page).locator('[data-testid^="rarea-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!))
+    const reportIds = () => menu(page).locator('[data-testid^="pnav-"], [data-testid^="rstart-"], [data-testid^="rgroup-"], [data-testid^="rmore-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!))
+    let all: string[] = []
+    for (const a of areas) { await page.getByTestId(a).click(); all = [...new Set([...all, ...(await reportIds())])] }
     expect(all.length, who).toBeGreaterThan(2)
     await shot(page, `rs-20-${who}-reports-more`)
     // every report screen in the menu opens, with no "No access"
     for (const n of all) {
       await page.keyboard.press('Escape')
       await page.getByTestId('topnav-insights').click()
-      // the panel opens on the section of the screen you are on: switch to the other one when the report is there
-      if (!(await page.getByTestId(n).count())) for (const sec of ['rnav-main', 'more-reports']) if (!(await page.getByTestId(n).count()) && await page.getByTestId(sec).count()) await page.getByTestId(sec).click()
+      // the panel opens on the area of the screen you are on: open the other areas until the report is there
+      for (const a of areas) { if (await page.getByTestId(n).count()) break; await page.getByTestId(a).click() }
       await page.getByTestId(n).click()
       await expect(page.locator('.tn-menu')).toHaveCount(0)
       await expect(page.getByText(/^No access/)).toHaveCount(0)
@@ -312,7 +319,7 @@ test('Reports and Settings: the same wide panel in both looks, every screen stil
   await page.getByTestId('saside-company').click()
   await expect(page).toHaveURL(/#\/settings\/company/)
   await page.getByTestId('topnav-insights').click()
-  await page.getByTestId('raside-mis').click()
+  await page.getByTestId('rstart-mis').click()
   await expect(page).toHaveURL(/#\/reports\/mis/)
   // both looks
   for (const look of ['daylight', 'midnight']) {

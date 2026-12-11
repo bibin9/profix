@@ -21,7 +21,11 @@ test('Report library: categories, keyboard, search, favourites, recents and feat
   await page.goto('/#/reports/report-hub')
   await expect(page.getByRole('heading', { name: 'Report library', level: 1 })).toBeVisible()
   await expect(page.getByTestId('hub-cat-executive')).toHaveAttribute('aria-selected', 'true')
-  for (const c of ['sales', 'profit', 'purchasing', 'inventory', 'finance', 'hr', 'projects']) await expect(page.getByTestId(`hub-cat-${c}`)).toBeVisible()
+  for (const c of ['sales', 'profit', 'purchasing', 'inventory', 'finance', 'hr']) await expect(page.getByTestId(`hub-cat-${c}`)).toBeVisible()
+  // seven areas named as in the Reports menu (UAT review 11 Dec); Projects and operations joined HR as HR and Projects
+  await expect(page.getByTestId('hub-cat-projects')).toHaveCount(0)
+  await expect(page.getByTestId('hub-cat-hr')).toContainText('HR and Projects')
+  await expect(page.getByTestId('hub-cat-executive')).toContainText('Overview')
   await shot(page, 'mis-01-library-owner')
   // keyboard: arrow down moves to the next category and shows its reports
   await page.getByTestId('hub-cat-executive').focus(); await page.keyboard.press('ArrowDown')
@@ -30,7 +34,8 @@ test('Report library: categories, keyboard, search, favourites, recents and feat
   await page.getByTestId('hub-cat-profit').click()
   await expect(page.getByTestId('hub-panel')).toContainText('Item (SKU) gross profit')
   await expect(page.getByTestId('hub-panel')).toContainText('EBITDA and EBIT')
-  await expect(page.getByTestId('hub-panel')).toContainText('Needs data')
+  await expect(page.getByTestId('hub-panel')).toContainText('Needs setup')
+  await expect(page.getByTestId('hub-panel')).not.toContainText(/\bNew\b/)
   await shot(page, 'mis-02-library-profitability')
   // search matches anywhere in the name or purpose
   await page.getByTestId('hub-search').fill('overdue')
@@ -221,7 +226,7 @@ test('Phone 390 and 360: library as accordions, MIS and profitability reflow; Ar
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/reports/report-hub')
   await expect(page.getByTestId('hub-accordion')).toBeVisible()
-  await page.getByTestId('hub-accordion').locator('summary', { hasText: 'Profitability and margins' }).click()
+  await page.getByTestId('hub-accordion').locator('summary', { hasText: 'Profit' }).click()
   await expect(page.getByTestId('hub-accordion')).toContainText('Item (SKU) gross profit')
   await shot(page, 'mis-40-phone-390-library')
   await page.goto('/#/reports/mis')

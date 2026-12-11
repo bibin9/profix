@@ -184,7 +184,8 @@ test('review 13: Start new entries read in sentence case', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page, 'aisha')
   await page.getByTestId('topnav-transactions').click()
-  const rows = page.locator('[data-testid^="taside-new-"]')
+  // with no area open the menu shows the Start new choices (taside-qc-*, top-10 batch 4); an open area lists taside-new-*
+  const rows = page.locator('[data-testid^="taside-new-"], [data-testid^="taside-qc-"]')
   for (const txt of await rows.allInnerTexts()) {
     const words = txt.trim().split(/\s+/)
     if (words[0] !== 'New') continue
