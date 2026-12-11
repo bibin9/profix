@@ -179,7 +179,7 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
   return (
     <Drawer wide dirty={server && (mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title="New quotation" subtitle="Quote from a customer's enquiry, or start a direct quote." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="qn-save">Prepare quotation</Btn></Actions>}>
       <div className="seg" role="radiogroup" aria-label="Start from">
-        <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">From an enquiry ({open.length} open)</button>
+        <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? `From an enquiry (${open.length} waiting for a quote)` : 'From an enquiry (none waiting for a quote)'}</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">Direct quote</button>
       </div>
       {mode === 'enquiry' ? <>
@@ -196,7 +196,7 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
       </> : <>
         <div className="form-grid" style={{ marginTop: 12 }}>
           <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
-          <Field label="Asked via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
+          <Field label="Customer asked by"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
         </div>

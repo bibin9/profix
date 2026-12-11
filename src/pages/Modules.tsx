@@ -323,7 +323,7 @@ function Enquiries() {
     actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-new">New enquiry</Btn>}
     cols={[{ key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'subject', label: 'Request' },
       { key: 'items', label: 'Items asked for', render: r => <span className="enq-items" data-testid={`enq-items-${r.no}`}>{String(r.items || '—')}</span> }, { key: 'qty', label: 'Qty', type: 'num', total: true },
-      { key: 'source', label: 'Via' }, { key: 'owner', label: 'Owner' },
+      { key: 'source', label: 'Customer asked by' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 function Quotations() {
