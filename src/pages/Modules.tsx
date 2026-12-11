@@ -17,7 +17,7 @@ import { useListColumns } from '../components/ColumnChooser'
 import { t, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
-import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf } from '../lib/engine'
+import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, deliveredQty } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { quoteStatus } from '../drawers/Quotes'
 import { ProfitLoss, BalanceSheetPage, TrialBalancePage, GeneralLedger, JournalEntries, ChartOfAccounts, Bills, PaymentsList, BankCash } from './Finance'
@@ -59,15 +59,16 @@ import { DataTable, type Col, type Row, type RowAction } from '../components/Dat
 import { useGridControls } from '../components/GridControls'
 import { ProfileLink } from '../components/ProfileLink'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
+import type { ArtName } from '../components/Art'
 import { daysBetween, fmtAED, fmtQty, today, cx, round2 } from '../lib/util'
 import { byUnit, fmtByUnit } from '../lib/metrics'
-import type { Item, ModuleId } from '../lib/types'
+import type { Item, ModuleId, SalesOrder } from '../lib/types'
 import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
 
-function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary }: {
+function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
   tabs?: { value: string; set: (v: string) => void; options: string[] }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
   /** A note between the tools and the table, e.g. the item data checks. */
@@ -76,6 +77,8 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   info?: React.ReactNode
   /** A short strip of figures above the list (UX review 11 Dec, D8). */
   summary?: React.ReactNode
+  /** When the list has nothing at all yet: a picture, a line on what goes here, and the one button to start (11 Dec, graphics). */
+  firstUse?: { none: boolean; art: ArtName; title: string; text: string; action?: React.ReactNode }
 }) {
   const g = useGridControls(rows, cols, { title, search })
   const lc = useListColumns(g.id, cols, rows)
@@ -92,7 +95,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {lc.chooser}
       </div>
       {notice}
-      <div className="card table-card"><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={empty}
+      <div className="card table-card"><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState> : empty}
         rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
     </div>
   )
@@ -319,6 +322,8 @@ function Enquiries() {
     quote: idx.data.quotations.find(q => q.id === e.quoteId)?.no ?? '' }))
   return <ListPage title="Enquiries" sub="Customer requests by phone, email, WhatsApp or walk-in. Prepare a quotation from any open enquiry." rows={rows} onRow={r => openDrawer({ kind: 'enquiry', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['Open', 'Quoted', 'Lost', 'All'] }}
+    firstUse={{ none: !idx.data.enquiries.some(e => scope.has(e.wh)), art: 'enquiry', title: 'No enquiries yet', text: 'When a customer asks for a price by phone, email, WhatsApp or in person, record it here and turn it into a quotation.',
+      action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-first">Record the first enquiry</Btn> }}
     actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-new">New enquiry</Btn>}
     cols={[{ key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'subject', label: 'Request' },
       { key: 'items', label: 'Items asked for', render: r => <span className="enq-items" data-testid={`enq-items-${r.no}`}>{String(r.items || '—')}</span> }, { key: 'qty', label: 'Qty', type: 'num', total: true },
@@ -337,22 +342,39 @@ function Quotations() {
   const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
   return <ListPage title="Quotations" sub={`Quotes sent to customers. Accepting one creates the sales order with the same lines. Win rate ${Math.round(winRate * 100)}% of decided quotes.`} rows={rows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['Draft', 'Awaiting approval', 'Sent', 'Accepted', 'Declined', 'Expired', 'All'] }}
+    firstUse={{ none: !all.length, art: 'quote', title: 'No quotations yet', text: 'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.',
+      action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}
     actions={<><Btn perm={['sales', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })}>New enquiry</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-new">New quotation</Btn></>}
     cols={[{ key: 'no', label: 'Quotation' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Valid until', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
+/** Share of an order's quantity that has gone out (graphics, 11 Dec): null when the order has no quantity. */
+const shippedShare = (s: SalesOrder) => {
+  const want = s.lines.reduce((a, l) => a + Number(l.qty), 0)
+  if (!(want > 0)) return null
+  const got = s.lines.reduce((a, l) => a + Math.min(Number(l.qty), deliveredQty(s, l.sku)), 0)
+  return Math.max(0, Math.min(1, got / want))
+}
+/** A small progress bar with its percentage, for "how far along" columns. */
+function ShareBar({ v, testid }: { v: number | null; testid?: string }) {
+  if (v == null) return <span className="muted small">—</span>
+  const pc = Math.round(v * 100)
+  return <span className={cx('share-bar', pc >= 100 && 'full')} data-testid={testid} role="img" aria-label={`${pc}%`}><span className="share-track"><span style={{ width: `${pc}%` }} /></span><small>{pc}%</small></span>
+}
+
 function SalesOrders() {
   const { idx, openDrawer, server } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || s.status === tab)).map(s => ({
     _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: s.status, delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
+    shipped: shippedShare(s),
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'] }}
     actions={<>{server && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
       <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn></>}
-    cols={[{ key: 'no', label: 'Order', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Order', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'shipped', label: 'Delivered so far', render: r => <ShareBar v={r.shipped as number | null} testid={`so-bar-${r.no}`} /> }, { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 // UAT check 11 Dec: the invoices list had no status tabs, and its total (with VAT) read against Home's net sales with no label
 const INV_TABS: Record<string, (status: string) => boolean> = {
@@ -364,12 +386,12 @@ const INV_TABS: Record<string, (status: string) => boolean> = {
 function Invoices() {
   const { idx, openDrawer, prefs } = useApp()
   const [tab, setTab] = useState('All')
-  const rows: Row[] = [...idx.data.invoices].reverse().filter(i => (prefs.branch === 'all' || i.branchId === prefs.branch) && (INV_TABS[tab] ?? INV_TABS.All)(invoiceStatus(i))).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, net: i.net, total: i.total, balance: invoiceBalance(i),
+  const rows: Row[] = [...idx.data.invoices].reverse().filter(i => (prefs.branch === 'all' || i.branchId === prefs.branch) && (INV_TABS[tab] ?? INV_TABS.All)(invoiceStatus(i))).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, net: i.net, total: i.total, balance: invoiceBalance(i), paidShare: i.total > 0 ? Math.max(0, Math.min(1, (i.total - invoiceBalance(i)) / i.total)) : null,
     status: invoiceStatus(i) }))
   return <ListPage title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
     tabs={{ value: tab, set: setTab, options: Object.keys(INV_TABS) }}
     actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}
-    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'paidShare', label: 'Paid so far', render: r => <ShareBar v={r.paidShare as number | null} testid={`inv-bar-${r.no}`} /> }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 
 /* ---------------- Finance ---------------- */

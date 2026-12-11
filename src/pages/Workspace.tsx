@@ -1,4 +1,4 @@
-import { isRtl } from '../lib/i18n'
+import { isRtl, t as tr } from '../lib/i18n'
 // Module home pages, after ERPNext's "workspaces": shortcuts with live counts, number cards,
 // one trend chart, and link cards for every screen, report and create action of the module.
 import { backOrderRows } from '../lib/backorders'
@@ -19,18 +19,28 @@ import { billBalance, cashPosition, journalFor, vatPeriods, vatSummary } from '.
 import { pdcMaturity } from '../lib/tax'
 import { dunning } from '../lib/reminders'
 import { LIBRARY, builderLink, LIST_SOURCE, sourceById } from '../reports/builder'
+import { RxPie } from '../reports/rx/RxPie'
 
 export { WORKSPACE_MODULES } from './workspaceModules'
 interface Card { label: string; value: string; sub?: string; tone?: 'warn' | 'good'; go?: [ModuleId, string] }
 interface Short { page: string; count?: string; tone?: 'warn' }
-interface WS { blurb: string; cards: Card[]; shorts: Short[]; chart: { title: string; aed: boolean; data: { name: string; value: number }[] }; create: { label: string; spec: DrawerSpec; perm: ModuleId }[] }
+interface WS { blurb: string; cards: Card[]; shorts: Short[]; chart: { title: string; aed: boolean; data: { name: string; value: number }[] }
+  /** Parts of a whole beside the trend (11 Dec: a pie chart on every dashboard). */
+  pie?: { title: string; sub: string; aed: boolean; data: { name: string; value: number }[] }; create: { label: string; spec: DrawerSpec; perm: ModuleId }[] }
 
 const months = (n = 6) => { const out: string[] = []; const d = new Date(today() + 'T00:00:00Z'); for (let i = n - 1; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push(x.toISOString().slice(0, 7)) } return out }
 const mLabel = (ym: string) => new Date(ym + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })
 const byMonth = <T,>(list: T[], date: (x: T) => string | undefined, val: (x: T) => number) => months().map(m => ({ name: mLabel(m), value: round2(list.filter(x => date(x)?.startsWith(m)).reduce((s, x) => s + val(x), 0)) }))
 const n = (x: number) => x.toLocaleString('en-US')
 const plural = (x: number, one: string, many = one + 's') => `${n(x)} ${x === 1 ? one : many}`
+/** Adds values up by a name, biggest first; RxPie groups the small ones as Others. */
+const sumBy = <T,>(list: T[], name: (x: T) => string | undefined, val: (x: T) => number) => {
+  const m = new Map<string, number>()
+  for (const x of list) { const k = name(x) || '—'; m.set(k, (m.get(k) ?? 0) + val(x)) }
+  return [...m].map(([k, v]) => ({ name: k, value: round2(v) })).filter(x => x.value > 0).sort((a, b) => b.value - a.value)
+}
 
+const since6 = () => months()[0] + '-01'
 function build(m: ModuleId, idx: Index): WS {
   const d = idx.data, t = today(), mtd = t.slice(0, 7)
   const soVal = (lines: { qty: number; price: number }[]) => lines.reduce((s, l) => s + l.qty * l.price, 0)
@@ -56,6 +66,7 @@ function build(m: ModuleId, idx: Index): WS {
           { page: 'returns', count: `${(d.salesReturns ?? []).length} credit notes` }, { page: 'price-lists', count: `${(d.priceLists ?? []).length} lists` },
         ],
         chart: { title: 'Invoiced sales by month', aed: true, data: byMonth(d.invoices, i => i.date, i => i.net) },
+        pie: { title: 'Sales by customer', sub: 'Invoiced, before VAT, last 6 months', aed: true, data: sumBy(d.invoices.filter(i => i.date >= since6()), i => idx.customers.get(i.customerId)?.name, i => i.net) },
         create: [{ label: 'Enquiry', spec: { kind: 'enquiry-new' }, perm: 'sales' }, { label: 'Sales order', spec: { kind: 'so-new' }, perm: 'sales' }],
       }
     }
@@ -77,12 +88,14 @@ function build(m: ModuleId, idx: Index): WS {
           { page: 'orders', count: `${late.length} late`, tone: late.length ? 'warn' : undefined }, { page: 'receipts' }, { page: 'returns', count: `${d.purchaseReturns.length} this year` }, { page: 'advances', count: `${(d.supplierAdvances ?? []).filter(a => a.recoveries.reduce((s, r) => s + r.amount, 0) < a.amount - 0.004).length} to recover` },
         ],
         chart: { title: 'Ordered by month', aed: true, data: byMonth(d.pos, p => p.date, p => p.lines.reduce((s, l) => s + l.qty * l.cost, 0)) },
+        pie: { title: 'Ordered by supplier', sub: 'Purchase orders, last 6 months', aed: true, data: sumBy(d.pos.filter(p => p.date >= since6()), p => idx.suppliers.get(p.supplierId)?.name, p => p.lines.reduce((s, l) => s + l.qty * l.cost, 0)) },
         create: [{ label: 'Material request', spec: { kind: 'mr-new' }, perm: 'procurement' }, { label: 'Supplier quote request', spec: { kind: 'rfq-new' }, perm: 'procurement' }, { label: 'Purchase order', spec: { kind: 'po-new' }, perm: 'procurement' }],
       }
     }
     case 'inventory': {
       const st = stockAsOf(idx, t)
-      let value = 0; for (const w of d.warehouses) for (const it of d.items) value += (st.get(key(it.sku, w.id)) ?? 0) * avgCostAsOf(idx, it.sku, t)
+      let value = 0; const byWh: { name: string; value: number }[] = []
+      for (const w of d.warehouses) { let v = 0; for (const it of d.items) v += (st.get(key(it.sku, w.id)) ?? 0) * avgCostAsOf(idx, it.sku, t); value += v; byWh.push({ name: w.name, value: round2(v) }) }
       const low = lowStock(idx, new Set(d.warehouses.map(w => w.id)))
       const transit = d.transfers.filter(x => x.status === 'In Transit' || x.status === 'Partially Received')
       const bo = backOrderRows(d)
@@ -96,6 +109,7 @@ function build(m: ModuleId, idx: Index): WS {
         ],
         shorts: [{ page: 'items', count: `${d.items.length} items` }, { page: 'stock', count: `${low.length} low`, tone: low.length ? 'warn' : undefined }, { page: 'transfers', count: `${transit.length} in transit` }, { page: 'pick-lists', count: `${(d.pickLists ?? []).filter(p => p.status === 'Open' || p.status === 'Picked').length} open` }, { page: 'back-orders', count: `${bo.length} waiting`, tone: bo.length ? 'warn' : undefined }, { page: 'entries' }, { page: 'count' }, { page: 'batches' }, { page: 'serials' }],
         chart: { title: 'Goods received by month', aed: true, data: months().map(mm => ({ name: mLabel(mm), value: round2(idx.sorted.filter(x => x.kind === 'RECEIPT' && x.date.startsWith(mm)).reduce((s, x) => s + x.qty * (idx.movCost.get(x.id) ?? 0), 0)) })) },
+        pie: { title: 'Stock value by warehouse', sub: 'At average cost, today', aed: true, data: byWh.filter(x => x.value > 0).sort((a, b) => b.value - a.value) },
         create: [{ label: 'Item', spec: { kind: 'item-new' }, perm: 'inventory' }, { label: 'Stock transfer', spec: { kind: 'transfer-new' }, perm: 'inventory' }],
       }
     }
@@ -114,6 +128,7 @@ function build(m: ModuleId, idx: Index): WS {
         ],
         shorts: [{ page: 'financial-statements' }, { page: 'bills', count: `${d.bills.filter(b => billBalance(b) > 0).length} unpaid` }, { page: 'receipts' }, { page: 'cheques', count: `${(d.pdcs ?? []).filter(c => c.status === 'In hand' || c.status === 'Deposited').length} in hand` }, { page: 'statements' }, { page: 'reminders', count: `${dunning(d, t).filter(r => r.due).length} due today`, tone: dunning(d, t).some(r => r.due) ? 'warn' : undefined }, { page: 'payment-terms' }, { page: 'supplier-payments' }, { page: 'bank' }, { page: 'vat', count: `${fmtAEDShort(vat.payable)} this quarter, due ${fmtDate(addDays(q.to, 28))}` }, { page: 'corporate-tax' }, { page: 'opening' }, { page: 'journal' }, { page: 'cost-centres' }, { page: 'budgets' }, { page: 'assets', count: `${(d.assets ?? []).filter(a => !a.disposed).length} in use` }, { page: 'currencies' }, { page: 'fx-revaluation' }, { page: 'period-close', count: d.company.lockDate ? `Closed to ${fmtDate(d.company.lockDate)}` : 'Open' }],
         chart: { title: 'Sales less purchases by month', aed: true, data: months().map(mm => ({ name: mLabel(mm), value: round2(d.invoices.filter(i => i.date.startsWith(mm)).reduce((s, i) => s + i.net, 0) - d.bills.filter(b => b.date.startsWith(mm)).reduce((s, b) => s + b.net, 0)) })) },
+        pie: { title: 'Owed to you by customer', sub: 'Unpaid invoices, today', aed: true, data: sumBy(d.invoices.filter(i => invoiceBalance(i) > 0), i => idx.customers.get(i.customerId)?.name, i => invoiceBalance(i)) },
         create: [{ label: 'Purchase bill', spec: { kind: 'bill-new' }, perm: 'finance' }, { label: 'Supplier payment', spec: { kind: 'supplier-pay' }, perm: 'finance' }, { label: 'Post-dated cheque', spec: { kind: 'pdc-new', direction: 'in' }, perm: 'finance' }, { label: 'Journal entry', spec: { kind: 'journal-new' }, perm: 'finance' }],
       }
     }
@@ -130,6 +145,7 @@ function build(m: ModuleId, idx: Index): WS {
         ],
         shorts: [{ page: 'leads', count: `${cs.openLeads} open` }, { page: 'pipeline', count: `${open.length} open` }, { page: 'activities', count: `${cs.overdue} overdue`, tone: cs.overdue ? 'warn' : undefined }, { page: 'reports' }, { page: 'customers' }, { page: 'contacts', count: `${(d.contacts ?? []).length} people` }, { page: 'campaigns', count: `${(d.campaigns ?? []).filter(c => c.start <= t && c.end >= t).length} running` }, { page: 'suppliers' }],
         chart: { title: 'New leads by month', aed: false, data: byMonth(d.leads ?? [], l => l.created, () => 1) },
+        pie: { title: 'Open deals by stage', sub: 'Value at selling price', aed: true, data: sumBy(open, x => x.stage, x => soVal(x.lines)) },
         create: [{ label: 'Lead', spec: { kind: 'lead-new' }, perm: 'crm' }, { label: 'Deal', spec: { kind: 'deal-new' }, perm: 'crm' }, { label: 'Task, call or meeting', spec: { kind: 'activity-new' }, perm: 'crm' }, { label: 'Customer', spec: { kind: 'party-new', type: 'customers' }, perm: 'crm' }],
       }
     }
@@ -148,6 +164,7 @@ function build(m: ModuleId, idx: Index): WS {
         ],
         shorts: [{ page: 'work-orders', count: `${live.length} open` }, { page: 'boms' }, { page: 'plan', count: short.length ? `${short.length} short` : undefined, tone: short.length ? 'warn' : undefined }, { page: 'subcontracting', count: `${(d.subcontractOrders ?? []).filter(o => o.status !== 'Received' && o.status !== 'Cancelled').length} open` }],
         chart: { title: 'Production value by month', aed: true, data: byMonth(runs, r => r.date, r => r.v) },
+        pie: { title: 'Made by item', sub: 'At cost, last 6 months', aed: true, data: sumBy(wos.flatMap(w => w.entries.filter(e => e.date >= since6()).map(e => ({ sku: w.sku, v: e.qty * e.unitCost }))), x => idx.items.get(x.sku)?.name ?? x.sku, x => x.v) },
         create: [{ label: 'Work order', spec: { kind: 'wo-new' }, perm: 'manufacturing' }, { label: 'Bill of materials', spec: { kind: 'bom-new' }, perm: 'manufacturing' }],
       }
     }
@@ -167,6 +184,7 @@ function build(m: ModuleId, idx: Index): WS {
         ],
         shorts: [{ page: 'list', count: `${open.length} open` }, { page: 'tasks' }, { page: 'timesheets' }, { page: 'service', count: `${calls.length} open`, tone: late.length ? 'warn' : undefined }],
         chart: { title: 'Hours logged by month', aed: false, data: byMonth(d.timesheets ?? [], x => x.date, x => x.hours) },
+        pie: { title: 'Hours by project', sub: 'Timesheets, last 6 months', aed: false, data: sumBy((d.timesheets ?? []).filter(x => x.date >= since6()), x => (d.projects ?? []).find(p => p.id === x.projectId)?.name, x => x.hours) },
         create: [{ label: 'Project', spec: { kind: 'project-new' }, perm: 'projects' }, { label: 'Log time', spec: { kind: 'time-new' }, perm: 'projects' }, { label: 'Service call', spec: { kind: 'service-new' }, perm: 'projects' }],
       }
     }
@@ -185,6 +203,7 @@ function build(m: ModuleId, idx: Index): WS {
         ],
         shorts: [{ page: 'employees' }, { page: 'documents', count: `${exp.length} expiring`, tone: exp.length ? 'warn' : undefined }, { page: 'attendance' }, { page: 'checkins', count: `${(d.checkins ?? []).filter(c => c.date === t && !c.out).length} in now` }, { page: 'leave' }, { page: 'payroll' }, { page: 'shifts' }, { page: 'claims', count: `${(d.claims ?? []).filter(c => c.status === 'Submitted').length} to approve` }, { page: 'recruitment', count: `${(d.applicants ?? []).filter(a => a.stage !== 'Hired' && a.stage !== 'Rejected').length} in progress` }, { page: 'appraisals', count: `${(d.appraisals ?? []).filter(a => a.status !== 'Completed').length} open` }, { page: 'gratuity' }],
         chart: { title: 'Net payroll by month', aed: true, data: byMonth(d.payrolls, p => p.month + '-01', p => p.lines.reduce((s, l) => s + l.net, 0)) },
+        pie: { title: 'People by department', sub: 'Employees on the payroll', aed: false, data: sumBy(d.employees.filter(e => e.status !== 'Left'), e => e.department, () => 1) },
         create: [{ label: 'Leave request', spec: { kind: 'leave-new' }, perm: 'hr' }],
       }
     }
@@ -218,6 +237,7 @@ export function Workspace({ module: m }: { module: ModuleId }) {
         })}
       </div>
       <div className="ws-body">
+        <div className="ws-left">
         <section className="card chart-card">
           <div className="card-head"><h3>{ws.chart.title}</h3><span className="small muted">Last 6 months</span></div>
           <ResponsiveContainer width="100%" height={220}>
@@ -228,6 +248,11 @@ export function Workspace({ module: m }: { module: ModuleId }) {
             </BarChart>
           </ResponsiveContainer>
         </section>
+        {ws.pie && ws.pie.data.length > 1 && <section className="card chart-card ws-pie" data-testid={`ws-pie-${m}`}>
+          <div className="card-head"><h3>{tr(ws.pie.title)}</h3><span className="small muted">{tr(ws.pie.sub)}</span></div>
+          <RxPie data={ws.pie.data} fmt={v => ws.pie!.aed ? fmtAEDShort(v) : n(v)} fmtFull={v => ws.pie!.aed ? fmtAED(v) : n(v)} label={tr(ws.pie.title)} centre={ws.pie.aed ? 'Total' : 'Count'} testid={`ws-pie-${m}-chart`} />
+        </section>}
+        </div>
         <div className="ws-links">
           <LinkCard icon={<LayoutGrid size={15} />} title="Screens">
             {pages.map(p => <li key={p.id}><button className="link" onClick={() => navigate({ module: m, page: p.id })}>{p.label}</button>

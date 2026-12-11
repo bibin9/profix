@@ -1,9 +1,10 @@
+import { t as tr } from '../lib/i18n'
 import { useState } from 'react'
 import { Plus, Users, Wallet, IdCard, CalendarDays, Check, X, Play, AlertTriangle, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
 import { useApp } from '../lib/store'
 import { DataTable, type Row, type Sort } from '../components/DataTable'
-import { Btn, PageHeader, Section, StatusBadge, Badge } from '../components/ui'
+import { Btn, PageHeader, Section, StatusBadge, Badge, EmptyState } from '../components/ui'
 import { DensityToggle, InlineNumber } from '../components/TableBits'
 import { Kpi } from '../components/Kpi'
 import { docAlerts, fixedPay, gratuity, monthOf, monthEnd, attendanceFor, setAttendance, decideLeave, createPayroll, runTotals, onLeave, prevMonth, workingDays, monthStart, leaveDaysIn } from '../lib/hr'
@@ -148,6 +149,7 @@ export function PayrollPage() {
           onClick={() => { let id = ''; if (act(d => { id = createPayroll(d, next).id }, `Payroll for ${monthName(next)} prepared as a draft.`)) openDrawer({ kind: 'payroll', id }) }}>Run payroll for {monthName(next)}</Btn>} />
       {next && <div className="callout" data-testid="payroll-due"><CalendarDays size={18} /> Payroll for <b>{monthName(next)}</b> has not been run yet. Salaries are due by the end of the month under WPS.</div>}
       <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'payroll', id: r._id })} rowName={r => r.no}
+        empty={<EmptyState art="payroll" title="No payroll yet">{tr('Run the first month from the button above. Finance then approves it and pays salaries through WPS.')}</EmptyState>}
         cols={[{ key: 'no', label: 'Run' }, { key: 'month', label: 'Month' }, { key: 'people', label: 'Employees', type: 'num' }, { key: 'gross', label: 'Gross pay', type: 'aed', total: true }, { key: 'deductions', label: 'Deductions', type: 'aed', total: true },
           { key: 'net', label: 'Net pay', type: 'aed', total: true }, { key: 'gratuity', label: 'Gratuity accrued', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status === 'Approved' ? 'Confirmed' : r.status === 'Paid' ? 'Paid' : 'Draft'} /> }, { key: 'paidOn', label: 'Paid on', type: 'date' }]} /></div>
       {!can('finance', 'post') && <p className="muted small">Your role can prepare payroll. Approval and payment need a Finance Manager or the Owner.</p>}

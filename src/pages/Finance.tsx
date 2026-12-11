@@ -404,7 +404,8 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
       <PageHeader title={kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments'} subtitle={<span className="muted">{kind === 'receipt' ? 'Money received against customer invoices. Record a receipt over one or several invoices with New receipt.' : 'Payments to suppliers, allocated to their oldest open bills first.'}</span>}
         actions={kind === 'supplier' ? <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })} data-testid="pay-new">Pay supplier</Btn> : <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-new">New receipt</Btn>} />
       <div className="toolbar slim">{g.searchBox}{g.dateBox}<span className="chips-count">{g.count} {kind === 'receipt' ? 'receipts' : 'payments'}</span><DensityToggle /></div>
-      <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={payCols} />{g.pager}</div>
+      <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={payCols}
+        empty={kind === 'receipt' && !rows.length ? <EmptyState art="receipt" title="No customer receipts yet" action={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-first">Record the first receipt</Btn>}>{tr('When a customer pays, record the money here and match it to their invoices.')}</EmptyState> : undefined} />{g.pager}</div>
     </div>
   )
 }
@@ -457,6 +458,14 @@ export function BankCash() {
             {!started ? <small data-testid="rec-hint">Enter the statement balance, then tick the items on the statement.</small>
               : diff === 0 && outstanding !== 0 ? <small data-testid="rec-outstanding">{fmtAED(outstanding)} in the books is not on the statement yet ({open.length} item{open.length === 1 ? '' : 's'}).</small> : null}</div>
         </div>
+        {lines.length > 0 && (() => {
+          // a picture of how far the reconciliation has got (graphics, 11 Dec): items ticked out of all book items
+          const done = lines.length - open.length, pc = Math.round(done / lines.length * 100)
+          return <div className={cx('rec-meter', started && diff === 0 && !open.length ? 'ok' : started && diff !== 0 ? 'bad' : '')} data-testid="rec-meter">
+            <div className="rec-meter-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pc} aria-label={tr('Items cleared')}><span style={{ width: `${pc}%` }} /></div>
+            <small><b>{pc}%</b> {tr('of book items cleared')} · {done} / {lines.length}</small>
+          </div>
+        })()}
       </Section>
       <BankMatch account={account} />
       <div className="toolbar slim"><div className="seg" role="tablist"><button className={show === 'unreconciled' ? 'on' : ''} onClick={() => setShow('unreconciled')} role="tab" aria-selected={show === 'unreconciled'}>Not yet cleared ({open.length})</button><button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')} role="tab" aria-selected={show === 'all'}>All ({lines.length})</button></div><DensityToggle /></div>

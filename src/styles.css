@@ -689,7 +689,7 @@ html[dir="rtl"] .drawer.drawer-quick { animation-name: quick-pop; }
 .art-shadow { fill: var(--line-2); }
 .art-accent { fill: var(--teal); } .art-soft { fill: var(--teal-soft); stroke: var(--teal-line); stroke-width: 1.5; }
 .art-dark { fill: var(--navy-3); } .art-white { fill: #fff; } .art-line { fill: var(--line); }
-.art-stroke { stroke: var(--teal); } .art-accent-stroke { stroke: var(--teal-light); }
+.art-stroke { stroke: var(--teal); } .art-accent-stroke { stroke: var(--teal-light); } .art-white-stroke { stroke: #fff; }
 .art-glass { fill: var(--teal-soft); stroke: var(--teal); }
 .empty .art { margin-bottom: 4px; }
 .notif-empty { display: flex; flex-direction: column; align-items: center; padding: 14px 8px 4px; }
@@ -2922,3 +2922,36 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
   .dt td.empty-cell { text-align: start; }
   .dt td.empty-cell .empty-cell-in { position: sticky; inset-inline-start: 12px; display: inline-block; width: calc(100vw - 72px); max-width: 100%; text-align: center; white-space: normal; }
 }
+
+/* Module homes: a pie of parts of a whole under the monthly trend (11 Dec request: a pie chart on every dashboard) */
+.ws-left { display: grid; gap: 14px; min-width: 0; }
+.ws-pie .rx-pie { padding: 4px 4px 8px; }
+
+/* Bank & Cash reconciliation meter (graphics, 11 Dec) */
+.rec-meter { display: grid; gap: 6px; margin-top: 12px; }
+.rec-meter-bar { height: 8px; border-radius: 99px; background: var(--line, #e5e7eb); overflow: hidden; }
+.rec-meter-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--teal, #0d9488); transition: width .4s ease; }
+.rec-meter.ok .rec-meter-bar > span { background: var(--green, #16a34a); }
+.rec-meter.bad .rec-meter-bar > span { background: var(--amber, #d97706); }
+
+/* "how far along" bars in the sales order and invoice lists (graphics, 11 Dec) */
+.share-bar { display: inline-flex; align-items: center; gap: 6px; min-width: 96px; }
+.share-track { width: 56px; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; flex: none; }
+.share-track > span { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
+.share-bar.full .share-track > span { background: var(--green); }
+.share-bar small { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* transfer route picture in the transfer panel (graphics, 11 Dec) */
+.tr-route { margin: 4px 0 10px; }
+.tr-route svg { width: 100%; max-width: 420px; height: auto; display: block; }
+.tr-road { stroke: var(--line-strong); stroke-width: 3; stroke-dasharray: 6 6; }
+.tr-road-done { stroke: var(--teal); stroke-width: 3; }
+.tr-wh path { fill: var(--card); stroke: var(--line-strong); stroke-width: 2; }
+.tr-wh.on path { stroke: var(--teal); fill: var(--teal-soft); }
+.tr-door { fill: var(--line-strong); }
+.tr-wh.on .tr-door { fill: var(--teal); }
+.tr-van rect, .tr-van path { fill: var(--teal); }
+.tr-wheel { fill: var(--navy); }
+.tr-route-names { display: flex; justify-content: space-between; max-width: 420px; font-size: 12px; color: var(--muted); }
+.tr-route-names span { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[dir="rtl"] .tr-route svg { transform: scaleX(-1); }
