@@ -1,4 +1,5 @@
-import { t } from '../lib/i18n'
+import { t, tf } from '../lib/i18n'
+import { profileChanges } from '../lib/profileForm'
 import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
 import { FactoryReset } from '../components/FactoryReset'
@@ -161,10 +162,14 @@ export function CompanySettings() {
   const { data, act, prefs, setPrefs, idx, server, serverAct, allPagesOf, navigate } = useApp()
   const { tenantId, refresh } = useTenant()
   const [f, setF] = useState(data.company)
+  // what was last saved, so the foot's Save bar shows only while the form holds a change (retest review 11 Dec)
+  const [saved, setSaved] = useState(data.company)
+  const changed = profileChanges(saved, f)
   const saveProfile = () => {
-    if (server) { void serverAct(() => saveCompanyOnServer(f), 'Company profile saved.'); return }
+    const sent = f
+    if (server) { void serverAct(() => saveCompanyOnServer(sent), 'Company profile saved.').then(r => { if (r !== undefined) setSaved(sent) }); return }
     const { theme: _t, brandColor: _b, ...rest } = f; void _t; void _b
-    if (act(d => { updateCompany(d, rest); if (!rest.logo) delete d.company.logo }, 'Company profile saved.')) { updateTenant(tenantId, { logo: rest.logo || undefined }); refresh() }
+    if (act(d => { updateCompany(d, rest); if (!rest.logo) delete d.company.logo }, 'Company profile saved.')) { updateTenant(tenantId, { logo: rest.logo || undefined }); refresh(); setSaved(sent) }
   }
   const s = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
   const enabled = MODULES.filter(m => m.optional)
@@ -215,12 +220,18 @@ export function CompanySettings() {
           <p className="small">{idx.data.branches.length} branches and {idx.data.warehouses.length} warehouses. Manage them under Branches.</p>
         </Section>
       </div>
-      {/* UAT check 11 Dec: Save only at the top, and Factory reset among everyday settings. Save is now at the foot too,
-          and the reset sits apart under its own heading, after everything else on the page */}
-      <div className="settings-foot"><Btn variant="primary" data-testid="company-save-foot" onClick={saveProfile}>Save profile</Btn></div>
-      {/* review 11 Dec, batch 6: Factory reset now has its own screen under Settings › Data tools › Danger zone; a line
-          here still points the Owner to it */}
-      {server && allPagesOf('settings').some(p => p.id === 'danger') && <p className="muted small danger-moved" data-testid="danger-zone-link">{t('Factory reset is under Settings › Data tools.')} <button type="button" className="link" onClick={() => navigate({ module: 'settings', page: 'danger' })}>{t('Open Danger zone')}</button></p>}
+      {/* UAT check 11 Dec: Save only at the top. Retest 11 Dec: the foot's Save is a bar that stays in view at the bottom of
+          the screen while the form holds an unsaved change, with Discard beside it; with nothing to save it is not shown */}
+      {changed.length > 0 && <div className="settings-foot save-bar save-bar-sticky" role="region" aria-label={t('Unsaved changes')} data-testid="company-save-bar">
+        <span data-testid="company-unsaved">{changed.length === 1 ? t('One unsaved change') : tf('{n} unsaved changes', { n: changed.length })}</span>
+        <Btn variant="ghost" data-testid="company-discard" onClick={() => setF(saved)}>Discard changes</Btn>
+        <Btn variant="primary" data-testid="company-save-foot" onClick={saveProfile}>Save profile</Btn></div>}
+      {/* review 11 Dec, batch 6: Factory reset has its own screen under Settings › Data tools › Danger zone (Owner only, same
+          checks). Retest 11 Dec: the way to it is a separate Danger zone section at the very bottom, apart from everyday settings */}
+      {server && allPagesOf('settings').some(p => p.id === 'danger') && <section className="danger-section" aria-labelledby="company-danger-h" data-testid="company-danger">
+        <h3 id="company-danger-h">{t('Danger zone')}</h3>
+        <p className="muted small danger-moved">{t('Factory reset is under Settings › Data tools.')} <button type="button" className="link" onClick={() => navigate({ module: 'settings', page: 'danger' })} data-testid="danger-zone-link">{t('Open Danger zone')}</button></p>
+      </section>}
     </div>
   )
 }

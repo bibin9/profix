@@ -8,7 +8,7 @@ import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import type { ModuleId } from '../../lib/types'
 import { builderLink, sourceById } from '../builder'
-import { CATEGORIES, catOf, favourites, HUB_CAT, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
+import { CATEGORIES, catOf, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
 import { MisPage, ReportHead } from './ui'
 
 const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, percent: Percent, truck: Truck, boxes: Boxes, landmark: Landmark, users: Users, kanban: Kanban }
@@ -43,7 +43,9 @@ export function ReportHub() {
   }
   const visible = useMemo(() => all.filter(allowed), [all, can, available]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(visible.map(e => [e.id, e])), [visible])
-  const counts = useMemo(() => { const c = new Map<string, number>(); for (const e of visible) c.set(e.cat, (c.get(e.cat) ?? 0) + 1); return c }, [visible])
+  // each report listed once in the tabs and in search (retest review 11 Dec); a folded entry still opens from favourites and recents
+  const listable = useMemo(() => hubDistinct(visible), [visible])
+  const counts = useMemo(() => { const c = new Map<string, number>(); for (const e of listable) c.set(e.cat, (c.get(e.cat) ?? 0) + 1); return c }, [listable])
 
   const open = (e: HubEntry) => {
     if ('later' in e.target) return
@@ -58,8 +60,7 @@ export function ReportHub() {
 
   const s = q.trim().toLowerCase()
   const hits = (e: HubEntry) => `${e.name} ${e.what} ${e.keywords ?? ''}`.toLowerCase().includes(s)
-  const dedupe = (list: HubEntry[]) => { const seen = new Set<string>(); return list.filter(e => { const k = `${e.name}|${JSON.stringify(e.target)}`; if (seen.has(k)) return false; seen.add(k); return true }) }
-  const listed = s ? dedupe(visible.filter(hits)) : cat === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : visible.filter(e => e.cat === cat)
+  const listed = s ? listable.filter(hits) : cat === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : listable.filter(e => e.cat === cat)
   const curCat = CATEGORIES.find(c => c.id === cat)
   // reports saved from the report builder: everyone's shared ones and this user's own private ones
   const savedShown = (idx.data.customReports ?? []).filter(r => (r.visibility !== 'private' || r.createdBy === user.id) && ok(sourceById(r.source)?.module ?? 'reports') && (!s || r.name.toLowerCase().includes(s)))
@@ -88,6 +89,7 @@ export function ReportHub() {
           <b>{t(e.name)} {tag}</b>
           <span className="d">{t(e.what)}</span>
           {e.needs && <span className="d hub-needs">{e.needs}</span>}
+          {e.also?.length ? <span className="d hub-also" data-testid={`hub-also-${e.id}`}>{t('Also listed as')}: {e.also.map(n => t(n)).join(', ')}</span> : null}
         </button>
         <button type="button" className="hub-star" aria-pressed={fav} aria-label={`${t(fav ? 'Remove from favourites' : 'Add to favourites')}: ${t(e.name)}`} onClick={() => star(e.id)} data-testid={`hub-star-${e.id}`}>
           <Star size={16} fill={fav ? 'currentColor' : 'none'} aria-hidden />
@@ -152,7 +154,7 @@ export function ReportHub() {
           {s ? <ul className="hub-items">{listed.map(item)}</ul> : CATEGORIES.filter(c => counts.get(c.id)).map(c => (
             <details key={c.id} open={c.id === cat} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick(c.id) }}>
               <summary>{t(c.label)}<span className="n">{counts.get(c.id)}</span></summary>
-              {sections(visible.filter(e => e.cat === c.id))}
+              {sections(listable.filter(e => e.cat === c.id))}
             </details>))}
         </div>
 

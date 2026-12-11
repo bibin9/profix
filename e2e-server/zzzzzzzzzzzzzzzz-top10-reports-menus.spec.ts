@@ -141,38 +141,32 @@ test('Enquiries opens on a tab that has records', async ({ page }) => {
   await shot(page, 't10-08-enquiries-tab')
 })
 
-test('Users & Roles asks before saving, names the change, and Cancel keeps it unsaved; Sales cannot open it', async ({ page }) => {
+test('Users & Roles edits a user in a popup that names the change before Save, and Cancel keeps nothing; Sales cannot open it', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/settings/users')
   await expect(page.getByTestId('users-table')).toBeVisible()
-  // no empty Save column while nothing is changed
-  await expect(page.getByTestId('users-save-col')).toHaveCount(0)
+  // retest 11 Dec: rows are read-only, each with Edit; no Save on the list itself
   await expect(page.locator('[data-testid^="user-save-"]')).toHaveCount(0)
   // emails show in full
   const email = page.locator('[data-testid^="user-email-"]').first()
-  expect(await email.evaluate(el => (el as HTMLInputElement).scrollWidth <= (el as HTMLInputElement).clientWidth + 1)).toBe(true)
+  expect(await email.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   await expect(email).toHaveAttribute('title', /@/)
-  // change Aisha's role on the row: Save appears, and asks first
-  await page.getByRole('combobox', { name: 'Role for Aisha Karim' }).selectOption({ label: 'Finance Manager' })
-  await expect(page.getByTestId('users-save-col')).toBeVisible()
-  const save = page.locator('[data-testid^="user-save-"]')
-  await expect(save).toHaveCount(1)
-  await save.click()
+  // change Aisha's role in the popup: Save waits until something changes, then the popup names the change
+  await page.getByRole('button', { name: 'Edit Aisha Karim' }).click()
   const dlg = page.getByRole('alertdialog')
+  const save = page.locator('[data-testid^="user-save-"]')
+  await expect(save).toBeDisabled()
+  await page.getByRole('combobox', { name: 'Role for Aisha Karim' }).selectOption({ label: 'Finance Manager' })
   await expect(dlg).toContainText("Change Aisha Karim's role from Sales to Finance Manager?")
   await expect(page.getByTestId('user-confirm-role')).toContainText('Role: Sales to Finance Manager')
-  await expect(page.getByTestId('user-confirm-save')).toBeVisible()
+  await expect(save).toBeEnabled()
   await shot(page, 't10-09-users-confirm')
-  // Cancel closes the question and keeps the change on the row, unsaved
-  await page.getByTestId('user-confirm-cancel').click()
-  await expect(dlg).toHaveCount(0)
-  await expect(save).toHaveCount(1)
-  await expect(page.getByTestId('users-unsaved')).toBeVisible()
-  // the row's own Cancel drops it: the Save column goes again
+  // Cancel closes the popup and keeps nothing
   await page.locator('[data-testid^="user-cancel-"]').click()
-  await expect(page.locator('[data-testid^="user-save-"]')).toHaveCount(0)
-  await expect(page.getByTestId('users-save-col')).toHaveCount(0)
+  await expect(dlg).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit Aisha Karim' }).click()
   await expect(page.getByRole('combobox', { name: 'Role for Aisha Karim' })).toHaveValue('sales')
+  await page.locator('[data-testid^="user-cancel-"]').click()
   // Sales may not open Users & Roles
   await signIn(page, 'aisha')
   await page.goto('/#/settings/users')

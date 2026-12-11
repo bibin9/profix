@@ -7,6 +7,8 @@ import { DataTable, type Row } from '../components/DataTable'
 import { PageHeader, StatusBadge, EmptyState } from '../components/ui'
 import { downloadText, fmtAED } from '../lib/util'
 import { ServerApprovals } from './ProcessApprovals'
+import { companyWhen } from '../lib/when'
+import { t as tr, tf } from '../lib/i18n'
 
 /** One inbox for everything waiting on a manager, plus the user's own requests. */
 export function ApprovalsPage() {
@@ -20,7 +22,7 @@ export function ApprovalsPage() {
   const open = (row: Row) => { const a = idx.data.approvals.find(x => x.id === row._id)!; openDrawer(approvalTarget(a)) }
   return (
     <div>
-      <PageHeader title="Approvals" subtitle={<span className="muted">{server ? 'Documents your company\'s Process Setup holds for approval wait here for whoever must decide. Approve, send back or reject from this screen; the maker is told at once.' : <>Discounts above a salesperson's limit, prices under {r.minMarginPct}% margin and purchase orders above {fmtAED(r.poAbove)} wait here for the {r.approverRoles.map(x => idx.data.roles.find(y => y.id === x)?.name).join(' or ')}. Nobody approves their own request.</>}</span>} />
+      <PageHeader title="Approvals" subtitle={<span className="muted">{server ? 'Documents your company\'s Process Setup holds for approval wait here for whoever must decide. Approve, send back or reject from this screen; the maker is told at once.' : tf("Discounts above a salesperson's limit, prices under {pct}% margin and purchase orders above {amount} wait here for the {roles}. Nobody approves their own request.", { pct: r.minMarginPct, amount: fmtAED(r.poAbove), roles: r.approverRoles.map(x => idx.data.roles.find(y => y.id === x)?.name).join(` ${tr('or')} `) })}</span>} />
       {server && <ServerApprovals />}
       {server && all.length === 0 ? null : <>
       <div className="toolbar slim"><div className="seg" role="tablist">{[...(approver ? ['Waiting for me'] : []), 'My requests', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`apr-tab-${o.split(' ')[0].toLowerCase()}`}>{o}{o === 'Waiting for me' ? ` (${all.filter(a => canDecide(idx.data, a, user)).length})` : ''}</button>)}</div></div>
@@ -37,7 +39,7 @@ export function AuditLog() {
   const { idx, openDrawer } = useApp()
   const [who, setWho] = useState('')
   const rows: Row[] = [...idx.data.audit].sort((a, b) => (a.at < b.at ? 1 : -1)).filter(a => !who || a.userId === who).map(a => ({
-    _id: a.id, at: new Date(a.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }), user: userName(idx.data, a.userId), role: idx.data.roles.find(r => r.id === a.roleId)?.name ?? '', doc: a.docNo, action: a.action, detail: a.detail ?? '', _doc: a.docId }))
+    _id: a.id, at: companyWhen(a.at), user: userName(idx.data, a.userId), role: idx.data.roles.find(r => r.id === a.roleId)?.name ?? '', doc: a.docNo, action: a.action, detail: a.detail ?? '', _doc: a.docId }))
   const openDoc = (r: Row) => {
     const id = String(r._doc)
     if (idx.data.quotations.some(q => q.id === id)) openDrawer({ kind: 'quote', id })

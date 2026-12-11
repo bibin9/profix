@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } 
 import { MasterSelect } from '../components/MasterSelect'
 import { ScanLine, Trash2, Plus, MoreHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { t as tr } from '../lib/i18n'
+import { t as tr, tAccount, tMemo } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { journalFor } from '../lib/accounting'
 import { footRoom } from '../lib/docFacts'
@@ -137,10 +137,10 @@ export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sou
     <div className="postings">
       {entries.map(e => (
         <div key={e.id} className="posting">
-          <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {e.memo}</div>
+          <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {tMemo(e.memo)}</div>
           <table className="dt compact-table">
             <thead><tr><th>{tr('Account')}</th><th className="num">{tr('Debit')}</th><th className="num">{tr('Credit')}</th></tr></thead>
-            <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
+            <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(acc.get(l.account))}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
           </table>
         </div>
       ))}

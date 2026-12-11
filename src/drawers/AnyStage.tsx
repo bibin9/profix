@@ -1,4 +1,4 @@
-import { t as tx } from '../lib/i18n'
+import { t as tx, tAccount, tMemo } from '../lib/i18n'
 // Start a purchase or a return at any stage (9 Dec): a goods receipt without a purchase order, the bill for goods
 // received that way, and returns to a supplier or from a customer without their order or invoice. Server mode only:
 // the demo keeps its documents-from-documents flow.
@@ -37,11 +37,11 @@ export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: stri
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   const groups = [...rows.reduce((m, l) => m.set(l.docNo, [...(m.get(l.docNo) ?? []), l]), new Map<string, PRow[]>()).values()]
     .sort((a, b) => String(a[0]!.date).localeCompare(String(b[0]!.date)) || a[0]!.docNo.localeCompare(b[0]!.docNo))
-  return <div className="postings">{groups.map(g => <div key={g[0]!.docNo} className="posting"><div className="posting-head"><b>{g[0]!.docNo}</b> · {fmtDate(String(g[0]!.date).slice(0, 10))} · {g[0]!.narration}</div>
+  return <div className="postings">{groups.map(g => <div key={g[0]!.docNo} className="posting"><div className="posting-head"><b>{g[0]!.docNo}</b> · {fmtDate(String(g[0]!.date).slice(0, 10))} · {tMemo(g[0]!.narration)}</div>
     <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>{tx('Account')}</th><th className="num">{tx('Debit')}</th><th className="num">{tx('Credit')}</th></tr></thead>
       {/* a journal with lines in two branches (an older transfer receipt: Inter-branch debited at one branch and credited
           at the other) names the branch on each line, so the pair reads as two branches' books, not as lines that cancel */}
-      <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}{new Set(g.map(x => x.branchId)).size > 1 && l.branchId ? <span className="muted"> · {idx.branches.get(l.branchId)?.name ?? l.branchId}</span> : null}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
+      <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {tAccount(acc.get(l.account))}{new Set(g.map(x => x.branchId)).size > 1 && l.branchId ? <span className="muted"> · {idx.branches.get(l.branchId)?.name ?? l.branchId}</span> : null}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
 }
 
 /** A linked document whose postings belong to this one's chain: its delivery notes and invoices, goods receipts and bills, and the

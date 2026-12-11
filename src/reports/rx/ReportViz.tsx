@@ -6,7 +6,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContaine
 import { BarChart3, ChevronDown, ChevronUp, Hash, PieChart as PieIcon, TrendingUp } from 'lucide-react'
 import { chartAnim } from '../../lib/motion'
 import { ls } from '../../lib/tenants'
-import { t, isRtl } from '../../lib/i18n'
+import { t, tCount, isRtl } from '../../lib/i18n'
 import { cx, fmtQty } from '../../lib/util'
 import { money, moneyShort } from '../mis/fmt'
 import type { Field, Row } from '../builder'
@@ -77,7 +77,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
     const inv = have.has('invoice') ? new Set(rows.map(r => r.invoice)).size : 0
     const qtyF = fields.find(f => f.type === 'qty' && !f.noSum && have.has(f.key))
     kpis.push({ id: 'count', label: inv ? 'Invoices' : 'Records', value: (inv || rows.length).toLocaleString('en-GB'), tone: 'navy', rich: false,
-      note: [inv ? `${rows.length.toLocaleString('en-GB')} ${t(rows.length === 1 ? 'line' : 'lines')}` : '', qtyF ? `${fmtQty(sum(rows, qtyF.key))} ${t(qtyF.label).toLowerCase()}` : '', inv && primary ? `${t('average')} ${moneyShort(sum(rows, primary.key) / inv)}` : ''].filter(Boolean).join(' · ') || undefined })
+      note: [inv ? tCount(rows.length, 'line', 'lines') : '', qtyF ? `${fmtQty(sum(rows, qtyF.key))} ${t(qtyF.label).toLowerCase()}` : '', inv && primary ? `${t('average')} ${moneyShort(sum(rows, primary.key) / inv)}` : ''].filter(Boolean).join(' · ') || undefined })
     // charts
     const trend = primary && buckets.length >= 2 ? buckets.map((b, i) => ({ name: b.length === 7 ? new Date(`${b}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) : b.slice(8, 10) + '/' + b.slice(5, 7), value: series(primary.key)[i] })) : null
     const dims = [groupKey, ...TOP_DIMS].filter((k): k is string => !!k && have.has(k) && fields.find(f => f.key === k)?.type !== 'date' && !fields.find(f => f.key === k && f.type && f.type !== 'text'))

@@ -672,14 +672,14 @@ test('users and roles on the server: the Owner adds a user from a popup who then
   const us = await apiGet<{ id: string; email: string; roleId: string; allBranches: boolean; branches: string[] }[]>(page, '/users')
   const om = us.find(x => x.email === `omar${tag}@marwacoast.example`)!
   expect(om.roleId).toBe('sales'); expect(om.allBranches).toBe(false); expect(om.branches).toEqual(['BR-DXB'])
-  // move him to the warehouse role
+  // move him to the warehouse role, in the user's edit popup (retest 11 Dec)
+  await page.getByTestId(`user-edit-${om.id}`).click()
   await page.getByRole('combobox', { name: `Role for Omar Haddad ${tag}` }).selectOption({ label: 'Warehouse Supervisor' })
-  // nothing is saved until Save on the row (second review, problem 25)
+  // nothing is saved until Save (second review, problem 25)
   expect((await apiGet<{ email: string; roleId: string }[]>(page, '/users')).find(x => x.email === om.email)!.roleId).toBe('sales')
-  await page.getByTestId(`user-save-${om.id}`).click()
-  // Save asks first, naming the change (UAT review 11 Dec)
+  // the popup names the change before Save (UAT review 11 Dec)
   await expect(page.getByRole('alertdialog')).toContainText(`Change Omar Haddad ${tag}'s role from Sales to Warehouse Supervisor?`)
-  await page.getByTestId('user-confirm-save').click()
+  await page.getByTestId(`user-save-${om.id}`).click()
   await expect(page.locator('.toast').last()).toContainText('User saved')
   await expect(page.getByTestId(`user-save-${om.id}`)).toHaveCount(0)
   expect((await apiGet<{ email: string; roleId: string }[]>(page, '/users')).find(x => x.email === om.email)!.roleId).toBe('warehouse')
@@ -728,7 +728,7 @@ test('users and roles on the server: the Owner adds a user from a popup who then
   await page.goto('/#/settings/users')
   if (await page.getByTestId('users-table').count()) {
     await expect(page.getByRole('button', { name: 'Add user' })).toHaveCount(0)
-    await expect(page.getByRole('combobox', { name: /Role for/ }).first()).toBeDisabled()
+    await expect(page.locator('[data-testid^="user-edit-"]')).toHaveCount(0)
   }
   expect((await page.request.post('/api/users', { data: { name: 'x', email: 'x@y.example', roleId: 'sales', branches: 'all', password: 'Start-pass-2026' } })).status()).toBe(403)
 })
