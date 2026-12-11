@@ -55,11 +55,14 @@ test('sales order: one stepper, and part-delivery buttons only once a part quant
   await shot(page, 'c-so-one-stepper')
 })
 
-test('one name per place: Purchase, and the header button says Company settings', async ({ page }) => {
+test('one name per place: Purchase, and the header Settings opens the same Settings menu', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/procurement/home')
   await expect(page.locator('main')).not.toContainText('Procurement Home')
-  await expect(page.getByTestId('settings-btn')).toContainText('Company settings')
+  // review 11 Dec, batch 6: the header button is Settings and opens the top menu's Settings panel, not a different page
+  await expect(page.getByTestId('settings-btn')).toContainText('Settings')
+  await page.getByTestId('settings-btn').click()
+  await expect(page.getByTestId('pnav-settings-company')).toBeVisible()
   await shot(page, 'c-naming')
 })
 
@@ -75,6 +78,9 @@ test('Company Profile: Save at the foot, Factory reset in its own danger area', 
   await signIn(page, 'layla')
   await page.goto('/#/settings/company')
   await expect(page.getByTestId('company-save-foot')).toBeVisible()
+  // review 11 Dec, batch 6: the danger area moved to Settings › Data tools › Danger zone; Company Profile points to it
+  await expect(page.getByTestId('danger-zone-link')).toBeVisible()
+  await page.goto('/#/settings/danger')
   await expect(page.getByTestId('danger-zone')).toContainText('Danger zone')
   await shot(page, 'c-company-profile')
 })

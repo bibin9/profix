@@ -1,6 +1,14 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'Data tools': 'أدوات البيانات',
+  'Factory reset is under Settings › Data tools.': 'إعادة ضبط المصنع موجودة في الإعدادات › أدوات البيانات.',
+  'Open Danger zone': 'فتح منطقة الخطر',
+  'Tools that clear data. Only for a test company.': 'أدوات تمسح البيانات. لشركة تجريبية فقط.',
+  'Only the Owner can open Data tools': 'يمكن للمالك فقط فتح أدوات البيانات',
+  'Factory reset of a test company. Owner only.': 'إعادة ضبط شركة تجريبية. للمالك فقط.',
+  'Settings: company profile, users, rules, connections and data tools': 'الإعدادات: ملف الشركة والمستخدمون والقواعد والاتصالات وأدوات البيانات',
+  'Sample data and Factory reset are kept for the company Owner.': 'البيانات التجريبية وإعادة ضبط المصنع مخصصة لمالك الشركة.',
   // review batch 6 (12 Dec): Purchase everywhere the user reads it
   'This link does not open a screen. It may be old or mistyped.': 'هذا الرابط لا يفتح أي شاشة. ربما يكون قديماً أو مكتوباً بشكل خاطئ.',
   'Go to Home': 'الذهاب إلى الرئيسية', 'Back to the last page': 'العودة إلى الصفحة السابقة', 'Or search for the screen or record you wanted': 'أو ابحث عن الشاشة أو السجل الذي تريده',
