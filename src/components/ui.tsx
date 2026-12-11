@@ -66,7 +66,7 @@ function abbrOf(title: string) {
   const hits = Object.keys(ABBR).filter(k => new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`).test(title))
   return hits.length ? hits.map(k => `${k}: ${ABBR[k]}`).join(' · ') : ''
 }
-export function PageHeader({ title, subtitle, actions, crumbs }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
   const { route, can, defaultPage } = useApp()
   const fs = useFinancialStatements()
   const lk =`${route.module}:${route.page ?? defaultPage(route.module)}`
@@ -74,7 +74,7 @@ export function PageHeader({ title, subtitle, actions, crumbs }: { title: string
   return (
     <div className="page-header">
       <div>
-        {crumbs && <div className="crumbs">{crumbs}</div>}
+        {/* crumbs: no second trail under the page's own breadcrumb (UX review 11 Dec, problem 9) */}
         <h1>{t(title)}</h1>
         {abbrOf(title) && <div className="page-abbr small muted" data-testid="page-abbr">{abbrOf(title)}</div>}
         {subtitle && <div className="page-sub">{subtitle}</div>}

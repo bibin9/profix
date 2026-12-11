@@ -55,7 +55,6 @@ const DEFS: [string, string][] = [
 
 export function ExecutiveMis() {
   const { idx, prefs, setPrefs, can, navigate, branchesAllowed } = useApp()
-  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const allBranch = branchesAllowed === 'all' ? 'all' : branchesAllowed[0] ?? 'all'
   const onBar = useOnReportBar()
   const [p, setP] = useState<PeriodState>(initial)
@@ -217,8 +216,7 @@ export function ExecutiveMis() {
           <button className="mis-btn primary" onClick={() => navigate({ module: 'reports', page: 'profitability' })} data-testid="exec-open-profit">{t('Profitability & Margins')} <ArrowRight size={15} aria-hidden /></button></>} />
       <div className="mis-print-brand"><span>{idx.data.company.legalName} · TRN {idx.data.company.trn}</span><span>{t('Printed')} {fmtDate(today())}</span></div>
       <PeriodBar p={p} set={x => setP(o => ({ ...o, ...x }))} today={today()} asOf={asOf}>
-        <label className="mis-f"><span>{t('Branch')}</span><select value={branch} onChange={e => setPrefs(o => ({ ...o, branch: e.target.value, warehouse: 'all' }))} data-testid="exec-branch">
-          {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
       </PeriodBar>
       <ActiveFilters chips={[{ k: 'p', label: `${fmtDate(p.from)} – ${fmtDate(p.to)}`, fixed: true }, { k: 'branch', label: `${t('Branch')}: ${branchName}`, fixed: branch === allBranch }, ...(cmp ? [{ k: 'c', label: `${t('Compared with')} ${fmtDate(cmp.from)} – ${fmtDate(cmp.to)}`, fixed: true }] : [])]}
         onRemove={() => setPrefs(o => ({ ...o, branch: allBranch, warehouse: 'all' }))} onReset={() => setPrefs(o => ({ ...o, branch: allBranch, warehouse: 'all' }))} />

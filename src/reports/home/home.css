@@ -195,7 +195,8 @@ html.dark .hd-sec-head.has-sel { background: rgba(14, 22, 38, .96); }
 .hw-empty-zero .hw-empty-art::after { background: #087F83; box-shadow: none; inset: 13px 18px; height: 14px; width: 8px; border: solid #087F83; border-width: 0 3px 3px 0; background: none; transform: rotate(45deg); border-radius: 0; }
 
 /* attention list */
-.hd [data-testid='hw-attention'] .hw-body { max-height: 330px; overflow-y: auto; }
+/* UX review 11 Dec, problem 9: the list grows with its items; an inner scroll cut the last one off */
+.hd [data-testid='hw-attention'] .hw-body { overflow: visible; }
 .hd .att-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .hd .att { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: start; background: #fff; border-radius: 12px; padding: 9px 10px; border: 1px solid rgba(17, 27, 50, .08); border-inline-start: 4px solid var(--att); }
 .hd .att-red { --att: #B42318; --att-tint: #FDECEA; } .hd .att-amber { --att: #B57616; --att-tint: #FBF1E0; } .hd .att-blue { --att: #3275CC; --att-tint: #DFE9F7; } .hd .att-teal { --att: #087F83; --att-tint: #DDEFEA; }

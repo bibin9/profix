@@ -102,7 +102,7 @@ test('Executive MIS: period and balances, comparison, charts with a table, drill
   await shot(page, 'mis-13-executive-empty-period')
   await page.getByTestId('mis-preset').selectOption('ytd')
   // one branch: the chip appears and Reset filters brings all branches back
-  await page.getByTestId('exec-branch').selectOption('BR-AUH')
+  await page.getByTestId('branch-select').selectOption('BR-AUH') // one branch picker per page, at the top (UX review 11 Dec, problem 9)
   await expect(page.locator('.mis-chips')).toContainText('Branch: Abu Dhabi')
   await page.getByTestId('mis-reset').click()
   await expect(page.locator('.mis-chips')).toContainText('Branch: All branches')
@@ -181,8 +181,8 @@ test('Sales role (Aisha, Dubai and Abu Dhabi): library without finance reports, 
   await expect(page.getByTestId('hub-panel')).not.toContainText('Profit and loss')
   await shot(page, 'mis-30-library-sales-role')
   await page.goto('/#/reports/profitability')
-  await expect(page.getByTestId('mis-branch')).toBeVisible()
-  const opts = await page.getByTestId('mis-branch').locator('option').allInnerTexts()
+  await expect(page.getByTestId('mis-branch')).toHaveCount(0) // one branch picker per page, at the top (UX review 11 Dec, problem 9)
+  const opts = await page.getByTestId('branch-select').locator('option').allInnerTexts()
   expect(opts).toEqual(['Dubai', 'Abu Dhabi'])
   await page.getByTestId('mis-view-branch').click()
   await expect(page.getByTestId('mis-table')).not.toContainText('Sharjah')
@@ -197,8 +197,9 @@ test('Sales role (Aisha, Dubai and Abu Dhabi): library without finance reports, 
 test('Warehouse (Yousuf, Sharjah) sees gross profit for Sharjah only, no ledger; HR (Mariam) sees no cost or margin', async ({ page }) => {
   await as(page, 'u3', 'BR-SHJ')
   await page.goto('/#/reports/profitability')
-  await expect(page.getByTestId('mis-branch')).toBeVisible()
-  expect(await page.getByTestId('mis-branch').locator('option').allInnerTexts()).toEqual(['Sharjah'])
+  // one branch picker per page, at the top (UX review 11 Dec, problem 9): one branch allowed, so it is shown, not picked
+  await expect(page.getByTestId('mis-branch')).toHaveCount(0)
+  await expect(page.getByTestId('branch-fixed')).toHaveText('Sharjah')
   await page.getByTestId('mis-view-pnl').click()
   await expect(page.getByTestId('mis-finance-only')).toBeVisible()
   await shot(page, 'mis-33-profit-warehouse-sharjah')

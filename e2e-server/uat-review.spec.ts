@@ -440,6 +440,26 @@ test('UX review 11 Dec, problem 7: an unpaid invoice has one stepper and Receive
   await shot(page, 'ux7-paid')
 })
 
+test('UX review 11 Dec, problem 9: one Needs attention list, one breadcrumb and one branch picker per page', async ({ page }) => {
+  await signIn(page, 'arjun')
+  await page.goto('/#/reports/home')
+  await expect(page.getByTestId('hw-attention')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Needs attention/ })).toHaveCount(1)
+  // the list is not cut off by an inner scroll
+  const body = page.getByTestId('hw-attention').locator('.hw-body')
+  expect(await body.evaluate(e => e.scrollHeight <= e.clientHeight + 1)).toBe(true)
+  await shot(page, 'ux9-home-one-attention-list')
+  for (const r of ['mis', 'profitability']) {
+    await page.goto(`/#/reports/${r}`)
+    await expect(page.getByTestId('breadcrumbs')).toBeVisible()
+    await expect(page.locator('.mis-crumbs')).toHaveCount(0)
+    await expect(page.getByTestId('exec-branch')).toHaveCount(0)
+    await expect(page.getByTestId('mis-branch')).toHaveCount(0)
+    await expect(page.getByTestId('branch-select')).toBeVisible()
+    await shot(page, `ux9-${r}-one-trail-one-branch`)
+  }
+})
+
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')

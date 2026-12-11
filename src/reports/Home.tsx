@@ -1,4 +1,4 @@
-import { DashEmbed } from '../lib/dashEmbed'
+import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
 import { lazy, Suspense } from 'react'
 // the dashboard's charts load after the rest of Home (redesign 9 Dec)
 const Overview = lazy(() => import('./Overview').then(m => ({ default: m.Overview })))
@@ -287,7 +287,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const quick = (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)).slice(0, 4)
   const kpiCols = board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
   const classic = SERVER && can('reports', 'view')
-    ? <DashEmbed.Provider value={true}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></DashEmbed.Provider> : null
+    ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
   const anyWidget = layout.widgets.some(w => !w.hidden && allowed(w))
   const company = data.company.name
 

@@ -12,10 +12,10 @@ import './mis.css'
 export function MisPage({ children, className, testid }: { children: ReactNode; className?: string; testid?: string }) {
   return <div className={cx('mis', className)} data-testid={testid}>{children}</div>
 }
-export function ReportHead({ title, what, crumbs, actions, eyebrow, tone = 'teal' }: { title: string; what: ReactNode; crumbs?: ReactNode; actions?: ReactNode; eyebrow?: string; tone?: 'teal' | 'violet' | 'blue' | 'amber' }) {
+export function ReportHead({ title, what, actions, eyebrow, tone = 'teal' }: { title: string; what: ReactNode; crumbs?: ReactNode; actions?: ReactNode; eyebrow?: string; tone?: 'teal' | 'violet' | 'blue' | 'amber' }) {
   return (
     <header className={cx('mis-head', `tone-${tone}`)}>
-      {crumbs && <nav className="mis-crumbs" aria-label={t('Breadcrumb')}>{crumbs}</nav>}
+      {/* crumbs: the page's breadcrumb above already shows the trail, so it is not repeated here (UX review 11 Dec, problem 9) */}
       <div className="mis-head-row">
         <div className="mis-head-text">
           {eyebrow && <div className="mis-eyebrow">{t(eyebrow)}</div>}

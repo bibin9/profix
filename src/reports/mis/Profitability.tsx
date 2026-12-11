@@ -59,7 +59,6 @@ export function ProfitabilityPage() {
   const app = useApp()
   const { idx, prefs, setPrefs, can, openDrawer, navigate, user, toast, branchesAllowed } = app
   // a user limited to some branches never sees or chooses the others
-  const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const allBranch = branchesAllowed === 'all' ? 'all' : branchesAllowed[0] ?? 'all'
   const onBar = useOnReportBar()
   const [s, setS] = useState<State>(initial)
@@ -126,8 +125,7 @@ export function ProfitabilityPage() {
           {exportBtn}<button className="mis-btn" onClick={() => window.print()}><Printer size={15} aria-hidden /> {t('Print')}</button></>} />
       <div className="mis-print-brand"><span>{idx.data.company.legalName} · TRN {idx.data.company.trn}</span><span>{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</span></div>
       <PeriodBar p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
-        <label className="mis-f"><span>{t('Branch')}</span><select value={branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))} data-testid="mis-branch">
-          {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
       </PeriodBar>
       <ActiveFilters chips={chips} onRemove={removeChip} onReset={reset} count={<>{lines.length.toLocaleString('en-GB')} {t('lines')}</>} />
       <div className="mis-view-pick mis-filters"><label className="mis-f" style={{ flex: 1 }}><span>{t('Report')}</span>
