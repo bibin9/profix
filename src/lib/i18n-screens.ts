@@ -252,6 +252,8 @@ export const SCREENS_AR: Record<string, string> = {
 export const COUNT_AR: Record<string, { one: string; two: string; few: string; many: string }> = {
   line: { one: 'بند واحد', two: 'بندان', few: '{n} بنود', many: '{n} بنداً' },
   invoice: { one: 'فاتورة واحدة', two: 'فاتورتان', few: '{n} فواتير', many: '{n} فاتورة' },
+  // round 3 (360 view): a supplier's bills
+  bill: { one: 'فاتورة مورّد واحدة', two: 'فاتورتا مورّد', few: '{n} فواتير موردين', many: '{n} فاتورة مورّد' },
   item: { one: 'صنف واحد', two: 'صنفان', few: '{n} أصناف', many: '{n} صنفاً' },
   employee: { one: 'موظف واحد', two: 'موظفان', few: '{n} موظفين', many: '{n} موظفاً' },
   day: { one: 'يوم واحد', two: 'يومان', few: '{n} أيام', many: '{n} يوماً' },
