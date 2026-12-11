@@ -373,7 +373,7 @@ export function Bills() {
   const g = useGridControls(rows, billCols, { title: 'Purchase Bills', dateKey: 'date' })
   return (
     <div>
-      <PageHeader title="Purchase Bills" subtitle={<span className="muted">Supplier invoices matched to goods receipts, plus expense bills. Bills replace the old payables estimate.</span>}
+      <PageHeader title="Purchase Bills" subtitle={<span className="muted">Supplier invoices matched to goods receipts, plus expense bills.</span>}
         actions={<><Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })}>Pay supplier</Btn><Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="bill-new">New bill</Btn></>} />
       <div className="mini-stats fin-stats">
         <div><small>Open payables</small><b data-testid="ap-total">{fmtAED(ap.total)}</b></div>

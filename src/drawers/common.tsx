@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ScanLine, Trash2, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { SERVER } from '../lib/server'
 import { journalFor } from '../lib/accounting'
 import { Btn } from '../components/ui'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
@@ -138,7 +139,7 @@ export function Postings({ sourceId }: { sourceId: string }) {
           </table>
         </div>
       ))}
-      <p className="demo-note">Illustrative posting for the demo. Ledger mapping and 5% VAT treatment are not a statutory accounting configuration.</p>
+      {!SERVER && <p className="demo-note">Illustrative posting for the demo. Ledger mapping and 5% VAT treatment are not a statutory accounting configuration.</p>}
     </div>
   )
 }
