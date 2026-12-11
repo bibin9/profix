@@ -6,6 +6,7 @@ import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
 import { getLang, t, tStatus } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
+import { footFold, footKeep } from '../lib/footFold'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
 import { LIST_SOURCE, openListAsReport } from '../reports/builder'
@@ -158,7 +159,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     mo.observe(root, { childList: true, subtree: true })
     return () => mo.disconnect()
   }, [])
-  // phones: the footer stays one row; when its buttons run past the screen a More button lays them all out in rows
+  // phones: a footer with many buttons shows the main one and More; More lays them all out in rows
   const footRef = useRef<HTMLElement>(null)
   const [footOpen, setFootOpen] = useState(false)
   const [footOver, setFootOver] = useState(false)
@@ -167,7 +168,13 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     const f = footRef.current
     if (!f || typeof window === 'undefined' || !window.matchMedia || typeof ResizeObserver === 'undefined') return
     const mq = window.matchMedia('(max-width: 760px)')
-    const check = () => setFootOver(mq.matches && f.scrollWidth > f.clientWidth + 1)
+    // phones: footFold says when the footer shows only its main button and More (by what it holds, not its width)
+    const check = () => {
+      const btns = Array.from(f.querySelectorAll<HTMLElement>('.btn:not(.drawer-foot-more)'))
+      const keep = btns[footKeep(btns.map(b => b.classList.contains('btn-primary')))]
+      btns.forEach(b => { if (b === keep) b.setAttribute('data-foot-keep', ''); else b.removeAttribute('data-foot-keep') })
+      setFootOver(mq.matches && footFold({ buttons: btns.length, note: !!f.querySelector('.del-blocked'), capped: !!f.querySelector('.foot-capped') }))
+    }
     check()
     const ro = new ResizeObserver(check); ro.observe(f)
     const mo = new MutationObserver(check); mo.observe(f, { childList: true, subtree: true, characterData: true })
@@ -175,7 +182,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     return () => { ro.disconnect(); mo.disconnect(); mq.removeEventListener?.('change', check) }
   }, [hasFoot])
   const more = (footOver || footOpen) && <button type="button" className="btn drawer-foot-more" aria-expanded={footOpen} onClick={() => setFootOpen(o => !o)} data-testid="drawer-foot-more">{t(footOpen ? 'Fewer' : 'More')}</button>
-  const footCls = cx('drawer-foot', footOpen && 'foot-open')
+  const footCls = cx('drawer-foot', footOpen && 'foot-open', footOver && !footOpen && 'foot-fold')
   // the field last in use here: when a "+ New …" popup on top closes, the cursor goes back to it, not to the top (8 Dec)
   const lastField = useRef<HTMLElement | null>(null)
   useEffect(() => {

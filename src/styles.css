@@ -3271,3 +3271,35 @@ html.dark .p360-tip { color: #E6ECF6; }
   .p360-docs li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'no amt' 'meta st' 'next next'; }
   .p360-next.btn-sm { justify-self: start; }
 }
+
+/* Phones, iPhone and Android (UAT 12 Dec, phone pass) ------------------------------------------------------------
+   1. A panel's footer never scrolls sideways and nothing sits on top of a button: with three or more buttons, or a
+      button beside the "Can't delete" note, it shows the main button and More (Drawer marks it foot-fold); More lays
+      every button and the note out in rows inside the screen. Fewer buttons simply wrap.
+   2. A panel's body never moves sideways: a wide table scrolls inside its own box instead.
+   3. List cards: the row's open button sits at the card's right end with no divider, and the Total row is one card. */
+@media (max-width: 760px) {
+  .drawer-foot { flex-wrap: wrap; overflow: visible; row-gap: 8px; align-items: center; scrollbar-width: none; }
+  .drawer-foot::-webkit-scrollbar { display: none; }
+  .drawer-foot .drawer-foot-row, .drawer-foot .drawer-actions, .drawer-foot .drawer-del { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+  .drawer-foot .drawer-foot-row { flex: 1 1 auto; }
+  .drawer-foot .btn { max-width: 100%; white-space: normal; }
+  .drawer-foot .drawer-foot-more, html[dir="rtl"] .drawer-foot .drawer-foot-more { position: static; box-shadow: none; flex: 0 0 auto; margin-inline-start: auto; }
+  .drawer-foot.foot-fold, .drawer-foot.foot-fold .drawer-foot-row { flex-wrap: nowrap; }
+  .drawer-foot.foot-fold *:not([data-foot-keep]):not(:has([data-foot-keep])):not([data-foot-keep] *):not(.drawer-foot-more):not(.drawer-foot-more *) { display: none !important; }
+  .drawer-foot.foot-fold :has([data-foot-keep]), .drawer-foot.foot-fold [data-foot-keep] { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+  .drawer-foot.foot-fold [data-foot-keep] { justify-content: center; }
+
+  .drawer-body { overflow-x: hidden; }
+  .drawer-body > *, .drawer-body .doc-main, .drawer-body .doc-aside, .drawer-body .card, .profile-grid > *, .profile-side { min-width: 0; max-width: 100%; }
+  .drawer-body table.dt:not(.dt-stack):not(.line-cards):not(.dt-scroll > table) { display: block; max-width: 100%; overflow-x: auto; }
+  .drawer-body .dt-scroll { max-width: 100%; }
+}
+@media (max-width: 600px) {
+  .dt-cardable .dt tbody td.acts-cell, .dt-cardable .dt tbody td.acts-cell:has(.row-key-act), .dt-cardable .dt tbody tr:hover td.acts-cell:has(.row-key-act) { width: auto; padding: 4px 0 0 !important; justify-content: flex-end; background: transparent !important; box-shadow: none !important; }
+  .dt-cardable .dt tfoot tr { justify-content: space-between; align-items: baseline; margin: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .dt-cardable .dt tfoot td { position: static !important; padding: 0 !important; background: transparent !important; border: 0 !important; white-space: normal; }
+}
+/* the Details and Bank details cards share the narrow column on a wide screen */
+.profile-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.profile-grid > * { min-width: 0; }

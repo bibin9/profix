@@ -15,7 +15,8 @@ after(async () => teardown?.())
 
 const send = (url: string, payload: object, cookie = OWN) => app.inject({ method: 'POST', url, payload, headers: { cookie } })
 const ok = async (r: ReturnType<typeof send>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() }
-const today = new Date().toISOString().slice(0, 10)
+// the business day in Dubai, as the server dates documents (UTC is a day behind from 8 PM to midnight Dubai time)
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
 
 test('a direct invoice posted with the salesman left as Not tagged has no salesman, not the user who posted it', async () => {
   const inv = await ok(send('/api/sales-invoices', { customerId: 'c3', wh: 'WH-DXB-MAIN', salesmanId: null, lines: [{ sku: 'LED-06', qty: 1 }], deliver: true }))

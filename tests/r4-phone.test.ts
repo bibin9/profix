@@ -1,0 +1,60 @@
+/* Round 4 phone pass (UAT 12 Dec): iPhone and Android widths. Checked without a screen: the footer fold rule, and that the
+   stylesheet and the customer and supplier panel carry the phone layout. */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { footFold, footKeep } from '../src/lib/footFold'
+
+const css = readFileSync('src/styles.css', 'utf8')
+const profile = readFileSync('src/drawers/Profile.tsx', 'utf8')
+const ui = readFileSync('src/components/ui.tsx', 'utf8')
+
+test('a footer with three or more buttons folds to the main button and More', () => {
+  assert.equal(footFold({ buttons: 3, note: false, capped: false }), true)
+  assert.equal(footFold({ buttons: 5, note: false, capped: false }), true)
+})
+
+test('two buttons wrap instead, unless the "Can\'t delete" note sits beside them', () => {
+  assert.equal(footFold({ buttons: 2, note: false, capped: false }), false)
+  assert.equal(footFold({ buttons: 1, note: false, capped: false }), false)
+  assert.equal(footFold({ buttons: 2, note: true, capped: false }), true)
+  assert.equal(footFold({ buttons: 1, note: true, capped: false }), true)
+})
+
+test('a capped footer and an empty one never fold', () => {
+  assert.equal(footFold({ buttons: 6, note: true, capped: true }), false)
+  assert.equal(footFold({ buttons: 0, note: true, capped: false }), false)
+})
+
+test('the folded footer keeps the main button, else the first one', () => {
+  assert.equal(footKeep([false, true, false]), 1)
+  assert.equal(footKeep([false, false]), 0)
+  assert.equal(footKeep([]), -1)
+})
+
+test('the Drawer uses the rule and marks the folded footer', () => {
+  assert.match(ui, /footFold\(\{ buttons: btns\.length/)
+  assert.match(ui, /'foot-fold'/)
+  assert.doesNotMatch(ui, /setFootOver\([^)]*scrollWidth/, 'the fold must not depend on measured width (it would flip as it lays out)')
+})
+
+test('phone CSS: the footer never scrolls sideways and the folded footer hides all but the kept button and More', () => {
+  const block = css.slice(css.indexOf('Phones, iPhone and Android (UAT 12 Dec, phone pass)'))
+  assert.ok(block.length > 100, 'phone pass block is missing')
+  assert.match(block, /\.drawer-foot \{ flex-wrap: wrap; overflow: visible;/)
+  assert.match(block, /\.drawer-foot\.foot-fold \*:not\(\[data-foot-keep\]\)/)
+  assert.match(block, /\.drawer-foot-more[^{]*\{ position: static; box-shadow: none;/)
+  assert.match(block, /\.drawer-body \{ overflow-x: hidden; \}/)
+})
+
+test('phone CSS: list cards put the open button at the right with no divider, and the Total row is one card', () => {
+  const block = css.slice(css.indexOf('Phones, iPhone and Android (UAT 12 Dec, phone pass)'))
+  assert.match(block, /td\.acts-cell:has\(\.row-key-act\)[^{]*\{ width: auto;[^}]*justify-content: flex-end; background: transparent !important; box-shadow: none !important;/)
+  assert.match(block, /\.dt-cardable \.dt tfoot td \{ position: static !important;/)
+})
+
+test('customer and supplier panel: Transactions stack as cards on a phone and keep the wide column on a desktop', () => {
+  assert.match(profile, /<div className="dt-scroll"><table className="dt dt-stack" id="profile-tx"/)
+  assert.match(profile, /<div className="profile-side">[\s\S]*Bank details[\s\S]*<\/div>\s*<Section title=\{`Transactions/)
+  assert.match(css, /\.profile-side \{ display: flex; flex-direction: column;/)
+})

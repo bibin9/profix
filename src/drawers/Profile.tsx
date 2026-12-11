@@ -141,15 +141,18 @@ export function ProfileView({ of }: { of: ProfileOf }) {
         <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
         {(of.type === 'customers' || of.type === 'suppliers') && <Party360 side={of.type} id={of.id} rows={rows} onFilter={showOnly} />}
         <div className="profile-grid">
-          <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{tx(v)}</Iso></dd></div>)}</dl></Section>
-          {bank.length > 0 && <Section title="Bank details"><dl className="profile-facts" data-testid="party-bank-view">{bank.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{v}</Iso></dd></div>)}</dl></Section>}
+          {/* Details and Bank details share the narrow column, so Transactions always gets the wide one (retest S1, 12 Dec) */}
+          <div className="profile-side">
+            <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{tx(v)}</Iso></dd></div>)}</dl></Section>
+            {bank.length > 0 && <Section title="Bank details"><dl className="profile-facts" data-testid="party-bank-view">{bank.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{v}</Iso></dd></div>)}</dl></Section>}
+          </div>
           <Section title={`Transactions (${rows.length})`} actions={<select value={only ? `\u0001${only.label}` : filter} onChange={e => { setOnly(null); if (!e.target.value.startsWith('\u0001')) setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}{only && <option value={`\u0001${only.label}`}>{only.label}</option>}</select>}>
-            <table className="dt" id="profile-tx" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{isItem ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>
+            <div className="dt-scroll"><table className="dt dt-stack" id="profile-tx" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{isItem ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>
               <tbody>{pageRows.length ? pageRows.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
                 <td>{fmtDate(r.date)}</td><td>{r.kind}</td><td className="link">{r.no}</td>
                 {isItem ? <><td>{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>
                   : <><td className="num">{r.amount != null ? fmtAED(r.amount) : ''}</td><td className="num">{r.balance != null ? fmtAED(r.balance) : ''}</td><td>{r.status ? <StatusBadge status={r.status} /> : null}</td></>}
-              </tr>) : <tr><td colSpan={6} className="empty-cell">No transactions yet.</td></tr>}</tbody></table>
+              </tr>) : <tr><td colSpan={6} className="empty-cell">No transactions yet.</td></tr>}</tbody></table></div>
             {matching.length > 25 && <Pager total={matching.length} size={pgSize} page={pg} setSize={n => { setPgSize(n); setPg(0) }} setPage={setPg} label="Transactions" />}
           </Section>
         </div>
