@@ -136,6 +136,11 @@ test('review 11: Home has one breadcrumb, one branch control and one Needs atten
   await expect(page.getByTestId('home-page')).toBeVisible()
   await expect(page.getByTestId('breadcrumbs')).toHaveCount(1)
   await expect(page.getByTestId('hw-attention')).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: /Needs attention/ })).toHaveCount(1)
+  await expect(page.getByTestId('branch-select')).toHaveCount(1)
+  // stock still in transit now sits in this one list, when there is any (it used to be only on the old Overview list)
+  const transit = page.getByTestId('hw-att-transit')
+  if (await transit.count()) await expect(transit).toContainText('in transit')
   await shot(page, 'rs-11-home')
 })
 
