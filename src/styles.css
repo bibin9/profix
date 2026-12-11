@@ -3033,3 +3033,7 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 /* Users & Roles: the email shows in full (UAT review 11 Dec: it was cut off); the Save confirmation lists each change */
 .dt td.user-email .cell-in { width: auto; min-width: 0; max-width: none; }
 .confirm-list { margin: 0 0 10px; padding-inline-start: 18px; display: grid; gap: 4px; }
+/* UAT 11 Dec: Recharts measures label widths in a span it leaves at the end of <body> (it held "Abu Dhabi" on Home).
+   It sits far off-screen, but it is still in the page, so a screen reader or a page scan meets a stray word.
+   visibility: hidden keeps the measuring exact and takes the leftover text out of the page. */
+#recharts_measurement_span { visibility: hidden !important; pointer-events: none; }
