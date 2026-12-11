@@ -17,12 +17,16 @@ export const TRANSFER_STEPS = ['Dispatched', 'In transit', 'Received'] as const
 
 const list = (xs: string[]) => xs.join(', ')
 
-/** The payment step, from what is still open on the invoices (or bills) raised so far. */
-function payment(docs: number, f: { balance: number; paid?: number; noCharge?: boolean; due?: string; more?: boolean; money: (n: number) => string }): Pick<ChainStep, 'sub' | 'state'> {
+/**
+ * The payment step, from what is still open on the invoices (or bills) raised so far. UAT retest (3d): while more is still to
+ * invoice or bill, the step does not read as settled ("Settled so far" showed with 8 units still unbilled); it says what was paid
+ * and what is left (left, e.g. "8 units to bill"). Settled (or Paid) shows only once everything is invoiced or billed and paid.
+ */
+function payment(docs: number, f: { balance: number; paid?: number; noCharge?: boolean; due?: string; more?: boolean; left?: string; money: (n: number) => string }): Pick<ChainStep, 'sub' | 'state'> {
   if (!docs) return { sub: '', state: 'todo' }
   if (f.noCharge) return { sub: 'No charge', state: 'done' }
   if (f.balance < -0.004) return { sub: `${f.money(-f.balance)} to refund`, state: 'current' }
-  if (f.balance <= 0.004) return f.more ? { sub: 'Settled so far', state: 'current' } : { sub: 'Settled', state: 'done' }
+  if (f.balance <= 0.004) return f.more ? { sub: [(f.paid ?? 0) > 0.004 ? `${f.money(f.paid!)} paid` : '', f.left ?? 'more to come'].filter(Boolean).join(' · '), state: 'current' } : { sub: 'Settled', state: 'done' }
   const part = (f.paid ?? 0) > 0.004 ? 'Partly paid · ' : ''
   return { sub: `${part}${f.money(f.balance)} open${f.due ? ` · due ${f.due}` : ''}`, state: 'current' }
 }
@@ -45,6 +49,8 @@ export interface SalesFacts {
   balance: number; paid?: number; noCharge?: boolean; due?: string
   /** the payment step is this document's own (the invoice panel), not the whole sale's */
   ownPayment?: boolean
+  /** the invoice step is this document's own (the invoice panel): once raised it is done, whatever is left on the order (UAT retest 5c) */
+  ownInvoice?: boolean
   money: (n: number) => string
 }
 
@@ -68,11 +74,11 @@ export function salesChain(f: SalesFacts): ChainStep[] {
         : f.directInvoice ? { key: 'delivery', label: 'Delivery', sub: 'Goods to follow', state: 'current' }
           : live && (!f.invoiceFirst || invoiceWaits) ? { key: 'delivery', label: 'Delivery', sub: invoiceWaits ? 'To send' : 'Next step', state: 'current' }
             : { key: 'delivery', label: 'Delivery', sub: f.order?.held ? 'Waiting for release' : f.order?.draft ? 'After the order is confirmed' : sold && !f.order?.cancelled ? 'After the invoice' : '', state: 'todo' }
-  const invoice: ChainStep = f.invoices.length && !f.toInvoice ? { key: 'invoice', label: 'Invoice', sub: list(f.invoices), state: 'done' }
+  const invoice: ChainStep = f.invoices.length && (!f.toInvoice || f.ownInvoice) ? { key: 'invoice', label: 'Invoice', sub: list(f.invoices), state: 'done' }
     : f.invoices.length ? { key: 'invoice', label: 'Invoice', sub: `${list(f.invoices)} · more to invoice`, state: 'current' }
       : live && (f.invoiceFirst || f.deliveries.length > 0 || f.noGoods) ? { key: 'invoice', label: 'Invoice', sub: 'Next step', state: 'current' }
         : { key: 'invoice', label: 'Invoice', sub: live ? 'After delivery' : '', state: 'todo' }
-  const pay = payment(f.invoices.length, { balance: f.balance, paid: f.paid, noCharge: f.noCharge, due: f.due, more: !f.ownPayment && (f.toInvoice || f.toDeliver), money: f.money })
+  const pay = payment(f.invoices.length, { balance: f.balance, paid: f.paid, noCharge: f.noCharge, due: f.due, more: !f.ownPayment && (f.toInvoice || f.toDeliver), left: 'more to invoice', money: f.money })
   return [quote, order, delivery, invoice, { key: 'payment', label: 'Payment', ...pay }]
 }
 
@@ -84,10 +90,19 @@ export interface PurchaseFacts {
   bills: string[]; toBill: boolean
   balance: number; paid?: number; due?: string
   money: (n: number) => string
+  /** units still to come in on the order, and still to bill (received and not billed, plus those still to come), when known */
+  unitsToCome?: number; unitsToBill?: number
+  /** how a quantity is written, e.g. 1,250 */
+  qty?: (n: number) => string
+  /** the bill panel (UAT retest 4): the chain of this bill. Its receipts are in and it is billed, so neither step reads
+   *  "more to come" or "more to bill"; what is still open on the order shows on the order */
+  ownBill?: boolean
 }
 
 export function purchaseChain(f: PurchaseFacts): ChainStep[] {
   const o = f.order
+  const units = (n: number | undefined, what: string, plain: string) => n != null && n > 0.0001 ? `${(f.qty ?? String)(n)} units ${what}` : plain
+  if (f.ownBill) f = { ...f, toReceive: false, toBill: false }
   const live = !!o && !o.awaitingApproval && !o.draft && !o.cancelled
   const order: ChainStep = o
     ? { key: 'order', label: 'Order', sub: o.cancelled ? `${o.no} · Cancelled` : o.awaitingApproval ? `${o.no} · Waiting for approval` : o.draft ? `${o.no} · Draft` : o.no, state: o.cancelled ? 'todo' : live ? 'done' : 'current' }
@@ -95,14 +110,14 @@ export function purchaseChain(f: PurchaseFacts): ChainStep[] {
   const receipt: ChainStep = f.noOrder === 'expense' ? { key: 'receipt', label: 'Receipt', sub: 'No goods to receive', state: 'done', skip: true }
     : f.noOrder === 'goods' && !f.receipts.length ? { key: 'receipt', label: 'Receipt', sub: 'Taken in on the bill', state: 'done', skip: true }
     : f.receipts.length && !f.toReceive ? { key: 'receipt', label: 'Receipt', sub: list(f.receipts), state: 'done' }
-      : f.receipts.length ? { key: 'receipt', label: 'Receipt', sub: `${list(f.receipts)} · more to come`, state: 'current' }
+      : f.receipts.length ? { key: 'receipt', label: 'Receipt', sub: `${list(f.receipts)} · ${units(f.unitsToCome, 'to come', 'more to come')}`, state: 'current' }
         : live ? { key: 'receipt', label: 'Receipt', sub: o?.expected ? `Expected ${o.expected}` : 'Next step', state: 'current' }
           : { key: 'receipt', label: 'Receipt', sub: o?.cancelled ? '' : 'After the order is issued', state: 'todo' }
   const bill: ChainStep = f.bills.length && !f.toBill ? { key: 'bill', label: 'Bill', sub: list(f.bills), state: 'done' }
     : f.bills.length ? { key: 'bill', label: 'Bill', sub: `${list(f.bills)} · more to bill`, state: 'current' }
       : f.receipts.length || f.noOrder ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
         : { key: 'bill', label: 'Bill', sub: o?.cancelled ? '' : 'After receipt', state: 'todo' }
-  const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.toBill || f.toReceive, money: f.money })
+  const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })
   return [order, receipt, bill, { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
 }
 

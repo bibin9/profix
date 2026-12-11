@@ -107,6 +107,21 @@ test('not enough stock: dispatch is refused and nothing moves', async () => {
   assert.equal((await send('POST', `/api/transfers/${t.id}/dispatch`, {}, OWN)).statusCode, 409)
 })
 
+test('create and dispatch in one step with not enough stock: refused, and no draft or transfer number is left behind (UAT retest 1)', async () => {
+  const list = async () => ((await get('/api/transfers', OWN)).json() as Row[])
+  const before = await list()
+  const r = await send('POST', '/api/transfers', { fromWh: 'WH-SHJ', toWh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: 1 }, { sku: 'LED-12', qty: 100 }], dispatch: true }, OWN)
+  assert.equal(r.statusCode, 409); assert.match(r.json().message, /Not enough stock of LED-12 in Sharjah Branch Warehouse: 26 available/)
+  const after = await list()
+  assert.equal(after.length, before.length, 'no draft transfer is left behind')
+  assert.equal(await onHand('LED-06', 'WH-SHJ'), '45.0000')
+  // the number was not used up: the next transfer takes the one after the last saved
+  const last = Math.max(...before.map(x => Number(String(x.docNo).slice(-5))))
+  const d = await send('POST', '/api/transfers', { fromWh: 'WH-SHJ', toWh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: 1 }] }, OWN)
+  assert.equal(d.statusCode, 200, d.body); assert.equal(Number(String(d.json().docNo).slice(-5)), last + 1)
+  assert.equal((await send('POST', `/api/transfers/${d.json().id}/cancel`, {}, OWN)).statusCode, 200)
+})
+
 test('two dispatches racing for the same stock: only the one that fits goes through', async () => {
   const a = (await send('POST', '/api/transfers', { fromWh: 'WH-DXB-MAIN', toWh: 'WH-AUH-MUS', lines: [{ sku: 'LED-12', qty: 40 }] }, OWN)).json()
   const b = (await send('POST', '/api/transfers', { fromWh: 'WH-DXB-MAIN', toWh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: 40 }] }, OWN)).json()
@@ -215,4 +230,12 @@ test('screens: material issue to a chosen expense account, receipt from an incom
   assert.equal(all.find(a => a.id === dmg.json().id)!.damageType, 'Breakage')
   const shj = (await get('/api/adjustments', WH)).json() as Row[]
   assert.ok(shj.length > 0 && shj.every(a => a.wh === 'WH-SHJ'))
+})
+
+test('create and dispatch in one step: the transfer comes back dispatched, with its journal, and the stock is in transit', async () => {
+  const was = Number(await onHand('LED-06', 'WH-DXB-MAIN'))
+  const r = await send('POST', '/api/transfers', { fromWh: 'WH-DXB-MAIN', toWh: 'WH-SHJ', lines: [{ sku: 'LED-06', qty: 1 }], dispatch: true }, OWN)
+  assert.equal(r.statusCode, 200, r.body)
+  assert.equal(r.json().status, 'dispatched'); assert.ok(r.json().journal)
+  assert.equal(Number(await onHand('LED-06', 'WH-DXB-MAIN')), was - 1)
 })

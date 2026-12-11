@@ -45,6 +45,15 @@ export async function addBookValue(tx: Tx, companyId: string, sku: string, delta
   if (delta.isZero()) return
   await tx.query('UPDATE item_cost SET book_value = book_value + $3 WHERE company_id=$1 AND sku=$2', [companyId, sku, r2(delta).toFixed(2)])
 }
+/** Record a change of stock value that moved no goods (a bill price difference, a landed charge, a landed cost
+ *  voucher) so the screens, which rebuild the average cost from the stock moves, apply it too (retest 11 Dec: Items
+ *  showed 3,000 while the ledger held 3,024). It changes no posting; the caller has already posted and moved the cost. */
+export async function recordCostAdjust(tx: Tx, companyId: string, f: { sku: string; date: string; amount: Decimal; sourceType: 'bill_price' | 'bill_landed' | 'landed_voucher'; sourceId: string; docNo: string }) {
+  if (r2(f.amount).isZero()) return
+  await tx.query(`INSERT INTO item_cost_adjust (company_id, sku, adj_date, amount, after_move_id, source_type, source_id, doc_no)
+                  VALUES ($1,$2,$3,$4,COALESCE((SELECT max(id) FROM stock_move WHERE company_id=$1), 0),$5,$6,$7)`,
+    [companyId, f.sku, f.date, r2(f.amount).toFixed(2), f.sourceType, f.sourceId, f.docNo])
+}
 async function lockBalance(tx: Tx, companyId: string, sku: string, wh: string) {
   await tx.query('INSERT INTO stock_balance (company_id, sku, wh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [companyId, sku, wh])
   return (await tx.query<{ on_hand: string; reserved: string }>('SELECT on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [companyId, sku, wh])).rows[0]!

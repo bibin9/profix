@@ -859,6 +859,11 @@ export function TopNav() {
   const me = useMenuEdit()
   const fold = useFold()
   const [open, setOpen] = useState<string | null>(null)
+  // UAT retest (6): whatever was picked in a menu, once the screen changes the menu is closed, so it never stays open over
+  // the page the user went to (also covers screens reached from inside the menu by a route other than go())
+  const routeKey = `${route.module}/${route.page ?? ''}`
+  const [seenRoute, setSeenRoute] = useState(routeKey)
+  if (seenRoute !== routeKey) { setSeenRoute(routeKey); if (open) setOpen(null) }
   // another control (the header Settings button) can open a menu here, so both open the same menu
   useEffect(() => {
     const h = (e: Event) => {
