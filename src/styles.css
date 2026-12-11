@@ -2996,3 +2996,6 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .user-cell .avatar { width: 28px; height: 28px; font-size: 11px; flex: none; font-weight: 700; }
 .role-dot.role-navy { background: var(--navy); } .role-dot.role-blue { background: var(--blue); } .role-dot.role-teal { background: var(--teal); }
 .role-dot.role-amber { background: var(--amber); } .role-dot.role-violet { background: #7c3aed; } .role-dot.role-green { background: var(--green); } .role-dot.role-gray { background: var(--muted); }
+
+/* module home pie card with nothing to draw yet (UAT 11 Dec) */
+.ws-pie-empty { margin: 24px 4px; font-size: 13px; text-align: center; }

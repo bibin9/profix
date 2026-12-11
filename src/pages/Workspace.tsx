@@ -26,7 +26,7 @@ interface Card { label: string; value: string; sub?: string; tone?: 'warn' | 'go
 interface Short { page: string; count?: string; tone?: 'warn' }
 interface WS { blurb: string; cards: Card[]; shorts: Short[]; chart: { title: string; aed: boolean; data: { name: string; value: number }[] }
   /** Parts of a whole beside the trend (11 Dec: a pie chart on every dashboard). */
-  pie?: { title: string; sub: string; aed: boolean; data: { name: string; value: number }[] }; create: { label: string; spec: DrawerSpec; perm: ModuleId }[] }
+  pie?: { title: string; sub: string; aed: boolean; data: { name: string; value: number }[]; empty?: string }; create: { label: string; spec: DrawerSpec; perm: ModuleId }[] }
 
 const months = (n = 6) => { const out: string[] = []; const d = new Date(today() + 'T00:00:00Z'); for (let i = n - 1; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push(x.toISOString().slice(0, 7)) } return out }
 const mLabel = (ym: string) => new Date(ym + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })
@@ -128,7 +128,7 @@ function build(m: ModuleId, idx: Index): WS {
         ],
         shorts: [{ page: 'financial-statements' }, { page: 'bills', count: `${d.bills.filter(b => billBalance(b) > 0).length} unpaid` }, { page: 'receipts' }, { page: 'cheques', count: `${(d.pdcs ?? []).filter(c => c.status === 'In hand' || c.status === 'Deposited').length} in hand` }, { page: 'statements' }, { page: 'reminders', count: `${dunning(d, t).filter(r => r.due).length} due today`, tone: dunning(d, t).some(r => r.due) ? 'warn' : undefined }, { page: 'payment-terms' }, { page: 'supplier-payments' }, { page: 'bank' }, { page: 'vat', count: `${fmtAEDShort(vat.payable)} this quarter, due ${fmtDate(addDays(q.to, 28))}` }, { page: 'corporate-tax' }, { page: 'opening' }, { page: 'journal' }, { page: 'cost-centres' }, { page: 'budgets' }, { page: 'assets', count: `${(d.assets ?? []).filter(a => !a.disposed).length} in use` }, { page: 'currencies' }, { page: 'fx-revaluation' }, { page: 'period-close', count: d.company.lockDate ? `Closed to ${fmtDate(d.company.lockDate)}` : 'Open' }],
         chart: { title: 'Sales less purchases by month', aed: true, data: months().map(mm => ({ name: mLabel(mm), value: round2(d.invoices.filter(i => i.date.startsWith(mm)).reduce((s, i) => s + i.net, 0) - d.bills.filter(b => b.date.startsWith(mm)).reduce((s, b) => s + b.net, 0)) })) },
-        pie: { title: 'Owed to you by customer', sub: 'Unpaid invoices, today', aed: true, data: sumBy(d.invoices.filter(i => invoiceBalance(i) > 0), i => idx.customers.get(i.customerId)?.name, i => invoiceBalance(i)) },
+        pie: { title: 'Owed to you by customer', sub: 'Unpaid invoices, today', aed: true, empty: 'Every invoice is paid, so nobody owes you money right now.', data: sumBy(d.invoices.filter(i => invoiceBalance(i) > 0), i => idx.customers.get(i.customerId)?.name, i => invoiceBalance(i)) },
         create: [{ label: 'Purchase bill', spec: { kind: 'bill-new' }, perm: 'finance' }, { label: 'Supplier payment', spec: { kind: 'supplier-pay' }, perm: 'finance' }, { label: 'Post-dated cheque', spec: { kind: 'pdc-new', direction: 'in' }, perm: 'finance' }, { label: 'Journal entry', spec: { kind: 'journal-new' }, perm: 'finance' }],
       }
     }
@@ -218,6 +218,13 @@ export function Workspace({ module: m }: { module: ModuleId }) {
   const lib = LIBRARY.filter(a => a.module === m || (m === 'crm' && a.module === 'sales')).flatMap(a => a.reports).filter(r => !('later' in r.target) && !('page' in r.target && !ok(r.target.page[0], r.target.page[1])))
   const go = (c: Card) => { if (c.go && ok(c.go[0], c.go[1])) navigate({ module: c.go[0], page: c.go[1] }) }
   const fmt = (v: number) => ws.chart.aed ? fmtAEDShort(v) : String(v)
+  // UAT 11 Dec: Finance's labels wrapped ("AED" above "-6,000") in a fixed 70px axis; size it to the longest label
+  const yW = useMemo(() => {
+    const vals = ws.chart.data.map(x => x.value), big = Math.max(0, ...vals.map(Math.abs)) * 1.25
+    const longest = Math.max(fmt(big).length, Math.min(...vals, 0) < 0 ? fmt(-big).length : 0)
+    return Math.max(56, Math.min(120, Math.ceil(12 + longest * 7)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws])
   return (
     <div className="ws-page" data-testid={`ws-${m}`}>
       <PageHeader title={`${moduleById(m).label} home`} subtitle={<span className="muted">{ws.blurb}</span>} />
@@ -242,15 +249,19 @@ export function Workspace({ module: m }: { module: ModuleId }) {
           <div className="card-head"><h3>{ws.chart.title}</h3><span className="small muted">Last 6 months</span></div>
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={ws.chart.data} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}>
-              <CartesianGrid vertical={false} stroke="#e6eaf0" /><XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmt} width={70} tick={{ fontSize: 12 }} />
+              <CartesianGrid vertical={false} stroke="#e6eaf0" /><XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmt} width={yW} tick={{ fontSize: 12 }} />
               <Tooltip formatter={v => ws.chart.aed ? fmtAED(Number(v)) : String(v)} cursor={{ fill: '#f0f4f8' }} />
               <Bar dataKey="value" fill="var(--teal, #0f766e)" radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={chartAnim()} />
             </BarChart>
           </ResponsiveContainer>
         </section>
-        {ws.pie && ws.pie.data.length > 1 && <section className="card chart-card ws-pie" data-testid={`ws-pie-${m}`}>
+        {/* UAT 11 Dec: Finance home showed no pie because only one customer owed money; every home keeps its pie card,
+            a single part draws as a full ring and no parts say why the card is empty */}
+        {ws.pie && <section className="card chart-card ws-pie" data-testid={`ws-pie-${m}`}>
           <div className="card-head"><h3>{tr(ws.pie.title)}</h3><span className="small muted">{tr(ws.pie.sub)}</span></div>
-          <RxPie data={ws.pie.data} fmt={v => ws.pie!.aed ? fmtAEDShort(v) : n(v)} fmtFull={v => ws.pie!.aed ? fmtAED(v) : n(v)} label={tr(ws.pie.title)} centre={ws.pie.aed ? 'Total' : 'Count'} testid={`ws-pie-${m}-chart`} />
+          {ws.pie.data.some(x => x.value > 0)
+            ? <RxPie data={ws.pie.data} fmt={v => ws.pie!.aed ? fmtAEDShort(v) : n(v)} fmtFull={v => ws.pie!.aed ? fmtAED(v) : n(v)} label={tr(ws.pie.title)} centre={ws.pie.aed ? 'Total' : 'Count'} testid={`ws-pie-${m}-chart`} minSlices={1} />
+            : <p className="ws-pie-empty muted" data-testid={`ws-pie-${m}-empty`}>{tr(ws.pie.empty ?? 'Nothing to show here yet. This fills in as you post.')}</p>}
         </section>}
         </div>
         <div className="ws-links">

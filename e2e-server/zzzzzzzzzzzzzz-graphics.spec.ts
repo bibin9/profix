@@ -17,17 +17,22 @@ const signIn = async (page: Page, who: string) => {
 }
 const top = (page: Page) => page.locator('aside.drawer').last()
 
-test('module homes: the trend chart still shows, and a pie chart shows beside it when there are two parts or more', async ({ page }) => {
+test('module homes: the trend chart still shows, and every home has its pie card, drawn or saying why it is empty', async ({ page }) => {
+  // UAT 11 Dec: Finance home had no pie (one customer owed money) and its axis labels wrapped onto two lines
+  await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page, 'layla')
-  for (const m of ['sales', 'procurement', 'inventory', 'finance', 'crm', 'hr']) {
+  for (const m of ['sales', 'procurement', 'inventory', 'finance', 'crm', 'hr', 'projects']) {
     await page.goto('/#/' + m)
-    await expect(page.getByTestId('ws-' + m)).toBeVisible()
+    const home = page.getByTestId('ws-' + m)
+    if (!(await home.count())) continue
+    await expect(home).toBeVisible()
     await expect(page.locator('.ws-card')).toHaveCount(4)
     const pie = page.getByTestId(`ws-pie-${m}`)
-    if (await pie.count()) {
-      await expect(pie.locator('.rx-pie')).toBeVisible()
-      await shot(page, `g-home-pie-${m}`)
-    }
+    await expect(pie).toBeVisible()
+    await expect(pie.locator('.rx-pie, .ws-pie-empty')).toBeVisible()
+    for (const tick of await page.locator('.ws-left .recharts-yAxis .recharts-cartesian-axis-tick text').all())
+      expect(await tick.locator('tspan').count(), `${m}: a money label wrapped onto two lines`).toBeLessThanOrEqual(1)
+    await shot(page, `g-home-pie-${m}`)
   }
 })
 
