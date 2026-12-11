@@ -124,7 +124,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'asset'; id: string } | { kind: 'asset-new' } | { kind: 'claim'; id: string } | { kind: 'claim-new' }
   | { kind: 'employee'; id: string } | { kind: 'leave-new'; empId?: string } | { kind: 'payroll'; id: string } | { kind: 'payslip'; runId: string; empId: string }
   | { kind: 'lead'; id: string } | { kind: 'lead-new'; id?: string } | { kind: 'activity-new'; id?: string; type?: import('./crm').ActivityType; related?: { kind: import('./crm').RelatedKind; id: string } }
-  | { kind: 'invoice-new'; customerId?: string } | { kind: 'receipt-new'; customerId?: string; full?: boolean } | { kind: 'doc-pick'; for: 'grn' | 'srn' | 'prn' }
+  | { kind: 'invoice-new'; customerId?: string } | { kind: 'receipt-new'; customerId?: string; full?: boolean; invoiceIds?: string[] } | { kind: 'doc-pick'; for: 'grn' | 'srn' | 'prn' }
   | { kind: 'grn'; id: string } | { kind: 'grn-new'; supplierId?: string } | { kind: 'ret-direct'; for: 'prn' | 'srn'; partyId?: string } | { kind: 'dn-new'; customerId?: string })
 
 export interface ReportState { filters: Omit<Filters, 'branch' | 'warehouse'>; columns: string[] | null; sort: SavedView['sort']; groupBy: string; viewId: string | null }

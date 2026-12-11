@@ -15,7 +15,8 @@ import { returnableOnInvoice } from '../lib/selling'
 import { fmtAED, fmtDate, round2, today } from '../lib/util'
 import { receiptOnServer } from '../lib/server'
 
-export function ReceiptNew({ customerId }: { customerId?: string }) {
+/** invoiceIds: raised from a sales order with an amount due (UAT 11 Dec): its invoices come ticked, with the amount due. */
+export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; invoiceIds?: string[] }) {
   const { idx, act, openDrawer, closeDrawer, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   const [cust, setCust] = useState(customerId ?? '')
@@ -25,9 +26,9 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
   const [bank, setBank] = useState<string>(ACC.bank)
   const [date, setDate] = useState(today())
   const [ref, setRef] = useState('')
-  const [ticked, setTicked] = useState<string[]>([])
-  const [amt, setAmt] = useState('')
   const open = d.invoices.filter(i => i.customerId === cust && !i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
+  const [ticked, setTicked] = useState<string[]>(() => open.filter(i => invoiceIds?.includes(i.id)).map(i => i.id))
+  const [amt, setAmt] = useState(() => { const due = round2(open.filter(i => invoiceIds?.includes(i.id)).reduce((s, i) => s + invoiceBalance(i), 0)); return due > 0 ? due.toFixed(2) : '' })
   const owing = round2(open.reduce((s, i) => s + invoiceBalance(i), 0))
   const selDue = round2(open.filter(i => ticked.includes(i.id)).reduce((s, i) => s + invoiceBalance(i), 0))
   const amount = Number(amt || (ticked.length ? selDue : owing))

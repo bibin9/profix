@@ -22,3 +22,14 @@ test('demo bill lines: the goods receipts it covers at the order price, or the o
   const exp = demoBillLines({ receiptIds: [], expenseAccount: '6100', memo: 'Rent', net: 1000, vat: 50 })
   assert.deepEqual(exp, [{ key: 'expense', account: '6100', label: '6100', note: 'Rent', qty: 1, price: 1000, net: 1000, vat: 50 }])
 })
+
+// UAT 11 Dec: Receive payment on a sales order shows only while one of its invoices has a balance
+test('what is due on an order: invoices with a balance after receipts and credit notes, oldest first', async () => {
+  const { dueOnInvoices } = await import('../src/lib/payDue')
+  const inv = (id: string, date: string, total: number, paid = 0, credits?: number) => ({ id, date, total, paid, credits })
+  const r = dueOnInvoices([inv('b', '2026-12-05', 159.6, 19.1), inv('a', '2026-12-01', 480.9, 480.9), inv('c', '2026-12-02', 100, 0, 40)])
+  assert.deepEqual(r.due.map(i => i.id), ['c', 'b'])
+  assert.equal(r.total, 200.5)
+  assert.deepEqual(dueOnInvoices([inv('a', '2026-12-01', 480.9, 480.9)]), { due: [], total: 0 })
+  assert.deepEqual(dueOnInvoices([inv('a', '2026-12-01', 100, 100.004)]).due, [])
+})

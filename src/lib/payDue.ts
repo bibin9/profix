@@ -21,3 +21,11 @@ export function demoBillLines(b: { receiptIds: string[]; expenseAccount?: string
   }
   return [{ key: 'expense', account: b.expenseAccount, label: b.expenseAccount ?? '', note: b.memo, qty: 1, price: b.net, net: b.net, vat: b.vat }]
 }
+
+/** What is still due on a sales order: its invoices with a balance (credit notes and receipts taken off), oldest
+ *  first, and their total. A sales order shows Receive payment only while this is above zero. */
+export function dueOnInvoices<T extends { id: string; date: string; total: number; paid: number; credits?: number }>(invs: T[]): { due: T[]; total: number } {
+  const bal = (i: T) => round2(i.total - i.paid - (i.credits ?? 0))
+  const due = invs.filter(i => bal(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
+  return { due, total: round2(due.reduce((t, i) => t + bal(i), 0)) }
+}

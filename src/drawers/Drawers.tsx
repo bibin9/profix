@@ -72,7 +72,7 @@ function one(d: DrawerSpec, k: string) {
     case 'deal': return <DealView key={k} id={d.id} />
     case 'deal-new': return <DealNew key={k} preset={d.preset} />
     case 'invoice-new': return <SONew key={k} direct customerId={d.customerId} />
-    case 'receipt-new': return <ReceiptNew key={k} customerId={d.customerId} />
+    case 'receipt-new': return <ReceiptNew key={k} customerId={d.customerId} invoiceIds={d.invoiceIds} />
     case 'doc-pick': return <DocPick key={k} kind={d.for} />
     case 'grn': return <GRNView key={k} id={d.id} />
     case 'grn-new': return <GRNNew key={k} supplierId={d.supplierId} />
