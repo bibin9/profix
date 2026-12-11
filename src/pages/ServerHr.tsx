@@ -350,7 +350,7 @@ export function ServerPayrollPage() {
   const [staff, setStaff] = useState<{ count: number; canCreate: boolean } | null>(null)
   const [newEmp, setNewEmp] = useState(false)
   const noRuns = d != null && d.rows.length === 0
-  useEffect(() => { if (noRuns) employeesOnServer('Active').then(r => setStaff({ count: r.rows.length, canCreate: r.canCreate }), () => setStaff(null)); else setStaff(null) }, [noRuns, idx.data])
+  useEffect(() => { if (noRuns) employeesOnServer('Active').then(r => setStaff({ count: r.rows.length, canCreate: r.canCreate }), () => setStaff(null)) }, [noRuns, idx.data])
   const [open, setOpen] = useState<string | null>(null)
   const [run, setRun] = useState<SPayrollRun | null>(null)
   const [bank, setBank] = useState(banks[0]?.code ?? '')
