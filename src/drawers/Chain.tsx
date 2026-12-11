@@ -48,7 +48,11 @@ function saleOf(d: Data, o: { enquiryId?: string; quoteId?: string; soId?: strin
 }
 
 /** What the invoice panel knows of its own delivery (server: read with the invoice), so its steps are this invoice's. */
-export interface InvoiceDelivery { deliveries: string[]; toDeliver: boolean; receipts: string[]; toReceive: boolean; receiptNext: boolean }
+export interface InvoiceDelivery { deliveries: string[]; toDeliver: boolean; receipts: string[]; toReceive: boolean
+  /** recording the delivery receipt is the panel's next step (the footer's primary button) */
+  receiptNext: boolean
+  /** something delivered still waits to be signed for, whether or not it is the next step (round 2) */
+  receiptDue?: boolean }
 
 export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, hint, hintTestid, invoiceDelivery }: {
   here: 'enquiry' | 'quote' | 'so' | 'invoice'; enquiryId?: string; quoteId?: string; soId?: string; invoiceId?: string
@@ -85,7 +89,7 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
       extra: e ? <span className={cx('ds-from', here === 'enquiry' && 'ds-here')} data-testid="journey-enquiry">{here === 'enquiry' ? <>{t('From this enquiry')} <b>{e.no}</b></> : <>{t('From enquiry')} <button type="button" className="link" onClick={open({ kind: 'enquiry', id: e.id })}>{e.no}</button></>}</span> : undefined }),
     toStep(co, { testid: 'journey-so', here: here === 'so', ...(so ? { onClick: open({ kind: 'so', id: so.id }) } : {}) }),
     toStep(cd, { testid: 'journey-delivery',
-      extra: invoiceDelivery && (invoiceDelivery.receipts.length || invoiceDelivery.receiptNext) ? <span className="ds-from" data-testid="journey-receipt">{t('Delivery receipt')}: {invoiceDelivery.receipts.length ? invoiceDelivery.receipts.join(', ') + (invoiceDelivery.toReceive ? ` · ${t('more to sign for')}` : '') : t('next step')}</span> : undefined }),
+      extra: invoiceDelivery && (invoiceDelivery.receipts.length || invoiceDelivery.receiptNext || invoiceDelivery.receiptDue) ? <span className="ds-from" data-testid="journey-receipt">{t('Delivery receipt')}: {invoiceDelivery.receipts.length ? invoiceDelivery.receipts.join(', ') + (invoiceDelivery.toReceive ? ` · ${t('more to sign for')}` : '') : t(invoiceDelivery.receiptNext ? 'next step' : 'waiting to be signed for')}</span> : undefined }),
     toStep(ci, { testid: 'journey-invoice', here: here === 'invoice', ...(inv1 && here !== 'invoice' ? { onClick: open({ kind: 'invoice', id: inv1.id }) } : {}) }),
     toStep(cp, { testid: 'journey-paid' }),
   ]
