@@ -94,9 +94,15 @@ export interface Movement {
   id: string; seq: number; date: string; sku: string; wh: string; qty: number
   kind: MovementKind; docType: DocType; docId: string; docNo: string; refNo: string
   unitCost?: number; party?: string
+  /** The stock move's number on the server, in posting order (server mode only): places a cost change between moves. */
+  srvId?: number
   /** Lot number and expiry given on entry (opening stock); otherwise worked out from the document. */
   batch?: string; expiry?: string
 }
+
+/** A change of an item's stock value with no goods moving: a supplier bill at a different price from the goods
+ *  receipt, a landed charge or a landed cost voucher. The amount is spread over the stock held at the time. */
+export interface CostAdjustment { date: string; sku: string; amount: number; afterMoveId: number; source: 'bill_price' | 'bill_landed' | 'landed_voucher'; docNo: string }
 
 export interface DocLine { sku: string; qty: number }
 /** The unit a line was entered in, for showing it back (3 BOX); mix: entered as mixed units. qty stays in stock units. */
@@ -310,6 +316,8 @@ export interface Data {
   inactiveItems?: Item[]; inactiveCustomers?: Party[]; inactiveSuppliers?: Party[]
   pdcs?: PDC[]; vatReturns?: VatReturn[]; ct?: CtSettings; openingBatches?: OpeningBatch[]
   stockEntries?: StockEntry[]; landedCosts?: LandedCost[]
+  /** Changes of stock value that moved no goods (bill price differences, landed charges), from the server (retest 11 Dec). */
+  costAdjustments?: CostAdjustment[]
   /** on the server: goods receipts that can still take a landed cost */
   landedReceipts?: { id: string; no: string; date: string; poId: string }[]
   budgets?: Budget[]; assets?: Asset[]; claims?: ExpenseClaim[]
