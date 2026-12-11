@@ -8,7 +8,7 @@ import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
-import { cx, fmtDate, lowerWords } from './lib/util'
+import { cx, fmtDate, newLabel } from './lib/util'
 import { api, SERVER } from './lib/server'
 import type { SearchGroup } from './lib/server'
 import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
@@ -327,7 +327,7 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
         {/* no area open: the user's Quick Create choices, which used to sit in the top bar's corner */}
         {!sel && qc.map(q => <button key={q.id} type="button" role="menuitem" className="tn-aside-row new" onClick={() => { onDone?.(); q.run() }} data-testid={`taside-qc-${q.id}`}><Plus size={14} aria-hidden /><span>{q.label}</span></button>)}
         {(sel ? list.length === 0 : qc.length === 0) && <p className="tn-aside-empty">{t('Nothing to start here for your role.')}</p>}
-        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? x.create.label ?? `${t('New')} ${lowerWords(t(x.label))}` : x.start?.label}</span></button>)}
+        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? (x.create.label ? t(x.create.label) : newLabel(x.label)) : t(x.start?.label ?? '')}</span></button>)}
         {approvals && <button type="button" className="tn-aside-link" onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="taside-approvals">{t('Waiting for approval')} <ChevronRight size={14} aria-hidden /></button>}</> }} />
 }
 
@@ -575,7 +575,8 @@ function useQuickCreate() {
   const app = useApp()
   const { prefs, can } = app
   return prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers')))
-    .map(id => ({ id, label: t(QUICK_ACTIONS.find(q => q.id === id)?.label ?? ''), run: () => app.openDrawer(QC_SPEC[id]) }))
+    // one style with the area lists beside it: "New stock transfer", not "Stock Transfer" (review 11 Dec, batch 6)
+    .map(id => ({ id, label: newLabel(QUICK_ACTIONS.find(q => q.id === id)?.label ?? ''), run: () => app.openDrawer(QC_SPEC[id]) }))
 }
 function QuickCreate() {
   const app = useApp()
@@ -592,7 +593,7 @@ function QuickCreate() {
       {open && <>
         <div className="click-away" onClick={() => setOpen(false)} />
         <div className="popover menu right" role="menu">
-          {prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers'))).map(id => <button key={id} role="menuitem" onClick={() => run(id)}>{t(QUICK_ACTIONS.find(q => q.id === id)?.label ?? '')}</button>)}
+          {prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers'))).map(id => <button key={id} role="menuitem" onClick={() => run(id)}>{newLabel(QUICK_ACTIONS.find(q => q.id === id)?.label ?? '')}</button>)}
           {!prefs.quickCreate.length && <div className="muted small pad-s">No actions chosen. Pick them in Settings › Navigation.</div>}
         </div>
       </>}

@@ -9,7 +9,7 @@ import { Banknote, Boxes, CalendarClock, Handshake, Percent, ReceiptText, Shoppi
 import { useApp } from '../lib/store'
 import { Btn, PageHeader, ScopeBadge } from '../components/ui'
 import { Delta, Kpi } from '../components/Kpi'
-import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, fmtAxis } from '../lib/util'
+import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, fmtAxis, fmtRange } from '../lib/util'
 import { dealValue, deliveredLines, docValue, invoiceBalance, whInScope } from '../lib/engine'
 import { inventory, monthly, pipeline, receivables, salesBetween, change } from '../lib/metrics'
 import { payablesFromBills, cashPosition, journalFor, monthName } from '../lib/accounting'
@@ -284,7 +284,7 @@ export function HRDash() {
       <div className="card">
         <div className="card-head"><h3>{tr('Leave requests')}</h3><button className="link small" onClick={() => navigate({ module: 'hr', page: 'leave' })}>All leave</button></div>
         <ul className="att-list">{pending.map(l => { const e = idx.data.employees.find(x => x.id === l.empId); return (
-          <li key={l.id} className="leave-row"><span><Plane size={16} /> <b>{e?.name}</b> · {l.type} leave, {l.days} working days <small className="muted">{fmtDate(l.from)} to {fmtDate(l.to)} · balance {e?.leaveBalance} days</small></span>
+          <li key={l.id} className="leave-row"><span><Plane size={16} /> <b>{e?.name}</b> · {l.type} leave, {l.days} working days <small className="muted">{fmtRange(l.from, l.to)} · balance {e?.leaveBalance} days</small></span>
             {can('hr', 'create') && <span className="row-btns"><button className="btn btn-sm btn-primary" onClick={() => act(d => decideLeave(d, l.id, true), `${l.no} approved.`)}>Approve</button><button className="btn btn-sm btn-ghost" onClick={() => act(d => decideLeave(d, l.id, false), `${l.no} rejected.`)}>Reject</button></span>}</li>) })}
           {!pending.length && <li className="muted pad-s">No requests waiting.</li>}</ul>
       </div>

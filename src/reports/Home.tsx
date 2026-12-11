@@ -17,7 +17,7 @@ import { CountUp, parseShown } from '../lib/motion'
 import { marginMeaningful } from './mis/fmt'
 import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
-import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, fmtRange, lowerWords, today } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, fmtRange, newLabel, today } from '../lib/util'
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
 import { inventory, pipeline, receivables, fmtByUnit } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
@@ -318,7 +318,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
           </div>
         </div>
         <div className="hd-actions">
-          {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {x!.create!.label ? tr(x!.create!.label) : `${tr('New')} ${lowerWords(tr(x!.label))}`}</button>)}
+          {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {x!.create!.label ? tr(x!.create!.label) : newLabel(x!.label)}</button>)}
           {!editing && <button type="button" className="hd-customize" onClick={startEdit} data-testid="home-customize"><SlidersHorizontal size={15} aria-hidden /> {tr('Customize home')}</button>}
         </div>
       </header>

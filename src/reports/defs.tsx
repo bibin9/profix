@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { displayCase } from '../lib/itemChecks'
 import { compound } from '../lib/units'
 import type { ReactNode } from 'react'
 import type { Filters, Item } from '../lib/types'
@@ -52,7 +53,7 @@ const valuation: ReportDef = {
     return {
       rows, groupable: ['branch', 'warehouse', 'category', 'group', 'sku'],
       chart: { title: 'Value by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.value), whole: chartFrom(rows, 'category', r => r.value, 500) },
-      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'barcode', label: 'Barcode', defaultHidden: true }, { key: 'category', label: 'Category' }, { key: 'group', label: 'Stock group' },
+      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'barcode', label: 'Barcode', defaultHidden: true }, { key: 'category', label: 'Category', render: r => displayCase(r.category as string) }, { key: 'group', label: 'Stock group' },
         { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse' }, { key: 'uom', label: 'Unit', defaultHidden: true },
         { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => `${fmtQty(r.qty)} ${r.uom}` }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
         { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'value', label: 'Value', type: 'aed', total: true }],

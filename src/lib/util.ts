@@ -1,4 +1,4 @@
-import { getLang } from './i18n'
+import { getLang, t } from './i18n'
 export const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 export function today(): string {
   const d = new Date()
@@ -27,6 +27,12 @@ export function fmtRange(from?: string, to?: string): string {
   if (!from || !to) return `${fmtDate(from)} – ${fmtDate(to)}`
   if (from.slice(0, 4) !== to.slice(0, 4)) return `${fmtDate(from)} – ${fmtDate(to)}`
   return `${fmtDate(from).replace(/ \d{4}$/, '')} – ${fmtDate(to)}`
+}
+/** "New …" for a document or record, in one style everywhere (review 11 Dec, batch 6): sentence case in English
+ *  ("Stock Transfer" → "New stock transfer"); in Arabic the verb comes first and agrees with any noun ("إنشاء أمر بيع"),
+ *  where "جديد" before the noun read backwards. */
+export function newLabel(label: string): string {
+  return getLang() === 'ar' ? `${t('Create new')} ${t(label)}` : `${t('New')} ${lowerWords(t(label))}`
 }
 /** Menu text in sentence case (UX review 11 Dec, problem 14): "Sales Order" → "sales order" after a verb, so the menu reads
  *  "New sales order". Words in capitals (LPO, VAT, LC) and words in other scripts stay as they are. */

@@ -13,7 +13,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, FormCtl, EmptyState } from '../components/ui'
 import { History } from '../components/Approvals'
-import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today, fmtRange } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
 import { EmployeePopup } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
@@ -321,7 +321,7 @@ export function ServerLeavePage() {
       </Section>}
       {l && !form && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="lv-panel">
-          <p className="small">{l.type} leave, {fmtDate(l.from)} to {fmtDate(l.to)}: <b>{n(l.days)} working days</b>{l.type === 'Annual' ? ` · ${n(l.balance)} days left in the balance` : ''}{l.note ? ` · ${l.note}` : ''}</p>
+          <p className="small">{l.type} leave, {fmtRange(l.from, l.to)}: <b>{n(l.days)} working days</b>{l.type === 'Annual' ? ` · ${n(l.balance)} days left in the balance` : ''}{l.note ? ` · ${l.note}` : ''}</p>
           <p className="small muted">Requested by {l.requestedByName ?? ''} on {fmtDate(l.requested)}{l.decidedByName ? ` · ${l.status.toLowerCase()} by ${l.decidedByName}${l.decideNote ? `: ${l.decideNote}` : ''}` : ''}</p>
           {l.status === 'Requested' && l.actions.length === 0 && <p className="small muted" data-testid="lv-own">This is your own request: someone else approves it.</p>}
           {l.actions.length > 0 && <div className="inline-form">
