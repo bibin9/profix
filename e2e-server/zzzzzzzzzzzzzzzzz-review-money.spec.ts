@@ -111,7 +111,10 @@ test('item 7: a purchase order shows Partly received only after goods arrive (Sh
   await expect(drawer).toContainText('Partially Received')
   await expect(page.getByTestId('po-step-partly')).toHaveClass(/ds-done/)
   await expect(page.getByTestId('po-step-fully')).toHaveClass(/ds-current/)
-  await expect(page.getByTestId('po-step-fully')).toContainText('2 of 6')
+  // round 2 (item 1): the counts read as received and to come, never "Fully received: 2 of 6"
+  await expect(page.getByTestId('po-step-partly')).toContainText('2 of 6 units received')
+  await expect(page.getByTestId('po-step-fully')).toContainText('4 units to come')
+  await expect(page.getByTestId('po-receipt-progress')).not.toContainText('Fully received')
   // the receive button stays while 4 are still due
   await expect(page.getByTestId('po-receive')).toBeVisible()
   await shot(page, 'rm-06-po-partly-received')

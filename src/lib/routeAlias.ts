@@ -10,9 +10,13 @@ export const ROUTE_ALIASES: Readonly<Record<string, { module: ModuleId; page: st
   'procurement/suppliers': { module: 'crm', page: 'suppliers' },
   'procurement/bills': { module: 'finance', page: 'bills' },
   'finance/bank-cash': { module: 'finance', page: 'bank' },
+  // round 2 (11 Dec): a one-word address for the items list (#/items) opened "Page not found"
+  'items': { module: 'inventory', page: 'items' },
 }
 
-/** The screen an alias address stands for, or undefined when the address is a screen's own. */
+/** The screen an alias address stands for, or undefined when the address is a screen's own. A one-word alias (#/items) is
+ *  never the name of a module, so a module's own address (#/sales) is left alone. */
 export function routeAlias(module: string, page?: string): { module: ModuleId; page: string } | undefined {
-  return page ? ROUTE_ALIASES[`${module}/${page}`] : undefined
+  const k = page ? `${module}/${page}` : module
+  return Object.hasOwn(ROUTE_ALIASES, k) ? ROUTE_ALIASES[k] : undefined
 }
