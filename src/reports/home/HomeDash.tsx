@@ -18,6 +18,7 @@ import { reportById } from '../defs'
 import { useGoReport } from '../dashBits'
 import { openMisView } from '../mis/catalog'
 import { widgetTheme, SLICES } from '../rx/palette'
+import { ThinTrend, tooThinForTrend } from '../rx/ThinTrend'
 import {
   SEL_LABEL, inventoryBy, lowStockRows, openInvoices, receivablesAgeing, salesBy, salesTrend, stockFlow,
   type Applied, type Range, type Scope, type SelDim, type Selection, type Slice,
@@ -157,7 +158,9 @@ function TrendW(p: WP) {
     <Frame cfg={p.cfg} title="Sales and gross profit trend" meta={`${tr('Net sales and gross profit by month')}, ${cc} ${tr('excl. VAT')} · ${tr('shaded: the selected period')}`} basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-trend"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-trend" /><OpenLink label="Open Profitability by period" go={go} testid="hw-trend" /></>}
       foot={<span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross profit')} <span className="muted">{tr('Gross profit counts only lines with a posted cost.')}</span></span>}>
-      {!any ? <Empty>{tr('No sales in the last twelve months for this scope.')}</Empty> : table
+      {!any ? <Empty>{tr('No sales in the last twelve months for this scope.')}</Empty> : !table && tooThinForTrend(data, ['net'])
+        ? <ThinTrend rows={data} of={data.length} testid="hw-trend-thin" series={[{ key: 'net', label: 'Net sales', fmt: money }, { key: 'gp', label: 'Gross profit', fmt: money }]} />
+        : table
         ? <DataTable testid="hw-trend-tbl" caption={tr('Net sales and gross profit by month')} cols={[tr('Month'), tr('Net sales'), tr('Gross profit'), tr('Margin'), tr('Not costed'), tr('Same month last year')]}
           rows={data.map(d => ({ key: d.month, cells: [d.name, money(d.net), d.gp == null ? '–' : money(d.gp), pct(d.margin), d.uncostedNet ? money(d.uncostedNet) : '–', d.prevYear != null ? money(d.prevYear) : '–'], on: () => pick(d.month), sel: selMonth === d.month }))} />
         : <div className="hw-chart" style={{ height: p.cfg.size === 's' ? 230 : 300 }}>

@@ -618,7 +618,7 @@ function ConcentrationView({ ctx }: { ctx: Ctx }) {
       <div className="mis-grid"><ChartPanel wide title="Cumulative share, largest first" question="How quickly do the biggest names add up?" testid="mis-chart-pareto"
         legend={[{ color: MEASURE.net, label: 'Cumulative net sales' }, { color: MEASURE.gp, label: 'Cumulative gross profit' }]}
         table={{ head: ['Rank', 'Name', 'Cumulative net sales', 'Cumulative gross profit'], rows: ranked.slice(0, 30).map(r => [r.rank, String(r.label), pct(r.cumNet), pct(r.cumGp)]), numeric: [true, false, true, true] }}>
-        <TrendChart data={ranked.slice(0, 40).map(r => ({ name: String(r.rank), net: r.cumNet, gp: r.cumGp }))} series={[{ key: 'net', label: 'Cumulative net sales', color: MEASURE.net, fmt: 'pct' }, { key: 'gp', label: 'Cumulative gross profit', color: MEASURE.gp, fmt: 'pct' }]} />
+        <TrendChart thin={false} data={ranked.slice(0, 40).map(r => ({ name: String(r.rank), net: r.cumNet, gp: r.cumGp }))} series={[{ key: 'net', label: 'Cumulative net sales', color: MEASURE.net, fmt: 'pct' }, { key: 'gp', label: 'Cumulative gross profit', color: MEASURE.gp, fmt: 'pct' }]} />
       </ChartPanel></div>
       <section className="mis-table" data-testid="mis-table"><div className="mis-table-head"><h2>{t('Ranking')}</h2></div><DataTable cols={allCols} rows={ranked} caption="Concentration" onRowClick={r => ctx.drill(by === 'customer' ? 'customerId' : 'sku', String(r.key), String(r.label))} /></section>
     </>
