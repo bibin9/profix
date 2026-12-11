@@ -58,3 +58,12 @@ test('customer and supplier panel: Transactions stack as cards on a phone and ke
   assert.match(profile, /<div className="profile-side">[\s\S]*Bank details[\s\S]*<\/div>\s*<Section title=\{`Transactions/)
   assert.match(css, /\.profile-side \{ display: flex; flex-direction: column;/)
 })
+
+test('second look: the panel fits beside a scrollbar, cards have no first-column divider, Remove leaves the labels clear', () => {
+  const block = css.slice(css.indexOf('Phone pass, second look on UAT (12 Dec)'))
+  assert.ok(block.length > 100, 'second-look block is missing')
+  assert.match(block, /\.drawer \{ max-width: 100%; \}/)
+  assert.match(block, /\.drawer table\.dt\.dt-stack td:first-child, \.line-cards td:first-child \{ box-shadow: none !important; \}/)
+  assert.match(block, /\.dt-cardable \.dt tbody td:first-child \{ box-shadow: none !important; \}/)
+  assert.match(block, /\.line-cards td\.lc-item \{ min-height: 44px; \}/)
+})
