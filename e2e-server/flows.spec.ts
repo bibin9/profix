@@ -1508,8 +1508,11 @@ test('menus on the server: Transactions opens by area like Masters, each area li
   await page.getByTestId('tnav-approvals').click()
   await expect(page).toHaveURL(/#\/reports\/approvals/)
   await page.getByTestId('topnav-insights').click()
-  await page.getByTestId('more-reports').click()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Approvals', exact: true })).toHaveCount(0)
+  // the Reports menu shows one area at a time (UAT review 11 Dec): Approvals is in none of them
+  for (const a of await page.locator('.tn-menu [data-testid^="rarea-"]').all()) {
+    await a.click()
+    await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Approvals', exact: true })).toHaveCount(0)
+  }
   await shot(page, 'srv-72-reports-menu-no-approvals')
 })
 

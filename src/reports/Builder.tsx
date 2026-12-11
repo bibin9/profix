@@ -13,7 +13,7 @@ import { ReportViz } from './rx/ReportViz'
 import { BUILDER_KEY as KEY, LIBRARY, MONTHS, reportsInGroup, SOURCES, builderLink, isNumeric, runSpec, sourceById, type BuilderSpec, type Cond, type LibEntry, type Op } from './builder'
 import { outTable, tableXlsx } from './outTable'
 import { downloadBytes } from '../lib/xlsx'
-import { REPORT_GROUPS } from '../lib/transactions'
+import { REPORT_GROUPS, reportGroupLabel } from '../lib/transactions'
 import { PageExport } from '../components/ExportMenu'
 import { useOnReportBar } from '../lib/exportActions'
 
@@ -398,7 +398,7 @@ export function ReportGroupPage({ group }: { group: string }) {
       <button className="ms-open" onClick={() => open(e)} data-testid={`rg-open-${e.name}`}><b>{e.name}</b><ArrowRight size={14} aria-hidden /></button>
       <p className="small muted">{e.what}</p>
     </div>)
-  const title = g ? (g.id === 'dashboards' ? 'Dashboards' : `${g.label} reports`) : 'Reports'
+  const title = g ? reportGroupLabel(g.id) : 'Reports'
   return (
     <div className="ws-page" data-testid="report-group">
       <PageHeader title={title}

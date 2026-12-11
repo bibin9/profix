@@ -42,7 +42,7 @@ test('Report builder: two group levels, footer sums and month-wise pivot', async
   await expect(page.getByTestId('rb-table').locator('thead')).toContainText('Monthly average')
 })
 
-test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening in place; Reports have the main reports first and More for the rest', async ({ page }, info) => {
+test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening in place; Reports have seven areas with their main reports first and More in this area for the rest', async ({ page }, info) => {
   await page.goto('/#/masters')
   await page.getByTestId('topnav-masters').click()
   const menu = page.locator('.tn-menu')
@@ -59,16 +59,17 @@ test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening 
   await expect(page.getByRole('heading', { name: 'Inventory masters', level: 1 })).toBeVisible()
   await expect(page.getByTestId('ms-items')).toBeVisible()
   await expect(page.getByTestId('ms-customers')).toHaveCount(0)
-  // reports: Report Library, Executive MIS, Profitability & Margins and My dashboards, the six main reports, then More with the areas and tools
+  // reports (UAT review 11 Dec): a Start here row of three dashboards, then seven areas; each lists its main reports, then More in this area
   await page.getByTestId('topnav-insights').click()
-  const rows = page.locator('.tn-menu .tn-page:not(.menu-more)')
-  await expect(rows).toHaveCount(10)
+  await expect(page.getByTestId('rmenu-start').getByRole('menuitem')).toHaveCount(3)
+  await expect(page.locator('.tn-menu [data-testid^="rarea-"]')).toHaveCount(7)
+  const rows = page.locator('.tn-menu .tn-grid .tn-page')
   await expect(rows.first()).toContainText('Report Library')
   await shot(page, `193-reports-menu-${info.project.name}`)
-  await page.getByTestId('more-reports').click()
-  await expect(page.locator('.tn-menu')).toContainText(/by area/i)
-  await page.locator('.tn-menu').getByRole('menuitem', { name: 'Sales reports', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Sales reports', level: 1 })).toBeVisible()
+  await page.getByTestId('rarea-sales').click()
+  await expect(page.getByTestId('rmore-sales')).toBeVisible()
+  await page.locator('.tn-menu').getByRole('menuitem', { name: 'All sales reports', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'All sales reports', level: 1 })).toBeVisible()
   await expect(page.locator('[data-testid^="rg-open-"]')).toHaveCount(6)
   await page.getByTestId('rg-more').click()
   expect(await page.locator('[data-testid^="rg-open-"]').count()).toBeGreaterThan(20)

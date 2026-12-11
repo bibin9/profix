@@ -1,27 +1,31 @@
 /* Reports › Report library: every report in eight business categories, with what each one answers.
    Categories on the left, the reports of the chosen category in the middle, favourites, recents and
    definitions on the right. On a phone the categories become accordions. Nothing depends on hover. */
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { BookOpen, Boxes, Clock, Gauge, Kanban, Landmark, Percent, Search, ShoppingCart, Star, Truck, Users, Wand2, X } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import type { ModuleId } from '../../lib/types'
 import { builderLink, sourceById } from '../builder'
-import { CATEGORIES, favourites, hubEntries, misView, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
+import { CATEGORIES, catOf, favourites, HUB_CAT, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
 import { MisPage, ReportHead } from './ui'
 
 const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, percent: Percent, truck: Truck, boxes: Boxes, landmark: Landmark, users: Users, kanban: Kanban }
-const HUB_CAT = 'qanat.reportHubCat'
 
 export function ReportHub() {
   const { can, available, navigate, allPagesOf, user, idx } = useApp()
   const all = useMemo(() => hubEntries(), [])
   const [q, setQ] = useState('')
-  const [cat, setCat] = useState<CatId | 'favs'>(() => (sessionStorage.getItem(HUB_CAT) as CatId | null) ?? 'executive')
+  const [cat, setCat] = useState<CatId | 'favs'>(() => { const v = sessionStorage.getItem(HUB_CAT); return v === 'favs' ? 'favs' : catOf(v) })
   const [favs, setFavs] = useState(() => favourites(user.id))
   const [recent, setRecent] = useState(() => recents(user.id))
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
+  // the Reports menu's "More in this area" opens its tab, also when the library is already open
+  useEffect(() => {
+    const h = (ev: Event) => { setQ(''); setCat(catOf((ev as CustomEvent<string>).detail)) }
+    window.addEventListener('qanat-hub-cat', h); return () => window.removeEventListener('qanat-hub-cat', h)
+  }, [])
 
   const ok = (m: ModuleId) => available(m) && can(m, 'view')
   const financeOk = available('finance') && can('finance', 'view')
@@ -72,10 +76,10 @@ export function ReportHub() {
 
   const item = (e: HubEntry) => {
     const later = 'later' in e.target
-    const tag = e.readiness === 'needs-data' || later ? <span className="hub-tag need">{t('Needs data')}</span>
+    // no "New" badge (UAT review 11 Dec): no report carries the date it was added, so none can be told apart as new
+    const tag = needsSetup(e) ? <span className="hub-tag need" data-testid={`hub-needs-${e.id}`}>{t('Needs setup')}</span>
       : e.readiness === 'limited' ? <span className="hub-tag limited">{t('Limited')}</span>
-      : 'preset' in e.target ? <span className="hub-tag">{t('Builder')}</span>
-      : e.id.startsWith('mis-') ? <span className="hub-tag new">{t('New')}</span> : null
+      : 'preset' in e.target ? <span className="hub-tag">{t('Builder')}</span> : null
     const fav = favs.includes(e.id)
     return (
       <li key={e.id} className="hub-item">
@@ -91,6 +95,10 @@ export function ReportHub() {
       </li>
     )
   }
+  /** A tab's reports by subject, so near-duplicates sit together under one heading; reports that need setup come last. */
+  const sections = (list: HubEntry[]) => hubSections(list).map(x => <div key={x.subject || '-'} className="hub-section" data-testid={`hub-section-${x.subject ? x.subject.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'all'}`}>
+    {x.subject && <h3 className={cx('hub-subject', x.entries.every(needsSetup) && 'need')}>{t(x.subject)} <span className="n">{x.entries.length}</span></h3>}
+    <ul className="hub-items">{x.entries.map(item)}</ul></div>)
   const catButton = (c: CatId | 'favs', i: number) => {
     const meta = c === 'favs' ? null : CATEGORIES.find(x => x.id === c)!
     const Ic = meta ? ICON[meta.icon] ?? BookOpen : Star
@@ -135,7 +143,7 @@ export function ReportHub() {
             <h2>{s ? `${listed.length} ${t(listed.length === 1 ? 'report found' : 'reports found')}` : t(curCat?.label ?? 'Favourites')}</h2>
             <p>{s ? t('Matching the name, purpose or keywords.') : curCat ? t(curCat.blurb) : t('Reports you starred, in the order you starred them.')}</p>
           </div>
-          {listed.length ? <ul className="hub-items">{listed.map(item)}</ul>
+          {listed.length ? (s || cat === 'favs' ? <ul className="hub-items">{listed.map(item)}</ul> : sections(listed))
             : <p className="mis-empty-line" data-testid="hub-empty">{s ? t('No report matches. Try a shorter word, or build one in the report builder.') : cat === 'favs' ? t('No favourites yet. Use the star next to a report to keep it here.') : t('No reports here for your role.')}</p>}
         </section>
 
@@ -144,7 +152,7 @@ export function ReportHub() {
           {s ? <ul className="hub-items">{listed.map(item)}</ul> : CATEGORIES.filter(c => counts.get(c.id)).map(c => (
             <details key={c.id} open={c.id === cat} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick(c.id) }}>
               <summary>{t(c.label)}<span className="n">{counts.get(c.id)}</span></summary>
-              <ul className="hub-items">{visible.filter(e => e.cat === c.id).map(item)}</ul>
+              {sections(visible.filter(e => e.cat === c.id))}
             </details>))}
         </div>
 
@@ -166,7 +174,7 @@ export function ReportHub() {
           </div>
           {/* Report builder: one entry, the button at the top of the page (UX review 11 Dec, problem 10) */}
           <dl className="hub-def">
-            <dt>{t('Needs data')}</dt><dd>{t('The books do not hold what this report needs yet; it opens with the exact data requirement instead of figures.')}</dd>
+            <dt>{t('Needs setup')}</dt><dd>{t('The books do not hold what this report needs yet; it opens with the exact data requirement instead of figures. Listed last in each area.')}</dd>
             <dt>{t('Limited')}</dt><dd>{t('Works, with a stated gap in the underlying data.')}</dd>
           </dl>
         </aside>

@@ -3,7 +3,7 @@ import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Database, LayoutGrid, BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft } from 'lucide-react'
+import { Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
@@ -14,6 +14,8 @@ import type { SearchGroup } from './lib/server'
 import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
 import { REPORT_PAGE_GROUP } from './reports/builder'
 import { TRANSACTIONS, REPORT_GROUPS, TX_GROUPS } from './lib/transactions'
+import { START_HERE, areaOf, entryKey, shownAreas, type ReportMenuAccess, type ReportMenuEntry, type ShownArea } from './lib/reportMenu'
+import { misView, openMisView, setLibraryTab } from './reports/mis/catalog'
 import type { Route } from './lib/store'
 import { findItem } from './drawers/common'
 import { t } from './lib/i18n'
@@ -96,57 +98,126 @@ const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
 const SETTINGS_ICON: Record<string, React.ReactNode> = { 'set-company': <Building2 size={15} aria-hidden />, 'set-people': <Users size={15} aria-hidden />, 'set-rules': <ReceiptText size={15} aria-hidden />, 'set-connect': <ArrowLeftRight size={15} aria-hidden />, 'set-more': <Settings size={15} aria-hidden /> }
 type PanelPage = { id: string; label: string }
 /**
- * The Reports and Settings menus as a wide panel, like Masters and Transactions: sections on the left, the open section's
- * screens with a line each in the middle, shortcuts on the right. Reports keeps its two lists (the main reports, and More
- * with each area and the tools, testid more-reports) and saved views; Settings opens on All settings. Every screen the
- * menu listed before is still there, by the same name. Edit menu keeps the plain list with its eyes.
+ * The Settings menu as a wide panel, like Masters and Transactions: sections on the left, the open section's screens with
+ * a line each in the middle, shortcuts on the right; it opens on All settings. (Reports has its own panel, ReportsMenu.)
+ * Edit menu keeps the plain list with its eyes.
  */
-function PagePanel({ id, pages, here, go, views, onView }: { id: 'reports' | 'settings'; pages: PanelPage[]; here: string | null; go: (r: Route) => void; views: { id: string; name: string }[]; onView: (id: string) => void }) {
-  const fold = useFold()
-  const f = id === 'reports' ? fold(id, pages, here, true) : null
+function PagePanel({ id, pages, here, go }: { id: 'settings'; pages: PanelPage[]; here: string | null; go: (r: Route) => void }) {
   type Sec = { id: string; label: string; title: string; list: PanelPage[]; testid: string; icon: React.ReactNode }
-  const secs: Sec[] = f
-    ? [{ id: 'main', label: 'Main reports', title: 'Main reports', list: f.main, testid: 'rnav-main', icon: <BarChart3 size={15} aria-hidden /> },
-      ...(f.more.length ? [{ id: 'more', label: `${t('More reports')} (${f.more.length})`, title: 'By area and tools', list: f.more, testid: 'more-reports', icon: <LayoutGrid size={15} aria-hidden /> }] : [])]
-    : (() => {
-      const known = SETTINGS_GROUPS.flatMap(g => g.pages)
-      const rest = pages.filter(p => !known.includes(p.id))
-      return [...SETTINGS_GROUPS.map(g => ({ id: g.id, label: g.label, title: g.label, list: g.pages.map(x => pages.find(p => p.id === x)).filter((p): p is PanelPage => !!p), testid: `snav-${g.id.slice(4)}`, icon: SETTINGS_ICON[g.id] })),
-        ...(rest.length ? [{ id: 'set-more', label: 'More settings', title: 'More settings', list: rest, testid: 'snav-more', icon: SETTINGS_ICON['set-more'] }] : [])].filter(g => g.list.length > 0)
-    })()
-  const [sel, setSel] = useState<string>(f ? (f.more.some(p => p.id === here) ? 'more' : 'main') : 'all')
+  const known = SETTINGS_GROUPS.flatMap(g => g.pages)
+  const rest = pages.filter(p => !known.includes(p.id))
+  const secs: Sec[] = [...SETTINGS_GROUPS.map(g => ({ id: g.id, label: g.label, title: g.label, list: g.pages.map(x => pages.find(p => p.id === x)).filter((p): p is PanelPage => !!p), testid: `snav-${g.id.slice(4)}`, icon: SETTINGS_ICON[g.id] })),
+    ...(rest.length ? [{ id: 'set-more', label: 'More settings', title: 'More settings', list: rest, testid: 'snav-more', icon: SETTINGS_ICON['set-more'] }] : [])].filter(g => g.list.length > 0)
+  const [sel, setSel] = useState<string>('all')
   const cur = secs.find(x => x.id === sel)
-  const item = (p: PanelPage, i: number, arr: PanelPage[]) => {
-    const hd = reportHead(id, p.id, arr[i - 1]?.id), blurb = pageBlurb(id, p.id)
-    return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}
+  const item = (p: PanelPage) => {
+    const blurb = pageBlurb(id, p.id)
+    return <Fragment key={p.id}>
       <button role="menuitem" className={cx('tn-page', 'msub-item', here === p.id && 'active')} aria-current={here === p.id ? 'page' : undefined} onClick={() => go(pageRoute(id, p.id))} data-testid={`pnav-${id}-${p.id}`}>
         <span className="tn-item-name">{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</span>{blurb && <small className="tn-blurb" aria-hidden>{t(blurb)}</small>}</button></Fragment>
   }
   const railBtn = (key: string, label: string, testid: string, icon: React.ReactNode, n?: number) =>
     <div key={key} className={cx('msub', sel === key && 'open')}><button type="button" className="tn-railbtn msub-head" aria-expanded={sel === key} onClick={() => setSel(key)} data-testid={testid}>
       {icon}<span className="msub-label">{t(label)}</span>{n != null && <b className="tn-rail-n">{n}</b>}<ChevronRight size={13} className="msub-chev" aria-hidden /></button></div>
-  const { allPagesOf, can } = useApp()
-  const fsOpen = id === 'reports' && can('finance', 'view') && allPagesOf('finance').some(p => p.id === 'financial-statements')
-  const shortcuts = (id === 'reports' ? ['report-hub', 'mis', 'profitability'] : ['users', 'company', 'controls']).map(x => pages.find(p => p.id === x)).filter((p): p is PanelPage => !!p)
+  const shortcuts = ['users', 'company', 'controls'].map(x => pages.find(p => p.id === x)).filter((p): p is PanelPage => !!p)
   const group = (x: Sec) => <Fragment key={x.id}><div className="tn-pane-head"><span className="tn-pane-title">{x.icon}{t(x.title)}</span></div>
     <div className="msub-list tn-grid" role="group" aria-label={x.title}>{x.list.map(item)}</div></Fragment>
   return <div className="tn-mega">
     <div className="tn-rail">
-      {!f && railBtn('all', 'All settings', 'snav-all', <LayoutGrid size={15} aria-hidden />, pages.length)}
-      {secs.map(x => railBtn(x.id, x.label, x.testid, x.icon, f ? undefined : x.list.length))}
+      {railBtn('all', 'All settings', 'snav-all', <LayoutGrid size={15} aria-hidden />, pages.length)}
+      {secs.map(x => railBtn(x.id, x.label, x.testid, x.icon, x.list.length))}
     </div>
     <div className="tn-pane">
       {sel === 'all' ? secs.map(group) : cur && group(cur)}
     </div>
-    {(shortcuts.length > 0 || views.length > 0 || fsOpen) && <aside className="tn-aside" data-testid="tn-aside">
-      {views.length > 0 && <><div className="tn-aside-title"><Bookmark size={12} aria-hidden /> {t('Saved views')}</div>
-        {views.map(v => <button key={v.id} role="menuitem" className="tn-aside-row" onClick={() => onView(v.id)} data-testid={`view-${v.name}`}><span>{v.name}</span><ChevronRight size={14} aria-hidden /></button>)}</>}
-      {shortcuts.length > 0 && <div className="tn-aside-title">{t(id === 'reports' ? 'Start here' : 'Most used')}</div>}
-      {shortcuts.map(p => <button key={p.id} type="button" className="tn-aside-row" onClick={() => go(pageRoute(id, p.id))} data-testid={`${id === 'reports' ? 'r' : 's'}aside-${p.id}`}><span>{t(p.label)}</span><ChevronRight size={14} aria-hidden /></button>)}
-      {/* Financial Statements on one page (10 Dec): one click from Reports for anyone who may see the books */}
-      {fsOpen && <button type="button" className="tn-aside-row" onClick={() => go({ module: 'finance', page: 'financial-statements' })} data-testid="raside-financial-statements"><span>{t('Financial Statements')}</span><ChevronRight size={14} aria-hidden /></button>}
-      {id === 'reports' && pages.some(p => p.id === 'library') && <button type="button" className="tn-aside-link" onClick={() => go({ module: 'reports', page: 'library' })} data-testid="raside-all">{t('All Reports')} <ChevronRight size={14} aria-hidden /></button>}
+    {shortcuts.length > 0 && <aside className="tn-aside" data-testid="tn-aside">
+      <div className="tn-aside-title">{t('Most used')}</div>
+      {shortcuts.map(p => <button key={p.id} type="button" className="tn-aside-row" onClick={() => go(pageRoute(id, p.id))} data-testid={`saside-${p.id}`}><span>{t(p.label)}</span><ChevronRight size={14} aria-hidden /></button>)}
     </aside>}
+  </div>
+}
+const AREA_ICON: Record<string, React.ReactNode> = {
+  overview: <LayoutGrid size={15} aria-hidden />, sales: <BadgeDollarSign size={15} aria-hidden />, profit: <Percent size={15} aria-hidden />, purchasing: <Truck size={15} aria-hidden />,
+  stock: <Boxes size={15} aria-hidden />, finance: <Landmark size={15} aria-hidden />, hr: <IdCard size={15} aria-hidden />,
+}
+const START_ICON: Record<string, React.ReactNode> = { mis: <Gauge size={18} aria-hidden />, profitability: <Percent size={18} aria-hidden />, 'my-dashboards': <LayoutGrid size={18} aria-hidden /> }
+/** The Reports menu's areas as this user sees them: only what they may open (the same rules as the Report Library). */
+function useReportAreas() {
+  const app = useApp()
+  const co = app.data.company
+  const rep = app.pagesOf('reports')
+  const has = (p: string) => rep.some(x => x.id === p)
+  const ok = (m: ModuleId) => app.available(m) && app.can(m, 'view')
+  const financeOk = ok('finance')
+  const may: ReportMenuAccess = {
+    page: (m, p) => m === 'reports' ? has(p) : ok(m) && !editionHidesPage(co, m, p) && !serverLacksPage(m, p) && app.pagesOf(m).some(x => x.id === p),
+    mis: id => has('profitability') && (ok('sales') || financeOk) && (!misView(id)?.finance || financeOk),
+    group: has,
+  }
+  const areas = shownAreas(may)
+  const label = (e: ReportMenuEntry) => e.label ?? ('mis' in e.target ? misView(e.target.mis)?.name ?? e.target.mis
+    : app.allPagesOf(e.target.page[0]).find(x => x.id === (e.target as { page: [ModuleId, string] }).page[1])?.label ?? e.target.page[1])
+  const blurb = (e: ReportMenuEntry) => 'mis' in e.target ? misView(e.target.mis)?.what ?? '' : pageBlurb(e.target.page[0], e.target.page[1])
+  const pageLabel = (p: string) => rep.find(x => x.id === p)?.label ?? p
+  const rp = app.route.page ?? app.defaultPage(app.route.module)
+  return { areas, start: START_HERE.filter(has), label, blurb, pageLabel, more: has('report-hub'), hereArea: areaOf(app.route.module, rp), hereKey: `${app.route.module}:${rp}` }
+}
+/**
+ * The Reports menu (UAT review 11 Dec, "Reports menu"): one Start here row of three pinned dashboards, then seven areas
+ * named as the Report Library's tabs (Overview, Sales and customers, Profit, Purchasing, Stock, Finance and VAT, HR and
+ * Projects). Each area lists the four or five reports people open most, then More in this area, which opens that area's
+ * tab in the Library, and the area's own page of every report. Every screen the old menu listed is still in it.
+ * tn: the wide top menu (areas in a rail, the open one on the right); sb: the side menu and phones (areas open in place);
+ * list: the All menus layout (every area under its heading).
+ */
+function ReportsMenu({ variant, go, views = [], onView, showHome }: { variant: 'tn' | 'sb' | 'list'; go: (r: Route) => void; views?: { id: string; name: string }[]; onView?: (id: string) => void; showHome?: boolean }) {
+  const r = useReportAreas()
+  const [sel, setSel] = useState<string | null>(null)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const cur = r.areas.find(a => a.id === (sel ?? r.hereArea)) ?? r.areas[0]
+  // a view of Profitability & Margins opens that screen at the view, as the Report Library does
+  const run = (e: ReportMenuEntry) => { if ('mis' in e.target) { go({ module: 'reports', page: 'profitability' }); openMisView(e.target.mis) } else go({ module: e.target.page[0], page: e.target.page[1] }) }
+  const more = (a: ShownArea) => { setLibraryTab(a.cat); go({ module: 'reports', page: 'report-hub' }) }
+  const tn = variant !== 'sb'
+  const item = tn ? 'tn-page' : 'sb-subitem', role = tn ? 'menuitem' : undefined
+  const entry = (e: ReportMenuEntry) => { const k = entryKey(e.target), here = r.hereKey === k, b = tn ? r.blurb(e) : ''
+    const tid = 'mis' in e.target ? `pnav-mis-${e.target.mis}` : `pnav-${e.target.page[0]}-${e.target.page[1]}`
+    return <button key={k} role={role} className={cx(item, 'msub-item', here && 'active')} aria-current={here ? 'page' : undefined} onClick={() => run(e)} data-testid={tid}>
+      {tn ? <><span className="tn-item-name">{t(r.label(e))}{'page' in e.target && AI_PAGES.has(k) && <AiBadge />}</span>{b && <small className="tn-blurb" aria-hidden>{t(b)}</small>}</> : <>{t(r.label(e))}{'page' in e.target && AI_PAGES.has(k) && <AiBadge />}</>}</button> }
+  const foot = (a: ShownArea) => <div className={tn ? 'rmenu-foot' : 'rmenu-foot sb'} key={`${a.id}-foot`}>
+    {r.more && <button type="button" role={role} className="rmenu-more" onClick={() => more(a)} data-testid={`rmore-${a.id}`}>{t('More in this area')} <ChevronRight size={14} aria-hidden /></button>}
+    {a.groups.map(g => <button key={g} type="button" role={role} className="rmenu-group" onClick={() => go({ module: 'reports', page: g })} data-testid={`rgroup-${g}`}>{t(r.pageLabel(g))}</button>)}</div>
+  const startRow = r.start.length > 0 && <div className={cx('rmenu-start', !tn && 'sb')} role="group" aria-label={t('Start here')} data-testid="rmenu-start">
+    <div className={tn ? 'rmenu-start-title' : 'sb-subhead'}>{t('Start here')}</div>
+    <div className="rmenu-start-row">{r.start.map(p => <button key={p} type="button" role={role} className={cx(tn ? 'rmenu-card' : 'sb-subitem', r.hereKey === `reports:${p}` && 'active')} onClick={() => go({ module: 'reports', page: p })} data-testid={`rstart-${p}`}>
+      {tn && <span className="rmenu-card-icon">{START_ICON[p]}</span>}<span className="rmenu-card-text"><b>{t(r.pageLabel(p))}</b>{tn && <small>{t(pageBlurb('reports', p))}</small>}</span></button>)}</div></div>
+  const saved = views.length > 0 && onView && <>
+    <div className={tn ? 'tn-aside-title' : 'sb-subhead'}><Bookmark size={12} aria-hidden /> {t('Saved views')}</div>
+    {views.map(v => <button key={v.id} role={role} className={tn ? 'tn-aside-row' : 'sb-subitem'} onClick={() => onView(v.id)} data-testid={`view-${v.name}`}><span>{v.name}</span></button>)}</>
+  if (variant === 'list') return <>{startRow}{r.areas.map(a => <Fragment key={a.id}><div className="tn-sub" data-testid={`rarea-${a.id}`}>{t(a.label)}</div>{a.entries.map(entry)}{foot(a)}</Fragment>)}</>
+  if (variant === 'sb') return <div className="rmenu-sb">
+    {showHome && <button className={cx('sb-subitem', r.hereKey === 'reports:home' && 'active')} onClick={() => go({ module: 'reports', page: 'home' })}>{t('Home')}</button>}
+    {startRow}
+    {r.areas.map(a => { const o = open[a.id] ?? a.id === r.hereArea
+      return <div key={a.id} className={cx('msub', o && 'open')}>
+        <button className={cx('sb-subitem', 'msub-head', a.id === r.hereArea && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [a.id]: !o }))} data-testid={`rarea-${a.id}`}>
+          <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden /><span className="msub-label">{t(a.label)}</span></button>
+        {o && <div className="msub-list" aria-label={t(a.label)}>{a.entries.map(entry)}{foot(a)}</div>}</div> })}
+    {saved}</div>
+  return <div className="tn-mega rmenu">
+    <div className="tn-rail">
+      {r.areas.map(a => <div key={a.id} className={cx('msub', cur?.id === a.id && 'open')}><button type="button" className="tn-railbtn msub-head" aria-expanded={cur?.id === a.id} onClick={() => setSel(a.id)} data-testid={`rarea-${a.id}`}>
+        {AREA_ICON[a.id]}<span className="msub-label">{t(a.label)}</span><b className="tn-rail-n">{a.entries.length + a.groups.length}</b><ChevronRight size={13} className="msub-chev" aria-hidden /></button></div>)}
+    </div>
+    <div className="tn-pane">
+      {startRow}
+      {cur && <div data-testid={`rpane-${cur.id}`}>
+        <div className="tn-pane-head"><span className="tn-pane-title">{AREA_ICON[cur.id]}{t(cur.label)}</span><small className="tn-blurb">{t(cur.blurb)}</small></div>
+        <div className="msub-list tn-grid" role="group" aria-label={t(cur.label)}>{cur.entries.map(entry)}</div>
+        {foot(cur)}
+      </div>}
+    </div>
+    {saved && <aside className="tn-aside" data-testid="tn-aside">{saved}</aside>}
   </div>
 }
 /**
@@ -176,12 +247,15 @@ function ModulesPanel({ mods, me, go, onView }: { mods: ModuleId[]; me: MenuEdit
         const modOff = me.editing && me.modHidden(id)
         const all = pagesOf(id)
         const here = curIn(route, app.defaultPage, id)
-        const f = me.editing ? null : fold(id, all, here, true)
-        const list = f ? [...f.main, ...(f.shown ? f.more : [])] : all
+        // the Reports menu's areas, as in the Reports menu itself (UAT review 11 Dec); Edit menu keeps the plain list with its eyes
+        const areas = id === 'reports' && !me.editing
+        const f = me.editing || areas ? null : fold(id, all, here, true)
+        const list = areas ? [] : f ? [...f.main, ...(f.shown ? f.more : [])] : all
         return <div key={id} className={cx('tn-pmod', modOff && 'menu-off')}>
           <div className="tn-pane-head"><span className="tn-row"><button role="menuitem" className={cx('tn-mod', here !== null && 'active')} onClick={() => go({ module: id })}>{MODULE_ICON[id]}{t(m.label)}</button>
             {me.editing && m.optional && <Eye_ hidden={modOff} label={m.label} onClick={() => me.toggleMod(id)} testid={`eye-${id}`} />}</span></div>
           {!modOff && <div className="msub-list tn-grid" role="group" aria-label={m.label}>
+            {areas && <ReportsMenu variant="list" go={go} />}
             {list.map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); const blurb = pageBlurb(id, p.id)
               return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                 <button role="menuitem" className={cx('tn-page', 'msub-item', here === p.id && 'active')} aria-current={here === p.id ? 'page' : undefined} onClick={() => go(pageRoute(id, p.id))}>
@@ -392,7 +466,8 @@ export function Sidebar({ mobile, onNavigate }: { mobile?: boolean; onNavigate?:
                     </button>
                     {open && !collapsed && (
                       <div className="sb-sub">
-                        {id === 'masters' ? <MasterSubmenu variant="sb" here={here} onGo={r => { navigate(r); onNavigate?.() }} edit={editing ? me : undefined} /> : id === 'transactions' ? <TxSubmenu variant="sb" onGo={r => { navigate(r); onNavigate?.() }} edit={editing ? me : undefined} /> : (() => { const f = editing ? null : fold(id, kids, here, false); const list = f ? [...f.main, ...(f.shown ? f.more : [])] : kids; return <>{list.map((p, pi) => {
+                        {id === 'masters' ? <MasterSubmenu variant="sb" here={here} onGo={r => { navigate(r); onNavigate?.() }} edit={editing ? me : undefined} /> : id === 'transactions' ? <TxSubmenu variant="sb" onGo={r => { navigate(r); onNavigate?.() }} edit={editing ? me : undefined} />
+                          : id === 'reports' && !editing ? <ReportsMenu variant="sb" go={r => { navigate(r); onNavigate?.() }} showHome={kids.some(p => p.id === 'home')} /> : (() => { const f = editing ? null : fold(id, kids, here, false); const list = f ? [...f.main, ...(f.shown ? f.more : [])] : kids; return <>{list.map((p, pi) => {
                           const cur = here === p.id
                           const hd = reportHead(id, p.id, list[pi - 1]?.id)
                           const off = editing && me.pageHidden(id, p.id)
@@ -806,7 +881,8 @@ export function TopNav() {
                           {me.editing && m.optional && <Eye_ hidden={modOff} label={m.label} onClick={() => me.toggleMod(id)} testid={`eye-${id}`} />}</div>
                         {!modOff && id === 'masters' && <MasterSubmenu variant="tn" here={curIn(route, app.defaultPage, id)} onGo={go} edit={me.editing ? me : undefined} />}
                         {!modOff && id === 'transactions' && <TxSubmenu variant="tn" onGo={go} edit={me.editing ? me : undefined} onDone={() => setOpen(null)} />}
-                        {!modOff && mods.length === 1 && !me.editing && (id === 'reports' || id === 'settings') && <PagePanel id={id} pages={menuPages(id, me.pages(id))} here={curIn(route, app.defaultPage, id)} go={go} views={id === 'reports' ? views : []} onView={v => { setOpen(null); openSavedView(app, v) }} />}
+                        {!modOff && mods.length === 1 && !me.editing && id === 'settings' && <PagePanel id={id} pages={menuPages(id, me.pages(id))} here={curIn(route, app.defaultPage, id)} go={go} />}
+                        {!modOff && mods.length === 1 && !me.editing && id === 'reports' && <ReportsMenu variant="tn" go={go} views={views} onView={v => { setOpen(null); openSavedView(app, v) }} />}
                         {!modOff && !(id === 'masters' || id === 'transactions') && !(mods.length === 1 && !me.editing && (id === 'reports' || id === 'settings')) && (() => { const all = menuPages(id, me.pages(id)); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                           <button role="menuitem" className={cx('tn-page', here === p.id && 'active')} onClick={() => go(pageRoute(id, p.id))}>{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</button>
                           {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}</div></Fragment> })}

@@ -268,21 +268,21 @@ test('Reports and Settings: the same wide panel in both looks, every screen stil
   const names = async () => menu(page).locator('[data-testid^="pnav-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!))
   for (const who of ['layla', 'arjun', 'aisha', 'yousuf', 'mariam']) {
     await signIn(page, who)
-    // Reports: main reports first with a line under each, More reports for the areas and tools, Start here on the right
+    // Reports (UAT review 11 Dec): Start here on top, the seven areas in the rail, the open area's reports with a line under each
     await page.getByTestId('topnav-insights').click()
     await expect(menu(page)).toHaveClass(/mega/)
-    await expect(page.getByTestId('rnav-main')).toHaveAttribute('aria-expanded', 'true')
-    const main = await names()
-    if (await page.getByTestId('more-reports').count()) await page.getByTestId('more-reports').click()
-    const all = [...new Set([...main, ...(await names())])]
+    const areas = await menu(page).locator('[data-testid^="rarea-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!))
+    const reportIds = () => menu(page).locator('[data-testid^="pnav-"], [data-testid^="rstart-"], [data-testid^="rgroup-"], [data-testid^="rmore-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!))
+    let all: string[] = []
+    for (const a of areas) { await page.getByTestId(a).click(); all = [...new Set([...all, ...(await reportIds())])] }
     expect(all.length, who).toBeGreaterThan(2)
     await shot(page, `rs-20-${who}-reports-more`)
     // every report screen in the menu opens, with no "No access"
     for (const n of all) {
       await page.keyboard.press('Escape')
       await page.getByTestId('topnav-insights').click()
-      // the panel opens on the section of the screen you are on: switch to the other one when the report is there
-      if (!(await page.getByTestId(n).count())) for (const sec of ['rnav-main', 'more-reports']) if (!(await page.getByTestId(n).count()) && await page.getByTestId(sec).count()) await page.getByTestId(sec).click()
+      // the panel opens on the area of the screen you are on: open the other areas until the report is there
+      for (const a of areas) { if (await page.getByTestId(n).count()) break; await page.getByTestId(a).click() }
       await page.getByTestId(n).click()
       await expect(page.locator('.tn-menu')).toHaveCount(0)
       await expect(page.getByText(/^No access/)).toHaveCount(0)
@@ -312,7 +312,7 @@ test('Reports and Settings: the same wide panel in both looks, every screen stil
   await page.getByTestId('saside-company').click()
   await expect(page).toHaveURL(/#\/settings\/company/)
   await page.getByTestId('topnav-insights').click()
-  await page.getByTestId('raside-mis').click()
+  await page.getByTestId('rstart-mis').click()
   await expect(page).toHaveURL(/#\/reports\/mis/)
   // both looks
   for (const look of ['daylight', 'midnight']) {
