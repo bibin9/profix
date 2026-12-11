@@ -16,7 +16,7 @@ import { DemoScope } from './Finance'
 import { printStatement } from '../lib/printDoc'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForStatement } from '../lib/whatsapp'
-import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today, round2, cx } from '../lib/util'
+import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today, round2, cx, fmtRange } from '../lib/util'
 
 /* ---------------- post-dated cheques ---------------- */
 export function ChequesPage() {
@@ -163,7 +163,7 @@ export function Vat201Page() {
             {row('7', 'Adjustments to goods imported', 0, 0)}
             <tr className="st-total"><td>8. Totals</td><td className="num">{fmtAED(v.outNet)}</td><td className="num" data-testid="vat-out">{fmtAED(v.outVat)}</td></tr>
           </tbody></table>
-          <p className="muted small" data-testid="vat-basis">Box 1 adds up every branch in the same emirate, before VAT, for the whole tax period {fmtDate(p.from)} to {fmtDate(p.to)}, less credit notes dated in it. Sales on Home are per branch for the period chosen there, so the two differ unless both cover the same branches and dates.</p>
+          <p className="muted small" data-testid="vat-basis">Box 1 adds up every branch in the same emirate, before VAT, for the whole tax period {fmtRange(p.from, p.to)}, less credit notes dated in it. Sales on Home are per branch for the period chosen there, so the two differ unless both cover the same branches and dates.</p>
         </Section>
         <Section title="VAT on expenses and all other inputs">
           <table className="dt statement"><thead><tr><th>Box</th><th className="num">Amount (AED)</th><th className="num">Recoverable VAT</th></tr></thead><tbody>
@@ -220,7 +220,7 @@ function ServerCorporateTaxPage() {
     <div>
       <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for FY {c.year}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={c.from} max={c.end < t ? c.end : t} onChange={e => e.target.value && setTo(e.target.value)} data-testid="ct-to" /></label>
-        <span className="muted small">Tax period {fmtDate(c.from)} to {fmtDate(c.end)} · return and payment due {fmtDate(c.due)}</span></div>
+        <span className="muted small">Tax period {fmtRange(c.from, c.end)} · return and payment due {fmtDate(c.due)}</span></div>
       <div className="kpis kpis-4">
         <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(n(c.revenue))} sub={n(c.revenue) <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} />
         <Kpi testid="ct-profit" label="Accounting profit" value={fmtAEDShort(n(c.profit))} sub="Before corporate tax" tone="blue" icon={<Wallet size={18} />} />
@@ -276,7 +276,7 @@ function DemoCorporateTaxPage() {
     <div>
       <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for {fy.label}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={fy.from} max={fy.to} onChange={e => setTo(e.target.value)} /></label>
-        <span className="muted small">Tax period {fmtDate(fy.from)} to {fmtDate(fy.to)} · return and payment due {fmtDate(ct.due)}</span></div>
+        <span className="muted small">Tax period {fmtRange(fy.from, fy.to)} · return and payment due {fmtDate(ct.due)}</span></div>
       <div className="kpis kpis-4">
         <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(ct.revenue)} sub={ct.revenue <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} onClick={() => {}} />
         <Kpi testid="ct-profit" label="Accounting profit" value={fmtAEDShort(ct.profit)} sub="Before corporate tax" tone="blue" icon={<Wallet size={18} />} onClick={() => {}} />

@@ -22,7 +22,7 @@ import {
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
 import { SERVER, salesmanOnServer, salesmanNewOnServer, openingStockOnServer, amortizationOnServer, postAmortizationOnServer } from '../lib/server'
-import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange } from '../lib/util'
 
 /* =================== Transactions hub =================== */
 export function TransactionsHub({ group }: { group?: string }) {
@@ -165,7 +165,7 @@ export function SalesmanReportsPage() {
       <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
         actions={<>{exportBtn}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
       <div className="kpis kpis-4">
-        <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtDate(from)} to ${fmtDate(to)}`} icon={<TrendingUp size={18} />} />
+        <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtRange(from, to)}`} icon={<TrendingUp size={18} />} />
         <Kpi label="Gross margin" value={fmtAEDShort(tot.margin)} sub={tot.net ? `${(tot.margin / tot.net * 100).toFixed(1)}% of sales` : ''} tone="blue" icon={<CircleDollarSign size={18} />} />
         <Kpi label="Tagged to a salesman" value={tot.net ? `${(tagged / tot.net * 100).toFixed(0)}%` : '—'} sub={`${fmtAEDShort(tot.net - tagged)} not tagged`} tone="navy" icon={<Users size={18} />} />
         <Kpi label="Overdue on their accounts" value={fmtAEDShort(tot.overdue)} sub="Past due date, still unpaid" tone={tot.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />

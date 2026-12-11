@@ -584,7 +584,9 @@ test('setup is one click away in both layouts; old saved prefs move to the top m
   await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); delete p.v; p.navLayout = 'sidebar'; localStorage.setItem('qanat.prefs', JSON.stringify(p)) })
   await page.reload()
   await expect(page.locator('nav.topnav')).toBeVisible()
+  // review 11 Dec, batch 6: with the top menu, the header Settings opens the same Settings menu; Company Profile is one more click
   await page.getByTestId('settings-btn').click()
+  await page.getByTestId('pnav-settings-company').click()
   await expect(page.getByRole('heading', { name: 'Company Profile' })).toBeVisible()
   await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await page.goto('/#/reports')

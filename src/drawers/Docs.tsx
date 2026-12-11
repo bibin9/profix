@@ -29,7 +29,7 @@ import { ProcessBox } from '../components/ProcessBox'
 import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
-import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown } from './common'
+import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown, ItemCell } from './common'
 import { SOInvoiceEdit, ServerPostings, LinkedPostings, type LinkedDoc } from './AnyStage'
 import { chainPostingDocs, soPanelStatus, invoicedMessage, type ChainDoc } from '../lib/chain'
 import { ApprovalBox, History } from '../components/Approvals'
@@ -314,7 +314,7 @@ function TransferRoute({ from, to, stage, qty }: { from: string; to: string; sta
 const linkOpen = (x: ChainDoc): LinkedDoc => ({ id: x.id, no: x.no, open: x.kind === 'delivery' ? undefined : { kind: x.kind, id: x.id } as DrawerSpec })
 
 export function TransferView({ id }: { id: string }) {
-  const { idx, act, openDrawer, navigate, setReportState, setPrefs, busy, server, serverAct, closeDrawer, can } = useApp()
+  const { idx, act, navigate, setReportState, setPrefs, busy, server, serverAct, closeDrawer, can } = useApp()
   const st = useStock()
   const t = idx.data.transfers.find(x => x.id === id)
   const nav = useDocNav('Transfer', idx.data.transfers, id, 'transfer')
@@ -383,7 +383,7 @@ export function TransferView({ id }: { id: string }) {
             const it = idx.items.get(l.sku)
             return (
               <tr key={l.sku}>
-                <td className="line-item"><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{it?.name}</span></td>
+                <td className="line-item"><ItemCell sku={l.sku} name={it?.name} /></td>
                 <td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} unit /></td><td className="num">{fmtQty(l.received)}</td>
                 <td className="num" data-testid={`transit-${l.sku}`}><b>{fmtQty(out)}</b></td>
                 <td className="num" data-testid={`src-${l.sku}`}>{fmtQty(st.onHand(l.sku, t.fromWh))}</td><td className="num" data-testid={`dst-${l.sku}`}>{fmtQty(st.onHand(l.sku, t.toWh))}</td>
