@@ -3,7 +3,9 @@ import { useOnReportBar } from '../lib/exportActions'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
 import { t as tr, tAccount, tf, tMemo, tStatus } from '../lib/i18n'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+// four charts (12 Dec): the balance-over-time chart loads with the chart library only when Bank & Cash opens
+const BankBalanceChart = lazy(() => import('../reports/charts/BankBalanceChart'))
 import { BankMatch } from './AiTools'
 import { overdrawnAccounts, receiptAdvance } from '../lib/moneyfigures'
 import { takeFocus } from '../components/AiBadge'
@@ -441,7 +443,7 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
 
 /* ---------------- bank ---------------- */
 export function BankCash() {
-  const { idx, act, can, navigate, server, serverAct } = useApp()
+  const { idx, act, can, navigate, server, serverAct, shown: canSee } = useApp()
   // on the server the statement and the ticks are saved there; in the demo in the browser
   const saveStatement = (date: string, bal: number) => server ? serverAct(() => bankStatementOnServer(account, date, bal)) : Promise.resolve(act(d => setStatement(d, account, date, bal)))
   // the balance being typed (server): saved when the field is left, not on every key
@@ -482,6 +484,7 @@ export function BankCash() {
           return <button key={b.code} className={cx('bank-card', account === b.code && 'on', round2(bal) < 0 && 'is-neg')} onClick={() => setAccount(b.code)} data-testid={`bank-${b.code}`}><Landmark size={18} /><span><small>{b.code} · {tAccount(b.name)}</small><b>{fmtAED(bal)}</b>{round2(bal) < 0 && <small className="bank-neg-tag">{tr('Below zero')}</small>}</span></button>
         })}
       </div>
+      {canSee('finance') && <Suspense fallback={<div className="chart-loading" aria-busy="true" />}><BankBalanceChart entries={entries} banks={banks} /></Suspense>}
       <Section title="Reconciliation" className="rec-card">
         <div className="rec-grid">
           <label className="tf"><span>Statement date</span><input type="date" value={rec.statementDate} disabled={!editable} onChange={e => void saveStatement(e.target.value, rec.statementBalance)} /></label>

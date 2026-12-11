@@ -2,7 +2,9 @@ import { t, tStatus } from '../lib/i18n'
 import { ls } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
+// four charts (12 Dec): the ageing chart loads with the chart library only when Monthly Ageing opens
+const AgeingCard = lazy(() => import('../reports/charts/AgeingChart'))
 import { ArrowRight, Plus, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
 import { useApp } from '../lib/store'
@@ -318,8 +320,10 @@ export function DamagePage() {
 
 /* =================== Monthly ageing =================== */
 export function MonthlyAgeingPage() {
-  const { server } = useApp()
-  return server ? <ServerMonthlyAgeingPage /> : <DemoMonthlyAgeingPage />
+  const { server, shown } = useApp()
+  // four charts (12 Dec): receivables and payables side by side by days past due, under the monthly table
+  return <>{server ? <ServerMonthlyAgeingPage /> : <DemoMonthlyAgeingPage />}
+    {shown('finance') && <Suspense fallback={<div className="chart-loading" aria-busy="true" />}><AgeingCard /></Suspense>}</>
 }
 
 function DemoMonthlyAgeingPage() {
