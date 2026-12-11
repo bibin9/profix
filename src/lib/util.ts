@@ -97,3 +97,10 @@ export const fmtAxis = (v: number) => {
   if (a >= 1e3) return `AED ${+(v / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K`
   return `AED ${Math.round(v)}`
 }
+
+/** The last n months as YYYY-MM, oldest first, ending with this month (for small trend lines). */
+export const lastMonths = (n: number): string[] => {
+  const d = new Date(today() + 'T00:00:00Z'), out: string[] = []
+  for (let i = n - 1; i >= 0; i--) out.push(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)).toISOString().slice(0, 7))
+  return out
+}

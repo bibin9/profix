@@ -187,6 +187,33 @@ export const deliveriesOf = (so: SalesOrder): SODelivery[] => so.deliveries ?? (
 export const deliveredQty = (so: SalesOrder, sku: string) => deliveriesOf(so).reduce((s, x) => s + x.event.lines.filter(l => l.sku === sku).reduce((a, l) => a + l.qty, 0), 0)
 /** Every delivered line of an order, one row per delivery. */
 export const deliveredLines = (so: SalesOrder) => deliveriesOf(so).flatMap(x => x.event.lines.map(l => ({ date: x.event.date, no: x.event.no, invoiceId: x.invoiceId, sku: l.sku, qty: l.qty, price: so.lines.find(y => y.sku === l.sku)?.price ?? 0 })))
+/**
+ * Share of an order's goods that has gone out, 0 to 1 (graphics, 11 Dec), or null when there is nothing to send.
+ * The server build counts its own delivered quantities per stock line (services never go out); the demo counts its
+ * delivery events. An order marked Delivered with nothing counted (old data) reads as all gone out.
+ */
+export function soShippedShare(so: SalesOrder): number | null {
+  let want = 0, got = 0
+  if (so.serverFlow?.lines.length) {
+    for (const l of so.serverFlow.lines) {
+      if (l.kind !== 'stock') continue
+      const q = Number(so.lines.find(x => (x.lineNo != null && x.lineNo === l.lineNo) || (x.lineNo == null && x.sku === l.sku))?.qty ?? (l.delivered + l.toDeliver))
+      want += q; got += Math.min(q, Number(l.delivered) || 0)
+    }
+  } else {
+    const dels = so.serverDeliveries ?? deliveriesOf(so)
+    const sent = (sku: string) => dels.reduce((s, x) => s + x.event.lines.filter(l => l.sku === sku).reduce((a, l) => a + Number(l.qty), 0), 0)
+    const seen = new Map<string, number>()
+    for (const l of so.lines) {
+      const q = Number(l.qty); want += q
+      const left = Math.max(0, sent(l.sku) - (seen.get(l.sku) ?? 0))
+      const take = Math.min(q, left); got += take; seen.set(l.sku, (seen.get(l.sku) ?? 0) + take)
+    }
+  }
+  if (!(want > 0)) return so.status === 'Delivered' ? 1 : null
+  if (got === 0 && so.status === 'Delivered') return 1
+  return Math.max(0, Math.min(1, got / want))
+}
 export const soOutstanding = (so: SalesOrder) => so.lines.map(l => ({ sku: l.sku, qty: l.qty - deliveredQty(so, l.sku), price: l.price })).filter(l => l.qty > 0)
 /** Quantity of an order line already on a tax invoice, whether the goods have gone out yet or not. */
 export const invoicedQty = (d: Data, so: SalesOrder, sku: string) => d.invoices.filter(i => i.soId === so.id).reduce((s, i) => s + invoiceLines(d, i).filter(l => l.sku === sku).reduce((a, l) => a + l.qty, 0), 0)

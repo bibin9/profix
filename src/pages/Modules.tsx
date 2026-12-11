@@ -17,7 +17,7 @@ import { useListColumns } from '../components/ColumnChooser'
 import { t, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
-import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, deliveredQty } from '../lib/engine'
+import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { quoteStatus } from '../drawers/Quotes'
 import { ProfitLoss, BalanceSheetPage, TrialBalancePage, GeneralLedger, JournalEntries, ChartOfAccounts, Bills, PaymentsList, BankCash } from './Finance'
@@ -60,9 +60,10 @@ import { useGridControls } from '../components/GridControls'
 import { ProfileLink } from '../components/ProfileLink'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
 import type { ArtName } from '../components/Art'
-import { daysBetween, fmtAED, fmtQty, today, cx, round2 } from '../lib/util'
+import { daysBetween, fmtAED, fmtQty, today, cx, round2, lastMonths } from '../lib/util'
+import { Spark } from '../components/Kpi'
 import { byUnit, fmtByUnit } from '../lib/metrics'
-import type { Item, ModuleId, SalesOrder } from '../lib/types'
+import type { Item, ModuleId } from '../lib/types'
 import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
@@ -215,10 +216,12 @@ function PurchaseOrders() {
   const openValue = live.reduce((s, p) => s + p.lines.reduce((x, l) => x + (l.qty - l.received) * l.cost, 0), 0)
   const late = live.filter(p => p.status !== 'Received' && p.expected < today()).length
   const month = today().slice(0, 7), spend = live.filter(p => p.date.startsWith(month)).reduce((s, p) => s + p.lines.reduce((x, l) => x + l.qty * l.cost, 0), 0)
+  // the last six months of ordering as a small trend line (graphics review 11 Dec)
+  const trend = lastMonths(6).map(m => live.filter(p => p.date.startsWith(m)).reduce((s, p) => s + p.lines.reduce((x, l) => x + l.qty * l.cost, 0), 0))
   const summary = <div className="sum-strip" data-testid="po-summary">
     <div className={openValue ? '' : 'tone-zero'}><span>{t('Still to receive')}</span><b data-testid="po-sum-open">{fmtAED(openValue)}</b><small>{t('on open orders')}</small></div>
     <div className={late ? 'tone-red' : 'tone-zero'}><span>{t('Late deliveries')}</span><b data-testid="po-sum-late">{late}</b><small>{t('past the expected date')}</small></div>
-    <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small></div>
+    <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small>{trend.some(v => v > 0) && <span className="sum-spark" title={t('Ordered, last 6 months')} data-testid="po-sum-spark"><Spark values={trend} /></span>}</div>
   </div>
   return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), 'Open', 'Partially Received', 'Received'] }}
@@ -348,18 +351,12 @@ function Quotations() {
     cols={[{ key: 'no', label: 'Quotation' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Valid until', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
-/** Share of an order's quantity that has gone out (graphics, 11 Dec): null when the order has no quantity. */
-const shippedShare = (s: SalesOrder) => {
-  const want = s.lines.reduce((a, l) => a + Number(l.qty), 0)
-  if (!(want > 0)) return null
-  const got = s.lines.reduce((a, l) => a + Math.min(Number(l.qty), deliveredQty(s, l.sku)), 0)
-  return Math.max(0, Math.min(1, got / want))
-}
 /** A small progress bar with its percentage, for "how far along" columns. */
-function ShareBar({ v, testid }: { v: number | null; testid?: string }) {
+function ShareBar({ v, testid, label }: { v: number | null; testid?: string; label?: string }) {
   if (v == null) return <span className="muted small">—</span>
   const pc = Math.round(v * 100)
-  return <span className={cx('share-bar', pc >= 100 && 'full')} data-testid={testid} role="img" aria-label={`${pc}%`}><span className="share-track"><span style={{ width: `${pc}%` }} /></span><small>{pc}%</small></span>
+  const said = label ? `${t(label)}: ${pc}%` : `${pc}%`
+  return <span className={cx('share-bar', pc >= 100 && 'full')} data-testid={testid} role="img" aria-label={said} title={said}><span className="share-track"><span style={{ width: `${pc}%` }} /></span><small>{pc}%</small></span>
 }
 
 function SalesOrders() {
@@ -368,7 +365,7 @@ function SalesOrders() {
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || s.status === tab)).map(s => ({
     _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: s.status, delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
-    shipped: shippedShare(s),
+    shipped: soShippedShare(s),
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'] }}
@@ -391,7 +388,7 @@ function Invoices() {
   return <ListPage title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
     tabs={{ value: tab, set: setTab, options: Object.keys(INV_TABS) }}
     actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}
-    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'paidShare', label: 'Paid so far', render: r => <ShareBar v={r.paidShare as number | null} testid={`inv-bar-${r.no}`} /> }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <span className="status-share"><StatusBadge status={r.status} /><ShareBar v={r.paidShare as number | null} label="Paid so far" testid={`inv-bar-${r.no}`} /></span> }]} />
 }
 
 /* ---------------- Finance ---------------- */

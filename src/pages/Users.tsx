@@ -8,6 +8,11 @@ import { uid } from '../lib/util'
 import { PLAN_USERS } from '../lib/tenants'
 import { editionName, editionOf } from '../lib/industry'
 
+/* a face for each user and a colour per role, so a long list is quick to scan (graphics review 11 Dec) */
+const initials = (name: string) => name.trim().split(/\s+/).map(x => x[0] ?? '').join('').slice(0, 2).toUpperCase()
+const ROLE_TONE: Record<string, string> = { owner: 'navy', finance: 'blue', sales: 'teal', warehouse: 'amber', hr: 'violet', procurement: 'green' }
+const roleTone = (id: string) => ROLE_TONE[id] ?? 'gray'
+
 export function UsersRoles() {
   const { data, act, can, user, server, serverAct, busy } = useApp()
   const [roleId, setRoleId] = useState('warehouse')
@@ -71,7 +76,7 @@ export function UsersRoles() {
           <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch access</th><th>Active</th><th><span className="sr-only">Save</span></th></tr></thead>
           <tbody>{data.users.map(u0 => { const u = shown(u0); const dirty = !!drafts[u0.id]; return (
             <tr key={u.id} className={dirty ? 'row-dirty' : undefined}>
-              <td><input className="cell-in" value={u.name} disabled={!editable || server} onChange={e => edit(u0, { name: e.target.value })} aria-label="User name" /></td>
+              <td><span className="user-cell"><span className={`avatar role-dot role-${roleTone(u.roleId)}`} aria-hidden data-testid={`avatar-${u.id}`}>{initials(u.name)}</span><input className="cell-in" value={u.name} disabled={!editable || server} onChange={e => edit(u0, { name: e.target.value })} aria-label="User name" /></span></td>
               <td><input className="cell-in" value={u.email} disabled={!editable || server} onChange={e => edit(u0, { email: e.target.value })} aria-label="Email" /></td>
               <td><select disabled={!rowEditable(u)} value={u.roleId} onChange={e => edit(u0, { roleId: e.target.value })} aria-label={`Role for ${u.name}`}>{data.roles.filter(r => r.id === u.roleId || within(r)).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></td>
               <td><div className="branch-checks">

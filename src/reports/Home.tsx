@@ -82,6 +82,13 @@ const MAX_BUTTONS = 12
 const MAX_KPIS = 8
 const longDate = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' })
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+/** How long ago the figures were read, kept current each half minute (design review 11 Dec, S14: "Updated 2 min ago"). */
+function Ago({ at }: { at: Date }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(id) }, [at.getTime()])
+  const min = Math.max(0, Math.floor((now - at.getTime()) / 60000))
+  return <span className="hd-ago" data-testid="home-ago">({min < 1 ? tr('updated just now') : min === 1 ? tr('updated 1 min ago') : `${tr('updated')} ${min} ${tr('min ago')}`})</span>
+}
 
 /** The look of a headline card: the first cards are solid teal, violet and blue; the rest are light with a coloured edge. */
 type CardTheme = 'teal' | 'violet' | 'blue' | 'navy' | 'amber'
@@ -306,7 +313,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
                 {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}
               </select></label>
             <span className="hd-dates num" data-testid="home-dates">{fmtRange(range.from, range.to)}</span>
-            <span className="hd-refresh" data-testid="home-refreshed">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)}
+            <span className="hd-refresh" data-testid="home-refreshed">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)} <Ago at={loadedAt} />
               <button type="button" className="hd-ghost" onClick={refresh} disabled={refreshing} aria-label={tr('Refresh the figures')} data-testid="home-refresh"><RefreshCw size={14} className={refreshing ? 'spin' : undefined} aria-hidden /></button></span>
           </div>
         </div>

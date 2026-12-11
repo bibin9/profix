@@ -53,6 +53,15 @@ const DEFS: [string, string][] = [
   ['Not costed yet', 'Invoice lines whose goods have not left stock yet, so no cost is recognised. They are counted in sales and kept out of margin.'],
 ]
 
+/** A month or less of postings gives no trend line; say when it will appear instead of an empty chart that reads as a
+ *  loading error (graphics review 11 Dec). */
+function TrendWaiting({ first }: { first?: { month: string; name: string; revenue: number | null } }) {
+  const next = first ? new Date(Date.UTC(Number(first.month.slice(0, 4)), Number(first.month.slice(5, 7)), 1)).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''
+  return <EmptyState art="welcome" title="The trend appears after a second month of postings">
+    <span data-testid="exec-trend-waiting">{first ? `${t('So far')}: ${first.name}, ${t('net sales')} ${money(first.revenue ?? 0)}. ${t('The line starts once')} ${next} ${t('has postings.')}` : t('Nothing posted in the last twelve months yet.')}</span>
+  </EmptyState>
+}
+
 export function ExecutiveMis() {
   const { idx, prefs, setPrefs, can, navigate, branchesAllowed } = useApp()
   const allBranch = branchesAllowed === 'all' ? 'all' : branchesAllowed[0] ?? 'all'
@@ -249,7 +258,9 @@ export function ExecutiveMis() {
         <ChartPanel wide title="Monthly trend" question="Net sales, gross profit and net profit from the ledger; months with no postings are left blank." testid="exec-trend"
           legend={[{ color: MEASURE.net, label: 'Net sales' }, { color: MEASURE.gp, label: 'Gross profit (ledger)' }, { color: MEASURE.cost, label: 'Net profit' }, { color: MEASURE.prior, label: 'Gross margin %', dashed: true }]}
           table={{ head: ['Month', 'Net sales', 'Gross profit (ledger)', 'Net profit', 'Gross margin (ledger)'], rows: trend.map(m => [m.name, m.revenue == null ? t('Not available') : money(m.revenue), m.gp == null ? '—' : money(m.gp), m.net == null ? '—' : money(m.net), m.revenue == null ? '—' : pct(m.margin)]), numeric: [false, true, true, true, true] }}>
-          <TrendChart data={trend} series={[{ key: 'revenue', label: 'Net sales', color: MEASURE.net }, { key: 'gp', label: 'Gross profit (ledger)', color: MEASURE.gp }, { key: 'net', label: 'Net profit', color: MEASURE.cost }, { key: 'margin', label: 'Gross margin %', color: MEASURE.prior, dashed: true, fmt: 'pct', right: true }]} />
+          {trend.filter(m => m.revenue != null).length < 2
+            ? <TrendWaiting first={trend.find(m => m.revenue != null)} />
+            : <TrendChart data={trend} series={[{ key: 'revenue', label: 'Net sales', color: MEASURE.net }, { key: 'gp', label: 'Gross profit (ledger)', color: MEASURE.gp }, { key: 'net', label: 'Net profit', color: MEASURE.cost }, { key: 'margin', label: 'Gross margin %', color: MEASURE.prior, dashed: true, fmt: 'pct', right: true }]} />}
         </ChartPanel>
         <ChartPanel title="From sales to net profit" question="Where the period's sales went." testid="exec-waterfall"
           table={{ head: ['Step', 'Amount'], rows: steps.map(s => [s.name, money(s.value)]), numeric: [false, true] }}>

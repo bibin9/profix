@@ -5,6 +5,28 @@ import { dealValue, moveDeal, convertDeal } from '../lib/engine'
 import { convertDealOnServer, dealStageOnServer } from '../lib/server'
 import { DEAL_STAGES, STAGE_PROBABILITY, type Deal, type DealStage } from '../lib/types'
 import { Btn, PageHeader } from '../components/ui'
+import { t } from '../lib/i18n'
+
+/* a small picture and a hint for an empty stage (graphics review 11 Dec: "Drop a deal here alone looks unfinished") */
+const STAGE_HINT: Record<DealStage, string> = {
+  Lead: 'New interest from a customer starts here.',
+  Qualified: 'Move a lead here once the need and budget are clear.',
+  Proposal: 'Deals with a quotation sent sit here.',
+  Negotiation: 'Price or terms under discussion.',
+  Won: 'Accepted deals land here and become orders.',
+  Lost: 'Deals that did not go ahead, with the reason.',
+}
+function StageArt({ stage }: { stage: DealStage }) {
+  const won = stage === 'Won', lost = stage === 'Lost'
+  return (
+    <svg className="col-art" width="44" height="36" viewBox="0 0 44 36" aria-hidden>
+      <rect x="6" y="6" width="32" height="24" rx="5" className="col-art-card" />
+      <rect x="11" y="12" width="16" height="3" rx="1.5" className="col-art-line" />
+      <rect x="11" y="18" width="10" height="3" rx="1.5" className="col-art-line" />
+      {won ? <path d="M27 19 l3 3 l6 -7" className="col-art-mark ok" /> : lost ? <path d="M28 15 l7 7 M35 15 l-7 7" className="col-art-mark no" /> : <circle cx="32" cy="20" r="3.5" className="col-art-dot" />}
+    </svg>
+  )
+}
 import { cx, daysBetween, fmtAED, fmtAEDShort, shortDate, today } from '../lib/util'
 
 const OPEN: DealStage[] = ['Lead', 'Qualified', 'Proposal', 'Negotiation']
@@ -56,7 +78,7 @@ export function Pipeline() {
                 {OPEN.includes(stage) && <div className="col-sub">{Math.round(STAGE_PROBABILITY[stage] * 100)}% · weighted {fmtAEDShort(total * STAGE_PROBABILITY[stage])}</div>}
               </header>
               <div className="col-body">
-                {col.length === 0 && <div className="col-empty">Drop a deal here</div>}
+                {col.length === 0 && <div className="col-empty" data-testid={`col-empty-${stage}`}><StageArt stage={stage} /><span>{t('Drop a deal here')}</span><small>{t(STAGE_HINT[stage])}</small></div>}
                 {col.map(d => {
                   const cust = idx.customers.get(d.customerId)
                   const late = OPEN.includes(d.stage) && d.expectedClose < today()
