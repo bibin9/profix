@@ -352,10 +352,11 @@ function Quotations() {
       { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 /** A small progress bar with its percentage, for "how far along" columns. */
-function ShareBar({ v, testid }: { v: number | null; testid?: string }) {
+function ShareBar({ v, testid, label }: { v: number | null; testid?: string; label?: string }) {
   if (v == null) return <span className="muted small">—</span>
   const pc = Math.round(v * 100)
-  return <span className={cx('share-bar', pc >= 100 && 'full')} data-testid={testid} role="img" aria-label={`${pc}%`}><span className="share-track"><span style={{ width: `${pc}%` }} /></span><small>{pc}%</small></span>
+  const said = label ? `${t(label)}: ${pc}%` : `${pc}%`
+  return <span className={cx('share-bar', pc >= 100 && 'full')} data-testid={testid} role="img" aria-label={said} title={said}><span className="share-track"><span style={{ width: `${pc}%` }} /></span><small>{pc}%</small></span>
 }
 
 function SalesOrders() {
@@ -387,7 +388,7 @@ function Invoices() {
   return <ListPage title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
     tabs={{ value: tab, set: setTab, options: Object.keys(INV_TABS) }}
     actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}
-    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'paidShare', label: 'Paid so far', render: r => <ShareBar v={r.paidShare as number | null} testid={`inv-bar-${r.no}`} /> }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <span className="status-share"><StatusBadge status={r.status} /><ShareBar v={r.paidShare as number | null} label="Paid so far" testid={`inv-bar-${r.no}`} /></span> }]} />
 }
 
 /* ---------------- Finance ---------------- */

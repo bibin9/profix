@@ -49,15 +49,22 @@ test('sales orders: a delivered-so-far bar on every row, full when delivered', a
   test.skip(!(await rows.count()) || (await rows.first().locator('.empty-cell').count()) > 0, 'no sales orders in this branch')
   await expect(rows.first().locator('.share-bar, .muted')).toBeVisible()
   await page.getByRole('tab', { name: 'Delivered' }).click()
-  const full = page.locator('.dt tbody tr .share-bar').first()
-  if (await full.count()) await expect(full).toContainText('100%')
+  // UAT 11 Dec: every row read 0%, a Delivered order included; each delivered order must read 100%
+  const bars = page.locator('.dt tbody tr .share-bar')
+  for (let i = 0; i < await bars.count(); i++) await expect(bars.nth(i)).toContainText('100%')
   await shot(page, 'g-so-bars')
 })
 
 test('invoices: a paid-so-far bar; a paid invoice reads 100%', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.goto('/#/sales/invoices')
-  await expect(page.locator('.dt thead')).toContainText('Paid so far')
+  // UAT 11 Dec: the bar sits under the status, so the table fits 1440 wide without scrolling sideways
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.locator('.dt thead')).not.toContainText('Paid so far')
+  const wrap = page.locator('.dt').first()
+  expect(await wrap.evaluate(el => { const s = el.closest('.dt-scroll, .table-wrap') ?? el.parentElement!; return s.scrollWidth - s.clientWidth })).toBeLessThanOrEqual(1)
+  const firstBar = page.locator('.dt tbody tr .status-share .share-bar').first()
+  if (await firstBar.count()) await expect(firstBar).toHaveAttribute('title', /Paid so far/)
   await page.getByRole('tab', { name: 'Paid' }).click()
   const bar = page.locator('.dt tbody tr .share-bar').first()
   if (await bar.count()) await expect(bar).toContainText('100%')

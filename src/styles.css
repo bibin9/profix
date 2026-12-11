@@ -2940,6 +2940,11 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .share-track > span { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
 .share-bar.full .share-track > span { background: var(--green); }
 .share-bar small { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Invoices (UAT 11 Dec): the paid-so-far bar sits under the status, not in a column of its own, so the table fits a desktop screen */
+.status-share { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.status-share .share-bar { min-width: 0; }
+.status-share .share-track { width: 48px; height: 4px; }
+.status-share .share-bar small { font-size: 11px; }
 
 /* transfer route picture in the transfer panel (graphics, 11 Dec) */
 .tr-route { margin: 4px 0 10px; }
