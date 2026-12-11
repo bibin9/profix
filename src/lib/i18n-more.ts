@@ -1,6 +1,7 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'How sure': 'مدى التأكد',
   'Customer asked by': 'طلب العميل عبر',
   'From an enquiry (none waiting for a quote)': 'من استفسار (لا يوجد ما ينتظر عرض سعر)',
   'Company settings': 'إعدادات الشركة',

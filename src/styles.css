@@ -2890,3 +2890,9 @@ html[dir="rtl"] .num, html[dir="rtl"] bdi, html[dir="rtl"] .doc-no { unicode-bid
 .danger-area { margin-top: 32px; padding-top: 16px; border-top: 2px solid #f0b8b2; }
 .danger-area > h3 { margin: 0 0 4px; color: var(--red); font-size: 15px; }
 .danger-area:not(:has([data-testid="factory-reset"])) { display: none; }
+
+/* Bank & Cash statement matching: long narratives and reasons wrap, so the Accept button stays on screen */
+[data-testid="bank-match"] .dt td:not(.num) { white-space: normal; }
+[data-testid="bank-match"] .dt td:first-child { min-width: 150px; max-width: 260px; overflow-wrap: anywhere; }
+[data-testid="bank-match"] .bm-why { display: block; margin-top: 2px; }
+[data-testid="bank-match"] .dt td:last-child { white-space: nowrap; }
