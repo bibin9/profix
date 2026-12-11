@@ -1,6 +1,7 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  "In one delivery": "في توصيلة واحدة",
   "To advance": "إلى الدفعة المقدمة",
   "A bank or cash account is below zero": "حساب بنكي أو نقدي رصيده أقل من الصفر",
   "bank and cash accounts are below zero": "حسابات بنكية ونقدية أرصدتها أقل من الصفر",

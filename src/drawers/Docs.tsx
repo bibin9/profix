@@ -20,6 +20,7 @@ import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
 import { transferValue } from '../lib/moneyfigures'
+import { poSteps } from '../lib/postatus'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
@@ -476,13 +477,15 @@ export function POView({ id }: { id: string }) {
   const canReturn = returnable(idx.data, po.id).some(r => r.left > 0)
   // on the server each goods receipt is shown as posted, with its own number and date (UAT retest R02)
   const grns = po.grns ?? po.receipts
+  // the steps follow what has come in, so Partly received is not shown before any goods arrive (review 11 Dec)
+  const steps = poSteps(po, grns.length)
   return (
     <Drawer wide nav={nav} del={{ type: 'purchase_order', id: po.id }} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       head={<DocStepper steps={[
-        ...(po.approvalId ? [{ label: 'Approved', sub: po.status === 'Awaiting approval' ? 'Waiting' : 'Done', state: po.status === 'Awaiting approval' ? 'current' as const : 'done' as const }] : []),
+        ...(po.approvalId ? [{ label: 'Approved', sub: po.status === 'Awaiting approval' ? 'Waiting' : 'Done', state: steps.approved }] : []),
         { label: 'Ordered', sub: fmtDate(po.date), state: 'done' },
-        { label: 'Partly received', sub: grns.length ? fmtDate(grns[0].date) : `Expected ${fmtDate(po.expected)}`, state: po.receipts.length ? 'done' : 'current' },
-        { label: 'Fully received', sub: po.status === 'Received' && grns.length ? fmtDate(grns.at(-1)!.date) : `${fmtQty(rcv)} of ${fmtQty(ord)} units`, state: po.status === 'Received' ? 'done' : po.receipts.length ? 'current' : 'todo' },
+        { label: 'Partly received', sub: steps.oneDelivery ? tx('In one delivery') : grns.length ? fmtDate(grns[0].date) : `Expected ${fmtDate(po.expected)}`, state: steps.partly, testid: 'po-step-partly' },
+        { label: 'Fully received', sub: po.status === 'Received' && grns.length ? fmtDate(grns.at(-1)!.date) : `${fmtQty(rcv)} of ${fmtQty(ord)} units`, state: steps.fully, testid: 'po-step-fully' },
       ]} />}
       aside={<>
         <PartyBlock title="Supplier" id={po.supplierId} type="suppliers" />
