@@ -95,8 +95,9 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     const KIND: Record<string, string> = { OPENING: 'Opening', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST: 'Adjustment' }
     rows = idx.sorted.filter(m => m.sku === it.sku).map((m): TxRow => ({ date: m.date, kind: KIND[m.kind] ?? m.kind, no: m.docNo, party: idx.whs.get(m.wh)?.name, qty: m.qty, open: moveDoc(m) }))
     actions = <>
-      {!it.inactive && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku: it.sku } })}>New purchase order</Btn>}
-      {!it.inactive && <Btn perm={['inventory', 'create']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'transfer-new', preset: { sku: it.sku } })}>Start transfer</Btn>}
+      {/* round 2 (item 6): a service or non-stock item is never in stock: no purchase order, no transfer */}
+      {!it.inactive && !it.kind && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku: it.sku } })}>New purchase order</Btn>}
+      {!it.inactive && !it.kind && <Btn perm={['inventory', 'create']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'transfer-new', preset: { sku: it.sku } })}>Start transfer</Btn>}
     </>
     att = <Attachments docType="item" docId={it.sku} canAdd={can('inventory', 'create')} />
   }

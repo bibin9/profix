@@ -28,7 +28,14 @@ export function ledgerBlocker(type: string, x: { id: string; doc_no: string; sou
   return { label: type === 'journal' ? 'Posted to the ledger' : 'Ledger entry', no: x.doc_no,
     ...(x.source_type === 'manual' && type !== 'journal' ? { id: x.source_id, kind: 'journal' } : {}) }
 }
-export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null; blockers: Blocker[] }
+export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null; blockers: Blocker[]
+  /** a reason with counts in it: its English template and the values, so the screen can show it in its own language (reason is it filled in) */
+  reasonKey?: string; reasonVars?: Record<string, string | number> }
+/** A reason with values in it, e.g. how many units of a transfer are still on the move. */
+export interface Reason { text: string; vars: Record<string, string | number> }
+/** A quantity in a reason: whole numbers plain, otherwise up to four decimals without trailing zeros. */
+const qtyText = (n: number) => String(Math.round(n * 10000) / 10000)
+const fill = (r: string | Reason) => typeof r === 'string' ? r : r.text.replace(/\{(\w+)\}/g, (m, k: string) => (k in r.vars ? String(r.vars[k]) : m))
 
 /** How a table that points at a record is named to the user, and the document a line belongs to. */
 const TABLES: Record<string, { label: string; kind?: string; parent?: { table: string; fk: string } }> = {
@@ -104,7 +111,9 @@ const LIST_COLS: Record<string, string[]> = {
 /** Transactions: the table, the module and branch that guard them, the states in which nothing is posted, and what was made from them. */
 interface DocSpec { table: string; label: string; module: ModuleId; branchSql?: string
   /** why it can't be deleted, from its state and what was made from it (UAT 11 Dec: each state its own true reason); null while nothing is posted */
-  draft: (row: Record<string, unknown>, made: Blocker[]) => string | null
+  draft: (row: Record<string, unknown>, made: Blocker[]) => string | Reason | null
+  /** figures the reason needs that are not on the document's own row (e.g. a transfer's units still on the move), added to the row as _facts */
+  facts?: (tx: Tx, companyId: string, id: string) => Promise<Record<string, number>>
   /** downstream documents made from this one (they block the delete) */ refs: { table: string; col: string; label: string; kind?: string; where?: string }[]
   /** what happens to the document it came from, and its own lines, inside the delete */ remove: (tx: Tx, p: Principal, row: Record<string, unknown>) => Promise<void> }
 const POSTED: Record<string, { table: string; label: string; module: ModuleId; undo: string; refs: { table: string; col: string; label: string; kind?: string }[] }> = {
@@ -150,11 +159,21 @@ const DOCS: Record<string, DocSpec> = {
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, row.id])
     } },
   purchase_order: { table: 'purchase_order', label: 'Purchase order', module: 'procurement', branchSql: 'x.branch_id',
-    draft: (row, made) => ['draft', 'cancelled'].includes(statusOf(row)) ? null
-      : made.some(x => x.label === 'Goods receipt') || ['partly_received', 'received'].includes(statusOf(row)) ? 'Goods were received against it. Send them back with a purchase return instead.'
-        : made.some(x => x.label === 'Purchase bill') ? 'A supplier bill was recorded against it. Reverse the bill with a purchase return (debit note) instead.'
-          : statusOf(row) === 'closed' ? 'It is closed. Nothing more is received on it.'
-            : 'It has been issued to the supplier. Cancel it first (nothing received), then delete it.',
+    // round 2 (11 Dec): each state says why and what to do instead. An issued order's panel offers no Cancel (it goes once the
+    // order is confirmed), so the note no longer says "Cancel it first": it points to Change order, which the panel offers
+    // while nothing is received; once goods are in or billed the order is kept, and the way back is a purchase return
+    draft: (row, made) => {
+      const st = statusOf(row)
+      if (['draft', 'cancelled'].includes(st)) return null
+      const got = made.some(x => x.label === 'Goods receipt') || ['partly_received', 'received'].includes(st)
+      const billed = made.some(x => x.label === 'Purchase bill')
+      if (got && billed) return 'Goods were received and billed on it, so it is kept. To undo it, return the goods with a purchase return: it raises a debit note against the bill.'
+      if (st === 'partly_received') return 'Part of the goods were received on it, so it is kept. Receive the rest when it comes, or send back what came with a purchase return.'
+      if (got) return 'Goods were received against it. Send them back with a purchase return instead.'
+      if (billed) return 'A supplier bill was recorded against it. Reverse the bill with a purchase return (debit note) instead.'
+      if (st === 'closed') return 'It is closed. Nothing more is received on it.'
+      return 'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Change order, or receive the goods when they arrive.'
+    },
     refs: [{ table: 'goods_receipt', col: 'po_id', label: 'Goods receipt' }, { table: 'purchase_bill', col: 'po_id', label: 'Purchase bill', kind: 'bill' },
       { table: 'purchase_return', col: 'po_id', label: 'Purchase return', kind: 'prn' }, { table: 'landed_voucher', col: 'po_id', label: 'Landed cost voucher' }],
     remove: async (tx, p, row) => {
@@ -177,11 +196,23 @@ const DOCS: Record<string, DocSpec> = {
       await tx.query('DELETE FROM rfq_line WHERE company_id=$1 AND rfq_id=$2', [p.companyId, row.id])
     } },
   transfer: { table: 'transfer', label: 'Transfer', module: 'inventory', branchSql: `(SELECT branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.from_wh)`,
-    draft: row => statusOf(row) === 'draft' ? null
-      : statusOf(row) === 'received' ? 'The goods were received at the other store. Send them back with a new transfer instead.'
-        : statusOf(row) === 'partly_received' ? 'Part of the goods were received and the rest is on the move. Receive the rest, or send them back with a new transfer.'
-          : statusOf(row) === 'cancelled' ? 'It was cancelled.'
-            : 'It has been dispatched: the stock is on the move. Receive it, or send it back with a new transfer.',
+    // round 2 (11 Dec): partly received says how much is still on the move; fully received says the stock has arrived
+    draft: row => {
+      const st = statusOf(row), f = (row._facts ?? {}) as Record<string, number>
+      const left = Number(f.left ?? 0), sent = Number(f.sent ?? 0), got = Number(f.got ?? 0)
+      if (st === 'draft') return null
+      if (st === 'received' || (sent > 0 && left <= 0.00001 && st !== 'cancelled')) return 'The goods were received at the other store. Send them back with a new transfer instead.'
+      if (st === 'partly_received') return sent > 0
+        ? { text: '{got} of {sent} units were received; {left} units are still on the move. Receive the rest, or send them back with a new transfer.', vars: { got: qtyText(got), sent: qtyText(sent), left: qtyText(left) } }
+        : 'Part of the goods were received and the rest is on the move. Receive the rest, or send them back with a new transfer.'
+      if (st === 'cancelled') return 'It was cancelled.'
+      return 'It has been dispatched: the stock is on the move. Receive it, or send it back with a new transfer.'
+    },
+    facts: async (tx, companyId, id) => {
+      const r = (await tx.query<{ sent: string; got: string; left: string }>(`SELECT COALESCE(sum(dispatched_qty),0) AS sent, COALESCE(sum(received_qty),0) AS got, COALESCE(sum(dispatched_qty - received_qty),0) AS left
+        FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [companyId, id])).rows[0]
+      return { sent: Number(r?.sent ?? 0), got: Number(r?.got ?? 0), left: Number(r?.left ?? 0) }
+    },
     refs: [],
     remove: async (tx, p, row) => {
       await tx.query(`UPDATE material_request SET transfer_ids = array_remove(transfer_ids, $2), version=version+1 WHERE company_id=$1 AND $2 = ANY(transfer_ids)`, [p.companyId, row.id])
@@ -260,7 +291,7 @@ function uniq(b: Blocker[]) {
 }
 
 /** Why a document of this type, in this state and with these documents made from it, can't be deleted (null: it can be). */
-export const deleteReason = (type: string, row: Record<string, unknown>, made: Blocker[] = []) => DOCS[type]?.draft(row, made) ?? null
+export const deleteReason = (type: string, row: Record<string, unknown>, made: Blocker[] = []) => { const r = DOCS[type]?.draft(row, made); return r == null ? null : fill(r) }
 
 export async function checkDelete(tx: Tx, p: Principal, type: string, id: string): Promise<DeleteCheck & { remove?: () => Promise<void> }> {
   const base = { type, id }
@@ -332,9 +363,12 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
       blockers.push(...found.map(x => ({ ...x, label: r.label, ...(r.kind ? { kind: r.kind } : {}) })))
     }
     const b = uniq(blockers)
-    const why = d.draft(row, b)
+    if (d.facts) row._facts = await d.facts(tx, p.companyId, String(row.id))
+    const r = d.draft(row, b)
+    const why = r == null ? null : fill(r)
     const name = `${d.label} ${row.doc_no}`
     return { ...base, name, allowed, deletable: allowed && !why && !b.length, reason: why ?? (b.length ? 'Documents were made from it.' : null), blockers: b,
+      ...(r && typeof r !== 'string' ? { reasonKey: r.text, reasonVars: r.vars } : {}),
       remove: async () => { await d.remove(tx, p, row); await tx.query(`DELETE FROM ${d.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id]) } }
   }
   // ---- documents posted to the books: never deleted, the entry that blocks is named

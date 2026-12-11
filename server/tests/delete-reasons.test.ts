@@ -29,3 +29,26 @@ test('transfer: dispatched is on the move, received says the goods were received
   assert.match(got, /goods were received/); assert.doesNotMatch(got, /stock is held|on the move/)
   assert.match(deleteReason('transfer', { status: 'partly_received' })!, /Part of the goods were received/)
 })
+
+// round 2 (11 Dec): the purchase order's note gives the true reason and way out for each state
+test('purchase order: partly received, received and billed say what to do instead; none says "Cancel it first"', () => {
+  const part = deleteReason('purchase_order', { status: 'partly_received' }, [grn])!
+  assert.match(part, /Part of the goods were received/); assert.match(part, /purchase return/); assert.doesNotMatch(part, /Cancel/)
+  const both = deleteReason('purchase_order', { status: 'received' }, [grn, bill])!
+  assert.match(both, /received and billed/); assert.match(both, /debit note/); assert.doesNotMatch(both, /Cancel/)
+  for (const [st, made] of [['open', []], ['received', [grn]], ['open', [bill]], ['closed', []], ['closed', [grn]]] as const)
+    assert.doesNotMatch(deleteReason('purchase_order', { status: st }, [...made])!, /Cancel/, st)
+  // issued, nothing received: the panel offers Change order, so the note points there
+  assert.match(deleteReason('purchase_order', { status: 'open' })!, /issued to the supplier.*Change order/)
+})
+
+// round 2 (11 Dec, item 5): a transfer's note follows what has arrived
+test('transfer: partly received counts what is still on the move; fully received says it arrived', () => {
+  const part = deleteReason('transfer', { status: 'partly_received', _facts: { sent: 20, got: 12, left: 8 } })!
+  assert.equal(part, '12 of 20 units were received; 8 units are still on the move. Receive the rest, or send them back with a new transfer.')
+  const all = deleteReason('transfer', { status: 'received', _facts: { sent: 20, got: 20, left: 0 } })!
+  assert.match(all, /received at the other store/); assert.match(all, /new transfer/); assert.doesNotMatch(all, /on the move|dispatched/)
+  // the lines say everything arrived: never "on the move", whatever the status still reads
+  assert.doesNotMatch(deleteReason('transfer', { status: 'partly_received', _facts: { sent: 5, got: 5, left: 0 } })!, /on the move/)
+  assert.match(deleteReason('transfer', { status: 'partly_received', _facts: { sent: 2.5, got: 1.25, left: 1.25 } })!, /^1\.25 of 2\.5 units/)
+})

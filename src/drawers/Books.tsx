@@ -94,7 +94,7 @@ export function BillView({ id }: { id: string }) {
 
 export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: string }) {
   const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast } = useApp()
-  const att = usePendingFiles()
+  const att = usePendingFiles('buy')
   // on the server an expense bill belongs to a branch: the one in view, else the user's first
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')

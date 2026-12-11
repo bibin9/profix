@@ -23,8 +23,8 @@ import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
 import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
-import { poSteps } from '../lib/postatus'
-import { deliversGoods, poNothingReceived, proformaOffered, receiptStillDue, uniqueById } from '../lib/docFacts'
+import { poSteps, poReceiptLine } from '../lib/postatus'
+import { deliversGoods, proformaOffered, receiptStillDue, uniqueById } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
@@ -180,13 +180,14 @@ export function ItemDrawer({ sku }: { sku: string }) {
         </AsideBlock>
       </>}
       footer={<Actions>
-        {/* an inactive item takes no new documents: only its history, and switching it back on */}
-        {!it.inactive && <Btn perm={['inventory', 'create']} variant={canMove ? 'primary' : undefined} icon={<Truck size={16} />} data-testid="item-start-transfer" title={canMove ? undefined : 'No other location has free stock: what it holds is reserved for orders'} onClick={() => {
+        {/* an inactive item takes no new documents: only its history, and switching it back on; a service or non-stock item
+            (round 2, item 6) is never in stock, so it has no transfer and no purchase order */}
+        {!it.inactive && !it.kind && <Btn perm={['inventory', 'create']} variant={canMove ? 'primary' : undefined} icon={<Truck size={16} />} data-testid="item-start-transfer" title={canMove ? undefined : 'No other location has free stock: what it holds is reserved for orders'} onClick={() => {
           const to = target?.w.id ?? (prefs.warehouse !== 'all' ? prefs.warehouse : '')
           const from = best(to)
           openDrawer({ kind: 'transfer-new', preset: { sku, toWh: to, fromWh: from?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : 10, reason: target ? `${target.w.name} is below reorder level` : undefined } })
         }}>{target && canMove ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
-        {!it.inactive && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
+        {!it.inactive && !it.kind && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type: 'items', id: sku } })} data-testid="item-profile">Profile</Btn>
         <Btn variant="ghost" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</Btn>
@@ -410,7 +411,7 @@ export function TransferView({ id }: { id: string }) {
 
 /* =================== PURCHASE ORDER =================== */
 export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }) {
-  const att = usePendingFiles()
+  const att = usePendingFiles('buy')
   const { idx, prefs, act, openDrawer, user, server, serverAct } = useApp()
   const st = useStock()
   const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId ?? idx.data.suppliers[0]?.id
@@ -482,19 +483,22 @@ export function POView({ id }: { id: string }) {
   const overdue = canReceive && po.expected < today()
   // goods received and not all sent back yet: only then can more go back
   const canReturn = returnable(idx.data, po.id).some(r => r.left > 0)
-  const ord = po.lines.reduce((a, l) => a + l.qty, 0), rcv = po.lines.reduce((a, l) => a + l.received, 0)
   // on the server each goods receipt is shown as posted, with its own number and date (UAT retest R02)
   const grns = po.grns ?? po.receipts
   // the steps follow what has come in, so Partly received is not shown before any goods arrive (review 11 Dec)
   const steps = poSteps(po, grns.length)
   // review 11 Dec, item 7, kept inside the one purchase stepper: under its Receipt step, how far the goods have come in
   // UAT retest (3c): before anything comes in, the line says so ("Not received yet"), not "Partly received · 0 of 20"
-  const receiptProgress = po.cancelled ? undefined : poNothingReceived(po) ? <span className="ds-from po-progress" data-testid="po-receipt-progress">
-    <span className={`ds-${steps.fully}`} data-testid="po-step-none">{tx('Not received yet')} · {tf('{n} units to come', { n: fmtQty(ord) })}</span>
-  </span> : <span className="ds-from po-progress" data-testid="po-receipt-progress">
-    <span className={`ds-${steps.partly}`} data-testid="po-step-partly">{steps.partly === 'done' ? '✓ ' : ''}{tx('Partly received')}{steps.partly === 'done' && <> · {steps.oneDelivery ? tx('In one delivery') : grns.length ? fmtDate(grns[0].date) : ''}</>}</span>
-    {' · '}
-    <span className={`ds-${steps.fully}`} data-testid="po-step-fully">{steps.fully === 'done' ? '✓ ' : ''}{tx('Fully received')}: {po.status === 'Received' && grns.length ? fmtDate(grns.at(-1)!.date) : tf('{done} of {all} units', { done: fmtQty(rcv), all: fmtQty(ord) })}</span>
+  // round 2 (item 1): the words follow the counts: "2 of 6 units received" and "4 units to come", "All 6 units received", or
+  // closed short; never "Fully received: 2 of 6" nor "Partly received · In one delivery"
+  const rl = poReceiptLine(po)
+  const lastIn = grns.length ? fmtDate(grns.at(-1)!.date) : ''
+  const receiptProgress = !rl ? undefined : <span className="ds-from po-progress" data-testid="po-receipt-progress">
+    {rl.kind === 'none' ? <span className={`ds-${steps.fully}`} data-testid="po-step-none">{tx('Not received yet')} · {tf('{n} units to come', { n: fmtQty(rl.toCome) })}</span>
+      : rl.kind === 'part' ? <><span className="ds-done" data-testid="po-step-partly">✓ {tf('{done} of {all} units received', { done: fmtQty(rl.done), all: fmtQty(rl.all) })}{lastIn ? ` · ${lastIn}` : ''}</span>
+        {' · '}<span className={`ds-${steps.fully}`} data-testid="po-step-fully">{tf('{n} units to come', { n: fmtQty(rl.toCome) })}</span></>
+        : rl.kind === 'all' ? <span className="ds-done" data-testid="po-step-fully">✓ {tf('All {n} units received', { n: fmtQty(rl.all) })}{lastIn ? ` · ${steps.oneDelivery ? `${tx('In one delivery')}, ${lastIn}` : lastIn}` : ''}</span>
+          : <span className="ds-done" data-testid="po-step-fully">{tf('{done} of {all} units received', { done: fmtQty(rl.done), all: fmtQty(rl.all) })} · {tx('Order closed, nothing more to come')}</span>}
   </span>
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}

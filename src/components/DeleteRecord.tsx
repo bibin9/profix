@@ -3,15 +3,15 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { api } from '../lib/server'
+import { deleteReasonText as reasonText } from '../lib/docFacts'
 import { Btn, Modal } from './ui'
 
 /** What the server says about deleting a record (GET /api/records/:type/:id/dependents). */
 export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null
-  blockers: { label: string; no: string; kind?: string; id?: string; count?: number }[] }
+  blockers: { label: string; no: string; kind?: string; id?: string; count?: number }[]
+  /** a reason with counts in it (a transfer's units still on the move): its English template and values, shown with tf */
+  reasonKey?: string; reasonVars?: Record<string, string | number> }
 
-/** The server's reason in the screen's language: "Posted to the books, so it is kept." and its undo step are two sentences. */
-const POSTED = 'Posted to the books, so it is kept. '
-const reasonText = (r: string | null) => !r ? '' : r.startsWith(POSTED) ? `${tx(POSTED.trim())} ${tx(r.slice(POSTED.length))}` : tx(r)
 /** Screens that a blocking document opens in. */
 const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment', 'grn'])
 
@@ -26,7 +26,11 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
   lazy?: boolean; perm?: boolean
   /** UX review 11 Dec, problem 6: what to do instead when it can't be deleted, e.g. reverse a posted invoice with a credit note */
   instead?: ReactNode }) {
-  const { server, serverAct, closeDrawer, openDrawer, busy } = useApp()
+  const { server, serverAct, closeDrawer, openDrawer, busy, idx } = useApp()
+  // round 2 (11 Dec): the check is asked again whenever the books reload (a receipt, a cancel, a bill posted from the same
+  // panel), so the note follows the document's state instead of the one it had when the panel opened ("the stock is on the
+  // move" stayed on a transfer after it was fully received)
+  const books = idx.data
   const [c, setC] = useState<DeleteCheck | null>(null)
   const [ask, setAsk] = useState(false)
   useEffect(() => {
@@ -34,7 +38,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
     let live = true
     api<DeleteCheck>('GET', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}/dependents`).then(r => { if (live) setC(r) }).catch(() => { if (live) setC(null) })
     return () => { live = false }
-  }, [server, type, id, lazy])
+  }, [server, type, id, lazy, books])
   const blockList = (x: DeleteCheck) => x.blockers.slice(0, 8).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{tx(b.label)}{' '}
     {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => { setAsk(false); openDrawer({ kind: b.kind, id: b.id } as DrawerSpec) }}>{b.no}</button> : <b>{b.no}</b>}</li>)
   if (lazy) {
@@ -51,7 +55,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
         <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-keep" autoFocus>Keep it</Btn>
         <Btn variant="danger" onClick={() => void go()} data-testid="rec-delete-yes">Delete</Btn></> : <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-ok" autoFocus>OK</Btn>}>
         {!c.allowed ? <p>{tx('Your role cannot delete it.')}</p> : c.deletable ? <p>{tf('Nothing uses {name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.', { name: c.name })}</p>
-          : <div data-testid="rec-delete-why"><p>{reasonText(c.reason)}</p>{c.blockers.length > 0 && <><p className="small">{tx('Used by:')}</p><ul className="small">{blockList(c)}</ul>
+          : <div data-testid="rec-delete-why"><p>{reasonText(c)}</p>{c.blockers.length > 0 && <><p className="small">{tx('Used by:')}</p><ul className="small">{blockList(c)}</ul>
             {c.blockers.length > 8 && <p className="small muted">{tf('and {n} more.', { n: c.blockers.length - 8 })}</p>}</>}</div>}
       </Modal>}
     </>
@@ -62,7 +66,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
     const more = c.blockers.length - shown.length
     return <span className="del-blocked" data-testid="rec-delete-blocked">
       {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
-      <span className="small muted" data-testid="rec-delete-why">{tx("Can't delete:")} {reasonText(c.reason)}{shown.length ? ` ${tx('Used by')} ` : ''}
+      <span className="small muted" data-testid="rec-delete-why">{tx("Can't delete:")} {reasonText(c)}{shown.length ? ` ${tx('Used by')} ` : ''}
         {shown.map((b, i) => <span key={`${b.label}${b.no}`}>{i ? ', ' : ''}{tx(b.label)}{' '}
           {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => openDrawer({ kind: b.kind, id: b.id } as DrawerSpec)}>{b.no}</button> : <b>{b.no}</b>}
           {b.count && b.count > 1 && /record|line/.test(b.no) === false ? ` (${tf('{n} in all', { n: b.count })})` : ''}</span>)}

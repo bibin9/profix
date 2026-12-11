@@ -1,4 +1,5 @@
-import { clearTrail } from './backTrail'
+import { clearTrail, replaceScreen } from './backTrail'
+import { routeAlias } from './routeAlias'
 import { applyTheme, resolveTheme } from './theme'
 import { setLang } from './i18n'
 import { companyHidesModule, companyHidesPage } from './industry'
@@ -181,6 +182,10 @@ function parseHash(landing: ModuleId): Route {
   const h = location.hash.replace(/^#\/?/, '')
   const [m, p] = h.split('/')
   if (m && MODULES.some(x => x.id === m)) return { module: m as ModuleId, page: p || undefined }
+  // round 2 (11 Dec): a one-word address that stands for a screen (#/items) opens that screen at its own address, as
+  // #/finance/bank-cash does; the address bar and Back's list get the screen's own address in its place
+  const a = m && !p ? routeAlias(m) : undefined
+  if (a) { replaceScreen(`#/${a.module}/${a.page}`); return { module: a.module, page: a.page } }
   return { module: landing }
 }
 
@@ -198,7 +203,7 @@ function askedRoute(): string | null {
   const path = location.pathname.replace(/^\/+|\/+$/g, '')
   if (!location.hash && path && MODULES.some(x => x.id === path.split('/')[0])) history.replaceState(null, '', `/#/${path}${location.search}`)
   const h = location.hash.replace(/^#\/?/, '')
-  return h && MODULES.some(x => x.id === h.split('/')[0]) ? `#/${h}` : null
+  return h && (MODULES.some(x => x.id === h.split('/')[0]) || (!h.includes('/') && routeAlias(h))) ? `#/${h}` : null
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {

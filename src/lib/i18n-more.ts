@@ -11,6 +11,16 @@ export const MORE_AR: Record<string, string> = {
   'The goods were received at the other store. Send them back with a new transfer instead.': 'استُلمت البضاعة في المخزن الآخر. أعِدها بتحويل جديد بدلاً من ذلك.',
   'Part of the goods were received and the rest is on the move. Receive the rest, or send them back with a new transfer.': 'استُلم جزء من البضاعة والباقي في الطريق. استلم الباقي، أو أعِدها بتحويل جديد.',
   'It was cancelled.': 'تم إلغاؤه.',
+  // round 2 (11 Dec): purchase order and transfer panels, attachments hint on purchase forms, service items
+  '{done} of {all} units received': '{done} من {all} وحدة مستلمة',
+  'All {n} units received': 'استُلمت كل الوحدات ({n})',
+  'Order closed, nothing more to come': 'الأمر مغلق، ولن يصل شيء آخر',
+  "Optional: the supplier's quotation or invoice, or a signed note. Uploaded when you save.": 'اختياري: عرض سعر المورّد أو فاتورته أو ملاحظة موقّعة. يُرفع عند الحفظ.',
+  'Optional for a service or non-stock item': 'اختياري للخدمة أو الصنف غير المخزني',
+  'Goods were received and billed on it, so it is kept. To undo it, return the goods with a purchase return: it raises a debit note against the bill.': 'استُلمت البضاعة عليه وسُجّلت فاتورتها، لذا يُحتفظ به. للتراجع أعِد البضاعة بمرتجع مشتريات: يُصدر إشعاراً مديناً مقابل الفاتورة.',
+  'Part of the goods were received on it, so it is kept. Receive the rest when it comes, or send back what came with a purchase return.': 'استُلم جزء من البضاعة عليه، لذا يُحتفظ به. استلم الباقي عند وصوله، أو أعِد ما وصل بمرتجع مشتريات.',
+  'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Change order, or receive the goods when they arrive.': 'صدر إلى المورّد، لذا يُحتفظ به. لم يُستلم عليه شيء بعد: صحّحه من تعديل الأمر، أو استلم البضاعة عند وصولها.',
+  '{got} of {sent} units were received; {left} units are still on the move. Receive the rest, or send them back with a new transfer.': 'استُلمت {got} من {sent} وحدة، ولا تزال {left} وحدة في الطريق. استلم الباقي، أو أعِدها بتحويل جديد.',
   // UAT 11 Dec: the transfer stepper's count of goods on the way, its value kept as it is
   '{n} units on the way': '{n} وحدة في الطريق',
   "Filters": "عوامل التصفية",

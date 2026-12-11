@@ -64,3 +64,13 @@ export function displayCase(s: string | undefined | null): string {
   if (!/[A-Z]/.test(v) || /[a-z]/.test(v) || v.replace(/[^A-Z]/g, '').length < 5) return v
   return v.replace(/[A-Z]{5,}/g, w => w[0] + w.slice(1).toLowerCase())
 }
+
+/**
+ * Round 2 (11 Dec, item 6): a service or non-stock item is never in stock, so it takes no stock category, no transfer and no
+ * purchase order (the server orders and moves stock items only). A stock item (no kind) keeps all of them.
+ */
+export const isStockItem = (it?: { kind?: string } | null) => !!it && !it.kind
+/** The fields the item form asks for before it saves on the server: a stock item also needs its stock category. */
+export function itemRequired(f: { sku: string; name: string; uom: string; category: string; kind?: string }): [string, string][] {
+  return [['SKU', f.sku], ['Item name', f.name], ['Stock unit', f.uom], ...(f.kind ? [] : [['Stock category', f.category] as [string, string]])]
+}
