@@ -11,7 +11,7 @@ export type Viz = 'combo' | 'line' | 'bar' | 'donut' | 'table' | 'list'
 export type ThemeId = 'auto' | 'teal' | 'violet' | 'blue' | 'navy' | 'amber'
 export type WidgetKind = 'trend' | 'branch' | 'category' | 'channel' | 'customers' | 'products' | 'ar-age' | 'inventory' | 'stock-flow' | 'attention' | 'classic'
   // four charts (12 Dec)
-  | 'margin-6m'
+  | 'margin-6m' | 'ageing-both'
 export type Need = 'sales' | 'finance' | 'stockValue' | 'stock' | 'reports' | 'none'
 export interface KindDef { kind: WidgetKind; title: string; what: string; viz: Viz[]; size: Size; need: Need; measure?: boolean; dims?: string[]; panel: 'lavender' | 'teal' | 'blue' }
 export const KINDS: KindDef[] = [
@@ -27,6 +27,8 @@ export const KINDS: KindDef[] = [
   { kind: 'attention', title: 'Needs attention', what: 'Overdue invoices, low stock, approvals, orders to receive and what falls due soon.', viz: ['list'], size: 's', need: 'none', panel: 'blue' },
   // four charts (12 Dec): net sales by month as columns with the gross margin under them, for the last six months
   { kind: 'margin-6m', title: 'Sales and gross margin, last 6 months', what: 'Net sales by month as columns, with the gross margin % for each month under them.', viz: ['combo', 'table'], size: 'm', need: 'sales', panel: 'blue' },
+  // four charts (12 Dec): what customers owe and what is owed to suppliers, side by side in the same bands of days past due
+  { kind: 'ageing-both', title: 'Receivables and payables by age', what: 'What customers owe and what you owe suppliers today, side by side by days past the due date.', viz: ['bar', 'table'], size: 'm', need: 'finance', panel: 'lavender' },
   { kind: 'classic', title: 'Your figures', what: 'The role dashboard that was on Home before, with its own charts and actions.', viz: ['list'], size: 'xl', need: 'reports', panel: 'blue' },
 ]
 export const kindDef = (k: string) => KINDS.find(x => x.kind === k)
@@ -54,8 +56,8 @@ export const KPI_ORDER: Record<Starter, string[]> = {
 const w = (kind: WidgetKind, o: Partial<WidgetCfg> = {}): WidgetCfg => ({ id: kind, kind, size: kindDef(kind)!.size, viz: kindDef(kind)!.viz[0], theme: 'auto', ...o })
 export const STARTER_WIDGETS: Record<Starter, WidgetCfg[]> = {
   // pie charts (donuts) where the figure is a whole that splits into parts: sales by category, money owed by age, stock value by category (10 Dec)
-  owner: [w('trend'), w('attention'), w('margin-6m'), w('category'), w('branch'), w('ar-age', { viz: 'donut' }), w('customers'), w('products'), w('inventory', { dim: 'category', viz: 'donut' }), w('stock-flow'), w('classic')],
-  finance: [w('trend'), w('attention'), w('margin-6m'), w('ar-age', { viz: 'donut' }), w('branch'), w('category'), w('customers', { measure: 'gp' }), w('inventory', { dim: 'category', viz: 'donut' }), w('classic')],
+  owner: [w('trend'), w('attention'), w('margin-6m'), w('category'), w('branch'), w('ar-age', { viz: 'donut' }), w('ageing-both'), w('customers'), w('products'), w('inventory', { dim: 'category', viz: 'donut' }), w('stock-flow'), w('classic')],
+  finance: [w('trend'), w('attention'), w('margin-6m'), w('ar-age', { viz: 'donut' }), w('ageing-both'), w('branch'), w('category'), w('customers', { measure: 'gp' }), w('inventory', { dim: 'category', viz: 'donut' }), w('classic')],
   sales: [w('trend'), w('attention'), w('margin-6m'), w('category'), w('branch', { viz: 'donut' }), w('customers'), w('products'), w('classic')],
   warehouse: [w('inventory', { size: 'l' }), w('attention'), w('stock-flow'), w('inventory', { id: 'inventory-cat', dim: 'category', viz: 'donut' }), w('classic')],
   hr: [w('attention', { size: 'm' }), w('classic')],

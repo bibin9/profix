@@ -7,7 +7,9 @@
   --fc-grid: #D5DEEB; --fc-axis: #52627A; --fc-tip: #111B32;
   padding: 14px 16px 12px; margin: 0 0 16px; min-width: 0; font-variant-numeric: tabular-nums;
 }
-html.dark .fc { --fc-blue: #5B9BE6; --fc-amber: #C98A2E; --fc-teal: #3DB5AD; --fc-low: #F0605A; --fc-ok: #5B9BE6; --fc-grid: #2A3A55; --fc-axis: #A9B6CB; --fc-tip: #0A1120; }
+/* the same colours for a chart drawn inside another frame (the Home widgets) */
+.fc-vars { --fc-blue: #3275CC; --fc-amber: #B57616; --fc-teal: #087F83; --fc-low: #B42318; --fc-ok: #3275CC; --fc-grid: #D5DEEB; --fc-axis: #52627A; --fc-tip: #111B32; }
+html.dark .fc-vars, html.dark .fc { --fc-blue: #5B9BE6; --fc-amber: #C98A2E; --fc-teal: #3DB5AD; --fc-low: #F0605A; --fc-ok: #5B9BE6; --fc-grid: #2A3A55; --fc-axis: #A9B6CB; --fc-tip: #0A1120; }
 .fc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; }
 .fc-titles { min-width: 0; flex: 1 1 240px; }
 .fc-titles h3 { margin: 0; font-size: 1.02em; font-weight: 700; color: var(--text); }

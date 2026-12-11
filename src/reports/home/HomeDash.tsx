@@ -28,6 +28,8 @@ import {
 import { kindDef, SIZE_LABEL, type Size, type WidgetCfg } from './layout'
 import { select } from './data'
 import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
+import { ageingBoth } from '../charts/ageing'
+import { AgeingBars, AgeingLegend, AgeingStats, AgeingTable } from '../charts/AgeingChart'
 
 /* ---------- formatting ---------- */
 const money = (v: number) => (v < -0.004 ? `−${fmtAED(-v)}` : fmtAED(v))
@@ -122,6 +124,7 @@ function Widget(p: Omit<DashProps, 'edit' | 'widgets'> & { cfg: WidgetCfg; edit?
     case 'stock-flow': return <FlowW {...p} />
     case 'attention': return <AttentionW {...p} />
     case 'margin-6m': return <MarginW {...p} />
+    case 'ageing-both': return <AgeBothW {...p} />
     case 'classic': return <Frame cfg={p.cfg} title="Your figures" meta={tr('Your role dashboard')} basis="list" sel={null} edit={p.edit} testid="home-dash">{p.classic}</Frame>
   }
 }
@@ -565,6 +568,29 @@ function MarginW(p: WP) {
             </ResponsiveContainer> : <p className="muted hw-m6-nomargin">{tr('No gross margin yet: none of these sales has a posted cost.')}</p>}
           </div>
         </>}
+    </Frame>
+  )
+}
+
+/* Receivables and payables side by side in the same bands of days past due (four charts, 12 Dec). Balances today, with
+ * VAT, for the branches in scope; a branch selected on another widget narrows it, other selections do not apply. */
+function AgeBothW(p: WP) {
+  const [table, setTable] = useState(p.cfg.viz === 'table')
+  const byBranch = p.sel?.dim === 'branch' ? p.sel.value : null
+  const a = useMemo(() => ageingBoth(p.scope.idx, p.scope.today, { branch: byBranch ?? p.scope.branch, branches: p.scope.branches }), [p.scope, byBranch])
+  const applied: Applied = !p.sel ? { applied: false } : byBranch ? { applied: true } : { applied: false, reason: `Receivables and payables are balances today; they are not split by ${SEL_LABEL[p.sel.dim].toLowerCase()}.` }
+  const empty = a.receivable < 0.005 && a.payable < 0.005
+  const goReport = useGoReport()
+  const go = () => goReport('receivables-aging', { branch: p.scope.branch })
+  return (
+    <Frame cfg={p.cfg} title="Receivables and payables by age" basis="balance" applied={applied} sel={p.sel} edit={p.edit} testid="hw-ageing-both"
+      meta={`${tr('days past the due date')}, ${currencyCode()} ${tr('incl. VAT')}`}
+      tools={<><ViewToggle table={table} set={setTable} testid="hw-ageing-both" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ageing-both" /></>}
+      foot={!empty && <span className="hw-legend fc-vars fc-legend"><AgeingLegend /></span>}>
+      {empty ? <Empty>{tr('Nothing is owed either way: every invoice and bill is settled.')}</Empty> : <>
+        <AgeingStats a={a} />
+        {table ? <AgeingTable a={a} testid="hw-ageing-both-tbl" /> : <AgeingBars a={a} height={p.cfg.size === 's' ? 210 : 240} />}
+      </>}
     </Frame>
   )
 }
