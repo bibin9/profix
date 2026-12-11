@@ -2811,3 +2811,9 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .proc-box .inline-form { margin: 0; }
 .modal:has(.ps-pop) { width: min(720px, 94vw); margin-top: 6vh; }
 .ps-pop { min-width: 0; }
+
+/* UX review 11 Dec, problem 7: the payment form wraps instead of pushing Record payment past the edge */
+.pay-form { flex-wrap: wrap; align-items: center; }
+.pay-form > * { min-width: 0; }
+.pay-form > input { flex: 1 1 140px; }
+.pay-form > .btn { flex: 0 0 auto; }

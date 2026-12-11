@@ -406,6 +406,40 @@ test('UX review 11 Dec, problem 6: buttons show only as the valid next step', as
   await expect(page.getByTestId('report-share')).toBeVisible()
 })
 
+test('UX review 11 Dec, problem 7: an unpaid invoice has one stepper and Receive payment in the footer', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
+  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await page.getByRole('dialog').locator('input[type=number]').first().fill('1')
+  await page.getByTestId('inv-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
+  const dr = page.locator('.drawer').last()
+  // one stepper: the journey strip carries the payment step, the header stepper is not repeated
+  await expect(dr.getByTestId('inv-journey')).toBeVisible()
+  await expect(dr.getByTestId('doc-steps')).toHaveCount(0)
+  await expect(dr.getByTestId('journey-paid')).toContainText('open')
+  // Receive payment is in the footer, in view without scrolling, and takes you to the form
+  await expect(dr.getByTestId('inv-receive')).toBeInViewport()
+  await shot(page, 'ux7-unpaid-invoice-footer')
+  await dr.getByTestId('inv-receive').click()
+  await expect(dr.getByTestId('inv-pay-amount')).toBeFocused()
+  await expect(dr.getByTestId('inv-pay-save')).toBeInViewport()
+  const box = await dr.getByTestId('inv-pay-save').boundingBox(), body = await dr.locator('.drawer-body').boundingBox()
+  expect(box!.x + box!.width).toBeLessThanOrEqual(body!.x + body!.width) // the button no longer runs past the edge
+  await shot(page, 'ux7-payment-form')
+  await dr.getByTestId('inv-pay-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Receipt \S+ of .* recorded against INV-/)
+  // paid: the step is done and its button goes
+  await expect(dr.getByTestId('inv-receive')).toHaveCount(0)
+  await expect(dr.getByTestId('journey-paid')).toContainText('Settled')
+  await shot(page, 'ux7-paid')
+})
+
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')

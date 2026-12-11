@@ -15,7 +15,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, fxPick, pickRate, type FxPick } from './Fx'
 import { fmtFx } from '../lib/currency'
-import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check } from 'lucide-react'
+import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check, Banknote } from 'lucide-react'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
@@ -906,6 +906,11 @@ export function InvoiceView({ id }: { id: string }) {
   const sendDn = () => server ? void serverAct(() => deliverInvoiceOnServer(inv.id, today()), r => `Delivery note ${r.delivery.docNo} created. Stock issued from the warehouse.`) : act(d => { const dl = deliverInvoice(d, inv.id); audit(d, user.id, inv.id, inv.no, 'Delivered', dl.event.no); if (so) audit(d, user.id, so.id, so.no, 'Delivery note sent', `${dl.event.no} for ${inv.no}`) }, () => 'Delivery note created. Stock issued from the warehouse.')
   const dlEvent = so ? deliveriesOf(so).find(x => x.invoiceId === inv.id)?.event : undefined
   const printDn = () => { if (so && dlEvent) printDocument(idx.data, { kind: 'delivery-note', no: dlEvent.no, date: dlEvent.date, customerId: so.customerId, lines: dlEvent.lines, meta: [['Sales order', so.no], ['Tax invoice', inv.no], ['From', idx.whs.get(so.wh)?.name ?? '']] }) }
+  const journey = !!so && !inv.posShiftId
+  const paidStep = { label: 'Paid', doc: bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open · due ${fmtDate(inv.dueDate)}`, done: bal <= 0, testid: 'journey-paid' }
+  // UX review 11 Dec, problem 7: Receive payment sits in the footer with the other next steps and takes you to the payment form
+  const canPay = bal > 0 && !inv.fx && (!server || can('finance', 'post'))
+  const toPay = () => { const el = document.getElementById(`inv-pay-${inv.id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true }) }
   const print = () => printDocument(idx.data, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: inv.serviceLines ? inv.serviceLines.map(l => ({ sku: l.description, qty: l.qty, price: l.price })) : lines.map(l => ({ ...l, uom: so?.lines.find(x => x.sku === l.sku)?.uom, mix: so?.lines.find(x => x.sku === l.sku)?.mix })), meta: [...(inv.fx ? [[`Total in ${inv.fx.currency}`, `${fmtFx(Math.round(inv.total / inv.fx.rate * 100) / 100, inv.fx.currency)} at ${inv.fx.rate}`] as [string, string]] : []), ['Due date', fmtDate(inv.dueDate)], ['Sales order', so?.no ?? ''], ['Delivery note', inv.deliveryNo ?? so?.delivery?.no ?? ''], ['Supply from', idx.branches.get(inv.branchId)?.name ?? ''], ...(inv.salesmanId ? [['Salesman', salesmanName(idx.data, inv.salesmanId)] as [string, string]] : [])], note: `Payment terms: ${idx.customers.get(inv.customerId)?.creditDays ?? 30} days. Please quote ${inv.no} with your payment.${inv.zeroRated ? ' Zero-rated export: goods exported outside the UAE.' : ''}`, rate: inv.zeroRated ? 0 : undefined })
   return (
     <Drawer wide nav={nav} del={inv.opening ? undefined : { type: 'sales_invoice', id: inv.id,
@@ -913,7 +918,8 @@ export function InvoiceView({ id }: { id: string }) {
       instead: canReturn && (server ? can('finance', 'create') : can('sales', 'post'))
         ? <>Posted invoices are reversed, not deleted. <button className="link" onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-reverse">Reverse with credit note</button></>
         : undefined }} title={<>{inv.no} <StatusBadge status={invoiceStatus(inv)} /></>}
-      head={<DocStepper steps={[
+      // UX review 11 Dec, problem 7: one stepper. Where the order journey strip shows, it carries the payment step and the header stepper is left out
+      head={journey ? undefined : <DocStepper steps={[
         { label: 'Issued', sub: fmtDate(inv.date), state: 'done' },
         ...(inv.deliverLater ? [{ label: 'Delivered', sub: inv.deliveryNo ?? 'Goods to follow', state: (waiting ? 'current' : 'done') as 'current' | 'done' }] : []),
         { label: 'Due', sub: fmtDate(inv.dueDate), state: bal <= 0 || late ? 'done' : 'current' },
@@ -928,7 +934,8 @@ export function InvoiceView({ id }: { id: string }) {
         {inv.saleType === 'cash' && <AsideBlock title="Sale type"><span data-testid="inv-sale-type-view"><b>Cash sale</b>, due {fmtDate(inv.dueDate)}</span><p className="muted small">Followed up on Sales › Cash Sales Collection until the money is in.</p></AsideBlock>}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · {idx.branches.get(inv.branchId)?.name}{inv.salesmanId ? ` · ${salesmanName(idx.data, inv.salesmanId)}` : ''}</>}
       footer={<Actions>
         {waiting && <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} onClick={sendDn} data-testid="inv-deliver">Create delivery note</Btn>}
-        {detail?.actions.includes('delivery_receipt') && !drcOpen && <Btn variant={waiting ? undefined : 'primary'} icon={<PackageCheck size={16} />} onClick={() => setDrcOpen(true)} data-testid="inv-drc">Record delivery receipt</Btn>}
+        {canPay && <Btn perm={['finance', 'post']} variant={waiting ? undefined : 'primary'} icon={<Banknote size={16} />} onClick={toPay} data-testid="inv-receive">Receive payment</Btn>}
+        {detail?.actions.includes('delivery_receipt') && !drcOpen && <Btn variant={waiting || canPay ? undefined : 'primary'} icon={<PackageCheck size={16} />} onClick={() => setDrcOpen(true)} data-testid="inv-drc">Record delivery receipt</Btn>}
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="inv-print">Print tax invoice</Btn>
         {!inv.opening && <WhatsAppButton perm={['sales', 'view']} testid="inv-wa" draft={() => draftForInvoice(idx.data, inv.id)} />}
         {inv.deliverLater && dlEvent && <Btn icon={<Printer size={16} />} onClick={printDn} data-testid="inv-print-dn">Print delivery note</Btn>}
@@ -937,11 +944,11 @@ export function InvoiceView({ id }: { id: string }) {
       {so && !inv.posShiftId && detail && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },
         { label: 'Delivery note', doc: detail.deliveries.map(x => x.docNo).join(', '), done: !detail.lines.some(l => Number(l.toDeliver) > 0), testid: 'journey-delivery' },
         { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' },
-        { label: 'Delivery receipt', doc: detail.receipts.map(x => x.docNo).join(', '), done: detail.receipts.length > 0 && !detail.lines.some(l => Number(l.toReceive) > 0), testid: 'journey-receipt' }]}
+        { label: 'Delivery receipt', doc: detail.receipts.map(x => x.docNo).join(', '), done: detail.receipts.length > 0 && !detail.lines.some(l => Number(l.toReceive) > 0), testid: 'journey-receipt' }, paidStep]}
         hint={waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : detail.actions.includes('delivery_receipt') ? 'Next: record what the customer signed for. Part of it is fine; the rest stays open until it is signed for or credited.' : ''} /></div>}
       {so && !inv.posShiftId && !(server && detail) && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },
         { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' },
-        { label: 'Delivery note', doc: inv.deliveryNo ?? '', done: !waiting, testid: 'journey-delivery' }]}
+        { label: 'Delivery note', doc: inv.deliveryNo ?? '', done: !waiting, testid: 'journey-delivery' }, paidStep]}
         hint={waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : ''} /></div>}
       <KV items={[['Invoice date', fmtDate(inv.date)], ['Due date', `${fmtDate(inv.dueDate)}${late && bal > 0 ? ` (${late} days overdue)` : ''}`], ['Net', fmtAED(inv.net)], [VAT_LABEL, fmtAED(inv.vat)], ['Total', fmtAED(inv.total)], ['Paid', fmtAED(inv.paid)],
         ...(inv.credits ? [['Credit notes', fmtAED(inv.credits)] as [string, React.ReactNode]] : []), [bal < 0 ? 'Credit due to customer' : 'Balance due', <b key="b" data-testid="inv-balance">{fmtAED(Math.abs(bal))}</b>]]} />
@@ -964,11 +971,11 @@ export function InvoiceView({ id }: { id: string }) {
       {inv.soId && <p><button className="link" onClick={() => openDrawer({ kind: 'so', id: inv.soId! })}>Open source sales order</button></p>}
       <ForeignPanel kind="invoice" id={inv.id} />
       <ApplyAdvancePanel kind="invoice" id={inv.id} partyId={inv.customerId} bal={bal} />
-      {bal > 0 && !inv.fx && (!server || can('finance', 'post')) && <Section title="Record customer payment">
+      {canPay && <div id={`inv-pay-${inv.id}`}><Section title="Record customer payment">
         {server ? <InvoicePayOnServer inv={inv} bal={bal} />
-          : <div className="inline-form"><input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" />
+          : <div className="inline-form pay-form"><input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" />
           <Btn perm={['finance', 'post']} variant="primary" onClick={() => { if (act(d => recordPayment(d, inv.id, Number(amt || bal)), 'Payment recorded. Receivables aging updated.')) setAmt('') }}>Record payment</Btn></div>}
-      </Section>}
+      </Section></div>}
       {bal < 0 && <Section title="Refund the customer">
         <p className="small muted">The customer paid more than they now owe after the credit note. Pay it back, or keep it against their next invoice.</p>
         <div className="inline-form"><input type="number" min={0} step={0.01} value={amt} placeholder={(-bal).toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Refund amount" data-testid="refund-amount" />
@@ -1099,7 +1106,7 @@ function InvoicePayOnServer({ inv, bal }: { inv: import('../lib/types').Invoice;
   const amount = round2(Number(amt || bal))
   const pay = () => void serverAct(() => receiptOnServer({ customerId: inv.customerId, date: today(), bankAccount: bank, amount, reference: ref.trim(), allocations: [{ invoiceId: inv.id, amount: Math.min(amount, bal) }] }),
     r => `Receipt ${r.docNo} of ${fmtAED(amount)} recorded against ${inv.no}.${amount > bal + 0.005 ? ` ${fmtAED(round2(amount - bal))} is kept on the customer's account as an advance.` : ''}`).then(r => { if (r) { setAmt(''); setRef('') } })
-  return <div className="inline-form" data-testid="inv-pay">
+  return <div className="inline-form pay-form" data-testid="inv-pay">
     <MasterSelect kind="bank" newOnServer noOpen value={bank} onChange={setBank} aria-label="Received into" testid="inv-pay-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
     <input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" data-testid="inv-pay-amount" />
     <input value={ref} onChange={e => setRef(e.target.value)} placeholder="Reference" aria-label="Payment reference" data-testid="inv-pay-ref" />
