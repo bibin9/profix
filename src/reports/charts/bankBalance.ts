@@ -53,3 +53,24 @@ export function plotPoints(s: BalanceSeries, minPoints = 14): BalancePoint[] {
   const start = Math.max(0, Math.min(first - 1, s.points.length - minPoints))
   return s.points.slice(start)
 }
+
+/** The lowest balance the chart draws (round 3): over the plotted points only, so the line under the chart never names a day
+ *  left off the plot ("Lowest balance AED 0 (12 Sep)" over a chart from 28 Nov). For a week it is the week's lowest day, dated
+ *  at the week's end. None when nothing moved in the plotted range: a flat line has no lowest point worth naming. */
+export function plotLowest(pts: BalancePoint[]): { date: string; balance: number } | null {
+  if (!pts.some(p => p.moneyIn || p.moneyOut)) return null
+  let low: { date: string; balance: number } | null = null
+  for (const p of pts) if (!low || p.low < low.balance) low = { date: p.date, balance: p.low }
+  return low
+}
+
+/** Where the line and the area turn from blue to red (round 3): only below zero. With nothing below zero there is no red
+ *  at all, so a stretch at exactly zero is drawn blue (a gradient stop at the edge painted the lower half of its stroke red). */
+export function balanceTint(vals: number[]): { below: boolean; lineOff: number; areaOff: number } {
+  if (!vals.length) return { below: false, lineOff: 1, areaOff: 1 }
+  const max = Math.max(0, ...vals), min = Math.min(0, ...vals)
+  const lineMax = Math.max(...vals), lineMin = Math.min(...vals)
+  const below = lineMin < -0.004
+  if (!below) return { below, lineOff: 1, areaOff: 1 }
+  return { below, lineOff: lineMax <= 0 ? 0 : lineMax / (lineMax - lineMin), areaOff: max - min > 0 ? max / (max - min) : 1 }
+}

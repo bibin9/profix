@@ -40,3 +40,16 @@ export function poReceiptLine(po: { status: POStatus; cancelled?: boolean; lines
   if (po.status === 'Received') return { kind: 'closed', done, all, toCome: 0 }
   return { kind: done > 0.0001 ? 'part' : 'none', done, all, toCome }
 }
+
+/**
+ * Round 3: the purchase order panel's one next step, so the stepper and the footer's primary button always name the same step
+ * (as invoiceNextStep does for invoices). A partly received order showed Bill as the next step while the primary button was
+ * Receive goods. While units are still to come in and the order can take them, the next step is to receive them; once
+ * everything is in (or the order is closed) and some received units are not billed yet, it is the bill.
+ */
+export type PoNextStep = 'receive' | 'bill'
+export function poNextStep(f: { canReceive: boolean; toCome: number; unbilled: number }): PoNextStep | undefined {
+  if (f.canReceive && f.toCome > 0.0001) return 'receive'
+  if (f.unbilled > 0.0001) return 'bill'
+  return undefined
+}

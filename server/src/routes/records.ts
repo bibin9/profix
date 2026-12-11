@@ -203,7 +203,9 @@ const DOCS: Record<string, DocSpec> = {
       if (st === 'draft') return null
       if (st === 'received' || (sent > 0 && left <= 0.00001 && st !== 'cancelled')) return 'The goods were received at the other store. Send them back with a new transfer instead.'
       if (st === 'partly_received') return sent > 0
-        ? { text: '{got} of {sent} units were received; {left} units are still on the move. Receive the rest, or send them back with a new transfer.', vars: { got: qtyText(got), sent: qtyText(sent), left: qtyText(left) } }
+        // round 3: one unit left reads "1 unit is still on the move", not "1 units are"
+        ? { text: Math.abs(left - 1) < 0.00001 ? '{got} of {sent} units were received; {left} unit is still on the move. Receive the rest, or send it back with a new transfer.'
+          : '{got} of {sent} units were received; {left} units are still on the move. Receive the rest, or send them back with a new transfer.', vars: { got: qtyText(got), sent: qtyText(sent), left: qtyText(left) } }
         : 'Part of the goods were received and the rest is on the move. Receive the rest, or send them back with a new transfer.'
       if (st === 'cancelled') return 'It was cancelled.'
       return 'It has been dispatched: the stock is on the move. Receive it, or send it back with a new transfer.'

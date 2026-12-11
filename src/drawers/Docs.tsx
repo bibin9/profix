@@ -23,8 +23,8 @@ import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
 import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
-import { poSteps, poReceiptLine } from '../lib/postatus'
-import { defaultTransferTo, deliversGoods, invoiceNextStep, proformaOffered, receiptStillDue, shortStockLines, transferShortLines, uniqueById } from '../lib/docFacts'
+import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
+import { defaultTransferTo, deliversGoods, invoiceNextStep, poUnitsLeft, proformaOffered, receiptStillDue, shortStockLines, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
@@ -499,6 +499,9 @@ export function POView({ id }: { id: string }) {
   // round 2 (item 1): the words follow the counts: "2 of 6 units received" and "4 units to come", "All 6 units received", or
   // closed short; never "Fully received: 2 of 6" nor "Partly received · In one delivery"
   const rl = poReceiptLine(po)
+  // round 3: one next step for the stepper and the primary button, so the two never disagree (as on the invoice)
+  const left = poUnitsLeft(idx.data, po)
+  const next = poNextStep({ canReceive, toCome: left.toCome, unbilled: left.unbilled })
   const lastIn = grns.length ? fmtDate(grns.at(-1)!.date) : ''
   const receiptProgress = !rl ? undefined : <span className="ds-from po-progress" data-testid="po-receipt-progress">
     {rl.kind === 'none' ? <span className={`ds-${steps.fully}`} data-testid="po-step-none">{tx('Not received yet')} · {tf('{n} units to come', { n: fmtQty(rl.toCome) })}</span>
@@ -510,7 +513,7 @@ export function POView({ id }: { id: string }) {
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), the same on the order, its receipts and its bills
-      head={<PurchaseChain here="po" poId={po.id} testid="po-steps" receiptExtra={receiptProgress} />}
+      head={<PurchaseChain here="po" poId={po.id} testid="po-steps" receiptExtra={receiptProgress} next={next} />}
       aside={<>
         <PartyBlock title="Supplier" id={po.supplierId} type="suppliers" />
         <AsideBlock title="Delivery">
@@ -524,7 +527,7 @@ export function POView({ id }: { id: string }) {
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
       </>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · {tf('deliver to {wh}', { wh: idx.whs.get(po.wh)?.name ?? '' })} · {tf('ordered {date}', { date: fmtDate(po.date) })} · {tf('expected {date}', { date: fmtDate(po.expected) })}</>}
-      footer={canReceive || canReturn || isDraft ? <Actions>{server && !po.cancelled && (isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Change order</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => confirmPOOnServer(po.id), r => `Purchase order ${r.docNo} confirmed and issued. Receive the goods when they arrive.`)}>Confirm and issue order</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { const more = extra.filter(l => l.sku && l.qty > 0); void serverAct(() => more.length
+      footer={canReceive || canReturn || isDraft ? <Actions>{server && !po.cancelled && (isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Change order</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => confirmPOOnServer(po.id), r => `Purchase order ${r.docNo} confirmed and issued. Receive the goods when they arrive.`)}>Confirm and issue order</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant={next === 'receive' ? 'primary' : undefined} icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { const more = extra.filter(l => l.sku && l.qty > 0); void serverAct(() => more.length
           ? goodsReceiptOnServer({ poId: po.id, orderLines: po.lines.map((l, i) => ({ lineNo: i + 1, qty: q(l.sku, l.qty - l.received), batch: lots[l.sku] })), extra: more.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) })
           : receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received)), po.lines.map(l => lots[l.sku])), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).${more.length ? ` ${more.length} item(s) not on the order came in on the same receipt; the order itself is unchanged.` : ''}`).then(r => { if (r) { setRec({}); setExtra([]) } }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
         {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
@@ -569,7 +572,7 @@ export function POView({ id }: { id: string }) {
       </Section>}
       <Section title="Supplier bills">
         {idx.data.bills.filter(b => b.poId === po.id).map(b => <div key={b.id} className="wh-row"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: b.id })}>{b.no} · {b.supplierRef}</button><span>{fmtAED(b.total)} · <span data-testid="po-bill-status">{tStatus(b.hold ? 'On hold' : billStatus(b, today()))}</span></span></div>)}
-        {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small">{tf('{n} goods receipt(s) not yet billed.', { n: unbilledReceipts(idx.data, po.id).length })} <Btn size="sm" perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn></p>
+        {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small">{tf('{n} goods receipt(s) not yet billed.', { n: unbilledReceipts(idx.data, po.id).length })} <Btn size="sm" perm={['finance', 'create']} variant={next === 'bill' ? 'primary' : undefined} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn></p>
           : !idx.data.bills.some(b => b.poId === po.id) && <p className="muted small">{tx('Bills can be recorded once goods are received.')}</p>}
       </Section>
       <Section title={productWording('Finance posting (illustrative)')}>{(() => {
@@ -618,6 +621,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const [invDate, setInvDate] = useState(today())
   // a cash sale is due the day it is made; Cash Sales Collection then shows how long its money took to come in
   const [saleType, setSaleType] = useState<'credit' | 'cash'>('credit')
+  // the zero-price lines the user was asked about (round 3): Post goes ahead on the next press while they stay the same
+  const [zeroAsk, setZeroAsk] = useState('')
   // with "All branches": the store this user shipped from last time, else their default branch's main store, else the
   // company's main store, never just the first store in the alphabet (usability audit UX-021)
   const lastKey = `profix.shipFrom.${prefs.currentUser}`
@@ -707,6 +712,12 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const shortLines = direct && (!server || can('sales', 'post'))
     ? shortStockLines(lines, { wh, negativeStock: server ? 'block' : ctl.negativeStock, isStock: sku => !idx.items.get(sku)?.kind, avail: sku => st.avail(sku, wh) }) : []
   const shortWhy = shortLines.length ? tf('Not enough stock in {wh} for {items}. Lower the quantity or ship from another warehouse to post.', { wh: idx.whs.get(wh)?.name ?? wh, items: [...new Set(shortLines.map(l => l.sku))].join(', ') }) : ''
+  // round 3: a line at a unit price of 0 posts only after one more press, with the lines named beside Post; a warning, never a block
+  const zeroLines = direct ? zeroPriceLines(lines) : []
+  const zeroKey = zeroLines.map(z => `${z.no}:${z.sku}`).join(',')
+  const zeroWarn = zeroPriceWarning(zeroLines)
+  const zeroAsking = !!zeroWarn && zeroAsk === zeroKey
+  const post = () => { if (zeroWarn && !zeroAsking) { setZeroAsk(zeroKey); return } save2(false) }
   const save2 = (thenInvoice: boolean) => {
     if (server) return saveOnServer(thenInvoice)
     if (!thenInvoice) return save()
@@ -722,8 +733,10 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <>Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted. <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
-        {!missing.length && shortWhy && <span className="small neg save-missing" data-testid="save-short">{shortWhy}</span>}
-        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={() => save2(false)} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
+        {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
+        {!missing.length && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy}</span>}
+        {!missing.length && !shortWhy && zeroAsking && zeroWarn && <span className="small warn-text save-missing foot-reason" role="alert" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
+        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? (zeroAsking ? 'Post anyway' : 'Post sales invoice') : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
         {!direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={() => save2(true)} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt))}</b></> : null}</span>
       </Actions>}>

@@ -77,3 +77,15 @@ export function itemRequired(f: { sku: string; name: string; uom: string; catego
 /** Round 3 (UAT retest): the items a stock transfer's item picker and scanner offer: stock items only, since a service or
  *  non-stock item is never in a warehouse to move (the same test that hides Transfer on its panel). */
 export const transferable = (it?: { kind?: string } | null) => isStockItem(it)
+
+/**
+ * Round 3: what a new item form starts with. No stock category or group is chosen (it used to start on Lighting / Indoor
+ * Lighting), unless the form was opened from a category, which passes it. The name starts as what was typed when the item was
+ * created from a line.
+ */
+export function newItemStart(o: { typed?: string; category?: string; group?: string } = {}) {
+  return { sku: '', name: o.typed?.trim() ?? '', barcode: '', uom: 'PCS', cost: 0, price: 0, reorderLevel: 10, category: o.category ?? '', group: o.category ? o.group ?? '' : '' }
+}
+/** The item form's stock-only fields (Reorder level, Shelf / bin) show for a stock item only (round 3: Shelf / bin still
+ *  showed for a service). */
+export const showsStockFields = (kind?: string) => !kind

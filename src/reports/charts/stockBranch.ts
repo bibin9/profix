@@ -49,3 +49,9 @@ export function stockByBranch(idx: Index, asOf: string, s: BranchScope, sku: str
     value: round2(b.value), lowValue: round2(b.lowValue), items: _items.size, lowItems: _low.size, okItems: [..._items].filter(k => !_low.has(k)).length, lowWhs: [..._lowWh].sort() }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/** The items the chart's item picker offers (round 3): stock items only, by SKU. A service or non-stock item is never in
+ *  stock, so its chart would always be empty. */
+export function stockChartItems<I extends { sku: string; kind?: string }>(items: I[]): I[] {
+  return items.filter(i => !i.kind).sort((a, b) => a.sku.localeCompare(b.sku))
+}

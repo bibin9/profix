@@ -22,7 +22,7 @@ import { NewList } from '../pages/Selling'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
-import { itemRequired } from '../lib/itemChecks'
+import { itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
 import { Btn, Actions } from './common'
 import { PartyStart } from './PartyStart'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
@@ -51,9 +51,8 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
   const openSplit = () => { const first = blankOs().wh; setSplit(Object.fromEntries(os.filter(l => Number(l.qty) > 0).map(l => [l.wh, l.qty]).concat(os.some(l => Number(l.qty) > 0) ? [] : [[first, osTotal]]))) }
   // each store keeps the rate already typed for it; a new store starts with the rate of the first line, which can then be changed
   const applySplit = () => { if (!split || splitLeft !== 0) return; const first = os.find(l => l.rate)?.rate ?? ''; const ls = Object.entries(split).filter(([, q]) => Number(q) > 0).map(([wh, qty]) => ({ ...blankOs(), wh, qty, rate: os.find(l => l.wh === wh && l.rate)?.rate ?? first })); setOs(ls.length ? ls : [blankOs()]); setSplit(null) }
-  const [f, setF] = useState<Item>(existing ?? { sku: '', name: typed?.trim() ?? '', barcode: '', uom: 'PCS', cost: 0, price: 0, reorderLevel: 10,
-    // the demo's usual class; on the server only when the company has it on its lists
-    ...(!server || listValues(idx.data, 'item_group', 'Lighting').some(g => g.code === 'Indoor Lighting') ? { category: 'Lighting', group: 'Indoor Lighting' } : { category: '', group: '' }) })
+  // round 3: a new item starts with no stock category or group chosen (it started on Lighting / Indoor Lighting)
+  const [f, setF] = useState<Item>(existing ?? newItemStart({ typed }))
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
   const cats = [...new Set(idx.data.items.map(i => i.category))], groups = [...new Set(idx.data.items.map(i => i.group))]
   const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
@@ -122,7 +121,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
         <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
         <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         {server && <Field label="What it is" hint={f.kind === 'service' ? 'Labour, installation, delivery: sold, never in stock' : f.kind === 'nonstock' ? 'Bought and sold but not counted in stock' : 'Counted in stock, by store'}>
-          <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false } : {}) }))} data-testid="item-kind">
+          <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false, bin: undefined } : {}) }))} data-testid="item-kind">
             <option value="">Stock item</option><option value="service">Service</option><option value="nonstock">Non-stock item</option>
           </select></Field>}
         {server ? <>
@@ -135,9 +134,10 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
         {server && <Field label="Cost centre" hint="Where its sales and costs are reported"><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="item-cc" /></Field>}
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
-        {!f.kind && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>}
+        {showsStockFields(f.kind) && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>}
         <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" data-testid="item-barcode" /></Field>
-        <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
+        {/* round 3: a service or non-stock item sits on no shelf, as it has no reorder level */}
+        {showsStockFields(f.kind) && <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>}
         <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /></Field>
       </div>
       {/* optional reporting and customs fields folded away on a new item, open when editing (usability audit UX-014) */}
