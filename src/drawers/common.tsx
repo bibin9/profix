@@ -4,7 +4,7 @@ import { ScanLine, Trash2, Plus, MoreHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t as tr, tAccount, tMemo } from '../lib/i18n'
 import { SERVER } from '../lib/server'
-import { journalFor } from '../lib/accounting'
+import { journalFor, postingsOf } from '../lib/accounting'
 import { footRoom } from '../lib/docFacts'
 import { Btn } from '../components/ui'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
@@ -129,8 +129,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
  *  empty: what to say when nothing has posted yet. */
 export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sourceIds?: string[]; empty?: string }) {
   const { idx } = useApp()
-  const ids = new Set([sourceId, ...(sourceIds ?? [])])
-  const entries = journalFor(idx).filter(e => !!e.source?.id && ids.has(e.source.id))
+  // oldest first in posting order, so a payment never shows above the bill it pays (round 3)
+  const entries = postingsOf(journalFor(idx), [sourceId, ...(sourceIds ?? [])])
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   if (!entries.length) return <p className="muted small">{tr(empty ?? 'No finance postings yet. They appear when stock is posted.')}</p>
   return (

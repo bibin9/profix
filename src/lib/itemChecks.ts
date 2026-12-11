@@ -74,3 +74,15 @@ export const isStockItem = (it?: { kind?: string } | null) => !!it && !it.kind
 export function itemRequired(f: { sku: string; name: string; uom: string; category: string; kind?: string }): [string, string][] {
   return [['SKU', f.sku], ['Item name', f.name], ['Stock unit', f.uom], ...(f.kind ? [] : [['Stock category', f.category] as [string, string]])]
 }
+
+/**
+ * Round 3: what a new item form starts with. No stock category or group is chosen (it used to start on Lighting / Indoor
+ * Lighting), unless the form was opened from a category, which passes it. The name starts as what was typed when the item was
+ * created from a line.
+ */
+export function newItemStart(o: { typed?: string; category?: string; group?: string } = {}) {
+  return { sku: '', name: o.typed?.trim() ?? '', barcode: '', uom: 'PCS', cost: 0, price: 0, reorderLevel: 10, category: o.category ?? '', group: o.category ? o.group ?? '' : '' }
+}
+/** The item form's stock-only fields (Reorder level, Shelf / bin) show for a stock item only (round 3: Shelf / bin still
+ *  showed for a service). */
+export const showsStockFields = (kind?: string) => !kind

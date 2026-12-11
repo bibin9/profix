@@ -52,3 +52,9 @@ test('transfer: partly received counts what is still on the move; fully received
   assert.doesNotMatch(deleteReason('transfer', { status: 'partly_received', _facts: { sent: 5, got: 5, left: 0 } })!, /on the move/)
   assert.match(deleteReason('transfer', { status: 'partly_received', _facts: { sent: 2.5, got: 1.25, left: 1.25 } })!, /^1\.25 of 2\.5 units/)
 })
+
+// round 3: one unit left on the move reads in the singular
+test('transfer: one unit still on the move says "1 unit is", not "1 units are"', () => {
+  const one = deleteReason('transfer', { status: 'partly_received', _facts: { sent: 5, got: 4, left: 1 } })!
+  assert.equal(one, '4 of 5 units were received; 1 unit is still on the move. Receive the rest, or send it back with a new transfer.')
+})

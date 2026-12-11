@@ -89,6 +89,20 @@ export function shortStockLines<L extends { sku: string; qty: number }>(lines: L
 }
 
 /**
+ * Round 3: the lines of a new sales invoice with a unit price of 0, numbered as the form shows them (1 is the first line). A
+ * price of 0 may be meant (a free sample), so posting only asks once; it is never blocked. Blank lines are left out.
+ */
+export function zeroPriceLines<L extends { sku: string; qty: number; amount?: number }>(lines: L[]): { no: number; sku: string }[] {
+  return lines.map((l, i) => ({ l, no: i + 1 })).filter(({ l }) => !!l.sku && l.qty > 0 && !((l.amount ?? 0) > 0)).map(({ l, no }) => ({ no, sku: l.sku }))
+}
+/** The warning beside Post for those lines, as its English template and values ("Line 2 (LED-24) has a price of 0. Post anyway?"). */
+export function zeroPriceWarning(z: { no: number; sku: string }[]): { key: string; vars: { lines: string } } | null {
+  if (!z.length) return null
+  const lines = z.map(x => `${x.no} (${x.sku})`).join(', ')
+  return { key: z.length === 1 ? 'Line {lines} has a price of 0. Post anyway?' : 'Lines {lines} have a price of 0. Post anyway?', vars: { lines } }
+}
+
+/**
  * A payment out of a bank or cash account (UAT retest 2): the account's balance now and after the payment, and whether the
  * payment takes it below zero. Overdrafts can be right, so this only warns; the user confirms in the same panel.
  */

@@ -305,6 +305,13 @@ export function postingOrder(a: JournalEntry, b: JournalEntry) {
   return a.id.localeCompare(b.id)
 }
 
+/** The journal entries of one or more documents, for a panel's Finance posting card, oldest first in posting order (round 3:
+ *  a payment showed above the bill it pays, because the entries came in the order they were stored). */
+export function postingsOf(entries: JournalEntry[], ids: Iterable<string>): JournalEntry[] {
+  const set = new Set(ids)
+  return entries.filter(e => !!e.source?.id && set.has(e.source.id)).sort(postingOrder)
+}
+
 /** Lines posted to one account, oldest first, with a running balance (debit positive). */
 export function ledgerFor(entries: JournalEntry[], account: string, from: string, to: string) {
   let opening = 0

@@ -3209,3 +3209,13 @@ html.dark .sb-mobile .logo .wordmark, html.dark .mob-logo .wordmark {
 }
 @media (prefers-reduced-motion: reduce) { .logo .wordmark, .logo .logo-mark { transition: none; } }
 @media print { .logo .wordmark, .logo .logo-mark, .mob-logo .wordmark { filter: none; } }
+/* Round 3 (UAT retest 11 Dec): the reason Post is off (stock short) or the zero-price warning sits on its own line above
+   the footer buttons, at most two lines with the whole text in its tooltip, so the buttons stay on one row at 1440px; on a
+   phone the footer wraps under it instead of scrolling the reason sideways */
+.drawer-actions > .foot-reason { flex: 1 1 100%; order: -2; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 760px) {
+  .drawer-foot:has(.foot-reason) { flex-wrap: wrap; overflow-x: visible; }
+  .drawer-foot:has(.foot-reason) .drawer-foot-row, .drawer-foot .drawer-actions:has(> .foot-reason) { flex-wrap: wrap; flex: 1 1 100%; max-width: 100%; }
+  .drawer-foot .drawer-actions > .foot-reason { order: -2; white-space: normal; overflow-wrap: anywhere; }
+  .drawer-foot .drawer-actions:has(> .foot-reason) .btn { max-width: 100%; white-space: normal; }
+}

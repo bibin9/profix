@@ -10,7 +10,7 @@ import { useApp } from '../../lib/store'
 import { t as tr, isRtl } from '../../lib/i18n'
 import { chartAnim } from '../../lib/motion'
 import { currencyCode, fmtDate, fmtQty, today } from '../../lib/util'
-import { stockByBranch, type BranchStock } from './stockBranch'
+import { stockByBranch, stockChartItems, type BranchStock } from './stockBranch'
 import { ChartCard, FcEmpty, FcKey, FcTable, FcTip, type FcTipRow } from './ChartCard'
 import { FC, fcAxisNum, fcMoney, fcTick } from './fc'
 
@@ -45,7 +45,8 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
         { label: tr('Items in stock'), value: String(r.items) }, { label: tr('Items below reorder level'), value: String(r.lowItems), tone: FC.low }]
     return <FcTip title={r.name} rows={lines} hint={r.lowWhs.length ? `${tr('Below reorder level at')}: ${r.lowWhs.join(', ')}` : undefined} />
   }
-  const items = useMemo(() => (picker ? [...idx.data.items].sort((a, b) => a.sku.localeCompare(b.sku)) : []), [picker, idx.data.items])
+  // stock items only: a service or non-stock item has no stock to chart (round 3)
+  const items = useMemo(() => (picker ? stockChartItems([...idx.data.items]) : []), [picker, idx.data.items])
   const tools = <>
     {picker && <select value={chosen} onChange={e => setChosen(e.target.value)} aria-label={tr('Item')} data-testid="stock-chart-item">
       <option value="all">{tr('All items')}</option>

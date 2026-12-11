@@ -257,6 +257,8 @@ export const COUNT_AR: Record<string, { one: string; two: string; few: string; m
   day: { one: 'يوم واحد', two: 'يومان', few: '{n} أيام', many: '{n} يوماً' },
   // the count beside every list's search box (UX review 11 Dec: "1 records")
   record: { one: 'سجل واحد', two: 'سجلان', few: '{n} سجلات', many: '{n} سجلاً' },
+  // a list footer's row count (round 3: "Total (1 rows)")
+  row: { one: 'صف واحد', two: 'صفان', few: '{n} صفوف', many: '{n} صفاً' },
 }
 
 /** The standard system accounts and Tally-style groups the books start with, in Arabic (accounts have no Arabic name field;
