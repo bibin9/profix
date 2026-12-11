@@ -8,7 +8,9 @@ import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, 
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
+// four charts (12 Dec): stock by branch loads with the chart library only when Items opens
+const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
 import { itemChecks, displayCase } from '../lib/itemChecks'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -127,7 +129,7 @@ function Items() {
     return { _id: i.sku, _uom: i.uom, ...i, ...cfRow(idx.data, 'item', i.sku), avg: avgCostAsOf(idx, i.sku, today()), total, here }
   })
   return (
-    <ListPage flow notice={<ItemDataChecks />} title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
+    <ListPage flow notice={<><ItemDataChecks /><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><StockByBranchCard picker /></Suspense></>} title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
       rowActions={[
         { label: 'Open', icon: <Eye size={15} />, onClick: r => openDrawer({ kind: 'item', sku: r.sku }) },
         { label: 'Transfer', icon: <ArrowLeftRight size={15} />, onClick: r => openDrawer({ kind: 'transfer-new', preset: { sku: r.sku } }), show: () => can('inventory', 'create') },

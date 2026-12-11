@@ -8,7 +8,9 @@ import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
 import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, type SInvDetail } from '../lib/server'
 import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+// four charts (12 Dec): the item's stock by branch loads with the chart library only when its panel opens
+const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
 import { compound, compoundHint, factorOf, nestedLabel, unitDef, unitPrice, unitsOf } from '../lib/units'
@@ -206,6 +208,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
           })}</tbody>
         </table>
       </Section>
+      {!it.kind && <Suspense fallback={<div className="chart-loading" aria-busy="true" />}><StockByBranchCard sku={sku} /></Suspense>}
       {coming.length > 0 && <Section title={`On order (${coming.length} open purchase order${coming.length === 1 ? '' : 's'})`}>
         <table className="dt compact-table on-order-table" data-testid="item-on-order-table"><thead><tr><th>{tx('Order')}</th><th>{tx('Supplier')}</th><th>{tx('Deliver to')}</th><th>{tx('Raised')}</th><th>{tx('Expected')}</th><th className="num">{tx('Still to come')}</th></tr></thead>
           <tbody>{coming.map(o => <tr key={o.poId}><td><button className="link" onClick={() => openDrawer({ kind: 'po', id: o.poId })}>{o.no}</button><div><StatusBadge status={o.status} /></div></td><td className="wrap">{idx.suppliers.get(o.supplierId)?.name}</td><td className="wrap">{idx.whs.get(o.wh)?.name.replace(/ Warehouse$/, '')}</td>
