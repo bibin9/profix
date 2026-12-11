@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { liveWarehouses } from '../lib/locations'
 import { Drawer, Section, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Actions, Postings } from './common'
 import { History } from '../components/Approvals'
@@ -122,7 +123,7 @@ export function WONew({ bomId }: { bomId?: string }) {
       <div className="form-grid">
         <Field label="Bill of materials"><select value={f.bomId} onChange={e => setF({ ...f, bomId: e.target.value })} data-testid="wo-bom">{boms.map(b => <option key={b.id} value={b.id}>{b.no} · {b.sku} · {idx.items.get(b.sku)?.name}</option>)}</select></Field>
         <Field label="Quantity to make"><input type="number" min={1} value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} data-testid="wo-new-qty" /></Field>
-        <Field label="Materials from and goods to"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Materials from and goods to"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{liveWarehouses(idx.data, f.wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Planned date"><input type="date" value={f.planned} onChange={e => setF({ ...f, planned: e.target.value })} /></Field>
       </div>
     </Drawer>

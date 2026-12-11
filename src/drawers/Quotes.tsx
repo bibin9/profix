@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { liveWarehouses } from '../lib/locations'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
 import { priceFor } from '../lib/engine'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
@@ -85,7 +86,7 @@ export function EnquiryNew() {
         <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="e.g. LED panels for a new office floor" data-testid="enq-subject" /></Field>
         {(idx.data.campaigns ?? []).some(c => c.start <= today()) && <Field label="From campaign"><select value={f.campaignId ?? ''} onChange={e => setF({ ...f, campaignId: e.target.value || undefined })} data-testid="enq-campaign"><option value="">None</option>{(idx.data.campaigns ?? []).filter(c => c.start <= today()).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <Field label="Owner"><input list="enq-owners" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /><datalist id="enq-owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
-        <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{liveWarehouses(idx.data, f.wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
       </div>
       <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="List price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} />
     </Drawer>
@@ -129,7 +130,7 @@ export function QuoteNew() {
         <div className="form-grid" style={{ marginTop: 12 }}>
           <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="qn-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
           <Field label="Asked via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
-          <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+          <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{liveWarehouses(idx.data, f.wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         </div>
         <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} />
       </>}

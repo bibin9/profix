@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { costCentres, HO } from '../lib/control'
 import { ForeignPanel } from './Fx'
 import { useApp } from '../lib/store'
+import { isLiveBranch } from '../lib/locations'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Postings, Actions } from './common'
 import { billBalance, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC } from '../lib/accounting'
@@ -151,7 +152,7 @@ export function JournalNew() {
     <Drawer wide title="New journal entry" subtitle="For accruals, corrections and costs without a document. Debits must equal credits."
       footer={<Actions><span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtAED(dr)} · Credits {fmtAED(cr)}{dr !== cr ? ` · difference ${fmtAED(dr - cr)}` : ''}</span><Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">Post journal</Btn></Actions>}>
       <div className="form-grid"><Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field><Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA bill for November" data-testid="jv-memo" /></Field>
-        <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>
+        <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO && (c.id === cc || isLiveBranch(idx.data, c.id))).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>
       <table className="dt jv-table"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
           <td><select value={l.account} onChange={e => set(i, 'account', e.target.value)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></td>

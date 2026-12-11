@@ -8,6 +8,7 @@ import { createPurchaseReturn } from './buying'
 import { createStockEntry, STOCK_ACC } from './stock'
 import { audit } from './approvals'
 import { addDays, daysBetween, round2, today, uid } from './util'
+import { firstLiveWarehouse } from './locations'
 
 const fail = (msg: string): never => { throw new PostingError(msg) }
 
@@ -80,7 +81,7 @@ export function recordInspection(d: Data, p: { type: InspectionType; sku: string
   const result: Inspection['result'] = rej === 0 ? 'Accepted' : rej === p.lotQty ? 'Rejected' : 'Partly accepted'
   const ins: Inspection = {
     id: uid('qi'), no: nextNo(d, 'QI'), date: p.date ?? today(), type: p.type, sku: item.sku, lotQty: p.lotQty, sample: sampleSize(p.lotQty),
-    ...(po ? { poId: po.id, receiptNo: p.receiptNo, supplierId: po.supplierId } : {}), wh: p.wh ?? po?.wh ?? d.warehouses[0].id,
+    ...(po ? { poId: po.id, receiptNo: p.receiptNo, supplierId: po.supplierId } : {}), wh: p.wh ?? po?.wh ?? (firstLiveWarehouse(d) ?? d.warehouses[0]).id,
     refNo: p.refNo ?? p.receiptNo ?? '', readings, rejectedQty: rej, result, note: (p.note ?? '').trim(), by,
   }
   d.inspections = [...(d.inspections ?? []), ins]

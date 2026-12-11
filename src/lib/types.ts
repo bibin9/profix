@@ -2,10 +2,14 @@ export type ModuleId =
   | 'reports' | 'inventory' | 'procurement' | 'sales'
   | 'finance' | 'crm' | 'hr' | 'projects' | 'manufacturing' | 'transactions' | 'masters' | 'branches' | 'settings'
 
-export interface Branch { id: string; code: string; name: string; city: string }
+export interface Branch { id: string; code: string; name: string; city: string
+  /** Deactivated: kept on old documents and in reports, but no longer offered on new ones. */
+  inactive?: boolean }
 export interface Warehouse { id: string; code: string; name: string; branchId: string
   /** Our stock held at a subcontractor's premises: the supplier's id. */
-  subcontractor?: string }
+  subcontractor?: string
+  /** Deactivated: kept on old documents and in reports, but no longer offered on new ones. */
+  inactive?: boolean }
 
 /** A unit code from the Units master, such as PCS, BOX, CTN, MTR or KG. */
 export type Uom = string

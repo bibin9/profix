@@ -2,7 +2,7 @@
    Batches and serials are assigned automatically from the stock movements (first expiry first out, then first in first out),
    so every delivery, transfer and return knows which lots and units it carried. Ideas follow ERPNext's stock module; the code is our own. */
 import type { Bill, Data, LandedCost, Movement, StockEntry, StockPurpose } from './types'
-import { PostingError, VAT_RATE, assertVatOpen, balance, buildIndex, createPO, createSO, deliverSO, key, nextNo, post, receivePO, reservedQty, type Index } from './engine'
+import { PostingError, VAT_RATE, assertLiveWh, assertVatOpen, balance, buildIndex, createPO, createSO, deliverSO, key, nextNo, post, receivePO, reservedQty, type Index } from './engine'
 import { ACC, createBillFromPO } from './accounting'
 import { audit } from './approvals'
 import { controlsOf } from './trade'
@@ -16,6 +16,7 @@ export function createStockEntry(d: Data, p: { purpose: Exclude<StockPurpose, 'S
   // damage: goods broken, expired or missing, written off to the P&L (Stock Damage & Write-off) at their cost
   const out = p.purpose === 'Material Issue' || p.purpose === 'Damage'
   const wh = d.warehouses.find(w => w.id === p.wh) ?? fail('Choose a warehouse.')
+  assertLiveWh(d, p.wh)
   const lines = p.lines.filter(l => l.qty > 0)
   if (!lines.length) fail('Add at least one item with a quantity.')
   if (p.purpose === 'Damage' && !p.damageType) fail('Choose what happened to the goods: breakage, water damage, expired …')

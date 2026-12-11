@@ -5,6 +5,7 @@ import { PostingError, VAT_RATE, assertVatOpen, balance, buildIndex, customerExp
 import { audit } from './approvals'
 import { ACC } from './accounting'
 import { addDays, round2, today, uid } from './util'
+import { firstLiveWarehouse } from './locations'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 
@@ -31,7 +32,7 @@ export function createSalesReturn(d: Data, p: { invoiceId: string; lines: { sku:
     if (!Number.isInteger(l.qty)) fail('Return quantity must be a whole number.')
     if (l.qty > r.left) fail(`Cannot return ${l.qty} × ${l.sku}: ${r.invoiced} invoiced on ${inv.no}, ${r.returned} already returned.`)
   }
-  const wh = p.wh ?? so?.wh ?? d.warehouses[0].id
+  const wh = p.wh ?? so?.wh ?? (firstLiveWarehouse(d) ?? d.warehouses[0]).id
   const date = p.date ?? today()
   // cost the goods left at, from the delivery behind this invoice
   const idx = buildIndex(d)

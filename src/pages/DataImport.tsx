@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CheckCircle2, Download, FileSpreadsheet, FileUp, Upload } from 'lucide-react'
 import { useApp, type Route } from '../lib/store'
+import { liveWarehouses } from '../lib/locations'
 import { Badge, Btn, PageHeader, Section } from '../components/ui'
 import { applyRows, checkRows, defaultOptions, exportRows, importDef, IMPORT_DEFS, mapColumns, parseDelimited, previewBundle, runBundle, sampleRows, templateHeader, toRecords,
   type CheckedRow, type ColumnMap, type ImportKind, type ImportOptions, type ImportRecord, type ImportResult } from '../lib/dataimport'
@@ -110,7 +111,7 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
       <div className="toolbar slim imp-opts">
         {def.matchBy && <label className="tf"><span>Records already here</span><select value={o.mode} onChange={e => setO({ ...o, mode: e.target.value as ImportOptions['mode'] })} data-testid="imp-mode"><option value="upsert">Update them from the file</option><option value="new-only">Leave them as they are</option></select></label>}
         {def.posts && <label className="tf"><span>Go-live date</span><input type="date" value={o.date} onChange={e => setO({ ...o, date: e.target.value })} data-testid="imp-date" /></label>}
-        {(kind === 'items' || kind === 'opening-stock') && <label className="tf"><span>Default location</span><select value={o.wh} onChange={e => setO({ ...o, wh: e.target.value })} data-testid="imp-wh">{data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
+        {(kind === 'items' || kind === 'opening-stock') && <label className="tf"><span>Default location</span><select value={o.wh} onChange={e => setO({ ...o, wh: e.target.value })} data-testid="imp-wh">{liveWarehouses(data, o.wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
       </div>
     </Section>
     {done && <div className="card pad imp-done" data-testid="imp-done"><CheckCircle2 size={18} aria-hidden /> <b>{def.label} imported.</b> {done.created} added, {done.updated} updated{done.skipped ? `, ${done.skipped} skipped` : ''}{done.failed ? `, ${done.failed} rows with errors left out` : ''}.{done.posted.length ? ` Posted ${done.posted.join(', ')} on ${fmtDate(o.date)}.` : ''} It is in Settings › Audit Log.</div>}
@@ -195,7 +196,7 @@ function TallyImport() {
         <p className="small" data-testid="tally-summary">{t.company && <><b>{t.company}</b>: </>}{pl(t.ledgers.length, 'ledger')} ({pl(built.summary.customers, 'customer')}, {pl(built.summary.suppliers, 'supplier')}, {pl(built.summary.accounts, 'other ledger')}, {built.summary.balances} with an opening balance), {pl(t.items.length, 'stock item')} with {pl(built.summary.lots, 'opening stock line')}, {pl(t.godowns.length, 'godown')} and {pl(t.units.length, 'unit')}.{t.vouchers ? ` ${pl(t.vouchers, 'voucher')} in the file are not brought in.` : ''}</p>
         {built.summary.skipped.length > 0 && <p className="small muted">Left out: {built.summary.skipped.join('; ')}.</p>}
         {t.godowns.length > 0 && <table className="dt compact-table imp-godowns" data-testid="tally-godowns"><thead><tr><th>Tally godown</th><th>Stock goes to</th></tr></thead>
-          <tbody>{t.godowns.map(g => <tr key={g}><td>{g}</td><td><select value={map[g] ?? o.wh} onChange={e => setMap(m => ({ ...m, [g]: e.target.value }))} aria-label={`Warehouse for ${g}`}>{data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td></tr>)}</tbody></table>}
+          <tbody>{t.godowns.map(g => <tr key={g}><td>{g}</td><td><select value={map[g] ?? o.wh} onChange={e => setMap(m => ({ ...m, [g]: e.target.value }))} aria-label={`Warehouse for ${g}`}>{liveWarehouses(data, map[g] ?? o.wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td></tr>)}</tbody></table>}
         <div className="toolbar slim imp-opts">
           <label className="tf"><span>Go-live date</span><input type="date" value={o.date} onChange={e => setO({ ...o, date: e.target.value })} data-testid="tally-date" /></label>
           <label className="tf"><span>Records already here</span><select value={o.mode} onChange={e => setO({ ...o, mode: e.target.value as ImportOptions['mode'] })}><option value="upsert">Update them from Tally</option><option value="new-only">Leave them as they are</option></select></label>

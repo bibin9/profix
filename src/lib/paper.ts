@@ -9,6 +9,7 @@ import { postOpeningStock } from './trade'
 import { today } from './util'
 import { addUnit, saveItemUnits, unitDef } from './units'
 import { audit } from './approvals'
+import { firstLiveWarehouse } from './locations'
 
 export interface PaperSpec {
   /** Grams per square metre, e.g. 80 for copy paper, 300 for board. */
@@ -115,7 +116,7 @@ export const paperItems = (d: Data) => d.items.filter(i => i.paper)
 /** Adds the sample paper items (kept in sheets, sold by the ream) with opening stock in the main warehouse. */
 export function addSamplePaper(d: Data, by: string, date = today()) {
   if (!unitDef(d, 'SHT')) addUnit(d, { code: 'SHT', name: 'Sheet', whole: true })
-  const wh = d.warehouses.find(w => !w.subcontractor)?.id ?? fail('Add a warehouse first.')
+  const wh = firstLiveWarehouse(d, w => !w.subcontractor)?.id ?? fail('Add a warehouse first.')
   const added: string[] = []
   for (const s of SAMPLE_PAPER) {
     if (d.items.some(i => i.sku === s.sku)) continue

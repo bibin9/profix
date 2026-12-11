@@ -5,6 +5,7 @@ import { cx } from '../lib/util'
 import { ArrowDown, ArrowUp, RotateCcw, Pin, Eye, EyeOff, Lock } from 'lucide-react'
 import { updateCompany } from '../lib/engine'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, defaultPrefs, moduleById } from '../lib/store'
+import { liveBranches } from '../lib/locations'
 import { isReportGroup } from '../lib/transactions'
 import type { ModuleId, QuickActionId } from '../lib/types'
 import { Btn, Modal, PageHeader, Section, Field } from '../components/ui'
@@ -96,7 +97,7 @@ export function NavigationSettings() {
         </Section>
         <Section title="Defaults">
           <label className="field"><span className="field-label">Default branch</span>
-            <select value={prefs.defaultBranch} onChange={e => setPrefs(p => ({ ...p, defaultBranch: e.target.value }))} data-testid="default-branch"><option value="all">All branches</option>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+            <select value={prefs.defaultBranch} onChange={e => setPrefs(p => ({ ...p, defaultBranch: e.target.value }))} data-testid="default-branch"><option value="all">All branches</option>{liveBranches(idx.data, prefs.defaultBranch).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
             <span className="field-hint">Used when a new browser session starts.</span></label>
           <label className="field"><span className="field-label">Landing page</span>
             <select value={prefs.landing} onChange={e => setPrefs(p => ({ ...p, landing: e.target.value as ModuleId }))} data-testid="landing-page">{MODULES.filter(m => !prefs.hidden.includes(m.id)).map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>

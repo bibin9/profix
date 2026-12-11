@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
+import { liveBranches } from '../lib/locations'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Actions } from './common'
 import { History } from '../components/Approvals'
@@ -71,7 +72,7 @@ export function ProjectNew() {
       <div className="form-grid">
         <Field label="Name"><input value={f.name} onChange={set('name')} placeholder="Office lighting upgrade, JLT" data-testid="project-name" /></Field>
         <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => set('customerId')({ target: { value: v } })}>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
-        <Field label="Branch (cost centre)"><select value={f.branchId} onChange={set('branchId')}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="Branch (cost centre)"><select value={f.branchId} onChange={set('branchId')}>{liveBranches(idx.data, f.branchId).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Project manager"><select value={f.manager} onChange={set('manager')}>{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
         <Field label="Start"><input type="date" value={f.start} onChange={set('start')} /></Field>
         <Field label="End"><input type="date" value={f.end} onChange={set('end')} /></Field>

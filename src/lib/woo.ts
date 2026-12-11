@@ -7,6 +7,7 @@ import type { Data, Item } from './types'
 import { PostingError, addParty, balance, createSO } from './engine'
 import { audit } from './approvals'
 import { round2, today } from './util'
+import { firstLiveWarehouse } from './locations'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 export interface WooProduct { sku: string; wooId: number; price: number; stock: number; syncedOn: string; status: 'publish' | 'draft' }
@@ -148,7 +149,7 @@ export const itemName = (d: Data, sku: string): string => (d.items.find((i: Item
 /* ---------------- demo data ---------------- */
 export function seedWoo(d: Data) {
   d.webShop = undefined
-  const wh = d.warehouses.find(w => !w.subcontractor)?.id
+  const wh = firstLiveWarehouse(d, w => !w.subcontractor)?.id
   if (!wh) return
   connectShop(d, { url: 'https://shop.marwacoast.example', consumerKey: 'ck_demo4f8a21c9e7b3', consumerSecret: 'cs_demo91d2e6a0f4c8', warehouse: wh }, 'u1')
   const skus = sellable(d).filter(i => balance(d, i.sku, wh) > 0).slice(0, 8).map(i => i.sku)

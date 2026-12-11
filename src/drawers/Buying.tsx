@@ -3,6 +3,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { liveWarehouses } from '../lib/locations'
 import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow, Badge } from '../components/ui'
 import { Btn, LineEditor, Actions, Postings, type EditLine } from './common'
 import { PartyBlock } from './Docs'
@@ -30,7 +31,7 @@ export function MRNew() {
     <Drawer wide title="New material request" subtitle="Ask for items a branch or site needs. A manager approves, then it is filled from another warehouse or bought."
       footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save} data-testid="mr-save">Send for approval</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Needed at"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="mr-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Needed at"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="mr-wh">{liveWarehouses(idx.data, wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Needed by"><input type="date" value={neededBy} min={today()} onChange={e => setNeeded(e.target.value)} /></Field>
         <Field label="What for?" wide><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
       </div>
@@ -92,7 +93,7 @@ export function RFQNew() {
     <Drawer wide title="New request for quotation" subtitle="Ask two or more suppliers to price the same items, then compare them side by side."
       footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save} data-testid="rfq-save">Send to suppliers</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Deliver to"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Deliver to"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)}>{liveWarehouses(idx.data, wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Quotes due by"><input type="date" value={due} min={today()} onChange={e => setDue(e.target.value)} /></Field>
         <Field label="Suppliers" wide><div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}</div></Field>
       </div>

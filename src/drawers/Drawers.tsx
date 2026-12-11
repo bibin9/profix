@@ -14,7 +14,7 @@ import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew } from './Books'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
-import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm } from './Masters'
+import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, LocationAction, AccountForm, AccountEditForm, GroupForm, UnitForm } from './Masters'
 
 /** The open drawers, newest on top. Those underneath stay mounted but hidden, so a half-filled document keeps its
  *  entries while a "+ New …" form or a linked record is open on top of it. */
@@ -88,6 +88,7 @@ function one(d: DrawerSpec, k: string) {
     case 'warehouse-new': return <WarehouseForm key={k} pick={d.pick} />
     case 'unit-new': return <UnitForm key={k} pick={d.pick} compound={d.compound} />
     case 'branch-new': return <BranchForm key={k} />
+    case 'location-action': return <LocationAction key={k} type={d.type} id={d.id} action={d.action} />
     case 'account-new': return <AccountForm key={k} pick={d.pick} type={d.type} groupId={d.groupId} />
     case 'account': return <AccountEditForm key={k} code={d.code} />
     case 'group': return <GroupForm key={k} id={d.id} parentId={d.parentId} />

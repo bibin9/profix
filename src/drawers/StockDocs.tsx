@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
+import { firstLiveWarehouse, liveWarehouses } from '../lib/locations'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, LineEditor, Postings, Actions, type EditLine } from './common'
 import { History } from '../components/Approvals'
@@ -38,7 +39,7 @@ export function STENew({ purpose }: { purpose: 'Material Issue' | 'Material Rece
   const { idx, act, user, openDrawer, busy } = useApp()
   const damage = purpose === 'Damage'
   const issue = purpose === 'Material Issue' || damage
-  const [wh, setWh] = useState(idx.data.warehouses[0]?.id ?? '')
+  const [wh, setWh] = useState(firstLiveWarehouse(idx.data)?.id ?? '')
   const [lines, setLines] = useState<EditLine[]>([])
   const [reason, setReason] = useState('')
   const [type, setType] = useState('')
@@ -54,7 +55,7 @@ export function STENew({ purpose }: { purpose: 'Material Issue' | 'Material Rece
     <Drawer wide title={damage ? 'Damage entry' : issue ? 'Material issue' : 'Material receipt'} subtitle={damage ? 'Write off goods that are broken, expired, water-damaged or missing. The cost comes off stock and is charged to the profit and loss.' : issue ? 'Take goods out of stock for use: a site job, showroom display, repairs or samples given away' : 'Bring goods into stock without a purchase order: free samples, goods found, returns from a site'}
       footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="ste-save">{damage ? `Write off${value ? ' ' + fmtAED(value) : ''}` : issue ? 'Issue goods' : 'Receive goods'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Warehouse"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="ste-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Warehouse"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="ste-wh">{liveWarehouses(idx.data, wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         {damage && <Field label="What happened"><select value={type} onChange={e => setType(e.target.value)} data-testid="ste-damage-type"><option value="">Choose…</option>{DAMAGE_TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>}
         <Field label={damage ? 'P&L account charged' : issue ? 'Cost goes to' : 'Value comes from'}><MasterSelect kind="account" value={account} onChange={v => setAccount(v)} testid="ste-account">{accounts.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
         <Field label={damage ? 'Details' : issue ? 'Used for' : 'Where from'} wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={damage ? 'Carton dropped from rack B-03, found in count, rain leak in bay 4…' : issue ? 'Site job at Al Barsha villa, showroom display…' : 'Free samples from supplier, found in count…'} data-testid="ste-reason" /></Field>

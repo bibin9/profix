@@ -4,6 +4,7 @@ import { FileText, Trophy, FileSignature, Pencil, ThumbsDown } from 'lucide-reac
 import { ActivityPanel } from './Crm'
 import { LEAD_SOURCES, LOST_REASONS, contacts, loseDeal, quoteDeal, updateDeal, CRM_OWNERS } from '../lib/crm'
 import { useApp } from '../lib/store'
+import { liveWarehouses } from '../lib/locations'
 import { createDeal, moveDeal, convertDeal, dealValue, VAT_RATE } from '../lib/engine'
 import { priceFor } from '../lib/engine'
 import { DEAL_STAGES, STAGE_PROBABILITY, type DealStage } from '../lib/types'
@@ -94,7 +95,7 @@ export function DealNew({ preset }: { preset?: { stage?: string; customerId?: st
         <Field label="Owner"><input list="owners" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /><datalist id="owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
         <Field label="Stage"><select value={f.stage} onChange={e => setF({ ...f, stage: e.target.value as DealStage })}>{DEAL_STAGES.filter(s => s !== 'Won' && s !== 'Lost').map(s => <option key={s}>{s}</option>)}</select></Field>
         <Field label="Expected close"><input type="date" value={f.expectedClose} onChange={e => setF({ ...f, expectedClose: e.target.value })} /></Field>
-        <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{liveWarehouses(idx.data, f.wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Source"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value })} data-testid="deal-source">{LEAD_SOURCES.map(x => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Contact"><select value={f.contactId} onChange={e => setF({ ...f, contactId: e.target.value })} disabled={!people.length}><option value="">{people.length ? 'Choose…' : 'Pick the customer first'}</option>{people.map(c => <option key={c.id} value={c.id}>{c.name}{c.role ? `, ${c.role}` : ''}</option>)}</select></Field>
         <Field label="Next step" wide><input value={f.nextStep} onChange={e => setF({ ...f, nextStep: e.target.value })} placeholder="e.g. Site visit on Monday" /></Field>

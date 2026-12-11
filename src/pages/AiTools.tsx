@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { FileScan, Upload, CheckCircle2, AlertTriangle, Ruler, Landmark, LineChart } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { liveBranches } from '../lib/locations'
 import { classify, readBill, readDelivery, readEid, samples, postBillDraft, postDeliveryDraft, addEmployeeFromEid, type BillDraft, type DeliveryDraft, type EidDraft } from '../lib/docread'
 import { parseDxf, takeoff, addTakeoffToEstimate, sampleDxf, RULES, type DxfModel } from '../lib/takeoff'
 import { suggestMatches, acceptMatch, acceptSure, importLines, sampleStatementLines, cashForecast } from '../lib/cashai'
@@ -84,7 +85,7 @@ export function DocReader() {
             <Field label="ID expiry"><input className={sureCls(draft.expiry.sure)} value={draft.expiry.value ? fmtDate(draft.expiry.value) : ''} readOnly /></Field>
             <Field label="Job title"><input value={emp.designation} onChange={e => setEmp({ ...emp, designation: e.target.value })} placeholder="Not on the card" data-testid="doce-title" /></Field>
             <Field label="Department"><input value={emp.department} onChange={e => setEmp({ ...emp, department: e.target.value })} /></Field>
-            <Field label="Branch"><select value={emp.branchId} onChange={e => setEmp({ ...emp, branchId: e.target.value })}>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+            <Field label="Branch"><select value={emp.branchId} onChange={e => setEmp({ ...emp, branchId: e.target.value })}>{liveBranches(d, emp.branchId).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             <Field label="Basic salary"><input value={emp.basic} onChange={e => setEmp({ ...emp, basic: e.target.value })} inputMode="decimal" data-testid="doce-basic" /></Field>
           </div>}
           {draft && draft.checks.length > 0 && <ul className="doc-checks" data-testid="doc-checks">{draft.checks.map((c, i) => <li key={i}><AlertTriangle size={14} aria-hidden /> {c}</li>)}</ul>}

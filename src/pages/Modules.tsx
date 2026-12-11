@@ -38,6 +38,7 @@ import { MusterPage } from './Muster'
 import { PunchMachinesPage } from './PunchMachines'
 import { PosPage, VariantsPage } from './Pos'
 import { PortalPage } from './Portal'
+import { branchNeverUsed, reactivateBranch, reactivateWarehouse, warehouseNeverUsed } from '../lib/locations'
 import { CostCentresPage, BudgetsPage, AssetsPage, PeriodClosePage, ClaimsPage, CashFlowPage } from './Control'
 import { ChequesPage, StatementsPage, Vat201Page, CorporateTaxPage, OpeningBalancesPage } from './Tax'
 import { EInvoicingPage } from './EInvoicing'
@@ -296,24 +297,39 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
 
 /* ---------------- Branches ---------------- */
 function Locations() {
-  const { idx, openDrawer, setPrefs, navigate } = useApp()
+  const { idx, openDrawer, setPrefs, navigate, can, act, user } = useApp()
+  const d = idx.data
+  const manage = can('branches', 'create')
+  const liveBranchCount = d.branches.filter(b => !b.inactive).length
   return (
     <div>
-      <PageHeader title="Branches & Warehouses" subtitle={<span className="muted">Locations that hold stock. Select one to view its stock.</span>}
+      <PageHeader title="Branches & Warehouses" subtitle={<span className="muted">Locations that hold stock. Select one to view its stock. A location you no longer use can be deactivated: it stays on old documents and reports but is not offered on new ones.</span>}
         actions={<><Btn perm={['branches', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'branch-new' })}>New branch</Btn><Btn perm={['branches', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'warehouse-new' })}>New warehouse</Btn></>} />
       <div className="branch-grid">
-        {idx.data.branches.map(b => {
-          const whs = idx.data.warehouses.filter(w => w.branchId === b.id)
+        {d.branches.map(b => {
+          const whs = d.warehouses.filter(w => w.branchId === b.id)
+          const bAction = (action: 'deactivate' | 'delete') => openDrawer({ kind: 'location-action', type: 'branch', id: b.id, action })
           return (
-            <Section key={b.id} title={<>{b.name} <span className="muted small">{b.code}</span></>}>
-              {!whs.length && <EmptyState title="No warehouses yet" action={<Btn size="sm" onClick={() => openDrawer({ kind: 'warehouse-new' })}>Add warehouse</Btn>} />}
+            <Section key={b.id} className={cx(b.inactive && 'loc-inactive')} title={<>{b.name} <span className="muted small">{b.code}</span>{b.inactive && <> <StatusBadge status="Inactive" /></>}</>}
+              actions={manage && <span data-testid={`br-actions-${b.code}`}>
+                {!b.inactive && liveBranchCount > 1 && <Btn size="sm" variant="ghost" onClick={() => bAction('deactivate')} data-testid={`br-deactivate-${b.code}`}>Deactivate</Btn>}
+                {b.inactive && <Btn size="sm" onClick={() => act(dd => reactivateBranch(dd, b.id, user.id), `${b.name} reactivated.`)} data-testid={`br-reactivate-${b.code}`}>Reactivate</Btn>}
+                {d.branches.length > 1 && branchNeverUsed(d, b.id) && <Btn size="sm" variant="ghost" onClick={() => bAction('delete')} data-testid={`br-delete-${b.code}`}>Delete</Btn>}
+              </span>}>
+              {!whs.length && <EmptyState title="No warehouses yet" action={!b.inactive && <Btn size="sm" perm={['branches', 'create']} onClick={() => openDrawer({ kind: 'warehouse-new' })}>Add warehouse</Btn>} />}
               {whs.map(w => {
                 let value = 0, skus = 0
-                for (const i of idx.data.items) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; if (q) { skus++; value += q * avgCostAsOf(idx, i.sku, today()) } }
+                for (const i of d.items) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; if (q) { skus++; value += q * avgCostAsOf(idx, i.sku, today()) } }
+                const wAction = (action: 'deactivate' | 'delete') => openDrawer({ kind: 'location-action', type: 'warehouse', id: w.id, action })
                 return (
-                  <div key={w.id} className="wh-row">
-                    <div><b>{w.name}</b><div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
-                    <Btn size="sm" onClick={() => { setPrefs(p => ({ ...p, branch: b.id, warehouse: w.id })); navigate({ module: 'inventory', page: 'stock' }) }}>View stock</Btn>
+                  <div key={w.id} className={cx('wh-row', w.inactive && 'loc-inactive')} data-testid={`wh-row-${w.code}`}>
+                    <div><b>{w.name}</b>{w.inactive && <> <StatusBadge status="Inactive" /></>}<div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
+                    <div className="row-actions">
+                      <Btn size="sm" onClick={() => { setPrefs(p => ({ ...p, branch: b.id, warehouse: w.id })); navigate({ module: 'inventory', page: 'stock' }) }}>View stock</Btn>
+                      {manage && !w.inactive && <Btn size="sm" variant="ghost" onClick={() => wAction('deactivate')} data-testid={`wh-deactivate-${w.code}`}>Deactivate</Btn>}
+                      {manage && w.inactive && !b.inactive && <Btn size="sm" onClick={() => act(dd => reactivateWarehouse(dd, w.id, user.id), `${w.name} reactivated.`)} data-testid={`wh-reactivate-${w.code}`}>Reactivate</Btn>}
+                      {manage && warehouseNeverUsed(d, w.id) && <Btn size="sm" variant="ghost" onClick={() => wAction('delete')} data-testid={`wh-delete-${w.code}`}>Delete</Btn>}
+                    </div>
                   </div>
                 )
               })}

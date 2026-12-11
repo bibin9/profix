@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Fingerprint, Upload, AlertTriangle, History, Plus, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { liveBranches } from '../lib/locations'
 import { DEVICE_MODELS, addDevice, deviceWhere, devices, importPunches, moveDevice, parsePunchLog, planImport, punchIdClashes, punchIdOf, punchImports, sampleLog, setPunchId, type PlanRow } from '../lib/punch'
 import { checkins } from '../lib/checkin'
 import { DataTable } from '../components/DataTable'
@@ -20,7 +21,7 @@ export function PunchMachinesPage() {
   const [dev, setDev] = useState(list[0]?.id ?? '')
   const [text, setText] = useState('')
   const [file, setFile] = useState('')
-  const [form, setForm] = useState({ name: '', model: DEVICE_MODELS[0] as string, serial: '', ip: '', where: d.branches[0] ? `b:${d.branches[0].id}` : '' })
+  const [form, setForm] = useState({ name: '', model: DEVICE_MODELS[0] as string, serial: '', ip: '', where: liveBranches(d)[0] ? `b:${liveBranches(d)[0].id}` : '' })
   const [showAdd, setShowAdd] = useState(false)
   const [q, setQ] = useState('')
   const month = today().slice(0, 7)
@@ -29,7 +30,7 @@ export function PunchMachinesPage() {
   const clashes = punchIdClashes(d)
   const unknown = [...new Set(imports.flatMap(i => i.unknownIds))]
   const open = (d.projects ?? []).filter(p => p.status === 'Open')
-  const whereOpts = [...d.branches.map(b => ({ v: `b:${b.id}`, l: `Branch: ${b.name}` })), ...open.map(p => ({ v: `p:${p.id}`, l: `Site: ${p.no} · ${p.name}` }))]
+  const whereOpts = [...liveBranches(d, form.where.slice(2)).map(b => ({ v: `b:${b.id}`, l: `Branch: ${b.name}` })), ...open.map(p => ({ v: `p:${p.id}`, l: `Site: ${p.no} · ${p.name}` }))]
   const toWhere = (v: string) => v.startsWith('p:') ? { projectId: v.slice(2) } : { branchId: v.slice(2) }
 
   const parsed = text.trim() ? parsePunchLog(text) : null

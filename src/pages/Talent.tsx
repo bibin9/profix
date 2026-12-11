@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Award, Briefcase, CalendarCheck, ClipboardCheck, TrendingUp, UserPlus, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { liveBranches } from '../lib/locations'
 import {
   SOURCES, STAGES, addApplicant, addOpening, applicants, appraisals, applyIncrement, closeCycle, createCycle, cycles, goalsFor, hire, hiredFor, makeOffer, matchScore, openings,
   ratingFor, reject, scheduleInterview, scoreInterview, selfScore, setGoals, setOpeningStatus, shortlist, submitManager, submitSelf, type Applicant, type ApplicantStage, type Goal,
@@ -54,7 +55,7 @@ export function RecruitmentPage() {
         <div className="form-grid" data-testid="rec-job-form">
           <Field label="Job title"><input value={jf.title} onChange={e => setJf({ ...jf, title: e.target.value })} placeholder="e.g. Accountant" data-testid="rec-job-title" /></Field>
           <Field label="Department"><select value={jf.department} onChange={e => setJf({ ...jf, department: e.target.value })}>{DEPARTMENTS.map(x => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Branch"><select value={jf.branchId} onChange={e => setJf({ ...jf, branchId: e.target.value })}>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Branch"><select value={jf.branchId} onChange={e => setJf({ ...jf, branchId: e.target.value })}>{liveBranches(d, jf.branchId).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           <Field label="People to hire"><input value={jf.positions} onChange={e => setJf({ ...jf, positions: e.target.value })} inputMode="numeric" /></Field>
           <Field label="Monthly package from (AED)" hint="Basic plus allowances"><input value={jf.payMin} onChange={e => setJf({ ...jf, payMin: e.target.value })} inputMode="decimal" data-testid="rec-job-min" /></Field>
           <Field label="Up to (AED)"><input value={jf.payMax} onChange={e => setJf({ ...jf, payMax: e.target.value })} inputMode="decimal" data-testid="rec-job-max" /></Field>

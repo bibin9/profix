@@ -3,7 +3,7 @@
    item, and they bill only for their work. The finished goods cost the materials used plus the service charge. Ideas
    follow ERPNext's Subcontracting Order and Subcontracting Receipt; the code is our own. */
 import type { Data, Warehouse } from './types'
-import { PostingError, assertVatOpen, balance, buildIndex, nextNo, post, reservedQty, avgCostAsOf } from './engine'
+import { PostingError, assertLiveWh, assertVatOpen, balance, buildIndex, nextNo, post, reservedQty, avgCostAsOf } from './engine'
 import { createExpenseBill, ACC } from './accounting'
 import { audit } from './approvals'
 import { addDays, round2, today, uid } from './util'
@@ -51,6 +51,7 @@ export function createSubcontractOrder(d: Data, p: { supplierId: string; bomId: 
   if (!(p.qty > 0) || !Number.isInteger(p.qty)) fail('Enter a whole quantity to make.')
   if (!(p.rate > 0)) fail("Enter the subcontractor's charge per unit.")
   const wh = d.warehouses.find(w => w.id === p.wh && !w.subcontractor) ?? fail('Choose our warehouse for materials and finished goods.')
+  assertLiveWh(d, p.wh)
   const date = p.date ?? today()
   const o: SubcontractOrder = { id: uid('sco'), no: nextNo(d, 'SCO'), date, expected: p.expected ?? addDays(date, 10), supplierId: p.supplierId, bomId: b.id, sku: b.sku, qty: p.qty, rate: round2(p.rate), wh: wh.id, status: 'To send', by, sent: [], receipts: [] }
   ;(d.subcontractOrders ??= []).push(o)

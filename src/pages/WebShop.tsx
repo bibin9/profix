@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ShoppingCart, RefreshCw, Download, Upload, Plug, PackageCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { firstLiveWarehouse, liveWarehouses } from '../lib/locations'
 import { PostingError } from '../lib/engine'
 import { connectShop, disconnectShop, drift, fetchOrders, importOrder, itemName, orderTotal, pushProducts, sellable, shopOf, skipOrder, syncStock, freeStock, unpublish } from '../lib/woo'
 import { DataTable } from '../components/DataTable'
@@ -14,7 +15,7 @@ export function WebShopPage() {
   const d = idx.data
   const s = shopOf(d)
   const admin = can('settings', 'create')
-  const [c, setC] = useState({ url: 'https://shop.example.com', key: '', secret: '', wh: d.warehouses.find(w => !w.subcontractor)?.id ?? '' })
+  const [c, setC] = useState({ url: 'https://shop.example.com', key: '', secret: '', wh: firstLiveWarehouse(d, w => !w.subcontractor)?.id ?? '' })
   const [pick, setPick] = useState<string[]>([])
   const [q, setQ] = useState('')
 
@@ -27,7 +28,7 @@ export function WebShopPage() {
           <Field label="Shop address"><input value={c.url} onChange={e => setC({ ...c, url: e.target.value })} data-testid="woo-url" /></Field>
           <Field label="Consumer key" hint="Starts with ck_"><input value={c.key} onChange={e => setC({ ...c, key: e.target.value })} placeholder="ck_…" data-testid="woo-key" /></Field>
           <Field label="Consumer secret" hint="Starts with cs_"><input type="password" value={c.secret} onChange={e => setC({ ...c, secret: e.target.value })} placeholder="cs_…" data-testid="woo-secret" /></Field>
-          <Field label="Sell from warehouse" hint="The shop shows this warehouse's free stock"><select value={c.wh} onChange={e => setC({ ...c, wh: e.target.value })} data-testid="woo-wh">{d.warehouses.filter(w => !w.subcontractor).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+          <Field label="Sell from warehouse" hint="The shop shows this warehouse's free stock"><select value={c.wh} onChange={e => setC({ ...c, wh: e.target.value })} data-testid="woo-wh">{liveWarehouses(d, c.wh).filter(w => !w.subcontractor).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
         </div>
         <div className="inline-form">
           <Btn variant="primary" disabled={busy || !admin} onClick={() => act(dd => connectShop(dd, { url: c.url, consumerKey: c.key, consumerSecret: c.secret, warehouse: c.wh }, user.id), 'Shop connected (demo mode).')} data-testid="woo-save">Connect</Btn>

@@ -2,7 +2,7 @@
    short, consume components and receive finished goods at cost. Concepts follow ERPNext's BOM, Work Order and
    Stock Entry (Manufacture); the code is our own. */
 import type { BOM, Data, WorkOrder } from './types'
-import { PostingError, assertVatOpen, balance, buildIndex, nextNo, post, reservedQty, avgCostAsOf, type Index } from './engine'
+import { PostingError, assertLiveWh, assertVatOpen, balance, buildIndex, nextNo, post, reservedQty, avgCostAsOf, type Index } from './engine'
 import { createMR } from './buying'
 import { audit } from './approvals'
 import { addDays, round2, today, uid } from './util'
@@ -51,6 +51,7 @@ export function createWorkOrder(d: Data, p: { bomId: string; qty: number; wh: st
   const b = (d.boms ?? []).find(x => x.id === p.bomId && x.active) ?? fail('Choose an active bill of materials.')
   if (!(p.qty > 0) || !Number.isInteger(p.qty)) fail('Enter a whole quantity to make.')
   if (!d.warehouses.find(w => w.id === p.wh)) fail('Choose the warehouse the materials come from.')
+  assertLiveWh(d, p.wh); assertLiveWh(d, p.fgWh)
   const wo: WorkOrder = { id: uid('wo'), no: nextNo(d, 'WO'), bomId: b.id, sku: b.sku, qty: p.qty, wh: p.wh, fgWh: p.fgWh || p.wh, planned: p.planned ?? today(), status: 'Not started', entries: [], ...(p.projectId ? { projectId: p.projectId } : {}) }
   d.workOrders = [...(d.workOrders ?? []), wo]
   audit(d, by, wo.id, wo.no, 'Work order created', `${p.qty} × ${b.sku}`)

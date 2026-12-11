@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { CustomFieldsSection } from '../components/Customize'
 import { CURRENCIES } from '../lib/currency'
 import { useApp } from '../lib/store'
+import { firstLiveWarehouse, liveWarehouses } from '../lib/locations'
 import { addBranch, addItem, addParty, addWarehouse, customerExposure, dealValue, invoiceBalance, updateItem, updateParty } from '../lib/engine'
 import { contacts } from '../lib/crm'
 import { ActivityPanel } from './Crm'
@@ -10,6 +11,7 @@ import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, compoundName, compoundUnits, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
 import { MasterSelect } from '../components/MasterSelect'
 import { Trash2 } from 'lucide-react'
+import { branchBlockers, branchNeverUsed, deactivateBranch, deactivateWarehouse, deleteBranch, deleteWarehouse, liveBranches, warehouseBlockers, warehouseNeverUsed } from '../lib/locations'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV } from '../components/ui'
 import { Btn, Actions } from './common'
@@ -26,7 +28,7 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
   // opening stock can be entered here while the item has no stock movement yet (a new item, or one set up but never stocked)
   const stocked = !!existing && idx.data.movements.some(m => m.sku === existing.sku)
   const [osDate, setOsDate] = useState(today())
-  const blankOs = (): OsLine => ({ wh: prefs.warehouse && prefs.warehouse !== 'all' ? prefs.warehouse : idx.data.warehouses[0]?.id ?? '', qty: '', rate: '', batch: '', expiry: '' })
+  const blankOs = (): OsLine => ({ wh: prefs.warehouse && prefs.warehouse !== 'all' ? prefs.warehouse : firstLiveWarehouse(idx.data)?.id ?? '', qty: '', rate: '', batch: '', expiry: '' })
   const [os, setOs] = useState<OsLine[]>(() => [blankOs()])
   const setOsLine = (i: number, p: Partial<OsLine>) => setOs(ls => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
   const [f, setF] = useState<Item>(existing ?? { sku: '', name: '', barcode: '', uom: 'PCS', category: 'Lighting', group: 'Indoor Lighting', cost: 0, price: 0, reorderLevel: 10 })
@@ -104,7 +106,7 @@ export function ItemForm({ sku, pick }: { sku?: string; pick?: string }) {
         <div className="form-grid"><Field label="Opening date" hint="Your go-live date"><input type="date" value={osDate} onChange={e => setOsDate(e.target.value)} data-testid="item-os-date" /></Field></div>
         <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>Location</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">Rate (AED)</th>{f.batchTracked && <><th>Batch no.</th><th>Expiry</th></>}<th className="num">Value</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
-            <td><select value={l.wh} onChange={e => setOsLine(i, { wh: e.target.value })} aria-label={`Opening location ${i + 1}`} data-testid={`item-os-wh-${i}`}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td>
+            <td><select value={l.wh} onChange={e => setOsLine(i, { wh: e.target.value })} aria-label={`Opening location ${i + 1}`} data-testid={`item-os-wh-${i}`}>{liveWarehouses(idx.data, l.wh).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></td>
             <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
             <td className="num"><input type="number" min={0} step={0.01} value={l.rate} placeholder={f.cost ? String(f.cost) : ''} onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
             {f.batchTracked && <><td><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
@@ -248,11 +250,12 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
 
 export function WarehouseForm({ pick }: { pick?: string }) {
   const { idx, act, closeDrawer, prefs, setPicked } = useApp()
-  const [f, setF] = useState({ code: '', name: '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0].id })
+  const live = liveBranches(idx.data)
+  const [f, setF] = useState({ code: '', name: '', branchId: prefs.branch !== 'all' && live.some(b => b.id === prefs.branch) ? prefs.branch : live[0]?.id ?? '' })
   return (
     <Drawer title="New warehouse" footer={<Actions><Btn variant="primary" onClick={() => { let id = ''; if (act(d => { id = addWarehouse(d, f).id }, `Warehouse ${f.name} created.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create warehouse</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })}>{live.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Warehouse code"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" /></Field>
         <Field label="Warehouse name" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Sharjah Industrial Area Store" /></Field>
       </div>
@@ -269,6 +272,38 @@ export function BranchForm() {
         <Field label="Branch name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" /></Field>
         <Field label="City / emirate"><input value={f.city} onChange={e => setF({ ...f, city: e.target.value })} /></Field>
       </div>
+    </Drawer>
+  )
+}
+/** Deactivate or delete a branch or warehouse. Lists what is stopping it, each with a link to clear it from here. */
+export function LocationAction({ type, id, action }: { type: 'warehouse' | 'branch'; id: string; action: 'deactivate' | 'delete' }) {
+  const { data, act, closeDrawer, openDrawer, user, setPrefs, prefs } = useApp()
+  const loc = type === 'warehouse' ? data.warehouses.find(w => w.id === id) : data.branches.find(b => b.id === id)
+  if (!loc) return <Drawer title="Location not found"><p className="muted">This location was deleted.</p></Drawer>
+  const what = type === 'warehouse' ? 'warehouse' : 'branch'
+  const blockers = action === 'deactivate' ? (type === 'warehouse' ? warehouseBlockers(data, id) : branchBlockers(data, id)) : []
+  const used = action === 'delete' && !(type === 'warehouse' ? warehouseNeverUsed(data, id) : branchNeverUsed(data, id))
+  const lastBranch = type === 'branch' && (action === 'delete' ? data.branches.length <= 1 : data.branches.filter(b => !b.inactive).length <= 1)
+  const ok = !blockers.length && !used && !lastBranch
+  const go = () => {
+    const fn = type === 'warehouse' ? (action === 'delete' ? deleteWarehouse : deactivateWarehouse) : (action === 'delete' ? deleteBranch : deactivateBranch)
+    if (act(d => fn(d, id, user.id), `${loc.name} ${action === 'delete' ? 'deleted' : 'deactivated'}.`)) {
+      // the top-bar location filter no longer points at a location that is gone or inactive
+      if (type === 'warehouse' && prefs.warehouse === id) setPrefs(p => ({ ...p, warehouse: 'all' }))
+      if (type === 'branch' && prefs.branch === id) setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' }))
+      closeDrawer()
+    }
+  }
+  return (
+    <Drawer title={`${action === 'delete' ? 'Delete' : 'Deactivate'} ${what} ${loc.name}`} subtitle={loc.code}
+      footer={<Actions><Btn onClick={closeDrawer}>Cancel</Btn>{ok && <Btn perm={['branches', 'create']} variant={action === 'delete' ? 'danger' : 'primary'} onClick={go} data-testid="loc-confirm">{action === 'delete' ? `Delete ${what}` : `Deactivate ${what}`}</Btn>}</Actions>}>
+      {action === 'deactivate' && <p>A deactivated {what} stays on its old documents and in every report, but it is no longer offered on new documents. You can reactivate it at any time.</p>}
+      {action === 'delete' && <p>Nothing refers to this {what}, so it can be deleted for good. This can't be undone.</p>}
+      {lastBranch && <p className="small" data-testid="loc-last">This is your only {action === 'delete' ? '' : 'active '}branch. Keep at least one.</p>}
+      {used && <p className="small" data-testid="loc-used">This {what} has been used on documents, so it can't be deleted. Deactivate it instead.</p>}
+      {blockers.length > 0 && <Section title="Clear these first">
+        <ul className="grp-list" data-testid="loc-blockers">{blockers.map((b, i) => <li key={i}>{b.open ? <button className="link" onClick={() => openDrawer(b.open as never)}>{b.label}</button> : b.label}</li>)}</ul>
+      </Section>}
     </Drawer>
   )
 }

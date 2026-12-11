@@ -8,6 +8,7 @@ import { balance, invoiceBalance, createEnquiry, quoteEnquiry, createPO, Posting
 import { projectSummary } from './projects'
 import { industriesOf, type IndustryId } from './industry'
 import { addDays, daysBetween, fmtAED, round2, today } from './util'
+import { firstLiveWarehouse } from './locations'
 
 /* ---------------- demand forecast and reorder ---------------- */
 /** Weekly issues for the last 12 weeks, a trend-adjusted forecast for the next 4, and what to order. */
@@ -149,7 +150,7 @@ export function ask(idx: Index, q: string, on = today()): Answer {
     const r = repeatLines(d, c.id, on)
     if (!r.lines.length) return { text: `${c.name} has bought nothing in the last 90 days, so there is nothing to repeat. Start the quotation from an enquiry.`, go: { module: 'sales', page: 'enquiries' } }
     const net = r.lines.reduce((t, l) => t + l.qty * l.price, 0)
-    return { text: `Draft quotation for ${c.name} with what they bought ${r.basis} at the prices they paid: ${r.lines.map(l => `${l.qty} × ${l.sku} @ ${l.price}`).join(', ')}. Net ${fmtAED(net)}. It stays a draft until you send it.`, action: { label: 'Create the draft quotation', kind: 'quote', customerId: c.id, wh: d.warehouses[0].id, lines: r.lines } }
+    return { text: `Draft quotation for ${c.name} with what they bought ${r.basis} at the prices they paid: ${r.lines.map(l => `${l.qty} × ${l.sku} @ ${l.price}`).join(', ')}. Net ${fmtAED(net)}. It stays a draft until you send it.`, action: { label: 'Create the draft quotation', kind: 'quote', customerId: c.id, wh: (firstLiveWarehouse(d) ?? d.warehouses[0]).id, lines: r.lines } }
   }
   if (/(order|reorder|restock|raise|create|make).*(low stock|purchase order|\bpos?\b|reorder|restock|running low)|reorder/.test(s) && inds.some(i => i !== 'services')) {
     const from = s.match(/from\s+(.+)$/)
@@ -159,7 +160,7 @@ export function ask(idx: Index, q: string, on = today()): Answer {
     if (!need.length) return { text: sup ? `Nothing from ${sup.name} needs ordering: stock covers the next four weeks.` : 'Stock covers the next four weeks of demand. Nothing to order.' }
     const groups = [...new Set(need.map(n => n.supplierId))].map(id => ({ supplierId: id, lines: need.filter(n => n.supplierId === id).map(n => ({ sku: n.sku, qty: n.qty, price: n.price })) }))
     const val = need.reduce((t, n) => t + n.qty * n.price, 0)
-    return { text: `Reorder from the demand forecast: ${groups.map(g => `${d.suppliers.find(x => x.id === g.supplierId)?.name}: ${g.lines.map(l => `${l.qty} × ${l.sku}`).join(', ')}`).join('; ')}. About ${fmtAED(val)} at the last prices paid, into ${d.warehouses[0].name}.`, action: { label: groups.length > 1 ? `Raise ${groups.length} purchase orders` : 'Raise the purchase order', kind: 'po', wh: d.warehouses[0].id, lines: need.map(n => ({ sku: n.sku, qty: n.qty, price: n.price })), groups: groups.map(g => ({ supplierId: g.supplierId, lines: g.lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.price })) })) } }
+    return { text: `Reorder from the demand forecast: ${groups.map(g => `${d.suppliers.find(x => x.id === g.supplierId)?.name}: ${g.lines.map(l => `${l.qty} × ${l.sku}`).join(', ')}`).join('; ')}. About ${fmtAED(val)} at the last prices paid, into ${(firstLiveWarehouse(d) ?? d.warehouses[0]).name}.`, action: { label: groups.length > 1 ? `Raise ${groups.length} purchase orders` : 'Raise the purchase order', kind: 'po', wh: (firstLiveWarehouse(d) ?? d.warehouses[0]).id, lines: need.map(n => ({ sku: n.sku, qty: n.qty, price: n.price })), groups: groups.map(g => ({ supplierId: g.supplierId, lines: g.lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.price })) })) } }
   }
   if (/(who|which).*(owe|overdue|late)|overdue|receivable/.test(s)) {
     const r = paymentRisk(d, on).filter(x => x.owed > 0).slice(0, 3)

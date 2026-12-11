@@ -2,7 +2,7 @@
    material request → (approve) → stock transfer from a branch with free stock, or RFQ to suppliers
    → compare supplier quotes → award → purchase order → goods receipt → bill (three-way match) → purchase return / debit note. */
 import type { Data, MaterialRequest, RFQ, PurchaseReturn, AppUser, Bill } from './types'
-import { PostingError, nextNo, balance, reservedQty, createTransfer, post, VAT_RATE } from './engine'
+import { PostingError, assertLiveWh, nextNo, balance, reservedQty, createTransfer, post, VAT_RATE } from './engine'
 import { audit, createPOWithApproval, rulesOf } from './approvals'
 import { approvalsOn } from './industry'
 import { billBalance } from './accounting'
@@ -15,6 +15,7 @@ const supName = (d: Data, id: string) => d.suppliers.find(s => s.id === id)?.nam
 /* ---------------- material requests ---------------- */
 export function createMR(d: Data, p: { wh: string; neededBy: string; purpose: string; lines: { sku: string; qty: number }[]; date?: string }, userId: string): MaterialRequest {
   if (!d.warehouses.find(w => w.id === p.wh)) fail('Choose the warehouse that needs the items.')
+  assertLiveWh(d, p.wh)
   const lines = p.lines.filter(l => l.sku && l.qty > 0)
   if (!lines.length) fail('Add at least one item with a quantity above zero.')
   const seen = new Set<string>()
@@ -113,6 +114,7 @@ export function mrToRFQ(d: Data, mrId: string, supplierIds: string[], userId: st
 export function createRFQ(d: Data, p: { wh: string; lines: { sku: string; qty: number }[]; supplierIds: string[]; dueDate?: string; mrId?: string; date?: string }, userId: string): RFQ {
   const sups = [...new Set(p.supplierIds)].filter(id => d.suppliers.some(s => s.id === id))
   if (sups.length < 2) fail('Invite at least two suppliers so their prices can be compared.')
+  assertLiveWh(d, p.wh)
   const lines = p.lines.filter(l => l.sku && l.qty > 0)
   if (!lines.length) fail('Add at least one item.')
   const date = p.date ?? today()

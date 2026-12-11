@@ -8,6 +8,7 @@ import { ForeignPanel } from './Fx'
 import { fmtFx } from '../lib/currency'
 import { ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer } from 'lucide-react'
 import { useApp, useScope, defaultFilters } from '../lib/store'
+import { firstLiveWarehouse, isLiveWarehouse, liveWarehouses } from '../lib/locations'
 import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, deliveredQty, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
@@ -63,7 +64,7 @@ const WhSelect = ({ value, onChange, label, exclude, testid }: { value: string; 
     <Field label={label}>
       <MasterSelect kind="warehouse" value={value} onChange={onChange} testid={testid}>
         <option value="">Choose warehouse…</option>
-        {idx.data.branches.map(b => <optgroup key={b.id} label={b.name}>{idx.data.warehouses.filter(w => w.branchId === b.id && w.id !== exclude).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}
+        {idx.data.branches.filter(b => !b.inactive || b.id === idx.whs.get(value)?.branchId).map(b => <optgroup key={b.id} label={b.name}>{liveWarehouses(idx.data, value).filter(w => w.branchId === b.id && w.id !== exclude).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}
       </MasterSelect>
     </Field>
   )
@@ -417,7 +418,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
   const [customerId, setCust] = useState(preCust ?? '')
   const [salesmanId, setSalesman] = useState(preCust ? salesmanForCustomer(d, preCust) ?? '' : '')
   const [invDate, setInvDate] = useState(today())
-  const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : d.warehouses.find(w => prefs.branch === 'all' || w.branchId === prefs.branch)?.id ?? '')
+  const [wh, setWh] = useState(prefs.warehouse !== 'all' && isLiveWarehouse(d, prefs.warehouse) ? prefs.warehouse : firstLiveWarehouse(d, w => prefs.branch === 'all' || w.branchId === prefs.branch)?.id ?? '')
   const [lines, setLines] = useState<EditLine[]>([])
   const [discount, setDiscount] = useState('')
   const pickCustomer = (v: string) => { setCust(v); setSalesman(salesmanForCustomer(d, v) ?? '') }
@@ -488,7 +489,7 @@ export function SONew({ direct, customerId: preCust }: { direct?: boolean; custo
             <dl>
               <dt>Number</dt><dd>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></dd>
               {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
-              <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from"><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect></dd>
+              <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from"><option value="">Choose warehouse…</option>{d.branches.filter(b => !b.inactive || b.id === idx.whs.get(wh)?.branchId).map(b => <optgroup key={b.id} label={b.name}>{liveWarehouses(d, wh).filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect></dd>
               <dt>Salesman</dt><dd><select value={salesmanId} onChange={e => setSalesman(e.target.value)} data-testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">Not tagged</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name} · {s.area}</option>)}</select></dd>
             </dl>
           </div>

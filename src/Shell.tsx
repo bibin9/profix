@@ -311,11 +311,11 @@ export function Topbar({ onMenu }: { onMenu?: () => void } = {}) {
       <div className="ctx" aria-label="Active location">
         <label className="ctx-sel"><span>{t('Branch')}</span>
           <select value={prefs.branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))} data-testid="branch-select">
-            {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}{b.inactive ? ` (${t('inactive')})` : ''}</option>)}
           </select></label>
         <label className="ctx-sel"><span>{t('Warehouse')}</span>
           <select value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))} data-testid="warehouse-select">
-            <option value="all">{t('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+            <option value="all">{t('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}{w.inactive ? ` (${t('inactive')})` : ''}</option>)}
           </select></label>
       </div>
       <GlobalSearch />

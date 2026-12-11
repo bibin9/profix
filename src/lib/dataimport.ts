@@ -12,6 +12,7 @@ import { ACC } from './accounting'
 import { CURRENCIES } from './currency'
 import { addUnit, simpleUnits } from './units'
 import { addDays, round2, round4, today, uid } from './util'
+import { firstLiveWarehouse } from './locations'
 
 export type ImportKind = 'items' | 'opening-stock' | 'customers' | 'suppliers' | 'employees' | 'accounts' | 'ledger-balances'
 export interface ImportCol { key: string; label: string; required?: boolean; hint: string; example: string; aliases?: string[] }
@@ -211,7 +212,7 @@ export interface ImportOptions {
 /** The go-live date suggested: the one already used for opening balances or stock, unless the books are closed through it. */
 export const defaultOptions = (d: Data): ImportOptions => {
   const used = d.openingBatches?.[0]?.date ?? d.openings[0]?.date
-  return { mode: 'upsert', date: used && !(d.company.lockDate && used <= d.company.lockDate) ? used : today(), wh: d.warehouses[0]?.id ?? '' }
+  return { mode: 'upsert', date: used && !(d.company.lockDate && used <= d.company.lockDate) ? used : today(), wh: firstLiveWarehouse(d)?.id ?? '' }
 }
 /** Why figures cannot be posted on this date, if they cannot. */
 export const dateProblem = (d: Data, date: string) => !date ? 'Choose the go-live date.' : d.company.lockDate && date <= d.company.lockDate ? `The books are closed through ${d.company.lockDate}: choose a go-live date after that, or ask Finance to reopen the period.` : ''

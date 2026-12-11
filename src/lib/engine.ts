@@ -14,6 +14,11 @@ export let VAT_RATE = 0.05
 export function setVatRate(r: number) { VAT_RATE = r }
 export class PostingError extends Error {}
 export const fail = (msg: string): never => { throw new PostingError(msg) }
+/** New documents can't use a deactivated warehouse, or one in a deactivated branch. */
+export function assertLiveWh(d: Data, id: string | undefined) {
+  const w = id ? d.warehouses.find(x => x.id === id) : undefined
+  if (w && (w.inactive || d.branches.find(b => b.id === w.branchId)?.inactive)) fail(`${w.name} is inactive. Choose another warehouse.`)
+}
 
 /* ---------------- numbering & low-level posting ---------------- */
 /** A filed VAT return locks its period: nothing new can be dated inside it. */
@@ -71,7 +76,7 @@ export function createTransfer(d: Data, p: { fromWh: string; toWh: string; lines
   dRef = d
   if (!p.fromWh || !p.toWh) fail('Choose both a source and a destination warehouse.')
   if (p.fromWh === p.toWh) fail('Source and destination must be different warehouses.')
-  whName(d, p.fromWh); whName(d, p.toWh)
+  whName(d, p.fromWh); whName(d, p.toWh); assertLiveWh(d, p.fromWh); assertLiveWh(d, p.toWh)
   const lines = cleanLines(p.lines)
   const t: Transfer = {
     id: uid('trf'), no: nextNo(d, 'TRF'), date: p.date ?? today(), fromWh: p.fromWh, toWh: p.toWh,
@@ -129,7 +134,7 @@ export function receiveTransfer(d: Data, id: string, lines: DocLine[], date = to
 export function createPO(d: Data, p: { supplierId: string; wh: string; lines: ({ sku: string; qty: number; cost: number } & LineUnit)[]; date?: string; expected?: string; note?: string }): PurchaseOrder {
   dRef = d
   if (!d.suppliers.find(s => s.id === p.supplierId)) fail('Choose a supplier.')
-  whName(d, p.wh)
+  whName(d, p.wh); assertLiveWh(d, p.wh)
   const lines = cleanLines(p.lines)
   for (const l of lines) if (!(l.cost > 0)) fail(`Enter a unit cost for ${l.sku}.`)
   const date = p.date ?? today()
@@ -200,7 +205,7 @@ export function customerExposure(d: Data, customerId: string, excludeSo?: string
 export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string; discount?: number }): SalesOrder {
   dRef = d
   const cust = d.customers.find(c => c.id === p.customerId) ?? fail('Choose a customer.')
-  whName(d, p.wh)
+  whName(d, p.wh); assertLiveWh(d, p.wh)
   const ctl = controlsOf(d)
   let lines = cleanLines(p.lines)
   for (const l of lines) if (!((l.list ?? l.price) > 0)) fail(`Enter a selling price for ${l.sku}.`)
@@ -528,6 +533,7 @@ export const dealValue = (d: Deal) => (d.lines.length ? round2(d.lines.reduce((s
 export function createDeal(d: Data, p: { title: string; customerId: string; owner: string; stage?: DealStage; expectedClose: string; wh: string; lines: { sku: string; qty: number; price: number }[]; date?: string; amount?: number; source?: string; leadId?: string; contactId?: string; nextStep?: string }): Deal {
   dRef = d
   if (!p.title.trim()) fail('Give the deal a short title.')
+  assertLiveWh(d, p.wh)
   if (!d.customers.find(c => c.id === p.customerId)) fail('Choose a customer or lead.')
   whName(d, p.wh)
   // a deal may start with just an estimated amount; item lines can be added when it is quoted
@@ -569,6 +575,7 @@ export function createEnquiry(d: Data, p: { customerId: string; source: EnquiryS
   dRef = d
   if (!d.customers.find(c => c.id === p.customerId)) fail('Choose a customer or lead.')
   if (!p.subject.trim()) fail('Say briefly what the customer is asking for.')
+  assertLiveWh(d, p.wh)
   whName(d, p.wh)
   const lines = cleanLines(p.lines)
   const e: Enquiry = { id: uid('enq'), no: nextNo(d, 'ENQ'), date: p.date ?? today(), customerId: p.customerId, source: p.source, subject: p.subject.trim(), owner: p.owner || 'Unassigned', wh: p.wh,

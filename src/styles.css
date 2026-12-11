@@ -343,6 +343,8 @@ html.presentation .tf input, html.presentation .tf select { font-size: 16px; min
 .branch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
 .wh-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
 .wh-row:last-child { border-bottom: 0; }
+.loc-inactive b, .loc-inactive h3 { color: var(--muted, #8a94a6); }
+.wh-row.loc-inactive { opacity: .75; }
 .pipeline { display: flex; gap: 10px; margin-bottom: 14px; }
 .pipe { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; display: flex; justify-content: space-between; }
 .pipe b { font-size: 1.3em; }

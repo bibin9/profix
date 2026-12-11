@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { liveBranches } from '../lib/locations'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Actions } from './common'
 import { History } from '../components/Approvals'
@@ -55,7 +56,7 @@ export function AssetNew() {
         <Field label="Name"><input value={f.name} onChange={set('name')} placeholder="Forklift, laptop, delivery van…" data-testid="asset-name" /></Field>
         <Field label="Category"><select value={f.category} onChange={set('category')}>{['Equipment', 'Warehouse equipment', 'Vehicles', 'Furniture', 'IT equipment', 'Buildings'].map(c => <option key={c}>{c}</option>)}</select></Field>
         <Field label="Account"><select value={f.account} onChange={set('account')}>{fixed.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
-        <Field label="Cost centre"><select value={f.branchId} onChange={set('branchId')}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label="Cost centre"><select value={f.branchId} onChange={set('branchId')}>{liveBranches(idx.data, f.branchId).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Bought on"><input type="date" value={f.purchaseDate} onChange={set('purchaseDate')} /></Field>
         <Field label="Cost (AED)"><input type="number" min={0} value={f.cost} onChange={set('cost')} data-testid="asset-cost-in" /></Field>
         <Field label="Useful life (months)"><input type="number" min={1} value={f.lifeMonths} onChange={set('lifeMonths')} data-testid="asset-life" /></Field>

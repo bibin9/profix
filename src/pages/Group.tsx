@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, Building, ArrowRightLeft, Download, Building2, TrendingUp, Scissors, Scale } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { liveBranches } from '../lib/locations'
 import { PostingError, addBranch } from '../lib/engine'
 import { journalFor } from '../lib/accounting'
 import { fiscalYear } from '../lib/tax'
@@ -70,7 +71,7 @@ export function GroupPage() {
           <Field label="Legal name"><input value={nc.legalName} onChange={e => setNc({ ...nc, legalName: e.target.value })} placeholder="As on the trade licence" /></Field>
           <Field label="Country" hint="Its country pack sets the tax number, VAT and currency"><select value={nc.country} onChange={e => setNc({ ...nc, country: e.target.value as CountryId })} data-testid="grpf-country">{COUNTRY_PACKS.filter(x => x.id !== 'other').map(x => <option key={x.id} value={x.id}>{x.flag} {x.name} ({x.currency})</option>)}</select></Field>
           {(() => { const pk = COUNTRY_PACKS.find(x => x.id === nc.country)!; return <Field label={pk.tax.idLabel} hint={pk.tax.idHint}><input value={nc.trn} onChange={e => setNc({ ...nc, trn: e.target.value })} inputMode="numeric" data-testid="grpf-trn" /></Field> })()}
-          <Field label="Takes over branch"><select value={nc.branch} onChange={e => setNc({ ...nc, branch: e.target.value })} data-testid="grpf-branch"><option value="">None yet</option><option value="__new">New branch in {CAPITAL[nc.country] ?? 'its city'}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Takes over branch"><select value={nc.branch} onChange={e => setNc({ ...nc, branch: e.target.value })} data-testid="grpf-branch"><option value="">None yet</option><option value="__new">New branch in {CAPITAL[nc.country] ?? 'its city'}</option>{liveBranches(d, nc.branch).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={addCo} data-testid="grpf-save">Add company</Btn><Btn onClick={() => setNc(null)}>Cancel</Btn></div>
       </Section>}
@@ -86,7 +87,7 @@ export function GroupPage() {
             return <p className="small muted" data-testid={`grp-local-${e.id}`}>In {inc.currency} at {inc.rate ? `1 ${inc.currency} = AED ${inc.rate}` : 'no rate set'}: income <b>{fmtFx(inc.amount, inc.currency)}</b>, net profit <b>{fmtFx(pr.amount, pr.currency)}</b></p> })()}
           {canPost && list.length > 1 && <label className="small inline-form">Move a branch here
             <select value="" onChange={ev => ev.target.value && act(dd => moveBranch(dd, ev.target.value, e.id, user.id), 'Branch moved.')} aria-label={`Move a branch to ${e.name}`}>
-              <option value="">Choose…</option>{d.branches.filter(b => !e.branches.includes(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+              <option value="">Choose…</option>{liveBranches(d).filter(b => !e.branches.includes(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
         </Section>)}
       </div>
 
