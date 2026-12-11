@@ -1,6 +1,7 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  "Record a supplier invoice. VAT is added by each line's tax code.": 'سجّل فاتورة المورد. تُضاف ضريبة القيمة المضافة حسب رمز الضريبة لكل سطر.',
   'Every invoice is paid, so nobody owes you money right now.': 'كل الفواتير مدفوعة، فلا أحد مدين لك بمال الآن.',
   'Nothing to show here yet. This fills in as you post.': 'لا يوجد ما يُعرض هنا بعد. يمتلئ هذا مع تسجيل المعاملات.',
   'units': 'وحدة',

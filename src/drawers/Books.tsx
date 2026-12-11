@@ -19,6 +19,8 @@ import { releaseHold } from '../lib/buying'
 import { ShieldAlert } from 'lucide-react'
 import { History } from '../components/Approvals'
 import { VAT_RATE } from '../lib/engine'
+import { t } from '../lib/i18n'
+import { billLinesNet } from '../lib/payDue'
 
 const banks = (accounts: { code: string; name: string; bank?: boolean }[]) => accounts.filter(a => a.bank)
 
@@ -107,6 +109,9 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
   const poDoc = idx.data.pos.find(p => p.id === po)
   const returnedOff = round2(idx.data.purchaseReturns.filter(r => r.poId === po && r.mode === 'before-bill' && !r.billId).reduce((s, r) => s + r.net, 0))
   const poNet = round2(open.reduce((s, r) => s + r.lines.reduce((t, l) => t + l.qty * (poDoc?.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0), 0))
+  // UAT 11 Dec: on the server the total at the top follows the lines as they are changed here (a part quantity, the
+  // supplier's price, items not on the order), not the order's cost of what was received
+  const billNet = server && mode === 'po' && poLines ? billLinesNet(poLines.map(l => ({ qty: billQ(l), price: billP(l) })), bextra) : poNet
   // server, PO bill: charges from other suppliers for the same goods (freight, customs, clearing), each its own supplier's bill
   const [charges, setCharges] = useState<LandedChargeIn[]>([])
   const [spreadBy, setSpreadBy] = useState<'value' | 'qty'>('value')
@@ -133,7 +138,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
     if (ok) openDrawer({ kind: 'bill', id }, true)
   }
   return (
-    <Drawer xwide title="New purchase bill" subtitle="Record a supplier invoice. VAT at 5% is added automatically (demo)." footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
+    <Drawer xwide title="New purchase bill" subtitle={t(server ? "Record a supplier invoice. VAT is added by each line's tax code." : 'Record a supplier invoice. VAT at 5% is added automatically (demo).')} footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}><button className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>Match a purchase order</button><button className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>Expense (no PO)</button>{server && <button className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">Items (no PO)</button>}</div>
       <div className="form-grid">
         {mode === 'items' ? <>
@@ -153,7 +158,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. Cash purchase from the market" /></Field>
         </> : mode === 'po' ? <>
           <Field label="Purchase order" required={server} wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length && <option value="">No unbilled receipts</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {unbilledReceipts(idx.data, p.id).length} receipt(s)</option>)}</select></Field>
-          <div className="field-wide muted small">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(poNet)}, VAT {fmtAED(round2(poNet * VAT_RATE))}, total <b>{fmtAED(round2(poNet * (1 + VAT_RATE)))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
+          <div className="field-wide muted small" data-testid="bill-po-total">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(billNet)}, VAT {fmtAED(round2(billNet * VAT_RATE))}, total <b>{fmtAED(round2(billNet * (1 + VAT_RATE)))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           {server && poLines && poLines.length > 0 && <div className="field-wide" data-testid="bill-po-lines">
             <table className="dt"><thead><tr><th>Item</th><th className="num">Received, not billed</th><th className="num">Bill now</th><th className="num">Unit price</th><th className="num">Amount</th><th /></tr></thead>
               <tbody>{poLines.map(l => <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.toBill}</td>
@@ -167,8 +172,8 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           </div>}
           {server && (() => { const loose = (idx.data.grns ?? []).filter(g => (!supplierId || g.supplierId === supplierId) && g.lines.some(l => l.poLineNo === null && l.toBill > 0))
             return loose.length > 0 && <div className="field-wide small" data-testid="bill-grn-links">Goods received without an order are billed from their receipt: {loose.slice(0, 8).map((g, i) => <span key={g.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'grn', id: g.id })}>{g.no}</button></span>)}.</div> })()}
-          {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2(poNet * (1 + VAT_RATE) / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
-          <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(round2((poNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
+          {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2(billNet * (1 + VAT_RATE) / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
+          <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(round2((billNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
           {server && <div className="field-wide" data-testid="bill-charges">
             <div className="field-label">Other suppliers' charges for these goods <span className="muted small">(freight, customs duty, clearing)</span></div>
             {charges.length > 0 && <>
