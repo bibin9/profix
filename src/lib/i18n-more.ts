@@ -2861,4 +2861,8 @@ export const MORE_AR: Record<string, string> = {
   'from the first money in or out': 'من أول مبلغ دخل أو خرج',
   'Currency is {cc} and the VAT rate is {pct}%. VAT returns, corporate tax and post-dated cheques are under Finance.': 'العملة {cc} ونسبة ضريبة القيمة المضافة {pct}%. إقرارات ضريبة القيمة المضافة وضريبة الشركات والشيكات المؤجلة في قسم المالية.',
   'e.g. Bank name and branch\ne.g. Account name\ne.g. IBAN AE07 0331 … · SWIFT code': 'مثال: اسم البنك والفرع\nمثال: اسم الحساب\nمثال: IBAN AE07 0331 … · رمز SWIFT',
+  // round 3 (UAT retest): the new transfer form and the Home charts
+  'Not enough stock in {wh}: {lines}. Lower the quantity or choose another source warehouse to dispatch; you can still save a draft.': 'لا يوجد مخزون كافٍ في {wh}: {lines}. خفّض الكمية أو اختر مستودع مصدر آخر للإرسال؛ ما زال بإمكانك حفظ مسودة.',
+  '{sku} needs {qty}, {avail} available': '{sku} يحتاج {qty}، المتاح {avail}',
+  '{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.': '{sku} خدمة أو صنف غير مخزني: لا يكون في مستودع، لذا لا يمكن تحويله.',
 }

@@ -35,8 +35,12 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 const MIX = '__mix__'
 /** Line entry with barcode/SKU scanning. Keyboard-style scanners type the code and press Enter. A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt, pick, pickRefused }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
+  /** Only these items can be added, from the picker or by scanning (a transfer takes stock items only: round 3). */
+  pick?: (it: Item) => boolean
+  /** What the scanner says when it finds an item that pick leaves out. */
+  pickRefused?: (it: Item) => string
   /** Show a discount % column and the net line value (sales documents). */
   withDisc?: boolean
   info?: (sku: string, qty: number) => React.ReactNode
@@ -68,6 +72,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   const scan = () => {
     const hit = findByCode(idx.data.items, code)
     if (!hit) { toast('err', `No item found for “${code}”. Try a barcode such as 100002 or a SKU such as LED-12.`); return }
+    if (pick && !pick(hit.it)) { toast('err', pickRefused?.(hit.it) ?? `${hit.it.sku} cannot be added here.`); return }
     add(hit.it, hit.uom === hit.it.uom ? undefined : hit.uom); setCode('')
   }
   const setLine = (i: number, patch: Partial<EditLine>) => onChange(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)))
@@ -78,7 +83,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
           <input value={code} onChange={e => setCode(e.target.value)} placeholder={tr('Scan or type barcode / SKU, then Enter')} aria-label={tr('Scan or type barcode or SKU')}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} data-testid="scan-input" /></label>
         <MasterSelect kind="item" value="" aria-label={tr('Add item')} onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
-          <option value="">{tr('Add item…')}</option>{idx.data.items.map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}</option> })}
+          <option value="">{tr('Add item…')}</option>{(pick ? idx.data.items.filter(pick) : idx.data.items).map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}</option> })}
         </MasterSelect>
       </div>
       <table className="dt line-table line-cards">

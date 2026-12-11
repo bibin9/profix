@@ -33,3 +33,12 @@ export function ageingBoth(idx: Index, asOf: string, s: BranchScope): Ageing {
   return { rows, receivable, payable, recOverdue: round2(receivable - rows[0].receivable), payOverdue: round2(payable - rows[0].payable) }
 }
 
+/** Round 3: two series side by side where one is under 5% of the other (receivables 10.2K, payables 89): the small one is
+ *  a sliver on the same honest axis, so each bar is labelled with its value and a bar above zero is drawn at least
+ *  MIN_BAR_PX high. A zero stays zero. */
+export const MIN_BAR_PX = 3
+export function lopsided(a: number, b: number, ratio = 0.05): boolean {
+  const lo = Math.min(Math.abs(a), Math.abs(b)), hi = Math.max(Math.abs(a), Math.abs(b))
+  return lo > 0.004 && lo < hi * ratio
+}
+export const minBarPx = (value: number, on: boolean) => (on && Math.abs(value) > 0.004 ? MIN_BAR_PX : 0)

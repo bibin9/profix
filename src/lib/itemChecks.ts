@@ -74,3 +74,6 @@ export const isStockItem = (it?: { kind?: string } | null) => !!it && !it.kind
 export function itemRequired(f: { sku: string; name: string; uom: string; category: string; kind?: string }): [string, string][] {
   return [['SKU', f.sku], ['Item name', f.name], ['Stock unit', f.uom], ...(f.kind ? [] : [['Stock category', f.category] as [string, string]])]
 }
+/** Round 3 (UAT retest): the items a stock transfer's item picker and scanner offer: stock items only, since a service or
+ *  non-stock item is never in a warehouse to move (the same test that hides Transfer on its panel). */
+export const transferable = (it?: { kind?: string } | null) => isStockItem(it)
