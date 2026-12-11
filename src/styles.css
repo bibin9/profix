@@ -3218,4 +3218,55 @@ html.dark .sb-mobile .logo .wordmark, html.dark .mob-logo .wordmark {
   .drawer-foot:has(.foot-reason) .drawer-foot-row, .drawer-foot .drawer-actions:has(> .foot-reason) { flex-wrap: wrap; flex: 1 1 100%; max-width: 100%; }
   .drawer-foot .drawer-actions > .foot-reason { order: -2; white-space: normal; overflow-wrap: anywhere; }
   .drawer-foot .drawer-actions:has(> .foot-reason) .btn { max-width: 100%; white-space: normal; }
+
+/* ---------- round 3: the 360 view on a customer's or supplier's panel ---------- */
+.p360 { margin-bottom: 24px; }
+.p360-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.p360-part { min-width: 0; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.p360-part h4 { margin: 0; font-size: .82em; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+.p360-part p { margin: 0; }
+.p360-owed { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.p360-big { font-size: 1.35em; font-weight: 700; color: var(--text); }
+button.p360-big { color: var(--teal-2); }
+.p360-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line-2); }
+.p360-seg { display: block; height: 100%; min-width: 3px; }
+.p360-seg.b0, .p360-chip.b0 i { background: var(--blue); }
+.p360-seg.b1, .p360-chip.b1 i { background: var(--amber); opacity: .55; }
+.p360-seg.b2, .p360-chip.b2 i { background: var(--amber); }
+.p360-seg.b3, .p360-chip.b3 i { background: var(--red); opacity: .6; }
+.p360-seg.b4, .p360-chip.b4 i { background: var(--red); }
+.p360-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.p360-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: .82em; cursor: pointer; min-height: 30px; }
+.p360-chip i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.p360-chip span { color: var(--text-2); }
+.p360-chip:hover:not(:disabled) { border-color: var(--line-strong); }
+.p360-chip:disabled { cursor: default; opacity: .55; }
+.p360-pay { font-size: .92em; }
+.p360-docs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.p360-docs li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: 'no amt st next' 'meta meta meta meta'; align-items: center; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--line-2); }
+.p360-docs li:last-child { border-bottom: 0; }
+.p360-doc-no { grid-area: no; justify-self: start; text-align: start; }
+.p360-docs li > .muted { grid-area: meta; }
+.p360-doc-amt { grid-area: amt; font-weight: 600; white-space: nowrap; }
+.p360-docs li > .badge { grid-area: st; }
+.p360-next, .p360-next-none { grid-area: next; }
+.p360-next.btn-sm { padding: 3px 9px; white-space: nowrap; }
+.p360-chart { height: 130px; min-height: 0; }
+.p360-tip { background: var(--fc-tip, #111B32); color: #fff; border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+.p360-top ol { margin: 4px 0 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 3px; font-size: .9em; }
+.p360-top li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.p360-top-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; flex: 1 1 120px; text-align: start; }
+.p360-meter { height: 10px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
+.p360-meter span { display: block; height: 100%; border-radius: 999px; background: var(--teal); }
+.p360-meter.warn span { background: var(--amber); }
+.p360-meter.danger span { background: var(--red); }
+.p360-warn { color: var(--amber); }
+.p360-last { margin-top: auto !important; padding-top: 4px; color: var(--text-2); }
+html.dark .p360-part { background: var(--surface-2); border-color: var(--line); }
+html.dark .p360-tip { color: #E6ECF6; }
+@media (max-width: 760px) {
+  .p360-grid { grid-template-columns: 1fr; gap: 10px; }
+  .p360-part { padding: 10px 12px; }
+  .p360-docs li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'no amt' 'meta st' 'next next'; }
+  .p360-next.btn-sm { justify-self: start; }
 }

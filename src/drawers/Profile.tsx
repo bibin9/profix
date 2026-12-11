@@ -14,6 +14,8 @@ import { printHtml } from '../lib/printDoc'
 import { Pager } from '../components/Pager'
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
+import { Party360 } from './Party360'
+import { rowKey } from '../lib/party360'
 
 /**
  * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
@@ -29,6 +31,8 @@ export function ProfileView({ of }: { of: ProfileOf }) {
   const { idx, openDrawer, can, toast } = useApp()
   const d = idx.data
   const [filter, setFilter] = useState<string>('All')
+  // round 3: the 360 view narrows the Transactions list to the documents behind a figure (open documents, an age band, a month)
+  const [only, setOnly] = useState<{ label: string; keys: Set<string> } | null>(null)
   const [pg, setPg] = useState(0)
   const [pgSize, setPgSize] = useState(25)
   const yearStart = `${today().slice(0, 4)}-01-01`
@@ -103,7 +107,8 @@ export function ProfileView({ of }: { of: ProfileOf }) {
   }
   rows.sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
   const kinds = ['All', ...new Set(rows.map(r => r.kind))]
-  const matching = rows.filter(r => filter === 'All' || r.kind === filter)
+  const matching = only ? rows.filter(r => only.keys.has(rowKey(r.kind, r.no))) : rows.filter(r => filter === 'All' || r.kind === filter)
+  const showOnly = (label: string, keys: Set<string>) => { setOnly({ label, keys }); setPg(0); requestAnimationFrame(() => document.getElementById('profile-tx')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }
   // pages of 25, like every other grid; Print and PDF take every matching row
   const pageRows = matching.slice(pg * pgSize, pg * pgSize + (pgSize || matching.length))
   const shown = matching
@@ -134,11 +139,12 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       <div className="profile" data-testid="profile">
         {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = d[of.type].find(x => x.id === of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}
         <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
+        {(of.type === 'customers' || of.type === 'suppliers') && <Party360 side={of.type} id={of.id} rows={rows} onFilter={showOnly} />}
         <div className="profile-grid">
           <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{tx(v)}</Iso></dd></div>)}</dl></Section>
           {bank.length > 0 && <Section title="Bank details"><dl className="profile-facts" data-testid="party-bank-view">{bank.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{v}</Iso></dd></div>)}</dl></Section>}
-          <Section title={`Transactions (${rows.length})`} actions={<select value={filter} onChange={e => { setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}</select>}>
-            <table className="dt" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{isItem ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>
+          <Section title={`Transactions (${rows.length})`} actions={<select value={only ? `\u0001${only.label}` : filter} onChange={e => { setOnly(null); if (!e.target.value.startsWith('\u0001')) setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}{only && <option value={`\u0001${only.label}`}>{only.label}</option>}</select>}>
+            <table className="dt" id="profile-tx" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{isItem ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>
               <tbody>{pageRows.length ? pageRows.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
                 <td>{fmtDate(r.date)}</td><td>{r.kind}</td><td className="link">{r.no}</td>
                 {isItem ? <><td>{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>
