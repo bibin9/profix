@@ -364,6 +364,17 @@ export function vatPeriods(asOf: string, n = 4) {
 
 /* ---------------- AP: bills and supplier payments ---------------- */
 export const billBalance = (b: Bill) => round2(b.total - b.paid - (b.credits ?? 0))
+/**
+ * A bill's status in the payables list and on its panel (UAT 11 Dec, 5e): a bill with part of it paid (or set off by a debit
+ * note) says Partly paid, as an invoice does, not Open; past its due date, Partly paid, overdue. A bill nobody has paid stays
+ * Open (or Overdue); one with nothing left to pay is Paid.
+ */
+export function billStatus(b: Pick<Bill, 'total' | 'paid' | 'credits' | 'dueDate'>, on: string): 'Paid' | 'Partly paid' | 'Partly paid, overdue' | 'Overdue' | 'Open' {
+  const bal = round2(b.total - b.paid - (b.credits ?? 0))
+  if (bal <= 0) return 'Paid'
+  if (b.paid > 0.004 || (b.credits ?? 0) > 0.004) return b.dueDate < on ? 'Partly paid, overdue' : 'Partly paid'
+  return b.dueDate < on ? 'Overdue' : 'Open'
+}
 /** What a bill pays for, in words (review 11 Dec, problem 15): the order or receipt it bills, goods bought straight on the
  *  bill (they come into stock), or an expense. A bill without an order is only an expense when it has no item lines. */
 export function billSourceLabel(b: Bill, poNo?: string): string {

@@ -1,4 +1,4 @@
-import { t as tx, tf, tStatus } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 import { CurrencyPicker, FxLine, FxTotal, fxPick, pickRate, type FxPick } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
@@ -8,14 +8,15 @@ import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText, Printer } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { convertQuoteOnServer, lostQuoteOnServer, quotationOnServer, enquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
-import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE, deliveriesOf } from '../lib/engine'
+import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
 import { priceFor } from '../lib/engine'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
-import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
 import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
 import { PartyBlock, PartyBalance } from './Docs'
+import { SalesChain } from './Chain'
 import { ApprovalBox, History } from '../components/Approvals'
 import { InlineNumber } from '../components/TableBits'
 import { audit, quoteChecks, sendQuote, setQuotePrice, rulesOf } from '../lib/approvals'
@@ -40,38 +41,12 @@ function Lines({ lines }: { lines: ({ sku: string; qty: number; price: number } 
 }
 
 /**
- * The sale from enquiry to invoice, as one line of steps on each of its documents (UAT 8 Dec: "enquiry to invoice
- * stages not clear"): Enquiry, Quotation, Sales order, Delivery, Invoice. Each step that has a document names it and
- * opens it; the document on screen is marked. Works from any of them: an invoice finds its order, the order its
- * quotation, the quotation its enquiry.
+ * The sale from enquiry to payment, as one line of steps on each of its documents (UAT 8 Dec: "enquiry to invoice stages
+ * not clear"). UAT 11 Dec: the same five steps on the quotation, the sales order and the invoice (Quotation, Order,
+ * Delivery, Invoice, Payment), drawn by the shared SalesChain; the enquiry a quotation came from shows under its step.
  */
 export function SalesJourney({ enquiryId, quoteId, soId, invoiceId, here }: { enquiryId?: string; quoteId?: string; soId?: string; invoiceId?: string; here: 'enquiry' | 'quote' | 'so' | 'invoice' }) {
-  const { idx, openDrawer, server } = useApp()
-  const d = idx.data
-  const inv0 = invoiceId ? d.invoices.find(i => i.id === invoiceId) : undefined
-  const so = d.salesOrders.find(x => x.id === (soId ?? inv0?.soId)) ?? (quoteId ? d.salesOrders.find(x => x.quoteId === quoteId) : undefined)
-  const q = d.quotations.find(x => x.id === (quoteId ?? so?.quoteId)) ?? (so ? d.quotations.find(x => x.soId === so.id) : undefined)
-    ?? (enquiryId ? d.quotations.find(x => x.id === d.enquiries.find(e => e.id === enquiryId)?.quoteId || (x.enquiryId === enquiryId)) : undefined)
-  const e = d.enquiries.find(x => x.id === (enquiryId ?? q?.enquiryId))
-  const so2 = so ?? (q?.soId ? d.salesOrders.find(x => x.id === q.soId) : undefined)
-  const invs = so2 ? d.invoices.filter(i => i.soId === so2.id || i.id === so2.invoiceId) : inv0 ? [inv0] : []
-  const dels = so2 ? so2.serverDeliveries ?? deliveriesOf(so2) : []
-  const delNo = dels.length ? dels.map(x => x.event.no).join(', ') : inv0?.deliveryNo ?? ''
-  const lost = e?.status === 'Lost' || (q && ['Declined', 'Expired'].includes(quoteStatus(q)))
-  const open = (spec: Parameters<typeof openDrawer>[0]) => () => openDrawer({ ...spec, keep: true } as Parameters<typeof openDrawer>[0])
-  const delivered = so2?.status === 'Delivered' || (!!inv0 && !inv0.deliverLater) || (!!invs.length && invs.every(i => !i.deliverLater))
-  // the steps in the order the sales order panel shows them (UAT check 11 Dec: the quotation and the order disagreed):
-  // on the server the delivery note goes out from the order and the invoice follows for what went out;
-  // in the demo the tax invoice comes first and the delivery note follows from it
-  const invNext = server ? dels.length > 0 : !!so2
-  const del = { label: 'Delivery', sub: delNo || (invs.length || so2 ? 'To send' : '—'), state: delivered ? 'done' as const : (so2 || inv0) ? 'current' as const : 'todo' as const, testid: 'journey-delivery' }
-  const invStep = { label: 'Invoice', sub: invs.length ? invs.map(i => i.no).join(', ') : invNext ? 'Next step' : so2 ? 'After delivery' : '—', state: invs.length ? 'done' as const : invNext ? 'current' as const : 'todo' as const, here: here === 'invoice', testid: 'journey-invoice', ...(invs.length ? { onClick: open({ kind: 'invoice', id: (inv0 ?? invs[0]).id }) } : {}) }
-  return <DocStepper steps={[
-    { label: 'Enquiry', sub: e ? e.no : 'Direct', state: 'done', here: here === 'enquiry', testid: 'journey-enquiry', ...(e ? { onClick: open({ kind: 'enquiry', id: e.id }) } : {}) },
-    { label: 'Quotation', sub: q ? (quoteStatus(q) === 'Accepted' ? q.no : `${q.no} · ${tStatus(quoteStatus(q))}`) : e?.status === 'Lost' ? 'Lost' : so2 || inv0 ? 'Direct' : 'To prepare', state: (q && q.status === 'Accepted') || (!q && (so2 || inv0)) ? 'done' : lost ? 'todo' : 'current', here: here === 'quote', testid: 'journey-quote', ...(q ? { onClick: open({ kind: 'quote', id: q.id }) } : {}) },
-    { label: 'Sales order', sub: so2 ? so2.no : inv0 ? 'Direct invoice' : lost ? '—' : 'On acceptance', state: so2 || inv0 ? 'done' : q?.status === 'Accepted' ? 'current' : 'todo', here: here === 'so', testid: 'journey-so', ...(so2 ? { onClick: open({ kind: 'so', id: so2.id }) } : {}) },
-    ...(server ? [del, invStep] : [invStep, del]),
-  ]} />
+  return <SalesChain enquiryId={enquiryId} quoteId={quoteId} soId={soId} invoiceId={invoiceId} here={here} testid={here === 'enquiry' ? 'enq-steps' : here === 'quote' ? 'quote-steps' : here === 'so' ? 'so-steps' : 'inv-steps'} />
 }
 function FlowSteps({ enquiryId, quoteId, soId, here }: { enquiryId?: string; quoteId?: string; soId?: string; here: 'enquiry' | 'quote' }) {
   return <SalesJourney enquiryId={enquiryId} quoteId={quoteId} soId={soId} here={here} />
