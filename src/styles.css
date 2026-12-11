@@ -2971,3 +2971,12 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .skel-rows .skel:nth-child(2) { width: 85%; } .skel-rows .skel:nth-child(3) { width: 65%; }
 .kpi-value, .ws-card-value { animation: fade-up .35s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .skel, .hw-skeleton, .chart-loading, .kpi-value, .ws-card-value { animation: none; } }
+
+/* empty pipeline stages: a small picture and a hint (graphics review 11 Dec) */
+.col-empty { display: grid; justify-items: center; gap: 4px; }
+.col-empty small { font-size: .9em; opacity: .85; line-height: 1.35; }
+.col-art-card { fill: var(--teal-soft); stroke: var(--teal-line); stroke-width: 1.5; }
+.col-art-line { fill: var(--teal-line); }
+.col-art-dot { fill: var(--teal); }
+.col-art-mark { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.col-art-mark.ok { stroke: var(--green); } .col-art-mark.no { stroke: var(--red); }
