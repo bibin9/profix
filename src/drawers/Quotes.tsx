@@ -54,19 +54,22 @@ export function SalesJourney({ enquiryId, quoteId, soId, invoiceId, here }: { en
   const e = d.enquiries.find(x => x.id === (enquiryId ?? q?.enquiryId))
   const so2 = so ?? (q?.soId ? d.salesOrders.find(x => x.id === q.soId) : undefined)
   const invs = so2 ? d.invoices.filter(i => i.soId === so2.id || i.id === so2.invoiceId) : inv0 ? [inv0] : []
-  const dels = so2 ? deliveriesOf(so2) : []
+  const dels = so2 ? so2.serverDeliveries ?? deliveriesOf(so2) : []
   const delNo = dels.length ? dels.map(x => x.event.no).join(', ') : inv0?.deliveryNo ?? ''
   const lost = e?.status === 'Lost' || (q && ['Declined', 'Expired'].includes(quoteStatus(q)))
   const open = (spec: Parameters<typeof openDrawer>[0]) => () => openDrawer({ ...spec, keep: true } as Parameters<typeof openDrawer>[0])
   const delivered = so2?.status === 'Delivered' || (!!inv0 && !inv0.deliverLater) || (!!invs.length && invs.every(i => !i.deliverLater))
-  // the steps in the order this company works them: on the server the tax invoice comes first and the delivery note follows from it
-  const del = { label: 'Delivery', sub: delNo || (invs.length || so2 ? 'To send' : '—'), state: delivered ? 'done' as const : (server ? invs.length : so2 || inv0) ? 'current' as const : 'todo' as const, testid: 'journey-delivery' }
-  const invStep = { label: 'Invoice', sub: invs.length ? invs.map(i => i.no).join(', ') : so2 ? 'Next step' : '—', state: invs.length ? 'done' as const : so2 ? 'current' as const : 'todo' as const, here: here === 'invoice', testid: 'journey-invoice', ...(invs.length ? { onClick: open({ kind: 'invoice', id: (inv0 ?? invs[0]).id }) } : {}) }
+  // the steps in the order the sales order panel shows them (UAT check 11 Dec: the quotation and the order disagreed):
+  // on the server the delivery note goes out from the order and the invoice follows for what went out;
+  // in the demo the tax invoice comes first and the delivery note follows from it
+  const invNext = server ? dels.length > 0 : !!so2
+  const del = { label: 'Delivery', sub: delNo || (invs.length || so2 ? 'To send' : '—'), state: delivered ? 'done' as const : (so2 || inv0) ? 'current' as const : 'todo' as const, testid: 'journey-delivery' }
+  const invStep = { label: 'Invoice', sub: invs.length ? invs.map(i => i.no).join(', ') : invNext ? 'Next step' : so2 ? 'After delivery' : '—', state: invs.length ? 'done' as const : invNext ? 'current' as const : 'todo' as const, here: here === 'invoice', testid: 'journey-invoice', ...(invs.length ? { onClick: open({ kind: 'invoice', id: (inv0 ?? invs[0]).id }) } : {}) }
   return <DocStepper steps={[
     { label: 'Enquiry', sub: e ? e.no : 'Direct', state: 'done', here: here === 'enquiry', testid: 'journey-enquiry', ...(e ? { onClick: open({ kind: 'enquiry', id: e.id }) } : {}) },
     { label: 'Quotation', sub: q ? (quoteStatus(q) === 'Accepted' ? q.no : `${q.no} · ${quoteStatus(q)}`) : e?.status === 'Lost' ? 'Lost' : so2 || inv0 ? 'Direct' : 'To prepare', state: (q && q.status === 'Accepted') || (!q && (so2 || inv0)) ? 'done' : lost ? 'todo' : 'current', here: here === 'quote', testid: 'journey-quote', ...(q ? { onClick: open({ kind: 'quote', id: q.id }) } : {}) },
     { label: 'Sales order', sub: so2 ? so2.no : inv0 ? 'Direct invoice' : lost ? '—' : 'On acceptance', state: so2 || inv0 ? 'done' : q?.status === 'Accepted' ? 'current' : 'todo', here: here === 'so', testid: 'journey-so', ...(so2 ? { onClick: open({ kind: 'so', id: so2.id }) } : {}) },
-    ...(server ? [invStep, del] : [del, invStep]),
+    ...(server ? [del, invStep] : [invStep, del]),
   ]} />
 }
 function FlowSteps({ enquiryId, quoteId, soId, here }: { enquiryId?: string; quoteId?: string; soId?: string; here: 'enquiry' | 'quote' }) {

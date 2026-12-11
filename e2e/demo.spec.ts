@@ -607,7 +607,9 @@ test('document pages: status steps, info panel, previous and next', async ({ pag
   await page.keyboard.press('Escape')
   await page.goto('/#/sales/orders')
   await page.locator('.table-card table.dt tbody tr', { hasText: 'Delivered' }).first().click()
-  await expect(page.getByTestId('doc-steps')).toContainText('Delivery note')
+  // one stepper on the order (UAT check 11 Dec): the journey strip carries the steps
+  await expect(page.getByTestId('so-journey')).toContainText('Delivery note')
+  await expect(page.getByTestId('doc-steps')).toHaveCount(0)
   await expect(page.locator('.doc-aside')).toContainText('Customer')
   await page.keyboard.press('Escape')
   // item page: header, stock bars and activity tabs
