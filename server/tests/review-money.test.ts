@@ -108,7 +108,8 @@ test('3: VAT box 1 is by emirate and names what each branch in it sold, so it ca
   assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-JAF', reason: 'opening', lines: [{ sku: 'LED-12', qty: '2', unitCost: '5' }] }, OWN)).statusCode, 200)
   const inv = await send('POST', '/api/sales-invoices', { customerId: 'c3', wh: 'WH-JAF', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '13' }] }, OWN)
   assert.equal(inv.statusCode, 200, inv.body)
-  const today = new Date().toISOString().slice(0, 10)
+  // the business day in Dubai, as the server dates the invoice (UTC is a day behind from 8 PM to midnight Dubai time)
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
   const v = (await get(`/api/reports/vat-return?from=${today.slice(0, 8)}01&to=${today}`, FIN)).json() as { box1: { emirate: string; amount: string; branches: Row[] }[] }
   const du = v.box1.find(x => x.emirate === 'DU')!
   assert.ok(du.branches.some(b => b.id === 'BR-JAF' && b.amount === '13.00' && b.name === 'Jafza Branch'), JSON.stringify(du))
