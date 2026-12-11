@@ -20,7 +20,7 @@ import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today, cx 
 import { ChevronRight, FolderPlus, FolderTree, List } from 'lucide-react'
 import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, type GroupNode } from '../lib/coa'
 const PRIMARY_COUNT = PRIMARY_GROUPS.length
-import type { Account } from '../lib/types'
+import type { Account, Payment } from '../lib/types'
 
 /* ---------------- account groups (Tally style): one tree, totals rolled up ---------------- */
 const drcr = (n: number) => `${fmtAED(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`
@@ -391,8 +391,13 @@ export function Bills() {
 export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
   const { idx, openDrawer } = useApp()
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
-  const rows: Row[] = idx.data.payments.filter(p => p.kind === kind).map(p => ({ _id: p.id, no: p.no, date: p.date, party: kind === 'receipt' ? idx.customers.get(p.partyId)?.name : idx.suppliers.get(p.partyId)?.name, ref: p.ref, bank: acc.get(p.bankAccount), amount: p.amount })).reverse()
-  const payCols: Col[] = [{ key: 'no', label: kind === 'receipt' ? 'Receipt' : 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'party', label: kind === 'receipt' ? 'Customer' : 'Supplier' }, { key: 'ref', label: 'Reference' }, { key: 'bank', label: 'Paid via' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]
+  // the invoices (or bills) each receipt settled, by number, so a row links straight to them (review 11 Dec)
+  const docs = new Map<string, { no: string; kind: 'invoice' | 'bill' }>([...idx.data.invoices.map(i => [i.id, { no: i.no, kind: 'invoice' as const }] as const), ...idx.data.bills.map(b => [b.id, { no: b.no, kind: 'bill' as const }] as const)])
+  const settled = (p: Payment) => p.allocations.filter(a => a.amount > 0 && docs.has(a.docId)).map(a => ({ id: a.docId, ...docs.get(a.docId)! }))
+  const rows: Row[] = idx.data.payments.filter(p => p.kind === kind).map(p => { const s = settled(p); return { _id: p.id, no: p.no, date: p.date, party: kind === 'receipt' ? idx.customers.get(p.partyId)?.name : idx.suppliers.get(p.partyId)?.name, ref: p.ref, bank: acc.get(p.bankAccount), amount: p.amount, settles: s.map(x => x.no).join(', '), _settles: s } }).reverse()
+  const payCols: Col[] = [{ key: 'no', label: kind === 'receipt' ? 'Receipt' : 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'party', label: kind === 'receipt' ? 'Customer' : 'Supplier' }, { key: 'ref', label: 'Reference' },
+    { key: 'settles', label: kind === 'receipt' ? 'Invoices settled' : 'Bills paid', render: r => { const s = r._settles as { id: string; no: string; kind: 'invoice' | 'bill' }[]; return s.length ? <span className="settles" data-testid={`settles-${r.no}`}>{s.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: x.kind, id: x.id }) }}>{x.no}</button></span>)}</span> : <span className="muted small">{tr(kind === 'receipt' ? 'Not matched to an invoice' : 'Not matched to a bill')}</span> } },
+    { key: 'bank', label: 'Paid via' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]
   const g = useGridControls(rows, payCols, { title: kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments' })
   return (
     <div>
