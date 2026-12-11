@@ -183,12 +183,20 @@ function StockByLocation() {
     </div>
   )
 }
+/** A transfer's lines in the list: the item name, with its code under it (review 11 Dec, batch 6 item 4); the text
+ *  column behind it (search, export) keeps "qty × name (code)". */
+function TransferLines({ lines }: { lines: { sku: string; qty: number; name: string }[] }) {
+  const shown = lines.slice(0, 3)
+  return <span className="transfer-lines">{shown.map(l => <span key={l.sku} className="item-line"><span>{fmtQty(l.qty)} × <b>{l.name || l.sku}</b></span>{l.name && <span className="muted item-line-code">{l.sku}</span>}</span>)}
+    {lines.length > shown.length && <span className="item-line muted small">+{lines.length - shown.length} {t('more')}</span>}</span>
+}
 function Transfers() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
     _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ? `${idx.items.get(l.sku)!.name} (${l.sku})` : l.sku}`).join(', '),
+    _lines: t.lines.map(l => ({ sku: l.sku, qty: l.qty, name: idx.items.get(l.sku)?.name ?? '' })),
     qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],
@@ -197,7 +205,7 @@ function Transfers() {
   return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
-    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines' },
+    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines', render: r => <TransferLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
       { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 

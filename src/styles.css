@@ -3005,3 +3005,11 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .not-found-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .not-found-search { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(460px, 100%); }
 .not-found-search .search { width: 100%; }
+
+/* an item on a document line: name, with its code under it (review 11 Dec, batch 6 item 4) */
+.item-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; line-height: 1.25; }
+.item-cell-name { font-weight: 600; text-align: start; }
+.item-cell-code { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.dt td .item-line + .item-line { margin-top: 4px; }
+.item-line { display: flex; flex-direction: column; line-height: 1.25; }
+.item-line-code { font-size: 12px; direction: ltr; unicode-bidi: isolate; text-align: start; }
