@@ -202,7 +202,7 @@ function GpMetrics({ cur, prev: p0, cmp: c0, extra }: { cur: Agg; prev: Agg | nu
   const cmp = c0 && !!p0 && p0.lines > 0, prev = cmp ? p0 : null
   return (
     <div className="mis-metrics" data-testid="mis-metrics">
-      <Metric label="Net sales" value={cur.net} prev={cmp ? prev?.net ?? 0 : undefined} tone="blue" tip="Invoiced line amounts after discounts, less returns, excluding VAT." testid="m-net" rich />
+      <Metric label="Net sales, before VAT" value={cur.net} prev={cmp ? prev?.net ?? 0 : undefined} tone="blue" tip="Invoiced line amounts after discounts, less returns, excluding VAT." testid="m-net" rich />
       <Metric label="Cost of goods sold" value={cur.cost} prev={cmp ? prev?.cost ?? 0 : undefined} fav="none" tone="violet" tip="Cost posted by the stock issues for the costed lines." testid="m-cogs" rich />
       <Metric label={GP_LABEL} value={cur.gp} prev={cmp ? prev?.gp ?? 0 : undefined} tone="teal" tip="Net sales of costed lines less their cost of goods sold. Not net profit." testid="m-gp" rich />
       <Metric label="Gross margin" kind="pct" value={marginOf(cur)} prev={cmp && prev ? marginOf(prev) : undefined} tone="teal" tip="Gross profit ÷ net sales of costed lines. Change in percentage points." missing="No costed sales in this selection." testid="m-margin" />

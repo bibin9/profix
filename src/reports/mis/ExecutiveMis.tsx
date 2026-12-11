@@ -235,7 +235,7 @@ export function ExecutiveMis() {
 
       <h2 className="mis-section">{t('Performance in the period')}</h2>
       <div className="mis-metrics" data-testid="exec-period">
-        <Metric label="Net sales" value={P(pl.revenue)} prev={Q(prev?.revenue)} tone="blue" icon={<ShoppingCart size={15} />} tip="Sales accounts in the ledger, after discounts and returns, excluding VAT." missing="No postings in the period." testid="exec-net-sales" rich />
+        <Metric label="Net sales, before VAT" value={P(pl.revenue)} prev={Q(prev?.revenue)} tone="blue" icon={<ShoppingCart size={15} />} tip="Sales accounts in the ledger, after discounts and returns, excluding VAT." missing="No postings in the period." testid="exec-net-sales" rich />
         <Metric label="Cost of goods sold" value={P(pl.cost)} prev={Q(prev?.cost)} fav="down" tone="violet" missing="No postings in the period." testid="exec-cogs" rich />
         <Metric label={GP_LABEL} value={hasLines ? lineTotal.gp : null} prev={prevHasLines ? prevLineTotal!.gp : undefined} tone="teal" icon={<TrendingUp size={15} />} missing="No invoiced sales in the period."
           tip="Net sales of invoice lines with a posted cost, less that cost. The same figure as Home and Profitability & Margins."

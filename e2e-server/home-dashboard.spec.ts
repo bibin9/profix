@@ -87,7 +87,7 @@ test('Owner: a colourful header, labelled cards, a dominant trend and the old bo
   // the net sales card equals the Profitability report it opens, for the same period
   // a sale delivered on a delivery note has a posted cost, so it is never "not costed" (10 Dec fix). Only invoices whose
   // goods are still to go out are: in the full run, earlier tests leave some of those (combined regression, 10 Dec)
-  await expect(page.getByTestId('home-kpi-sales')).toContainText('gross profit AED')
+  await expect(page.getByTestId('home-kpi-sales')).toContainText('gross profit on costed sales AED')
   const since = new Date(Date.now() + 4 * 3600e3 - 30 * 86400e3).toISOString().slice(0, 10)
   const invs = await (await page.request.get('/api/sales-invoices')).json() as { date: string; delivered: boolean }[]
   const waiting = invs.filter(i => String(i.date).slice(0, 10) >= since && !i.delivered).length
