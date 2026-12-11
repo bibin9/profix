@@ -2,6 +2,8 @@
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
   // review batch 6 (12 Dec): Purchase everywhere the user reads it
+  'This link does not open a screen. It may be old or mistyped.': 'هذا الرابط لا يفتح أي شاشة. ربما يكون قديماً أو مكتوباً بشكل خاطئ.',
+  'Go to Home': 'الذهاب إلى الرئيسية', 'Back to the last page': 'العودة إلى الصفحة السابقة', 'Or search for the screen or record you wanted': 'أو ابحث عن الشاشة أو السجل الذي تريده',
   'Purchase Status': 'حالة المشتريات', 'Purchase Tracker': 'متابعة المشتريات', 'Purchase dashboard': 'لوحة المشتريات',
   'Every invoice is paid, so nobody owes you money right now.': 'كل الفواتير مدفوعة، فلا أحد مدين لك بمال الآن.',
   'Nothing to show here yet. This fills in as you post.': 'لا يوجد ما يُعرض هنا بعد. يمتلئ هذا مع تسجيل المعاملات.',

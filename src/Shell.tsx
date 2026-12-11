@@ -877,6 +877,16 @@ export function Breadcrumbs() {
   const page = pagesOf(route.module).find(p => p.id === pid) ?? m.pages.find(p => p.id === pid)
   const mx = masterOf(route.module, pid)
   const tx = TRANSACTIONS.find(x => x.module === route.module && x.page === pid)
+  const notFound = useNotFoundShown()
+  // a wrong link sits in no menu, so the trail names no menu either: Home › Page not found (review 11 Dec, batch 6)
+  if (notFound) return (
+    <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+      <PageBack />
+      <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
+      <ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t('Page not found')}</b></span>
+      <span className="crumbs-help"><HelpButton /></span>
+    </nav>
+  )
   if (mx) return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
       <PageBack />

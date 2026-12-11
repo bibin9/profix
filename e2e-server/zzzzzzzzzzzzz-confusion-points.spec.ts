@@ -66,7 +66,7 @@ test('one name per place: Purchase, and the header button says Company settings'
 test('a wrong link shows Page not found without lighting up Reports', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/sales/no-such-page')
-  await expect(page.getByText('Page not found')).toBeVisible()
+  await expect(page.getByTestId('not-found').getByText('Page not found')).toBeVisible()
   await expect(page.locator('.topnav [aria-current="page"], .topnav .on, .topnav .active')).toHaveCount(0)
   await shot(page, 'c-not-found')
 })

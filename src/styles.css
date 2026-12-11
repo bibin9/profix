@@ -2999,3 +2999,9 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 
 /* module home pie card with nothing to draw yet (UAT 11 Dec) */
 .ws-pie-empty { margin: 24px 4px; font-size: 13px; text-align: center; }
+
+/* Page not found: Home, the last page and a search, in a row under the message (review 11 Dec, batch 6 item 2) */
+.not-found .empty-text { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.not-found-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.not-found-search { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(460px, 100%); }
+.not-found-search .search { width: 100%; }
