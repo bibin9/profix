@@ -4,11 +4,11 @@ import type { ModuleId, PermAction } from '../lib/types'
 
 /** Keys a Tally user already knows. The voucher keys open the voucher on top of any screen, even while typing. */
 export const TALLY_KEYS: { key: string; label: string; spec?: DrawerSpec; perm?: [ModuleId, PermAction] }[] = [
-  { key: 'F5', label: 'Payment (pay a supplier)', spec: { kind: 'supplier-pay' }, perm: ['finance', 'post'] },
-  { key: 'F6', label: 'Receipt (customer payment)', spec: { kind: 'receipt-new' }, perm: ['finance', 'post'] },
+  { key: 'F5', label: 'Payment (pay a supplier)', spec: { kind: 'supplier-pay', full: true }, perm: ['finance', 'post'] },
+  { key: 'F6', label: 'Receipt (customer payment)', spec: { kind: 'receipt-new', full: true }, perm: ['finance', 'post'] },
   { key: 'F7', label: 'Journal', spec: { kind: 'journal-new' }, perm: ['finance', 'post'] },
   { key: 'F8', label: 'Sales invoice', spec: { kind: 'invoice-new' }, perm: ['sales', 'create'] },
-  { key: 'F9', label: 'Purchase bill', spec: { kind: 'bill-new' }, perm: ['finance', 'create'] },
+  { key: 'F9', label: 'Purchase bill', spec: { kind: 'bill-new', full: true }, perm: ['finance', 'create'] },
   { key: 'Ctrl+A', label: 'Accept: save the open form' },
   { key: 'Esc', label: 'Back: close the open form' },
   { key: 'Alt+C', label: 'Create a new master from the dropdown you are in' },

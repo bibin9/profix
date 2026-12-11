@@ -32,9 +32,11 @@ export function ApprovalBox({ approvalId }: { approvalId?: string }) {
 }
 
 /** Who did what, when, on one document. On the server, `kind` names the document so its audit trail is read. */
-export function History({ docId, kind }: { docId: string; kind?: HistoryKind }) {
+/** apart: steps on these linked documents are listed on their own, under that document's number, rather than among
+ *  this document's own steps (UAT 11 Dec: a bill's history is the bill's, its order's steps are labelled as the order's). */
+export function History({ docId, kind, apart }: { docId: string; kind?: HistoryKind; apart?: HistoryKind[] }) {
   const { idx, server } = useApp()
-  if (server && kind) return <ServerHistory kind={kind} docId={docId} />
+  if (server && kind) return <ServerHistory kind={kind} docId={docId} apart={apart} />
   const rows = historyOf(idx.data, docId)
   if (!rows.length) return null
   return (
@@ -95,17 +97,33 @@ function whenOf(at: string): string {
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit' }).format(d)
   return `${fmtDate(day)}، ${time}`
 }
-function ServerHistory({ kind, docId }: { kind: HistoryKind; docId: string }) {
+function ServerHistory({ kind, docId, apart }: { kind: HistoryKind; docId: string; apart?: HistoryKind[] }) {
   const { idx, openDrawer } = useApp()
   const [rows, setRows] = useState<SHistory[] | null>(null)
   const [err, setErr] = useState('')
   // read again whenever the books reload (after any step on this or another document)
   useEffect(() => { let live = true; historyOnServer(kind, docId).then(r => { if (live) { setRows(r); setErr('') } }, e => { if (live) { setRows([]); setErr((e as Error).message) } }); return () => { live = false } }, [kind, docId, idx.data])
-  const list = rows ? [...rows].reverse() : null
+  const isApart = (r: SHistory) => !!r.fromDoc && !!apart?.includes(r.fromDoc.kind)
+  const all = rows ? [...rows].reverse() : null
+  const list = all ? all.filter(r => !isApart(r)) : null
+  // the linked documents' steps, one group per document (for a bill: its purchase order)
+  const groups = new Map<string, { kind: HistoryKind; id: string; docNo: string; rows: SHistory[] }>()
+  for (const r of all ?? []) if (isApart(r)) { const k = `${r.fromDoc!.kind}:${r.fromDoc!.id}`; groups.set(k, { ...r.fromDoc!, rows: [...(groups.get(k)?.rows ?? []), r] }) }
   return (
     <Section title={<><HistoryIcon size={15} aria-hidden /> {t('History · who did what')}{list ? <span className="muted small"> ({list.length})</span> : null}</>} className="doc-history">
-      {!list ? <p className="small muted">{t('Loading…')}</p> : err ? <p className="small muted" data-testid="history-error">{err}</p> : !list.length ? <p className="small muted" data-testid="history-empty">{t('Nothing recorded yet.')}</p>
-        : <ul className="history" data-testid="history">{list.map((r, i) => {
+      {list && !err && list.length > 0 && <HistoryRows list={list} />}
+      {!list ? <p className="small muted">{t('Loading…')}</p> : err ? <p className="small muted" data-testid="history-error">{err}</p> : !list.length ? <p className="small muted" data-testid="history-empty">{t('Nothing recorded yet.')}</p> : null}
+      {!err && [...groups.values()].map(g => { const open = DRAWER[g.kind]
+        return <div key={`${g.kind}:${g.id}`} className="history-apart" data-testid={`history-apart-${g.kind}`}>
+          <p className="small muted" style={{ margin: '10px 0 4px' }}>{g.kind === 'purchase_order' ? t('Steps on the purchase order') : `${t('Steps on the')} ${DOC_LABEL[g.kind]}`} {open ? <button className="link" onClick={() => openDrawer(open(g.id))} data-testid="history-apart-doc">{g.docNo}</button> : g.docNo}</p>
+          <HistoryRows list={g.rows} testid="history-apart-rows" /></div> })}
+    </Section>
+  )
+}
+
+function HistoryRows({ list, testid = 'history' }: { list: SHistory[]; testid?: string }) {
+  const { idx, openDrawer } = useApp()
+  return <ul className="history" data-testid={testid}>{list.map((r, i) => {
           const ch = changesOf(r.before, r.after, (k, v) => (/^(wh|fromWh|toWh|returnWh)$/.test(k) && typeof v === 'string' ? idx.whs.get(v)?.name ?? v
             // usability audit 9 Dec: supplier and customer codes read as names, and 23.0000 as 23.00
             : k === 'suppliers' && Array.isArray(v) ? v.map(x => typeof x === 'string' ? idx.suppliers.get(x)?.name ?? x : x)
@@ -116,7 +134,5 @@ function ServerHistory({ kind, docId }: { kind: HistoryKind; docId: string }) {
             <span><b>{actionLabel(r.action)}</b>{r.fromDoc ? <span className="muted"> · {t(DOC_LABEL[r.fromDoc.kind])} {open ? <button className="link" onClick={() => openDrawer(open(r.fromDoc!.id))} data-testid="history-doc">{r.fromDoc.docNo}</button> : r.fromDoc.docNo}</span> : null}
               {ch.length > 0 && <span className="h-changes">{ch.map(c => <span key={c.key}><span className="muted">{c.key}:</span> {c.from !== undefined ? <><s className="muted">{c.from}</s> → </> : null}<b>{c.to}</b></span>)}</span>}</span>
             <span className="h-who">{r.userName ?? t('System')}{r.roleName ? <span className="muted"> ({r.roleName})</span> : null}</span></li>
-        })}</ul>}
-    </Section>
-  )
+        })}</ul>
 }

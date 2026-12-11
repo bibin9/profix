@@ -186,6 +186,17 @@ export function FootActions({ first, rest, max = 3 }: { first: ReactElement[]; r
 }
 export { Btn }
 
+/** UAT 11 Dec: a customer payment above what is due asks first. Shows how much is over and where it goes (the
+ *  customer's advance, set off against their next invoice); the payment is recorded only once this is ticked. */
+export function OverpayBox({ excess, due, checked, onChange, testid }: { excess: number; due: number; checked: boolean; onChange: (v: boolean) => void; testid: string }) {
+  return <div className="approval-box pending" data-testid={`${testid}-excess`}>
+    <div className="ab-head"><b>{fmtAED(excess)} {tr("more than due will go to the customer's advance")}</b></div>
+    <p className="small">{tr('Due now')}: {fmtAED(due)}. {tr("The rest stays on the customer's account and is set off against their next invoice, or refunded to them.")}</p>
+    <label className="check-row"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} data-testid={`${testid}-as-advance`} /> {tr("Yes, keep the extra as the customer's advance")}</label>
+    <p className="small muted">{tr('Or lower the amount to')} {fmtAED(due)}.</p>
+  </div>
+}
+
 /** An item on a document line: the name first (it opens the item), with its code underneath in small grey
  *  (review 11 Dec, batch 6: transfer lines showed only codes). A code with no item record shows on its own. */
 export function ItemCell({ sku, name }: { sku: string; name?: string }) {
