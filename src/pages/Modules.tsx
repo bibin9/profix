@@ -1,4 +1,5 @@
 import { DeleteRecord } from '../components/DeleteRecord'
+import { MarkNotFound } from '../lib/notFound'
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
@@ -566,6 +567,6 @@ export function ModulePage({ route }: { route: Route }) {
     case 'crm/reports': return <CrmReportsPage />
     case 'crm/campaigns': return <CampaignsPage />
     case 'branches/locations': return <Locations />
-    default: return <EmptyState title="Page not found">Pick a page from the menu.</EmptyState>
+    default: return <><MarkNotFound /><EmptyState title="Page not found">Pick a page from the menu.</EmptyState></>
   }
 }

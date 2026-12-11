@@ -25,6 +25,7 @@ import { HelpButton } from './components/Help'
 import { ReportShare, isReportPage } from './components/ReportShare'
 import { QuickActions } from './components/QuickActions'
 import { FindProcess } from './components/FindProcess'
+import { useNotFoundShown } from './lib/notFound'
 export { DemoGuide }
 
 export const MODULE_ICON: Record<ModuleId, React.ReactNode> = {
@@ -760,6 +761,7 @@ export function TopNav() {
     document.addEventListener('mousedown', h); window.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', h); window.removeEventListener('keydown', k) }
   }, [])
+  const notFound = useNotFoundShown()
   const go = (r: Parameters<typeof navigate>[0]) => { setOpen(null); navigate(r) }
   return (
     <nav className={cx('topnav', prefs.menu === 'full' && 'tn-full')} aria-label="Main menu" ref={ref}>
@@ -772,7 +774,7 @@ export function TopNav() {
           const label = t(single ? single.label : sec.label)
           // in the four-menu layout an entry screen of a module lights up Transactions, a master list Masters, anything else Reports
           // Home is not part of the Reports menu, so no menu lights up on Home (UX review 11 Dec, problem 5)
-          const active = !(SERVER && route.module === 'reports' && (route.page ?? app.defaultPage('reports')) === 'home') && (mods.some(id => curIn(route, app.defaultPage, id) !== null) || (prefs.menu !== 'full' && !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && sec.id === (TRANSACTIONS.some(x => x.module === route.module && x.page === (route.page ?? app.defaultPage(route.module))) ? 'transactions' : masterOf(route.module, route.page ?? app.defaultPage(route.module)) ? 'masters' : 'insights')))
+          const active = !notFound && !(SERVER && route.module === 'reports' && (route.page ?? app.defaultPage('reports')) === 'home') && (mods.some(id => curIn(route, app.defaultPage, id) !== null) || (prefs.menu !== 'full' && !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && sec.id === (TRANSACTIONS.some(x => x.module === route.module && x.page === (route.page ?? app.defaultPage(route.module))) ? 'transactions' : masterOf(route.module, route.page ?? app.defaultPage(route.module)) ? 'masters' : 'insights')))
           const isOpen = open === sec.id
           return (
             <div key={sec.id} className="tn-group">
