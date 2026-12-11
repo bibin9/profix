@@ -105,6 +105,8 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {foldable && <button type="button" className="btn btn-default lt-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="list-filters-toggle"><SlidersHorizontal size={16} aria-hidden /> {t(filtersOpen ? 'Hide filters' : 'Filters')}{applied ? ` (${applied})` : ''}</button>}
         {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{tStatus(o)}</button>)}</div>}
         {g.dateBox}
+        {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
+        {(g.q.trim() || g.preset !== 'All dates') && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates') }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
         <span className="chips-count">{g.count} {t('records')}</span>
         <DensityToggle />
         {lc.chooser}

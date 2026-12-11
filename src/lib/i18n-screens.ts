@@ -8,6 +8,13 @@ export const SCREENS_AR: Record<string, string> = {
   'Show all': 'عرض الكل',
   // Report library
   'Also listed as': 'مدرج أيضاً باسم',
+  // Users & Roles: the edit popup
+  'Edit {name}': 'تعديل {name}',
+  'Not active': 'غير نشط',
+  'Active': 'نشط',
+  'Can sign in': 'يمكنه تسجيل الدخول',
+  'Branch access': 'الوصول إلى الفروع',
+  'Change a field, then Save. Nothing is saved until then.': 'غيّر حقلاً ثم اضغط حفظ. لا يُحفظ شيء قبل ذلك.',
   // Company Profile: Save bar and danger zone
   'Unsaved changes': 'تغييرات غير محفوظة',
   'One unsaved change': 'تغيير واحد غير محفوظ',
