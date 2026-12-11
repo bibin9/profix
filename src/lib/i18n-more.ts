@@ -2749,4 +2749,18 @@ export const MORE_AR: Record<string, string> = {
   'up': 'ارتفاع',
   'vs previous': 'مقارنة بالسابق',
   'warehouse': 'مستودع',
+  // four charts (12 Dec): sales and gross margin, last six months, on Home
+  'Sales and gross margin, last 6 months': 'المبيعات وهامش الربح الإجمالي، آخر 6 أشهر',
+  'Net sales by month as columns, with the gross margin % for each month under them.': 'صافي المبيعات لكل شهر كأعمدة، وتحتها نسبة هامش الربح الإجمالي لكل شهر.',
+  'Gross margin %': 'نسبة هامش الربح الإجمالي',
+  'Gross margin % by month': 'نسبة هامش الربح الإجمالي حسب الشهر',
+  'Margin counts only lines with a posted cost.': 'يُحسب الهامش من البنود التي لها تكلفة مرحّلة فقط.',
+  'No sales in the last six months for this scope.': 'لا توجد مبيعات في الأشهر الستة الأخيرة لهذا النطاق.',
+  'Net sales and gross margin by month, last six months': 'صافي المبيعات وهامش الربح الإجمالي حسب الشهر، آخر ستة أشهر',
+  'net sales in six months': 'صافي المبيعات في ستة أشهر',
+  'gross margin': 'هامش الربح الإجمالي',
+  'This month so far': 'هذا الشهر حتى الآن',
+  'this month so far': 'هذا الشهر حتى الآن',
+  'No gross margin yet: none of these sales has a posted cost.': 'لا يوجد هامش ربح بعد: لا توجد تكلفة مرحّلة لأي من هذه المبيعات.',
+  'The selected month is highlighted.': 'الشهر المحدد مظلل.',
 }
