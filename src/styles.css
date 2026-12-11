@@ -592,6 +592,24 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .ds-text b { font-size: .9em; } .ds-todo .ds-text b { color: var(--muted); font-weight: 500; }
 .ds-text small { color: var(--muted); font-size: .78em; }
 @media (max-width: 1000px) { .doc-grid { grid-template-columns: 1fr; } .doc-aside { position: static; } }
+/* UAT 11 Dec: a document whose line table needs the panel's whole width (sales order, purchase order, transfer). The side cards
+   come after the line table, side by side in one row, so no column runs under a card or is cut off; the sections after the
+   lines (deliveries, postings, files) follow the cards. Phones keep their one-column layout. */
+@media (min-width: 761px) {
+  .doc-grid.doc-lines-wide { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .doc-lines-wide > .doc-main { display: contents; }
+  .doc-lines-wide > .doc-main > * { min-width: 0; }
+  .doc-lines-wide > .doc-main > .doc-lines ~ * { order: 2; }
+  .doc-lines-wide > .doc-aside { order: 1; position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; margin-bottom: 14px; }
+}
+/* line tables in a document: headings may take two lines, the item name wraps under its code and the quantity boxes are narrow,
+   so the whole table fits the panel without scrolling sideways */
+.doc-lines .dt th { white-space: normal; vertical-align: bottom; }
+.doc-lines .dt td.line-item { white-space: normal; min-width: 150px; }
+.doc-lines .dt th, .doc-lines .dt td { padding-inline: 8px; }
+.doc-lines .dt input.qty-now, .doc-lines .dt input.amt { width: 72px; }
+.doc-lines .dt .qty-mix { width: 130px; }
+.doc-lines .po-lot input { width: 8.5em; }
 .item-head { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; }
 .item-head > div:not(.item-flags) { display: flex; flex-direction: column; }
 .item-head span { color: var(--muted); font-size: .82em; } .item-head b { font-size: 1.1em; }

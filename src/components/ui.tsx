@@ -99,7 +99,10 @@ export const DrawerTop = createContext(true)
 export const DrawerFull = createContext(false)
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+  /** The panel's line table (its Section has className "doc-lines") needs the panel's whole width (UAT 11 Dec): on a desktop the
+   *  side cards follow the table in a row instead of sitting beside it, so no column runs under a card or is cut off. */
+  linesWide?: boolean
   /** With quick: a larger popup, for the full form of a record opened from a document (More details). */
   big?: boolean
   /** Unsaved entries in it: Esc, the backdrop and Close ask before throwing them away (UAT review F13). */
@@ -173,7 +176,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
           <button className="icon-btn" onClick={closeAllDrawers} aria-label="Close"><X size={20} /></button>
         </header>
         {head && <div className="drawer-strip">{head}</div>}
-        {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
+        {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide')}><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
           <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div></footer>
           : cancel ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
