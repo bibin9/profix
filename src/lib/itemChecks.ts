@@ -7,6 +7,9 @@ export interface ItemChecks {
   categoryClashes: string[][]
   /** Item names typed all in capitals, worth a second look for spelling (e.g. A4 WHITE PAPAER). */
   shouting: string[]
+  /** Items whose name shares no word with anything else in its category but shares two or more words with two or more
+   *  items of another category (e.g. an A4 paper filed under Lighting). A hint to look, never a change. */
+  oddCategory: { sku: string; category: string; looksLike: string }[]
 }
 const allCaps = (s: string) => /[A-Z]{3,}/.test(s) && s === s.toUpperCase() && /[A-Z]/.test(s) && s.replace(/[^A-Za-z]/g, '').length >= 6
 export function itemChecks(items: ItemLike[]): ItemChecks {
@@ -16,5 +19,38 @@ export function itemChecks(items: ItemLike[]): ItemChecks {
   for (const i of live) { const c = (i.category ?? '').trim(); if (!c) continue; const k = c.toLowerCase(); const s = byKey.get(k) ?? new Set(); s.add(c); byKey.set(k, s) }
   const categoryClashes = [...byKey.values()].filter(s => s.size > 1).map(s => [...s].sort())
   const shouting = live.filter(i => allCaps(i.name)).map(i => i.sku)
-  return { noPrice, categoryClashes, shouting }
+  return { noPrice, categoryClashes, shouting, oddCategory: oddCategory(live) }
+}
+const STOP = new Set(['and', 'with', 'for', 'the', 'pcs', 'set', 'pack', 'box', 'new', 'per', 'roll', 'size', 'type', 'mm', 'cm'])
+const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2 && /[a-z]/.test(w) && !STOP.has(w)))
+function oddCategory(items: ItemLike[]): ItemChecks['oddCategory'] {
+  const rows = items.filter(i => (i.category ?? '').trim()).map(i => ({ i, cat: i.category!.trim(), w: words(i.name) }))
+  const out: ItemChecks['oddCategory'] = []
+  for (const r of rows) {
+    if (!r.w.size) continue
+    // per category: how many of its items share a word with this name, and which words
+    const hits = new Map<string, { n: number; w: Set<string> }>()
+    for (const o of rows) {
+      if (o === r) continue
+      const shared = [...o.w].filter(w => r.w.has(w))
+      if (!shared.length) continue
+      const h = hits.get(o.cat.toLowerCase()) ?? { n: 0, w: new Set<string>() }
+      h.n++; shared.forEach(w => h.w.add(w)); hits.set(o.cat.toLowerCase(), h)
+    }
+    if (hits.get(r.cat.toLowerCase())) continue
+    // two or more items there, and two or more different words in common: one shared word (like "way") is not enough
+    const best = [...hits].filter(([, h]) => h.n >= 2 && h.w.size >= 2).sort((a, b) => b[1].n - a[1].n)[0]
+    if (best) out.push({ sku: r.i.sku, category: r.cat, looksLike: rows.find(o => o.cat.toLowerCase() === best[0])!.cat })
+  }
+  return out
+}
+/** What one item needs looked at, for its own panel. */
+export function itemAttention(item: ItemLike, all: ItemLike[]): string[] {
+  const c = itemChecks(all)
+  const out: string[] = []
+  if (c.noPrice.includes(item.sku)) out.push('No list price: new invoice lines start at 0 and the margin cannot be worked out')
+  const odd = c.oddCategory.find(o => o.sku === item.sku)
+  if (odd) out.push(`Category may be wrong: filed under ${odd.category}, but its name matches items in ${odd.looksLike}`)
+  if (c.shouting.includes(item.sku)) out.push('Name is in capitals: check the spelling')
+  return out
 }

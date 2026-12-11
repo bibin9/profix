@@ -43,6 +43,7 @@ import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
 import { useBuyChecks } from '../lib/useBuyChecks'
 import { hasWarning, onOrderQty, openPOLines } from '../lib/onorder'
+import { itemAttention } from '../lib/itemChecks'
 
 function useStock() {
   const { idx } = useApp()
@@ -150,7 +151,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
       head={<div className="item-head" data-testid="item-head">
         <div><span>Average cost</span><b>{fmtAED(avg)}</b></div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>
-        <div><span>Margin at list</span><b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b></div>
+        <div><span>Margin at list</span>{it.price ? <b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b> : <b className="muted" title="Set a list price to see the margin" data-testid="item-margin-none">No price</b>}</div>
         <div><span>Reorder level</span><b>{it.reorderLevel} {it.uom}</b></div>
         {it.minPrice ? <div><span>Bottom price</span><b data-testid="item-bottom">{fmtAED(it.minPrice)}</b></div> : null}
         <div className="item-flags">{low.length ? <span className="flag flag-red">Low at {low.length} location{low.length === 1 ? '' : 's'}</span> : <span className="flag flag-green">Stock healthy</span>}<span className="flag">Sold</span><span className="flag">Purchased</span><span className="flag">Stock tracked</span>{it.batchTracked && <span className="flag">Batch{it.shelfLifeDays ? `, ${it.shelfLifeDays}-day shelf life` : ''}</span>}{it.serialTracked && <span className="flag">Serial numbers</span>}{it.paper && <span className="flag" data-testid="item-paper-flag">{it.paper.gsm} gsm · {it.paper.widthCm} × {it.paper.lengthCm} cm · {paperFacts(it.paper).reamKg} kg a ream</span>}{it.uoms?.map(u => <span key={u.uom} className="flag">{nestedLabel(it, u)}</span>)}</div>
@@ -182,6 +183,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
         <Btn variant="ghost" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</Btn>
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
+      {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul><button type="button" className="link" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</button></div> })()}
       <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Reserved</span>}>
         <table className="dt" data-testid="item-stock-table">
           <thead><tr><th>Warehouse</th><th className="num">On hand</th><th className="num">Available</th><th className="num">In transit</th>{!!it.uoms?.length && <th className="num">In packs</th>}<th style={{ width: '26%' }}>Level</th><th>Status</th></tr></thead>
