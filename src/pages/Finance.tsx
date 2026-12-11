@@ -2,14 +2,14 @@ import { ls, ss } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
-import { t as tr } from '../lib/i18n'
+import { t as tr, tStatus } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BankMatch } from './AiTools'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { SERVER, productWording, bankClearOnServer, bankStatementOnServer } from '../lib/server'
-import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
+import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, billSourceLabel, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
 import { useGridControls } from '../components/GridControls'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
@@ -317,7 +317,7 @@ export function JournalEntries() {
       <PageHeader title="Journal Entries" subtitle={<span className="muted">Automatic postings from documents plus manual journals. Click a line to open its source.</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'journal-new' })} data-testid="journal-new">New journal entry</Btn>} />
       {bar}
-      <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{tStatus(k)}</button>)}</div>
         <span className="chips-count">{rows.length} lines</span><DensityToggle /></div>
       <div className="card table-card"><DataTable tools cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' }, { key: 'account', label: 'Account' },
         ...(tagged ? [{ key: 'branch', label: 'Branch' }, { key: 'cc', label: 'Cost centre' }] : []),
@@ -366,22 +366,23 @@ export function Bills() {
   const t = today()
   const ap = payablesFromBills(idx, t)
   const rows: Row[] = idx.data.bills.filter(b => tab === 'All' || (tab === 'Open' ? billBalance(b) > 0 : tab === 'Overdue' ? billBalance(b) > 0 && b.dueDate < t : billBalance(b) <= 0))
-    .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: b.poId ? idx.data.pos.find(p => p.id === b.poId)?.no : 'Expense', total: b.total, balance: billBalance(b),
+    .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: billSourceLabel(b, b.poId ? idx.data.pos.find(p => p.id === b.poId)?.no : undefined), total: b.total, balance: billBalance(b),
       status: billBalance(b) <= 0 ? 'Paid' : b.dueDate < t ? 'Overdue' : 'Open' })).reverse()
   const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier' }, { key: 'source', label: 'Source' }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },
     { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]
   const g = useGridControls(rows, billCols, { title: 'Purchase Bills', dateKey: 'date' })
   return (
     <div>
-      <PageHeader title="Purchase Bills" subtitle={<span className="muted">Supplier invoices matched to goods receipts, plus expense bills. Bills replace the old payables estimate.</span>}
+      <PageHeader title="Purchase Bills" subtitle={<span className="muted">Supplier invoices matched to goods receipts, plus expense bills.</span>}
         actions={<><Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })}>Pay supplier</Btn><Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="bill-new">New bill</Btn></>} />
       <div className="mini-stats fin-stats">
         <div><small>Open payables</small><b data-testid="ap-total">{fmtAED(ap.total)}</b></div>
         <div><small>Overdue</small><b className={ap.overdue ? 'neg' : ''}>{fmtAED(ap.overdue)}</b></div>
         <div><small>Due in 14 days</small><b>{fmtAED(ap.dueSoon)}</b></div>
-        <div><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></div>
+        {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title="See the goods receipts waiting for a bill"><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></button>
+          : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>
-      <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{['Open', 'Overdue', 'Paid', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div>{g.dateBox}<span className="chips-count">{g.count} bills</span><DensityToggle /></div>
+      <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{['Open', 'Overdue', 'Paid', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div>{g.dateBox}<span className="chips-count">{g.count} bills</span><DensityToggle /></div>
       <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={billCols} />{g.pager}</div>
       <DemoScope />
     </div>
@@ -422,6 +423,10 @@ export function BankCash() {
   const clearedBal = lines.filter(l => cleared.has(l.key)).reduce((s, l) => s + l.debit - l.credit, 0)
   const diff = Math.round((rec.statementBalance - clearedBal) * 100) / 100
   const open = lines.filter(l => !cleared.has(l.key))
+  // "Reconciled" needs a statement to agree with (review 11 Dec, problem 16): with no statement balance entered and
+  // nothing ticked there is nothing reconciled yet, even though statement minus cleared is nil
+  const outstanding = Math.round((book - clearedBal) * 100) / 100
+  const started = rec.statementBalance !== 0 || cleared.size > 0 || outstanding === 0
   const shown = (show === 'all' ? lines : open).slice().reverse()
   const editable = can('finance', 'post')
   useEffect(() => { takeFocus() }, [])
@@ -442,7 +447,10 @@ export function BankCash() {
             onBlur={() => { if (server && typing?.account === account) void saveStatement(rec.statementDate, Number(typing.v || 0)).then(() => setTyping(null)) }} data-testid="stmt-balance" /></label>
           <div><small>Book balance</small><b>{fmtAED(book)}</b></div>
           <div><small>Cleared balance</small><b>{fmtAED(clearedBal)}</b></div>
-          <div className={cx('rec-diff', diff === 0 ? 'ok' : 'bad')} data-testid="rec-diff"><small>Difference</small><b>{diff === 0 ? <><CheckCircle2 size={16} /> Reconciled</> : fmtAED(diff)}</b></div>
+          <div className={cx('rec-diff', !started ? 'todo' : diff === 0 ? 'ok' : 'bad')} data-testid="rec-diff"><small>Difference</small>
+            <b>{!started ? 'Not started' : diff === 0 ? <><CheckCircle2 size={16} /> Reconciled</> : fmtAED(diff)}</b>
+            {!started ? <small data-testid="rec-hint">Enter the statement balance, then tick the items on the statement.</small>
+              : diff === 0 && outstanding !== 0 ? <small data-testid="rec-outstanding">{fmtAED(outstanding)} in the books is not on the statement yet ({open.length} item{open.length === 1 ? '' : 's'}).</small> : null}</div>
         </div>
       </Section>
       <BankMatch account={account} />

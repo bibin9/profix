@@ -1,3 +1,4 @@
+import { tStatus } from '../lib/i18n'
 import { customerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
@@ -425,7 +426,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       <CounterpartSection type={type} id={p.id} />
       {type === 'customers' && <Section title="Lead stage">
-        <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => server ? void serverAct(() => partyStageOnServer(id, s), `Stage set to ${s}.`) : act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{s}</button>)}</div>
+        <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => server ? void serverAct(() => partyStageOnServer(id, s), `Stage set to ${s}.`) : act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{tStatus(s)}</button>)}</div>
       </Section>}
       {type === 'customers' && <Section title={`Invoices (${invs.length})`}>
         {invs.length ? <table className="dt"><thead><tr><th>Invoice</th><th>Date</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th></tr></thead>

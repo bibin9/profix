@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Drawer, Field, Section, KV } from '../components/ui'
+import { Drawer, Field, Section, KV, DocStepper } from '../components/ui'
 import { Btn, LineEditor, Actions, type EditLine } from './common'
 import { MasterSelect } from '../components/MasterSelect'
 import { ProfileLink } from '../components/ProfileLink'
@@ -13,16 +13,29 @@ import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 
 /** The ledger entry a server document posted, read from the server. */
-export function ServerPostings({ sourceId }: { sourceId: string }) {
+export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: string; sourceIds?: string[]; empty?: string }) {
   const { idx } = useApp()
-  const [rows, setRows] = useState<{ docNo: string; date: string; narration: string; account: string; debit: string; credit: string }[] | null>(null)
-  useEffect(() => { let on = true; api<typeof rows>('GET', `/journals?sourceId=${encodeURIComponent(sourceId)}`).then(r => { if (on) setRows(r ?? []) }).catch(() => { if (on) setRows([]) }); return () => { on = false } }, [sourceId, idx])
+  type PRow = { docNo: string; date: string; narration: string; account: string; debit: string; credit: string }
+  const [rows, setRows] = useState<PRow[] | null>(null)
+  // several documents can post for one (review 11 Dec, problem 17): a transfer's dispatch and each receipt, or an
+  // order's goods receipts and bills; each journal is shown under its own heading
+  const ids = [...new Set(sourceIds ?? (sourceId ? [sourceId] : []))]
+  const key = ids.join('|')
+  useEffect(() => {
+    let on = true
+    Promise.all(ids.map(id => api<PRow[]>('GET', `/journals?sourceId=${encodeURIComponent(id)}`).catch(() => [] as PRow[])))
+      .then(r => { if (on) setRows(r.flatMap(x => x ?? [])) })
+    return () => { on = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, idx])
   if (!rows) return <p className="muted small">Loading…</p>
-  if (!rows.length) return <p className="muted small">No finance postings for this document.</p>
+  if (!rows.length) return <p className="muted small">{empty ?? 'No finance postings for this document.'}</p>
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
-  return <div className="postings"><div className="posting"><div className="posting-head"><b>{rows[0]!.docNo}</b> · {fmtDate(String(rows[0]!.date).slice(0, 10))} · {rows[0]!.narration}</div>
+  const groups = [...rows.reduce((m, l) => m.set(l.docNo, [...(m.get(l.docNo) ?? []), l]), new Map<string, PRow[]>()).values()]
+    .sort((a, b) => String(a[0]!.date).localeCompare(String(b[0]!.date)) || a[0]!.docNo.localeCompare(b[0]!.docNo))
+  return <div className="postings">{groups.map(g => <div key={g[0]!.docNo} className="posting"><div className="posting-head"><b>{g[0]!.docNo}</b> · {fmtDate(String(g[0]!.date).slice(0, 10))} · {g[0]!.narration}</div>
     <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
-      <tbody>{rows.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div></div>
+      <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
 }
 
 /** The stores this user may work in, with the one in view first. */
@@ -82,6 +95,13 @@ export function GRNView({ id }: { id: string }) {
     r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
   return (
     <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no}</>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
+      // the same progress steps as the other panels (problem 29): received, then billed (on the order, or here)
+      head={<DocStepper steps={[
+        ...(po ? [{ label: 'Purchase order', sub: po.no, state: 'done' as const }] : []),
+        { label: 'Received', sub: fmtDate(g.date), state: 'done' },
+        { label: 'Billed', sub: po && !g.lines.some(l => l.poLineNo === null) ? `On ${po.no}` : billable.length ? 'To bill' : 'Billed',
+          state: po && !g.lines.some(l => l.poLineNo === null) ? (po.status === 'Received' || po.status === 'Partially Received' ? 'current' : 'todo') : billable.length ? 'current' : 'done' },
+      ]} />}
       footer={po ? <Actions><Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn></Actions> : undefined}>
       <KV items={[['Purchase order', po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">

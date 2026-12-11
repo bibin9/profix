@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { SERVER } from '../lib/server'
 import type { Data } from '../lib/types'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileScan, Upload, CheckCircle2, AlertTriangle, Ruler, Landmark, LineChart } from 'lucide-react'
@@ -189,7 +190,7 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
           void run(dd => acceptSure(dd, buildIndex(dd), account, user.id), () => matchFeedOnServer(items), `${sure} sure matches accepted and ticked.`).then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid="bm-accept-sure">Accept {sure} sure matches</Btn>}
       </>}>
       <p className="small muted">Each line from the bank is paired with a book entry by amount, date and the words in the narrative. A line with nothing in the books gets a proposed entry: record the customer's transfer against the invoice it quotes, or book the bank charge. Accepting ticks the entry as cleared in the reconciliation above.</p>
-      <p className="small muted" data-testid="bm-formats">Reads the file the bank gives you and works out the format itself: <b>CSV</b>, <b>Excel (.xlsx)</b>, <b>PDF</b> statements, <b>SWIFT MT940 and MT950</b>, and <b>ISO 20022 camt.053, camt.052 and camt.054</b> (MX). PDFs that hold real text are read here; a scanned or photographed PDF needs the AI document reader, which runs in production, not in this demo.{sample && <> Sample used: <a href={sample.url} download={sample.name} data-testid="bm-sample-download">{sample.name}</a>.</>}</p>
+      <p className="small muted" data-testid="bm-formats">Reads the file the bank gives you and works out the format itself: <b>CSV</b>, <b>Excel (.xlsx)</b>, <b>PDF</b> statements, <b>SWIFT MT940 and MT950</b>, and <b>ISO 20022 camt.053, camt.052 and camt.054</b> (MX). PDFs that hold real text are read here; {SERVER ? 'a scanned or photographed PDF cannot be read, so ask the bank for the CSV or Excel version.' : 'a scanned or photographed PDF needs the AI document reader, which runs in production, not in this demo.'}{sample && <> Sample used: <a href={sample.url} download={sample.name} data-testid="bm-sample-download">{sample.name}</a>.</>}</p>
       <div data-testid="bank-match"><DataTable compact cols={[
         { key: 'narrative', label: 'Bank narrative' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed' },
         { key: 'sug', label: 'Suggestion', render: r => r.kind ? <span><Badge tone={r.kind === 'ledger' ? 'green' : 'blue'}>{r.kind === 'ledger' ? 'Match' : r.kind === 'receipt' ? 'Record receipt' : r.kind === 'rule' ? 'Book by rule' : 'Book charge'}</Badge> <b>{String(r.doc)}</b> <span className="small muted">{String(r.why)}</span></span> : <span className="muted small">No suggestion; tick the book entry below by hand</span> },

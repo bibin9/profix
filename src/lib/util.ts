@@ -1,3 +1,4 @@
+import { getLang } from './i18n'
 export const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 export function today(): string {
   const d = new Date()
@@ -12,11 +13,14 @@ export function daysBetween(a: string, b: string): number {
   const pa = a.split('-').map(Number), pb = b.split('-').map(Number)
   return Math.round((Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) / 86400000)
 }
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// Arabic screens show Arabic month names, in the same day-month-year order (review, Arabic section)
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+const monthName = (i: number) => (getLang() === 'ar' ? MONTHS_AR : MONTHS_EN)[i]
 export function fmtDate(iso?: string): string {
   if (!iso) return '—'
   const [y, m, d] = iso.split('-').map(Number)
-  return `${pad(d)} ${MONTHS[m - 1]} ${y}`
+  return `${pad(d)} ${monthName(m - 1)} ${y}`
 }
 /** A period in the app's one date style (UX review 11 Dec, problem 14): "12 Nov – 11 Dec 2026", the year once when both ends share it. */
 export function fmtRange(from?: string, to?: string): string {
@@ -31,7 +35,7 @@ export function lowerWords(label: string): string {
 }
 export function shortDate(iso: string): string {
   const [, m, d] = iso.split('-').map(Number)
-  return `${d} ${MONTHS[m - 1]}`
+  return `${d} ${monthName(m - 1)}`
 }
 const aedFmt = new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const aed0 = new Intl.NumberFormat('en-AE', { maximumFractionDigits: 0 })

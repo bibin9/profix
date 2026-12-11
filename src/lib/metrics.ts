@@ -4,6 +4,20 @@ import { addDays, daysBetween, round2 } from './util'
 
 const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1'
 
+/** Quantities of different items added up per unit of measure (review 11 Dec, problem 18): bundles, rolls, lengths and
+ *  pieces are never added together into one 'units' figure. Largest first. */
+export function byUnit(idx: Index, lines: { sku: string; qty: number }[]): [string, number][] {
+  const m = new Map<string, number>()
+  for (const l of lines) if (l.qty) { const u = idx.items.get(l.sku)?.uom ?? 'PCS'; m.set(u, round2((m.get(u) ?? 0) + l.qty)) }
+  return [...m.entries()].sort((a, b) => b[1] - a[1])
+}
+/** "10 ROLL · 15 PCS", at most three units and then "+2 more units". */
+export function fmtByUnit(units: [string, number][], fmt: (n: number) => string = n => String(n)): string {
+  if (!units.length) return '0'
+  const shown = units.slice(0, 3).map(([u, q]) => `${fmt(q)} ${u}`).join(' · ')
+  return units.length > 3 ? `${shown} · +${units.length - 3} more units` : shown
+}
+
 /** Company-level figures shared by Insights and the role dashboards. Everything comes from the posted records. */
 export function salesBetween(idx: Index, from: string, to: string, branch = 'all') {
   const whs = new Set(whInScope(idx, branch, 'all').map(w => w.id))
@@ -65,7 +79,8 @@ export function inventory(idx: Index, asOf: string, branch = 'all') {
   for (const w of whInScope(idx, branch, 'all')) for (const it of idx.data.items) { const q = st.get(key(it.sku, w.id)) ?? 0; if (q) value += q * avgCostAsOf(idx, it.sku, asOf) }
   const low = lowStock(idx, new Set(whInScope(idx, branch, 'all').map(w => w.id)))
   const transit = transitLines(idx, asOf).filter(l => l.outstanding > 0 && (branch === 'all' || idx.whs.get(l.transfer.toWh)?.branchId === branch || idx.whs.get(l.transfer.fromWh)?.branchId === branch))
-  return { value: round2(value), low: low.length, lowSkus: new Set(low.map(l => l.sku)).size, transitUnits: transit.reduce((s, l) => s + l.outstanding, 0), transitValue: round2(transit.reduce((s, l) => s + l.outstanding * avgCostAsOf(idx, l.sku, asOf), 0)) }
+  return { value: round2(value), low: low.length, lowSkus: new Set(low.map(l => l.sku)).size, transitUnits: transit.reduce((s, l) => s + l.outstanding, 0),
+    transitByUnit: byUnit(idx, transit.map(l => ({ sku: l.sku, qty: l.outstanding }))), transitValue: round2(transit.reduce((s, l) => s + l.outstanding * avgCostAsOf(idx, l.sku, asOf), 0)) }
 }
 export function pipeline(idx: Index, from: string, to: string) {
   const open = idx.data.deals.filter(d => !['Won', 'Lost'].includes(d.stage))

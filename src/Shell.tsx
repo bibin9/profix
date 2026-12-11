@@ -596,17 +596,36 @@ function QuickCreate() {
   )
 }
 
+/** A menu that closes the way people expect (UX review 11 Dec, problem 23): Escape, a click anywhere outside it (the click
+ *  still reaches what it was aimed at, nothing sits over the page) and moving to another page. */
+function useDismiss(open: boolean, close: () => void, routeKey: string) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); ref.current?.querySelector<HTMLButtonElement>('button')?.focus() } }
+    const onDown = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close() }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown, true)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown, true) }
+  }, [open, close])
+  // a new page closes it
+  const first = useRef(routeKey)
+  useEffect(() => { if (first.current !== routeKey) { first.current = routeKey; close() } }, [routeKey, close])
+  return ref
+}
+
 function UserMenu() {
-  const { data, prefs, setPrefs, user, role, navigate, can, toast, setTour, signOut, server } = useApp()
+  const { data, prefs, setPrefs, user, role, navigate, can, toast, setTour, signOut, server, route } = useApp()
   const [open, setOpen] = useState(false)
+  const close = useMemo(() => () => setOpen(false), [])
+  const ref = useDismiss(open, close, JSON.stringify(route))
   return (
-    <div className="popover-anchor">
+    <div className="popover-anchor" ref={ref}>
       <button className="user-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="user-menu" title="Your account: display, help and sign out">
         <span className="avatar big">{user.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</span>
         <span className="user-meta hide-sm"><b>{user.name.split(' ')[0]}</b><span>{role.name}</span></span>
       </button>
       {open && <>
-        <div className="click-away" onClick={() => setOpen(false)} />
         <div className="popover menu right user-pop" role="menu">
           <button role="menuitem" className="um-signout" onClick={() => { setOpen(false); signOut() }} data-testid="sign-out-top"><span><LogOut size={15} /> {t('Sign out')}</span><span className="muted small">{t('Back to the start screen')}</span></button>
           {!server && <><div className="menu-sep" />
@@ -632,8 +651,6 @@ function UserMenu() {
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports' }); setTimeout(() => setTour(true), 250) }} data-testid="tour-start"><Compass size={15} /> {t('Take the product tour')}</button>
           {can('settings', 'view') && <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'settings', page: 'company' }) }}>{t('Company profile and theme…')}</button>}
           {can('settings', 'view') && <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'settings', page: 'users' }) }}>{t('Users & roles…')}</button>}
-          <div className="menu-sep" />
-          <button role="menuitem" onClick={() => { setOpen(false); signOut() }} data-testid="sign-out"><LogOut size={15} /> {t('Sign out')}</button>
         </div>
       </>}
     </div>
@@ -887,7 +904,11 @@ export function Breadcrumbs() {
         // a screen that is neither a transaction nor a master lights the Reports tab in the four-menu layout, so the trail
         // names Reports too and the two always agree (design review 11 Dec, D3)
         : !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && <><ChevronRight size={13} aria-hidden /><button data-testid="crumb-reports" onClick={() => navigate({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined })}>{t('Reports')}</button></>}
-      {!(reportsHome && pid === reportsHome) && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button></>}
+      {/* a transaction screen names the Transactions group it sits under in the menu (Purchase, Production & Projects), not
+          the module that keeps it (Finance, Procurement), so the trail and the menu use the same words (review problem 28) */}
+      {!(reportsHome && pid === reportsHome) && <><ChevronRight size={13} aria-hidden />{tx && prefs.menu !== 'full'
+        ? <button onClick={() => navigate({ module: 'transactions', page: tx.group })} data-testid="crumb-group">{t(TX_GROUPS.find(g => g.id === tx.group)?.label ?? m.label)}</button>
+        : <button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button>}</>}
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
       <span className="crumbs-help">{isReportPage(route.module, pid) && <ReportShare />}<HelpButton /></span>
     </nav>

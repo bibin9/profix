@@ -1,3 +1,4 @@
+import { isRtl } from '../lib/i18n'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -257,11 +258,11 @@ export function ReportBuilder() {
                     </Pie></PieChart>
                 ) : spec.chart === 'line' ? (
                   <LineChart data={chartData} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}><CartesianGrid vertical={false} stroke="#e6eaf0" />
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} /><YAxis tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} />
+                    <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} />
                     <Line dataKey="value" stroke="#0f766e" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={chartAnim()} /></LineChart>
                 ) : (
                   <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}><CartesianGrid vertical={false} stroke="#e6eaf0" />
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} interval={0} tickFormatter={(v: string) => v.length > 14 ? v.slice(0, 13) + '…' : v} /><YAxis tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} cursor={{ fill: '#f0f4f8' }} />
+                    <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} interval={0} tickFormatter={(v: string) => v.length > 14 ? v.slice(0, 13) + '…' : v} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} cursor={{ fill: '#f0f4f8' }} />
                     <Bar dataKey="value" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={56} cursor="pointer" isAnimationActive={chartAnim()} onClick={(d: { name?: string }) => drill(String(d.name))} /></BarChart>
                 )}
               </ResponsiveContainer>

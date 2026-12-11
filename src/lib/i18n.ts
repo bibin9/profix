@@ -1,4 +1,5 @@
 /** Light-weight UI translation. English strings are the keys; anything not listed stays in English. */
+import { MORE_AR } from './i18n-more'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -55,7 +56,7 @@ export const AR: Record<string, string> = {
   'Quotations': 'عروض الأسعار', Approvals: 'الموافقات', 'Audit Log': 'سجل التدقيق', History: 'السجل', Enquiry: 'استفسار', 'New enquiry': 'استفسار جديد', 'Branch performance': 'أداء الفروع', 'Branch comparison': 'مقارنة الفروع',
   'Stock movement trend': 'اتجاه حركة المخزون', 'Needs attention': 'يحتاج إلى متابعة', 'Receivables aging': 'أعمار الذمم', 'Margin by category': 'الهامش حسب الفئة',
   'Collections to chase': 'تحصيلات للمتابعة', 'Pipeline by stage': 'المسار حسب المرحلة', 'Top customers': 'أهم العملاء', 'Follow up': 'للمتابعة',
-  Quoted: 'عرض سعر', Won: 'رابحة', Ordered: 'طلب', Delivered: 'تم التسليم', Invoiced: 'تمت الفوترة', Paid: 'مدفوع',
+  Quoted: 'عرض سعر', Won: 'رابحة', Ordered: 'المطلوب', Delivered: 'تم التسليم', Invoiced: 'تمت الفوترة', Paid: 'مدفوع',
   'Last 30 days': 'آخر 30 يوماً', 'Last 90 days': 'آخر 90 يوماً', 'Year to date': 'منذ بداية السنة',
   // tables and common
   SKU: 'رمز الصنف', 'Item name': 'اسم الصنف', Barcode: 'الباركود', Unit: 'الوحدة', Category: 'الفئة', 'Stock group': 'مجموعة المخزون',
@@ -141,9 +142,25 @@ const DASH_AR: Record<string, string> = {
   'No sales match': 'لا توجد مبيعات مطابقة', 'Widen the dates or clear a filter.': 'وسّع التواريخ أو امسح مرشحاً.', 'Clear filters': 'مسح المرشحات', 'Saved reports': 'التقارير المحفوظة', 'Only me': 'أنا فقط',
 }
 for (const [k, v] of Object.entries(DASH_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(MORE_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
 }
 /** Translate only when the whole child is a plain string. */
 export function tn<T>(v: T): T | string { return typeof v === 'string' ? t(v) : v }
+
+/** A document's status or a list tab, which reads as a state, not as a command: "Open" is مفتوحة (open documents), not
+ *  فتح (the verb on a button). Falls back to the ordinary translation. */
+const STATUS_AR: Record<string, string> = {
+  Open: 'مفتوحة', Overdue: 'متأخرة', Paid: 'مدفوعة', 'Partly paid': 'مدفوعة جزئياً', Unpaid: 'غير مدفوعة', All: 'الكل', Draft: 'مسودة', Posted: 'مرحّلة',
+  Confirmed: 'مؤكدة', Delivered: 'مسلّمة', 'Partly delivered': 'مسلّمة جزئياً', Cancelled: 'ملغاة', Closed: 'مغلقة', Sent: 'مرسلة', Accepted: 'مقبولة',
+  Won: 'مكسوبة', Lost: 'خاسرة', Expired: 'منتهية', Received: 'مستلمة', 'Partially Received': 'مستلمة جزئياً', 'In Transit': 'قيد النقل', Approved: 'معتمدة',
+  Rejected: 'مرفوضة', 'Awaiting approval': 'بانتظار الاعتماد', 'On credit hold': 'موقوفة ائتمانياً', Pending: 'معلّقة', Done: 'منجزة', Active: 'نشطة', Inactive: 'غير نشطة',
+}
+export function tStatus(s: string): string {
+  return current === 'ar' ? STATUS_AR[s] ?? t(s) : s
+}
+
+/** Right-to-left screens: charts run from the right (time axis reversed, value axis on the right). */
+export const isRtl = () => current === 'ar'

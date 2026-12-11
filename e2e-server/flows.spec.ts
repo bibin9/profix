@@ -674,7 +674,11 @@ test('users and roles on the server: the Owner adds a user from a popup who then
   expect(om.roleId).toBe('sales'); expect(om.allBranches).toBe(false); expect(om.branches).toEqual(['BR-DXB'])
   // move him to the warehouse role
   await page.getByRole('combobox', { name: `Role for Omar Haddad ${tag}` }).selectOption({ label: 'Warehouse Supervisor' })
+  // nothing is saved until Save on the row (second review, problem 25)
+  expect((await apiGet<{ email: string; roleId: string }[]>(page, '/users')).find(x => x.email === om.email)!.roleId).toBe('sales')
+  await page.getByTestId(`user-save-${om.id}`).click()
   await expect(page.locator('.toast').last()).toContainText('User saved')
+  await expect(page.getByTestId(`user-save-${om.id}`)).toHaveCount(0)
   expect((await apiGet<{ email: string; roleId: string }[]>(page, '/users')).find(x => x.email === om.email)!.roleId).toBe('warehouse')
   // a new role with one more right
   await page.getByTestId('role-add').click()
@@ -684,7 +688,10 @@ test('users and roles on the server: the Owner adds a user from a popup who then
   await expect(page.locator('.toast').last()).toContainText('Role renamed')
   // the tick shows once the server has saved it
   await page.getByRole('checkbox', { name: `Auditor ${tag} view Finance` }).click()
+  await expect(page.getByTestId('role-unsaved')).toBeVisible()
+  await page.getByTestId('role-save').click()
   await expect(page.locator('.toast').last()).toContainText(`Auditor ${tag} saved`)
+  await expect(page.getByTestId('role-save')).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: `Auditor ${tag} view Finance` })).toBeChecked()
   const role = (await apiGet<{ name: string; perms: Record<string, string[]> }[]>(page, '/roles')).find(r => r.name === `Auditor ${tag}`)!
   expect(role.perms.finance).toEqual(['view'])

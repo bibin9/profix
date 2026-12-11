@@ -175,12 +175,20 @@ interface SPdc { id: string; no: string; direction: 'in' | 'out'; partyId: strin
   depositedOn: string | null; clearedOn: string | null; bouncedOn: string | null; cancelledOn: string | null; reason: string | null; allocations: { docId: string; amount: string }[]; history: { date: string; status: string; by: string | null; note: string | null }[] }
 interface SFiledVat { id: string; no: string; period: string; label: string; from: string; to: string; filedOn: string; by: string | null; outVat: string; inVat: string; payable: string; journalId: string | null; paidOn: string | null; paymentJournalId: string | null }
 interface SBankRec { account: string; statementDate: string; statementBalance: string; version: number; cleared: string[] }
-interface SBill { landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
+interface SBill { source?: Bill['source'] | null; receiptNo?: string | null; landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
 const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
 const PO_STATUS: Record<string, PurchaseOrder['status']> = { draft: 'Awaiting approval', open: 'Open', partly_received: 'Partially Received', received: 'Received', closed: 'Received' }
 const SO_STATUS: Record<string, SalesOrder['status']> = { draft: 'On credit hold', confirmed: 'Confirmed', partly_invoiced: 'Partly delivered', invoiced: 'Delivered', closed: 'Delivered', cancelled: 'Cancelled' }
+/** An invoiced order's delivery state from what actually went out: nothing out yet stays Confirmed (its stock is still
+ *  reserved), part out is Partly delivered, all out is Delivered. */
+export function soDeliveryStatus(so: Pick<SalesOrder, 'status' | 'serverFlow' | 'serverDeliveries'>, goodsToFollow: boolean): SalesOrder['status'] {
+  // a closed order gave up what was not delivered, so only an order that can still deliver counts what is left
+  const left = goodsToFollow || (!!so.serverFlow?.actions.includes('deliver') && so.serverFlow.lines.some(l => l.kind === 'stock' && l.toDeliver > 0.0001))
+  if (!left) return so.status
+  return so.serverDeliveries?.length ? 'Partly delivered' : 'Confirmed'
+}
 
 export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel),
   ...(n(i.minPrice) > 0 ? { minPrice: n(i.minPrice) } : {}), ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.batchTracked ? { batchTracked: true } : {}),
@@ -430,10 +438,13 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: s.status === 'draft' && s.approval ? (s.approval.status === 'pending' ? 'Awaiting approval' : 'Draft') : SO_STATUS[s.status] ?? 'Confirmed', ...procOf(s), lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...soLineBackOrder(l) })), ...fxOf(s),
     ...(s.actions && s.lines?.length ? { serverFlow: { actions: s.actions, lines: s.lines.map(l => ({ lineNo: l.lineNo ?? 0, sku: l.sku, kind: l.kind ?? 'stock', delivered: n(l.delivered), toDeliver: n(l.toDeliver), toInvoice: n(l.toInvoice) })) } } : {}),
     ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
+  // an order the server calls invoiced may still have goods to go out (invoice raised with goods to follow): it is not
+  // Delivered until every stock line has left the warehouse (UAT check 11 Dec: SO-00006 Delivered, INV-00005 not delivered)
+  for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, d.invoices.some(i => i.soId === so.id && i.deliverLater))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}),
     ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
-  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}), ...(b.landedFor ? { landedFor: b.landedFor } : {}) }))
+  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}), ...(b.landedFor ? { landedFor: b.landedFor } : {}), ...(b.source ? { source: b.source } : {}), ...(b.receiptNo ? { receiptNo: b.receiptNo } : {}) }))
   // transfers with their lines (the list has none); a cancelled draft is left out
   const trFull = trfs.filter(t => t.status !== 'cancelled')
   d.transfers = trFull.map(mapTransfer)

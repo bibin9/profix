@@ -7,13 +7,13 @@ import { BankAccountsPage, CostCentresMaster, IntercoServerPage, ItemListsPage, 
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { itemChecks } from '../lib/itemChecks'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
-import { t } from '../lib/i18n'
+import { t, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf } from '../lib/engine'
@@ -58,7 +58,8 @@ import { DataTable, type Col, type Row, type RowAction } from '../components/Dat
 import { useGridControls } from '../components/GridControls'
 import { ProfileLink } from '../components/ProfileLink'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
-import { daysBetween, fmtAED, fmtQty, today, cx } from '../lib/util'
+import { daysBetween, fmtAED, fmtQty, today, cx, round2 } from '../lib/util'
+import { byUnit, fmtByUnit } from '../lib/metrics'
 import type { Item, ModuleId } from '../lib/types'
 import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
@@ -83,7 +84,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
       {summary}
       <div className="toolbar slim">
         {g.searchBox}
-        {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{o}</button>)}</div>}
+        {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{tStatus(o)}</button>)}</div>}
         {g.dateBox}
         <span className="chips-count">{g.count} {t('records')}</span>
         <DensityToggle />
@@ -134,18 +135,20 @@ function ItemDataChecks() {
   const { idx, openDrawer } = useApp()
   const c = useMemo(() => itemChecks(idx.data.items), [idx.data.items])
   const [open, setOpen] = useState(false)
-  const n = c.noPrice.length + c.categoryClashes.length + c.shouting.length
+  const n = c.noPrice.length + c.categoryClashes.length + c.shouting.length + c.oddCategory.length
   if (!n) return null
   const skus = (xs: string[]) => <>{xs.slice(0, 8).map((k, i) => <Fragment key={k}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: k })}>{k}</button></Fragment>)}{xs.length > 8 && ` ${t('and')} ${xs.length - 8} ${t('more')}`}</>
   return (
     <div className="banner info item-checks" data-testid="item-checks">
       <div><b>{t('Item data to check')}:</b> {[c.noPrice.length && `${c.noPrice.length} ${t(c.noPrice.length === 1 ? 'item has list price 0' : 'items have list price 0')}`,
         c.categoryClashes.length && `${c.categoryClashes.length} ${t(c.categoryClashes.length === 1 ? 'category is written two ways' : 'categories are written two ways')}`,
-        c.shouting.length && `${c.shouting.length} ${t(c.shouting.length === 1 ? 'name is in capitals' : 'names are in capitals')}`].filter(Boolean).join(' · ')}
+        c.shouting.length && `${c.shouting.length} ${t(c.shouting.length === 1 ? 'name is in capitals' : 'names are in capitals')}`,
+        c.oddCategory.length && `${c.oddCategory.length} ${t(c.oddCategory.length === 1 ? 'item may be in the wrong category' : 'items may be in the wrong category')}`].filter(Boolean).join(' · ')}
         {' '}<button type="button" className="link" aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="item-checks-toggle">{t(open ? 'Hide' : 'Show')}</button></div>
       {open && <ul className="item-checks-list">
         {c.noPrice.length > 0 && <li data-testid="item-checks-price">{t('List price 0')}: {skus(c.noPrice)}</li>}
         {c.categoryClashes.map(g => <li key={g.join('|')} data-testid="item-checks-category">{t('Same category, different capitals')}: {g.join(', ')}</li>)}
+        {c.oddCategory.length > 0 && <li data-testid="item-checks-odd-category">{t('Category may be wrong')}: {c.oddCategory.slice(0, 8).map((o, i) => <Fragment key={o.sku}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: o.sku })}>{o.sku}</button> ({o.category} → {o.looksLike}?)</Fragment>)}{c.oddCategory.length > 8 && ` ${t('and')} ${c.oddCategory.length - 8} ${t('more')}`}</li>}
         {c.shouting.length > 0 && <li data-testid="item-checks-caps">{t('Names in capitals, check the spelling')}: {skus(c.shouting)}</li>}
       </ul>}
     </div>
@@ -183,12 +186,15 @@ function Transfers() {
   const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
     _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
     qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
+    // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
+    transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],
+    transitValue: t.dispatch ? round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0)) : 0,
   }))
   return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
     cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines' },
-      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 
 /* ---------------- Procurement ---------------- */
@@ -221,7 +227,10 @@ function PurchaseOrders() {
 function GoodsReceipts() {
   const { idx, openDrawer, server } = useApp()
   const scope = useWhScope()
-  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => p.receipts.map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
+  // server: one row per goods receipt document (its own GRN number), not the order's billing summary, which reads
+  // "PO-… received" and folds several receipts into one row (UAT check 11 Dec)
+  const recs = (p: (typeof idx.data.pos)[number]) => server && p.grns ? p.grns.map(g => ({ id: g.id, no: g.no, date: g.date, lines: g.lines })) : p.receipts
+  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => recs(p).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
     value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })))
     // server: receipts without an order too (start at any stage, 9 Dec); they open on their own
     .concat((idx.data.grns ?? []).filter(g => !g.poId && scope.has(g.wh)).map(g => ({ _id: g.id, _po: '', no: g.no, date: g.date, po: '—', supplier: idx.suppliers.get(g.supplierId)?.name, wh: idx.whs.get(g.wh)?.name,
@@ -288,10 +297,20 @@ function PurchaseReturns() {
 }
 
 /* ---------------- Sales ---------------- */
+/** A list's first tab, moved to All once when that tab is empty and the list is not (UAT check 11 Dec: Enquiries opened on
+ *  Open, 0 of 4, and Quotations on Sent, 0, so both looked empty). A tab the user picks is never changed. */
+function useStartTab(initial: string, count: (tab: string) => number) {
+  const [tab, setTabRaw] = useState(initial)
+  const touched = useRef(false)
+  const emptyHere = count(tab) === 0, anyAll = count('All') > 0
+  useEffect(() => { if (!touched.current && tab === initial && emptyHere && anyAll) setTabRaw('All') }, [emptyHere, anyAll]) // eslint-disable-line react-hooks/exhaustive-deps
+  return [tab, (t: string) => { touched.current = true; setTabRaw(t) }] as const
+}
+
 function Enquiries() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useState('Open')
+  const [tab, setTab] = useStartTab('Open', tb => idx.data.enquiries.filter(e => scope.has(e.wh) && (tb === 'All' || e.status === tb)).length)
   const rows: Row[] = [...idx.data.enquiries].reverse().filter(e => scope.has(e.wh) && (tab === 'All' || e.status === tab)).map(e => ({
     _id: e.id, no: e.no, date: e.date, customer: idx.customers.get(e.customerId)?.name, subject: e.subject, source: e.source, owner: e.owner, value: docValue(e.lines), status: e.status,
     // what was asked for, item by item with the quantity (UAT 8 Dec: "enquiry item list with qty")
@@ -309,7 +328,7 @@ function Enquiries() {
 function Quotations() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useState('Sent')
+  const [tab, setTab] = useStartTab('Sent', tb => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length)
   const all = [...idx.data.quotations].reverse().filter(q => scope.has(q.wh))
   const rows: Row[] = all.filter(q => tab === 'All' || quoteStatus(q) === tab).map(q => ({
     _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),
@@ -366,16 +385,26 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
   if (type === 'customers') for (const i of idx.data.invoices) { const a = invsOf.get(i.customerId); if (a) a.push(i); else invsOf.set(i.customerId, [i]) }
   const rows: Row[] = idx.data[type].map(p => ({ _id: p.id, ...p, ...cfRow(idx.data, type === 'customers' ? 'customer' : 'supplier', p.id), balance: type === 'customers' ? (invsOf.get(p.id) ?? []).reduce((s, i) => s + invoiceBalance(i), 0) : 0 }))
   const stages = ['Lead', 'Qualified', 'Customer', 'Inactive']
+  // the stage counters filter the list (UX review second pass, problem 26); a second click shows everyone again
+  const [stage, setStage] = useState<string | null>(null)
+  const shownRows = type === 'customers' && stage ? rows.filter(r => r.stage === stage) : rows
   return (
     <>
-      {type === 'customers' && <div className="pipeline">{stages.map(s => <div key={s} className="pipe"><span>{s}</span><b>{idx.data.customers.filter(c => c.stage === s).length}</b></div>)}</div>}
-      <ListPage scope={false} title={type === 'customers' ? 'Customers' : 'Suppliers'} sub={type === 'customers' ? 'Customer master with contacts and a simple lead stage.' : 'Supplier master with contacts and terms.'} rows={rows}
+      {type === 'customers' && <div className="pipeline" role="group" aria-label="Filter by stage">{stages.map(s => <button type="button" key={s} className={cx('pipe', stage === s && 'on')} aria-pressed={stage === s} onClick={() => setStage(x => x === s ? null : s)} data-testid={`stage-filter-${s}`}
+        title={stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`}><span>{s}</span><b>{idx.data.customers.filter(c => c.stage === s).length}</b></button>)}</div>}
+      <ListPage scope={false} title={type === 'customers' ? 'Customers' : 'Suppliers'} sub={type === 'customers' ? 'Customer master with contacts and a simple lead stage.' : 'Supplier master with contacts and terms.'} rows={shownRows}
+        notice={type === 'customers' && stage ? <p className="small muted" data-testid="stage-filter-note">Showing {stage.toLowerCase()} customers only. <button type="button" className="link" onClick={() => setStage(null)}>Show all</button></p> : undefined}
         onRow={r => openDrawer({ kind: 'party', type, id: r._id })}
         actions={<>{can('settings', 'view') && <Btn perm={['crm', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, type)} data-testid="party-import">Import</Btn>}
           <InactiveList kind={type} />
           <Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'party-new', type })}>New {type === 'customers' ? 'customer' : 'supplier'}</Btn></>}
-        cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, ...cfCols(idx.data, type === 'customers' ? 'customer' : 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' },
-          ...(type === 'customers' ? [{ key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">Not set</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }, { key: 'stage', label: 'Stage', render: (r: Row) => <StatusBadge status={r.stage} /> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true }] : [{ key: 'creditDays', label: 'Terms (days)', type: 'num' as const }])]} />
+        cols={type === 'customers'
+          // name, stage and balance first, so they stay on screen on a laptop; contact details after them
+          ? [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, { key: 'stage', label: 'Stage', render: (r: Row) => <StatusBadge status={r.stage} /> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true },
+            { key: 'city', label: 'City' }, ...cfCols(idx.data, 'customer'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' },
+            // empty for every customer, these start hidden (Columns brings them back)
+            { key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">Not set</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }]
+          : [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, ...cfCols(idx.data, 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' }, { key: 'creditDays', label: 'Terms (days)', type: 'num' as const }]} />
     </>
   )
 }

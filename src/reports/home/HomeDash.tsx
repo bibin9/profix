@@ -9,7 +9,7 @@ import {
   PackageSearch, ReceiptText, Table2, Truck, Wallet,
 } from 'lucide-react'
 import { useApp, defaultFilters, type Route } from '../../lib/store'
-import { t as tr } from '../../lib/i18n'
+import { t as tr, isRtl } from '../../lib/i18n'
 import { chartAnim } from '../../lib/motion'
 import { currencyCode, cx, daysBetween, fmtAED, fmtAEDShort, fmtQty } from '../../lib/util'
 import { billBalance } from '../../lib/accounting'
@@ -168,16 +168,16 @@ function TrendW(p: WP) {
             {p.cfg.viz === 'line'
               ? <LineChart data={data} margin={{ top: 20, right: 12, bottom: 0, left: 0 }} onClick={(e: { activeLabel?: string | number; activeTooltipIndex?: number | string | null }) => pick(data[Number(e?.activeTooltipIndex)]?.month)} accessibilityLayer>
                 <CartesianGrid vertical={false} stroke={C.grid} />
-                <XAxis dataKey="name" tick={axisTick} tickLine={false} interval="preserveStartEnd" />
-                <YAxis tick={axisTick} tickFormatter={axisNum} width={48} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
+                <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} interval="preserveStartEnd" />
+                <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={48} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
                 <Tooltip content={tip} />
                 <Line dataKey="net" name={tr('Net sales')} stroke={C.net} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={chartAnim()} />
                 <Line dataKey="gp" name={tr('Gross profit')} stroke={C.gp} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={chartAnim()} />
               </LineChart>
               : <ComposedChart data={data} margin={{ top: 20, right: 12, bottom: 0, left: 0 }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(data[Number(e?.activeTooltipIndex)]?.month)} accessibilityLayer>
                 <CartesianGrid vertical={false} stroke={C.grid} />
-                <XAxis dataKey="name" tick={axisTick} tickLine={false} interval="preserveStartEnd" />
-                <YAxis tick={axisTick} tickFormatter={axisNum} width={48} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
+                <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} interval="preserveStartEnd" />
+                <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={48} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
                 <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
                 <ReferenceLine y={0} stroke="var(--hd-axis)" />
                 <Bar dataKey="net" name={tr('Net sales')} radius={[6, 6, 0, 0]} maxBarSize={34} cursor="pointer" isAnimationActive={chartAnim()}>
@@ -242,8 +242,8 @@ function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: {
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 52, bottom: 4, left: 4 }} accessibilityLayer>
             <CartesianGrid horizontal={false} stroke={C.grid} />
-            <XAxis type="number" hide domain={[0, 'dataMax']} />
-            <YAxis type="category" dataKey="name" tick={axisTick} width={small ? 96 : 150} tickFormatter={(v: string) => clip(v, small ? 12 : 19)} interval={0} axisLine={false} tickLine={false} />
+            <XAxis reversed={isRtl()} type="number" hide domain={[0, 'dataMax']} />
+            <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={axisTick} width={small ? 96 : 150} tickFormatter={(v: string) => clip(v, small ? 12 : 19)} interval={0} axisLine={false} tickLine={false} />
             <Tooltip content={tip} cursor={{ fill: 'rgba(112,81,217,.07)' }} />
             <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={22} cursor="pointer" onClick={(d: { payload?: Slice }) => d.payload && pick(d.payload)} isAnimationActive={chartAnim()}>
               {rows.map(s => <Cell key={s.key} fill={color} fillOpacity={dim(s) ? 0.3 : 1} stroke={isSel(s) ? 'var(--hd-sel)' : undefined} strokeWidth={isSel(s) ? 2 : 0} />)}
@@ -322,8 +322,8 @@ function AgeW(p: WP) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={r.rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke={C.grid} />
-              <XAxis dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => v.replace(' days', 'd')} />
-              <YAxis tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => v.replace(' days', 'd')} />
+              <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(181,118,22,.08)' }} />
               <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={go} isAnimationActive={chartAnim()}>
                 {r.rows.map((d, i) => <Cell key={d.name} fill={C.late[i]} />)}
@@ -382,8 +382,8 @@ function FlowW(p: WP) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={r.data} margin={{ top: 20, right: 8, bottom: 0, left: 0 }} accessibilityLayer barGap={2}>
               <CartesianGrid vertical={false} stroke={C.grid} />
-              <XAxis dataKey="name" tick={axisTick} tickLine={false} />
-              <YAxis tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} />
+              <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(8,127,131,.07)' }} />
               {series.map(s => <Bar key={s.k} dataKey={s.k} name={tr(s.label)} fill={s.c} radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={chartAnim()}>
                 {r.data.map(d => <Cell key={d.month} fillOpacity={selMonth && selMonth !== d.month ? 0.3 : 1} />)}

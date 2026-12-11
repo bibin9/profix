@@ -19,7 +19,7 @@ import { ReceiptNew, DocPick } from './Direct'
 import { GRNNew, GRNView, DirectReturnNew, DNNew } from './AnyStage'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
-import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew } from './Books'
+import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
 import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
 
@@ -124,6 +124,7 @@ function one(d: DrawerSpec, k: string) {
     case 'group': return <GroupForm key={k} id={d.id} parentId={d.parentId} />
     case 'bill': return <BillView key={k} id={d.id} />
     case 'bill-new': return <BillNew key={k} poId={d.poId} supplierId={d.supplierId} />
+    case 'grni': return <WaitingReceipts key={k} />
     case 'supplier-pay': return <SupplierPay key={k} supplierId={d.supplierId} billId={d.billId} />
     case 'payment': return <PaymentView key={k} id={d.id} />
     case 'journal': return <JournalView key={k} id={d.id} />

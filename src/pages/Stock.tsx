@@ -1,3 +1,4 @@
+import { tStatus } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { compoundHint, parseQty } from '../lib/units'
@@ -23,7 +24,7 @@ export function StockEntries() {
       <PageHeader title="Stock Entries" subtitle={<span className="muted">Stock moved for reasons other than buying, selling or transfers: goods used on a job or for display, goods brought in without an order, and count differences.</span>}
         actions={<><Btn perm={['inventory', 'post']} variant="primary" icon={<PackageMinus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Issue' })} data-testid="ste-new-issue">Material issue</Btn>
           <Btn perm={['inventory', 'post']} icon={<PackagePlus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Receipt' })} data-testid="ste-new-receipt">Material receipt</Btn></>} />
-      <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Material Issue', 'Material Receipt', 'Stock Count'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Material Issue', 'Material Receipt', 'Stock Count'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No stock entries">Issue or receive goods with the buttons above.</EmptyState>}
         cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'purpose', label: 'Purpose', render: r => <StatusBadge status={String(r.purpose)} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'reason', label: 'Reason' }, { key: 'lines', label: 'Lines', type: 'num' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>
     </div>
@@ -95,7 +96,7 @@ export function BatchesPage() {
         <Kpi testid="lot-expired" label="Expired" value={String(ex.expired.length)} sub="Return to supplier or write off" tone="red" icon={<AlertTriangle size={18} />} onClick={() => setTab('Expired')} />
         <Kpi testid="lot-ok" label="Good" value={String(ex.ok.length)} sub="More than 60 days left" tone="green" icon={<ShieldCheck size={18} />} onClick={() => setTab('Good')} />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Expiring soon', 'Expired', 'Good', 'No expiry'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Expiring soon', 'Expired', 'Good', 'No expiry'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })} empty={<EmptyState title="No lots here" />}
         cols={[{ key: 'batch', label: 'Batch' }, { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wh', label: 'Warehouse' }, { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'received', label: 'Received', type: 'date' }, { key: 'expiry', label: 'Expires', type: 'date' },
           { key: 'days', label: 'Days left', render: r => r.days === null ? '' : Number(r.days) < 0 ? <b className="bad-text">{-Number(r.days)} days ago</b> : `${r.days}` }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'source', label: 'From' }]} /></div>

@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
 import { AiHighlights } from '../pages/AiTools'
-import { t as tr } from '../lib/i18n'
+import { t as tr, isRtl } from '../lib/i18n'
 import { chartAnim } from '../lib/motion'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
@@ -79,7 +79,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
   for (const r of k.low.slice().sort((a, b) => b.shortfall / b.reorder - a.shortfall / a.reorder)) attention.push({
     id: 'low' + r._id, tone: 'red', icon: <PackageSearch size={18} />,
     title: <><b>{r.sku}</b> {r.name} is below reorder level at {r.warehouse}</>,
-    detail: `${r.available} ${r.uom} available, reorder level ${r.reorder}.${r._others[0] ? ` ${idx.whs.get(r._others[0].wh)!.name} has ${r._others[0].qty}.` : ' No other location has stock.'}`,
+    detail: `${r.available} ${r.uom} available, reorder level ${r.reorder}.${r._others[0] ? ` ${idx.whs.get(r._others[0].wh)!.name} has ${r._others[0].qty} free.` : r._held[0] ? ` ${idx.whs.get(r._held[0].wh)!.name} has 0 free, ${r._held[0].reserved} reserved for orders.` : ' No other location has stock.'}`,
     actions: [
       ...(r._bestFrom ? [{ label: `Transfer ${r.suggested}`, primary: true, perm: ['inventory', 'create'] as [ModuleId, PermAction], run: () => openDrawer({ kind: 'transfer-new', preset: { sku: r.sku, toWh: r._wh, fromWh: r._bestFrom, qty: r.suggested, reason: 'From the attention list' } } as DrawerSpec) }] : []),
       { label: 'View item', run: () => openDrawer({ kind: 'item', sku: r.sku }) }],
@@ -122,8 +122,8 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={trend} margin={{ top: 6, right: 8, left: 4, bottom: 0 }} onClick={(s: { activeIndex?: number | string | null }) => { const w = s?.activeIndex != null ? trend[Number(s.activeIndex)] : undefined; if (w) goReport('ledger', { from: w.from, to: w.to }) }}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
-              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} />
-              <YAxis tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} />
+              <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={(v, n) => [fmtAED(Number(v)), n]} cursor={{ fill: '#eef3f7' }} />
               <Legend wrapperStyle={{ fontSize: 13 }} />
               <Bar dataKey="receipts" name="Purchase receipts" stackId="in" fill={chart.accent} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
@@ -138,8 +138,8 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={branches} layout="vertical" margin={{ top: 6, right: 16, left: 8, bottom: 0 }}>
               <CartesianGrid horizontal={false} stroke="#e6eaf0" />
-              <XAxis type="number" tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} />
-              <YAxis type="category" dataKey="name" tick={{ fontSize: 13, fill: '#1a202c' }} width={78} />
+              <XAxis reversed={isRtl()} type="number" tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} />
+              <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={{ fontSize: 13, fill: '#1a202c' }} width={78} />
               <Tooltip formatter={(v) => [fmtAED(Number(v)), 'Inventory value']} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.low ?? 0} low-stock locations`} cursor={{ fill: '#eef3f7' }} />
               <Bar dataKey="value" fill={chart.accent} radius={[0, 4, 4, 0]} cursor="pointer" maxBarSize={34} isAnimationActive={chartAnim()} animationDuration={750}
                 onClick={(d: { payload?: { id: string } }) => { if (d.payload) { setPrefs(p => ({ ...p, branch: d.payload!.id, warehouse: 'all' })); goReport('stock-valuation') } }} />

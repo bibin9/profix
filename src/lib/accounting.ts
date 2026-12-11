@@ -310,7 +310,7 @@ export function ledgerFor(entries: JournalEntry[], account: string, from: string
 }
 
 /* ---------------- VAT 201 (UAE): boxes 1 to 14 ---------------- */
-const EMIRATE: Record<string, string> = { 'BR-DXB': 'Dubai', 'BR-SHJ': 'Sharjah', 'BR-AUH': 'Abu Dhabi' }
+export const DEMO_BRANCH_EMIRATE: Record<string, string> = { 'BR-DXB': 'Dubai', 'BR-SHJ': 'Sharjah', 'BR-AUH': 'Abu Dhabi' }
 export const EMIRATES = ['Abu Dhabi', 'Dubai', 'Sharjah', 'Ajman', 'Umm Al Quwain', 'Ras Al Khaimah', 'Fujairah']
 /** VAT we self-account on a reverse charge bill. */
 export const rcmVat = (b: Bill) => round2(b.net * VAT_RATE)
@@ -321,7 +321,7 @@ export function vatSummary(idx: Index, from: string, to: string) {
   for (const i of idx.data.invoices) {
     if (!inP(i.date) || i.opening) continue
     if (i.zeroRated) { zeroNet += i.net; continue }
-    const e = EMIRATE[i.branchId] ?? 'Dubai'; const x = byEmirate.get(e) ?? { net: 0, vat: 0 }
+    const e = DEMO_BRANCH_EMIRATE[i.branchId] ?? 'Dubai'; const x = byEmirate.get(e) ?? { net: 0, vat: 0 }
     x.net += i.net; x.vat += i.vat; byEmirate.set(e, x)
   }
   // credit notes reduce output VAT in the emirate of the original sale
@@ -329,7 +329,7 @@ export function vatSummary(idx: Index, from: string, to: string) {
     if (!inP(r.date)) continue
     const inv = idx.data.invoices.find(i => i.id === r.invoiceId)
     if (inv?.zeroRated) { zeroNet -= r.net; continue }
-    const e = EMIRATE[inv?.branchId ?? ''] ?? 'Dubai'; const x = byEmirate.get(e) ?? { net: 0, vat: 0 }
+    const e = DEMO_BRANCH_EMIRATE[inv?.branchId ?? ''] ?? 'Dubai'; const x = byEmirate.get(e) ?? { net: 0, vat: 0 }
     x.net -= r.net; x.vat -= r.vat; byEmirate.set(e, x)
   }
   let stdNet = 0, stdVat = 0, rcGoodsNet = 0, rcSvcNet = 0
@@ -364,7 +364,27 @@ export function vatPeriods(asOf: string, n = 4) {
 
 /* ---------------- AP: bills and supplier payments ---------------- */
 export const billBalance = (b: Bill) => round2(b.total - b.paid - (b.credits ?? 0))
+/** What a bill pays for, in words (review 11 Dec, problem 15): the order or receipt it bills, goods bought straight on the
+ *  bill (they come into stock), or an expense. A bill without an order is only an expense when it has no item lines. */
+export function billSourceLabel(b: Bill, poNo?: string): string {
+  if (b.poId) return poNo ?? 'Purchase order'
+  switch (b.source) {
+    case 'receipt': return b.receiptNo ?? 'Goods receipt'
+    case 'goods': return 'Goods bought on the bill'
+    case 'mixed': return 'Goods and expenses'
+    case 'order': return poNo ?? 'Purchase order'
+    default: return 'Expense'
+  }
+}
 /** Receipts on a PO that no bill covers yet. */
+/** Goods receipts on purchase orders that no bill covers yet, oldest first: what makes up 'Received, not yet billed'. */
+export function waitingReceipts(idx: Index, asOf: string) {
+  const billed = new Set(idx.data.bills.flatMap(b => b.receiptIds))
+  const out: { id: string; no: string; date: string; poId: string; poNo: string; supplierId: string; value: number }[] = []
+  for (const po of idx.data.pos) for (const r of po.receipts) if (!billed.has(r.id) && !r.billed && r.date <= asOf)
+    out.push({ id: r.id, no: r.no, date: r.date, poId: po.id, poNo: po.no, supplierId: po.supplierId, value: r.lines.reduce((s, l) => s + l.qty * (po.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
+}
 export function unbilledReceipts(d: Data, poId: string) {
   const po = d.pos.find(p => p.id === poId); if (!po) return []
   const billed = new Set(d.bills.flatMap(b => b.receiptIds))
@@ -518,9 +538,7 @@ export function payablesFromBills(idx: Index, asOf: string) {
     if (days < 0) overdue += bal; else if (days <= 14) dueSoon += bal
   }
   // goods received but not yet billed
-  const billed = new Set(idx.data.bills.flatMap(b => b.receiptIds))
-  let grni = 0
-  for (const po of idx.data.pos) for (const r of po.receipts) if (!billed.has(r.id) && !r.billed && r.date <= asOf) grni += r.lines.reduce((s, l) => s + l.qty * (po.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0)
+  let grni = waitingReceipts(idx, asOf).reduce((s, r) => s + r.value, 0)
   for (const r of idx.data.purchaseReturns) if (r.mode === 'before-bill' && !r.billId && r.date <= asOf) grni -= r.net
   return { total: round2(total), dueSoon: round2(dueSoon), overdue: round2(overdue), grni: round2(grni) }
 }

@@ -374,6 +374,9 @@ html.presentation .dt { font-size: 1em; }
 .pipeline { display: flex; gap: 10px; margin-bottom: 14px; }
 .pipe { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; display: flex; justify-content: space-between; }
 .pipe b { font-size: 1.3em; }
+button.pipe { font: inherit; color: inherit; cursor: pointer; text-align: start; align-items: center; }
+button.pipe:hover { border-color: var(--teal-line); }
+button.pipe.on { border-color: var(--accent, #0f766e); box-shadow: inset 0 0 0 1px var(--accent, #0f766e); background: var(--teal-hover, #eef8f6); }
 
 @media (max-width: 1360px) {
   :root { --sb-w: 226px; }
@@ -848,13 +851,15 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .fin-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin-bottom: 12px; }
 .fin-stats > div { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; box-shadow: var(--shadow); }
 .fin-stats > div b { font-size: 1.3em; }
+.fin-stats > button { background: var(--card); padding: 10px 14px; box-shadow: var(--shadow); color: inherit; font: inherit; }
+.fin-stats > button b { font-size: 1.3em; text-decoration: underline dotted; text-underline-offset: 3px; }
 .bank-cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .bank-card { display: flex; align-items: center; gap: 12px; text-align: start; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; cursor: pointer; min-width: 280px; box-shadow: var(--shadow); color: var(--text-2); }
 .bank-card span { display: flex; flex-direction: column; } .bank-card b { font-size: 1.35em; color: var(--text); }
 .bank-card.on { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); color: var(--teal); }
 .rec-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: end; padding: 4px 16px 14px; }
 .rec-grid > div { display: flex; flex-direction: column; } .rec-grid small { color: var(--muted); } .rec-grid b { font-size: 1.15em; }
-.rec-diff { border-radius: 10px; padding: 8px 12px; } .rec-diff.ok { background: var(--green-soft); color: var(--green); } .rec-diff.bad { background: var(--amber-soft); color: var(--amber); }
+.rec-diff { border-radius: 10px; padding: 8px 12px; } .rec-diff.ok { background: var(--green-soft); color: var(--green); } .rec-diff.bad { background: var(--amber-soft); color: var(--amber); } .rec-diff.todo { background: var(--surface-2, #f1f3f6); color: var(--muted, #5b6472); } .rec-diff small + small, .rec-diff b + small { display: block; margin-top: 2px; font-weight: 400; }
 .rec-diff b { display: inline-flex; align-items: center; gap: 6px; }
 .vat-net { margin: 12px 16px 14px; display: grid; gap: 6px; }
 .vat-net div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--line); }
@@ -2862,3 +2867,20 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 /* UX review 11 Dec, problem 14: item data checks above the Items list */
 .item-checks { margin: 0 0 12px; }
 .item-checks-list { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; }
+
+/* Users & Roles: changes wait for Save (UX review second pass, problem 25) */
+.dt tr.row-dirty > td { background: var(--amber-bg, #fff8e6); }
+.dt td.row-save { white-space: nowrap; }
+.dt td.row-save .btn + .btn { margin-inline-start: 6px; }
+.save-bar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface-2); }
+.save-bar > span { margin-inline-end: auto; font-weight: 600; }
+.unsaved-dot { color: var(--amber, #b45309); font-weight: 700; }
+.pick-list { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Arabic screens (review, Arabic section): a line still in English keeps its own direction, so its full stop stays at
+   the end and "30 days" does not read "days 30"; it still sits on the right like the Arabic around it. */
+html[dir="rtl"] p, html[dir="rtl"] li, html[dir="rtl"] dd, html[dir="rtl"] .hint, html[dir="rtl"] .muted.small,
+html[dir="rtl"] .drawer-sub, html[dir="rtl"] .kv dd { unicode-bidi: plaintext; text-align: right; }
+html[dir="rtl"] .dt td:not(.num) { unicode-bidi: plaintext; text-align: right; }
+/* figures, dates and document numbers stay in one piece inside Arabic text */
+html[dir="rtl"] .num, html[dir="rtl"] bdi, html[dir="rtl"] .doc-no { unicode-bidi: isolate; }

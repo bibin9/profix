@@ -8,6 +8,7 @@ import { journalFor, vatSummary, vatPeriods, ACC } from '../lib/accounting'
 import { pdcMaturity, statementOfAccount, statementEmail, fileVatReturn, payVatReturn, vatReturnFor, ftaAuditFile, corporateTax, fiscalYear, bookCorporateTax, ctDefaults, CT_THRESHOLD, SBR_REVENUE, postOpeningBalances, openingCheck, parseOpeningRows, bouncedCount, type OpeningInput } from '../lib/tax'
 import { invoiceBalance } from '../lib/engine'
 import { billBalance } from '../lib/accounting'
+import { branchEmirate } from '../lib/einvoice'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -148,7 +149,7 @@ export function Vat201Page() {
       <div className="two-col">
         <Section title="VAT on sales and all other outputs">
           <table className="dt statement"><thead><tr><th>Box</th><th className="num">Amount (AED)</th><th className="num">VAT (AED)</th></tr></thead><tbody>
-            {v.emirates.map((e, i) => <tr key={e.emirate}><td>1{String.fromCharCode(97 + i)}. Standard rated supplies in {e.emirate}</td><td className="num">{fmtAED(e.net)}</td><td className="num">{fmtAED(e.vat)}</td></tr>)}
+            {v.emirates.map((e, i) => { const brs = idx.data.branches.filter(b => branchEmirate(b, !!server) === e.emirate).map(b => b.name); return <tr key={e.emirate}><td>1{String.fromCharCode(97 + i)}. Standard rated supplies in {e.emirate}{brs.length > 0 && <div className="muted small" data-testid={`vat-box1-branches-${i}`}>{brs.length === 1 ? 'Branch' : 'Branches'}: {brs.join(', ')}</div>}</td><td className="num">{fmtAED(e.net)}</td><td className="num">{fmtAED(e.vat)}</td></tr> })}
             {row('2', 'Tax refunds provided to tourists', 0, 0)}
             {row('3', 'Supplies subject to the reverse charge', v.box3.net, v.box3.vat, 'vat-box3')}
             {row('4', 'Zero rated supplies (exports)', v.box4, null, 'vat-box4')}
@@ -157,6 +158,7 @@ export function Vat201Page() {
             {row('7', 'Adjustments to goods imported', 0, 0)}
             <tr className="st-total"><td>8. Totals</td><td className="num">{fmtAED(v.outNet)}</td><td className="num" data-testid="vat-out">{fmtAED(v.outVat)}</td></tr>
           </tbody></table>
+          <p className="muted small" data-testid="vat-basis">Box 1 adds up every branch in the same emirate, before VAT, for the whole tax period {fmtDate(p.from)} to {fmtDate(p.to)}, less credit notes dated in it. Sales on Home are per branch for the period chosen there, so the two differ unless both cover the same branches and dates.</p>
         </Section>
         <Section title="VAT on expenses and all other inputs">
           <table className="dt statement"><thead><tr><th>Box</th><th className="num">Amount (AED)</th><th className="num">Recoverable VAT</th></tr></thead><tbody>

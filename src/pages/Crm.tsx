@@ -1,3 +1,4 @@
+import { tStatus } from '../lib/i18n'
 import { useState } from 'react'
 import { Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
 import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, cancelActivity, crmSummary, leads, relatedLabel, type Activity, type ActivityType, type LeadStatus } from '../lib/crm'
@@ -220,7 +221,7 @@ export function ActivitiesPage() {
       </div>
       {closingA && <Section title={`Complete ${closingA.no}: ${closingA.subject}`}><ActivityDone a={closingA} onDone={() => setClosing(null)} /></Section>}
       <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['Open', 'Overdue', 'Today', 'Upcoming', 'Done', 'All'] as const).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`act-tab-${o}`}>{o}</button>)}</div>
+        <div className="seg" role="tablist">{(['Open', 'Overdue', 'Today', 'Upcoming', 'Done', 'All'] as const).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`act-tab-${o}`}>{tStatus(o)}</button>)}</div>
         <label className="tf inline"><span>Type</span><select value={type} onChange={e => setType(e.target.value as ActivityType | 'all')} data-testid="act-type-filter"><option value="all">All</option>{ACTIVITY_TYPES.map(t => <option key={t}>{t}</option>)}</select></label>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <span className="chips-count">{list.length} activities</span>

@@ -1,3 +1,4 @@
+import { tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -48,7 +49,7 @@ export function ServerProjectsList() {
         {cost && <Kpi testid="prj-margin" label="Margin so far" value={fmtAEDShort(open.reduce((s, x) => s + n(x.margin), 0))} sub={`Billed ${fmtAEDShort(open.reduce((s, x) => s + n(x.billed), 0))} against labour ${fmtAEDShort(open.reduce((s, x) => s + n(x.labour), 0))}`} tone="green" icon={<Clock size={18} />} />}
         {cost && <Kpi testid="prj-over" label="Cost running ahead" value={String(over.length)} sub={over.map(o => o.no).join(', ') || 'All within budget'} tone={over.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />}
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'On hold', 'Completed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'On hold', 'Completed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="prj-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._id) })} empty={<EmptyState title={d ? 'No projects here' : 'Loading…'}>{d?.canCreate ? 'Start one with the button above.' : ''}</EmptyState>}
         cols={[{ key: 'no', label: 'Project' }, { key: 'name', label: 'Name' }, { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'billing', label: 'Billing' }, { key: 'end', label: 'Ends', type: 'date' },
           { key: 'progress', label: 'Tasks done', render: r => <span className="bar-cell"><span className="bar-fill" style={{ width: `${Number(r.progress) * 60}px` }} /> {pct(Number(r.progress))}</span> },
@@ -272,7 +273,7 @@ export function ServerServiceCallsPage() {
         <Kpi label="Under warranty" value={String(calls.filter(c => c.warranty).length)} sub="No charge to the customer" tone="green" icon={<ShieldCheck size={18} />} />
         <Kpi label="Visits charged" value={fmtAEDShort(calls.reduce((s, c) => s + n(c.charge), 0))} sub="Invoiced to the customer" tone="navy" icon={<Receipt size={18} />} onClick={() => setStatus('Resolved')} />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Resolved', 'Closed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Resolved', 'Closed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="svc-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'service', id: String(r._id) })} highlight={r => (r.status === 'Open' || r.status === 'Scheduled') && String(r.due) < t0} empty={<EmptyState title={d ? 'No calls here' : 'Loading…'} />}
         cols={[{ key: 'no', label: 'Call' }, { key: 'customer', label: 'Customer' }, { key: 'issue', label: 'Problem' }, { key: 'priority', label: 'Priority', render: r => <StatusBadge status={String(r.priority)} /> }, { key: 'opened', label: 'Opened', type: 'date' },
           { key: 'due', label: 'Respond by', type: 'date' }, { key: 'tech', label: 'Technician' }, { key: 'visit', label: 'Visit', type: 'date' }, { key: 'warranty', label: 'Warranty' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>

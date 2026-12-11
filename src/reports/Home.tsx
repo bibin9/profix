@@ -19,7 +19,7 @@ import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
 import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, fmtRange, lowerWords, today } from '../lib/util'
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
-import { inventory, pipeline, receivables } from '../lib/metrics'
+import { inventory, pipeline, receivables, fmtByUnit } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
 import { docAlerts, onLeave } from '../lib/hr'
 import { editionHidesPage } from '../lib/industry'
@@ -221,7 +221,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   if (seeFin) cards.push({ key: 'cash', label: 'Cash and bank', value: (k.cash < 0 ? '−' : '') + fmtAEDShort(Math.abs(k.cash)), sub: tr('Book balance of every bank and cash account'), basis: today_, alert: k.cash < 0, tone: 'green', icon: <Landmark size={18} />, onClick: opens('finance', 'bank') ? () => navigate({ module: 'finance', page: 'bank' }) : undefined })
   if (k.inv && seeStockValue) cards.push({ key: 'value', label: 'Inventory value', value: fmtAEDShort(k.inv.value), sub: tr('At average cost'), basis: today_, tone: 'blue', icon: <Boxes size={18} />, onClick: () => goReport('stock-valuation') })
   if (k.inv) cards.push({ key: 'low', label: 'Items low on stock', value: String(k.inv.lowSkus), sub: `${k.inv.low} ${tr(k.inv.low === 1 ? 'location below reorder' : 'locations below reorder')}`, basis: nowBasis, alert: k.inv.low > 0, tone: k.inv.low ? 'red' : 'green', icon: <AlertTriangle size={18} />, onClick: () => goReport('low-stock') })
-  if (k.inv) cards.push({ key: 'transit', label: 'Stock in transit', value: fmtAEDShort(k.inv.transitValue), sub: `${fmtQty(k.inv.transitUnits)} ${tr('units dispatched, not yet received')}`, basis: nowBasis, tone: 'navy', icon: <PackageSearch size={18} />, onClick: () => goReport('in-transit') })
+  if (k.inv) cards.push({ key: 'transit', label: 'Stock in transit', value: fmtAEDShort(k.inv.transitValue), sub: k.inv.transitByUnit.length ? `${fmtByUnit(k.inv.transitByUnit, fmtQty)} ${tr('dispatched, not yet received')}` : tr('Nothing dispatched and waiting'), basis: nowBasis, tone: 'navy', icon: <PackageSearch size={18} />, onClick: () => goReport('in-transit') })
   if (seePO) cards.push({ key: 'po', label: focus === 'warehouse' ? 'POs to receive' : 'Open purchase orders', value: String(k.poCount), basis: nowBasis,
     sub: seeFin || can('procurement', 'create') ? `${fmtAEDShort(k.poValue)} ${tr('outstanding')}` : tr('Still to arrive'), tone: 'amber', icon: <ClipboardList size={18} />, onClick: () => goReport('procurement-status') })
   if (seeSales) cards.push({ key: 'so', label: focus === 'warehouse' ? 'Orders to deliver' : 'Open sales orders', value: String(k.openSo.length), basis: nowBasis,

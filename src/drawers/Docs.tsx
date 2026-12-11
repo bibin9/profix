@@ -27,7 +27,7 @@ import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown } from './common'
-import { SOInvoiceEdit } from './AnyStage'
+import { SOInvoiceEdit, ServerPostings } from './AnyStage'
 import { ApprovalBox, History } from '../components/Approvals'
 import { audit, createPOWithApproval } from '../lib/approvals'
 import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today, currencyCode } from '../lib/util'
@@ -43,6 +43,7 @@ import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
 import { useBuyChecks } from '../lib/useBuyChecks'
 import { hasWarning, onOrderQty, openPOLines } from '../lib/onorder'
+import { itemAttention } from '../lib/itemChecks'
 
 function useStock() {
   const { idx } = useApp()
@@ -123,6 +124,9 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const inScope = (wid: string) => (prefs.branch === 'all' || idx.whs.get(wid)!.branchId === prefs.branch) && (prefs.warehouse === 'all' || prefs.warehouse === wid)
   const target = low.find(r => inScope(r.w.id)) ?? low[0]
   const best = (to?: string) => rows.filter(r => r.w.id !== to).sort((a, b) => b.avail - a.avail)[0]
+  // a transfer is the next step only when another location has stock that is not reserved for orders
+  const freeFrom = target ? best(target.w.id) : undefined
+  const canMove = !target || (freeFrom?.avail ?? 0) > 0
   const history = idx.sorted.filter(m => m.sku === sku).slice(-14).reverse()
   const avg = avgCostAsOf(idx, sku, today())
   const openLedger = () => {
@@ -147,7 +151,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
       head={<div className="item-head" data-testid="item-head">
         <div><span>Average cost</span><b>{fmtAED(avg)}</b></div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>
-        <div><span>Margin at list</span><b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b></div>
+        <div><span>Margin at list</span>{it.price ? <b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b> : <b className="muted" title="Set a list price to see the margin" data-testid="item-margin-none">No price</b>}</div>
         <div><span>Reorder level</span><b>{it.reorderLevel} {it.uom}</b></div>
         {it.minPrice ? <div><span>Bottom price</span><b data-testid="item-bottom">{fmtAED(it.minPrice)}</b></div> : null}
         <div className="item-flags">{low.length ? <span className="flag flag-red">Low at {low.length} location{low.length === 1 ? '' : 's'}</span> : <span className="flag flag-green">Stock healthy</span>}<span className="flag">Sold</span><span className="flag">Purchased</span><span className="flag">Stock tracked</span>{it.batchTracked && <span className="flag">Batch{it.shelfLifeDays ? `, ${it.shelfLifeDays}-day shelf life` : ''}</span>}{it.serialTracked && <span className="flag">Serial numbers</span>}{it.paper && <span className="flag" data-testid="item-paper-flag">{it.paper.gsm} gsm · {it.paper.widthCm} × {it.paper.lengthCm} cm · {paperFacts(it.paper).reamKg} kg a ream</span>}{it.uoms?.map(u => <span key={u.uom} className="flag">{nestedLabel(it, u)}</span>)}</div>
@@ -168,17 +172,18 @@ export function ItemDrawer({ sku }: { sku: string }) {
       </>}
       footer={<Actions>
         {/* an inactive item takes no new documents: only its history, and switching it back on */}
-        {!it.inactive && <Btn perm={['inventory', 'create']} variant="primary" icon={<Truck size={16} />} data-testid="item-start-transfer" onClick={() => {
+        {!it.inactive && <Btn perm={['inventory', 'create']} variant={canMove ? 'primary' : undefined} icon={<Truck size={16} />} data-testid="item-start-transfer" title={canMove ? undefined : 'No other location has free stock: what it holds is reserved for orders'} onClick={() => {
           const to = target?.w.id ?? (prefs.warehouse !== 'all' ? prefs.warehouse : '')
           const from = best(to)
           openDrawer({ kind: 'transfer-new', preset: { sku, toWh: to, fromWh: from?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : 10, reason: target ? `${target.w.name} is below reorder level` : undefined } })
-        }}>{target ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
-        {!it.inactive && <Btn perm={['procurement', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
+        }}>{target && canMove ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
+        {!it.inactive && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type: 'items', id: sku } })} data-testid="item-profile">Profile</Btn>
         <Btn variant="ghost" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</Btn>
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
+      {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul><button type="button" className="link" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</button></div> })()}
       <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Reserved</span>}>
         <table className="dt" data-testid="item-stock-table">
           <thead><tr><th>Warehouse</th><th className="num">On hand</th><th className="num">Available</th><th className="num">In transit</th>{!!it.uoms?.length && <th className="num">In packs</th>}<th style={{ width: '26%' }}>Level</th><th>Status</th></tr></thead>
@@ -316,7 +321,8 @@ export function TransferView({ id }: { id: string }) {
           <AsideRow label="Value at cost">{fmtAED(t.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, today()), 0))}</AsideRow>
           {t.note && <AsideRow label="Reason">{t.note}</AsideRow>}
         </AsideBlock>
-        <AsideBlock title="History">
+        {/* the document's own steps; the History section below is the audit trail, so the two no longer share a name (problem 29) */}
+        <AsideBlock title="Timeline">
           <ul className="aside-hist">
             <li>Drafted<small>{fmtDate(t.date)}</small></li>
             {t.dispatch && <li>Dispatched · {t.dispatch.no}<small>{fmtDate(t.dispatch.date)}</small></li>}
@@ -338,7 +344,8 @@ export function TransferView({ id }: { id: string }) {
       </Actions>}>
       {server && t.status === 'Draft' && <ProcessBox docType="transfer" id={t.id} no={t.no} proc={t.proc} />}
       <Section title="Lines and live stock">
-        <table className="dt" data-testid="transfer-lines">
+        {/* the table scrolls inside its column instead of running under the Route card, so Receive now stays in reach (problem 29) */}
+        <div className="dt-scroll"><table className="dt" data-testid="transfer-lines">
           <thead><tr><th>Item</th><th className="num">Transfer qty</th><th className="num">Received</th><th className="num">In transit</th><th className="num">{from.name.replace(' Warehouse', '')} on hand</th><th className="num">{to.name.replace(' Warehouse', '')} on hand</th>{canReceive && <th className="num">Receive now</th>}</tr></thead>
           <tbody>{t.lines.map(l => {
             const out = t.dispatch ? l.qty - l.received : 0
@@ -352,12 +359,12 @@ export function TransferView({ id }: { id: string }) {
                 {canReceive && <td className="num">{out > 0 ? <QtyInput it={it} max={out} value={recQty(l.sku, out)} label={`Receive quantity for ${l.sku}`} testid={`receive-${l.sku}`} onChange={n => setRec(r => ({ ...r, [l.sku]: n }))} /> : <span className="muted">Done</span>}</td>}
               </tr>)
           })}</tbody>
-        </table>
+        </table></div>
         {t.status === 'Draft' && <p className="muted small">Dispatch reduces stock at {from.name} and creates stock in transit. Nothing has been posted yet.</p>}
         {canReceive && <p className="muted small">Enter a lower quantity for a partial receipt. The remainder stays in transit.</p>}
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
-      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={t.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.'} /> : <Postings sourceId={t.id} />}</Section>
       <History docId={t.id} kind="transfer" />
     </Drawer>
   )
@@ -509,7 +516,7 @@ export function POView({ id }: { id: string }) {
         {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small">{unbilledReceipts(idx.data, po.id).length} goods receipt(s) not yet billed. <Btn size="sm" perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn></p>
           : !idx.data.bills.some(b => b.poId === po.id) && <p className="muted small">Bills can be recorded once goods are received.</p>}
       </Section>
-      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={po.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceIds={[...(po.grns ?? []).map(g => g.id), ...idx.data.bills.filter(b => b.poId === po.id).map(b => b.id)]} empty="Nothing posts for an order itself: its goods receipts and bills post when they are made." /> : <Postings sourceId={po.id} />}</Section>
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
       <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
       <History docId={po.id} kind="purchase_order" />
@@ -951,8 +958,14 @@ export function InvoiceView({ id }: { id: string }) {
         {canReturn && (server ? can('finance', 'create') : can('sales', 'post')) && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-return">Return goods</Btn>}
       </Actions>}>
       {so && !inv.posShiftId && detail && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },
-        { label: 'Delivery note', doc: detail.deliveries.map(x => x.docNo).join(', '), done: !detail.lines.some(l => Number(l.toDeliver) > 0), testid: 'journey-delivery' },
-        { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' },
+        // the steps follow the order they happened in: an invoice raised with goods to follow comes before its delivery note,
+        // so a ticked step never sits after one still to do (UAT check 11 Dec: Tax invoice ticked, Delivery note next)
+        ...(() => {
+          const dn = { label: 'Delivery note', doc: detail.deliveries.map(x => x.docNo).join(', '), done: !detail.lines.some(l => Number(l.toDeliver) > 0), testid: 'journey-delivery' }
+          const ti = { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' }
+          const invoiceFirst = !dn.done || detail.deliveries.some(x => !x.fromOrder)
+          return invoiceFirst ? [ti, dn] : [dn, ti]
+        })(),
         { label: 'Delivery receipt', doc: detail.receipts.map(x => x.docNo).join(', '), done: detail.receipts.length > 0 && !detail.lines.some(l => Number(l.toReceive) > 0), testid: 'journey-receipt' }, paidStep]}
         hint={waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : detail.actions.includes('delivery_receipt') ? 'Next: record what the customer signed for. Part of it is fine; the rest stays open until it is signed for or credited.' : ''} /></div>}
       {so && !inv.posShiftId && !(server && detail) && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },

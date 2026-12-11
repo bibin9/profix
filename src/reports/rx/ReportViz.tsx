@@ -6,7 +6,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContaine
 import { BarChart3, ChevronDown, ChevronUp, Hash, PieChart as PieIcon, TrendingUp } from 'lucide-react'
 import { chartAnim } from '../../lib/motion'
 import { ls } from '../../lib/tenants'
-import { t } from '../../lib/i18n'
+import { t, isRtl } from '../../lib/i18n'
 import { cx, fmtQty } from '../../lib/util'
 import { money, moneyShort } from '../mis/fmt'
 import type { Field, Row } from '../builder'
@@ -118,8 +118,8 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
               <AreaChart data={v.trend} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
                 <defs><linearGradient id={`tr${gid}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.45} /><stop offset="1" stopColor={color} stopOpacity={0.04} /></linearGradient></defs>
                 <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={8} />
-                <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={axisNum} width={44} tickLine={false} axisLine={false} />
+                <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={8} />
+                <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={axisNum} width={44} tickLine={false} axisLine={false} />
                 <Tooltip formatter={x => [money(Number(x)), pl]} />
                 <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2.5} fill={`url(#tr${gid})`} dot={v.trend.length <= 14 ? { r: 3, fill: color } : false} isAnimationActive={chartAnim()} />
               </AreaChart>
@@ -132,8 +132,8 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
             <ResponsiveContainer width="100%" height={Math.max(150, v.top.data.length * 24 + 20)}>
               <BarChart data={v.top.data} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
                 <defs><linearGradient id={`tp${gid}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor={color} stopOpacity={0.65} /><stop offset="1" stopColor={color} stopOpacity={1} /></linearGradient></defs>
-                <XAxis type="number" hide domain={[0, 'dataMax']} />
-                <YAxis type="category" dataKey="name" width={118} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s))} tickLine={false} axisLine={false} />
+                <XAxis reversed={isRtl()} type="number" hide domain={[0, 'dataMax']} />
+                <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={118} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s))} tickLine={false} axisLine={false} />
                 <Tooltip formatter={x => [money(Number(x)), pl]} cursor={{ fillOpacity: 0.08 }} />
                 <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} isAnimationActive={chartAnim()}>
                   {v.top.data.map(d => <Cell key={d.name} fill={d.value < 0 ? '#B42318' : `url(#tp${gid})`} />)}

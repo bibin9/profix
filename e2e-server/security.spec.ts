@@ -128,6 +128,8 @@ test('forgotten password: the Owner gives a sales user a new starting password f
   const salim = (await apiGet<U[]>(page, '/users')).find(u => u.email === email)!
   const layla = (await apiGet<U[]>(page, '/users')).find(u => u.email === 'layla@marwacoast.example')!
   await page.goto('/#/settings/users')
+  // one Reset a password button for the table, then pick the person (second review, problem 25)
+  await page.getByTestId('user-reset-open').click()
   await expect(page.getByTestId(`user-reset-${salim.id}`)).toBeVisible()
   await expect(page.getByTestId(`user-reset-${layla.id}`)).toHaveCount(0) // own row: change it from your name instead
   await shot(page, '416-users-reset-password-offered')
@@ -161,6 +163,7 @@ test('forgotten password: the Owner gives a sales user a new starting password f
   await expect(page.getByTestId('user-menu')).toContainText('Huda')
   await page.goto('/#/settings/users')
   await expect(page.getByTestId('users-table')).toBeVisible()
+  if (await page.getByTestId('user-reset-open').count()) await page.getByTestId('user-reset-open').click()
   await expect(page.getByTestId(`user-reset-${layla.id}`)).toHaveCount(0)
   await expect(page.getByTestId(`user-reset-${salim.id}`)).toHaveCount(0) // sales has rights this manager lacks
   await shot(page, '420-user-manager-no-reset-on-owner')

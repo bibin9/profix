@@ -880,7 +880,17 @@ export async function purchaseRoutes(app: FastifyInstance) {
     return (await cq(db, p.companyId,
       `SELECT b.id, b.doc_no AS "docNo", b.doc_date AS date, b.due_date AS "dueDate", b.supplier_invoice_no AS "supplierInvoiceNo", b.supplier_id AS "supplierId", s.name AS "supplierName",
               b.subtotal, b.vat, b.total, b.paid, b.total - b.paid AS outstanding, b.landed_for AS "landedFor", b.currency, b.fx_rate AS "fxRate", b.branch_id AS "branchId", b.opening, b.po_id AS "poId", b.terms_id AS "termsId",
-              CASE WHEN b.paid = 0 THEN 'unpaid' WHEN b.paid < b.total THEN 'partly_paid' ELSE 'paid' END AS status
+              CASE WHEN b.paid = 0 THEN 'unpaid' WHEN b.paid < b.total THEN 'partly_paid' ELSE 'paid' END AS status,
+              -- what the bill pays for, from its lines (review 11 Dec, problem 15): a bill without an order is not always
+              -- an expense; goods bought straight on it come into stock and post to Inventory
+              (SELECT CASE WHEN bool_or(l.po_line_no IS NOT NULL) THEN 'order'
+                           WHEN bool_or(l.receipt_id IS NOT NULL) THEN 'receipt'
+                           WHEN bool_or(l.sku IS NOT NULL) AND bool_or(l.account IS NOT NULL AND l.sku IS NULL) THEN 'mixed'
+                           WHEN bool_or(l.sku IS NOT NULL) THEN 'goods'
+                           WHEN bool_or(l.account IS NOT NULL) THEN 'expense' END
+                 FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id) AS source,
+              (SELECT min(g.doc_no) FROM purchase_bill_line l JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
+                WHERE l.company_id=b.company_id AND l.bill_id=b.id) AS "receiptNo"
          FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
         WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)
         ORDER BY b.due_date, b.doc_no`, [p.companyId, q.supplierId ?? null, q.open == null ? null : q.open === 'true'])).rows

@@ -31,7 +31,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
   const pick = (i: number) => { const s = slices[i]; if (onPick && !s.parts) onPick(s.name) }
   return (
     <div className={cx('rx-pie', variant)} data-testid={testid}>
-      <div className="rx-pie-fig" role="img" aria-label={`${label}. ${t('Total')} ${fmtFull(total)}. ${slices.map(s => `${s.name} ${fmtFull(s.value)} (${pctTxt(s.share)})`).join(', ')}`}
+      <div className="rx-pie-fig" role="img" aria-label={`${label}. ${t('Total')} ${fmtFull(Math.round((total + negSum) * 100) / 100)}. ${slices.map(s => `${s.name} ${fmtFull(s.value)} (${pctTxt(s.share)})`).join(', ')}`}
         style={{ width: size, height: size }}>
         <PieChart width={size} height={size}>
           <defs>{slices.map((s, i) => <radialGradient key={i} id={`${gid}-${i}`} cx="50%" cy="50%" r="50%"><stop offset="55%" stopColor={s.color} stopOpacity={0.82} /><stop offset="100%" stopColor={s.color} stopOpacity={1} /></radialGradient>)}</defs>
@@ -45,8 +45,10 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
           {variant === 'pie' && <Tooltip formatter={(v, n) => [`${fmtFull(Number(v))} (${pctTxt(Number(v) / total)})`, String(n)]} />}
         </PieChart>
         {variant === 'donut' && <div className="rx-pie-centre" aria-hidden>
-          <span className="v">{fmt(cur ? cur.value : total)}</span>
-          <span className="l">{cur ? `${cur.name.length > 16 ? cur.name.slice(0, 15) + '…' : cur.name} · ${pctTxt(cur.share)}` : negatives > 0 ? `${t(centre)} · ${t('positive parts')}` : t(centre)}</span>
+          {/* the centre always gives the true total, the same figure as the card above it; a part below zero is not drawn
+              and the note under the legend names it (UAT check 11 Dec: 140 on the card, 142.40 in the pie) */}
+          <span className="v" data-testid={testid ? `${testid}-centre` : undefined}>{fmt(cur ? cur.value : Math.round((total + negSum) * 100) / 100)}</span>
+          <span className="l">{cur ? `${cur.name.length > 16 ? cur.name.slice(0, 15) + '…' : cur.name} · ${pctTxt(cur.share)}` : t(centre)}</span>
         </div>}
       </div>
       <ul className="rx-pie-legend" aria-label={`${label}: ${t('legend')}`}>
@@ -59,8 +61,8 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
               <span className="val">{fmt(s.value)}</span><b>{pctTxt(s.share)}</b>
             </button>
           </li>))}
-        {negatives > 0 && <li className="rx-pie-note">{negatives} {t(negatives === 1 ? 'negative value is not part of the pie' : 'negative values are not part of the pie')} ({fmtFull(negSum)}).
-          {' '}<span data-testid={testid ? `${testid}-net-total` : undefined}>{t('Total with them')}: {fmtFull(total + negSum)}</span></li>}
+        {negatives > 0 && <li className="rx-pie-note">{t(negatives === 1 ? 'Not drawn, because it is below zero' : 'Not drawn, because they are below zero')}: {data.filter(d => d.value < -0.004).map(d => `${d.name} ${fmtFull(d.value)}`).join(', ')}.
+          {' '}<span data-testid={testid ? `${testid}-net-total` : undefined}>{t(negatives === 1 ? 'The total in the centre includes it.' : 'The total in the centre includes them.')}</span> {t('Shares are of the parts drawn.')}</li>}
       </ul>
     </div>
   )

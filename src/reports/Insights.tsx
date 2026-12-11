@@ -1,5 +1,5 @@
 import { AiHighlights } from '../pages/AiTools'
-import { t as tr } from '../lib/i18n'
+import { t as tr, isRtl } from '../lib/i18n'
 import { chartAnim } from '../lib/motion'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
@@ -10,7 +10,7 @@ import { PageHeader, ScopeBadge } from '../components/ui'
 import { Delta, Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtAEDShort, today, fmtAxis } from '../lib/util'
 import { lowStock, whInScope } from '../lib/engine'
-import { change, inventory, monthly, pipeline, receivables, salesBetween } from '../lib/metrics'
+import { change, inventory, monthly, pipeline, receivables, salesBetween, fmtByUnit } from '../lib/metrics'
 import { payablesFromBills, journalFor, profitAndLoss, cashPosition } from '../lib/accounting'
 import { docAlerts, monthOf } from '../lib/hr'
 import { reportById } from './defs'
@@ -118,7 +118,7 @@ export function Insights() {
           <ResponsiveContainer width="100%" height={224}>
             <ComposedChart data={m.months} margin={{ top: 6, right: 8, left: 4, bottom: 0 }} onClick={(s: { activeIndex?: number | string | null }) => { const x = s?.activeIndex != null ? m.months[Number(s.activeIndex)] : undefined; if (x) goReport('sales-margin', { from: x.from, to: x.to }) }}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
-              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} /><YAxis tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={(v, n) => [fmtAED(Number(v)), n]} cursor={{ fill: '#eef3f7' }} />
               <Legend wrapperStyle={{ fontSize: 13 }} />
               <Bar dataKey="revenue" name="Sales" fill={chart.dark} radius={[6, 6, 0, 0]} maxBarSize={44} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
@@ -147,7 +147,7 @@ export function Insights() {
           {stock && <><div className="card-head"><h3>{tr('Inventory health')}</h3><button className="link" onClick={() => goReport('stock-aging')}>Stock aging</button></div>
           <div className="mini-stats">
             <button onClick={() => goReport('stock-aging')}><span>Over 90 days</span><b>{fmtAEDShort(m.aged)}</b><small>{m.inv.value ? pctAbs(m.aged / m.inv.value) : '0%'} of value</small></button>
-            <button onClick={() => goReport('in-transit')}><span>In transit</span><b>{fmtAEDShort(m.inv.transitValue)}</b><small>{m.inv.transitUnits} units</small></button>
+            <button onClick={() => goReport('in-transit')}><span>In transit</span><b>{fmtAEDShort(m.inv.transitValue)}</b><small>{fmtByUnit(m.inv.transitByUnit)}</small></button>
             <button onClick={() => goReport('low-stock')}><span>Below reorder</span><b>{m.inv.low}</b><small>locations</small></button>
           </div></>}
         </div>}
