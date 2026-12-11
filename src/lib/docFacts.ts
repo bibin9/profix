@@ -53,6 +53,29 @@ export function receiptStillDue(detail: { actions: string[]; lines: { toReceive:
 }
 
 /**
+ * Round 2 (sales screens): the invoice panel's one next step, so the stepper's "Next:" line and the footer's primary button
+ * always name the same step. Goods still in the warehouse go out first, then the money. The customer's delivery receipt is
+ * an optional step, so it is the next step only when there is no payment for this user to take (paid, or not theirs to take).
+ */
+export type InvoiceStep = 'deliver' | 'pay' | 'receipt'
+export function invoiceNextStep(f: { awaitingDelivery: boolean; canPay: boolean; receiptDue: boolean }): InvoiceStep | undefined {
+  if (f.awaitingDelivery) return 'deliver'
+  if (f.canPay) return 'pay'
+  if (f.receiptDue) return 'receipt'
+  return undefined
+}
+
+/**
+ * Round 2: the lines of a new invoice that ask for more than the warehouse has free, where stock may not go negative (the
+ * server refuses such an invoice). The same test as the "short for delivery" note under each line. Services and non-stock
+ * items are never short, and nothing is short before a warehouse is chosen.
+ */
+export function shortStockLines<L extends { sku: string; qty: number }>(lines: L[], o: { wh: string; negativeStock: 'block' | 'allow'; isStock: (sku: string) => boolean; avail: (sku: string) => number }): L[] {
+  if (!o.wh || o.negativeStock === 'allow') return []
+  return lines.filter(l => !!l.sku && l.qty > 0 && o.isStock(l.sku) && l.qty > o.avail(l.sku))
+}
+
+/**
  * A payment out of a bank or cash account (UAT retest 2): the account's balance now and after the payment, and whether the
  * payment takes it below zero. Overdrafts can be right, so this only warns; the user confirms in the same panel.
  */

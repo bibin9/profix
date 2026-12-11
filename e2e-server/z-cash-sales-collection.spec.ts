@@ -39,6 +39,9 @@ test('sales: Aisha marks a counter sale as Cash on the new invoice; it is due to
   await page.getByPlaceholder(/Scan or type/).fill('LED-12'); await page.getByPlaceholder(/Scan or type/).press('Enter')
   await page.getByTestId('qty-LED-12').fill('2')
   await page.getByTestId('inv-sale-type').selectOption('cash')
+  // round 2: the invoice credits the salesman on the form (none when it says Not tagged), so Aisha puts her own name on it
+  await expect(page.getByTestId('so-salesman')).toHaveValue('')
+  await page.getByTestId('so-salesman').selectOption('aisha')
   await shot(page, '520-new-invoice-cash-sale')
   await page.getByTestId('inv-save').click()
   await okToast(page, /Sales invoice INV-\S+ raised/)
