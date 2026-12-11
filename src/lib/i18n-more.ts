@@ -1,6 +1,9 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'Ordered, last 6 months': 'المطلوب، آخر 6 أشهر',
+  'Billed this month': 'المفوتر هذا الشهر',
+  'Billed, last 6 months': 'المفوتر، آخر 6 أشهر',
   'Drop a deal here': 'اسحب صفقة إلى هنا',
   'New interest from a customer starts here.': 'يبدأ هنا اهتمام العميل الجديد.',
   'Move a lead here once the need and budget are clear.': 'انقل العميل المحتمل إلى هنا عندما تتضح الحاجة والميزانية.',

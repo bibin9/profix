@@ -14,9 +14,9 @@ import { useGridControls } from '../components/GridControls'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
 import { DensityToggle } from '../components/TableBits'
-import { Kpi } from '../components/Kpi'
+import { Kpi, Spark } from '../components/Kpi'
 import { NOT_MEANINGFUL, marginMeaningful } from '../reports/mis/fmt'
-import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today, cx } from '../lib/util'
+import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today, cx, lastMonths } from '../lib/util'
 import { ChevronRight, FolderPlus, FolderTree, List } from 'lucide-react'
 import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, type GroupNode } from '../lib/coa'
 const PRIMARY_COUNT = PRIMARY_GROUPS.length
@@ -371,6 +371,7 @@ export function Bills() {
   const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier' }, { key: 'source', label: 'Source' }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },
     { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]
   const g = useGridControls(rows, billCols, { title: 'Purchase Bills', dateKey: 'date' })
+  const billTrend = lastMonths(6).map(m => idx.data.bills.filter(b => b.date.startsWith(m)).reduce((s, b) => s + b.total, 0))
   return (
     <div>
       <PageHeader title="Purchase Bills" subtitle={<span className="muted">Supplier invoices matched to goods receipts, plus expense bills.</span>}
@@ -379,6 +380,7 @@ export function Bills() {
         <div><small>Open payables</small><b data-testid="ap-total">{fmtAED(ap.total)}</b></div>
         <div><small>Overdue</small><b className={ap.overdue ? 'neg' : ''}>{fmtAED(ap.overdue)}</b></div>
         <div><small>Due in 14 days</small><b>{fmtAED(ap.dueSoon)}</b></div>
+        {billTrend.some(v => v > 0) && <div data-testid="ap-billed"><small>{tr('Billed this month')}</small><b>{fmtAED(billTrend[5])}</b><span className="sum-spark" title={tr('Billed, last 6 months')}><Spark values={billTrend} tone="amber" /></span></div>}
         {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title="See the goods receipts waiting for a bill"><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></button>
           : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>

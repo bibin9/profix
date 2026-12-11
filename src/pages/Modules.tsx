@@ -60,7 +60,8 @@ import { useGridControls } from '../components/GridControls'
 import { ProfileLink } from '../components/ProfileLink'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
 import type { ArtName } from '../components/Art'
-import { daysBetween, fmtAED, fmtQty, today, cx, round2 } from '../lib/util'
+import { daysBetween, fmtAED, fmtQty, today, cx, round2, lastMonths } from '../lib/util'
+import { Spark } from '../components/Kpi'
 import { byUnit, fmtByUnit } from '../lib/metrics'
 import type { Item, ModuleId, SalesOrder } from '../lib/types'
 import { findItem } from '../drawers/common'
@@ -215,10 +216,12 @@ function PurchaseOrders() {
   const openValue = live.reduce((s, p) => s + p.lines.reduce((x, l) => x + (l.qty - l.received) * l.cost, 0), 0)
   const late = live.filter(p => p.status !== 'Received' && p.expected < today()).length
   const month = today().slice(0, 7), spend = live.filter(p => p.date.startsWith(month)).reduce((s, p) => s + p.lines.reduce((x, l) => x + l.qty * l.cost, 0), 0)
+  // the last six months of ordering as a small trend line (graphics review 11 Dec)
+  const trend = lastMonths(6).map(m => live.filter(p => p.date.startsWith(m)).reduce((s, p) => s + p.lines.reduce((x, l) => x + l.qty * l.cost, 0), 0))
   const summary = <div className="sum-strip" data-testid="po-summary">
     <div className={openValue ? '' : 'tone-zero'}><span>{t('Still to receive')}</span><b data-testid="po-sum-open">{fmtAED(openValue)}</b><small>{t('on open orders')}</small></div>
     <div className={late ? 'tone-red' : 'tone-zero'}><span>{t('Late deliveries')}</span><b data-testid="po-sum-late">{late}</b><small>{t('past the expected date')}</small></div>
-    <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small></div>
+    <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small>{trend.some(v => v > 0) && <span className="sum-spark" title={t('Ordered, last 6 months')} data-testid="po-sum-spark"><Spark values={trend} /></span>}</div>
   </div>
   return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), 'Open', 'Partially Received', 'Received'] }}

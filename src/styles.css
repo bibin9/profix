@@ -2980,3 +2980,7 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .col-art-dot { fill: var(--teal); }
 .col-art-mark { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .col-art-mark.ok { stroke: var(--green); } .col-art-mark.no { stroke: var(--red); }
+
+/* small trend lines in the purchase order and bill summaries (graphics review 11 Dec) */
+.sum-spark { display: block; margin-top: 4px; line-height: 0; }
+.sum-spark .spark { width: 72px; height: 22px; }
