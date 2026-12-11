@@ -423,6 +423,14 @@ function AttentionW(p: WP) {
         detail: `${new Set(low.map(r => r.sku)).size} ${tr('items')}. ${tr('Most short')}: ${low.slice().sort((a, b) => b.shortfall - a.shortfall)[0].sku}.`, count: low.length,
         act: { label: 'Low Stock', run: () => goReport('low-stock', { branch: s.branch, warehouse: s.warehouse }) },
         open: low.slice().sort((a, b) => b.shortfall - a.shortfall).slice(0, 3).map(r => ({ label: `${r.sku} · ${idx.whs.get(r.wh)?.name ?? r.wh} · ${fmtQty(r.available)}/${fmtQty(r.reorder)}`, run: () => openDrawer({ kind: 'item', sku: r.sku }) })) })
+      // transfers dispatched a day or more ago and not yet received in full: the one item the Overview list had that this
+      // list lacked, so Home keeps a single Needs attention list with every kind of item (review 11 Dec, batch 6)
+      const tr0 = (reportById('in-transit')?.build({ idx, f: { ...defaultFilters(), branch: s.branch, warehouse: s.warehouse, asOf: s.today }, open: openDrawer }).rows ?? []).filter(r => r.outstanding > 0 && r.days >= 1)
+      const docs = [...new Map(tr0.map(r => [r._tid as string, r])).values()].sort((a, b) => b.days - a.days)
+      if (docs.length) out.push({ id: 'transit', tone: 'blue', icon: <Truck size={17} />, title: `${docs.length} ${tr(docs.length === 1 ? 'transfer still in transit' : 'transfers still in transit')}`,
+        detail: `${tr('Oldest')}: ${docs[0].transfer}, ${docs[0].days} ${tr('days')}.`, count: docs.length,
+        act: { label: 'Stock in Transit', run: () => goReport('in-transit', { branch: s.branch, warehouse: s.warehouse }) },
+        open: docs.slice(0, 3).map(r => ({ label: `${r.transfer} · ${r.from} → ${r.to}`, run: () => openDrawer({ kind: 'transfer', id: r._tid as string }) })) })
     }
     if (seePO) {
       const rows = (reportById('procurement-status')?.build({ idx, f: { ...defaultFilters(), branch: s.branch, warehouse: s.warehouse, asOf: s.today }, open: openDrawer }).rows ?? []).filter(r => r.outstanding > 0)
