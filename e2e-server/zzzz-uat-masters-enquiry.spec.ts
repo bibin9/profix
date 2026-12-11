@@ -235,7 +235,10 @@ test('salesmen as the Owner: a new person by name with no login, "+ New salesman
   // a new invoice: "+ New salesman" in the salesman list, saved in a popup and picked straight back
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
+  // keep the store the form opened with: picking a customer can bring their usual store (UX review 11 Dec, problem 11)
+  const shipFrom238 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption('c3')
+  if (shipFrom238) await page.getByTestId('so-wh').selectOption(shipFrom238)
   await page.getByTestId('so-salesman').selectOption(NEW)
   const pop = page.locator('.drawer.drawer-quick').last()
   await expect(pop.locator('h2')).toHaveText('New salesman')

@@ -92,7 +92,10 @@ test('side panels: a record opened from a list, a full-screen entry form, and a 
   await expect(page.locator('.drawer-quick')).toHaveCount(0)
   await expect(page.locator('.drawer-full')).toHaveCount(1)
   // with something typed, Back asks before throwing it away
+  // keep the store the form opened with: picking a customer can bring their usual store (UX review 11 Dec, problem 11)
+  const shipFrom95 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  if (shipFrom95) await page.getByTestId('so-wh').selectOption(shipFrom95)
   await page.getByPlaceholder(/Scan or type/).fill('LED-12')
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await page.locator('.drawer-full').getByTestId('drawer-back').click()
