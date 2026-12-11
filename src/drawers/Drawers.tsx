@@ -24,11 +24,16 @@ import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
 import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
 
 /** Entry screens with item or amount lines: full screen like a Tally voucher. Views, previews and small forms stay side panels. */
-const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'enquiry-new', 'po-new', 'bill-new', 'receipt-new', 'supplier-pay', 'journal-new', 'transfer-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new'])
+const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'enquiry-new', 'po-new', 'journal-new', 'transfer-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new'])
+/** UAT 11 Dec (one screen per task): a purchase bill, a supplier payment and a customer receipt open as a side panel over
+ *  the screen they are raised from. The full-screen voucher stays for the Tally keys (F9, F5, F6) and the addresses
+ *  #/finance/bills/new, #/finance/supplier-payments/new and #/finance/receipts/new, which ask for it with full. */
+const PANEL_FIRST = new Set<DrawerSpec['kind']>(['bill-new', 'receipt-new', 'supplier-pay'])
+const isFull = (d: DrawerSpec) => FULL.has(d.kind) || (PANEL_FIRST.has(d.kind) && 'full' in d && !!d.full)
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
-const CREATE = new Set<DrawerSpec['kind']>([...FULL, 'rfq-ask', 'invoice-new', 'deal-new', 'wo-new', 'bom-new', 'project-new', 'time-new', 'service-new', 'asset-new', 'claim-new', 'leave-new', 'lead-new', 'activity-new'])
+const CREATE = new Set<DrawerSpec['kind']>([...FULL, ...PANEL_FIRST, 'rfq-ask', 'invoice-new', 'deal-new', 'wo-new', 'bom-new', 'project-new', 'time-new', 'service-new', 'asset-new', 'claim-new', 'leave-new', 'lead-new', 'activity-new'])
 const isCreate = (d: DrawerSpec) => CREATE.has(d.kind) && !('id' in d && d.id)
 
 /** The open drawers, newest on top. Those underneath stay mounted but hidden, so a half-filled document keeps its
@@ -50,7 +55,7 @@ export function Drawers() {
     const id = i + ':' + JSON.stringify(d)
     const n = resets[id] ?? 0
     const reset = isCreate(d) ? () => setResets(r => ({ ...r, [id]: (r[id] ?? 0) + 1 })) : null
-    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={FULL.has(d.kind)}><DrawerReset.Provider value={reset}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></DrawerReset.Provider></DrawerFull.Provider></DrawerTop.Provider>
+    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerReset.Provider value={reset}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></DrawerReset.Provider></DrawerFull.Provider></DrawerTop.Provider>
   })}</>
 }
 function one(d: DrawerSpec, k: string) {

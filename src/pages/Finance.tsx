@@ -360,8 +360,21 @@ export function ChartOfAccounts() {
 }
 
 /* ---------------- payables ---------------- */
+/** The full-screen form by its address (#/finance/bills/new and the like): the buttons on the screens open it as a
+ *  side panel (UAT 11 Dec, one screen per task); the address keeps the full-screen voucher reachable. */
+function useNewByAddress(page: string, spec: DrawerSpec) {
+  const { openDrawer } = useApp()
+  useEffect(() => {
+    if (!new RegExp(`^#/?finance/${page}/new/?$`).test(location.hash)) return
+    history.replaceState(null, '', `${location.pathname}${location.search}#/finance/${page}`)
+    openDrawer(spec)
+  // once, when the screen opens from the address
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+}
 export function Bills() {
   const { idx, openDrawer } = useApp()
+  useNewByAddress('bills', { kind: 'bill-new', full: true })
   const [tab, setTab] = useState('Open')
   const t = today()
   const ap = payablesFromBills(idx, t)
@@ -392,6 +405,7 @@ export function Bills() {
 }
 export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
   const { idx, openDrawer } = useApp()
+  useNewByAddress(kind === 'supplier' ? 'supplier-payments' : 'receipts', kind === 'supplier' ? { kind: 'supplier-pay', full: true } : { kind: 'receipt-new', full: true })
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   // the invoices (or bills) each receipt settled, by number, so a row links straight to them (review 11 Dec)
   const docs = new Map<string, { no: string; kind: 'invoice' | 'bill' }>([...idx.data.invoices.map(i => [i.id, { no: i.no, kind: 'invoice' as const }] as const), ...idx.data.bills.map(b => [b.id, { no: b.no, kind: 'bill' as const }] as const)])

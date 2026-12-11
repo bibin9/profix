@@ -133,7 +133,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
     if (ok) openDrawer({ kind: 'bill', id }, true)
   }
   return (
-    <Drawer title="New purchase bill" subtitle="Record a supplier invoice. VAT at 5% is added automatically (demo)." footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
+    <Drawer xwide title="New purchase bill" subtitle="Record a supplier invoice. VAT at 5% is added automatically (demo)." footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}><button className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>Match a purchase order</button><button className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>Expense (no PO)</button>{server && <button className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">Items (no PO)</button>}</div>
       <div className="form-grid">
         {mode === 'items' ? <>
@@ -228,7 +228,7 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(amt || due), bankAccount: bank, date, billIds: billId ? [billId] : undefined }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
-    <Drawer title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(amt) > 0)) || (excess > 0.005 && !asAdvance)} data-testid="pay-save">Record payment of {fmtAED(Number(amt || due))}</Btn></Actions>}>
+    <Drawer wide title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(amt) > 0)) || (excess > 0.005 && !asAdvance)} data-testid="pay-save">Record payment of {fmtAED(Number(amt || due))}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required={server} wide><select value={sup} onChange={e => setSup(e.target.value)} disabled={!!billId} data-testid="pay-supplier">{!sup && <option value="">Choose…</option>}{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           {noBills.length > 0 && <optgroup label="No open bills: pay in advance">{noBills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}</select></Field>
