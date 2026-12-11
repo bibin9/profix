@@ -2841,4 +2841,11 @@ export const MORE_AR: Record<string, string> = {
   'Below reorder at': 'تحت حد إعادة الطلب في',
   'Below reorder (value)': 'تحت حد إعادة الطلب (القيمة)',
   'items below reorder level, counted once in each branch': 'صنفاً تحت حد إعادة الطلب، يُحسب الصنف مرة في كل فرع',
+  // UX review 11 Dec (look and feel): words that stayed English on Arabic screens
+  "Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT.": 'فواتير المبيعات: تُصدر مباشرة بزر فاتورة جديدة (يُصرف المخزون فوراً) أو من تسليم أمر بيع. القيم تشمل ضريبة القيمة المضافة 5%.',
+  'location below reorder': 'موقع دون حد إعادة الطلب',
+  'locations below reorder': 'مواقع دون حد إعادة الطلب',
+  'from the first money in or out': 'من أول مبلغ دخل أو خرج',
+  'Currency is {cc} and the VAT rate is {pct}%. VAT returns, corporate tax and post-dated cheques are under Finance.': 'العملة {cc} ونسبة ضريبة القيمة المضافة {pct}%. إقرارات ضريبة القيمة المضافة وضريبة الشركات والشيكات المؤجلة في قسم المالية.',
+  'e.g. Bank name and branch\ne.g. Account name\ne.g. IBAN AE07 0331 … · SWIFT code': 'مثال: اسم البنك والفرع\nمثال: اسم الحساب\nمثال: IBAN AE07 0331 … · رمز SWIFT',
 }

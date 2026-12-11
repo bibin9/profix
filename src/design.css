@@ -94,6 +94,8 @@ html.dark .seg-btn.on { color: var(--text); }
   background: linear-gradient(var(--select-line), var(--select-line)) 14px 14px / 36px 5px no-repeat, linear-gradient(var(--line-strong), var(--line-strong)) 14px 24px / 26px 5px no-repeat,
     linear-gradient(var(--select-line), var(--select-line)) 14px 34px / 32px 5px no-repeat, linear-gradient(160deg, var(--select-soft), var(--surface-3));
   box-shadow: 6px 6px 0 -2px var(--surface-3); }
+/* an empty state with its own picture (a list's first-use or tab message) shows that one picture, not this one too (UX review 11 Dec) */
+.dt .empty-cell:has(.empty)::before { content: none; }
 
 /* ---------- status chips: one shape everywhere ---------- */
 .badge, .pill { border-radius: 999px; font-weight: 600; }

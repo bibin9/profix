@@ -196,7 +196,8 @@ export function tCount(n: number, one: string, many: string): string {
   if (current !== 'ar') return `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
   const f = COUNT_AR[one]
   if (!f) return `${iso(n.toLocaleString('en-GB'))} ${t(n === 1 ? one : many)}`
-  const k = n === 1 ? f.one : n === 2 ? f.two : n % 100 >= 3 && n % 100 <= 10 ? f.few : f.many
+  // zero takes the plural, as 3 to 10 do ("0 سجلات", not "0 سجلاً")
+  const k = n === 1 ? f.one : n === 2 ? f.two : n === 0 || (n % 100 >= 3 && n % 100 <= 10) ? f.few : f.many
   return k.replace('{n}', iso(n.toLocaleString('en-GB')))
 }
 /** An account or account group name on screen: its own Arabic name when it has one, else the Arabic of a standard system

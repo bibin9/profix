@@ -41,3 +41,15 @@ export function bankBalanceSeries(entries: JournalEntry[], accounts: string[], f
 /** The steps a window is drawn in: every day up to six months, weeks beyond. */
 export const stepFor = (from: string, to: string): Step => (daysBetween(from, to) > 190 ? 'week' : 'day')
 
+/** The points the chart draws (UX review 11 Dec): when the account starts the window at zero and nothing moves for weeks,
+ *  the quiet start is left off, so a few days of activity are not squeezed into a jump at the right edge. The chart starts
+ *  the day (or week) before the first money in or out, and always shows at least `minPoints` points (two weeks of days),
+ *  so the period picker still widens the view for an account with history. Opening balances other than zero keep the
+ *  whole window: the flat line then says something. */
+export function plotPoints(s: BalanceSeries, minPoints = 14): BalancePoint[] {
+  if (Math.abs(s.opening) >= 0.005) return s.points
+  const first = s.points.findIndex(p => p.moneyIn || p.moneyOut)
+  if (first <= 0) return s.points
+  const start = Math.max(0, Math.min(first - 1, s.points.length - minPoints))
+  return s.points.slice(start)
+}

@@ -10,6 +10,7 @@ import { applyCountry, setCountry } from './country'
 import { industryDefaults } from './industry'
 import { buildBooks, currentTenantId, ls, pack, ss, syncTenantFromData, tenantById, tk, unpack, type BookMakers } from './tenants'
 import { addDays, today, uid } from './util'
+import { keepForRoute, routeKey } from './drawerRoute'
 import { MASTERS, MASTER_GROUPS } from './masters'
 import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGroupLabel } from './transactions'
@@ -254,8 +255,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { save(ls, LS.views, views) }, [views])
   useEffect(() => { save(ss, LS.reports, reportState) }, [reportState])
   useEffect(() => { save(ss, 'qanat.demo', demoProgress) }, [demoProgress])
+  // the screen each open panel was opened on, so a change of address closes the panels of the screen before (UX review 11 Dec)
+  const drawerOn = useRef(new WeakMap<DrawerSpec, string>())
+  const landingRef = useRef(prefs.landing)
+  useEffect(() => { landingRef.current = prefs.landing }, [prefs.landing])
   useEffect(() => {
-    const on = () => setRoute(parseHash(prefs.landing))
+    const on = () => {
+      const r = parseHash(prefs.landing), k = routeKey(r)
+      setRoute(r)
+      setDrawers(ds => keepForRoute(ds, d => drawerOn.current.get(d), k))
+    }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [prefs.landing])
@@ -333,7 +342,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [toast])
   const markDemo = useCallback((k: string) => setDemoProgress(p => (p[k] ? p : { ...p, [k]: true })), [])
 
-  const openDrawer = useCallback((d: DrawerSpec, replace?: boolean) => setDrawers(s => (replace ? [...s.slice(0, -1), d] : [...s, d])), [])
+  const openDrawer = useCallback((d: DrawerSpec, replace?: boolean) => {
+    drawerOn.current.set(d, routeKey(parseHash(landingRef.current)))
+    setDrawers(s => (replace ? [...s.slice(0, -1), d] : [...s, d]))
+  }, [])
   const closeDrawer = useCallback(() => setDrawers(s => s.slice(0, -1)), [])
   const closeAllDrawers = useCallback(() => setDrawers([]), [])
   useMemo(() => setLang(prefs.lang ?? 'en'), [prefs.lang])

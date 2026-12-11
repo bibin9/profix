@@ -7,7 +7,7 @@ import { BarChart3, ChevronDown, ChevronUp, Hash, PieChart as PieIcon, TrendingU
 import { chartAnim } from '../../lib/motion'
 import { ls } from '../../lib/tenants'
 import { t, tCount, isRtl } from '../../lib/i18n'
-import { cx, fmtQty } from '../../lib/util'
+import { cx, fmtQty, monthLabel } from '../../lib/util'
 import { money, moneyShort } from '../mis/fmt'
 import type { Field, Row } from '../builder'
 import { RxPie } from './RxPie'
@@ -79,7 +79,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
     kpis.push({ id: 'count', label: inv ? 'Invoices' : 'Records', value: (inv || rows.length).toLocaleString('en-GB'), tone: 'navy', rich: false,
       note: [inv ? tCount(rows.length, 'line', 'lines') : '', qtyF ? `${fmtQty(sum(rows, qtyF.key))} ${t(qtyF.label).toLowerCase()}` : '', inv && primary ? `${t('average')} ${moneyShort(sum(rows, primary.key) / inv)}` : ''].filter(Boolean).join(' · ') || undefined })
     // charts
-    const trend = primary && buckets.length >= 2 ? buckets.map((b, i) => ({ name: b.length === 7 ? new Date(`${b}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) : b.slice(8, 10) + '/' + b.slice(5, 7), value: series(primary.key)[i] })) : null
+    const trend = primary && buckets.length >= 2 ? buckets.map((b, i) => ({ name: b.length === 7 ? monthLabel(b) : b.slice(8, 10) + '/' + b.slice(5, 7), value: series(primary.key)[i] })) : null
     const dims = [groupKey, ...TOP_DIMS].filter((k): k is string => !!k && have.has(k) && fields.find(f => f.key === k)?.type !== 'date' && !fields.find(f => f.key === k && f.type && f.type !== 'text'))
     const topDim = dims[0]
     const by = (k: string) => { const m = new Map<string, number>(); for (const r of rows) { const n = String(r[k] ?? '') || t('(blank)'); m.set(n, (m.get(n) ?? 0) + (primary ? Number(r[primary.key]) || 0 : 1)) } return [...m].map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 })).sort((a, b) => b.value - a.value) }

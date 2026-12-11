@@ -2,7 +2,7 @@
  * Every chart can be read without a mouse: values are written on the bars or in the legend, a tooltip opens on hover,
  * keyboard focus and tap, each chart switches to a table, and a click (or Enter on a legend row) selects a category,
  * which filters the other widgets that carry that field. Widgets that cannot be filtered by it say so. */
-import { useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   AlertTriangle, ArrowDown, ArrowUp, BarChart3, CalendarClock, CheckSquare, ChevronDown, ChevronUp, ClipboardList, ExternalLink, EyeOff, Filter, GripVertical, IdCard,
@@ -25,7 +25,7 @@ import {
   type Applied, type Range, type Scope, type SelDim, type Selection, type Slice,
   AGE_BUCKETS,
 } from './data'
-import { kindDef, SIZE_LABEL, type Size, type WidgetCfg } from './layout'
+import { fillRows, kindDef, SIZE_LABEL, SPAN_MID, SPAN_WIDE, type Size, type WidgetCfg } from './layout'
 import { select } from './data'
 import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
 import { ageingBoth } from '../charts/ageing'
@@ -51,10 +51,11 @@ function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, e
 }) {
   const d = kindDef(cfg.kind)!
   const th = cfg.theme !== 'auto' ? widgetTheme(cfg.theme, 'blue') : null
-  const style = th ? ({ '--hw-bg': th.soft, '--hw-edge': th.line, '--hw-accent': th.chart } as React.CSSProperties) : undefined
+  const fill = useContext(FillCtx).get(cfg.id)
+  const style = th || fill ? ({ ...(th ? { '--hw-bg': th.soft, '--hw-edge': th.line, '--hw-accent': th.chart } : {}), ...(fill ? { '--hw-span': fill.wide, '--hw-span-m': fill.mid } : {}) } as React.CSSProperties) : undefined
   const hid = `hw-h-${cfg.id}`
   return (
-    <section className={cx('hw', `hw-${cfg.size}`, `hw-panel-${d.panel}`, th && 'hw-themed', edit?.on && 'hw-editing')} style={style} aria-labelledby={hid} data-testid={testid}
+    <section className={cx('hw', `hw-${cfg.size}`, fill && 'hw-fill', `hw-panel-${d.panel}`, th && 'hw-themed', edit?.on && 'hw-editing')} style={style} aria-labelledby={hid} data-testid={testid}
       draggable={edit?.on || undefined} onDragStart={edit?.on ? e => { e.dataTransfer.effectAllowed = 'move'; edit.dragStart() } : undefined}
       onDragOver={edit?.on ? e => { e.preventDefault(); edit.dragOver() } : undefined} onDrop={edit?.on ? e => { e.preventDefault(); edit.drop() } : undefined}>
       <header className="hw-head">
@@ -106,13 +107,20 @@ export interface DashProps {
   widgets: WidgetCfg[]; edit: (cfg: WidgetCfg, i: number, n: number) => EditCtl | undefined
   allowed: (cfg: WidgetCfg) => boolean; classic: ReactNode; people: { docs: { days: number }[]; leaveReq: number; seeHr: boolean }
 }
+/** The columns each widget takes on a wide and a medium screen, so each row is full (fillRows). */
+const FillCtx = createContext<Map<string, { wide: number; mid: number }>>(new Map())
 export function HomeDash(p: DashProps) {
   const vis = p.widgets.filter(w => !w.hidden && p.allowed(w))
+  // every row of widgets is full: the last widget in a row widens to the row's end (UX review 11 Dec)
+  const sizes: Size[] = vis.map(w => w.size), wide = fillRows(sizes, SPAN_WIDE), mid = fillRows(sizes, SPAN_MID)
+  const fill = new Map(vis.map((w, i) => [w.id, { wide: wide[i], mid: mid[i] }]))
   return (
+    <FillCtx.Provider value={fill}>
     <div className="hd-grid" data-testid="home-widgets">
       {vis.map((w, i) => <Widget key={w.id} {...p} cfg={w} edit={p.edit(w, i, vis.length)} />)}
       {!vis.length && <Empty>{tr('No widgets are shown. Choose Customize home to add some.')}</Empty>}
     </div>
+    </FillCtx.Provider>
   )
 }
 function Widget(p: Omit<DashProps, 'edit' | 'widgets'> & { cfg: WidgetCfg; edit?: EditCtl }) {
@@ -530,7 +538,9 @@ function MarginW(p: WP) {
     ]} hint={d.month === p.scope.today.slice(0, 7) ? tr('This month so far') : tr('Click to filter the other widgets to this month')} />
   }
   const go = () => openMisView('trend', { p: { from: `${data[0]?.month}-01`, to: p.scope.today, preset: 'custom', compare: 'previous' }, where: misWhere(p.sel) })
-  const xAxis = <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} interval={0} minTickGap={2} />
+  // both panels on the same band scale (UX review 11 Dec): each month's margin point sits under its column, the months line
+  // up with the columns above, and the first and last month labels and margin dots stay inside the panel in either direction
+  const xAxis = <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} interval={0} minTickGap={2} scale="band" />
   return (
     <Frame cfg={p.cfg} title="Sales and gross margin, last 6 months" basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-margin6"
       meta={`${span} · ${tr('Net sales')}, ${cc} ${tr('excl. VAT')} · ${tr('this month so far')}`}

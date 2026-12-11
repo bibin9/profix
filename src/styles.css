@@ -2937,6 +2937,13 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .dt tbody tr:hover .row-key-act, .dt .row-key-act:focus-visible { opacity: 1; }
 .dt .row-key-act ~ .row-acts { inset-inline-end: 44px; }
 @media (max-width: 600px) { .dt-rowcards .dt td.acts-cell:has(.row-key-act) { width: auto; } .dt-rowcards .dt td.acts-cell { display: flex; gap: 2px; } }
+/* phones (UX review 11 Dec, Invoices at 500 px): the More link and the row's open (eye) button share the card's last line,
+   so the eye never wraps onto a line of its own: More takes the line less the room the buttons need */
+@media (max-width: 600px) {
+  .dt-rowcards .dt tbody td.card-more-cell { flex: 1 1 calc(100% - 64px); min-width: 0; }
+  .dt-rowcards .dt tbody tr:has(td.acts-cell.has-more) td.card-more-cell { flex-basis: calc(100% - 96px); }
+  .dt-rowcards .dt tbody td.acts-cell { flex-shrink: 0; white-space: nowrap; }
+}
 
 /* Columns chooser on lists */
 .col-chooser { position: relative; }
@@ -3164,3 +3171,6 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
    It sits far off-screen, but it is still in the page, so a screen reader or a page scan meets a stray word.
    visibility: hidden keeps the measuring exact and takes the leftover text out of the page. */
 #recharts_measurement_span { visibility: hidden !important; pointer-events: none; }
+
+/* a hint inside a field reads as a hint, not as filled-in data (UX review 11 Dec, Company profile bank details) */
+.ph-hint::placeholder { color: var(--muted); opacity: .7; font-style: italic; }

@@ -18,7 +18,7 @@ import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from
 import { cashPosition, entriesForBranch, journalFor, payablesFromBills, profitAndLoss } from '../../lib/accounting'
 import { receivables } from '../../lib/metrics'
 import { AR_BUCKETS, arBucket } from '../defs'
-import { addDays, currencyCode, daysBetween, fmtDate, fmtRange, round2, today } from '../../lib/util'
+import { addDays, currencyCode, daysBetween, fmtDate, fmtRange, monthLabel, round2, today } from '../../lib/util'
 import { comparePeriod, filterLines, groupBy, marginOf, shareOf, monthsBetween, pointsChange, changeOf, presets, profitLines, total } from './profit'
 import { openMisView } from './catalog'
 import { GP_LABEL } from '../../lib/moneyfigures'
@@ -87,7 +87,7 @@ export function ExecutiveMis() {
       const from = `${m}-01`, to = monthEnd(m) > p.to ? p.to : monthEnd(m)
       const has = je.some(e => e.date >= from && e.date <= to)
       const x = profitAndLoss(idx, je, from, to, { otherIncome: SERVER })
-      return { name: new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }), month: m, revenue: has ? x.revenue : null, gp: has ? x.gross : null, net: has ? x.net : null, margin: has ? marginOf({ gp: x.gross, costedNet: x.revenue }) : null }
+      return { name: monthLabel(m), month: m, revenue: has ? x.revenue : null, gp: has ? x.gross : null, net: has ? x.net : null, margin: has ? marginOf({ gp: x.gross, costedNet: x.revenue }) : null }
     })
   }, [idx, je, p.to])
 
