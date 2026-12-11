@@ -956,8 +956,14 @@ export function InvoiceView({ id }: { id: string }) {
         {canReturn && (server ? can('finance', 'create') : can('sales', 'post')) && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-return">Return goods</Btn>}
       </Actions>}>
       {so && !inv.posShiftId && detail && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },
-        { label: 'Delivery note', doc: detail.deliveries.map(x => x.docNo).join(', '), done: !detail.lines.some(l => Number(l.toDeliver) > 0), testid: 'journey-delivery' },
-        { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' },
+        // the steps follow the order they happened in: an invoice raised with goods to follow comes before its delivery note,
+        // so a ticked step never sits after one still to do (UAT check 11 Dec: Tax invoice ticked, Delivery note next)
+        ...(() => {
+          const dn = { label: 'Delivery note', doc: detail.deliveries.map(x => x.docNo).join(', '), done: !detail.lines.some(l => Number(l.toDeliver) > 0), testid: 'journey-delivery' }
+          const ti = { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' }
+          const invoiceFirst = !dn.done || detail.deliveries.some(x => !x.fromOrder)
+          return invoiceFirst ? [ti, dn] : [dn, ti]
+        })(),
         { label: 'Delivery receipt', doc: detail.receipts.map(x => x.docNo).join(', '), done: detail.receipts.length > 0 && !detail.lines.some(l => Number(l.toReceive) > 0), testid: 'journey-receipt' }, paidStep]}
         hint={waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : detail.actions.includes('delivery_receipt') ? 'Next: record what the customer signed for. Part of it is fine; the rest stays open until it is signed for or credited.' : ''} /></div>}
       {so && !inv.posShiftId && !(server && detail) && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },
