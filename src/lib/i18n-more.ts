@@ -1,6 +1,9 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'Pick an area on the left to see its lists.': 'اختر مجالاً من اليسار لعرض قوائمه.',
+  'Pick an area on the left to see its screens.': 'اختر مجالاً من اليسار لعرض شاشاته.',
+  'In this area': 'في هذا المجال',
   // Reports menu and Report Library: seven areas, Start here, subjects (UAT review 11 Dec)
   'Start here': 'ابدأ من هنا', 'More in this area': 'المزيد في هذا القسم', 'Needs setup': 'يحتاج إلى إعداد', 'Salesman by month': 'المندوب حسب الشهر',
   'The books do not hold what this report needs yet; it opens with the exact data requirement instead of figures. Listed last in each area.': 'لا تحتوي الدفاتر بعد على ما يحتاجه هذا التقرير؛ يفتح مع متطلبات البيانات بالضبط بدلاً من الأرقام. يظهر في آخر كل قسم.',

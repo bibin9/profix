@@ -3023,3 +3023,7 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 
 /* module home pie card with nothing to draw yet (UAT 11 Dec) */
 .ws-pie-empty { margin: 24px 4px; font-size: 13px; text-align: center; }
+/* Masters / Transactions wide menu with no area open: what can be started (UAT review 11 Dec: the areas are no longer repeated as cards) */
+.tn-idle { display: flex; flex-direction: column; gap: 6px; }
+.tn-idle-hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.tn-menu .tn-grid .tn-new .tn-item-name { display: inline-flex; align-items: center; gap: 6px; color: var(--teal-2); }
