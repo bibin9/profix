@@ -227,7 +227,10 @@ function PurchaseOrders() {
 function GoodsReceipts() {
   const { idx, openDrawer, server } = useApp()
   const scope = useWhScope()
-  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => p.receipts.map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
+  // server: one row per goods receipt document (its own GRN number), not the order's billing summary, which reads
+  // "PO-… received" and folds several receipts into one row (UAT check 11 Dec)
+  const recs = (p: (typeof idx.data.pos)[number]) => server && p.grns ? p.grns.map(g => ({ id: g.id, no: g.no, date: g.date, lines: g.lines })) : p.receipts
+  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => recs(p).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
     value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })))
     // server: receipts without an order too (start at any stage, 9 Dec); they open on their own
     .concat((idx.data.grns ?? []).filter(g => !g.poId && scope.has(g.wh)).map(g => ({ _id: g.id, _po: '', no: g.no, date: g.date, po: '—', supplier: idx.suppliers.get(g.supplierId)?.name, wh: idx.whs.get(g.wh)?.name,
