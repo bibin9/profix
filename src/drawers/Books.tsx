@@ -1,7 +1,7 @@
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
-import { api, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
+import { api, billLinesOnServer, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
@@ -14,19 +14,43 @@ import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, missingFields } from '../components/ui'
 import { Btn, Postings, Actions, LineEditor, type EditLine } from './common'
 import { billBalance, billSourceLabel, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC } from '../lib/accounting'
-import { fmtAED, fmtDate, today, round2, currencyCode } from '../lib/util'
+import { fmtAED, fmtDate, today, round2, currencyCode, fmtQty } from '../lib/util'
 import { releaseHold } from '../lib/buying'
 import { ShieldAlert } from 'lucide-react'
 import { History } from '../components/Approvals'
 import { VAT_RATE } from '../lib/engine'
 import { t } from '../lib/i18n'
-import { billLinesNet } from '../lib/payDue'
+import { billLinesNet, demoBillLines, type BillLineRow } from '../lib/payDue'
 
 const banks = (accounts: { code: string; name: string; bank?: boolean }[]) => accounts.filter(a => a.bank)
 
+/** Server: the bill's own lines, read again whenever the books reload. */
+function useServerBillLines(id: string) {
+  const { server, idx } = useApp()
+  const [rows, setRows] = useState<SBillLine[] | null>(null)
+  useEffect(() => { if (!server) return; let on = true; billLinesOnServer(id).then(r => { if (on) setRows(r) }, () => { if (on) setRows([]) }); return () => { on = false } }, [server, id, idx.data])
+  return rows
+}
+
+/** UAT 11 Dec: the bill's lines (item or account, quantity, price, net and VAT), as the invoice panel shows its own. */
+function BillLines({ rows, net, vat, total }: { rows: BillLineRow[] | null; net: number; vat: number; total: number }) {
+  const { idx } = useApp()
+  return <Section title="Lines">
+    {!rows ? <p className="small muted">{t('Loading…')}</p> : !rows.length ? <p className="small muted" data-testid="bill-lines-none">{t('No lines recorded on this bill.')}</p>
+      : <table className="dt" data-testid="bill-lines"><thead><tr><th>{t('Item or account')}</th><th className="num">{t('Qty')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Net')}</th><th className="num">{t('VAT')}</th></tr></thead>
+        <tbody>{rows.map(l => <tr key={l.key} data-testid={`bill-line-${l.sku ?? l.account ?? l.key}`}>
+          <td>{l.sku ? <><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name ?? (l.label !== l.sku ? l.label : '')}</span></>
+            : <b>{l.account ? `${l.account} · ${idx.data.accounts.find(a => a.code === l.account)?.name ?? l.label}` : l.label}</b>}
+            {l.note && <div className="muted small">{l.note}</div>}</td>
+          <td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.net)}</td><td className="num">{fmtAED(l.vat)}</td></tr>)}</tbody></table>}
+    {rows && rows.length > 0 && <div className="totals" data-testid="bill-lines-total"><span>{t('Net')} {fmtAED(net)}</span><span>{t('VAT')} {fmtAED(vat)}</span><b>{t('Total')} {fmtAED(total)}</b></div>}
+  </Section>
+}
+
 export function BillView({ id }: { id: string }) {
-  const { idx, openDrawer, act, user, busy, can } = useApp()
+  const { idx, openDrawer, act, user, busy, can, server } = useApp()
   const [note, setNote] = useState('')
+  const serverLines = useServerBillLines(id)
   const b = idx.data.bills.find(x => x.id === id)
   if (!b) return <Drawer title="Bill not found"><p>This bill no longer exists.</p></Drawer>
   const bal = billBalance(b)
@@ -43,6 +67,9 @@ export function BillView({ id }: { id: string }) {
         <div className="ab-actions"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Why the difference is acceptable" aria-label="Release note" data-testid="hold-note" />
           <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => releaseHold(d, b.id, user, note), `${b.no} released for payment.`)} data-testid="hold-release">Release for payment</Btn></div></div>}
       <KV items={[['Bill date', fmtDate(b.date)], ['Due date', fmtDate(b.dueDate)], ['Branch', idx.branches.get(b.branchId)?.name ?? ''], ['Description', b.memo || '—']]} />
+      <BillLines net={b.net} vat={b.vat} total={b.total} rows={server ? serverLines && serverLines.map(l => ({ key: String(l.lineNo), sku: l.sku ?? undefined, account: l.account ?? undefined,
+        label: l.sku ? l.itemName ?? l.sku : l.chargeType ?? l.accountName ?? l.account ?? '', note: [l.description, l.receiptNo].filter(x => x && x !== l.itemName).join(' · ') || undefined,
+        qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat) })) : demoBillLines(b, po)} />
       {po && <p><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> · covers {b.receiptIds.length} goods receipt{b.receiptIds.length === 1 ? '' : 's'}</p>}
       {(() => { const extra = idx.data.bills.filter(x => x.landedFor === b.id), main = b.landedFor ? idx.data.bills.find(x => x.id === b.landedFor) : undefined
         return <>
@@ -55,7 +82,7 @@ export function BillView({ id }: { id: string }) {
       {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><b>{p.no}</b> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
       <Section title="Finance posting"><Postings sourceId={b.id} /></Section>
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
-      <History docId={b.id} kind="purchase_bill" />
+      <History docId={b.id} kind="purchase_bill" apart={['purchase_order']} />
     </Drawer>
   )
 }

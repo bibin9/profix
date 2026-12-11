@@ -1198,6 +1198,9 @@ export async function termsOnServer(t: { id?: string; name: string; lines: { lab
 /** A customer's or supplier's default terms; none = back to their credit days. */
 export const partyTermsOnServer = (kind: 'customer' | 'supplier', partyId: string, termsId?: string) => api('PUT', `/${kind}s/${encodeURIComponent(partyId)}/payment-terms`, { termsId: termsId || null })
 /** Terms on one unpaid invoice or bill: the due date becomes the last instalment's. */
+/** A purchase bill's own lines (UAT 11 Dec: the bill panel shows them as the invoice panel does). */
+export interface SBillLine { lineNo: number; sku: string | null; itemName: string | null; account: string | null; accountName: string | null; chargeType: string | null; description: string; qty: string; unitPrice: string; taxCode: string; net: string; vat: string; receiptNo: string | null }
+export const billLinesOnServer = (id: string) => api<SBillLine[]>('GET', `/purchase-bills/${encodeURIComponent(id)}/lines`)
 export const docTermsOnServer = (kind: 'invoice' | 'bill', id: string, termsId: string) => api<{ dueDate: string }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${encodeURIComponent(id)}/terms`, { termsId })
 
 /* ---------------- post-dated cheques, VAT filing, bank reconciliation (item 2) ---------------- */

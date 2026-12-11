@@ -10,3 +10,15 @@ test('a bill total follows a changed price, a part quantity and an extra line', 
   assert.equal(billLinesNet([{ qty: 6, price: 13.1 }], [{ qty: 2, amount: 4.255 }]), 87.11)
   assert.equal(billLinesNet([], [{ qty: 1 }]), 0)
 })
+
+// UAT 11 Dec: the bill panel lists the bill's lines (the demo works them out as the bill was made)
+test('demo bill lines: the goods receipts it covers at the order price, or the one expense line', async () => {
+  const { demoBillLines } = await import('../src/lib/payDue')
+  const po = { lines: [{ sku: 'LED-12', cost: 10 }, { sku: 'MCB-32', cost: 17.5 }], receipts: [{ id: 'r1', lines: [{ sku: 'LED-12', qty: 4 }] }, { id: 'r2', lines: [{ sku: 'LED-12', qty: 2 }, { sku: 'MCB-32', qty: 3 }] }, { id: 'r3', lines: [{ sku: 'MCB-32', qty: 9 }] }] }
+  const rows = demoBillLines({ receiptIds: ['r1', 'r2'], memo: 'PO-1', net: 112.5, vat: 5.63 }, po)
+  assert.deepEqual(rows.map(r => [r.sku, r.qty, r.price, r.net, r.vat]), [['LED-12', 6, 10, 60, 3], ['MCB-32', 3, 17.5, 52.5, 2.63]])
+  // reverse charge (no VAT on the bill): the lines carry none either
+  assert.equal(demoBillLines({ receiptIds: ['r3'], memo: '', net: 157.5, vat: 0 }, po)[0]!.vat, 0)
+  const exp = demoBillLines({ receiptIds: [], expenseAccount: '6100', memo: 'Rent', net: 1000, vat: 50 })
+  assert.deepEqual(exp, [{ key: 'expense', account: '6100', label: '6100', note: 'Rent', qty: 1, price: 1000, net: 1000, vat: 50 }])
+})
