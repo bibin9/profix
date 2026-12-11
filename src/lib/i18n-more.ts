@@ -1,6 +1,8 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'More actions': 'إجراءات أخرى',
+  'mostly empty': 'فارغ في الغالب',
   'Make sales order': 'إنشاء أمر بيع',
   'Accept and create sales order': 'قبول وإنشاء أمر بيع',
   'Opens the sales order form with the quoted lines. The quotation is marked accepted when you save the order.': 'يفتح نموذج أمر البيع ببنود العرض. يُعلَّم العرض مقبولاً عند حفظ الأمر.',

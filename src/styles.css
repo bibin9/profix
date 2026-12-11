@@ -3013,3 +3013,13 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .dt td .item-line + .item-line { margin-top: 4px; }
 .item-line { display: flex; flex-direction: column; line-height: 1.25; }
 .item-line-code { font-size: 12px; direction: ltr; unicode-bidi: isolate; text-align: start; }
+
+/* row actions (review 11 Dec, batch 6 item 8): a ⋯ button beside the first action shows there is more, and pins the
+   other actions open on touch screens; hover and focus still open them as before */
+.dt td.acts-cell.has-more:has(.row-key-act) { width: 72px; }
+.dt .row-more { display: inline-grid; background: var(--card); opacity: .7; }
+.dt tbody tr:hover .row-more, .dt .row-more:focus-visible, .dt .row-more[aria-expanded="true"] { opacity: 1; }
+.dt td.acts-cell.has-more .row-key-act ~ .row-acts { inset-inline-end: 72px; }
+.dt td.acts-open .row-acts { opacity: 1; pointer-events: auto; }
+/* a list that grows with the page instead of scrolling inside its own box (Items) */
+.list-flow .table-wrap { max-height: none; }
