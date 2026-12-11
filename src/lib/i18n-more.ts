@@ -1,6 +1,10 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'updated just now': 'تم التحديث الآن',
+  'updated 1 min ago': 'تم التحديث قبل دقيقة',
+  'updated': 'تم التحديث',
+  'min ago': 'دقيقة مضت',
   'Items cleared': 'البنود المطابقة',
   'of book items cleared': 'من بنود الدفاتر تمت مطابقتها',
   'Delivered so far': 'المسلَّم حتى الآن',

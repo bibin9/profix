@@ -2961,3 +2961,13 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .page-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--teal-soft); color: var(--teal); }
 .mobile-layout .page-icon { width: 28px; height: 28px; border-radius: 8px; }
 @media print { .page-icon { display: none; } }
+
+/* loading placeholders: a soft shimmer in place of a bare "Loading…" (design review 11 Dec, S14) */
+@keyframes skel-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skel, .hw-skeleton, .chart-loading { background: linear-gradient(90deg, var(--line) 25%, var(--teal-hover) 50%, var(--line) 75%); background-size: 200% 100%; animation: skel-shimmer 1.4s ease-in-out infinite; }
+.hw-skeleton { min-height: 180px; border-radius: var(--radius); }
+.skel-rows { display: grid; gap: 8px; width: min(520px, 100%); margin-inline: auto; text-align: center; }
+.skel-rows .skel { display: block; height: 12px; border-radius: 6px; }
+.skel-rows .skel:nth-child(2) { width: 85%; } .skel-rows .skel:nth-child(3) { width: 65%; }
+.kpi-value, .ws-card-value { animation: fade-up .35s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .skel, .hw-skeleton, .chart-loading, .kpi-value, .ws-card-value { animation: none; } }

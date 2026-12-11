@@ -187,7 +187,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
           </tr>
         </thead>
         <tbody>
-          {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0) + (rowCards ? 1 : 0)} className="empty-cell"><div className="empty-cell-in">{typeof empty === 'string' ? t(empty) : empty ?? t('No records match these filters.')}</div></td></tr>}
+          {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0) + (rowCards ? 1 : 0)} className="empty-cell"><div className="empty-cell-in">{empty === 'Loading…' ? <span className="skel-rows" aria-busy="true"><span className="skel" /><span className="skel" /><span className="skel" /><span className="muted small">{t('Loading…')}</span></span> : typeof empty === 'string' ? t(empty) : empty ?? t('No records match these filters.')}</div></td></tr>}
           {groups ? groups.map(([g, rs]) => (
             <Fragment key={g}>
               <tr className="group-row">
