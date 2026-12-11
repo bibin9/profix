@@ -1,0 +1,49 @@
+/* Charts on ordinary pages (four charts, 12 Dec): Bank & Cash, Monthly Ageing, Items and the item panel. The colours are
+   the app's metric colours (sales and receivables blue, payables amber, margin teal, red only for below zero and below
+   reorder level); each pair was checked for colour-blind separation and 3:1 contrast on the light card, and the dark theme
+   gets its own lighter steps checked the same way on the dark card. */
+.fc {
+  --fc-blue: #3275CC; --fc-amber: #B57616; --fc-teal: #087F83; --fc-low: #B42318; --fc-ok: #3275CC;
+  --fc-grid: #D5DEEB; --fc-axis: #52627A; --fc-tip: #111B32;
+  padding: 14px 16px 12px; margin: 0 0 16px; min-width: 0; font-variant-numeric: tabular-nums;
+}
+html.dark .fc { --fc-blue: #5B9BE6; --fc-amber: #C98A2E; --fc-teal: #3DB5AD; --fc-low: #F0605A; --fc-ok: #5B9BE6; --fc-grid: #2A3A55; --fc-axis: #A9B6CB; --fc-tip: #0A1120; }
+.fc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; }
+.fc-titles { min-width: 0; flex: 1 1 240px; }
+.fc-titles h3 { margin: 0; font-size: 1.02em; font-weight: 700; color: var(--text); }
+.fc-sub { margin: 3px 0 0; font-size: .86em; color: var(--muted); }
+.fc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fc-tools select { font: inherit; font-size: .86em; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--surface-2); color: var(--text); max-width: 220px; min-height: 32px; }
+.fc-tool { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 4px 10px; font-size: .82em; font-weight: 600; cursor: pointer; min-height: 32px; }
+.fc-tool[aria-pressed='true'] { background: #111B32; color: #fff; border-color: #111B32; }
+html.dark .fc-tool[aria-pressed='true'] { background: #E6ECF6; color: #111B32; border-color: #E6ECF6; }
+.fc-body { margin-top: 10px; min-width: 0; }
+.fc-chart { width: 100%; min-width: 0; }
+.fc-chart .recharts-surface:focus { outline: none; }
+.fc-chart .recharts-wrapper:focus-visible { outline: 2px solid #7051D9; outline-offset: 2px; border-radius: 8px; }
+.fc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; font-size: .84em; color: var(--text-2); }
+.fc-key { display: inline-flex; align-items: center; gap: 6px; }
+.fc-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.fc-key i.ln { width: 16px; height: 3px; border-radius: 2px; }
+.fc-key svg { flex: none; }
+.fc-empty { padding: 26px 12px; text-align: center; color: var(--muted); font-size: .9em; }
+.fc-empty p { margin: 0; }
+.fc-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 8px; font-size: .86em; color: var(--text-2); }
+.fc-stats b { color: var(--text); font-size: 1.04em; }
+.fc-stats .fc-bad, .fc-stats .fc-bad b { color: var(--fc-low); }
+.fc-stats .fc-bad svg { vertical-align: -2px; margin-inline-end: 3px; }
+.fc-tip { background: var(--fc-tip); color: #fff; border-radius: 10px; padding: 9px 11px; font-size: 12.5px; min-width: 180px; width: max-content; max-width: 300px; box-shadow: 0 10px 24px rgba(17, 27, 50, .3); }
+.fc-tip b { display: block; margin-bottom: 5px; font-size: 13px; }
+.fc-tip-row { display: flex; justify-content: space-between; gap: 14px; line-height: 1.6; white-space: nowrap; }
+.fc-tip-row span:first-child { color: #C9D5E8; display: inline-flex; align-items: center; gap: 6px; }
+.fc-tip-row i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.fc-tip em { display: block; margin-top: 6px; color: #FFB4AE; font-style: normal; font-size: 11.5px; white-space: normal; }
+.fc-table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--line-2); border-radius: 8px; }
+.fc-table { width: 100%; font-size: .88em; }
+.fc-table th[scope='row'] { font-weight: 600; text-align: start; }
+.fc-table tr.fc-flag th, .fc-table tr.fc-flag td { color: var(--fc-low); }
+@media (max-width: 560px) {
+  .fc { padding: 12px 10px 10px; }
+  .fc-tools { width: 100%; }
+  .fc-tools select { flex: 1 1 140px; max-width: none; }
+}
