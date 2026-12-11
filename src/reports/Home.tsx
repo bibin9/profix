@@ -17,13 +17,13 @@ import { CountUp, parseShown } from '../lib/motion'
 import { marginMeaningful } from './mis/fmt'
 import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
-import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, fmtRange, lowerWords, today } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAEDShort, fmtDate, fmtQty, fmtRange, newLabel, today } from '../lib/util'
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
 import { inventory, pipeline, receivables, fmtByUnit } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
 import { docAlerts, onLeave } from '../lib/hr'
 import { editionHidesPage } from '../lib/industry'
-import { t as tr } from '../lib/i18n'
+import { t as tr, getLang } from '../lib/i18n'
 import type { Filters, ModuleId } from '../lib/types'
 import { SERVER, employeesOnServer, type SEmployeeRow } from '../lib/server'
 import { TRANSACTIONS } from '../lib/transactions'
@@ -80,7 +80,8 @@ const QUICK: Record<string, string[]> = {
 }
 const MAX_BUTTONS = 12
 const MAX_KPIS = 8
-const longDate = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' })
+// today's date in the same style as every other date ("Friday, 11 Dec 2026"), in Arabic too (review 11 Dec, batch 6)
+const longDate = () => { const ar = getLang() === 'ar'; return `${new Date().toLocaleDateString(ar ? 'ar-AE' : 'en-GB', { weekday: 'long' })}${ar ? '، ' : ', '}${fmtDate(today())}` }
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 /** How long ago the figures were read, kept current each half minute (design review 11 Dec, S14: "Updated 2 min ago"). */
 function Ago({ at }: { at: Date }) {
@@ -318,7 +319,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
           </div>
         </div>
         <div className="hd-actions">
-          {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {x!.create!.label ? tr(x!.create!.label) : `${tr('New')} ${lowerWords(tr(x!.label))}`}</button>)}
+          {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {x!.create!.label ? tr(x!.create!.label) : newLabel(x!.label)}</button>)}
           {!editing && <button type="button" className="hd-customize" onClick={startEdit} data-testid="home-customize"><SlidersHorizontal size={15} aria-hidden /> {tr('Customize home')}</button>}
         </div>
       </header>

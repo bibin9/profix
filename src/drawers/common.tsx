@@ -147,3 +147,14 @@ export function Postings({ sourceId }: { sourceId: string }) {
 export function AddLineHint() { return <span className="muted small"><Plus size={12} /> Tip: a scanner gun works in the scan box.</span> }
 export function Actions({ children }: { children: React.ReactNode }) { return <div className="drawer-actions">{children}</div> }
 export { Btn }
+
+/** An item on a document line: the name first (it opens the item), with its code underneath in small grey
+ *  (review 11 Dec, batch 6: transfer lines showed only codes). A code with no item record shows on its own. */
+export function ItemCell({ sku, name }: { sku: string; name?: string }) {
+  const { idx, openDrawer } = useApp()
+  const n = name ?? idx.items.get(sku)?.name
+  return <span className="item-cell" data-testid={`item-cell-${sku}`}>
+    <button type="button" className="link item-cell-name" onClick={() => openDrawer({ kind: 'item', sku })}>{n || sku}</button>
+    {n && <span className="item-cell-code muted small">{sku}</span>}
+  </span>
+}

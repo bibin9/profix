@@ -54,3 +54,13 @@ export function itemAttention(item: ItemLike, all: ItemLike[]): string[] {
   if (c.shouting.includes(item.sku)) out.push('Name is in capitals: check the spelling')
   return out
 }
+
+/** A name typed all in capitals, shown in the same case as the others (review 11 Dec, batch 6: "STATIONERY" beside
+ *  "Lighting"). Display only: the stored name is not changed. Words of five letters or more lose their capitals
+ *  ("STATIONERY" → "Stationery"); short words stay as typed, since they are often codes (LED, MCB, PVC, HVAC). A name
+ *  with any small letter is left exactly as it is. */
+export function displayCase(s: string | undefined | null): string {
+  const v = s ?? ''
+  if (!/[A-Z]/.test(v) || /[a-z]/.test(v) || v.replace(/[^A-Z]/g, '').length < 5) return v
+  return v.replace(/[A-Z]{5,}/g, w => w[0] + w.slice(1).toLowerCase())
+}

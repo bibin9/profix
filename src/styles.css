@@ -129,6 +129,7 @@ section.card > :last-child { margin-bottom: 14px; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 28px 16px; color: var(--muted); }
 .empty-title { font-weight: 600; color: var(--text); }
 .empty-text { max-width: 420px; }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
 .badge, .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 9px; font-size: .82em; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
 .badge-neutral { background: var(--surface-3); color: var(--text-2); } .badge-teal { background: var(--teal-soft); color: var(--teal-2); }
 .badge-amber, .pill-amber { background: var(--amber-soft); color: var(--amber); } .badge-red, .pill-red { background: var(--red-soft); color: var(--red); }
@@ -3002,6 +3003,30 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 
 /* module home pie card with nothing to draw yet (UAT 11 Dec) */
 .ws-pie-empty { margin: 24px 4px; font-size: 13px; text-align: center; }
+
+/* Page not found: Home, the last page and a search, in a row under the message (review 11 Dec, batch 6 item 2) */
+.not-found .empty-text { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.not-found-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.not-found-search { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(460px, 100%); }
+.not-found-search .search { width: 100%; }
+
+/* an item on a document line: name, with its code under it (review 11 Dec, batch 6 item 4) */
+.item-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; line-height: 1.25; }
+.item-cell-name { font-weight: 600; text-align: start; }
+.item-cell-code { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.dt td .item-line + .item-line { margin-top: 4px; }
+.item-line { display: flex; flex-direction: column; line-height: 1.25; }
+.item-line-code { font-size: 12px; direction: ltr; unicode-bidi: isolate; text-align: start; }
+
+/* row actions (review 11 Dec, batch 6 item 8): a ⋯ button beside the first action shows there is more, and pins the
+   other actions open on touch screens; hover and focus still open them as before */
+.dt td.acts-cell.has-more:has(.row-key-act) { width: 72px; }
+.dt .row-more { display: inline-grid; background: var(--card); opacity: .7; }
+.dt tbody tr:hover .row-more, .dt .row-more:focus-visible, .dt .row-more[aria-expanded="true"] { opacity: 1; }
+.dt td.acts-cell.has-more .row-key-act ~ .row-acts { inset-inline-end: 72px; }
+.dt td.acts-open .row-acts { opacity: 1; pointer-events: auto; }
+/* a list that grows with the page instead of scrolling inside its own box (Items) */
+.list-flow .table-wrap { max-height: none; }
 /* UAT 11 Dec: Recharts measures label widths in a span it leaves at the end of <body> (it held "Abu Dhabi" on Home).
    It sits far off-screen, but it is still in the page, so a screen reader or a page scan meets a stray word.
    visibility: hidden keeps the measuring exact and takes the leftover text out of the page. */
