@@ -39,15 +39,16 @@ test('a frame stamped before the count started does not push the figure below ze
 })
 
 // second review, problem 24: Home cards still showed a minus sign while counting
-test('a count never passes through a negative number: negatives show at once, positives start at 0 or a positive', async () => {
+test('a count never passes through zero or a negative number: first figures and negatives show at once, changes count from the figure before', async () => {
   const { countFrom, easeAt } = await import('../src/lib/motion')
   const t = (n: number) => ({ pre: 'AED ', post: '', n })
   assert.equal(countFrom(null, t(-500)), null)
   assert.equal(countFrom(t(200), t(-500)), null)
-  assert.equal(countFrom(null, t(313)), 0)
-  assert.equal(countFrom(t(-139025), t(313)), 0) // the figure before was negative: start from 0, not from it
+  assert.equal(countFrom(null, t(313)), null) // UAT check 11 Dec: the first figure shows at once, never AED 0 first
+  assert.equal(countFrom(t(0), t(313)), null) // from a zero (data still loading): show the figure at once
+  assert.equal(countFrom(t(-139025), t(313)), null) // the figure before was negative: show at once, not from it
   assert.equal(countFrom(t(100), t(313)), 100)
-  assert.equal(countFrom({ pre: 'AED ', post: 'K', n: 5 }, t(313)), 0)
+  assert.equal(countFrom({ pre: 'AED ', post: 'K', n: 5 }, t(313)), null)
   // every frame between a non-negative start and a positive end stays at or above zero
   for (const from of [0, 100]) for (let ms = -5000; ms <= 800; ms += 37) assert.ok(from + (313 - from) * easeAt(1000 + ms, 1000, 700) >= 0)
 })
