@@ -52,6 +52,8 @@ import { accessBlock, ss } from './lib/tenants'
 import { companyHidesModule, companyHidesPage, editionHidesPage, editionName, industryLabel, serverLacksPage } from './lib/industry'
 import { WhatsAppPage } from './pages/WhatsApp'
 import './reports/rx/rx.css'
+// the shared design system comes last, so its colours, cards and spacing hold on every page (UX review 11 Dec, D1 to D16)
+import './design.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {

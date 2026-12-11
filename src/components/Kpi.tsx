@@ -1,5 +1,5 @@
 import { ArrowRight, TrendingDown, TrendingUp } from 'lucide-react'
-import { CountUp } from '../lib/motion'
+import { CountUp, parseShown } from '../lib/motion'
 import { t } from '../lib/i18n'
 
 export type Tone = 'teal' | 'blue' | 'amber' | 'red' | 'green' | 'navy'
@@ -38,8 +38,11 @@ export function Kpi({ label, value, sub, icon, onClick, tone = 'teal', testid, d
   /** A selected headline figure: a solid teal, violet, blue or navy widget with white text (report screens). */
   rich?: 'teal' | 'violet' | 'blue' | 'navy'
 }) {
+  // colour by meaning on every page (UX review 11 Dec, D1/D2): a negative figure is red, a zero grey
+  const n = parseShown(value)?.n
+  const meaning = n == null ? '' : n < 0 ? ' kpi-is-loss' : Math.abs(n) < 0.005 ? ' kpi-is-zero' : ''
   return (
-    <button className={`kpi kpi-${tone}${onClick ? '' : ' kpi-static'}${rich ? ` kpi-rich kpi-rich-${rich}` : ''}`} onClick={onClick} data-testid={testid} tabIndex={onClick ? undefined : -1}>
+    <button className={`kpi kpi-${tone}${onClick ? '' : ' kpi-static'}${rich ? ` kpi-rich kpi-rich-${rich}` : ''}${meaning}`} onClick={onClick} data-testid={testid} tabIndex={onClick ? undefined : -1}>
       <span className="kpi-top"><span className="kpi-icon" aria-hidden>{icon}</span><span className="kpi-label">{t(label)}</span>{spark && <Spark values={spark} tone={tone} />}</span>
       <span className="kpi-value"><CountUp value={value} /></span>
       {delta && <span className="kpi-delta">{delta}</span>}

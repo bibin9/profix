@@ -66,8 +66,11 @@ function abbrOf(title: string) {
   const hits = Object.keys(ABBR).filter(k => new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`).test(title))
   return hits.length ? hits.map(k => `${k}: ${ABBR[k]}`).join(' · ') : ''
 }
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
+export function PageHeader({ title, subtitle, actions, info }: { title: string; subtitle?: ReactNode; actions?: ReactNode; crumbs?: ReactNode
+  /** A longer explanation of the screen, behind a small info button beside the title, so the data starts higher (UX review 11 Dec, D7). */
+  info?: ReactNode }) {
   const { route, can, defaultPage } = useApp()
+  const [infoOpen, setInfoOpen] = useState(false)
   const fs = useFinancialStatements()
   const lk =`${route.module}:${route.page ?? defaultPage(route.module)}`
   const asReport = LIST_SOURCE[lk] && can('reports', 'view') ? <button className="btn btn-ghost" onClick={() => openListAsReport(lk)} title="Open this list in the report builder: pick columns, filter, group, chart and save" data-testid="as-report"><BarChart3 size={16} /> {t('Report view')}</button> : null
@@ -75,9 +78,12 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
     <div className="page-header">
       <div>
         {/* crumbs: no second trail under the page's own breadcrumb (UX review 11 Dec, problem 9) */}
-        <h1>{t(title)}</h1>
+        {info ? <div className="page-title-row"><h1>{t(title)}</h1>
+          <button type="button" className="page-info-btn" aria-expanded={infoOpen} aria-controls="page-info-text" onClick={() => setInfoOpen(o => !o)} title={t('About this screen')} aria-label={t('About this screen')} data-testid="page-info"><Info size={15} aria-hidden /></button></div>
+          : <h1>{t(title)}</h1>}
         {abbrOf(title) && <div className="page-abbr small muted" data-testid="page-abbr">{abbrOf(title)}</div>}
         {subtitle && <div className="page-sub">{subtitle}</div>}
+        {info && infoOpen && <div className="page-info-text" id="page-info-text" data-testid="page-info-text">{info}</div>}
       </div>
       <div className="page-actions">{asReport}{actions}</div>
       {fs && <div className="fs-tabs-row">{fs.tabs}</div>}

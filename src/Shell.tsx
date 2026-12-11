@@ -651,7 +651,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
   return (
     <header className="topbar">
       {onMenu && <button className="btn btn-ghost layout-toggle mob-menu-btn" onClick={onMenu} aria-label={t('Menu')} data-testid="mobile-menu"><Menu size={20} /></button>}
-      {onMenu && <span className="mob-logo"><LogoMark size={28} /></span>}
+      {onMenu && <span className="mob-logo">{/* the full name, not the square mark, which read as a cut-off logo on phones (design review 11 Dec, D15) */}<Wordmark height={18} /></span>}
       <div className="ctx" aria-label="Active location">
         {cos.length > 1 && <label className="ctx-sel ctx-company"><span>{t('Company')}</span>
           <select value={cos.find(c => c.current)?.id ?? ''} disabled={busy} onChange={e => void switchCompany(e.target.value)} data-testid="company-select" aria-label={t('Company')}>
@@ -883,7 +883,10 @@ export function Breadcrumbs() {
       {prefs.menu === 'full' ? sec && sec.modules.length > 1 && <><ChevronRight size={13} aria-hidden /><span>{t(sec.label)}</span></>
         // the four-menu layout has no "Operations" or "Finance & Relationships" menu: the trail names the menu the screen
         // is reached from, Transactions, and opens its area (usability audit 9 Dec)
-        : tx && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'transactions', page: tx.group })}>{t('Transactions')}</button></>}
+        : tx ? <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'transactions', page: tx.group })}>{t('Transactions')}</button></>
+        // a screen that is neither a transaction nor a master lights the Reports tab in the four-menu layout, so the trail
+        // names Reports too and the two always agree (design review 11 Dec, D3)
+        : !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && <><ChevronRight size={13} aria-hidden /><button data-testid="crumb-reports" onClick={() => navigate({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined })}>{t('Reports')}</button></>}
       {!(reportsHome && pid === reportsHome) && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button></>}
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
       <span className="crumbs-help">{isReportPage(route.module, pid) && <ReportShare />}<HelpButton /></span>

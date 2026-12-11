@@ -375,3 +375,48 @@ html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }
   .hd .home-search-wrap { order: 4; margin-bottom: 12px; }
   .hd > :not(.hd-head):not(.hd-editbar):not(.home-search-wrap):not(.home-sec:has(> [data-testid='home-kpis'])) { order: 5; }
 }
+
+/* ---------- one look with the module pages (UX review 11 Dec, D1 and D2: "make it same") ----------
+   Home keeps its greeting band and picture (asked for on 10 Dec), and below the band it uses the shared design system
+   (src/design.css): the page background, white cards with a coloured top edge, one solid headline tile in the brand
+   colour, the main-action colour for buttons that do something, and the selection colour for what is chosen. */
+:is(html, html.dark) main.content:has(> .page-anim > .hd) { background: var(--bg); }
+:is(html, html.dark) .hd-sec-head.has-sel { background: color-mix(in srgb, var(--bg) 96%, transparent); }
+.hk-teal { background: linear-gradient(150deg, color-mix(in srgb, var(--teal) 86%, #fff) 0%, var(--teal) 45%, color-mix(in srgb, var(--teal) 80%, #000) 100%); --hk-glow: color-mix(in srgb, var(--teal) 45%, transparent); }
+.hk-rich.hk-teal:not(.hk-is-loss):not(.hk-is-zero) { color: var(--on-select, #fff); }
+.hk-rich.hk-teal:not(.hk-is-loss):not(.hk-is-zero) :is(.hk-icon, .hk-basis, .hk-sub, .delta, .delta-label) { color: inherit; }
+.hk-edge-teal { --hk-edge: var(--teal); --hk-ink: var(--teal-2); --hk-tint: var(--teal-soft); }
+:is(html, html.dark) .hd .hk-soft { background: var(--card); border-color: var(--line-2); color: var(--text); }
+:is(html, html.dark) .hd .hk:focus-visible { outline-color: var(--select); }
+/* widgets: the same white card as every module, the coloured top edge stays as the widget's marker */
+:is(html, html.dark) .hd .hw { background: var(--card); border-color: var(--line-2); box-shadow: var(--shadow); padding: var(--sp-4) var(--sp-4) var(--sp-3); }
+:is(html, html.dark) .hd .hw-body { background: transparent; padding: var(--sp-1) 0 0; }
+:is(html, html.dark) .hd .hw-titles h3, :is(html, html.dark) .hd .home-h { color: var(--text); }
+:is(html, html.dark) .hd .hw-meta, :is(html, html.dark) .hd .hw-foot { color: var(--text-2); }
+:is(html, html.dark) .hd .hw-basis { background: var(--surface-3); }
+:is(html, html.dark) .hd .hw-table thead th { background: var(--th-bg, var(--surface-2)); color: var(--text-2); }
+:is(html, html.dark) .hd .hw-table tbody tr:nth-child(even) { background: var(--surface-2); }
+/* buttons on Home have the same shape as module buttons */
+:is(html, html.dark) .hd :is(.hw-tool, .att-act, .att-link, .hd-more, .hd-clear) { border-radius: 8px; }
+:is(html, html.dark) .hd :is(.hw-tool, .hw-icon, .hw-size) { background: var(--card); color: var(--text); border-color: var(--line-strong); }
+:is(html, html.dark) .hd .hw-tool:hover { border-color: var(--select); }
+/* the main action on an attention row */
+:is(html, html.dark) .hd .att-act { background: var(--action); color: var(--on-action); }
+:is(html, html.dark) .hd .att-act:hover { background: var(--action-2); }
+:is(html, html.dark) .hd .att { background: var(--card); border-color: var(--line-2); }
+/* links and what is chosen: the selection colour */
+:is(html, html.dark) .hd :is(.att-link, .hw-rowpick) { color: var(--select-2); }
+:is(html, html.dark) .hd .att-link { background: var(--select-soft); border-color: var(--select-line); }
+:is(html, html.dark) .hd :is(.hw-tool[aria-pressed='true'], .hd-selbar, .hw-filter-on, .hw-srlist button[aria-pressed='true']) { background: var(--select); color: var(--on-select); border-color: var(--select); }
+:is(html, html.dark) .hd .hd-clear { background: var(--card); color: var(--select-2); }
+:is(html, html.dark) .hd .hw-table tr.sel { background: var(--select) !important; color: var(--on-select); }
+:is(html, html.dark) .hd .hw-table tr.sel .hw-rowpick { color: inherit; }
+:is(html, html.dark) .hd .hw-leg.on { background: var(--select-soft); border-color: var(--select); }
+:is(html, html.dark) .hd .hw-leg:hover { background: var(--surface-2); }
+:is(html, html.dark) .hd-editbar { border-color: var(--select); background: var(--card); color: var(--text); }
+:is(html, html.dark) .hd-editing .hw { outline-color: var(--select); }
+:is(html, html.dark) .hw-grip { color: var(--select-2); }
+:is(html, html.dark) .hd-panel .hd-starter.on { border-color: var(--select); background: var(--select-soft); box-shadow: 0 0 0 2px color-mix(in srgb, var(--select) 20%, transparent); }
+/* the same spacing rhythm: 16px between cards and sections */
+.hd .hd-kpis, .hd .hd-grid { gap: var(--sp-4); }
+.hd .home-sec { margin-bottom: var(--sp-5); }
