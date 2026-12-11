@@ -25,7 +25,7 @@ import {
   type Applied, type Range, type Scope, type SelDim, type Selection, type Slice,
   AGE_BUCKETS,
 } from './data'
-import { fillRows, kindDef, SIZE_LABEL, SPAN_MID, SPAN_WIDE, type Size, type WidgetCfg } from './layout'
+import { fewBars, fillRows, kindDef, pairsEvenly, rankBarsHeight, SIZE_LABEL, SPAN_MID, SPAN_WIDE, type Size, type WidgetCfg } from './layout'
 import { select } from './data'
 import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
 import { ageingBoth } from '../charts/ageing'
@@ -46,8 +46,10 @@ const axisTick = { fontSize: 12, fill: 'var(--hd-axis)' }
 
 /* ---------- the frame every widget sits in ---------- */
 export interface EditCtl { on: boolean; index: number; count: number; move: (by: number) => void; resize: (s: Size) => void; hide: () => void; dragStart: () => void; dragOver: () => void; drop: () => void; configure: () => void }
-function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, edit, testid }: {
+function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, edit, testid, few }: {
   cfg: WidgetCfg; title: string; meta: string; basis: 'period' | 'balance' | 'list'; tools?: ReactNode; applied?: Applied; sel: Selection | null; children: ReactNode; foot?: ReactNode; edit?: EditCtl; testid: string
+  /** One or two bars: the card keeps the height of its chart instead of stretching to the tallest card in the row (round 3). */
+  few?: boolean
 }) {
   const d = kindDef(cfg.kind)!
   const th = cfg.theme !== 'auto' ? widgetTheme(cfg.theme, 'blue') : null
@@ -55,7 +57,7 @@ function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, e
   const style = th || fill ? ({ ...(th ? { '--hw-bg': th.soft, '--hw-edge': th.line, '--hw-accent': th.chart } : {}), ...(fill ? { '--hw-span': fill.wide, '--hw-span-m': fill.mid } : {}) } as React.CSSProperties) : undefined
   const hid = `hw-h-${cfg.id}`
   return (
-    <section className={cx('hw', `hw-${cfg.size}`, fill && 'hw-fill', `hw-panel-${d.panel}`, th && 'hw-themed', edit?.on && 'hw-editing')} style={style} aria-labelledby={hid} data-testid={testid}
+    <section className={cx('hw', `hw-${cfg.size}`, fill && 'hw-fill', few && 'hw-few', `hw-panel-${d.panel}`, th && 'hw-themed', edit?.on && 'hw-editing')} style={style} aria-labelledby={hid} data-testid={testid}
       draggable={edit?.on || undefined} onDragStart={edit?.on ? e => { e.dataTransfer.effectAllowed = 'move'; edit.dragStart() } : undefined}
       onDragOver={edit?.on ? e => { e.preventDefault(); edit.dragOver() } : undefined} onDrop={edit?.on ? e => { e.preventDefault(); edit.drop() } : undefined}>
       <header className="hw-head">
@@ -112,7 +114,9 @@ const FillCtx = createContext<Map<string, { wide: number; mid: number }>>(new Ma
 export function HomeDash(p: DashProps) {
   const vis = p.widgets.filter(w => !w.hidden && p.allowed(w))
   // every row of widgets is full: the last widget in a row widens to the row's end (UX review 11 Dec)
-  const sizes: Size[] = vis.map(w => w.size), wide = fillRows(sizes, SPAN_WIDE), mid = fillRows(sizes, SPAN_MID)
+  // round 3: a donut or legend card and a short bar list in one row share it equally
+  const pair = vis.map(w => pairsEvenly(w.kind))
+  const sizes: Size[] = vis.map(w => w.size), wide = fillRows(sizes, SPAN_WIDE, 12, pair), mid = fillRows(sizes, SPAN_MID, 12, pair)
   const fill = new Map(vis.map((w, i) => [w.id, { wide: wide[i], mid: mid[i] }]))
   return (
     <FillCtx.Provider value={fill}>
@@ -236,7 +240,7 @@ function SalesBreakW(p: WP) {
   ]} hint={s.key === '__others' ? tr('Smaller groups together; see the table for each one') : tr('Click to filter the other widgets')} />
   const tip = ({ active, payload }: TipProps) => { const s = active ? payload?.[0]?.payload as Slice | undefined : undefined; return s ? tipFor(s) : null }
   return (
-    <Frame cfg={p.cfg} title={title} meta={meta} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid}
+    <Frame cfg={p.cfg} title={title} meta={meta} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid} few={!table && (single || (!donut && fewBars(r.rows.length)))}
       tools={<><ViewToggle table={table} set={setTable} testid={testid} /><OpenLink label={`Open ${b.title}`} go={go} testid={testid} /></>}
       foot={r.uncostedNet && measure === 'gp' ? <span className="muted">{money(r.uncostedNet)} {tr('of sales is not costed yet and is left out of gross profit.')}</span> : r.more && !donut ? <span className="muted">{tr('Top')} {r.rows.length} {tr('of')} {r.rows.length + r.more}. {tr('The report lists all.')}</span> : undefined}>
       {!r.rows.length ? <Empty>{tr(measure === 'gp' && r.uncostedNet ? 'Gross profit is not available: the sales in this period have no posted cost yet.' : p.sel ? 'No sales match the selection in this period.' : 'No sales in this period for this scope.')}</Empty>
@@ -251,7 +255,7 @@ function SalesBreakW(p: WP) {
 
 /** Horizontal bars, largest first, with the value written at the end of each bar. */
 function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: { rows: Slice[]; color: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; dim: (s: Slice) => boolean; open?: (s: Slice) => void; testid: string; small?: boolean }) {
-  const h = Math.max(120, rows.length * 34 + 16)
+  const h = rankBarsHeight(rows.length)
   return (
     <div className="hw-rank">
       <div className="hw-chart" style={{ height: h }}>
@@ -367,7 +371,7 @@ function InventoryW(p: WP) {
   const tip = ({ active, payload }: TipProps) => { const s = active ? payload?.[0]?.payload as Slice | undefined : undefined
     return s ? <TipBox title={s.name} rows={[{ label: tr('Value at average cost'), value: money(s.value), tone: color }, { label: tr('Share of stock value'), value: pct(s.share) }]} hint={by === 'category' ? tr('Click to filter the other widgets') : undefined} /> : null }
   return (
-    <Frame cfg={p.cfg} title={title} meta={`${tr('Quantity on hand × average cost')}, ${currencyCode()} · ${money(r.total)}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid}
+    <Frame cfg={p.cfg} title={title} meta={`${tr('Quantity on hand × average cost')}, ${currencyCode()} · ${money(r.total)}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid} few={!table && !donut && fewBars(r.rows.length)}
       tools={<><ViewToggle table={table} set={setTable} testid={testid} /><OpenLink label="Open Stock on Hand & Valuation" go={go} testid={testid} /></>}>
       {!r.whs ? <Empty>{tr('No warehouse in this scope.')}</Empty> : !r.rows.length ? <Empty kind="zero">{tr('No stock on hand in this scope today.')}</Empty> : table
         ? <DataTable testid={`${testid}-tbl`} caption={tr(title)} cols={[tr(by === 'category' ? 'Category' : 'Warehouse'), tr('Value'), tr('Share')]} rows={r.rows.map(s => ({ key: s.key, cells: [s.name, money(s.value), pct(s.share)], on: by === 'category' ? () => pick(s) : undefined, sel: isSel(p, 'category', s.key) }))} />
@@ -599,7 +603,7 @@ function AgeBothW(p: WP) {
       foot={!empty && <span className="hw-legend fc-vars fc-legend"><AgeingLegend /></span>}>
       {empty ? <Empty>{tr('Nothing is owed either way: every invoice and bill is settled.')}</Empty> : <>
         <AgeingStats a={a} />
-        {table ? <AgeingTable a={a} testid="hw-ageing-both-tbl" /> : <AgeingBars a={a} height={p.cfg.size === 's' ? 210 : 240} />}
+        {table ? <AgeingTable a={a} testid="hw-ageing-both-tbl" /> : <AgeingBars a={a} height={p.cfg.size === 's' ? 210 : 240} showSmall />}
       </>}
     </Frame>
   )
