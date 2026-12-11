@@ -1,8 +1,8 @@
-import { useState } from 'react'
-import { t } from '../lib/i18n'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
-import { ScanLine, Trash2, Plus } from 'lucide-react'
+import { ScanLine, Trash2, Plus, MoreHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { t as tr } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { journalFor } from '../lib/accounting'
 import { Btn } from '../components/ui'
@@ -124,11 +124,14 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   )
 }
 
-export function Postings({ sourceId }: { sourceId: string }) {
+/** sourceIds: also the documents made from this one (its invoices, receipts, bills), whose postings are the chain's (UAT 11 Dec);
+ *  empty: what to say when nothing has posted yet. */
+export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sourceIds?: string[]; empty?: string }) {
   const { idx } = useApp()
-  const entries = journalFor(idx).filter(e => e.source?.id === sourceId)
+  const ids = new Set([sourceId, ...(sourceIds ?? [])])
+  const entries = journalFor(idx).filter(e => !!e.source?.id && ids.has(e.source.id))
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
-  if (!entries.length) return <p className="muted small">No finance postings yet. They appear when stock is posted.</p>
+  if (!entries.length) return <p className="muted small">{tr(empty ?? 'No finance postings yet. They appear when stock is posted.')}</p>
   return (
     <div className="postings">
       {entries.map(e => (
@@ -147,16 +150,40 @@ export function Postings({ sourceId }: { sourceId: string }) {
 
 export function AddLineHint() { return <span className="muted small"><Plus size={12} /> Tip: a scanner gun works in the scan box.</span> }
 export function Actions({ children }: { children: React.ReactNode }) { return <div className="drawer-actions">{children}</div> }
+/** A panel footer with at most `max` steps in view (UAT 11 Dec: the sales order footer ran to two rows). `first` are the valid next
+ *  steps (deliver, invoice): they always stay in view. `rest` fills the remaining places in the order given; what does not fit goes
+ *  under More, which opens a short list above the footer. Every step still shows only while it is valid (the caller leaves the
+ *  others out), and the steps under More stay on the page, hidden until More is opened. */
+export function FootActions({ first, rest, max = 3 }: { first: ReactElement[]; rest: ReactElement[]; max?: number }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    // Esc closes the list, not the panel under it
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setOpen(false) } }
+    document.addEventListener('mousedown', down); window.addEventListener('keydown', key, true)
+    return () => { document.removeEventListener('mousedown', down); window.removeEventListener('keydown', key, true) }
+  }, [open])
+  const room = Math.max(0, max - first.length)
+  const shownRest = rest.slice(0, room), more = rest.slice(room)
+  return <div className="drawer-actions foot-capped">{first}{shownRest}
+    {more.length > 0 && <div className="foot-more" ref={ref}>
+      <Btn icon={<MoreHorizontal size={16} />} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="foot-more">More</Btn>
+      <div className="foot-more-list" role="menu" hidden={!open} data-testid="foot-more-list" onClick={() => setOpen(false)}>{more}</div>
+    </div>}
+  </div>
+}
 export { Btn }
 
 /** UAT 11 Dec: a customer payment above what is due asks first. Shows how much is over and where it goes (the
  *  customer's advance, set off against their next invoice); the payment is recorded only once this is ticked. */
 export function OverpayBox({ excess, due, checked, onChange, testid }: { excess: number; due: number; checked: boolean; onChange: (v: boolean) => void; testid: string }) {
   return <div className="approval-box pending" data-testid={`${testid}-excess`}>
-    <div className="ab-head"><b>{fmtAED(excess)} {t("more than due will go to the customer's advance")}</b></div>
-    <p className="small">{t('Due now')}: {fmtAED(due)}. {t("The rest stays on the customer's account and is set off against their next invoice, or refunded to them.")}</p>
-    <label className="check-row"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} data-testid={`${testid}-as-advance`} /> {t("Yes, keep the extra as the customer's advance")}</label>
-    <p className="small muted">{t('Or lower the amount to')} {fmtAED(due)}.</p>
+    <div className="ab-head"><b>{fmtAED(excess)} {tr("more than due will go to the customer's advance")}</b></div>
+    <p className="small">{tr('Due now')}: {fmtAED(due)}. {tr("The rest stays on the customer's account and is set off against their next invoice, or refunded to them.")}</p>
+    <label className="check-row"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} data-testid={`${testid}-as-advance`} /> {tr("Yes, keep the extra as the customer's advance")}</label>
+    <p className="small muted">{tr('Or lower the amount to')} {fmtAED(due)}.</p>
   </div>
 }
 

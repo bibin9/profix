@@ -423,9 +423,9 @@ test('UX review 11 Dec, problem 7: an unpaid invoice has one stepper and Receive
   await page.getByTestId('inv-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
   const dr = page.locator('.drawer').last()
-  // one stepper: the journey strip carries the payment step, the header stepper is not repeated
+  // one stepper: the shared chain (UAT 11 Dec) carries the payment step, and no second stepper is drawn
   await expect(dr.getByTestId('inv-journey')).toBeVisible()
-  await expect(dr.getByTestId('doc-steps')).toHaveCount(0)
+  await expect(dr.getByTestId('doc-steps')).toHaveCount(1)
   await expect(dr.getByTestId('journey-paid')).toContainText('open')
   // Receive payment is in the footer, in view without scrolling, and takes you to the form
   await expect(dr.getByTestId('inv-receive')).toBeInViewport()

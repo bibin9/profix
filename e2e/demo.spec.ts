@@ -609,9 +609,10 @@ test('document pages: status steps, info panel, previous and next', async ({ pag
   await page.keyboard.press('Escape')
   await page.goto('/#/sales/orders')
   await page.locator('.table-card table.dt tbody tr', { hasText: 'Delivered' }).first().click()
-  // one stepper on the order (UAT check 11 Dec): the journey strip carries the steps
-  await expect(page.getByTestId('so-journey')).toContainText('Delivery note')
-  await expect(page.getByTestId('doc-steps')).toHaveCount(0)
+  // one stepper on the order (UAT 11 Dec): the shared chain, Quotation, Order, Delivery, Invoice, Payment
+  await expect(page.getByTestId('so-journey')).toContainText('Delivery')
+  await expect(page.getByTestId('doc-steps')).toHaveCount(1)
+  await expect(page.getByTestId('so-journey').getByTestId('doc-steps')).toHaveCount(1)
   await expect(page.locator('.doc-aside')).toContainText('Customer')
   await page.keyboard.press('Escape')
   // item page: header, stock bars and activity tabs
@@ -2678,12 +2679,12 @@ test('sales flow: sales order, then the tax invoice from the order, then the del
   await page.getByTestId('so-invoice').click()
   // the invoice opens; goods have not gone yet
   await expect(page.getByTestId('inv-deliver')).toBeVisible()
-  await expect(page.getByTestId('flow-strip')).toContainText('Goods have not left')
+  await expect(page.getByTestId('inv-journey')).toContainText('Goods have not left')
   await expect(page.getByTestId('inv-return')).toHaveCount(0)
   await shot(page, `224-invoice-awaiting-delivery-${info.project.name}`)
   await page.getByTestId('inv-deliver').click()
   await expect(page.getByTestId('inv-print-dn')).toBeVisible()
-  await expect(page.getByTestId('flow-strip')).toContainText('DN-')
+  await expect(page.getByTestId('inv-journey')).toContainText('DN-')
   await expect(page.getByTestId('inv-deliver')).toHaveCount(0)
   await shot(page, `225-invoice-delivered-${info.project.name}`)
 })
