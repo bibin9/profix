@@ -185,7 +185,7 @@ function StockByLocation() {
 }
 /** A transfer's lines in the list: the item name, with its code under it (review 11 Dec, batch 6 item 4); the text
  *  column behind it (search, export) keeps "qty × name (code)". */
-function TransferLines({ lines }: { lines: { sku: string; qty: number; name: string }[] }) {
+function DocLines({ lines }: { lines: { sku: string; qty: number; name: string }[] }) {
   const shown = lines.slice(0, 3)
   return <span className="transfer-lines">{shown.map(l => <span key={l.sku} className="item-line"><span>{fmtQty(l.qty)} × <b>{l.name || l.sku}</b></span>{l.name && <span className="muted item-line-code">{l.sku}</span>}</span>)}
     {lines.length > shown.length && <span className="item-line muted small">+{lines.length - shown.length} {t('more')}</span>}</span>
@@ -205,7 +205,7 @@ function Transfers() {
   return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
-    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines', render: r => <TransferLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
+    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
       { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 
@@ -243,17 +243,18 @@ function GoodsReceipts() {
   const scope = useWhScope()
   // server: one row per goods receipt document (its own GRN number), not the order's billing summary, which reads
   // "PO-… received" and folds several receipts into one row (UAT check 11 Dec)
+  const named = (ls: { sku: string; qty: number }[]) => ls.map(l => ({ sku: l.sku, qty: l.qty, name: idx.items.get(l.sku)?.name ?? '' }))
   const recs = (p: (typeof idx.data.pos)[number]) => server && p.grns ? p.grns.map(g => ({ id: g.id, no: g.no, date: g.date, lines: g.lines })) : p.receipts
-  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => recs(p).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
+  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => recs(p).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), _lines: named(r.lines),
     value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })))
     // server: receipts without an order too (start at any stage, 9 Dec); they open on their own
     .concat((idx.data.grns ?? []).filter(g => !g.poId && scope.has(g.wh)).map(g => ({ _id: g.id, _po: '', no: g.no, date: g.date, po: '—', supplier: idx.suppliers.get(g.supplierId)?.name, wh: idx.whs.get(g.wh)?.name,
-      lines: g.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), value: g.lines.reduce((s, l) => s + l.value, 0) })))
+      lines: g.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), _lines: named(g.lines), value: g.lines.reduce((s, l) => s + l.value, 0) })))
     .sort((a, b) => b.date.localeCompare(a.date))
   return <ListPage title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._po ? { kind: 'po', id: r._po } : { kind: 'grn', id: r._id })}
-    actions={<>{server && <Btn perm={['procurement', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'grn-new' })} data-testid="grn-direct">Receive without a PO</Btn>}
-      <Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn></>}
-    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
+    // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
+    actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
+    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
 }
 
 function HrEmployees() { const { server } = useApp(); return server ? <ServerEmployeesPage /> : <Employees /> }
@@ -355,7 +356,8 @@ function Quotations() {
     tabs={{ value: tab, set: setTab, options: ['Draft', 'Awaiting approval', 'Sent', 'Accepted', 'Declined', 'Expired', 'All'] }}
     firstUse={{ none: !all.length, art: 'quote', title: 'No quotations yet', text: 'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}
-    actions={<><Btn perm={['sales', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })}>New enquiry</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-new">New quotation</Btn></>}
+    // one New button per list (review 11 Dec, batch 6): an enquiry starts on Enquiries; New quotation can still start from one
+    actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-new">New quotation</Btn>}
     cols={[{ key: 'no', label: 'Quotation' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Valid until', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
