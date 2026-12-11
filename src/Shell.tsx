@@ -87,10 +87,11 @@ const PAGE_BLURB: Record<string, string> = {
 const pageBlurb = (id: ModuleId, pid: string) => PAGE_BLURB[`${id}:${pid}`] ?? (id === 'reports' && REPORT_GROUPS.some(g => g.id === pid) ? 'Every report in this area.' : '')
 /** Settings in the wide menu, by kind; a screen not listed here shows under More settings. */
 const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
-  { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country', 'demo'] },
+  // UAT check 11 Dec: Sample Data (load or clear) sat beside Company Profile; it now sits with the other data tools
+  { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country'] },
   { id: 'set-people', label: 'People & access', pages: ['users', 'navigation', 'audit'] },
   { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows', 'process'] },
-  { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp'] },
+  { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp', 'demo'] },
 ]
 const SETTINGS_ICON: Record<string, React.ReactNode> = { 'set-company': <Building2 size={15} aria-hidden />, 'set-people': <Users size={15} aria-hidden />, 'set-rules': <ReceiptText size={15} aria-hidden />, 'set-connect': <ArrowLeftRight size={15} aria-hidden />, 'set-more': <Settings size={15} aria-hidden /> }
 type PanelPage = { id: string; label: string }

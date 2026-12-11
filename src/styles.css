@@ -2884,3 +2884,9 @@ html[dir="rtl"] .drawer-sub, html[dir="rtl"] .kv dd { unicode-bidi: plaintext; t
 html[dir="rtl"] .dt td:not(.num) { unicode-bidi: plaintext; text-align: right; }
 /* figures, dates and document numbers stay in one piece inside Arabic text */
 html[dir="rtl"] .num, html[dir="rtl"] bdi, html[dir="rtl"] .doc-no { unicode-bidi: isolate; }
+
+/* Company Profile (UAT check 11 Dec): Save at the foot too, and Factory reset apart from everyday settings */
+.settings-foot { display: flex; justify-content: flex-end; margin: 16px 0 8px; }
+.danger-area { margin-top: 32px; padding-top: 16px; border-top: 2px solid #f0b8b2; }
+.danger-area > h3 { margin: 0 0 4px; color: var(--red); font-size: 15px; }
+.danger-area:not(:has([data-testid="factory-reset"])) { display: none; }
