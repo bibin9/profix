@@ -139,3 +139,10 @@ html.dark .mob-logo .wordmark { color: var(--text); }
 .pg-actions-quiet { display: contents; }
 .pg-actions-quiet .btn-primary { background: var(--card); border-color: var(--line-strong); color: var(--text); }
 .pg-actions-quiet .btn-primary:hover:not(:disabled) { background: var(--card); border-color: var(--action); color: var(--text); }
+
+/* Company Profile (retest review 11 Dec): the Save bar stays in view at the bottom while something is unsaved, and the
+   way to Factory reset sits in its own red-edged Danger zone after everything else */
+.save-bar-sticky { position: sticky; bottom: 0; z-index: 5; margin: 16px 0 8px; box-shadow: 0 -4px 14px rgba(16, 24, 40, .10); background: var(--card); border-color: var(--action); }
+.danger-section { margin-top: 40px; padding: 14px 16px; border: 1px solid #f0b8b2; border-inline-start: 4px solid var(--red); border-radius: 10px; }
+.danger-section > h3 { margin: 0 0 4px; color: var(--red); font-size: 15px; }
+.danger-section > p { margin: 0; }

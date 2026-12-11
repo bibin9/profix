@@ -6,4 +6,9 @@ export const SCREENS_AR: Record<string, string> = {
   'Nothing under {tab}': 'لا يوجد شيء ضمن {tab}',
   'Pick another tab, or show every record.': 'اختر تبويباً آخر، أو اعرض كل السجلات.',
   'Show all': 'عرض الكل',
+  // Company Profile: Save bar and danger zone
+  'Unsaved changes': 'تغييرات غير محفوظة',
+  'One unsaved change': 'تغيير واحد غير محفوظ',
+  '{n} unsaved changes': '{n} تغييرات غير محفوظة',
+  'Discard changes': 'تجاهل التغييرات',
 }
