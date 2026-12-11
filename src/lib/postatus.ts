@@ -19,3 +19,24 @@ export function poSteps(po: { status: POStatus; cancelled?: boolean; lines: { qt
     oneDelivery: all && deliveries <= 1,
   }
 }
+
+/**
+ * Round 2 (11 Dec, item 1): the line under the purchase order's Receipt step, from the units ordered and received, so its words
+ * always match its counts. It read "Partly received · … · Fully received: 2 of 6 units" (a step called fully received over a part
+ * count), "Partly received · In one delivery" for an order that came in whole, and "Fully received" on an order closed short.
+ *   none:   nothing in yet ("Not received yet · 20 units to come")
+ *   part:   some in ("2 of 6 units received" and "4 units to come")
+ *   all:    every unit in ("All 6 units received")
+ *   closed: closed with fewer in than ordered ("2 of 6 units received · order closed, nothing more to come")
+ * A cancelled order has no line.
+ */
+export interface PoReceiptLine { kind: 'none' | 'part' | 'all' | 'closed'; done: number; all: number; toCome: number }
+export function poReceiptLine(po: { status: POStatus; cancelled?: boolean; lines: { qty: number; received: number }[] }): PoReceiptLine | undefined {
+  if (po.cancelled) return undefined
+  const all = po.lines.reduce((s, l) => s + l.qty, 0)
+  const done = po.lines.reduce((s, l) => s + Math.max(0, l.received), 0)
+  const toCome = po.lines.reduce((s, l) => s + Math.max(0, l.qty - l.received), 0)
+  if (toCome <= 0.0001) return { kind: 'all', done, all, toCome: 0 }
+  if (po.status === 'Received') return { kind: 'closed', done, all, toCome: 0 }
+  return { kind: done > 0.0001 ? 'part' : 'none', done, all, toCome }
+}

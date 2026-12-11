@@ -22,6 +22,7 @@ import { NewList } from '../pages/Selling'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
+import { itemRequired } from '../lib/itemChecks'
 import { Btn, Actions } from './common'
 import { PartyStart } from './PartyStart'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
@@ -64,8 +65,9 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
   const save = () => {
     if (osNoRate.length) { toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
     if (server) {
-      // required on the server build: a code, a name, the stock unit and its stock category
-      const miss = missingFields([['SKU', existing?.sku ?? f.sku], ['Item name', f.name], ['Stock unit', f.uom], ['Stock category', f.category]])
+      // required on the server build: a code, a name, the stock unit and, for a stock item, its stock category (round 2: a
+      // service or non-stock item is never in stock, so its category is optional)
+      const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.category, kind: f.kind }))
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
       void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined)
@@ -100,7 +102,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
         <Field label="SKU" required={server}><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Stock unit" required={server}><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
-        {server && <Field label="Stock category" required><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>}
+        {server && <Field label="Stock category" required={!f.kind} hint={f.kind ? tx('Optional for a service or non-stock item') : undefined}><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>}
         {server ? <Field label="Stock group" hint={f.category ? undefined : 'Choose the category first'}><ListSelect list="item_group" noun="stock group" parent={f.category} value={f.group} onChange={v => setF(x => ({ ...x, group: v }))} testid="item-group" /></Field>
           : <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>}
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
@@ -124,7 +126,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
             <option value="">Stock item</option><option value="service">Service</option><option value="nonstock">Non-stock item</option>
           </select></Field>}
         {server ? <>
-          <Field label="Stock category" required><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>
+          <Field label="Stock category" required={!f.kind} hint={f.kind ? tx('Optional for a service or non-stock item') : undefined}><ListSelect list="item_category" noun="stock category" value={f.category} onChange={v => setF(x => ({ ...x, category: v, group: v && x.group && listValues(idx.data, 'item_group', v, x.group).every(g => g.code !== x.group) ? '' : x.group }))} testid="item-category" /></Field>
           <Field label="Stock group" hint={f.category ? undefined : 'Choose the category first to see its groups'}><ListSelect list="item_group" noun="stock group" parent={f.category} value={f.group} onChange={v => setF(x => ({ ...x, group: v }))} testid="item-group" /></Field>
         </> : <>
         <Field label="Stock category"><input list="cats" value={f.category} onChange={s('category')} /><datalist id="cats">{cats.map(c => <option key={c} value={c} />)}</datalist></Field>

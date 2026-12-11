@@ -997,8 +997,9 @@ export function serverPreview(ls: ScreenLine[], docDisc = 0, vatRate = 0.05) {
 }
 /** Bill and deliver in one step: the tax invoice, then its delivery out of the warehouse. */
 export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; fx?: DFx; saleType?: 'cash' | 'credit' }) {
-  // one call: the invoice and its delivery together, so short stock refuses both and nothing is left half done
-  return api<{ id: string; docNo: string; actions: string[]; delivery?: { id: string; docNo: string } }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}), ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
+  // one call: the invoice and its delivery together, so short stock refuses both and nothing is left half done.
+  // Round 2: Not tagged on the form goes as null, so the invoice has no salesman (not the user who posted it)
+  return api<{ id: string; docNo: string; actions: string[]; delivery?: { id: string; docNo: string } }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), salesmanId: p.salesmanId || null, ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
 }
 /** Finance or the Owner releases an order on credit hold; the reason goes in the audit trail. */
 export const confirmSOOnServer = (id: string) => api<{ status: string; docNo: string }>('POST', `/sales-orders/${id}/confirm`, {})
@@ -1044,7 +1045,7 @@ export async function salesOrderOnServer(p: { customerId: string; wh: string; da
   }
   let inv: { id: string; docNo: string } | undefined
   // 9 Dec: the goods go out on the delivery note first, then the invoice bills them (one step on the server)
-  if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date, deliver: true, ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}) })
+  if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date, deliver: true, salesmanId: p.salesmanId || null })
   return { so: { ...so, status: c.status }, inv, held: undefined as string | undefined, waiting: undefined as string | undefined }
 }
 export const receiptOnServer = (p: { customerId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations?: { invoiceId: string; amount: number }[] }) =>

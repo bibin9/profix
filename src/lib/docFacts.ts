@@ -4,6 +4,19 @@
  */
 import type { Data, PurchaseOrder } from './types'
 import { unbilledReceipts } from './accounting'
+import { t as tx, tf } from './i18n'
+
+/** The server's reason in the screen's language: "Posted to the books, so it is kept." and its undo step are two sentences. */
+const POSTED = 'Posted to the books, so it is kept. '
+/**
+ * Why a record can't be deleted, in the screen's language. A reason with counts in it (round 2, 11 Dec: how many units of a
+ * transfer are still on the move) comes as its English template and values, so the words translate and the figures stay.
+ */
+export function deleteReasonText(c: { reason: string | null; reasonKey?: string; reasonVars?: Record<string, string | number> }): string {
+  if (c.reasonKey) return tf(c.reasonKey, c.reasonVars ?? {})
+  const r = c.reason
+  return !r ? '' : r.startsWith(POSTED) ? `${tx(POSTED.trim())} ${tx(r.slice(POSTED.length))}` : tx(r)
+}
 
 /** Each document once, by id (UAT retest 5b: the sales order's Amounts card listed the same invoice twice). */
 export function uniqueById<T extends { id: string }>(xs: T[]): T[] {
@@ -53,6 +66,29 @@ export function receiptStillDue(detail: { actions: string[]; lines: { toReceive:
 }
 
 /**
+ * Round 2 (sales screens): the invoice panel's one next step, so the stepper's "Next:" line and the footer's primary button
+ * always name the same step. Goods still in the warehouse go out first, then the money. The customer's delivery receipt is
+ * an optional step, so it is the next step only when there is no payment for this user to take (paid, or not theirs to take).
+ */
+export type InvoiceStep = 'deliver' | 'pay' | 'receipt'
+export function invoiceNextStep(f: { awaitingDelivery: boolean; canPay: boolean; receiptDue: boolean }): InvoiceStep | undefined {
+  if (f.awaitingDelivery) return 'deliver'
+  if (f.canPay) return 'pay'
+  if (f.receiptDue) return 'receipt'
+  return undefined
+}
+
+/**
+ * Round 2: the lines of a new invoice that ask for more than the warehouse has free, where stock may not go negative (the
+ * server refuses such an invoice). The same test as the "short for delivery" note under each line. Services and non-stock
+ * items are never short, and nothing is short before a warehouse is chosen.
+ */
+export function shortStockLines<L extends { sku: string; qty: number }>(lines: L[], o: { wh: string; negativeStock: 'block' | 'allow'; isStock: (sku: string) => boolean; avail: (sku: string) => number }): L[] {
+  if (!o.wh || o.negativeStock === 'allow') return []
+  return lines.filter(l => !!l.sku && l.qty > 0 && o.isStock(l.sku) && l.qty > o.avail(l.sku))
+}
+
+/**
  * A payment out of a bank or cash account (UAT retest 2): the account's balance now and after the payment, and whether the
  * payment takes it below zero. Overdrafts can be right, so this only warns; the user confirms in the same panel.
  */
@@ -68,4 +104,11 @@ export function bankAfterPayment(before: number, amount: number): { before: numb
  */
 export function footRoom(phone: boolean, max: number, first: number, rest: number): number {
   return Math.min(rest, Math.max(0, (phone ? Math.min(max, 2) : max) - first))
+}
+
+/** The hint beside Attach files while nothing is chosen. A purchase order or supplier bill (round 2, 11 Dec) names the supplier's
+ *  quotation or invoice, not the customer's LPO, which is a sales document. */
+export function pendingHint(side: 'sell' | 'buy'): string {
+  return side === 'buy' ? "Optional: the supplier's quotation or invoice, or a signed note. Uploaded when you save."
+    : "Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save."
 }

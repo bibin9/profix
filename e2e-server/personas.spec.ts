@@ -140,10 +140,13 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await expect(page.getByTestId(`nostock-${SVC_SKU}`)).toContainText('Service: not kept in stock')
   await page.getByTestId(`qty-${NEW_SKU}`).fill('2')
   await expect(page.locator('.so-checks').first()).toContainText('short for delivery')
-  // bill and deliver from Sharjah with no stock there: refused as a whole, no invoice left behind
+  // bill and deliver from Sharjah with no stock there: round 2, Post waits and says why (the server would refuse it), so
+  // no invoice is left behind; the service line does not count
   const before = (await apiGet<unknown[]>(page, '/sales-invoices')).length
-  await page.getByTestId('inv-save').click()
-  await expect(toast(page)).toContainText('Not enough stock')
+  await expect(page.getByTestId('inv-save')).toBeDisabled()
+  await expect(page.getByTestId('save-short')).toContainText('Not enough stock in')
+  await expect(page.getByTestId('save-short')).toContainText(NEW_SKU)
+  await expect(page.getByTestId('save-short')).not.toContainText(SVC_SKU)
   await shot(page, 'trader', 'sharjah-short-refused')
   expect((await apiGet<unknown[]>(page, '/sales-invoices')).length).toBe(before)
   await closeAll(page)

@@ -5,6 +5,7 @@ import { api, ApiError } from '../lib/server'
 import { Section } from './ui'
 import { fmtDate } from '../lib/util'
 import { t, tf } from '../lib/i18n'
+import { pendingHint } from '../lib/docFacts'
 
 export type AttachDocType = 'quotation' | 'sales_order' | 'sales_invoice' | 'credit_note' | 'customer_receipt' | 'purchase_order' | 'purchase_bill' | 'goods_receipt'
   | 'supplier_payment' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'item' | 'customer' | 'supplier'
@@ -67,7 +68,7 @@ export function Attachments({ docType, docId, canAdd }: { docType: AttachDocType
  * Supporting documents chosen while the document is still being entered (server mode): kept in the form and uploaded
  * to the document as soon as it is saved, so the customer's LPO or the supplier's invoice goes in from the same screen.
  */
-export function usePendingFiles() {
+export function usePendingFiles(side: 'sell' | 'buy' = 'sell') {
   const { server, toast } = useApp()
   const [files, setFiles] = useState<File[]>([])
   const add = (list: FileList | null) => {
@@ -78,7 +79,7 @@ export function usePendingFiles() {
     <div className="att-pending" data-testid="att-pending">
       <label className="btn btn-sm" data-testid="att-pick"><Paperclip size={14} aria-hidden /> {t('Attach files')}
         <input type="file" multiple accept={ACCEPT} hidden onChange={e => { add(e.target.files); e.target.value = '' }} data-testid="att-pick-file" /></label>
-      {files.length === 0 ? <span className="muted small">{t("Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save.")}</span>
+      {files.length === 0 ? <span className="muted small" data-testid="att-pending-hint">{t(pendingHint(side))}</span>
         : files.map((f, i) => <span key={i} className="att-chip" data-testid="att-pending-row"><FileText size={13} aria-hidden /> {f.name} <span className="muted">{kb(f.size)}</span>
           <button className="icon-btn" onClick={() => setFiles(x => x.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><Trash2 size={13} /></button></span>)}
     </div>

@@ -11,7 +11,7 @@ import { userName } from '../lib/approvals'
 import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
 const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
-import { itemChecks, displayCase } from '../lib/itemChecks'
+import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
@@ -138,8 +138,9 @@ function Items() {
     <ListPage flow notice={<><ItemDataChecks /><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><StockByBranchCard picker /></Suspense></>} title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
       rowActions={[
         { label: 'Open', icon: <Eye size={15} />, onClick: r => openDrawer({ kind: 'item', sku: r.sku }) },
-        { label: 'Transfer', icon: <ArrowLeftRight size={15} />, onClick: r => openDrawer({ kind: 'transfer-new', preset: { sku: r.sku } }), show: () => can('inventory', 'create') },
-        { label: 'Purchase order', icon: <ShoppingCart size={15} />, onClick: r => openDrawer({ kind: 'po-new', preset: { sku: r.sku } }), show: () => can('procurement', 'create') },
+        // round 2 (item 6): a service or non-stock item is never in stock, so it is not transferred or bought on a purchase order
+        { label: 'Transfer', icon: <ArrowLeftRight size={15} />, onClick: r => openDrawer({ kind: 'transfer-new', preset: { sku: r.sku } }), show: r => can('inventory', 'create') && isStockItem(idx.items.get(String(r.sku))) },
+        { label: 'Purchase order', icon: <ShoppingCart size={15} />, onClick: r => openDrawer({ kind: 'po-new', preset: { sku: r.sku } }), show: r => can('procurement', 'create') && isStockItem(idx.items.get(String(r.sku))) },
       ]}
       actions={<>
         <label className="scan big"><input value={code} onChange={e => setCode(e.target.value)} placeholder="Scan barcode…" aria-label="Scan barcode to open item"
