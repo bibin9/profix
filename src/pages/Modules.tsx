@@ -14,7 +14,7 @@ import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal } fr
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
-import { t, tStatus } from '../lib/i18n'
+import { t, tf, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
@@ -69,7 +69,7 @@ import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
-import { useStartTab } from '../lib/startTab'
+import { ALL_TAB, offerShowAll, useStartTab } from '../lib/startTab'
 
 function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
@@ -93,9 +93,12 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   const [filtersOpen, setFiltersOpen] = useState(false)
   const foldable = phone && !!(tabs || g.dateBox)
   const applied = tabs && tabs.value !== tabs.options[0] ? 1 : 0
+  // a tab with nothing in it while the list has records elsewhere: say so, with one button back to every record (retest review 11 Dec)
+  const tabEmpty = !!tabs && offerShowAll(tabs.value, tabs.options, rows.length)
   return (
     <div>
-      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={actions} info={info} />
+      {/* nothing at all yet: the empty state's button is the one primary action, so the header's New steps back (retest review 11 Dec) */}
+      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={firstUse?.none && firstUse.action && actions ? <span className="pg-actions-quiet" data-testid="list-actions-quiet">{actions}</span> : actions} info={info} />
       {summary}
       <div className={cx('toolbar slim', foldable && !filtersOpen && 'lt-folded')}>
         {g.searchBox}
@@ -107,7 +110,8 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {lc.chooser}
       </div>
       {notice}
-      <div className={cx('card table-card', flow && 'list-flow')}><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState> : empty}
+      <div className={cx('card table-card', flow && 'list-flow')}><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState>
+        : empty ?? (tabEmpty && tabs ? <EmptyState art="search" title={tf('Nothing under {tab}', { tab: tStatus(tabs.value) })} action={<Btn onClick={() => tabs.set(ALL_TAB)} data-testid="list-show-all">Show all</Btn>}>{t('Pick another tab, or show every record.')}</EmptyState> : undefined)}
         rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
     </div>
   )

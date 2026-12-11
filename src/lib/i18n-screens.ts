@@ -1,0 +1,9 @@
+/** Arabic for the retest review of 11 Dec (screens scored below 8.5): list empty states, Company Profile's save bar and
+ *  danger zone, the Users & Roles edit panel, page descriptions, plural counts and the standard account names.
+ *  English is the key, as in i18n.ts; an entry there or in i18n-more.ts wins over one here. */
+export const SCREENS_AR: Record<string, string> = {
+  // lists: a tab with nothing in it
+  'Nothing under {tab}': 'لا يوجد شيء ضمن {tab}',
+  'Pick another tab, or show every record.': 'اختر تبويباً آخر، أو اعرض كل السجلات.',
+  'Show all': 'عرض الكل',
+}

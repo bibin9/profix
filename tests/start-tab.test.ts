@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { startTab } from '../src/lib/startTab'
+import { offerShowAll, startTab } from '../src/lib/startTab'
 
 const counts = (m: Record<string, number>) => (t: string) => m[t] ?? 0
 const ENQ = ['Open', 'Quoted', 'Lost', 'All'] as const
@@ -21,4 +21,11 @@ test('an empty default tab gives way to the first tab, in the order shown, that 
 
 test('every tab empty: the default tab stays, so the list shows its own empty state', () => {
   assert.equal(startTab('Open', ENQ, counts({})), 'Open')
+})
+
+test('a tab with nothing in it offers Show all; the All tab and a list without one do not (retest review 11 Dec)', () => {
+  assert.equal(offerShowAll('Lost', ENQ, 0), true)
+  assert.equal(offerShowAll('Lost', ENQ, 2), false)
+  assert.equal(offerShowAll('All', ENQ, 0), false)
+  assert.equal(offerShowAll('Open', ['Open', 'Closed'], 0), false)
 })
