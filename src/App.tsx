@@ -43,6 +43,7 @@ import { MastersHome } from './pages/Masters'
 import { TransactionsHub, ControlsPage } from './pages/Trade'
 import { DataImportPage } from './pages/DataImport'
 import { masterById } from './lib/masters'
+import { routeAlias } from './lib/routeAlias'
 import { NavigationSettings, DemoSettings, CompanySettings, DangerZonePage } from './pages/Settings'
 import { UsersRoles } from './pages/Users'
 import { cx } from './lib/util'
@@ -102,6 +103,10 @@ function Main({ held }: { held?: boolean } = {}) {
   const redirect = useCallback((r: Route) => { const h = `#/${r.module}${r.page ? '/' + r.page : ''}`; replaceScreen(h); navigate(r) }, [navigate])
   // an old or typed address such as #/masters/items opens the screen at its own module's address
   useEffect(() => { const x = route.module === 'masters' && route.page && route.page !== 'home' ? masterById(route.page) : undefined; if (x) redirect({ module: x.module, page: x.page }) }, [route, redirect])
+  // an address for a screen that lives in another module (#/sales/customers, #/procurement/bills, #/finance/bank-cash)
+  // opens that screen at its own address instead of "Page not found" (retest review 11 Dec)
+  const alias = routeAlias(route.module, route.page)
+  useEffect(() => { if (alias) redirect(alias) }, [alias, redirect])
   // the server's Dashboard is part of Home now: an old link or bookmark goes there, and the trail says Home (UX-015)
   useEffect(() => { if (SERVER && route.module === 'reports' && route.page === 'overview') redirect({ module: 'reports', page: 'home' }) }, [route, redirect])
   // a shared #/reports link opens Reports, the Report Library, after sign-in too; Home has its own address (UX review 11 Dec, problem 5)
@@ -113,7 +118,8 @@ function Main({ held }: { held?: boolean } = {}) {
   let page: React.ReactNode
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
-  if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
+  if (alias) page = null
+  else if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
   else if (route.page && serverLacksPage(route.module, route.page)) page = SERVER ? <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState> : <EmptyState art="lock" title="Only with the server">This screen is part of the server version, so it is left out of the offline demo.</EmptyState>
   else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
   // a module switched off for the company says so, instead of blaming the role (usability audit UX-026)
