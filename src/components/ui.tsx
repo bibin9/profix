@@ -100,7 +100,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   /** A master's own New form (not a "+ New" popup): Cancel beside its Save, which asks first if something was typed (audit 9 Dec). */
   cancel?: boolean
   /** Delete for this record (server mode): offered while nothing uses it, else shown disabled with what blocks it (9 Dec). */
-  del?: { type: string; id: string } }) {
+  /** instead: shown in place of Delete when the record can't be deleted (UX review 11 Dec, problem 6) */
+  del?: { type: string; id: string; instead?: ReactNode } }) {
   const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll, toasts } = useApp()
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
   const reset = useContext(DrawerReset)
@@ -167,10 +168,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {head && <div className="drawer-strip">{head}</div>}
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div>}</div></footer>
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div></footer>
           : cancel ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div>}</div></footer>
-          : del ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} /></div></div></footer>
+            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div></footer>
+          : del ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div></div></footer>
           : footer && <footer className="drawer-foot">{footer}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>

@@ -370,6 +370,42 @@ test('UX review 11 Dec, problem 5: a shared #/reports link opens the Report Libr
   await expect(page).toHaveURL(/#\/reports\/report-hub$/)
 })
 
+test('UX review 11 Dec, problem 6: buttons show only as the valid next step', async ({ page }) => {
+  await signIn(page, 'arjun')
+  // the new invoice: Post is off until there is a customer and a line, and says what is missing
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await expect(page.getByTestId('inv-save')).toBeDisabled()
+  await expect(page.getByTestId('save-missing')).toHaveText('Add a customer and an item line to post the invoice.')
+  await shot(page, 'ux6-new-invoice-empty')
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await expect(page.getByTestId('save-missing')).toHaveText('Add an item line to post the invoice.')
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
+  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  const dlg = page.getByRole('dialog')
+  await dlg.locator('input[type=number]').first().fill('1')
+  await expect(page.getByTestId('save-missing')).toHaveCount(0)
+  await expect(page.getByTestId('inv-save')).toBeEnabled()
+  await shot(page, 'ux6-new-invoice-ready')
+  await page.getByTestId('inv-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
+  // the posted invoice: no greyed Delete, the way to reverse it instead
+  const dr = page.locator('.drawer').last()
+  await expect(dr.getByTestId('rec-delete-blocked')).toBeVisible()
+  await expect(dr.getByTestId('rec-delete')).toHaveCount(0)
+  await expect(dr.getByTestId('inv-reverse')).toHaveText('Reverse with credit note')
+  await shot(page, 'ux6-posted-invoice-reverse')
+  await dr.getByTestId('inv-reverse').click()
+  await expect(page.locator('.drawer').last()).toContainText(/Return goods on INV-/)
+  // the Report Library: no Export or WhatsApp until a report is open
+  await page.goto('/#/reports/report-hub')
+  await expect(page.getByTestId('report-share')).toHaveCount(0)
+  await shot(page, 'ux6-report-library-no-share')
+  await page.goto('/#/reports/mis')
+  await expect(page.getByTestId('report-share')).toBeVisible()
+})
+
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')

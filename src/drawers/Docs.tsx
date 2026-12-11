@@ -636,6 +636,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
       r => r.waiting ? `Sales order ${r.so.docNo} saved as draft. ${r.waiting}` : r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed${server ? ', delivered' : ''} and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.so.id); openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) } })
   }
+  // UX review 11 Dec, problem 6: the post button is live only once there is something to post, and says what is missing
+  const missing = [...(customerId ? [] : ['a customer']), ...(lines.some(l => l.sku && l.qty > 0) ? [] : ['an item line'])]
   const save2 = (thenInvoice: boolean) => {
     if (server) return saveOnServer(thenInvoice)
     if (!thenInvoice) return save()
@@ -650,8 +652,9 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   return (
     <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <>Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted. <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
-        <Btn perm={['sales', 'create']} variant="primary" onClick={() => save2(false)} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
-        {!direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} onClick={() => save2(true)} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
+        {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
+        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : undefined} onClick={() => save2(false)} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
+        {!direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={() => save2(true)} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt))}</b></> : null}</span>
       </Actions>}>
       {!direct && <FlowStrip steps={server ? [{ label: 'Sales order', doc: 'Being written', done: false }, { label: 'Delivery note', doc: 'From this order', done: false }, { label: 'Tax invoice', doc: 'For what was delivered', done: false }, { label: 'Delivery receipt', doc: 'Signed by the customer', done: false }]
@@ -905,7 +908,11 @@ export function InvoiceView({ id }: { id: string }) {
   const printDn = () => { if (so && dlEvent) printDocument(idx.data, { kind: 'delivery-note', no: dlEvent.no, date: dlEvent.date, customerId: so.customerId, lines: dlEvent.lines, meta: [['Sales order', so.no], ['Tax invoice', inv.no], ['From', idx.whs.get(so.wh)?.name ?? '']] }) }
   const print = () => printDocument(idx.data, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: inv.serviceLines ? inv.serviceLines.map(l => ({ sku: l.description, qty: l.qty, price: l.price })) : lines.map(l => ({ ...l, uom: so?.lines.find(x => x.sku === l.sku)?.uom, mix: so?.lines.find(x => x.sku === l.sku)?.mix })), meta: [...(inv.fx ? [[`Total in ${inv.fx.currency}`, `${fmtFx(Math.round(inv.total / inv.fx.rate * 100) / 100, inv.fx.currency)} at ${inv.fx.rate}`] as [string, string]] : []), ['Due date', fmtDate(inv.dueDate)], ['Sales order', so?.no ?? ''], ['Delivery note', inv.deliveryNo ?? so?.delivery?.no ?? ''], ['Supply from', idx.branches.get(inv.branchId)?.name ?? ''], ...(inv.salesmanId ? [['Salesman', salesmanName(idx.data, inv.salesmanId)] as [string, string]] : [])], note: `Payment terms: ${idx.customers.get(inv.customerId)?.creditDays ?? 30} days. Please quote ${inv.no} with your payment.${inv.zeroRated ? ' Zero-rated export: goods exported outside the UAE.' : ''}`, rate: inv.zeroRated ? 0 : undefined })
   return (
-    <Drawer wide nav={nav} del={inv.opening ? undefined : { type: 'sales_invoice', id: inv.id }} title={<>{inv.no} <StatusBadge status={invoiceStatus(inv)} /></>}
+    <Drawer wide nav={nav} del={inv.opening ? undefined : { type: 'sales_invoice', id: inv.id,
+      // UX review 11 Dec, problem 6: a posted invoice is reversed, not deleted, so point to the credit note instead of a greyed Delete
+      instead: canReturn && (server ? can('finance', 'create') : can('sales', 'post'))
+        ? <>Posted invoices are reversed, not deleted. <button className="link" onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-reverse">Reverse with credit note</button></>
+        : undefined }} title={<>{inv.no} <StatusBadge status={invoiceStatus(inv)} /></>}
       head={<DocStepper steps={[
         { label: 'Issued', sub: fmtDate(inv.date), state: 'done' },
         ...(inv.deliverLater ? [{ label: 'Delivered', sub: inv.deliveryNo ?? 'Goods to follow', state: (waiting ? 'current' : 'done') as 'current' | 'done' }] : []),

@@ -10,7 +10,8 @@ import { Btn, Modal } from './ui'
 import { ExportMenu } from './ExportMenu'
 import { useExportActions, useScreenReport, usePageExportOverride, type ExportFormat } from '../lib/exportActions'
 
-const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home'])
+/** UX review 11 Dec, problem 6: the Report Library is a list of reports, so Export and WhatsApp wait until one is open. */
+const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home', 'report-hub'])
 /** Every Reports screen, and every screen All Reports points at in another module. */
 const REPORT_PAGES = new Set(LIBRARY.flatMap(a => a.reports.flatMap(r => 'page' in r.target ? [r.target.page.join(':')] : [])))
 export const isReportPage = (module: string, page?: string) => module === 'reports' ? !NOT_REPORTS.has(page ?? 'insights') : REPORT_PAGES.has(`${module}:${page ?? 'home'}`)
