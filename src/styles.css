@@ -2906,3 +2906,10 @@ html[dir="rtl"] .num, html[dir="rtl"] bdi, html[dir="rtl"] .doc-no { unicode-bid
   .drawer-foot .btn-primary { order: -1; }
   .drawer-foot-row > .btn-primary, .drawer-foot > .btn-primary { order: -1; }
 }
+
+/* Lists wider than the screen: the sticky Open button sits on its own background with a divider,
+   so it no longer covers the last number in view (review 11 Dec, Items) */
+.dt td.acts-cell:has(.row-key-act) { background: var(--card) !important; box-shadow: inset 1px 0 0 var(--line-2); }
+html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 var(--line-2); }
+.dt tbody tr:hover td.acts-cell:has(.row-key-act) { background: var(--teal-hover) !important; }
+.dt th.acts-cell { background: var(--th-bg, var(--surface-2)) !important; }
