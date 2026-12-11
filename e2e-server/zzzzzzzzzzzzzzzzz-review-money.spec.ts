@@ -20,7 +20,7 @@ const signOut = async (page: Page) => { await page.context().clearCookies(); awa
 const apiGet = async <T,>(page: Page, path: string) => { const r = await page.request.get('/api' + path); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
 const apiPost = async <T,>(page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
 /** Money shown on screen, in fils, so 10.00 and 10 compare equal. */
-const fils = (s: string | number) => Math.round(Number(String(s).replace(/[^0-9.\-]/g, '')) * 100)
+const fils = (s: string | number) => Math.round(Number(String(s).replace(/[^0-9.-]/g, '')) * 100)
 type JLine = { docNo: string; sourceType: string; account: string; debit: string; credit: string; branchId: string }
 
 test('item 1: stock sent Dubai to Sharjah and received in two parts; the value card agrees with the journals and no journal has lines that cancel out', async ({ page }) => {
