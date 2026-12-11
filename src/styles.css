@@ -2351,6 +2351,18 @@ html.dark .ss-opt.hl { background: var(--teal-2); }
 .doc-steps .ds-link { background: none; border: 0; padding: 0; text-align: inherit; font: inherit; color: inherit; cursor: pointer; }
 .doc-steps .ds-link b { color: var(--accent, #0f766e); text-decoration: underline; text-underline-offset: 2px; }
 .doc-steps .ds-here .ds-text b::after { content: ' · this one'; font-weight: 500; color: var(--text-2); }
+/* UAT 11 Dec: one stepper per chain (sales: Quotation, Order, Delivery, Invoice, Payment; purchase: Order, Receipt, Bill, Payment;
+   transfer: Dispatched, In transit, Received). The line under a step may take two lines; a step that does not apply is lighter. */
+.chain-steps .ds-text { white-space: normal; min-width: 0; }
+.chain-steps .doc-steps li:not(:last-child)::after { margin: 0 8px; min-width: 12px; }
+.ds-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ds-from { font-size: .76em; color: var(--muted); line-height: 1.2; }
+.ds-from .link { font-size: inherit; }
+.ds-from.ds-here b { color: var(--text-2); }
+.doc-steps li.ds-skip .ds-dot { background: var(--surface-3); border-color: var(--line); color: var(--muted); }
+.doc-steps li.ds-skip .ds-text b { color: var(--muted); font-weight: 500; }
+.doc-steps li.ds-skip:not(:last-child)::after { background: var(--teal-line); }
+.chain-hint { margin: 8px 2px 0; color: var(--text-2); }
 .journey { margin: 0 0 14px; }
 .journey-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 /* New purchase order: stock already on order or free in another warehouse, under the line */

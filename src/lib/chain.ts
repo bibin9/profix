@@ -1,0 +1,130 @@
+/**
+ * One set of steps for every document of a chain (UAT 11 Dec: the quotation, order, invoice, purchase order and transfer
+ * panels each drew their own tracker, with different names, counts and order). The steps are fixed per chain; only their
+ * state and the line under each name change with the document's facts:
+ *   sales:    Quotation → Order → Delivery → Invoice → Payment
+ *   purchase: Order → Receipt → Bill → Payment
+ *   transfer: Dispatched → In transit → Received
+ * A step that does not apply (a direct sale with no quotation, a service with nothing to deliver) is shown as passed, with a
+ * line that says why, so the chain always reads the same five, four or three steps.
+ */
+export type StepState = 'done' | 'current' | 'todo'
+export interface ChainStep { key: string; label: string; sub: string; state: StepState; skip?: boolean }
+
+export const SALES_STEPS = ['Quotation', 'Order', 'Delivery', 'Invoice', 'Payment'] as const
+export const PURCHASE_STEPS = ['Order', 'Receipt', 'Bill', 'Payment'] as const
+export const TRANSFER_STEPS = ['Dispatched', 'In transit', 'Received'] as const
+
+const list = (xs: string[]) => xs.join(', ')
+
+/** The payment step, from what is still open on the invoices (or bills) raised so far. */
+function payment(docs: number, f: { balance: number; paid?: number; noCharge?: boolean; due?: string; more?: boolean; money: (n: number) => string }): Pick<ChainStep, 'sub' | 'state'> {
+  if (!docs) return { sub: '', state: 'todo' }
+  if (f.noCharge) return { sub: 'No charge', state: 'done' }
+  if (f.balance < -0.004) return { sub: `${f.money(-f.balance)} to refund`, state: 'current' }
+  if (f.balance <= 0.004) return f.more ? { sub: 'Settled so far', state: 'current' } : { sub: 'Settled', state: 'done' }
+  const part = (f.paid ?? 0) > 0.004 ? 'Partly paid · ' : ''
+  return { sub: `${part}${f.money(f.balance)} open${f.due ? ` · due ${f.due}` : ''}`, state: 'current' }
+}
+
+export interface SalesFacts {
+  /** the quotation the sale came from */
+  quote?: { no: string; status: string }
+  /** the enquiry was closed as lost */
+  lost?: boolean
+  order?: { no: string; held?: boolean; draft?: string; cancelled?: boolean }
+  /** an invoice raised without a sales order */
+  directInvoice?: boolean
+  /** delivery notes so far, and whether goods are still to go out */
+  deliveries: string[]; toDeliver: boolean
+  /** the sale has no goods to deliver (services only) */
+  noGoods?: boolean
+  /** demo build: the tax invoice is raised first and the delivery note follows from it */
+  invoiceFirst?: boolean
+  invoices: string[]; toInvoice: boolean
+  balance: number; paid?: number; noCharge?: boolean; due?: string
+  /** the payment step is this document's own (the invoice panel), not the whole sale's */
+  ownPayment?: boolean
+  money: (n: number) => string
+}
+
+export function salesChain(f: SalesFacts): ChainStep[] {
+  const closed = !!f.order?.held || !!f.order?.draft || !!f.order?.cancelled
+  const live = !!f.order && !closed
+  const sold = !!f.order || !!f.directInvoice
+  const accepted = f.quote?.status === 'Accepted'
+  const quote: ChainStep = f.quote
+    ? { key: 'quote', label: 'Quotation', sub: accepted ? f.quote.no : `${f.quote.no} · ${f.quote.status}`, state: accepted || sold ? 'done' : f.lost || ['Declined', 'Expired', 'Lost'].includes(f.quote.status) ? 'todo' : 'current' }
+    : sold ? { key: 'quote', label: 'Quotation', sub: 'Direct sale, no quotation', state: 'done', skip: true }
+      : { key: 'quote', label: 'Quotation', sub: f.lost ? 'Lost' : 'To prepare', state: f.lost ? 'todo' : 'current' }
+  const order: ChainStep = f.order
+    ? { key: 'order', label: 'Order', sub: f.order.cancelled ? `${f.order.no} · Cancelled` : f.order.held ? `${f.order.no} · On credit hold` : f.order.draft ? `${f.order.no} · ${f.order.draft}` : f.order.no, state: closed ? (f.order.cancelled ? 'todo' : 'current') : 'done' }
+    : f.directInvoice ? { key: 'order', label: 'Order', sub: 'Direct invoice, no order', state: 'done', skip: true }
+      : { key: 'order', label: 'Order', sub: f.lost ? '—' : 'On acceptance', state: accepted ? 'current' : 'todo' }
+  const invoiceWaits = f.invoiceFirst && f.invoices.length > 0
+  const delivery: ChainStep = f.noGoods && sold ? { key: 'delivery', label: 'Delivery', sub: 'Nothing to deliver', state: 'done', skip: true }
+    : f.deliveries.length && !f.toDeliver ? { key: 'delivery', label: 'Delivery', sub: list(f.deliveries), state: 'done' }
+      : f.deliveries.length ? { key: 'delivery', label: 'Delivery', sub: `${list(f.deliveries)} · more to go`, state: 'current' }
+        : f.directInvoice ? { key: 'delivery', label: 'Delivery', sub: 'Goods to follow', state: 'current' }
+          : live && (!f.invoiceFirst || invoiceWaits) ? { key: 'delivery', label: 'Delivery', sub: invoiceWaits ? 'To send' : 'Next step', state: 'current' }
+            : { key: 'delivery', label: 'Delivery', sub: f.order?.held ? 'Waiting for release' : f.order?.draft ? 'After the order is confirmed' : sold && !f.order?.cancelled ? 'After the invoice' : '', state: 'todo' }
+  const invoice: ChainStep = f.invoices.length && !f.toInvoice ? { key: 'invoice', label: 'Invoice', sub: list(f.invoices), state: 'done' }
+    : f.invoices.length ? { key: 'invoice', label: 'Invoice', sub: `${list(f.invoices)} · more to invoice`, state: 'current' }
+      : live && (f.invoiceFirst || f.deliveries.length > 0 || f.noGoods) ? { key: 'invoice', label: 'Invoice', sub: 'Next step', state: 'current' }
+        : { key: 'invoice', label: 'Invoice', sub: live ? 'After delivery' : '', state: 'todo' }
+  const pay = payment(f.invoices.length, { balance: f.balance, paid: f.paid, noCharge: f.noCharge, due: f.due, more: !f.ownPayment && (f.toInvoice || f.toDeliver), money: f.money })
+  return [quote, order, delivery, invoice, { key: 'payment', label: 'Payment', ...pay }]
+}
+
+export interface PurchaseFacts {
+  order?: { no: string; date?: string; expected?: string; awaitingApproval?: boolean; draft?: boolean; cancelled?: boolean }
+  /** a bill or receipt with no purchase order behind it: an expense, goods received without an order, or goods bought on the bill */
+  noOrder?: 'expense' | 'receipt' | 'goods'
+  receipts: string[]; toReceive: boolean
+  bills: string[]; toBill: boolean
+  balance: number; paid?: number; due?: string
+  money: (n: number) => string
+}
+
+export function purchaseChain(f: PurchaseFacts): ChainStep[] {
+  const o = f.order
+  const live = !!o && !o.awaitingApproval && !o.draft && !o.cancelled
+  const order: ChainStep = o
+    ? { key: 'order', label: 'Order', sub: o.cancelled ? `${o.no} · Cancelled` : o.awaitingApproval ? `${o.no} · Waiting for approval` : o.draft ? `${o.no} · Draft` : o.no, state: o.cancelled ? 'todo' : live ? 'done' : 'current' }
+    : { key: 'order', label: 'Order', sub: f.noOrder === 'receipt' ? 'Received without an order' : f.noOrder === 'goods' ? 'Bought on the bill, no order' : 'Expense, no order', state: 'done', skip: true }
+  const receipt: ChainStep = f.noOrder === 'expense' ? { key: 'receipt', label: 'Receipt', sub: 'No goods to receive', state: 'done', skip: true }
+    : f.noOrder === 'goods' && !f.receipts.length ? { key: 'receipt', label: 'Receipt', sub: 'Taken in on the bill', state: 'done', skip: true }
+    : f.receipts.length && !f.toReceive ? { key: 'receipt', label: 'Receipt', sub: list(f.receipts), state: 'done' }
+      : f.receipts.length ? { key: 'receipt', label: 'Receipt', sub: `${list(f.receipts)} · more to come`, state: 'current' }
+        : live ? { key: 'receipt', label: 'Receipt', sub: o?.expected ? `Expected ${o.expected}` : 'Next step', state: 'current' }
+          : { key: 'receipt', label: 'Receipt', sub: o?.cancelled ? '' : 'After the order is issued', state: 'todo' }
+  const bill: ChainStep = f.bills.length && !f.toBill ? { key: 'bill', label: 'Bill', sub: list(f.bills), state: 'done' }
+    : f.bills.length ? { key: 'bill', label: 'Bill', sub: `${list(f.bills)} · more to bill`, state: 'current' }
+      : f.receipts.length || f.noOrder ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
+        : { key: 'bill', label: 'Bill', sub: o?.cancelled ? '' : 'After receipt', state: 'todo' }
+  const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.toBill || f.toReceive, money: f.money })
+  return [order, receipt, bill, { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
+}
+
+export interface TransferFacts {
+  dispatched?: { date: string }
+  cancelled?: boolean
+  units: number; received: number
+  receivedOn?: string
+  /** how a quantity is written, e.g. 1,250 */
+  qty: (n: number) => string
+}
+
+export function transferChain(f: TransferFacts): ChainStep[] {
+  const all = f.received >= f.units && f.units > 0
+  const out = Math.max(0, f.units - f.received)
+  const dispatched: ChainStep = f.dispatched ? { key: 'dispatched', label: 'Dispatched', sub: f.dispatched.date, state: 'done' }
+    : { key: 'dispatched', label: 'Dispatched', sub: f.cancelled ? 'Cancelled' : 'Waiting', state: f.cancelled ? 'todo' : 'current' }
+  const transit: ChainStep = !f.dispatched ? { key: 'transit', label: 'In transit', sub: '', state: 'todo' }
+    : all ? { key: 'transit', label: 'In transit', sub: 'Arrived', state: 'done' }
+      : { key: 'transit', label: 'In transit', sub: `${f.qty(out)} units on the way`, state: 'current' }
+  const received: ChainStep = all ? { key: 'received', label: 'Received', sub: f.receivedOn ?? '', state: 'done' }
+    : f.received > 0 ? { key: 'received', label: 'Received', sub: `${f.qty(f.received)} of ${f.qty(f.units)} units`, state: 'current' }
+      : { key: 'received', label: 'Received', sub: f.dispatched ? 'On arrival' : '', state: 'todo' }
+  return [dispatched, transit, received]
+}

@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react'
 import { PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Drawer, Field, Section, KV, DocStepper } from '../components/ui'
+import { PurchaseChain } from './Chain'
+import { Drawer, Field, Section, KV } from '../components/ui'
 import { Btn, LineEditor, Actions, type EditLine } from './common'
 import { MasterSelect } from '../components/MasterSelect'
 import { ProfileLink } from '../components/ProfileLink'
@@ -95,13 +96,8 @@ export function GRNView({ id }: { id: string }) {
     r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
   return (
     <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no}</>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
-      // the same progress steps as the other panels (problem 29): received, then billed (on the order, or here)
-      head={<DocStepper steps={[
-        ...(po ? [{ label: 'Purchase order', sub: po.no, state: 'done' as const }] : []),
-        { label: 'Received', sub: fmtDate(g.date), state: 'done' },
-        { label: 'Billed', sub: po && !g.lines.some(l => l.poLineNo === null) ? `On ${po.no}` : billable.length ? 'To bill' : 'Billed',
-          state: po && !g.lines.some(l => l.poLineNo === null) ? (po.status === 'Received' || po.status === 'Partially Received' ? 'current' : 'todo') : billable.length ? 'current' : 'done' },
-      ]} />}
+      // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
+      head={<PurchaseChain here="receipt" receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
       footer={po ? <Actions><Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn></Actions> : undefined}>
       <KV items={[['Purchase order', po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">

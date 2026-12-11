@@ -348,7 +348,7 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await expect(page.getByTestId('so-journey')).toContainText(enqNo)
   await expect(page.getByTestId('journey-so')).toContainText(soNo)
   // 9 Dec: the delivery note is the next step after the order; the invoice follows it
-  await expect(page.getByTestId('journey-delivery')).toHaveClass(/now/)
+  await expect(page.getByTestId('journey-delivery')).toHaveClass(/ds-current/)
   await stepInView(page, 'so-print')
   const soHtml = await printed(page, () => page.getByTestId('so-print').click())
   expect(soHtml).toContain('Sales Order'); expect(soHtml).toContain(soNo)

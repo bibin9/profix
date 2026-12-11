@@ -322,16 +322,23 @@ export function KV({ items }: { items: [string, ReactNode][] }) {
 
 export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current' | 'todo'
   /** Opens the step's document (a link); here: the document on screen. */
-  onClick?: () => void; here?: boolean; testid?: string }
+  onClick?: () => void; here?: boolean; testid?: string
+  /** a second line under the step (e.g. the enquiry a quotation came from), outside the step's own link */
+  extra?: ReactNode
+  /** the step does not apply to this document (a direct sale has no quotation): shown passed, in a lighter style */
+  skip?: boolean }
 /** Horizontal status tracker for documents. */
 export function DocStepper({ steps }: { steps: Step[] }) {
   return (
     <ol className="doc-steps" aria-label="Document progress" data-testid="doc-steps">
       {steps.map((s, i) => (
-        <li key={s.label} className={`ds-${s.state}${s.here ? ' ds-here' : ''}`} aria-current={s.state === 'current' ? 'step' : undefined} data-testid={s.testid}>
-          <span className="ds-dot" aria-hidden>{s.state === 'done' ? '✓' : i + 1}</span>
-          {s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={`Open the ${s.label.toLowerCase()}`}><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</button>
-            : <span className="ds-text"><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</span>}
+        <li key={s.label} className={`ds-${s.state}${s.here ? ' ds-here' : ''}${s.skip ? ' ds-skip' : ''}`} aria-current={s.state === 'current' ? 'step' : undefined} data-testid={s.testid}>
+          <span className="ds-dot" aria-hidden>{s.state === 'done' ? (s.skip ? '–' : '✓') : i + 1}</span>
+          {(() => {
+            const text = s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={`Open the ${s.label.toLowerCase()}`}><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</button>
+              : <span className="ds-text"><b>{s.label}</b>{s.sub && <small>{s.sub}</small>}</span>
+            return s.extra ? <span className="ds-body">{text}{s.extra}</span> : text
+          })()}
         </li>
       ))}
     </ol>

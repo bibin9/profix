@@ -11,13 +11,14 @@ import { ListSelect } from '../components/ListSelect'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, fxPick, pickRate, type FxPick } from './Fx'
 import { fmtFx } from '../lib/currency'
 import { useApp } from '../lib/store'
-import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, missingFields } from '../components/ui'
+import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, missingFields } from '../components/ui'
 import { Btn, Postings, Actions, LineEditor, type EditLine } from './common'
-import { billBalance, billSourceLabel, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC } from '../lib/accounting'
+import { billBalance, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2, currencyCode } from '../lib/util'
 import { releaseHold } from '../lib/buying'
 import { ShieldAlert } from 'lucide-react'
 import { History } from '../components/Approvals'
+import { PurchaseChain } from './Chain'
 import { VAT_RATE } from '../lib/engine'
 
 const banks = (accounts: { code: string; name: string; bank?: boolean }[]) => accounts.filter(a => a.bank)
@@ -33,7 +34,8 @@ export function BillView({ id }: { id: string }) {
   const pays = idx.data.payments.filter(p => p.allocations.some(a => a.docId === b.id))
   return (
     <Drawer wide del={{ type: 'purchase_bill', id: b.id }} title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : bal <= 0 ? 'Paid' : late ? 'Overdue' : 'Open'} /></>} subtitle={<><ProfileLink type="suppliers" id={b.supplierId} /> · supplier invoice {b.supplierRef}</>}
-      head={<DocStepper steps={[{ label: b.source === 'expense' || (!po && !b.source) ? 'Expense' : 'Goods received', sub: po ? po.no : b.source === 'expense' || !b.source ? 'Expense bill' : billSourceLabel(b), state: 'done' }, { label: 'Billed', sub: fmtDate(b.date), state: 'done' }, { label: 'Due', sub: fmtDate(b.dueDate), state: bal <= 0 || late ? 'done' : 'current' }, { label: 'Paid', sub: bal <= 0 ? 'Settled' : `${fmtAED(bal)} open`, state: bal <= 0 ? 'done' : 'todo' }]} />}
+      // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), as on the purchase order
+      head={<PurchaseChain here="bill" billId={b.id} testid="bill-steps" />}
       aside={<AsideBlock title="Amounts"><AsideRow label="Net">{fmtAED(b.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(b.vat)}</AsideRow><AsideRow label="Total">{fmtAED(b.total)}</AsideRow><AsideRow label="Paid">{fmtAED(b.paid)}</AsideRow>{b.credits ? <AsideRow label="Debit notes">{fmtAED(b.credits)}</AsideRow> : null}{b.supplierTotal ? <AsideRow label="Supplier's invoice">{fmtAED(b.supplierTotal)}</AsideRow> : null}<AsideRow label="Balance">{fmtAED(bal)}</AsideRow></AsideBlock>}
       footer={bal > 0 && !b.hold ? <Actions><Btn perm={['finance', 'post']} variant="primary" onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: b.supplierId, billId: b.id })} data-testid="bill-pay">Pay this bill</Btn></Actions> : undefined}>
       {b.hold && <div className="approval-box pending" data-testid="bill-hold"><div className="ab-head"><ShieldAlert size={17} aria-hidden /><b>On hold: three-way match failed</b></div>

@@ -22,7 +22,7 @@ import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
-import { Drawer, StatusBadge, KV, Field, Section, Badge, DocStepper, AsideBlock, AsideRow, Modal, type DocNav } from '../components/ui'
+import { Drawer, StatusBadge, KV, Field, Section, Badge, AsideBlock, AsideRow, Modal, type DocNav } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
 import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
@@ -39,6 +39,7 @@ import { countryName } from '../lib/trade'
 import { EInvoicePanel } from '../pages/EInvoicing'
 import { SOBackOrderPanel } from '../pages/BackOrders'
 import { SOSupplierQuotes, SOFootActions } from './Buying'
+import { SalesChain, PurchaseChain, TransferChain } from './Chain'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
@@ -327,11 +328,7 @@ export function TransferView({ id }: { id: string }) {
   }
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'transfer', id: t.id }} title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden /> {to.name} · created {fmtDate(t.date)}{t.note ? ` · ${t.note}` : ''}</>}
-      head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} qty={{ units, sent: t.dispatch ? units : 0, got: t.lines.reduce((a, l) => a + l.received, 0) }} /><DocStepper steps={[
-        { label: 'Drafted', sub: fmtDate(t.date), state: 'done' },
-        { label: 'Dispatched', sub: t.dispatch ? fmtDate(t.dispatch.date) : 'Waiting', state: t.dispatch ? 'done' : 'current' },
-        { label: t.status === 'Partially Received' ? 'Partly received' : 'Received', sub: t.status === 'Received' ? fmtDate(t.receipts.at(-1)!.date) : t.dispatch ? `${fmtQty(units - outUnits)} of ${fmtQty(units)} units` : '', state: t.status === 'Received' ? 'done' : t.dispatch ? 'current' : 'todo' },
-      ]} /></>}
+      head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} qty={{ units, sent: t.dispatch ? units : 0, got: t.lines.reduce((a, l) => a + l.received, 0) }} /><TransferChain t={t} testid="transfer-steps" /></>}
       aside={<>
         <AsideBlock title="Route">
           <AsideRow label="From">{from.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(from.branchId)?.name}</AsideRow>
@@ -465,19 +462,12 @@ export function POView({ id }: { id: string }) {
   const q = (sku: string, rem: number) => rec[sku] ?? rem
   const net = po.lines.reduce((s, l) => s + l.qty * l.cost, 0)
   const overdue = canReceive && po.expected < today()
-  const ord = po.lines.reduce((a, l) => a + l.qty, 0), rcv = po.lines.reduce((a, l) => a + l.received, 0)
   // goods received and not all sent back yet: only then can more go back
   const canReturn = returnable(idx.data, po.id).some(r => r.left > 0)
-  // on the server each goods receipt is shown as posted, with its own number and date (UAT retest R02)
-  const grns = po.grns ?? po.receipts
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
-      head={<DocStepper steps={[
-        ...(po.approvalId ? [{ label: 'Approved', sub: po.status === 'Awaiting approval' ? 'Waiting' : 'Done', state: po.status === 'Awaiting approval' ? 'current' as const : 'done' as const }] : []),
-        { label: 'Ordered', sub: fmtDate(po.date), state: 'done' },
-        { label: 'Partly received', sub: grns.length ? fmtDate(grns[0].date) : `Expected ${fmtDate(po.expected)}`, state: po.receipts.length ? 'done' : 'current' },
-        { label: 'Fully received', sub: po.status === 'Received' && grns.length ? fmtDate(grns.at(-1)!.date) : `${fmtQty(rcv)} of ${fmtQty(ord)} units`, state: po.status === 'Received' ? 'done' : po.receipts.length ? 'current' : 'todo' },
-      ]} />}
+      // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), the same on the order, its receipts and its bills
+      head={<PurchaseChain here="po" poId={po.id} testid="po-steps" />}
       aside={<>
         <PartyBlock title="Supplier" id={po.supplierId} type="suppliers" />
         <AsideBlock title="Delivery">
@@ -559,19 +549,6 @@ function FlowStrip({ steps, hint }: { steps: FlowStep[]; hint?: string }) {
     </li>)}</ol>
     {hint && <p className="fs-hint small">{hint}</p>}
   </div>
-}
-/** The enquiry and quotation an order came from, as the first papers of the same strip, so the whole way from enquiry to invoice reads in one line (UAT 8 Dec). */
-function useUpstream(soId?: string): FlowStep[] {
-  const { idx, openDrawer } = useApp()
-  const d = idx.data
-  const so = soId ? d.salesOrders.find(x => x.id === soId) : undefined
-  if (!so) return []
-  const q = d.quotations.find(x => x.id === so.quoteId) ?? d.quotations.find(x => x.soId === so.id)
-  const e = q?.enquiryId ? d.enquiries.find(x => x.id === q.enquiryId) : d.enquiries.find(x => x.quoteId && x.quoteId === q?.id)
-  return [
-    ...(e ? [{ label: 'Enquiry', doc: e.no, done: true, onOpen: () => openDrawer({ kind: 'enquiry', id: e.id }), testid: 'journey-enquiry' }] : []),
-    ...(q ? [{ label: 'Quotation', doc: q.no, done: true, onOpen: () => openDrawer({ kind: 'quote', id: q.id }), testid: 'journey-quote' }] : []),
-  ]
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
 export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { direct?: boolean; customerId?: string; fromQuote?: string; amend?: string } = {}) {
@@ -778,7 +755,6 @@ export function SOView({ id }: { id: string }) {
   const nav = useDocNav('Sales order', idx.data.salesOrders, id, 'so')
   const [part, setPart] = useState<Record<string, string>>({})
   const [invEdit, setInvEdit] = useState(false)
-  const upstream = useUpstream(id)
   if (!so) return <Drawer title="Sales order not found"><p>This order no longer exists.</p></Drawer>
   const dels = so.serverDeliveries ?? deliveriesOf(so)
   const shipped = (sku: string) => dels.reduce((s, x) => s + x.event.lines.filter(l => l.sku === sku).reduce((a, l) => a + l.qty, 0), 0)
@@ -827,26 +803,16 @@ export function SOView({ id }: { id: string }) {
   const sendDn = (invId: string) => server ? void serverAct(() => deliverInvoiceOnServer(invId, today()), r => `Delivery note ${r.delivery.docNo} created. Stock issued from the warehouse.`) : act(d => { const dl = deliverInvoice(d, invId); const inv = d.invoices.find(i => i.id === invId)!; audit(d, user.id, so.id, so.no, 'Delivery note sent', `${dl.event.no} for ${inv.no}`); audit(d, user.id, inv.id, inv.no, 'Delivered', dl.event.no) }, () => 'Delivery note created. Stock issued from the warehouse.')
   const deliver = (lines?: { sku: string; qty: number }[]) => server ? (void onServer(lines, true).then(ok => { if (ok && lines) setPart({}) }), false) : act(d => { const inv = deliverSO(d, so.id, today(), lines); audit(d, user.id, so.id, so.no, lines ? 'Part delivered and invoiced' : 'Delivered and invoiced', inv.no) }, () => lines ? 'Part delivery confirmed. Stock issued and an invoice raised for what went out.' : 'Delivery confirmed. Stock issued and invoice raised.')
   const proforma = () => { const p = proformaFor(idx.data, so.id); printDocument(idx.data, { kind: 'proforma', no: `PF-${so.no}`, date: today(), customerId: so.customerId, lines: p.lines, meta: [['Sales order', so.no], ['Order date', fmtDate(so.date)], ['Valid until', fmtDate(p.validUntil)]], note: 'Proforma invoice for advance payment. This is not a tax invoice; a tax invoice is issued on delivery.', ...(so.fx ? { fx: so.fx } : {}) }) }
-  const lastDl = dels[dels.length - 1]
   const showJourney = !hold && !procDraft && so.status !== 'Cancelled'
   // UAT check 11 Dec: one set of delivery buttons at a time. With quantities typed in This time, the buttons for those quantities show
   // and the whole-order ones step aside; with none typed, only the whole-order ones show
   const partOn = Object.values(part).some(v => Number(v) > 0)
-  const soPaid = { label: 'Paid', doc: invs.length ? (bal <= 0 ? 'Settled' : `${fmtAED(bal)} due`) : '', done: invs.length > 0 && bal <= 0 && so.status === 'Delivered', testid: 'journey-paid' }
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'sales_order', id: so.id }} title={<>{so.no} <StatusBadge status={so.status} />{pendingDn.length > 0 && <Badge tone="amber">Invoiced · delivery note due</Badge>}{toInvoiceDelivered && <Badge tone="amber">Delivered · invoice due</Badge>}</>}
-      // UAT check 11 Dec: one stepper. Where the order's journey strip shows, it carries the payment step and the header stepper is left out
-      head={showJourney ? undefined : <DocStepper steps={flow ? [
-        { label: hold ? 'On credit hold' : procDraft ? so.status : 'Sales order', sub: fmtDate(so.date), state: hold || procDraft ? 'current' : 'done' },
-        { label: 'Delivery note', sub: lastDl ? `${dels.length > 1 ? dels.length + ' notes, last ' : ''}${lastDl.event.no} · ${fmtDate(lastDl.event.date)}` : hold ? 'Waiting for release' : procDraft ? 'After the order is confirmed' : dnNext ? 'Next step' : 'Stock reserved', state: dels.length && !flow.lines.some(l => l.toDeliver > 0) ? 'done' : dels.length || (!hold && live) ? 'current' : 'todo' },
-        { label: 'Invoice', sub: invs.length ? invs.map(i => i.no).join(', ') : toInvoiceDelivered ? 'Next step' : 'After delivery', state: invs.length && !canInvoice && !flow.lines.some(l => l.toDeliver > 0) ? 'done' : invs.length || toInvoiceDelivered ? 'current' : 'todo' },
-        { label: 'Paid', sub: invs.length ? (bal <= 0 ? 'Settled' : `${fmtAED(bal)} due`) : '', state: invs.length && bal <= 0 && so.status === 'Delivered' ? 'done' : invs.length ? 'current' : 'todo' },
-      ] : [
-        { label: hold ? 'On credit hold' : 'Sales order', sub: fmtDate(so.date), state: hold ? 'current' : 'done' },
-        { label: 'Invoice', sub: invs.length ? invs.map(i => i.no).join(', ') : hold ? 'Waiting for release' : procDraft ? 'After the order is confirmed' : 'Next step', state: invs.length && !toInv.length ? 'done' : invs.length || (!hold && live) ? 'current' : 'todo' },
-        { label: 'Delivery note', sub: lastDl ? `${dels.length > 1 ? dels.length + ' notes, last ' : ''}${lastDl.event.no} · ${fmtDate(lastDl.event.date)}` : pendingDn.length ? 'Ready to send' : 'Stock reserved', state: so.status === 'Delivered' ? 'done' : dels.length || pendingDn.length ? 'current' : 'todo' },
-        { label: 'Paid', sub: invs.length ? (bal <= 0 ? 'Settled' : `${fmtAED(bal)} due`) : '', state: invs.length && bal <= 0 && so.status === 'Delivered' ? 'done' : invs.length ? 'current' : 'todo' },
-      ]} />}
+      // UAT 11 Dec: one stepper, the same five steps as the quotation and the invoice (Quotation, Order, Delivery, Invoice, Payment)
+      head={<SalesChain here="so" soId={so.id} testid={showJourney ? 'so-journey' : 'so-steps'} hintTestid="so-journey-hint" hint={!showJourney ? undefined : flow
+        ? (pendingDn.length ? `Invoice ${pendingDn.map(i => i.no).join(', ')} is raised. Send the delivery note when the goods leave ${idx.whs.get(so.wh)?.name}.` : toInvoiceDelivered ? 'Goods have gone out. Next: invoice what was delivered.' : dnNext || flow.lines.some(l => l.toDeliver > 0) ? `Next: the delivery note from this order when the goods leave ${idx.whs.get(so.wh)?.name}. The invoice follows for what went out.` : canInvoice ? 'Next: invoice the service lines.' : '')
+        : (pendingDn.length ? `Invoice ${pendingDn.map(i => i.no).join(', ')} is raised. Send the delivery note when the goods leave ${idx.whs.get(so.wh)?.name}.` : canInvoice && !invs.length ? 'Next: create the tax invoice from this order. The delivery note follows from the invoice.' : canInvoice ? 'Part of the order is invoiced. Invoice the rest when ready.' : '')} />}
       aside={<>
         <PartyBlock title="Customer" id={so.customerId} type="customers" />
         <AsideBlock title="Shipping">
@@ -884,14 +850,6 @@ export function SOView({ id }: { id: string }) {
       {server && procDraft && <ProcessBox docType="sales_order" id={so.id} no={so.no} proc={so.proc} next={so.proc?.actions.includes('confirm') ? { label: 'Confirm sales order', run: () => confirmSOOnServer(so.id), done: `Sales order ${so.no} confirmed. Stock is reserved until delivery.` } : undefined} />}
       <FxLine fx={so.fx} total={round2(net * (1 + VAT_RATE))} what="sales order" />
       {invEdit && flow && <SOInvoiceEdit soId={so.id} onDone={() => setInvEdit(false)} />}
-      {!hold && !procDraft && so.status !== 'Cancelled' && flow && <div data-testid="so-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, testid: 'journey-so' },
-        { label: 'Delivery note', doc: dels.map(x => x.event.no).join(', '), done: dels.length > 0 && !flow.lines.some(l => l.toDeliver > 0), testid: 'journey-delivery' },
-        { label: 'Tax invoice', doc: invs.map(i => i.no).join(', '), done: invs.length > 0 && !canInvoice && !flow.lines.some(l => l.toDeliver > 0), onOpen: invs.length === 1 ? () => openDrawer({ kind: 'invoice', id: invs[0].id }) : undefined, testid: 'journey-invoice' }, soPaid]}
-        hint={pendingDn.length ? `Invoice ${pendingDn.map(i => i.no).join(', ')} is raised. Send the delivery note when the goods leave ${idx.whs.get(so.wh)?.name}.` : toInvoiceDelivered ? 'Goods have gone out. Next: invoice what was delivered.' : dnNext || flow.lines.some(l => l.toDeliver > 0) ? `Next: the delivery note from this order when the goods leave ${idx.whs.get(so.wh)?.name}. The invoice follows for what went out.` : canInvoice ? 'Next: invoice the service lines.' : ''} /></div>}
-      {!hold && !procDraft && so.status !== 'Cancelled' && !flow && <div data-testid="so-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, testid: 'journey-so' },
-        { label: 'Tax invoice', doc: invs.map(i => i.no).join(', '), done: invs.length > 0 && !toInv.length, onOpen: invs.length === 1 ? () => openDrawer({ kind: 'invoice', id: invs[0].id }) : undefined, testid: 'journey-invoice' },
-        { label: 'Delivery note', doc: dels.map(x => x.event.no).join(', '), done: so.status === 'Delivered', testid: 'journey-delivery' }, soPaid]}
-        hint={pendingDn.length ? `Invoice ${pendingDn.map(i => i.no).join(', ')} is raised. Send the delivery note when the goods leave ${idx.whs.get(so.wh)?.name}.` : canInvoice && !invs.length ? 'Next: create the tax invoice from this order. The delivery note follows from the invoice.' : canInvoice ? 'Part of the order is invoiced. Invoice the rest when ready.' : ''} /></div>}
       {hold && <div className="banner warn" data-testid="so-hold"><b>On credit hold.</b> This order takes the customer over their credit limit. The Owner or Finance Manager can release it below; until then it cannot be delivered.</div>}
       {hold && !server && <ApprovalBox approvalId={so.approvalId} />}
       {hold && server && (can('finance', 'post') ? <div className="inline-form" data-testid="so-release-box">
@@ -936,7 +894,6 @@ export function InvoiceView({ id }: { id: string }) {
   const inv = idx.data.invoices.find(i => i.id === id)
   const nav = useDocNav('Invoice', idx.data.invoices, id, 'invoice')
   const [amt, setAmt] = useState('')
-  const upstream = useUpstream(inv?.soId)
   // server mode (9 Dec): the invoice's own delivery notes and the customer's delivery receipts, read fresh from the server
   const detail = useInvoiceDetail(server && inv?.soId ? id : null)
   const [drcOpen, setDrcOpen] = useState(false)
@@ -957,8 +914,6 @@ export function InvoiceView({ id }: { id: string }) {
   const dlEvent = so ? deliveriesOf(so).find(x => x.invoiceId === inv.id)?.event : undefined
   const printDn = () => { if (so && dlEvent) printDocument(idx.data, { kind: 'delivery-note', no: dlEvent.no, date: dlEvent.date, customerId: so.customerId, lines: dlEvent.lines, meta: [['Sales order', so.no], ['Tax invoice', inv.no], ['From', idx.whs.get(so.wh)?.name ?? '']] }) }
   const journey = !!so && !inv.posShiftId
-  const noCharge = invoiceStatus(inv) === 'No charge'
-  const paidStep = { label: 'Paid', doc: noCharge ? 'No charge' : bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open · due ${fmtDate(inv.dueDate)}`, done: bal <= 0, testid: 'journey-paid' }
   // UX review 11 Dec, problem 7: Receive payment sits in the footer with the other next steps and takes you to the payment form
   const canPay = bal > 0 && !inv.fx && (!server || can('finance', 'post'))
   const toPay = () => setPayOpen(true)
@@ -969,13 +924,10 @@ export function InvoiceView({ id }: { id: string }) {
       instead: canReturn && (server ? can('finance', 'create') : can('sales', 'post'))
         ? <>Posted invoices are reversed, not deleted. <button className="link" onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-reverse">Reverse with credit note</button></>
         : undefined }} title={<>{inv.no} <StatusBadge status={invoiceStatus(inv)} /></>}
-      // UX review 11 Dec, problem 7: one stepper. Where the order journey strip shows, it carries the payment step and the header stepper is left out
-      head={journey ? undefined : <DocStepper steps={[
-        { label: 'Issued', sub: fmtDate(inv.date), state: 'done' },
-        ...(inv.deliverLater ? [{ label: 'Delivered', sub: inv.deliveryNo ?? 'Goods to follow', state: (waiting ? 'current' : 'done') as 'current' | 'done' }] : []),
-        { label: 'Due', sub: fmtDate(inv.dueDate), state: bal <= 0 || late ? 'done' : 'current' },
-        { label: 'Paid', sub: noCharge ? 'No charge' : bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open`, state: bal <= 0 ? 'done' : late ? 'current' : 'todo' },
-      ]} />}
+      // UAT 11 Dec: one stepper, the same five steps as the quotation and the sales order (Quotation, Order, Delivery, Invoice, Payment)
+      head={<SalesChain here="invoice" invoiceId={inv.id} testid={journey ? 'inv-journey' : 'inv-steps'} hintTestid="inv-journey-hint"
+        invoiceDelivery={detail ? { deliveries: detail.deliveries.map(x => x.docNo), toDeliver: detail.lines.some(l => Number(l.toDeliver) > 0), receipts: detail.receipts.map(x => x.docNo), toReceive: detail.lines.some(l => Number(l.toReceive) > 0), receiptNext: detail.actions.includes('delivery_receipt') } : undefined}
+        hint={!journey || !so ? undefined : waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : detail?.actions.includes('delivery_receipt') ? 'Next: record what the customer signed for. Part of it is fine; the rest stays open until it is signed for or credited.' : ''} />}
       aside={<><PartyBlock title="Customer" id={inv.customerId} type="customers" />
         {!inv.posShiftId && !inv.interco && <AsideBlock title="Salesman">
           {!server && can('sales', 'post') ? <select value={inv.salesmanId ?? ''} onChange={e => act(d => retagInvoice(d, inv.id, e.target.value || undefined, user.id), 'Salesman changed on the invoice.')} aria-label="Salesman" data-testid="inv-salesman"><option value="">Not tagged</option>{salesmenOf(idx.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
@@ -992,21 +944,6 @@ export function InvoiceView({ id }: { id: string }) {
         {inv.deliverLater && dlEvent && <Btn icon={<Printer size={16} />} onClick={printDn} data-testid="inv-print-dn">Print delivery note</Btn>}
         {canReturn && (server ? can('finance', 'create') : can('sales', 'post')) && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-return">Return goods</Btn>}
       </Actions>}>
-      {so && !inv.posShiftId && detail && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },
-        // the steps follow the order they happened in: an invoice raised with goods to follow comes before its delivery note,
-        // so a ticked step never sits after one still to do (UAT check 11 Dec: Tax invoice ticked, Delivery note next)
-        ...(() => {
-          const dn = { label: 'Delivery note', doc: detail.deliveries.map(x => x.docNo).join(', '), done: !detail.lines.some(l => Number(l.toDeliver) > 0), testid: 'journey-delivery' }
-          const ti = { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' }
-          const invoiceFirst = !dn.done || detail.deliveries.some(x => !x.fromOrder)
-          return invoiceFirst ? [ti, dn] : [dn, ti]
-        })(),
-        { label: 'Delivery receipt', doc: detail.receipts.map(x => x.docNo).join(', '), done: detail.receipts.length > 0 && !detail.lines.some(l => Number(l.toReceive) > 0), testid: 'journey-receipt' }, paidStep]}
-        hint={waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : detail.actions.includes('delivery_receipt') ? 'Next: record what the customer signed for. Part of it is fine; the rest stays open until it is signed for or credited.' : ''} /></div>}
-      {so && !inv.posShiftId && !(server && detail) && <div data-testid="inv-journey"><FlowStrip steps={[...upstream, { label: 'Sales order', doc: so.no, done: true, onOpen: () => openDrawer({ kind: 'so', id: so.id }), testid: 'journey-so' },
-        { label: 'Tax invoice', doc: inv.no, done: true, testid: 'journey-invoice' },
-        { label: 'Delivery note', doc: inv.deliveryNo ?? '', done: !waiting, testid: 'journey-delivery' }, paidStep]}
-        hint={waiting ? `Goods have not left ${idx.whs.get(so.wh)?.name} yet. Create the delivery note when they go out; stock is reserved for this order until then.` : ''} /></div>}
       <KV items={[['Invoice date', fmtDate(inv.date)], ['Due date', `${fmtDate(inv.dueDate)}${late && bal > 0 ? ` (${late} days overdue)` : ''}`], ['Net', fmtAED(inv.net)], [VAT_LABEL, fmtAED(inv.vat)], ['Total', fmtAED(inv.total)], ['Paid', fmtAED(inv.paid)],
         ...(inv.credits ? [['Credit notes', fmtAED(inv.credits)] as [string, React.ReactNode]] : []), [bal < 0 ? 'Credit due to customer' : 'Balance due', <b key="b" data-testid="inv-balance">{fmtAED(Math.abs(bal))}</b>]]} />
       {inv.serviceLines && <Section title="Lines">

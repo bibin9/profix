@@ -1,0 +1,124 @@
+import type { ReactNode } from 'react'
+import { useApp, type DrawerSpec } from '../lib/store'
+import { DocStepper, type Step } from '../components/ui'
+import { salesChain, purchaseChain, transferChain, type ChainStep, type SalesFacts } from '../lib/chain'
+import { deliveriesOf, invoiceBalance, quoteExpired, soToInvoice } from '../lib/engine'
+import { billBalance, unbilledReceipts } from '../lib/accounting'
+import { invoiceStatus } from '../lib/selling'
+import { cx, fmtAED, fmtDate, fmtQty } from '../lib/util'
+import { t } from '../lib/i18n'
+import type { Data, Transfer } from '../lib/types'
+
+/**
+ * The one stepper of a document's chain (UAT 11 Dec), in the panel's header strip: the same steps, names and order on every
+ * document of the chain, the document on screen marked, each step with a document opening it. src/lib/chain.ts says which
+ * step is done, which is next and what the line under each says.
+ */
+export function ChainBox({ steps, testid, hint, hintTestid }: { steps: Step[]; testid: string; hint?: ReactNode; hintTestid?: string }) {
+  return <div className="chain-steps" data-testid={testid}>
+    <DocStepper steps={steps} />
+    {hint && <p className="chain-hint small" data-testid={hintTestid}>{hint}</p>}
+  </div>
+}
+
+// the line under a step is made of parts joined by ' · ' (a document number, a state); each part is translated on its own
+const tSub = (sub: string) => sub.split(' · ').map(x => t(x)).join(' · ')
+const toStep = (c: ChainStep, extra: Partial<Step> = {}): Step => ({ label: t(c.label), sub: c.sub ? tSub(c.sub) : undefined, state: c.state, skip: c.skip, ...extra })
+
+/** The sale's documents, found from any one of them: an invoice finds its order, the order its quotation, the quotation its enquiry. */
+function saleOf(d: Data, o: { enquiryId?: string; quoteId?: string; soId?: string; invoiceId?: string }) {
+  const inv = o.invoiceId ? d.invoices.find(i => i.id === o.invoiceId) : undefined
+  const so = d.salesOrders.find(x => x.id === (o.soId ?? inv?.soId)) ?? (o.quoteId ? d.salesOrders.find(x => x.quoteId === o.quoteId) : undefined)
+  const enq0 = o.enquiryId ? d.enquiries.find(e => e.id === o.enquiryId) : undefined
+  const q = d.quotations.find(x => x.id === (o.quoteId ?? so?.quoteId)) ?? (so ? d.quotations.find(x => x.soId === so.id) : undefined)
+    ?? (enq0 ? d.quotations.find(x => x.id === enq0.quoteId || x.enquiryId === enq0.id) : undefined)
+  const e = enq0 ?? (q?.enquiryId ? d.enquiries.find(x => x.id === q.enquiryId) : q ? d.enquiries.find(x => x.quoteId === q.id) : undefined)
+  const so2 = so ?? (q?.soId ? d.salesOrders.find(x => x.id === q.soId) : undefined)
+  return { inv, so: so2, q, e }
+}
+
+/** What the invoice panel knows of its own delivery (server: read with the invoice), so its steps are this invoice's. */
+export interface InvoiceDelivery { deliveries: string[]; toDeliver: boolean; receipts: string[]; toReceive: boolean; receiptNext: boolean }
+
+export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, hint, hintTestid, invoiceDelivery }: {
+  here: 'enquiry' | 'quote' | 'so' | 'invoice'; enquiryId?: string; quoteId?: string; soId?: string; invoiceId?: string
+  testid: string; hint?: ReactNode; hintTestid?: string; invoiceDelivery?: InvoiceDelivery }) {
+  const { idx, openDrawer, server } = useApp()
+  const d = idx.data
+  const { inv, so, q, e } = saleOf(d, { enquiryId, quoteId, soId, invoiceId })
+  const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
+  const dels = so ? so.serverDeliveries ?? deliveriesOf(so) : []
+  const invs = so ? d.invoices.filter(i => i.soId === so.id || i.id === so.invoiceId || dels.some(x => x.invoiceId === i.id)) : inv ? [inv] : []
+  const flow = server ? so?.serverFlow : undefined
+  const quoteStatus = q ? (quoteExpired(q) ? 'Expired' : q.status) : ''
+  const orderFacts = so ? { no: so.no, held: so.status === 'On credit hold', draft: so.status === 'Draft' || so.status === 'Awaiting approval' ? so.status : undefined, cancelled: so.status === 'Cancelled' } : undefined
+  const toDeliver = flow ? flow.lines.some(l => l.kind === 'stock' && l.toDeliver > 0) : so ? so.status !== 'Delivered' && so.status !== 'Cancelled' : !!inv && !!inv.deliverLater && !inv.deliveryNo
+  const toInvoice = flow ? flow.lines.some(l => l.toInvoice > 0 || l.toDeliver > 0) : so ? soToInvoice(d, so).length > 0 : false
+  // the invoice panel's payment is its own; the others add up every invoice of the sale
+  const payDocs = here === 'invoice' && inv ? [inv] : invs
+  const facts: SalesFacts = {
+    quote: q ? { no: q.no, status: quoteStatus } : undefined, lost: e?.status === 'Lost',
+    order: orderFacts, directInvoice: !so && !!inv,
+    deliveries: invoiceDelivery ? invoiceDelivery.deliveries : dels.length ? dels.map(x => x.event.no) : inv?.deliveryNo ? [inv.deliveryNo] : !so && inv && !inv.deliverLater && !inv.serviceLines ? ['With the invoice'] : [],
+    toDeliver: invoiceDelivery ? invoiceDelivery.toDeliver : toDeliver,
+    noGoods: flow ? flow.lines.every(l => l.kind !== 'stock') : !!inv && !!inv.serviceLines && !so,
+    invoiceFirst: !server,
+    invoices: here === 'invoice' && inv && !so ? [inv.no] : invs.map(i => i.no), toInvoice,
+    balance: payDocs.reduce((s, i) => s + invoiceBalance(i), 0), paid: payDocs.reduce((s, i) => s + i.paid, 0),
+    noCharge: payDocs.length > 0 && payDocs.every(i => invoiceStatus(i) === 'No charge'),
+    due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, ownPayment: here === 'invoice', money: fmtAED,
+  }
+  const [cq, co, cd, ci, cp] = salesChain(facts)
+  const inv1 = inv ?? (invs.length === 1 ? invs[0] : undefined)
+  const steps: Step[] = [
+    toStep(cq, { testid: 'journey-quote', here: here === 'quote', ...(q ? { onClick: open({ kind: 'quote', id: q.id }) } : {}),
+      extra: e ? <span className={cx('ds-from', here === 'enquiry' && 'ds-here')} data-testid="journey-enquiry">{here === 'enquiry' ? <>{t('From this enquiry')} <b>{e.no}</b></> : <>{t('From enquiry')} <button type="button" className="link" onClick={open({ kind: 'enquiry', id: e.id })}>{e.no}</button></>}</span> : undefined }),
+    toStep(co, { testid: 'journey-so', here: here === 'so', ...(so ? { onClick: open({ kind: 'so', id: so.id }) } : {}) }),
+    toStep(cd, { testid: 'journey-delivery',
+      extra: invoiceDelivery && (invoiceDelivery.receipts.length || invoiceDelivery.receiptNext) ? <span className="ds-from" data-testid="journey-receipt">{t('Delivery receipt')}: {invoiceDelivery.receipts.length ? invoiceDelivery.receipts.join(', ') + (invoiceDelivery.toReceive ? ` · ${t('more to sign for')}` : '') : t('next step')}</span> : undefined }),
+    toStep(ci, { testid: 'journey-invoice', here: here === 'invoice', ...(inv1 && here !== 'invoice' ? { onClick: open({ kind: 'invoice', id: inv1.id }) } : {}) }),
+    toStep(cp, { testid: 'journey-paid' }),
+  ]
+  return <ChainBox steps={steps} testid={testid} hint={hint} hintTestid={hintTestid} />
+}
+
+/** Order → Receipt → Bill → Payment, from a purchase order, a goods receipt or a bill. */
+export function PurchaseChain({ here, poId, receiptId, billId, testid, billable }: { here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string
+  /** a goods receipt's own lines still to bill (server) */
+  billable?: boolean }) {
+  const { idx, openDrawer } = useApp()
+  const d = idx.data
+  const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
+  const bill = billId ? d.bills.find(b => b.id === billId) : undefined
+  const grn = receiptId ? d.grns?.find(g => g.id === receiptId) : undefined
+  const po = d.pos.find(p => p.id === (poId ?? bill?.poId ?? grn?.poId))
+  const recs = po ? (po.grns ?? po.receipts).map(r => ({ id: r.id, no: r.no })) : grn ? [{ id: grn.id, no: grn.no }] : bill?.receiptNo ? [{ id: bill.receiptIds[0] ?? '', no: bill.receiptNo }] : []
+  const bills = po ? d.bills.filter(b => b.poId === po.id) : grn ? d.bills.filter(b => b.receiptIds.includes(grn.id)) : bill ? [bill] : []
+  const toReceive = !!po && !po.cancelled && po.status !== 'Received'
+  const toBill = po ? unbilledReceipts(d, po.id).length > 0 || (toReceive && po.status !== 'Awaiting approval') : !!billable
+  const payDocs = here === 'bill' && bill ? [bill] : bills
+  const balance = payDocs.reduce((s, b) => s + billBalance(b), 0), paid = payDocs.reduce((s, b) => s + b.paid, 0)
+  const src = bill?.source
+  const noOrder = po ? undefined : grn || src === 'receipt' ? 'receipt' as const : src === 'goods' || src === 'mixed' ? 'goods' as const : 'expense' as const
+  const [co, cr, cb, cp] = purchaseChain({
+    order: po ? { no: po.no, date: fmtDate(po.date), expected: fmtDate(po.expected), awaitingApproval: po.status === 'Awaiting approval' && !!po.approvalId, draft: po.status === 'Awaiting approval' && !po.approvalId, cancelled: !!po.cancelled } : undefined,
+    noOrder, receipts: recs.map(r => r.no), toReceive, bills: bills.map(b => b.no), toBill,
+    balance, paid, due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, money: fmtAED,
+  })
+  const rec1 = recs.length === 1 && d.grns?.some(g => g.id === recs[0].id) ? recs[0] : undefined
+  const bill1 = bills.length === 1 ? bills[0] : undefined
+  const steps: Step[] = [
+    toStep(co, { testid: 'chain-order', here: here === 'po', ...(po ? { onClick: open({ kind: 'po', id: po.id }) } : {}) }),
+    toStep(cr, { testid: 'chain-receipt', here: here === 'receipt', ...(rec1 && here !== 'receipt' ? { onClick: open({ kind: 'grn', id: rec1.id }) } : {}) }),
+    toStep(cb, { testid: 'chain-bill', here: here === 'bill', ...(bill1 && here !== 'bill' ? { onClick: open({ kind: 'bill', id: bill1.id }) } : {}) }),
+    toStep(cp, { testid: 'chain-payment' }),
+  ]
+  return <ChainBox steps={steps} testid={testid} />
+}
+
+/** Dispatched → In transit → Received. */
+export function TransferChain({ t: tr, testid }: { t: Transfer; testid: string }) {
+  const units = tr.lines.reduce((a, l) => a + l.qty, 0), got = tr.lines.reduce((a, l) => a + l.received, 0)
+  const steps = transferChain({ dispatched: tr.dispatch ? { date: fmtDate(tr.dispatch.date) } : undefined, cancelled: (tr.status as string) === 'Cancelled', units, received: got, receivedOn: tr.receipts.length ? fmtDate(tr.receipts.at(-1)!.date) : undefined, qty: fmtQty })
+  return <ChainBox steps={steps.map(c => toStep(c, { testid: `chain-${c.key}` }))} testid={testid} />
+}
