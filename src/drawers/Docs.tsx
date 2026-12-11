@@ -19,7 +19,7 @@ import { fmtFx } from '../lib/currency'
 import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check, Banknote } from 'lucide-react'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
-import { dueOnInvoices } from '../lib/payDue'
+import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
@@ -28,7 +28,7 @@ import { ProcessBox } from '../components/ProcessBox'
 import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
-import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown } from './common'
+import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown, OverpayBox } from './common'
 import { SOInvoiceEdit, ServerPostings } from './AnyStage'
 import { ApprovalBox, History } from '../components/Approvals'
 import { audit, createPOWithApproval } from '../lib/approvals'
@@ -966,7 +966,8 @@ export function InvoiceView({ id }: { id: string }) {
   const paidStep = { label: 'Paid', doc: noCharge ? 'No charge' : bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open · due ${fmtDate(inv.dueDate)}`, done: bal <= 0, testid: 'journey-paid' }
   // UX review 11 Dec, problem 7: Receive payment sits in the footer with the other next steps and takes you to the payment form
   const canPay = bal > 0 && !inv.fx && (!server || can('finance', 'post'))
-  const toPay = () => setPayOpen(true)
+  // UAT 11 Dec: the amount starts at the balance due
+  const toPay = () => { setPayOpen(true); setAmt(bal.toFixed(2)) }
   const print = () => printDocument(idx.data, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: inv.serviceLines ? inv.serviceLines.map(l => ({ sku: l.description, qty: l.qty, price: l.price })) : lines.map(l => ({ ...l, uom: so?.lines.find(x => x.sku === l.sku)?.uom, mix: so?.lines.find(x => x.sku === l.sku)?.mix })), meta: [...(inv.fx ? [[`Total in ${inv.fx.currency}`, `${fmtFx(Math.round(inv.total / inv.fx.rate * 100) / 100, inv.fx.currency)} at ${inv.fx.rate}`] as [string, string]] : []), ['Due date', fmtDate(inv.dueDate)], ['Sales order', so?.no ?? ''], ['Delivery note', inv.deliveryNo ?? so?.delivery?.no ?? ''], ['Supply from', idx.branches.get(inv.branchId)?.name ?? ''], ...(inv.salesmanId ? [['Salesman', salesmanName(idx.data, inv.salesmanId)] as [string, string]] : [])], note: `Payment terms: ${idx.customers.get(inv.customerId)?.creditDays ?? 30} days. Please quote ${inv.no} with your payment.${inv.zeroRated ? ' Zero-rated export: goods exported outside the UAE.' : ''}`, rate: inv.zeroRated ? 0 : undefined })
   return (
     <Drawer wide nav={nav} del={inv.opening ? undefined : { type: 'sales_invoice', id: inv.id,
@@ -1165,15 +1166,20 @@ function InvoicePayOnServer({ inv, bal, onDone }: { inv: import('../lib/types').
   const { idx, serverAct, busy } = useApp()
   const banks = idx.data.accounts.filter(a => a.bank)
   const [bank, setBank] = useState(banks[0]?.code ?? '')
-  const [amt, setAmt] = useState('')
+  // UAT 11 Dec: the amount starts at the balance due; more than that asks first (the rest is the customer's advance)
+  const [amt, setAmt] = useState<string | null>(null)
+  const shown = amt ?? bal.toFixed(2)
   const [ref, setRef] = useState('')
-  const amount = round2(Number(amt || bal))
+  const [asAdvance, setAsAdvance] = useState(false)
+  const amount = round2(Number(shown || bal))
+  const excess = overpaid(amount, bal)
   const pay = () => void serverAct(() => receiptOnServer({ customerId: inv.customerId, date: today(), bankAccount: bank, amount, reference: ref.trim(), allocations: [{ invoiceId: inv.id, amount: Math.min(amount, bal) }] }),
-    r => `Receipt ${r.docNo} of ${fmtAED(amount)} recorded against ${inv.no}.${amount > bal + 0.005 ? ` ${fmtAED(round2(amount - bal))} is kept on the customer's account as an advance.` : ''}`).then(r => { if (r) { setAmt(''); setRef(''); onDone?.() } })
-  return <div className="inline-form pay-form" data-testid="inv-pay">
+    r => `Receipt ${r.docNo} of ${fmtAED(amount)} recorded against ${inv.no}.${amount > bal + 0.005 ? ` ${fmtAED(round2(amount - bal))} is kept on the customer's account as an advance.` : ''}`).then(r => { if (r) { setAmt(null); setRef(''); setAsAdvance(false); onDone?.() } })
+  return <><div className="inline-form pay-form" data-testid="inv-pay">
     <MasterSelect kind="bank" newOnServer noOpen value={bank} onChange={setBank} aria-label="Received into" testid="inv-pay-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
-    <input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" data-testid="inv-pay-amount" />
-    <input value={ref} onChange={e => setRef(e.target.value)} placeholder="Reference" aria-label="Payment reference" data-testid="inv-pay-ref" />
-    <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !bank || !(amount > 0)} onClick={pay} data-testid="inv-pay-save">Record payment</Btn>
+    <input type="number" min={0} step={0.01} value={shown} placeholder={bal.toFixed(2)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} aria-label="Payment amount" data-testid="inv-pay-amount" />
+    <input value={ref} onChange={e => setRef(e.target.value)} placeholder={tx('Reference (cheque no. or transfer ref)')} aria-label="Payment reference" data-testid="inv-pay-ref" />
+    <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !bank || !(amount > 0) || (excess > 0 && !asAdvance)} onClick={pay} data-testid="inv-pay-save">Record payment</Btn>
   </div>
+  {excess > 0 && <OverpayBox excess={excess} due={bal} checked={asAdvance} onChange={setAsAdvance} testid="inv-pay" />}</>
 }

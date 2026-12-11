@@ -1142,8 +1142,8 @@ export const directCreditNoteOnServer = (b: { customerId: string; wh: string; re
 export const purchaseReturnOnServer = (b: { poId: string; reason: string; lines: { lineNo: number; qty: number }[] }) =>
   api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { poId: b.poId, reason: b.reason.trim(), lines: b.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty) })) })
 
-export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; branchId?: string; allocations: { billId: string; amount: number }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), ...(p.branchId ? { branchId: p.branchId } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
+export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations: { billId: string; amount: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
 
 /* ---------------- value lists, your own lists, bank accounts, cost centres ---------------- */
 /** Add a value to a list from its master screen or a dropdown's "+ New" popup; the code comes back to select it. */

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { ScanLine, Trash2, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -147,3 +148,14 @@ export function Postings({ sourceId }: { sourceId: string }) {
 export function AddLineHint() { return <span className="muted small"><Plus size={12} /> Tip: a scanner gun works in the scan box.</span> }
 export function Actions({ children }: { children: React.ReactNode }) { return <div className="drawer-actions">{children}</div> }
 export { Btn }
+
+/** UAT 11 Dec: a customer payment above what is due asks first. Shows how much is over and where it goes (the
+ *  customer's advance, set off against their next invoice); the payment is recorded only once this is ticked. */
+export function OverpayBox({ excess, due, checked, onChange, testid }: { excess: number; due: number; checked: boolean; onChange: (v: boolean) => void; testid: string }) {
+  return <div className="approval-box pending" data-testid={`${testid}-excess`}>
+    <div className="ab-head"><b>{fmtAED(excess)} {t("more than due will go to the customer's advance")}</b></div>
+    <p className="small">{t('Due now')}: {fmtAED(due)}. {t("The rest stays on the customer's account and is set off against their next invoice, or refunded to them.")}</p>
+    <label className="check-row"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} data-testid={`${testid}-as-advance`} /> {t("Yes, keep the extra as the customer's advance")}</label>
+    <p className="small muted">{t('Or lower the amount to')} {fmtAED(due)}.</p>
+  </div>
+}

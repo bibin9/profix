@@ -117,6 +117,8 @@ test('expense bill without an order, then paying two bills with one payment and 
   const pay = await send('POST', '/api/supplier-payments', { supplierId: 's4', bankAccount: '1110', amount: '13000', reference: 'CHQ 441', allocations: [{ billId: rent.json().id, amount: '12600' }] }, FIN)
   assert.equal(pay.statusCode, 200, pay.body)
   assert.equal(pay.json().advance, '400.00')
+  // the cheque no. / transfer reference is kept with the payment and listed back (UAT 11 Dec: the pay form now sends it)
+  assert.equal((await get('/api/supplier-payments', FIN)).json().find((r: Row) => r.id === pay.json().id)?.reference, 'CHQ 441')
   assert.equal(await bal('1110') - bank0, -13000)
   assert.equal(await bal('1280'), 400)
   assert.equal((await get('/api/purchase-bills?supplierId=s4&open=true', FIN)).json().length, 0)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { billLinesNet } from '../src/lib/payDue'
+import { billLinesNet, overpaid } from '../src/lib/payDue'
 
 // UAT 11 Dec: the bill form's total follows the lines as they are changed
 test('a bill total follows a changed price, a part quantity and an extra line', () => {
@@ -32,4 +32,14 @@ test('what is due on an order: invoices with a balance after receipts and credit
   assert.equal(r.total, 200.5)
   assert.deepEqual(dueOnInvoices([inv('a', '2026-12-01', 480.9, 480.9)]), { due: [], total: 0 })
   assert.deepEqual(dueOnInvoices([inv('a', '2026-12-01', 100, 100.004)]).due, [])
+})
+
+test('overpaid: only the amount above what is due, never for a part payment', () => {
+  assert.equal(overpaid(550, 500), 50)
+  assert.equal(overpaid(500, 500), 0)
+  assert.equal(overpaid(200, 500), 0)
+  assert.equal(overpaid(500.004, 500), 0)
+  assert.equal(overpaid(100, 0), 100)
+  assert.equal(overpaid(100, -20), 100)
+  assert.equal(overpaid(0.1 + 0.2 + 100, 100), 0.3)
 })

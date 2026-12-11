@@ -29,3 +29,10 @@ export function dueOnInvoices<T extends { id: string; date: string; total: numbe
   const due = invs.filter(i => bal(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
   return { due, total: round2(due.reduce((t, i) => t + bal(i), 0)) }
 }
+
+/** How much a payment is above what it settles (0 when it is not): that part is kept on the party's account as an
+ *  advance, so the payment forms ask before it is recorded. */
+export function overpaid(amount: number, due: number): number {
+  const x = round2((amount || 0) - Math.max(0, due || 0))
+  return x > 0.005 ? x : 0
+}

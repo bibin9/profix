@@ -1,6 +1,13 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  "more than due will go to the customer's advance": 'زيادة عن المستحق ستُحفظ كدفعة مقدمة للعميل',
+  'Due now': 'المستحق الآن',
+  "The rest stays on the customer's account and is set off against their next invoice, or refunded to them.": 'يبقى الباقي في حساب العميل ويُخصم من فاتورته التالية، أو يُرد إليه.',
+  "Yes, keep the extra as the customer's advance": 'نعم، احفظ الزيادة كدفعة مقدمة للعميل',
+  'Or lower the amount to': 'أو خفّض المبلغ إلى',
+  'Reference (cheque no. or transfer ref)': 'المرجع (رقم الشيك أو مرجع التحويل)',
+  'Cheque no. or transfer reference': 'رقم الشيك أو مرجع التحويل',
   'Receive payment': 'استلام دفعة',
   'Loading…': 'جارٍ التحميل…',
   'Lines': 'البنود',
