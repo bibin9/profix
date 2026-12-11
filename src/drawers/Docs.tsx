@@ -28,7 +28,8 @@ import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown } from './common'
-import { SOInvoiceEdit, ServerPostings } from './AnyStage'
+import { SOInvoiceEdit, ServerPostings, LinkedPostings, type LinkedDoc } from './AnyStage'
+import { chainPostingDocs, soPanelStatus, type ChainDoc } from '../lib/chain'
 import { ApprovalBox, History } from '../components/Approvals'
 import { audit, createPOWithApproval } from '../lib/approvals'
 import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today, currencyCode } from '../lib/util'
@@ -40,7 +41,6 @@ import { EInvoicePanel } from '../pages/EInvoicing'
 import { SOBackOrderPanel } from '../pages/BackOrders'
 import { SOSupplierQuotes, SOFootActions } from './Buying'
 import { SalesChain, PurchaseChain, TransferChain } from './Chain'
-import { soPanelStatus } from '../lib/chain'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
@@ -308,6 +308,9 @@ function TransferRoute({ from, to, stage, qty }: { from: string; to: string; sta
   )
 }
 
+/** The panel a linked document opens in, if it has one (UAT 11 Dec, 5c). */
+const linkOpen = (x: ChainDoc): LinkedDoc => ({ id: x.id, no: x.no, open: x.kind === 'delivery' ? undefined : { kind: x.kind, id: x.id } as DrawerSpec })
+
 export function TransferView({ id }: { id: string }) {
   const { idx, act, openDrawer, navigate, setReportState, setPrefs, busy, server, serverAct, closeDrawer, can } = useApp()
   const st = useStock()
@@ -385,7 +388,9 @@ export function TransferView({ id }: { id: string }) {
         {canReceive && <p className="muted small">Enter a lower quantity for a partial receipt. The remainder stays in transit.</p>}
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
-      <Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.'} /> : <Postings sourceId={t.id} />}</Section>
+      <Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.'} />
+        : server ? <p className="muted small" data-testid="postings-where">{tx(t.dispatch ? (t.status === 'In Transit' ? 'Its dispatch is posted to the ledger: the value moved from stock to goods in transit. The receipt posts when the goods arrive. The ledger itself is open to Finance.' : 'Its dispatch and receipt are posted to the ledger under this transfer\'s number. The ledger itself is open to Finance.') : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')}</p>
+        : <Postings sourceId={t.id} empty={t.dispatch ? undefined : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.'} />}</Section>
       <History docId={t.id} kind="transfer" />
     </Drawer>
   )
@@ -530,7 +535,12 @@ export function POView({ id }: { id: string }) {
         {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small">{unbilledReceipts(idx.data, po.id).length} goods receipt(s) not yet billed. <Btn size="sm" perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn></p>
           : !idx.data.bills.some(b => b.poId === po.id) && <p className="muted small">Bills can be recorded once goods are received.</p>}
       </Section>
-      <Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceIds={[...(po.grns ?? []).map(g => g.id), ...idx.data.bills.filter(b => b.poId === po.id).map(b => b.id)]} empty="Nothing posts for an order itself: its goods receipts and bills post when they are made." /> : <Postings sourceId={po.id} />}</Section>
+      <Section title={productWording('Finance posting (illustrative)')}>{(() => {
+        // UAT 11 Dec (5c): the order posts nothing itself; its goods receipts, bills and the payments of those bills do
+        const poBills = idx.data.bills.filter(b => b.poId === po.id)
+        const docs = chainPostingDocs({ grns: (po.grns ?? []).map(g => ({ id: g.id, no: g.no })), bills: poBills, payments: idx.data.payments.filter(x => x.kind === 'supplier') }).map(linkOpen)
+        return <LinkedPostings ownId={po.id} docs={docs} what="purchase order" none="Nothing posts for an order itself: its goods receipts and bills post when they are made." />
+      })()}</Section>
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
       <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
       <History docId={po.id} kind="purchase_order" />
@@ -884,7 +894,11 @@ export function SOView({ id }: { id: string }) {
             <td>{inv && <button className="link" onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{inv.no}</button>}</td>
             <td><button className="link small" onClick={() => printDocument(idx.data, { kind: 'delivery-note', no: x.event.no, date: x.event.date, customerId: so.customerId, lines: x.event.lines, meta: [['Sales order', so.no], ['From', idx.whs.get(so.wh)?.name ?? '']] })}>Print</button></td></tr> })}</tbody></table>
       </Section>}
-      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={so.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}>{(() => {
+        // UAT 11 Dec (5c): the order posts nothing itself; its delivery notes, invoices and the receipts against them do
+        const docs = chainPostingDocs({ deliveries: dels.map(x => ({ id: x.event.id, no: x.event.no })), invoices: invs, payments: idx.data.payments.filter(x => x.kind === 'receipt') }).map(linkOpen)
+        return <LinkedPostings ownId={so.id} docs={docs} what="sales order" none="Nothing posts for a sales order itself: its delivery notes and invoices post when they are made." />
+      })()}</Section>
       <CustomFieldsSection doctype="so" id={so.id} perm={['sales', 'create']} />
       <Attachments docType="sales_order" docId={so.id} canAdd={can('sales', 'create')} />
       <History docId={so.id} kind="sales_order" />

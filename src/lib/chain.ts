@@ -143,3 +143,22 @@ export function soPanelStatus(status: string, flow?: { actions: string[]; lines:
   if (left) return { status: status === 'Delivered' && !flow.actions.length ? status : 'Partly delivered', invoiceDue }
   return { status: 'Delivered', invoiceDue }
 }
+
+/** A document further down the chain whose postings belong to an order (UAT 11 Dec, 5c). */
+export interface ChainDoc { id: string; no: string; kind: 'delivery' | 'invoice' | 'grn' | 'bill' | 'payment' }
+/**
+ * The documents that post for an order: its delivery notes and invoices (sales), or goods receipts and bills (purchase), and the
+ * payments allocated to those invoices or bills, each once, in that order.
+ */
+export function chainPostingDocs(x: {
+  deliveries?: { id: string; no: string }[]; invoices?: { id: string; no: string }[]
+  grns?: { id: string; no: string }[]; bills?: { id: string; no: string }[]
+  payments?: { id: string; no: string; allocations?: { docId: string }[] }[]
+}): ChainDoc[] {
+  const out: ChainDoc[] = [], seen = new Set<string>()
+  const add = (kind: ChainDoc['kind'], ds?: { id: string; no: string }[]) => ds?.forEach(d => { if (d.id && !seen.has(d.id)) { seen.add(d.id); out.push({ id: d.id, no: d.no, kind }) } })
+  add('delivery', x.deliveries); add('invoice', x.invoices); add('grn', x.grns); add('bill', x.bills)
+  const owed = new Set([...(x.invoices ?? []), ...(x.bills ?? [])].map(d => d.id))
+  add('payment', (x.payments ?? []).filter(p => (p.allocations ?? []).some(a => owed.has(a.docId))))
+  return out
+}

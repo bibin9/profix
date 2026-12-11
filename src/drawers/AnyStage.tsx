@@ -6,7 +6,9 @@ import { PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { PurchaseChain } from './Chain'
 import { Drawer, Field, Section, KV } from '../components/ui'
-import { Btn, LineEditor, Actions, type EditLine } from './common'
+import { Btn, LineEditor, Actions, Postings, type EditLine } from './common'
+import type { DrawerSpec } from '../lib/store'
+import { t as tr } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
@@ -37,6 +39,29 @@ export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: stri
   return <div className="postings">{groups.map(g => <div key={g[0]!.docNo} className="posting"><div className="posting-head"><b>{g[0]!.docNo}</b> · {fmtDate(String(g[0]!.date).slice(0, 10))} · {g[0]!.narration}</div>
     <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
       <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
+}
+
+/** A linked document whose postings belong to this one's chain: its delivery notes and invoices, goods receipts and bills, and the
+ *  payments against them. open: the panel it opens in, if it has one. */
+export interface LinkedDoc { id: string; no: string; open?: DrawerSpec }
+/**
+ * The Finance posting section of a document that posts nothing itself, or not everything itself (UAT 11 Dec, 5c: sales orders,
+ * purchase orders and transfers said "No finance postings yet" though their delivery notes, receipts, invoices and bills had
+ * posted). Finance (who may read the ledger) sees the journals of the document and its linked documents, each under its own
+ * number. Anyone else is told plainly where the postings sit, with each linked document named and opening where it can.
+ * The demo keeps its illustrative postings, now including the linked documents' entries.
+ */
+export function LinkedPostings({ ownId, docs, what, none }: { ownId: string; docs: LinkedDoc[]; what: string
+  /** what to say when nothing has posted yet, e.g. "Nothing posts for a sales order itself: its delivery notes and invoices post when they are made." */
+  none: string }) {
+  const { server, can, openDrawer } = useApp()
+  if (!server) return <Postings sourceId={ownId} sourceIds={docs.map(x => x.id)} empty={none} />
+  const named = docs.length > 0 && <span data-testid="postings-linked">{docs.map((x, i) => <span key={x.id}>{i ? ', ' : ''}{x.open ? <button className="link" onClick={() => openDrawer({ ...x.open!, keep: true } as DrawerSpec)}>{x.no}</button> : <b>{x.no}</b>}</span>)}</span>
+  if (can('finance', 'view')) return <>
+    {docs.length > 0 && <p className="muted small" data-testid="postings-where">{tr('The postings of this {what} are on its linked documents:').replace('{what}', tr(what))} {named}</p>}
+    <ServerPostings sourceIds={[ownId, ...docs.map(x => x.id)]} empty={tr(none)} />
+  </>
+  return <p className="muted small" data-testid="postings-where">{docs.length ? <>{tr('The postings of this {what} are on its linked documents:').replace('{what}', tr(what))} {named}. {tr('The ledger itself is open to Finance.')}</> : tr(none)}</p>
 }
 
 /** The stores this user may work in, with the one in view first. */

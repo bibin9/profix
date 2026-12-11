@@ -1,7 +1,7 @@
 // UAT 11 Dec, top 10 fixes, batch 1 (panels and status texts): the browser-side logic of each fix.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { salesChain, purchaseChain, transferChain, soPanelStatus, SALES_STEPS, PURCHASE_STEPS, TRANSFER_STEPS, type SalesFacts } from '../src/lib/chain'
+import { salesChain, purchaseChain, transferChain, soPanelStatus, chainPostingDocs, SALES_STEPS, PURCHASE_STEPS, TRANSFER_STEPS, type SalesFacts } from '../src/lib/chain'
 
 const money = (n: number) => `AED ${n.toFixed(2)}`
 const sale = (x: Partial<SalesFacts>): SalesFacts => ({ deliveries: [], toDeliver: false, invoices: [], toInvoice: false, balance: 0, money, ...x })
@@ -110,4 +110,15 @@ test('5a: the sales order panel never says Delivered while goods are still to go
   assert.equal(soPanelStatus('Confirmed', { actions: ['invoice'], lines: [line(0, 0, 1, 'service')] }).status, 'Confirmed')
   assert.equal(soPanelStatus('On credit hold', { actions: [], lines: [line(1, 2, 0)] }).status, 'On credit hold')
   assert.equal(soPanelStatus('Delivered').status, 'Delivered')
+})
+
+test('5c: an order lists the documents that post for it, with the payments against its invoices or bills, once each', () => {
+  const docs = chainPostingDocs({
+    deliveries: [{ id: 'dn1', no: 'DN-1' }], invoices: [{ id: 'i1', no: 'INV-1' }, { id: 'i1', no: 'INV-1' }],
+    payments: [{ id: 'p1', no: 'RCT-1', allocations: [{ docId: 'i1' }] }, { id: 'p2', no: 'RCT-2', allocations: [{ docId: 'other' }] }],
+  })
+  assert.deepEqual(docs.map(d => `${d.kind}:${d.no}`), ['delivery:DN-1', 'invoice:INV-1', 'payment:RCT-1'])
+  const po = chainPostingDocs({ grns: [{ id: 'g1', no: 'GRN-1' }], bills: [{ id: 'b1', no: 'BILL-1' }], payments: [{ id: 'sp', no: 'PAY-1', allocations: [{ docId: 'b1' }] }] })
+  assert.deepEqual(po.map(d => d.kind), ['grn', 'bill', 'payment'])
+  assert.deepEqual(chainPostingDocs({}), [])
 })

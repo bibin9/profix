@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ScanLine, Trash2, Plus, MoreHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { t as tr } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { journalFor } from '../lib/accounting'
 import { Btn } from '../components/ui'
@@ -123,11 +124,14 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   )
 }
 
-export function Postings({ sourceId }: { sourceId: string }) {
+/** sourceIds: also the documents made from this one (its invoices, receipts, bills), whose postings are the chain's (UAT 11 Dec);
+ *  empty: what to say when nothing has posted yet. */
+export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sourceIds?: string[]; empty?: string }) {
   const { idx } = useApp()
-  const entries = journalFor(idx).filter(e => e.source?.id === sourceId)
+  const ids = new Set([sourceId, ...(sourceIds ?? [])])
+  const entries = journalFor(idx).filter(e => !!e.source?.id && ids.has(e.source.id))
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
-  if (!entries.length) return <p className="muted small">No finance postings yet. They appear when stock is posted.</p>
+  if (!entries.length) return <p className="muted small">{tr(empty ?? 'No finance postings yet. They appear when stock is posted.')}</p>
   return (
     <div className="postings">
       {entries.map(e => (

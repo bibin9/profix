@@ -1,6 +1,17 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  // UAT 11 Dec (5c): where an order's finance postings sit
+  'The postings of this {what} are on its linked documents:': 'قيود هذا {what} موجودة على مستنداته المرتبطة:',
+  'The ledger itself is open to Finance.': 'دفتر الأستاذ نفسه متاح لقسم المالية.',
+  'purchase order': 'أمر الشراء',
+  'sales order': 'أمر البيع',
+  'Nothing posts for an order itself: its goods receipts and bills post when they are made.': 'لا يُرحَّل شيء للأمر نفسه: تُرحَّل إيصالات استلام البضاعة والفواتير عند إنشائها.',
+  'Nothing posts for a sales order itself: its delivery notes and invoices post when they are made.': 'لا يُرحَّل شيء لأمر البيع نفسه: تُرحَّل مذكرات التسليم والفواتير عند إنشائها.',
+  'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.': 'لا يُرحَّل شيء حتى يُرسَل التحويل: عندها تنتقل قيمته من المخزون إلى البضاعة في الطريق.',
+  'Its dispatch is posted to the ledger: the value moved from stock to goods in transit. The receipt posts when the goods arrive. The ledger itself is open to Finance.': 'رُحِّل إرساله إلى دفتر الأستاذ: انتقلت القيمة من المخزون إلى البضاعة في الطريق. يُرحَّل الاستلام عند وصول البضاعة. دفتر الأستاذ نفسه متاح لقسم المالية.',
+  "Its dispatch and receipt are posted to the ledger under this transfer's number. The ledger itself is open to Finance.": 'رُحِّل إرساله واستلامه إلى دفتر الأستاذ برقم هذا التحويل. دفتر الأستاذ نفسه متاح لقسم المالية.',
+  'No finance postings yet. They appear when stock is posted.': 'لا توجد قيود مالية بعد. تظهر عند ترحيل المخزون.',
   // UAT 11 Dec, top 10 batch 1: true status texts
   'Invoiced · delivery note due': 'مفوترة · إشعار التسليم مستحق',
   'Invoice due for delivered goods': 'فاتورة مستحقة للبضاعة المسلّمة',
