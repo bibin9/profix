@@ -97,6 +97,12 @@ export interface PurchaseFacts {
   /** the bill panel (UAT retest 4): the chain of this bill. Its receipts are in and it is billed, so neither step reads
    *  "more to come" or "more to bill"; what is still open on the order shows on the order */
   ownBill?: boolean
+  /** the purchase order panel's one next step (round 3, poNextStep), which its primary button also follows: while units are
+   *  still to receive the Bill step does not read "Next step"; once all is in and not billed, it does */
+  next?: 'receive' | 'bill'
+  /** the panel shows its own line under the Receipt step with the units still to come, so the step's own line leaves the
+   *  count out (round 3: "6 units to come" showed twice) */
+  receiptLineShown?: boolean
 }
 
 export function purchaseChain(f: PurchaseFacts): ChainStep[] {
@@ -110,12 +116,12 @@ export function purchaseChain(f: PurchaseFacts): ChainStep[] {
   const receipt: ChainStep = f.noOrder === 'expense' ? { key: 'receipt', label: 'Receipt', sub: 'No goods to receive', state: 'done', skip: true }
     : f.noOrder === 'goods' && !f.receipts.length ? { key: 'receipt', label: 'Receipt', sub: 'Taken in on the bill', state: 'done', skip: true }
     : f.receipts.length && !f.toReceive ? { key: 'receipt', label: 'Receipt', sub: list(f.receipts), state: 'done' }
-      : f.receipts.length ? { key: 'receipt', label: 'Receipt', sub: `${list(f.receipts)} · ${units(f.unitsToCome, 'to come', 'more to come')}`, state: 'current' }
+      : f.receipts.length ? { key: 'receipt', label: 'Receipt', sub: f.receiptLineShown ? list(f.receipts) : `${list(f.receipts)} · ${units(f.unitsToCome, 'to come', 'more to come')}`, state: 'current' }
         : live ? { key: 'receipt', label: 'Receipt', sub: o?.expected ? `Expected ${o.expected}` : 'Next step', state: 'current' }
           : { key: 'receipt', label: 'Receipt', sub: o?.cancelled ? '' : 'After the order is issued', state: 'todo' }
   const bill: ChainStep = f.bills.length && !f.toBill ? { key: 'bill', label: 'Bill', sub: list(f.bills), state: 'done' }
     : f.bills.length ? { key: 'bill', label: 'Bill', sub: `${list(f.bills)} · more to bill`, state: 'current' }
-      : f.receipts.length || f.noOrder ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
+      : (f.receipts.length || f.noOrder) && f.next !== 'receive' ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
         : { key: 'bill', label: 'Bill', sub: o?.cancelled ? '' : 'After receipt', state: 'todo' }
   const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })
   return [order, receipt, bill, { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
@@ -137,7 +143,8 @@ export function transferChain(f: TransferFacts): ChainStep[] {
     : { key: 'dispatched', label: 'Dispatched', sub: f.cancelled ? 'Cancelled' : 'Waiting', state: f.cancelled ? 'todo' : 'current' }
   const transit: ChainStep = !f.dispatched ? { key: 'transit', label: 'In transit', sub: '', state: 'todo' }
     : all ? { key: 'transit', label: 'In transit', sub: 'Arrived', state: 'done' }
-      : { key: 'transit', label: 'In transit', sub: `${f.qty(out)} units on the way`, state: 'current' }
+      // round 3: one unit reads "1 unit on the way", not "1 units"
+      : { key: 'transit', label: 'In transit', sub: `${f.qty(out)} ${Math.abs(out - 1) < 0.00001 ? 'unit' : 'units'} on the way`, state: 'current' }
   const received: ChainStep = all ? { key: 'received', label: 'Received', sub: f.receivedOn ?? '', state: 'done' }
     : f.received > 0 ? { key: 'received', label: 'Received', sub: `${f.qty(f.received)} of ${f.qty(f.units)} units`, state: 'current' }
       : { key: 'received', label: 'Received', sub: f.dispatched ? 'On arrival' : '', state: 'todo' }

@@ -25,7 +25,7 @@ export function ChainBox({ steps, testid, hint, hintTestid }: { steps: Step[]; t
 // the line under a step is made of parts joined by ' · ' (a document number, a state); each part is translated on its own,
 // and a part with an amount, a date or a count in it keeps the value as it is and translates the words around it (UAT 11 Dec, Arabic)
 const PART_TEMPLATES: [RegExp, string, string][] = [[/^(.+) open$/, '{amount} open', 'amount'], [/^(.+) to refund$/, '{amount} to refund', 'amount'],
-  [/^due (.+)$/, 'due {date}', 'date'], [/^Expected (.+)$/, 'Expected {date}', 'date'], [/^(.+) units on the way$/, '{n} units on the way', 'n'],
+  [/^due (.+)$/, 'due {date}', 'date'], [/^Expected (.+)$/, 'Expected {date}', 'date'], [/^(.+) units on the way$/, '{n} units on the way', 'n'], [/^(.+) unit on the way$/, '{n} unit on the way', 'n'],
   // UAT retest: what is paid and what is still to come in or to bill, the amount and count kept as they are
   [/^(.*\d.*) paid$/, '{amount} paid', 'amount'], [/^(.+) units to come$/, '{n} units to come', 'n'], [/^(.+) units to bill$/, '{n} units to bill', 'n']]
 const tPart = (x: string) => {
@@ -97,11 +97,13 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
 }
 
 /** Order → Receipt → Bill → Payment, from a purchase order, a goods receipt or a bill. */
-export function PurchaseChain({ here, poId, receiptId, billId, testid, billable, receiptExtra }: { here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string
+export function PurchaseChain({ here, poId, receiptId, billId, testid, billable, receiptExtra, next }: { here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string
   /** a goods receipt's own lines still to bill (server) */
   billable?: boolean
   /** a line under the Receipt step: on the purchase order, how far its goods have come in (Partly received, Fully received) */
-  receiptExtra?: ReactNode }) {
+  receiptExtra?: ReactNode
+  /** the purchase order panel's next step (round 3), the same one its primary button follows */
+  next?: 'receive' | 'bill' }) {
   const { idx, openDrawer } = useApp()
   const d = idx.data
   const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
@@ -124,6 +126,7 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
     noOrder, receipts: here === 'bill' && bill?.receiptNo ? [bill.receiptNo] : recs.map(r => r.no), toReceive, bills: here === 'bill' && bill ? [bill.no] : bills.map(b => b.no), toBill,
     balance, paid, due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, money: fmtAED,
     unitsToCome: u?.toCome, unitsToBill: u ? u.unbilled + (toReceive && po!.status !== 'Awaiting approval' ? u.toCome : 0) : undefined, qty: fmtQty, ownBill: here === 'bill',
+    ...(here === 'po' ? { next, receiptLineShown: !!receiptExtra } : {}),
   })
   const rec1 = recs.length === 1 && d.grns?.some(g => g.id === recs[0].id) ? recs[0] : undefined
   const bill1 = bills.length === 1 ? bills[0] : undefined

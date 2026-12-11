@@ -200,6 +200,10 @@ export function tCount(n: number, one: string, many: string): string {
   const k = n === 1 ? f.one : n === 2 ? f.two : n === 0 || (n % 100 >= 3 && n % 100 <= 10) ? f.few : f.many
   return k.replace('{n}', iso(n.toLocaleString('en-GB')))
 }
+/** A list footer's "Total (1 row)" / "Total (12 rows)" (round 3: it read "Total (1 rows)"), with the Arabic count forms. */
+export function tTotalRows(n: number): string {
+  return tf('Total ({rows})', { rows: tCount(n, 'row', 'rows') })
+}
 /** An account or account group name on screen: its own Arabic name when it has one, else the Arabic of a standard system
  *  account or group (ACCOUNT_AR), else as it was named. English screens always show the name as it is. */
 export function tAccount(name: string | undefined, nameAr?: string): string {

@@ -73,7 +73,7 @@ import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
 import { ALL_TAB, QUOTE_START_TAB, offerShowAll, useStartTab } from '../lib/startTab'
 
-function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow }: {
+function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
   tabs?: { value: string; set: (v: string) => void; options: string[] }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
   /** A note between the tools and the table, e.g. the item data checks. */
@@ -86,9 +86,12 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   firstUse?: { none: boolean; art: ArtName; title: string; text: string; action?: React.ReactNode }
   /** The list grows with the page, with no scroll box of its own inside the page (Items; review 11 Dec, batch 6). */
   flow?: boolean
+  /** Every record of the list, all tabs (round 3): which columns are empty is judged on these, so a column does not come and
+   *  go as the tabs change (Quotations showed Owner and Enquiry on an empty Draft tab, not on All). Default: the rows shown. */
+  colRows?: Row[]
 }) {
   const g = useGridControls(rows, cols, { title, search })
-  const lc = useListColumns(g.id, cols, rows)
+  const lc = useListColumns(g.id, cols, colRows ?? rows)
   // phones (UAT 11 Dec): the status tabs, date range, density and columns fold behind one Filters button, so the first
   // records show sooner; search and the count stay, and every filter is one tap away
   const phone = useMedia('(max-width: 760px)')
@@ -366,12 +369,15 @@ function Quotations() {
   // opens on All (UX review 11 Dec: it opened on Accepted when nothing was Sent); a tab the user picks is kept
   const [tab, setTab] = useStartTab(QUOTE_START_TAB, QT_TABS, tb => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length)
   const all = [...idx.data.quotations].reverse().filter(q => scope.has(q.wh))
-  const rows: Row[] = all.filter(q => tab === 'All' || quoteStatus(q) === tab).map(q => ({
+  // round 3: every tab shows the same columns, judged on all the quotations, not only the tab's (Owner and Enquiry showed on
+  // an empty Draft tab and not on All)
+  const allRows: Row[] = all.map(q => ({
     _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),
     enquiry: idx.data.enquiries.find(e => e.id === q.enquiryId)?.no ?? '', so: idx.data.salesOrders.find(s => s.id === q.soId)?.no ?? '' }))
+  const rows = allRows.filter(r => tab === 'All' || r.status === tab)
   const decided = all.filter(q => q.status !== 'Sent')
   const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
-  return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${tf('Win rate {pct}% of decided quotes.', { pct: Math.round(winRate * 100) })}`} rows={rows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
+  return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${tf('Win rate {pct}% of decided quotes.', { pct: Math.round(winRate * 100) })}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     tabs={{ value: tab, set: setTab, options: [...QT_TABS] }}
     firstUse={{ none: !all.length, art: 'quote', title: 'No quotations yet', text: 'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}

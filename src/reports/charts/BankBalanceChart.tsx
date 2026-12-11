@@ -9,7 +9,7 @@ import type { Account } from '../../lib/types'
 import { t as tr, isRtl } from '../../lib/i18n'
 import { chartAnim } from '../../lib/motion'
 import { addDays, currencyCode, fmtDate, today } from '../../lib/util'
-import { bankBalanceSeries, plotPoints, stepFor, type BalancePoint } from './bankBalance'
+import { balanceTint, bankBalanceSeries, plotLowest, plotPoints, stepFor, type BalancePoint } from './bankBalance'
 import { ChartCard, FcEmpty, FcKey, FcTable, FcTip } from './ChartCard'
 import { FC, fcAxisNum, fcMoney, fcShort, fcTick } from './fc'
 
@@ -34,10 +34,12 @@ export default function BankBalanceChart({ entries, banks }: { entries: JournalE
   const vals = s.points.map(p => p.balance)
   const max = Math.max(0, ...vals), min = Math.min(0, ...vals)
   const lineMax = Math.max(...vals), lineMin = Math.min(...vals)
-  // where zero falls on the line's own height and on the area's (which always reaches zero), for the blue-to-red split
-  const lineOff = lineMax <= 0 ? 0 : lineMin >= 0 ? 1 : lineMax / (lineMax - lineMin)
-  const areaOff = max - min > 0 ? max / (max - min) : 1
+  // where zero falls on the line's own height and on the area's (which always reaches zero), for the blue-to-red split; red
+  // only below zero, never at exactly zero (round 3: a flat stretch at zero had a faint red edge under the zero line)
+  const { below, lineOff, areaOff } = balanceTint(vals)
   const flat = lineMax === lineMin
+  // the lowest balance named under the title is the lowest the chart draws (round 3)
+  const lowest = plotLowest(pts)
   const lowPt = pts.reduce<BalancePoint | null>((a, p) => (!a || p.low < a.low ? p : a), null)
   const name = acc === 'all' ? tr('All bank and cash accounts') : `${acc} · ${banks.find(b => b.code === acc)?.name ?? ''}`
   const cc = currencyCode()
@@ -71,7 +73,7 @@ export default function BankBalanceChart({ entries, banks }: { entries: JournalE
           <p className="fc-stats" data-testid="bank-chart-stats">
             <span>{tr('Opening')} <b className="num">{fcShort(s.opening)}</b></span>
             <span>{tr('Now')} <b className="num">{fcShort(s.closing)}</b></span>
-            {s.lowest && <span className={s.lowest.balance < -0.004 ? 'fc-bad' : undefined}>{tr('Lowest balance')} <b className="num">{fcShort(s.lowest.balance)}</b> ({dayMonth(s.lowest.date)})</span>}
+            {lowest && <span className={lowest.balance < -0.004 ? 'fc-bad' : undefined} data-testid="bank-chart-lowest">{tr('Lowest balance')} <b className="num">{fcShort(lowest.balance)}</b> ({dayMonth(lowest.date)})</span>}
             {s.belowZeroDays > 0 && <span className="fc-bad" data-testid="bank-chart-below"><AlertTriangle size={14} aria-hidden /><b className="num">{s.belowZeroDays}</b> {tr(s.belowZeroDays === 1 ? 'day below zero' : 'days below zero')}</span>}
           </p>
           {table
@@ -92,10 +94,10 @@ export default function BankBalanceChart({ entries, banks }: { entries: JournalE
                   <XAxis reversed={isRtl()} dataKey="date" tick={fcTick} tickLine={false} tickFormatter={dayMonth} interval="preserveStartEnd" minTickGap={28} />
                   <YAxis orientation={isRtl() ? 'right' : 'left'} tick={fcTick} tickFormatter={fcAxisNum} width={48} axisLine={false} tickLine={false} domain={max > min ? [min, max] : ['auto', 'auto']} label={{ value: cc, position: 'top', offset: 10, fontSize: 11, fill: 'var(--fc-axis)' }} />
                   <Tooltip content={tip} cursor={{ stroke: 'var(--fc-axis)', strokeDasharray: '3 3' }} />
-                  <Area dataKey="balance" type="linear" stroke="none" fill={flat ? (lineMin < 0 ? FC.low : FC.blue) : `url(#${gid}-a)`} fillOpacity={flat ? 0.15 : 1} baseValue={0} isAnimationActive={chartAnim()} activeDot={false} />
+                  <Area dataKey="balance" type="linear" stroke="none" fill={flat ? (below ? FC.low : FC.blue) : below ? `url(#${gid}-a)` : FC.blue} fillOpacity={flat ? 0.15 : below ? 1 : 0.14} baseValue={0} isAnimationActive={chartAnim()} activeDot={false} />
                   {/* the value axis already prints 0 on this line; a label of its own drew a second 0 on top of it (UX review 11 Dec) */}
                   <ReferenceLine y={0} stroke="var(--fc-axis)" strokeWidth={1.5} ifOverflow="extendDomain" />
-                  <Line dataKey="balance" name={tr('Balance')} type="linear" stroke={flat ? (lineMin < 0 ? FC.low : FC.blue) : `url(#${gid}-l)`} strokeWidth={2} isAnimationActive={chartAnim()}
+                  <Line dataKey="balance" name={tr('Balance')} type="linear" stroke={flat ? (below ? FC.low : FC.blue) : below ? `url(#${gid}-l)` : FC.blue} strokeWidth={2} isAnimationActive={chartAnim()}
                     dot={step === 'week' ? (d: { cx?: number; cy?: number; payload?: BalancePoint; index?: number }) => d.payload && d.payload.low < -0.004 ? <circle key={d.index} cx={d.cx} cy={d.cy} r={4} fill={FC.low} stroke="var(--card)" strokeWidth={2} /> : <g key={d.index} />
                       : moved <= 10 ? (d: { cx?: number; cy?: number; payload?: BalancePoint; index?: number }) => d.payload && (d.payload.moneyIn || d.payload.moneyOut) ? <circle key={d.index} cx={d.cx} cy={d.cy} r={4} fill={d.payload.balance < -0.004 ? FC.low : FC.blue} stroke="var(--card)" strokeWidth={2} data-testid="bank-chart-day-dot" /> : <g key={d.index} /> : false}
                     activeDot={{ r: 5 }} />

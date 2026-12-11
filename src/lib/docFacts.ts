@@ -89,6 +89,20 @@ export function shortStockLines<L extends { sku: string; qty: number }>(lines: L
 }
 
 /**
+ * Round 3: the lines of a new sales invoice with a unit price of 0, numbered as the form shows them (1 is the first line). A
+ * price of 0 may be meant (a free sample), so posting only asks once; it is never blocked. Blank lines are left out.
+ */
+export function zeroPriceLines<L extends { sku: string; qty: number; amount?: number }>(lines: L[]): { no: number; sku: string }[] {
+  return lines.map((l, i) => ({ l, no: i + 1 })).filter(({ l }) => !!l.sku && l.qty > 0 && !((l.amount ?? 0) > 0)).map(({ l, no }) => ({ no, sku: l.sku }))
+}
+/** The warning beside Post for those lines, as its English template and values ("Line 2 (LED-24) has a price of 0. Post anyway?"). */
+export function zeroPriceWarning(z: { no: number; sku: string }[]): { key: string; vars: { lines: string } } | null {
+  if (!z.length) return null
+  const lines = z.map(x => `${x.no} (${x.sku})`).join(', ')
+  return { key: z.length === 1 ? 'Line {lines} has a price of 0. Post anyway?' : 'Lines {lines} have a price of 0. Post anyway?', vars: { lines } }
+}
+
+/**
  * A payment out of a bank or cash account (UAT retest 2): the account's balance now and after the payment, and whether the
  * payment takes it below zero. Overdrafts can be right, so this only warns; the user confirms in the same panel.
  */
@@ -111,4 +125,25 @@ export function footRoom(phone: boolean, max: number, first: number, rest: numbe
 export function pendingHint(side: 'sell' | 'buy'): string {
   return side === 'buy' ? "Optional: the supplier's quotation or invoice, or a signed note. Uploaded when you save."
     : "Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save."
+}
+
+/**
+ * Round 3 (UAT retest): the lines of a new stock transfer that ask for more than the From warehouse has free. A transfer
+ * never takes stock below zero (dispatchTransfer and the server refuse it whatever the negative-stock setting), so this is
+ * shortStockLines with stock blocked, and each short line carries what is available so the form can say it.
+ */
+export function transferShortLines<L extends { sku: string; qty: number }>(lines: L[], fromWh: string, o: { isStock: (sku: string) => boolean; avail: (sku: string) => number }): (L & { avail: number })[] {
+  return shortStockLines(lines, { wh: fromWh, negativeStock: 'block', isStock: o.isStock, avail: o.avail }).map(l => ({ ...l, avail: o.avail(l.sku) }))
+}
+
+/**
+ * Round 3 (UAT retest): the To warehouse a new transfer starts with. When only one warehouse other than From is open to the
+ * user, in the company or in the branch they are working in, it is the only place the stock can go, so it is chosen; with
+ * more than one it stays empty for the user to choose. Never the From warehouse.
+ */
+export function defaultTransferTo(whs: { id: string; branchId: string }[], fromWh: string, branch = 'all'): string {
+  const others = whs.filter(w => w.id !== fromWh)
+  if (others.length === 1) return others[0].id
+  if (branch !== 'all') { const inBranch = others.filter(w => w.branchId === branch); if (inBranch.length === 1) return inBranch[0].id }
+  return ''
 }

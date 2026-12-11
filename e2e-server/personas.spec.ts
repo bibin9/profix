@@ -39,6 +39,8 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   let dr = page.locator('.drawer').last()
   await dr.getByPlaceholder('e.g. LED-24').fill(NEW_SKU)
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('LED Floodlight 30W IP66')
+  // round 3: a new item starts with no stock category chosen
+  await dr.getByTestId('item-category').selectOption('Lighting'); await dr.getByTestId('item-group').selectOption('Indoor Lighting')
   await dr.getByTestId('item-part').fill('FL-30-IP66')
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('42')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('69')

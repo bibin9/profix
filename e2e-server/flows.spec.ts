@@ -41,6 +41,8 @@ test('masters on the server: new item with opening stock split across stores, cu
   const dr = page.locator('.drawer').last()
   await dr.getByPlaceholder('e.g. LED-24').fill('SRV-LAMP-1')
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Server Test Lamp')
+  // round 3: a new item starts with no stock category chosen
+  await dr.getByTestId('item-category').selectOption('Lighting'); await dr.getByTestId('item-group').selectOption('Indoor Lighting')
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('10')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('18')
   await dr.getByTestId('item-os-total').fill('50')
@@ -1320,6 +1322,8 @@ test('item master on the server: part number and description; batch tracking swi
   await dr.getByPlaceholder('e.g. LED-24').fill('SEAL-300')
   await dr.getByTestId('item-part').fill('DOW-791')
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Silicone sealant 300ml')
+  // round 3: a new item starts with no stock category chosen
+  await dr.getByTestId('item-category').selectOption('Lighting'); await dr.getByTestId('item-group').selectOption('Indoor Lighting')
   await dr.getByTestId('item-desc').fill('Neutral cure weatherproof silicone, 300ml cartridge, white')
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('8')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('15')
@@ -1361,6 +1365,8 @@ test('item master on the server: part number and description; batch tracking swi
   const d2 = page.locator('.drawer').last()
   await d2.getByPlaceholder('e.g. LED-24').fill('GLUE-50')
   await d2.locator('.field', { hasText: 'Item name' }).locator('input').fill('Contact glue 50ml')
+  // round 3: a new item starts with no stock category chosen
+  await d2.getByTestId('item-category').selectOption('Lighting'); await d2.getByTestId('item-group').selectOption('Indoor Lighting')
   await d2.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('3')
   await d2.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText('Item GLUE-50 created.')
