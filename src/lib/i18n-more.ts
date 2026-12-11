@@ -1,6 +1,23 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'Sales by customer': 'المبيعات حسب العميل',
+  'Invoiced, before VAT, last 6 months': 'مفوترة، قبل الضريبة، آخر 6 أشهر',
+  'Ordered by supplier': 'الطلبات حسب المورد',
+  'Purchase orders, last 6 months': 'أوامر الشراء، آخر 6 أشهر',
+  'Stock value by warehouse': 'قيمة المخزون حسب المستودع',
+  'At average cost, today': 'بمتوسط التكلفة، اليوم',
+  'Owed to you by customer': 'المستحق لك حسب العميل',
+  'Unpaid invoices, today': 'الفواتير غير المدفوعة، اليوم',
+  'Open deals by stage': 'الصفقات المفتوحة حسب المرحلة',
+  'Value at selling price': 'القيمة بسعر البيع',
+  'Made by item': 'الإنتاج حسب الصنف',
+  'At cost, last 6 months': 'بالتكلفة، آخر 6 أشهر',
+  'Hours by project': 'الساعات حسب المشروع',
+  'Timesheets, last 6 months': 'سجلات الوقت، آخر 6 أشهر',
+  'People by department': 'الموظفون حسب القسم',
+  'Employees on the payroll': 'الموظفون على كشف الرواتب',
+  'Count': 'العدد',
   'Invoices settled': 'الفواتير المسددة',
   'Bills paid': 'الفواتير المدفوعة',
   'Not matched to an invoice': 'غير مرتبط بفاتورة',

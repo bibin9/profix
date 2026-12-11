@@ -2922,3 +2922,7 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
   .dt td.empty-cell { text-align: start; }
   .dt td.empty-cell .empty-cell-in { position: sticky; inset-inline-start: 12px; display: inline-block; width: calc(100vw - 72px); max-width: 100%; text-align: center; white-space: normal; }
 }
+
+/* Module homes: a pie of parts of a whole under the monthly trend (11 Dec request: a pie chart on every dashboard) */
+.ws-left { display: grid; gap: 14px; min-width: 0; }
+.ws-pie .rx-pie { padding: 4px 4px 8px; }
