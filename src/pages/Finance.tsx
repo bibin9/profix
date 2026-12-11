@@ -458,6 +458,14 @@ export function BankCash() {
             {!started ? <small data-testid="rec-hint">Enter the statement balance, then tick the items on the statement.</small>
               : diff === 0 && outstanding !== 0 ? <small data-testid="rec-outstanding">{fmtAED(outstanding)} in the books is not on the statement yet ({open.length} item{open.length === 1 ? '' : 's'}).</small> : null}</div>
         </div>
+        {lines.length > 0 && (() => {
+          // a picture of how far the reconciliation has got (graphics, 11 Dec): items ticked out of all book items
+          const done = lines.length - open.length, pc = Math.round(done / lines.length * 100)
+          return <div className={cx('rec-meter', started && diff === 0 && !open.length ? 'ok' : started && diff !== 0 ? 'bad' : '')} data-testid="rec-meter">
+            <div className="rec-meter-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pc} aria-label={tr('Items cleared')}><span style={{ width: `${pc}%` }} /></div>
+            <small><b>{pc}%</b> {tr('of book items cleared')} · {done} / {lines.length}</small>
+          </div>
+        })()}
       </Section>
       <BankMatch account={account} />
       <div className="toolbar slim"><div className="seg" role="tablist"><button className={show === 'unreconciled' ? 'on' : ''} onClick={() => setShow('unreconciled')} role="tab" aria-selected={show === 'unreconciled'}>Not yet cleared ({open.length})</button><button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')} role="tab" aria-selected={show === 'all'}>All ({lines.length})</button></div><DensityToggle /></div>

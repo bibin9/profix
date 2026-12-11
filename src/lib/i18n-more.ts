@@ -1,6 +1,10 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'Items cleared': 'البنود المطابقة',
+  'of book items cleared': 'من بنود الدفاتر تمت مطابقتها',
+  'Delivered so far': 'المسلَّم حتى الآن',
+  'Paid so far': 'المدفوع حتى الآن',
   'No enquiries yet': 'لا توجد استفسارات بعد',
   'When a customer asks for a price by phone, email, WhatsApp or in person, record it here and turn it into a quotation.': 'عندما يطلب عميل سعرًا بالهاتف أو البريد أو واتساب أو حضوريًا، سجّله هنا ثم حوّله إلى عرض سعر.',
   'Record the first enquiry': 'سجّل أول استفسار',
