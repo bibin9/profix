@@ -124,7 +124,7 @@ export function Vat201Page() {
   const srv = server && sv?.id === p.id ? sv.r : undefined
   const N = (x: string | undefined) => Number(x ?? 0)
   const v = srv ? {
-    emirates: srv.box1.map(e => ({ emirate: e.name, net: N(e.amount), vat: N(e.vat) })),
+    emirates: srv.box1.map(e => ({ emirate: e.name, net: N(e.amount), vat: N(e.vat), branches: e.branches?.map(b => ({ name: b.name, net: N(b.amount) })) })),
     box3: { net: N(srv.box3.amount), vat: N(srv.box3.vat) }, box4: N(srv.box4.amount), box5: N(srv.box5.amount), box6: { net: N(srv.box6.amount), vat: N(srv.box6.vat) },
     box9: { net: N(srv.box9.amount), vat: N(srv.box9.vat) }, box10: { net: N(srv.box10.amount), vat: N(srv.box10.vat) },
     outNet: N(srv.box8.amount), outVat: N(srv.box8.vat), inNet: N(srv.box11.amount), inVat: N(srv.box11.vat), payable: N(srv.box14),
@@ -149,7 +149,12 @@ export function Vat201Page() {
       <div className="two-col">
         <Section title="VAT on sales and all other outputs">
           <table className="dt statement"><thead><tr><th>Box</th><th className="num">Amount (AED)</th><th className="num">VAT (AED)</th></tr></thead><tbody>
-            {v.emirates.map((e, i) => { const brs = idx.data.branches.filter(b => branchEmirate(b, !!server) === e.emirate).map(b => b.name); return <tr key={e.emirate}><td>1{String.fromCharCode(97 + i)}. Standard rated supplies in {e.emirate}{brs.length > 0 && <div className="muted small" data-testid={`vat-box1-branches-${i}`}>{brs.length === 1 ? 'Branch' : 'Branches'}: {brs.join(', ')}</div>}</td><td className="num">{fmtAED(e.net)}</td><td className="num">{fmtAED(e.vat)}</td></tr> })}
+            {v.emirates.map((e, i) => {
+              // the server says what each branch in the emirate sold (before VAT, less credit notes), so box 1 can be matched
+              // to a branch's sales on Home figure by figure; the demo names the branches only
+              const sold = (e as { branches?: { name: string; net: number }[] }).branches
+              const brs = sold?.length ? sold.map(b => `${b.name} ${fmtAED(b.net)}`) : idx.data.branches.filter(b => branchEmirate(b, !!server) === e.emirate).map(b => b.name)
+              return <tr key={e.emirate}><td>1{String.fromCharCode(97 + i)}. Standard rated supplies in {e.emirate}{brs.length > 0 && <div className="muted small" data-testid={`vat-box1-branches-${i}`}>{brs.length === 1 ? 'Branch' : 'Branches'}: {brs.join(', ')}</div>}</td><td className="num">{fmtAED(e.net)}</td><td className="num">{fmtAED(e.vat)}</td></tr> })}
             {row('2', 'Tax refunds provided to tourists', 0, 0)}
             {row('3', 'Supplies subject to the reverse charge', v.box3.net, v.box3.vat, 'vat-box3')}
             {row('4', 'Zero rated supplies (exports)', v.box4, null, 'vat-box4')}

@@ -5,6 +5,7 @@ import { usePageExport } from '../lib/exportActions'
 import { t as tr, tStatus } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BankMatch } from './AiTools'
+import { overdrawnAccounts, receiptAdvance } from '../lib/moneyfigures'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
@@ -415,10 +416,12 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
   // the invoices (or bills) each receipt settled, by number, so a row links straight to them (review 11 Dec)
   const docs = new Map<string, { no: string; kind: 'invoice' | 'bill' }>([...idx.data.invoices.map(i => [i.id, { no: i.no, kind: 'invoice' as const }] as const), ...idx.data.bills.map(b => [b.id, { no: b.no, kind: 'bill' as const }] as const)])
   const settled = (p: Payment) => p.allocations.filter(a => a.amount > 0 && docs.has(a.docId)).map(a => ({ id: a.docId, ...docs.get(a.docId)! }))
-  const rows: Row[] = idx.data.payments.filter(p => p.kind === kind).map(p => { const s = settled(p); return { _id: p.id, no: p.no, date: p.date, party: kind === 'receipt' ? idx.customers.get(p.partyId)?.name : idx.suppliers.get(p.partyId)?.name, ref: p.ref, bank: acc.get(p.bankAccount), amount: p.amount, settles: s.map(x => x.no).join(', '), _settles: s } }).reverse()
+  const rows: Row[] = idx.data.payments.filter(p => p.kind === kind).map(p => { const s = settled(p); return { _id: p.id, no: p.no, date: p.date, party: kind === 'receipt' ? idx.customers.get(p.partyId)?.name : idx.suppliers.get(p.partyId)?.name, ref: p.ref, bank: acc.get(p.bankAccount), amount: p.amount, settles: s.map(x => x.no).join(', '), _settles: s, ...(kind === 'receipt' ? { toAdvance: receiptAdvance(p) } : {}) } }).reverse()
   const payCols: Col[] = [{ key: 'no', label: kind === 'receipt' ? 'Receipt' : 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'party', label: kind === 'receipt' ? 'Customer' : 'Supplier' }, { key: 'ref', label: 'Reference' },
     { key: 'settles', label: kind === 'receipt' ? 'Invoices settled' : 'Bills paid', render: r => { const s = r._settles as { id: string; no: string; kind: 'invoice' | 'bill' }[]; return s.length ? <span className="settles" data-testid={`settles-${r.no}`}>{s.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: x.kind, id: x.id }) }}>{x.no}</button></span>)}</span> : <span className="muted small">{tr(kind === 'receipt' ? 'Not matched to an invoice' : 'Not matched to a bill')}</span> } },
-    { key: 'bank', label: 'Paid via' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]
+    { key: 'bank', label: 'Paid via' }, { key: 'amount', label: 'Amount', type: 'aed', total: true },
+    // review 11 Dec: the part of a receipt kept as a customer advance (more than the invoices matched); blank when none
+    ...(kind === 'receipt' ? [{ key: 'toAdvance', label: 'To advance', type: 'aed', total: true, render: r => (r.toAdvance as number) > 0 ? <span data-testid={`to-advance-${r.no}`}>{fmtAED(r.toAdvance as number)}</span> : '' } as Col] : [])]
   const g = useGridControls(rows, payCols, { title: kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments' })
   return (
     <div>
@@ -456,14 +459,22 @@ export function BankCash() {
   const started = rec.statementBalance !== 0 || cleared.size > 0 || outstanding === 0
   const shown = (show === 'all' ? lines : open).slice().reverse()
   const editable = can('finance', 'post')
+  // every bank and cash account below zero, named with its balance (UAT 11 Dec: 1110 at minus 336.03 with no warning)
+  const balOf = (code: string) => bankLines(entries, code).reduce((s, l) => s + l.debit - l.credit, 0)
+  const overdrawn = overdrawnAccounts(banks, balOf)
   useEffect(() => { takeFocus() }, [])
   return (
     <div>
       <PageHeader title="Bank & Cash" subtitle={<span className="muted">Book balances and a simple statement reconciliation: tick the items that appear on the bank statement.</span>} actions={<Btn onClick={() => navigate({ module: 'finance', page: 'bank-rules' })} data-testid="bank-rules-link">Bank rules ({(idx.data.bankRules ?? []).filter(r => r.active).length})</Btn>} />
+      {overdrawn.length > 0 && <div className="banner warn bank-overdrawn" role="alert" data-testid="bank-overdrawn">
+        <AlertTriangle size={16} aria-hidden /> <span><b>{overdrawn.length === 1 ? tr('A bank or cash account is below zero') : `${overdrawn.length} ${tr('bank and cash accounts are below zero')}`}:</b>{' '}
+          {overdrawn.map((a, i) => <span key={a.code}>{i > 0 && ', '}<button type="button" className="link" onClick={() => setAccount(a.code)} data-testid={`bank-overdrawn-${a.code}`}>{a.code} {a.name}</button> <b>{fmtAED(a.balance)}</b></span>)}.
+          {' '}{tr('Money has gone out that the books do not show coming in: record the missing receipt or transfer, or check the overdraft with the bank.')}</span>
+      </div>}
       <div className="bank-cards">
         {banks.map(b => {
-          const bal = lines && bankLines(entries, b.code).reduce((s, l) => s + l.debit - l.credit, 0)
-          return <button key={b.code} className={cx('bank-card', account === b.code && 'on')} onClick={() => setAccount(b.code)} data-testid={`bank-${b.code}`}><Landmark size={18} /><span><small>{b.code} · {b.name}</small><b>{fmtAED(bal)}</b></span></button>
+          const bal = lines && balOf(b.code)
+          return <button key={b.code} className={cx('bank-card', account === b.code && 'on', round2(bal) < 0 && 'is-neg')} onClick={() => setAccount(b.code)} data-testid={`bank-${b.code}`}><Landmark size={18} /><span><small>{b.code} · {b.name}</small><b>{fmtAED(bal)}</b>{round2(bal) < 0 && <small className="bank-neg-tag">{tr('Below zero')}</small>}</span></button>
         })}
       </div>
       <Section title="Reconciliation" className="rec-card">

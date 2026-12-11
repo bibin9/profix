@@ -19,7 +19,7 @@ import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
 import { DEFAULT_UNITS } from './units'
 import type { JournalEntry, SourceKind } from './accounting'
-import { currencyCode } from './util'
+import { currencyCode, round2 } from './util'
 
 /** Built for the server (VITE_SERVER=1): the GitHub Pages demo build never sets it, so the demo is unchanged. */
 export const SERVER = import.meta.env?.VITE_SERVER === '1'
@@ -164,7 +164,7 @@ interface SReportInv { termsId?: string | null; currency?: string | null; fxRate
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
 interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string }[] }
 interface SDeal { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
-interface SReceipt { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
+interface SReceipt { advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSO { approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
@@ -405,7 +405,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // purchase returns with their debit notes
   d.purchaseReturns = (await early.preturns).map(mapPReturn)
   d.payments = [
-    ...rcpts.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'receipt', partyId: r.customerId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.invoiceId, amount: n(a.amount) })), ...payFx(r) })),
+    ...rcpts.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'receipt', partyId: r.customerId, bankAccount: r.bankAccount, amount: n(r.amount), ...(r.advance != null ? { advance: n(r.advance) } : {}), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.invoiceId, amount: n(a.amount) })), ...payFx(r) })),
     ...spays.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'supplier', partyId: r.supplierId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.billId, amount: n(a.amount) })), ...payFx(r) })),
   ]
   // invoices whose goods have not gone out yet (raised with goods to follow): the delivery note is their next step
@@ -823,12 +823,15 @@ export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Re
 
 /* ---------------- stock transfers ---------------- */
 export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
-  lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string }[] }
+  lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string }[] }
 const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received' }
 function mapTransfer(t: STransfer): Transfer {
   const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received) }))
   const at = (x?: string | null) => (x ? String(x).slice(0, 10) : t.date)
-  return { id: t.id, no: t.docNo, date: String(t.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, status: TR_STATUS[t.status] ?? 'Draft', note: t.notes ?? '', lines, ...procOf(t), ...(t.actions ? { actions: t.actions } : {}), ...(t.fromName ? { fromName: t.fromName } : {}), ...(t.toName ? { toName: t.toName } : {}),
+  // what the dispatch and receipts posted, to the fils (the panel's value card shows these, not today's average cost)
+  const posted = (t.lines ?? []).some(l => l.sentValue != null)
+    ? { value: { sent: round2((t.lines ?? []).reduce((s, l) => s + n(l.sentValue ?? 0), 0)), received: round2((t.lines ?? []).reduce((s, l) => s + n(l.receivedValue ?? 0), 0)) } } : {}
+  return { id: t.id, no: t.docNo, date: String(t.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, status: TR_STATUS[t.status] ?? 'Draft', note: t.notes ?? '', lines, ...posted, ...procOf(t), ...(t.actions ? { actions: t.actions } : {}), ...(t.fromName ? { fromName: t.fromName } : {}), ...(t.toName ? { toName: t.toName } : {}),
     ...(t.status !== 'draft' ? { dispatch: { id: `${t.id}-d`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.map(l => ({ sku: l.sku, qty: l.qty })) } as Transfer['dispatch'] } : {}),
     receipts: lines.some(l => l.received > 0) ? [{ id: `${t.id}-r`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.filter(l => l.received > 0).map(l => ({ sku: l.sku, qty: l.received })) } as Transfer['receipts'][number]] : [] }
 }
@@ -1174,7 +1177,7 @@ export const intercoChargeOnServer = (b: { toCompanyId: string; date?: string; m
 export const intercoNetOnServer = (b: { companyId: string; date?: string; amount?: string }) => api<{ docNo: string; amount: string; message: string }>('POST', '/interco/net', b)
 
 /** The VAT 201 return from the server's posted invoices, credit notes and bills, with the ledger check. */
-export interface SVatReturn { box1: { emirate: string; name: string; amount: string; vat: string }[]; box3: { amount: string; vat: string }; box4: { amount: string }; box5: { amount: string }; box6: { amount: string; vat: string }
+export interface SVatReturn { box1: { emirate: string; name: string; amount: string; vat: string; branches?: { id: string; name: string; amount: string; vat: string }[] }[]; box3: { amount: string; vat: string }; box4: { amount: string }; box5: { amount: string }; box6: { amount: string; vat: string }
   box8: { amount: string; vat: string }; box9: { amount: string; vat: string }; box10: { amount: string; vat: string }; box11: { amount: string; vat: string }; box14: string; ledger: { agrees: boolean }; warnings: string[] }
 export const vatReturnOnServer = (from: string, to: string) => api<SVatReturn>('GET', `/reports/vat-return?from=${from}&to=${to}`)
 
