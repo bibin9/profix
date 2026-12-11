@@ -661,7 +661,7 @@ test('sign-in screen with demo roles, guided tour and sign out', async ({ page }
   await expect(page.getByTestId('tour')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Company Insights' })).toBeVisible()
   // tour is remembered; sign out returns to the login screen
-  await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out').click()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click()
   await expect(page.getByTestId('login')).toBeVisible()
   await page.getByTestId('login-finance').click()
   await expect(page.getByTestId('tour')).toHaveCount(0)
