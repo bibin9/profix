@@ -17,7 +17,7 @@ import { CountUp, parseShown } from '../lib/motion'
 import { marginMeaningful } from './mis/fmt'
 import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
-import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, fmtRange, today } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAEDShort, fmtQty, fmtRange, lowerWords, today } from '../lib/util'
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
 import { inventory, pipeline, receivables } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
@@ -85,7 +85,8 @@ const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minu
 
 /** The look of a headline card: the first cards are solid teal, violet and blue; the rest are light with a coloured edge. */
 type CardTheme = 'teal' | 'violet' | 'blue' | 'navy' | 'amber'
-const RICH: CardTheme[] = ['blue', 'teal', 'violet']
+// one solid headline tile per page, in the brand colour; the rest are white cards (UX review 11 Dec, D1)
+const RICH: CardTheme[] = ['teal']
 interface Card { key: string; label: string; value: string; sub: string; basis: string; icon: ReactNode; tone: Tone; alert?: boolean; delta?: ReactNode; spark?: number[]; onClick?: () => void }
 function KpiCard({ c, theme, rich }: { c: Card; theme: CardTheme; rich: boolean }) {
   // colour by meaning (UX review 11 Dec, problem 4): a negative figure is red and a zero grey, whatever the card's colour
@@ -310,7 +311,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
           </div>
         </div>
         <div className="hd-actions">
-          {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {tr(x!.create!.label ?? `New ${x!.label}`)}</button>)}
+          {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {x!.create!.label ? tr(x!.create!.label) : `${tr('New')} ${lowerWords(tr(x!.label))}`}</button>)}
           {!editing && <button type="button" className="hd-customize" onClick={startEdit} data-testid="home-customize"><SlidersHorizontal size={15} aria-hidden /> {tr('Customize home')}</button>}
         </div>
       </header>
@@ -329,7 +330,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
       {board.length > 0 && <section aria-labelledby="home-kpi-h" className="home-sec">
         <div className="hd-sec-head"><h2 id="home-kpi-h" className="home-h">{tr('At a glance')}</h2>
           {sel && <span className="hd-note" data-testid="home-kpi-note">{tr('These cards show the whole period and scope; the selection filters the charts below.')}</span>}</div>
-        <div className={`kpis home-kpis hd-kpis ${kpiCols}`} data-testid="home-kpis" ref={kpiRef}>{board.map((x, i) => <Fragment key={x.c.key}><KpiCard c={x.c} rich={i < 3} theme={(x.cfg.theme && x.cfg.theme !== 'auto' ? x.cfg.theme : i < 3 ? RICH[i] : x.c.tone === 'red' || x.c.tone === 'amber' ? 'amber' : x.c.tone === 'navy' ? 'navy' : x.c.tone === 'green' ? 'teal' : 'blue') as CardTheme} /></Fragment>)}</div>
+        <div className={`kpis home-kpis hd-kpis ${kpiCols}`} data-testid="home-kpis" ref={kpiRef}>{board.map((x, i) => <Fragment key={x.c.key}><KpiCard c={x.c} rich={i < RICH.length} theme={(x.cfg.theme && x.cfg.theme !== 'auto' ? x.cfg.theme : i < RICH.length ? RICH[i] : x.c.tone === 'red' || x.c.tone === 'amber' ? 'amber' : x.c.tone === 'navy' ? 'navy' : x.c.tone === 'green' ? 'teal' : 'blue') as CardTheme} /></Fragment>)}</div>
       </section>}
 
       {(anyWidget || editing) && <section aria-labelledby="home-an-h" className="home-sec">

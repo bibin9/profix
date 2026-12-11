@@ -65,17 +65,22 @@ import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
 
-function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice }: {
+function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
   tabs?: { value: string; set: (v: string) => void; options: string[] }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
   /** A note between the tools and the table, e.g. the item data checks. */
   notice?: React.ReactNode
+  /** The screen's longer explanation, behind the info button beside the title (UX review 11 Dec, D7). */
+  info?: React.ReactNode
+  /** A short strip of figures above the list (UX review 11 Dec, D8). */
+  summary?: React.ReactNode
 }) {
   const g = useGridControls(rows, cols, { title, search })
   const lc = useListColumns(g.id, cols, rows)
   return (
     <div>
-      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={actions} />
+      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={actions} info={info} />
+      {summary}
       <div className="toolbar slim">
         {g.searchBox}
         {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{o}</button>)}</div>}
@@ -155,17 +160,17 @@ function StockByLocation() {
   const q = (i: Item, n: number) => (packs && i.uoms?.length ? compound(i, n) : fmtQty(n))
   return (
     <div>
-      <PageHeader title="Stock by Location" subtitle={<><ScopeBadge /> <span className="muted">Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Red cells are below reorder level.</span></>}
+      <PageHeader title="Stock by Location" subtitle={<ScopeBadge />} info={t('Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Cells with a warning sign are below reorder level.')}
         actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> Show in cartons and boxes</label>} />
       {!whs.length ? <EmptyState title="No warehouses in this branch">Add one under Branches.</EmptyState> : (
-        <div className="card table-card"><div className="table-wrap" tabIndex={0} role="region" aria-label="Stock by location"><table className="dt matrix">
+        <div className="card table-card stock-matrix"><div className="table-wrap" tabIndex={0} role="region" aria-label="Stock by location"><table className="dt matrix">
           <thead><tr><th>SKU</th><th>Item</th>{whs.map(w => <th key={w.id} className="num">{w.name.replace(' Warehouse', '')}</th>)}<th className="num">Total</th></tr></thead>
           <tbody>{idx.data.items.map(i => {
             const vals = whs.map(w => ({ w, q: idx.balance.get(key(i.sku, w.id)) ?? 0, a: (idx.balance.get(key(i.sku, w.id)) ?? 0) - (idx.reserved.get(key(i.sku, w.id)) ?? 0) }))
-            return <tr key={i.sku} className="clickable" onClick={() => openDrawer({ kind: 'item', sku: i.sku })}><td><b>{i.sku}</b></td><td>{i.name}</td>
-              {vals.map(v => <td key={v.w.id} className={cx('num', stocked.has(key(i.sku, v.w.id)) && v.a < i.reorderLevel && 'cell-low')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && v.q !== v.a ? `On hand ${fmtQty(v.q)}, reserved ${fmtQty(v.q - v.a)}, available ${fmtQty(v.a)}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{q(i, v.q)} on hand</div>}</> : <span className="muted">—</span>}</td>)}
+            return <tr key={i.sku} className="clickable" onClick={() => openDrawer({ kind: 'item', sku: i.sku })}><td className="sbl-sku"><b>{i.sku}</b></td><td className="sbl-name">{i.name}</td>
+              {vals.map(v => <td key={v.w.id} className={cx('num sbl-wh', !stocked.has(key(i.sku, v.w.id)) && 'sbl-none', stocked.has(key(i.sku, v.w.id)) && v.a < i.reorderLevel && 'cell-low')} data-wh={v.w.name.replace(' Warehouse', '')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && v.q !== v.a ? `On hand ${fmtQty(v.q)}, reserved ${fmtQty(v.q - v.a)}, available ${fmtQty(v.a)}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{q(i, v.q)} on hand</div>}</> : <span className="muted">—</span>}</td>)}
               {(() => { const onHand = vals.reduce((s, v) => s + v.q, 0), avail = vals.reduce((s, v) => s + v.a, 0)
-                return <td className="num" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{q(i, onHand)} on hand</div>}</td> })()}</tr>
+                return <td className="num sbl-total" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{q(i, onHand)} on hand</div>}</td> })()}</tr>
           })}</tbody></table></div></div>
       )}
     </div>
@@ -196,12 +201,22 @@ function PurchaseOrders() {
     value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.cancelled ? 0 : p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
     overdue: !p.cancelled && p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
   }))
-  return <ListPage title="Purchase Orders" sub={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
+  // a short summary above the list (UX review 11 Dec, D8): what is still to come, what is late, what was ordered this month
+  const live = idx.data.pos.filter(p => scope.has(p.wh) && !p.cancelled)
+  const openValue = live.reduce((s, p) => s + p.lines.reduce((x, l) => x + (l.qty - l.received) * l.cost, 0), 0)
+  const late = live.filter(p => p.status !== 'Received' && p.expected < today()).length
+  const month = today().slice(0, 7), spend = live.filter(p => p.date.startsWith(month)).reduce((s, p) => s + p.lines.reduce((x, l) => x + l.qty * l.cost, 0), 0)
+  const summary = <div className="sum-strip" data-testid="po-summary">
+    <div className={openValue ? '' : 'tone-zero'}><span>{t('Still to receive')}</span><b data-testid="po-sum-open">{fmtAED(openValue)}</b><small>{t('on open orders')}</small></div>
+    <div className={late ? 'tone-red' : 'tone-zero'}><span>{t('Late deliveries')}</span><b data-testid="po-sum-late">{late}</b><small>{t('past the expected date')}</small></div>
+    <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small></div>
+  </div>
+  return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), 'Open', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
-    cols={[{ key: 'no', label: 'PO' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Deliver to' },
-      { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'remaining', label: 'Remaining value', type: 'aed', total: true },
-      { key: 'status', label: 'Status', render: r => <>{<StatusBadge status={r.status} />} {r.overdue > 0 && <StatusBadge status="Overdue" />}</> }]} />
+    cols={[{ key: 'no', label: 'PO', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier', card: 'party' }, { key: 'wh', label: 'Deliver to' },
+      { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'remaining', label: 'Remaining value', type: 'aed', total: true },
+      { key: 'status', label: 'Status', card: 'status', render: r => <>{<StatusBadge status={r.status} />} {r.overdue > 0 && <StatusBadge status="Overdue" />}</> }]} />
 }
 function GoodsReceipts() {
   const { idx, openDrawer, server } = useApp()

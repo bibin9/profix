@@ -1,0 +1,135 @@
+/* PROfix design system (UX review 11 Dec, design points D1 to D16: "make it same").
+   One place for the colours, type sizes, spacing, cards and buttons that Home and every module page share.
+
+   Direction: calm white cards everywhere, with ONE solid headline tile per page (the first figure), in the brand colour.
+   Every colour has one job:
+     --action   the main button on a screen (the theme's primary colour: violet in Daylight, teal in Navy & Teal)
+     --select   links, the chosen tab, a chosen row or chip, focus (the theme's accent, teal)
+     --green / --amber / --red   status only: money in or done, needs attention, loss or overdue; grey is zero
+   Navy is the app's frame only (menu bar, sidebar, Home's greeting band), never a button or a tab. */
+
+:root {
+  --action: var(--primary, var(--teal)); --action-2: var(--primary-2, var(--teal-2)); --on-action: var(--on-primary, #fff);
+  --select: var(--teal); --select-2: var(--teal-2); --select-soft: var(--teal-soft); --select-line: var(--teal-line); --on-select: var(--on-accent, #fff);
+  /* 8-pixel spacing grid */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  /* three sizes on a dashboard: the number, the label, the context line */
+  --fs-num: 1.75em; --fs-label: .92em; --fs-note: .84em;
+  --zero: #5b6678;
+}
+html.dark { --zero: #a9b6ca; }
+
+/* ---------- type: tabular figures wherever numbers line up ---------- */
+.num, .dt td.num, .dt th.num, .kpi-value, .hk-value, .dt tfoot td { font-variant-numeric: tabular-nums; }
+
+/* ---------- D2: one job per colour ---------- */
+.btn-primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.btn-primary:hover:not(:disabled) { background: var(--action-2); border-color: var(--action-2); }
+/* the chosen filter tab is the selection colour, not near-black navy */
+.seg button.on { background: var(--select); color: var(--on-select); }
+.seg-btn.on { color: var(--select-2); box-shadow: 0 1px 2px rgba(16, 24, 40, .10), inset 0 -2px 0 var(--select); }
+html.dark .seg-btn.on { color: var(--text); }
+
+/* ---------- D1: one card. White, thin line, a 3px top edge in its colour, tinted icon ---------- */
+.kpis { gap: var(--sp-4); grid-auto-rows: 1fr; }
+.kpi:not(.kpi-rich) { border-top: 3px solid var(--tone); padding: var(--sp-4); }
+.kpi-label { font-size: var(--fs-label); }
+.kpi-value { font-size: var(--fs-num); }
+.kpi-sub { font-size: var(--fs-note); }
+/* colour by meaning on every page, not only Home: a negative figure is red, a zero grey */
+.kpi.kpi-is-loss:not(.kpi-rich) .kpi-value { color: var(--red); }
+.kpi.kpi-is-zero:not(.kpi-rich) .kpi-value { color: var(--zero); }
+
+/* the one headline tile: the first figure of the first row of figures on a page, unless that figure is a warning */
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber) {
+  --hl: var(--teal);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--hl) 86%, #fff) 0%, var(--hl) 45%, color-mix(in srgb, var(--hl) 80%, #000) 100%);
+  border-color: transparent; border-top-color: transparent; color: var(--on-select);
+  box-shadow: 0 2px 4px rgba(17, 27, 50, .12), 0 10px 22px -8px color-mix(in srgb, var(--hl) 60%, transparent);
+}
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber).kpi-is-loss { --hl: #b42318; color: #fff; }
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber).kpi-is-zero { --hl: #5b6678; color: #fff; }
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber) :is(.kpi-label, .kpi-value, .kpi-sub) { color: inherit; }
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber) .kpi-sub { opacity: .9; }
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber) .kpi-icon { background: rgba(255, 255, 255, .18); color: inherit; }
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber) .delta { background: rgba(255, 255, 255, .16); color: inherit; }
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber) .spark-line { stroke: currentColor; }
+.page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber) .spark-area { fill: currentColor; opacity: .18; }
+
+/* ---------- a tidy figure grid: 4 a row on a computer, 2 on a tablet, 1 on a phone; every card the same height ---------- */
+.kpis:has(> :nth-child(8):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) {
+  .kpis:not(.kpis-1):not(.kpis-2):not(.kpis-3) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  html .app .kpis, html .app.mobile-layout .kpis { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+/* ---------- D6: low stock shows a warning sign and a light red cell, not red text alone ---------- */
+.cell-low { background: var(--red-soft); }
+.cell-low::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-inline-end: 4px; vertical-align: -1px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media print { .cell-low::before { display: none; } }
+
+/* ---------- D7: a page's explainer sits behind a small info button, so the data starts higher ---------- */
+.page-info-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--card); color: var(--select-2); cursor: pointer; vertical-align: 2px; margin-inline-start: 8px; padding: 0; }
+.page-info-btn[aria-expanded='true'] { background: var(--select-soft); border-color: var(--select-line); }
+.page-info-text { margin-top: var(--sp-2); max-width: 72ch; background: var(--select-soft); border: 1px solid var(--select-line); color: var(--text-2); border-radius: 10px; padding: var(--sp-2) var(--sp-3); font-size: .9em; }
+.page-title-row { display: flex; align-items: center; gap: var(--sp-2); }
+.page-title-row .page-info-btn { margin-inline-start: 0; vertical-align: baseline; flex: none; }
+
+/* ---------- D8: a short summary strip above short lists ---------- */
+.sum-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-3); }
+.sum-strip > div { background: var(--card); border: 1px solid var(--line-2); border-top: 3px solid var(--tone, var(--select)); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); }
+.sum-strip span { color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
+.sum-strip b { font-size: 1.3em; font-variant-numeric: tabular-nums; }
+.sum-strip small { color: var(--muted); font-size: var(--fs-note); }
+.sum-strip .tone-red { --tone: var(--red); } .sum-strip .tone-red b { color: var(--red); }
+.sum-strip .tone-zero b { color: var(--zero); }
+
+/* ---------- D9: empty tables get a small picture and their one line, centred ---------- */
+.dt .empty-cell { padding: 36px 12px !important; }
+.dt .empty-cell::before { content: ''; display: block; width: 64px; height: 50px; margin: 0 auto 12px; border-radius: 12px;
+  background: linear-gradient(var(--select-line), var(--select-line)) 14px 14px / 36px 5px no-repeat, linear-gradient(var(--line-strong), var(--line-strong)) 14px 24px / 26px 5px no-repeat,
+    linear-gradient(var(--select-line), var(--select-line)) 14px 34px / 32px 5px no-repeat, linear-gradient(160deg, var(--select-soft), var(--surface-3));
+  box-shadow: 6px 6px 0 -2px var(--surface-3); }
+
+/* ---------- status chips: one shape everywhere ---------- */
+.badge, .pill { border-radius: 999px; font-weight: 600; }
+
+/* ---------- D13: purchase order rows as compact cards on a phone (title, supplier, amount and status) use the
+   same card layout as invoices (Fix 12); D14: Stock by Location becomes one card per item ---------- */
+@media (max-width: 600px) {
+  .stock-matrix .table-wrap { overflow: visible; }
+  .stock-matrix table.matrix, .stock-matrix table.matrix tbody { display: block; }
+  .stock-matrix table.matrix thead { display: none; }
+  .stock-matrix table.matrix tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line-2); }
+  .stock-matrix table.matrix td { display: block; border: 0; padding: 0; white-space: normal; }
+  .stock-matrix table.matrix td.sbl-sku { grid-column: 1; grid-row: 1; }
+  .stock-matrix table.matrix td.sbl-name { grid-column: 1; grid-row: 2; color: var(--text-2); }
+  .stock-matrix table.matrix td.sbl-total { grid-column: 2; grid-row: 1 / span 2; text-align: end; font-size: 1.25em; align-self: center; }
+  .stock-matrix table.matrix td.sbl-wh { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; font-size: .9em; padding: 3px 0 0; text-align: end; }
+  .stock-matrix table.matrix td.sbl-wh::after { content: attr(data-wh); order: -1; margin-inline-end: auto; color: var(--muted); text-align: start; font-weight: 400; }
+  .stock-matrix table.matrix td.sbl-wh.sbl-none { display: none; }
+  .stock-matrix table.matrix td.sbl-wh.cell-low { border-radius: 6px; padding: 3px 6px 0; }
+}
+
+/* ---------- D15 and D16: the phone's top bar. The full PROfix name, and the branch and search share one row ---------- */
+.mob-logo .wordmark { color: var(--navy); }
+html.dark .mob-logo .wordmark { color: var(--text); }
+@media (max-width: 760px) {
+  .mobile-layout .ctx { order: 4; width: auto; flex: 0 1 42%; }
+  .mobile-layout .ctx-sel > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .mobile-layout .search { order: 4; flex: 1 1 52%; width: auto; }
+  .mobile-layout .topbar { row-gap: 6px; padding-block: 6px; }
+}
+@media (max-width: 380px) {
+  .mobile-layout .ctx, .mobile-layout .search { flex-basis: 100%; }
+}
+
+/* MIS and profitability figure rows follow the same grid as the other card rows: four across, two on a tablet, one on a
+   phone, every card the same height (design review 11 Dec, D2) */
+.mis-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; gap: var(--sp-4); }
+@media (max-width: 1100px) { .mis-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { html .mis-metrics { grid-template-columns: 1fr; gap: var(--sp-2); } }
