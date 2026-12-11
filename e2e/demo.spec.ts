@@ -19,6 +19,8 @@ async function menu(page: Page, group: string, item: string) {
   await page.locator('nav.topnav .tn-btn', { hasText: group }).click()
   const it = page.getByRole('menuitem', { name: item, exact: true })
   if (!(await it.isVisible())) for (const m of await page.locator('.tn-menu [data-testid^="more-"]').all()) if ((await m.getAttribute('aria-expanded')) !== 'true') await m.click()
+  // the Reports menu shows one area at a time (UAT review 11 Dec): open each area until the entry shows
+  if (!(await it.isVisible())) for (const a of await page.locator('.tn-menu [data-testid^="rarea-"]').all()) { await a.click(); if (await it.isVisible()) break }
   await it.click()
 }
 // Most tests start signed in; the sign-in tests start at the login screen.
@@ -113,7 +115,7 @@ test('three-minute client demo: LED-12 low stock to resolved transfer', async ({
   await expect(page.getByRole('button', { name: 'LED-12', exact: true })).toHaveCount(0)
 
   // Step 5: Sharjah movement ledger saved as "Sharjah Operations" and exported
-  await menu(page, 'Reports', 'Inventory reports')
+  await menu(page, 'Reports', 'All stock reports')
   await page.getByTestId('rg-open-Stock Ledger').click()
   await expect(page.locator('.chip', { hasText: 'Branch: Sharjah' })).toBeVisible()
   await page.getByRole('button', { name: 'Save view' }).click()
@@ -196,7 +198,7 @@ test('report drilldowns, chart filtering and filter context', async ({ page }) =
   await page.getByRole('dialog', { name: 'Choose columns' }).getByLabel('Barcode').check()
   await expect(page.locator('th', { hasText: 'Barcode' })).toBeVisible()
   // ledger row opens its source document
-  await menu(page, 'Reports', 'Inventory reports')
+  await menu(page, 'Reports', 'All stock reports')
   await page.getByTestId('rg-open-Stock Ledger').click()
   await page.locator('.table-card table.dt tbody tr').first().click()
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -1809,7 +1811,7 @@ test('AI highlights: badge in the menu, highlights strip on home jumps to each f
   await expect(page).toHaveURL(/finance\/bank/)
   await expect(page.locator('#ai-bank')).toBeInViewport()
   await page.getByTestId('topnav-insights').click()
-  await page.getByTestId('more-reports').click()
+  await page.getByTestId('rarea-overview').click()
   await expect(page.locator('.tn-menu').getByRole('menuitem', { name: /PROfix Assist/ }).locator('.ai-badge')).toBeVisible()
   await shot(page, `155-ai-badge-menu-${info.project.name}`)
   await page.keyboard.press('Escape')
@@ -1870,11 +1872,12 @@ test('new quotation from the Quotations page: from an open enquiry, or a direct 
 test('small company menus: rarely used screens fold under More, Starter leaves out advanced screens', async ({ page }, info) => {
   await setup(page, { edition: 'starter' })
   await page.getByTestId('topnav-insights').click()
+  // Reports by area (UAT review 11 Dec): Stock lists its main reports, then More in this area and its page of every stock report
+  await page.getByTestId('rarea-stock').click()
   await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Stock on Hand & Valuation', exact: true })).toBeVisible()
   await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Stock Ageing', exact: true })).toHaveCount(0)
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Inventory reports', exact: true })).toHaveCount(0)
-  await page.getByTestId('more-reports').click()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Inventory reports', exact: true })).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'All stock reports', exact: true })).toBeVisible()
+  await expect(page.getByTestId('rmore-stock')).toBeVisible()
   await shot(page, `162-menu-more-${info.project.name}`)
   await page.keyboard.press('Escape')
   await page.goto('/#/reports/insights')

@@ -29,9 +29,11 @@ test('Finance: opens Financial Statements from the Reports menu and moves betwee
   await signIn(page, 'arjun')
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.endsWith('qanat.fsTab')) localStorage.removeItem(k) })
   await page.getByTestId('topnav-insights').click()
-  await expect(page.getByTestId('raside-financial-statements')).toBeVisible()
+  // Reports › Finance and VAT (UAT review 11 Dec): Financial Statements is the area's first report
+  await page.getByTestId('rarea-finance').click()
+  await expect(page.getByTestId('pnav-finance-financial-statements')).toBeVisible()
   await shot(page, 'fs-01-reports-menu-finance')
-  await page.getByTestId('raside-financial-statements').click()
+  await page.getByTestId('pnav-finance-financial-statements').click()
   await expect(page).toHaveURL(/#\/finance\/financial-statements/)
   expect(await tabIds(page)).toEqual(TABS)
   // the first tab is the Trial Balance, with the same totals as the server
@@ -136,8 +138,9 @@ test('Branch manager limited to Dubai: sees the statements for Dubai only', asyn
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible()
   await page.getByTestId('topnav-insights').click()
-  await expect(page.getByTestId('raside-financial-statements')).toBeVisible()
-  await page.getByTestId('raside-financial-statements').click()
+  await page.getByTestId('rarea-finance').click()
+  await expect(page.getByTestId('pnav-finance-financial-statements')).toBeVisible()
+  await page.getByTestId('pnav-finance-financial-statements').click()
   expect(await tabIds(page)).toEqual(TABS)
   await page.getByTestId('fs-tab-pnl').click()
   await expect(page.getByTestId('stmt-branch')).toContainText('Dubai')
@@ -148,7 +151,8 @@ test('Sales, Warehouse and HR: no Financial Statements in the menu, and the page
   for (const who of ['aisha', 'yousuf', 'mariam']) {
     await signIn(page, who)
     await page.getByTestId('topnav-insights').click()
-    await expect(page.getByTestId('raside-financial-statements')).toHaveCount(0)
+    // no Financial Statements in any area of the Reports menu
+    for (const a of await page.locator('.tn-menu [data-testid^="rarea-"]').all()) { await a.click(); await expect(page.getByTestId('pnav-finance-financial-statements')).toHaveCount(0) }
     await page.keyboard.press('Escape')
     await page.goto('/#/finance/financial-statements')
     await expect(page.locator('main')).toContainText('No access')

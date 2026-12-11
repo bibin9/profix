@@ -677,6 +677,9 @@ test('users and roles on the server: the Owner adds a user from a popup who then
   // nothing is saved until Save on the row (second review, problem 25)
   expect((await apiGet<{ email: string; roleId: string }[]>(page, '/users')).find(x => x.email === om.email)!.roleId).toBe('sales')
   await page.getByTestId(`user-save-${om.id}`).click()
+  // Save asks first, naming the change (UAT review 11 Dec)
+  await expect(page.getByRole('alertdialog')).toContainText(`Change Omar Haddad ${tag}'s role from Sales to Warehouse Supervisor?`)
+  await page.getByTestId('user-confirm-save').click()
   await expect(page.locator('.toast').last()).toContainText('User saved')
   await expect(page.getByTestId(`user-save-${om.id}`)).toHaveCount(0)
   expect((await apiGet<{ email: string; roleId: string }[]>(page, '/users')).find(x => x.email === om.email)!.roleId).toBe('warehouse')
@@ -1508,8 +1511,11 @@ test('menus on the server: Transactions opens by area like Masters, each area li
   await page.getByTestId('tnav-approvals').click()
   await expect(page).toHaveURL(/#\/reports\/approvals/)
   await page.getByTestId('topnav-insights').click()
-  await page.getByTestId('more-reports').click()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Approvals', exact: true })).toHaveCount(0)
+  // the Reports menu shows one area at a time (UAT review 11 Dec): Approvals is in none of them
+  for (const a of await page.locator('.tn-menu [data-testid^="rarea-"]').all()) {
+    await a.click()
+    await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Approvals', exact: true })).toHaveCount(0)
+  }
   await shot(page, 'srv-72-reports-menu-no-approvals')
 })
 
