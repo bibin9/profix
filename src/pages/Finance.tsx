@@ -404,7 +404,8 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
       <PageHeader title={kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments'} subtitle={<span className="muted">{kind === 'receipt' ? 'Money received against customer invoices. Record a receipt over one or several invoices with New receipt.' : 'Payments to suppliers, allocated to their oldest open bills first.'}</span>}
         actions={kind === 'supplier' ? <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })} data-testid="pay-new">Pay supplier</Btn> : <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-new">New receipt</Btn>} />
       <div className="toolbar slim">{g.searchBox}{g.dateBox}<span className="chips-count">{g.count} {kind === 'receipt' ? 'receipts' : 'payments'}</span><DensityToggle /></div>
-      <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={payCols} />{g.pager}</div>
+      <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={payCols}
+        empty={kind === 'receipt' && !rows.length ? <EmptyState art="receipt" title="No customer receipts yet" action={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-first">Record the first receipt</Btn>}>{tr('When a customer pays, record the money here and match it to their invoices.')}</EmptyState> : undefined} />{g.pager}</div>
     </div>
   )
 }

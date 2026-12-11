@@ -29,7 +29,7 @@ export function Wordmark({ height = 26, className }: { height?: number; classNam
   )
 }
 
-export type ArtName = 'empty' | 'lock' | 'search' | 'welcome' | 'warehouse' | 'bell'
+export type ArtName = 'empty' | 'lock' | 'search' | 'welcome' | 'warehouse' | 'bell' | 'enquiry' | 'quote' | 'receipt' | 'payroll' | 'tasks'
 
 /** Small original illustrations drawn with theme colours, so they follow the theme and dark mode. */
 export function Art({ name, size = 132 }: { name: ArtName; size?: number }) {
@@ -65,6 +65,39 @@ export function Art({ name, size = 132 }: { name: ArtName; size?: number }) {
         <rect x="34" y="78" width="8" height="12" rx="2" className="art-accent" /><rect x="46" y="72" width="8" height="18" rx="2" className="art-accent" /><rect x="58" y="82" width="8" height="8" rx="2" className="art-accent" /><rect x="70" y="68" width="8" height="22" rx="2" className="art-dark" />
         <path d="M88 86c8-10 16-10 24 0s16 10 22 0" className="art-stroke" strokeWidth="4" fill="none" strokeLinecap="round" />
         <circle cx="136" cy="18" r="6" className="art-accent" /><path d="M136 12v-4M142 18h4M136 24v4M130 18h-4" className="art-stroke" strokeWidth="2" strokeLinecap="round" />
+      </svg>)
+    /* 11 Dec request (graphics): empty lists show a picture of what will be there, as Payroll already does */
+    case 'enquiry': return (
+      <svg {...common}>{floor}
+        <path d="M30 30h78a10 10 0 0 1 10 10v34a10 10 0 0 1-10 10H62l-16 14V84H30a10 10 0 0 1-10-10V40a10 10 0 0 1 10-10z" className="art-card" />
+        <rect x="34" y="44" width="56" height="6" rx="3" className="art-line" /><rect x="34" y="58" width="40" height="6" rx="3" className="art-line" />
+        <circle cx="122" cy="34" r="16" className="art-accent" /><path d="M117 30a5 5 0 1 1 7 5c-2 1-2 2-2 4" className="art-white-stroke" strokeWidth="3" fill="none" strokeLinecap="round" /><circle cx="122" cy="43" r="2" className="art-white" />
+      </svg>)
+    case 'quote': return (
+      <svg {...common}>{floor}
+        <path d="M44 18h50l20 20v66H44z" className="art-card" /><path d="M94 18v20h20" className="art-soft" />
+        <rect x="54" y="48" width="40" height="6" rx="3" className="art-line" /><rect x="54" y="62" width="50" height="6" rx="3" className="art-line" /><rect x="54" y="76" width="30" height="6" rx="3" className="art-line" />
+        <path d="M100 74l20-6 10 10-6 20-20-4z" className="art-accent" /><circle cx="114" cy="80" r="3" className="art-white" />
+      </svg>)
+    case 'receipt': return (
+      <svg {...common}>{floor}
+        <path d="M46 16h56v86l-7-5-7 5-7-5-7 5-7-5-7 5-7-5-7 5z" className="art-card" />
+        <rect x="56" y="30" width="36" height="6" rx="3" className="art-line" /><rect x="56" y="44" width="28" height="6" rx="3" className="art-line" /><rect x="56" y="66" width="36" height="8" rx="4" className="art-accent" />
+        <circle cx="118" cy="86" r="15" className="art-accent" /><circle cx="118" cy="86" r="9" className="art-soft" /><circle cx="36" cy="40" r="4" className="art-soft" />
+      </svg>)
+    case 'payroll': return (
+      <svg {...common}>{floor}
+        <rect x="26" y="40" width="108" height="62" rx="10" className="art-dark" /><rect x="26" y="40" width="108" height="14" rx="7" className="art-accent" />
+        <rect x="96" y="64" width="38" height="22" rx="6" className="art-card" /><circle cx="108" cy="75" r="4" className="art-accent" />
+        <circle cx="56" cy="26" r="10" className="art-soft" /><path d="M40 44c2-9 8-13 16-13s14 4 16 13" className="art-soft" />
+      </svg>)
+    case 'tasks': return (
+      <svg {...common}>{floor}
+        <rect x="38" y="18" width="84" height="88" rx="10" className="art-card" /><rect x="64" y="12" width="32" height="12" rx="5" className="art-dark" />
+        <rect x="50" y="40" width="12" height="12" rx="3" className="art-accent" /><path d="M53 46l3 3 5-6" className="art-white-stroke" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+        <rect x="68" y="43" width="42" height="6" rx="3" className="art-line" />
+        <rect x="50" y="62" width="12" height="12" rx="3" className="art-soft" /><rect x="68" y="65" width="34" height="6" rx="3" className="art-line" />
+        <rect x="50" y="84" width="12" height="12" rx="3" className="art-soft" /><rect x="68" y="87" width="26" height="6" rx="3" className="art-line" />
       </svg>)
     case 'warehouse': return (
       <svg {...common}>{floor}

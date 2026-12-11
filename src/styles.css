@@ -689,7 +689,7 @@ html[dir="rtl"] .drawer.drawer-quick { animation-name: quick-pop; }
 .art-shadow { fill: var(--line-2); }
 .art-accent { fill: var(--teal); } .art-soft { fill: var(--teal-soft); stroke: var(--teal-line); stroke-width: 1.5; }
 .art-dark { fill: var(--navy-3); } .art-white { fill: #fff; } .art-line { fill: var(--line); }
-.art-stroke { stroke: var(--teal); } .art-accent-stroke { stroke: var(--teal-light); }
+.art-stroke { stroke: var(--teal); } .art-accent-stroke { stroke: var(--teal-light); } .art-white-stroke { stroke: #fff; }
 .art-glass { fill: var(--teal-soft); stroke: var(--teal); }
 .empty .art { margin-bottom: 4px; }
 .notif-empty { display: flex; flex-direction: column; align-items: center; padding: 14px 8px 4px; }

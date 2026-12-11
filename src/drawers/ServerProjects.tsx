@@ -1,4 +1,4 @@
-import { tStatus } from '../lib/i18n'
+import { t as tr, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -194,6 +194,7 @@ export function ServerTasksPage() {
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy || !nt.title.trim() || !nt.due} onClick={addNew} data-testid="nt-save">Add task</Btn><Btn variant="ghost" onClick={() => setNt(null)}>Cancel</Btn></div>
       </Section>}
+      {d && openProjects.length > 0 && !tasks.length && !nt && <div className="card" data-testid="tasks-empty"><EmptyState art="tasks" title="No tasks on open projects">{tr('Add the first task with New task. Each card moves from To do to In progress to Done as the work moves.')}</EmptyState></div>}
       <div className="kanban" data-testid="task-board">
         {cols.map(c => <div key={c} className="kanban-col"><h4>{c} <span className="muted">{tasks.filter(t => t.status === c).length}</span></h4>
           {tasks.filter(t => t.status === c).sort((a, b) => a.due.localeCompare(b.due)).map(t => {

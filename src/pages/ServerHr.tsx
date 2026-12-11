@@ -1,3 +1,4 @@
+import { t as tr } from '../lib/i18n'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Banknote, CalendarDays, Check, Download, FileText, IdCard, Pencil, Plus, RefreshCw, Trash2, UserMinus, Users, Wallet, X } from 'lucide-react'
@@ -10,7 +11,7 @@ import {
 } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge, FormCtl } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, FormCtl, EmptyState } from '../components/ui'
 import { History } from '../components/Approvals'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
@@ -391,7 +392,7 @@ export function ServerPayrollPage() {
         </div>
       </Section>}
       <div className="card table-card" data-testid="pr-list"><DataTable tools rows={(d?.rows ?? []).map(r => ({ _id: r.id, no: r.docNo, month: monthLabel(r.month), employees: r.employees, gross: n(r.gross), net: n(r.net), status: r.status, by: r.createdByName ?? '', ap: r.approvedByName ?? '' }))}
-        onRowClick={r => setOpen(String(r._id))} empty="No payroll yet."
+        onRowClick={r => setOpen(String(r._id))} empty={d ? <EmptyState art="payroll" title="No payroll yet">{tr('Run the first month from the button above. Finance then approves it and pays salaries through WPS.')}</EmptyState> : 'No payroll yet.'}
         cols={[{ key: 'no', label: 'Run' }, { key: 'month', label: 'Month' }, { key: 'employees', label: 'Employees', type: 'num' }, { key: 'gross', label: 'Gross', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' },
           { key: 'by', label: 'Prepared by' }, { key: 'ap', label: 'Approved by' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
       <HrNote />

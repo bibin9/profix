@@ -1,6 +1,20 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'No enquiries yet': 'لا توجد استفسارات بعد',
+  'When a customer asks for a price by phone, email, WhatsApp or in person, record it here and turn it into a quotation.': 'عندما يطلب عميل سعرًا بالهاتف أو البريد أو واتساب أو حضوريًا، سجّله هنا ثم حوّله إلى عرض سعر.',
+  'Record the first enquiry': 'سجّل أول استفسار',
+  'No quotations yet': 'لا توجد عروض أسعار بعد',
+  'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.': 'أرسل عرض سعر للعميل من استفسار أو مباشرة. العرض المقبول يصبح أمر البيع.',
+  'Make the first quotation': 'أنشئ أول عرض سعر',
+  'No customer receipts yet': 'لا توجد مقبوضات من العملاء بعد',
+  'When a customer pays, record the money here and match it to their invoices.': 'عندما يدفع العميل، سجّل المبلغ هنا واربطه بفواتيره.',
+  'Record the first receipt': 'سجّل أول مقبوض',
+  'No payroll yet': 'لا توجد رواتب بعد',
+  'Run the first month from the button above. Finance then approves it and pays salaries through WPS.': 'شغّل أول شهر من الزر أعلاه. ثم تعتمده المالية وتدفع الرواتب عبر نظام حماية الأجور.',
+  'No tasks on open projects': 'لا توجد مهام في المشاريع المفتوحة',
+  'Add the first task with New task. Each card moves from To do to In progress to Done as the work moves.': 'أضف أول مهمة من زر مهمة جديدة. تنتقل كل بطاقة من للتنفيذ إلى قيد التنفيذ ثم منجزة مع تقدم العمل.',
+  'Open a project first, then add its tasks here.': 'افتح مشروعًا أولًا، ثم أضف مهامه هنا.',
   'Sales by customer': 'المبيعات حسب العميل',
   'Invoiced, before VAT, last 6 months': 'مفوترة، قبل الضريبة، آخر 6 أشهر',
   'Ordered by supplier': 'الطلبات حسب المورد',
