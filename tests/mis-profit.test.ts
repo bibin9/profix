@@ -99,9 +99,9 @@ test('concentration and what-if', () => {
   assert.equal(whatIf({ costedNet: 0, cost: 0 }, { pricePct: 0, costPct: 0, discountPct: 0, volumePct: 0 }).margin, null)
 })
 
-test('the report library lists every existing report, in the eight categories, and its new pages are real screens', () => {
+test('the report library lists every existing report, in the seven areas, and its new pages are real screens', () => {
   const e = hubEntries()
-  assert.equal(CATEGORIES.length, 8)
+  assert.equal(CATEGORIES.length, 7)
   for (const c of CATEGORIES) assert.ok(e.some(x => x.cat === c.id), c.id)
   const pages = new Set(MODULES.flatMap(m => m.pages.map(p => `${m.id}:${p.id}`)))
   for (const x of e) if ('page' in x.target) assert.ok(pages.has(`${x.target.page[0]}:${x.target.page[1]}`), `${x.name} → ${x.target.page.join('/')}`)

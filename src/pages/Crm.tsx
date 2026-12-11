@@ -15,6 +15,7 @@ import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtDate, today, fmtRange } from '../lib/util'
+import { useStartTab } from '../lib/startTab'
 
 /** CRM › Contacts: the people at each customer and supplier. */
 export function ContactsPage() {
@@ -152,16 +153,19 @@ export function CampaignsPage() {
 }
 
 /* =================== Leads =================== */
+const LEAD_TABS = ['Open', 'New', 'Contacted', 'Qualified', 'Converted', 'Unqualified', 'All'] as const
 export function LeadsPage() {
   const { idx, openDrawer } = useApp()
   const d = idx.data
-  const [tab, setTab] = useState<'Open' | LeadStatus | 'All'>('Open')
   const [owner, setOwner] = useState('all')
   const [source, setSource] = useState('all')
   const [q, setQ] = useState('')
   const s = crmSummary(d)
   const isOpen = (st: string) => st === 'New' || st === 'Contacted' || st === 'Qualified'
-  const rows = leads(d).filter(l => (tab === 'All' || (tab === 'Open' ? isOpen(l.status) : l.status === tab)) && (owner === 'all' || l.owner === owner) && (source === 'all' || l.source === source)
+  const inTab = (tb: string, st: string) => tb === 'All' || (tb === 'Open' ? isOpen(st) : st === tb)
+  // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
+  const [tab, setTab] = useStartTab<'Open' | LeadStatus | 'All'>('Open', LEAD_TABS, tb => leads(d).filter(l => inTab(tb, l.status)).length)
+  const rows = leads(d).filter(l => inTab(tab, l.status) && (owner === 'all' || l.owner === owner) && (source === 'all' || l.source === source)
     && (!q.trim() || `${l.no} ${l.name} ${l.company} ${l.email} ${l.phone} ${l.city}`.toLowerCase().includes(q.trim().toLowerCase())))
     .slice().reverse().map(l => { const next = activities(d).filter(a => a.status === 'Open' && a.related.kind === 'lead' && a.related.id === l.id).sort((a, b) => a.due.localeCompare(b.due))[0]
       const sc = leadScore(d, l)
@@ -178,7 +182,7 @@ export function LeadsPage() {
       </div>
       <div className="toolbar slim">
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by name, company, email or phone" aria-label="Filter leads" data-testid="lead-filter" /></label>
-        <div className="seg" role="tablist">{(['Open', 'New', 'Contacted', 'Qualified', 'Converted', 'Unqualified', 'All'] as const).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lead-tab-${o}`}>{o === 'Unqualified' ? 'Not qualified' : o}</button>)}</div>
+        <div className="seg" role="tablist">{LEAD_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lead-tab-${o}`}>{o === 'Unqualified' ? 'Not qualified' : o}</button>)}</div>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <label className="tf inline"><span>Source</span><select value={source} onChange={e => setSource(e.target.value)}><option value="all">All</option>{LEAD_SOURCES.map(o => <option key={o}>{o}</option>)}</select></label>
         <span className="chips-count">{rows.length} leads</span>
@@ -196,16 +200,19 @@ export function LeadsPage() {
 }
 
 /* =================== Activities =================== */
+const ACT_TABS = ['Open', 'Overdue', 'Today', 'Upcoming', 'Done', 'All'] as const
 export function ActivitiesPage() {
   const { idx, openDrawer, user, can } = useApp()
   const run = useRun()
   const d = idx.data
-  const [tab, setTab] = useState<'Open' | 'Overdue' | 'Today' | 'Upcoming' | 'Done' | 'All'>('Open')
   const [type, setType] = useState<'all' | ActivityType>('all')
   const [owner, setOwner] = useState('all')
   const [closing, setClosing] = useState<string | null>(null)
   const s = crmSummary(d)
-  const list = activities(d).filter(a => { const b = activityBucket(a); return (tab === 'All' || (tab === 'Open' ? a.status === 'Open' : b === tab)) && (type === 'all' || a.type === type) && (owner === 'all' || a.owner === owner) })
+  const inTab = (tb: string, a: Activity) => tb === 'All' || (tb === 'Open' ? a.status === 'Open' : activityBucket(a) === tb)
+  // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
+  const [tab, setTab] = useStartTab<(typeof ACT_TABS)[number]>('Open', ACT_TABS, tb => activities(d).filter(a => inTab(tb, a)).length)
+  const list = activities(d).filter(a => { return inTab(tab, a) && (type === 'all' || a.type === type) && (owner === 'all' || a.owner === owner) })
     .sort((a, b) => a.status === 'Open' ? a.due.localeCompare(b.due) : (b.doneOn ?? b.due).localeCompare(a.doneOn ?? a.due))
   const openRel = (a: Activity) => a.related.kind === 'lead' ? openDrawer({ kind: 'lead', id: a.related.id }) : a.related.kind === 'deal' ? openDrawer({ kind: 'deal', id: a.related.id }) : openDrawer({ kind: 'party', type: 'customers', id: a.related.id })
   const closingA = activities(d).find(a => a.id === closing)
@@ -221,7 +228,7 @@ export function ActivitiesPage() {
       </div>
       {closingA && <Section title={`Complete ${closingA.no}: ${closingA.subject}`}><ActivityDone a={closingA} onDone={() => setClosing(null)} /></Section>}
       <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['Open', 'Overdue', 'Today', 'Upcoming', 'Done', 'All'] as const).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`act-tab-${o}`}>{tStatus(o)}</button>)}</div>
+        <div className="seg" role="tablist">{ACT_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`act-tab-${o}`}>{tStatus(o)}</button>)}</div>
         <label className="tf inline"><span>Type</span><select value={type} onChange={e => setType(e.target.value as ActivityType | 'all')} data-testid="act-type-filter"><option value="all">All</option>{ACTIVITY_TYPES.map(t => <option key={t}>{t}</option>)}</select></label>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <span className="chips-count">{list.length} activities</span>

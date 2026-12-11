@@ -15,6 +15,13 @@ export const REPORT_GROUPS: readonly { id: string; label: string }[] = [{ id: 'd
 /** Report screens that stay at the top of the Reports menu; every other report sits under its group. */
 export const REPORT_GENERAL = ['insights', 'assist', 'overview', 'approvals', 'library', 'builder', 'help']
 export const isReportGroup = (p: string) => REPORT_GROUPS.some(g => g.id === p)
+/** The name of each area's page that lists every report in that area. It used to be "<area> reports", so "Sales reports"
+ *  sat in the menu beside the different "Sales Reports" picker (UAT review 11 Dec); the name now says it lists them all. */
+export const REPORT_GROUP_LABEL: Record<string, string> = {
+  dashboards: 'All dashboards', sales: 'All sales reports', purchase: 'All purchase reports', inventory: 'All stock reports', finance: 'All finance reports',
+  hr: 'All HR and payroll reports', production: 'All production and project reports', crm: 'All CRM reports',
+}
+export const reportGroupLabel = (id: string) => REPORT_GROUP_LABEL[id] ?? `${REPORT_GROUPS.find(g => g.id === id)?.label ?? ''} reports`
 /** The modules whose reports fill each group: a group shows when the company uses one of them. */
 export const REPORT_GROUP_MODULES: Record<string, ModuleId[]> = { dashboards: ['reports'], sales: ['sales'], purchase: ['procurement'], inventory: ['inventory'], finance: ['finance'], hr: ['hr'], production: ['manufacturing', 'projects'], crm: ['crm'] }
 export interface TxDef {

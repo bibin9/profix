@@ -1,3 +1,4 @@
+import { useStartTab } from '../lib/startTab'
 import { t as tr, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck } from 'lucide-react'
@@ -28,11 +29,14 @@ function useProjects() {
   return d
 }
 
+const PRJ_TABS = ['Open', 'On hold', 'Completed', 'All']
+const SVC_TABS = ['Open', 'Resolved', 'Closed', 'All']
 export function ServerProjectsList() {
   const { openDrawer } = useApp()
   const d = useProjects()
-  const [status, setStatus] = useState('Open')
   const all = d?.rows ?? []
+  // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
+  const [status, setStatus] = useStartTab('Open', PRJ_TABS, tb => all.filter(p => tb === 'All' || p.status === tb).length)
   const shown = all.filter(p => status === 'All' || p.status === status)
   const open = all.filter(p => p.status === 'Open')
   const over = open.filter(p => (p.budgetUsed ?? 0) > p.progress + 0.15)
@@ -49,7 +53,7 @@ export function ServerProjectsList() {
         {cost && <Kpi testid="prj-margin" label="Margin so far" value={fmtAEDShort(open.reduce((s, x) => s + n(x.margin), 0))} sub={`Billed ${fmtAEDShort(open.reduce((s, x) => s + n(x.billed), 0))} against labour ${fmtAEDShort(open.reduce((s, x) => s + n(x.labour), 0))}`} tone="green" icon={<Clock size={18} />} />}
         {cost && <Kpi testid="prj-over" label="Cost running ahead" value={String(over.length)} sub={over.map(o => o.no).join(', ') || 'All within budget'} tone={over.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />}
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'On hold', 'Completed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{PRJ_TABS.map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="prj-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._id) })} empty={<EmptyState title={d ? 'No projects here' : 'Loading…'}>{d?.canCreate ? 'Start one with the button above.' : ''}</EmptyState>}
         cols={[{ key: 'no', label: 'Project' }, { key: 'name', label: 'Name' }, { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'billing', label: 'Billing' }, { key: 'end', label: 'Ends', type: 'date' },
           { key: 'progress', label: 'Tasks done', render: r => <span className="bar-cell"><span className="bar-fill" style={{ width: `${Number(r.progress) * 60}px` }} /> {pct(Number(r.progress))}</span> },
@@ -257,9 +261,11 @@ function useServiceCalls() {
 export function ServerServiceCallsPage() {
   const { openDrawer } = useApp()
   const d = useServiceCalls()
-  const [status, setStatus] = useState('Open')
   const t0 = today()
   const calls = d?.rows ?? []
+  const inTab = (tb: string, st: string) => tb === 'All' || (tb === 'Open' ? st === 'Open' || st === 'Scheduled' : st === tb)
+  // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
+  const [status, setStatus] = useStartTab('Open', SVC_TABS, tb => calls.filter(c => inTab(tb, c.status)).length)
   const live = calls.filter(c => c.status === 'Open' || c.status === 'Scheduled')
   const late = live.filter(c => c.due < t0)
   const rows: Row[] = calls.filter(c => status === 'All' || (status === 'Open' ? c.status === 'Open' || c.status === 'Scheduled' : c.status === status))
@@ -274,7 +280,7 @@ export function ServerServiceCallsPage() {
         <Kpi label="Under warranty" value={String(calls.filter(c => c.warranty).length)} sub="No charge to the customer" tone="green" icon={<ShieldCheck size={18} />} />
         <Kpi label="Visits charged" value={fmtAEDShort(calls.reduce((s, c) => s + n(c.charge), 0))} sub="Invoiced to the customer" tone="navy" icon={<Receipt size={18} />} onClick={() => setStatus('Resolved')} />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Open', 'Resolved', 'Closed', 'All'].map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{SVC_TABS.map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="svc-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'service', id: String(r._id) })} highlight={r => (r.status === 'Open' || r.status === 'Scheduled') && String(r.due) < t0} empty={<EmptyState title={d ? 'No calls here' : 'Loading…'} />}
         cols={[{ key: 'no', label: 'Call' }, { key: 'customer', label: 'Customer' }, { key: 'issue', label: 'Problem' }, { key: 'priority', label: 'Priority', render: r => <StatusBadge status={String(r.priority)} /> }, { key: 'opened', label: 'Opened', type: 'date' },
           { key: 'due', label: 'Respond by', type: 'date' }, { key: 'tech', label: 'Technician' }, { key: 'visit', label: 'Visit', type: 'date' }, { key: 'warranty', label: 'Warranty' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
