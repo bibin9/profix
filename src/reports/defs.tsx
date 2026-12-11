@@ -199,9 +199,9 @@ const low: ReportDef = {
   rowOpen: r => ({ kind: 'item', sku: r.sku }),
 }
 
-/* ---------- Procurement Status ---------- */
+/* ---------- Purchase Status (id kept: procurement-status) ---------- */
 const procurement: ReportDef = {
-  id: 'procurement-status', title: 'Procurement Status', short: 'Procurement',
+  id: 'procurement-status', title: 'Purchase Status', short: 'Purchase',
   description: 'Purchase order lines with ordered, received and outstanding quantities. Includes every open order plus orders raised in the date range.',
   method: 'Outstanding value at PO unit cost, excluding VAT. Overdue when the expected date has passed with quantity outstanding.',
   filters: ['range', 'branch', 'warehouse', 'category', 'group', 'sku'],

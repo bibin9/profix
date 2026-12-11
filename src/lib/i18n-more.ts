@@ -1,6 +1,8 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  // review batch 6 (12 Dec): Purchase everywhere the user reads it
+  'Purchase Status': 'حالة المشتريات', 'Purchase Tracker': 'متابعة المشتريات', 'Purchase dashboard': 'لوحة المشتريات',
   'Every invoice is paid, so nobody owes you money right now.': 'كل الفواتير مدفوعة، فلا أحد مدين لك بمال الآن.',
   'Nothing to show here yet. This fills in as you post.': 'لا يوجد ما يُعرض هنا بعد. يمتلئ هذا مع تسجيل المعاملات.',
   'units': 'وحدة',

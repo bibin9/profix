@@ -160,7 +160,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
             ))}
           </ul>
         )}
-        {attention.length > 8 && <div className="muted small pad-s">Showing 8 of {attention.length}. Open the Low Stock or Procurement reports for the full list.</div>}
+        {attention.length > 8 && <div className="muted small pad-s">Showing 8 of {attention.length}. Open the Low Stock or Purchase Status reports for the full list.</div>}
       </div>}
     </div>
   )

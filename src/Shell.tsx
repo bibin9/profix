@@ -882,6 +882,9 @@ export function Breadcrumbs() {
       <PageBack />
       <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
       <ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters' })}>{t('Masters')}</button>
+      {/* the menu group the master sits under (Accounts, Inventory, HR & Payroll, CRM), so the trail follows the menu path
+          Masters › Accounts › Customers even on a screen another module keeps (review 11 Dec, naming) */}
+      {MASTER_GROUPS.some(g => g.id === mx.group) && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters', page: mx.group })} data-testid="crumb-master-group">{t(MASTER_GROUPS.find(g => g.id === mx.group)!.label)}</button></>}
       <ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(mx.label)}</b></span>
       <span className="crumbs-help"><HelpButton /></span>
     </nav>
