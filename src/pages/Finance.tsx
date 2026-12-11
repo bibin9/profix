@@ -365,10 +365,15 @@ export function ChartOfAccounts() {
 function useNewByAddress(page: string, spec: DrawerSpec) {
   const { openDrawer } = useApp()
   useEffect(() => {
-    if (!new RegExp(`^#/?finance/${page}/new/?$`).test(location.hash)) return
-    history.replaceState(null, '', `${location.pathname}${location.search}#/finance/${page}`)
-    openDrawer(spec)
-  // once, when the screen opens from the address
+    const check = () => {
+      if (!new RegExp(`^#/?finance/${page}/new/?$`).test(location.hash)) return
+      history.replaceState(null, '', `${location.pathname}${location.search}#/finance/${page}`)
+      openDrawer(spec)
+    }
+    // when the screen opens from the address, and when /new is typed while the list is already open
+    check()
+    window.addEventListener('hashchange', check)
+    return () => window.removeEventListener('hashchange', check)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 }
