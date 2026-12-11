@@ -1,3 +1,4 @@
+import { t as tr } from '../lib/i18n'
 import { useMemo, useRef, useState } from 'react'
 import { SERVER } from '../lib/server'
 import type { Data } from '../lib/types'
@@ -189,8 +190,12 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
         {sure > 0 && <Btn size="sm" variant="primary" disabled={busy} onClick={() => { const items = list.filter(x => (x.best?.kind === 'ledger' || x.best?.kind === 'rule') && x.best.score >= 0.9).map(x => ({ lineId: x.line.id, s: x.best! }))
           void run(dd => acceptSure(dd, buildIndex(dd), account, user.id), () => matchFeedOnServer(items), `${sure} sure matches accepted and ticked.`).then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid="bm-accept-sure">Accept {sure} sure matches</Btn>}
       </>}>
-      <p className="small muted">Each line from the bank is paired with a book entry by amount, date and the words in the narrative. A line with nothing in the books gets a proposed entry: record the customer's transfer against the invoice it quotes, or book the bank charge. Accepting ticks the entry as cleared in the reconciliation above.</p>
-      <p className="small muted" data-testid="bm-formats">Import the statement file your bank gives you: <b>CSV</b>, <b>Excel</b> or <b>PDF</b>. The files banks send between systems are read too (SWIFT MT940 and MT950, ISO 20022 camt). PDFs that hold real text are read here; {SERVER ? 'a scanned or photographed PDF cannot be read, so ask the bank for the CSV or Excel version.' : 'a scanned or photographed PDF needs the AI document reader, which runs in production, not in this demo.'}{sample && <> Sample used: <a href={sample.url} download={sample.name} data-testid="bm-sample-download">{sample.name}</a>.</>}</p>
+      {/* one line, with the full explanation folded under "How this works" (UAT 11 Dec: the page was dense with text) */}
+      <p className="small muted" data-testid="bm-summary">{tr('Import the statement your bank gives you (CSV, Excel or PDF): each line is paired with a book entry, and accepting ticks it as cleared above.')}{sample && <> Sample used: <a href={sample.url} download={sample.name} data-testid="bm-sample-download">{sample.name}</a>.</>}</p>
+      <details className="how-toggle" data-testid="bm-how"><summary>{tr('How this works')}</summary>
+        <p className="small muted">Each line from the bank is paired with a book entry by amount, date and the words in the narrative. A line with nothing in the books gets a proposed entry: record the customer's transfer against the invoice it quotes, or book the bank charge. Accepting ticks the entry as cleared in the reconciliation above.</p>
+        <p className="small muted" data-testid="bm-formats">Import the statement file your bank gives you: <b>CSV</b>, <b>Excel</b> or <b>PDF</b>. The files banks send between systems are read too (SWIFT MT940 and MT950, ISO 20022 camt). PDFs that hold real text are read here; {SERVER ? 'a scanned or photographed PDF cannot be read, so ask the bank for the CSV or Excel version.' : 'a scanned or photographed PDF needs the AI document reader, which runs in production, not in this demo.'}</p>
+      </details>
       <div data-testid="bank-match"><DataTable compact cols={[
         { key: 'narrative', label: 'Bank narrative' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed' },
         { key: 'sug', label: 'Suggestion', render: r => r.kind ? <span><Badge tone={r.kind === 'ledger' ? 'green' : 'blue'}>{r.kind === 'ledger' ? 'Match' : r.kind === 'receipt' ? 'Record receipt' : r.kind === 'rule' ? 'Book by rule' : 'Book charge'}</Badge> <b>{String(r.doc)}</b> <span className="small muted bm-why">{String(r.why)}</span></span> : <span className="muted small">No suggestion; tick the book entry below by hand</span> },

@@ -5,6 +5,7 @@ import { usePageExport } from '../lib/exportActions'
 import { t as tr, tStatus } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BankMatch } from './AiTools'
+import { overdrawnAccounts } from '../lib/moneyfigures'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
@@ -437,14 +438,22 @@ export function BankCash() {
   const started = rec.statementBalance !== 0 || cleared.size > 0 || outstanding === 0
   const shown = (show === 'all' ? lines : open).slice().reverse()
   const editable = can('finance', 'post')
+  // every bank and cash account below zero, named with its balance (UAT 11 Dec: 1110 at minus 336.03 with no warning)
+  const balOf = (code: string) => bankLines(entries, code).reduce((s, l) => s + l.debit - l.credit, 0)
+  const overdrawn = overdrawnAccounts(banks, balOf)
   useEffect(() => { takeFocus() }, [])
   return (
     <div>
       <PageHeader title="Bank & Cash" subtitle={<span className="muted">Book balances and a simple statement reconciliation: tick the items that appear on the bank statement.</span>} actions={<Btn onClick={() => navigate({ module: 'finance', page: 'bank-rules' })} data-testid="bank-rules-link">Bank rules ({(idx.data.bankRules ?? []).filter(r => r.active).length})</Btn>} />
+      {overdrawn.length > 0 && <div className="banner warn bank-overdrawn" role="alert" data-testid="bank-overdrawn">
+        <AlertTriangle size={16} aria-hidden /> <span><b>{overdrawn.length === 1 ? tr('A bank or cash account is below zero') : `${overdrawn.length} ${tr('bank and cash accounts are below zero')}`}:</b>{' '}
+          {overdrawn.map((a, i) => <span key={a.code}>{i > 0 && ', '}<button type="button" className="link" onClick={() => setAccount(a.code)} data-testid={`bank-overdrawn-${a.code}`}>{a.code} {a.name}</button> <b>{fmtAED(a.balance)}</b></span>)}.
+          {' '}{tr('Money has gone out that the books do not show coming in: record the missing receipt or transfer, or check the overdraft with the bank.')}</span>
+      </div>}
       <div className="bank-cards">
         {banks.map(b => {
-          const bal = lines && bankLines(entries, b.code).reduce((s, l) => s + l.debit - l.credit, 0)
-          return <button key={b.code} className={cx('bank-card', account === b.code && 'on')} onClick={() => setAccount(b.code)} data-testid={`bank-${b.code}`}><Landmark size={18} /><span><small>{b.code} · {b.name}</small><b>{fmtAED(bal)}</b></span></button>
+          const bal = lines && balOf(b.code)
+          return <button key={b.code} className={cx('bank-card', account === b.code && 'on', round2(bal) < 0 && 'is-neg')} onClick={() => setAccount(b.code)} data-testid={`bank-${b.code}`}><Landmark size={18} /><span><small>{b.code} · {b.name}</small><b>{fmtAED(bal)}</b>{round2(bal) < 0 && <small className="bank-neg-tag">{tr('Below zero')}</small>}</span></button>
         })}
       </div>
       <Section title="Reconciliation" className="rec-card">

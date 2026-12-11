@@ -1,6 +1,14 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  "A bank or cash account is below zero": "حساب بنكي أو نقدي رصيده أقل من الصفر",
+  "bank and cash accounts are below zero": "حسابات بنكية ونقدية أرصدتها أقل من الصفر",
+  "Money has gone out that the books do not show coming in: record the missing receipt or transfer, or check the overdraft with the bank.": "خرجت أموال لا تُظهر الدفاتر دخولها: سجّل المقبوض أو التحويل الناقص، أو راجع السحب على المكشوف مع البنك.",
+  "Below zero": "أقل من الصفر",
+  "Import the statement your bank gives you (CSV, Excel or PDF): each line is paired with a book entry, and accepting ticks it as cleared above.": "استورد كشف الحساب الذي يعطيك إياه البنك (CSV أو Excel أو PDF): يُقرن كل سطر بقيد في الدفاتر، والقبول يعلّمه كمسوّى أعلاه.",
+  "How this works": "كيف يعمل هذا",
+  "bank or cash account below zero": "حساب بنكي أو نقدي أقل من الصفر",
+  "bank and cash accounts below zero": "حسابات بنكية ونقدية أقل من الصفر",
   "Net sales, before VAT": "صافي المبيعات، قبل ضريبة القيمة المضافة",
   "incl. VAT": "شامل ضريبة القيمة المضافة",
   "by selling branch, less credit notes": "حسب الفرع البائع، بعد خصم إشعارات الدائن",

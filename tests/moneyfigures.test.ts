@@ -1,7 +1,7 @@
 /* UAT review (11 Dec), money figures: one rule for each figure that showed differently on different screens. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { transferValue, grossProfitBridge, GP_LABEL } from '../src/lib/moneyfigures'
+import { transferValue, grossProfitBridge, GP_LABEL, overdrawnAccounts } from '../src/lib/moneyfigures'
 import { round2 } from '../src/lib/util'
 
 test('1: a transfer shows what its journals posted, not today\'s average cost', () => {
@@ -34,4 +34,14 @@ test('2: the gross profit bridge reconciles the ledger to gross profit on costed
   const f = grossProfitBridge({ revenue: 0.1 + 0.2, cost: 0.1 }, { gp: 0.2, uncostedNet: 0 })
   assert.equal(f.other, 0)
   assert.equal(GP_LABEL, 'Gross profit on costed sales')
+})
+
+test('5: a bank or cash account below zero is named with its balance; others are not', () => {
+  const accounts = [{ code: '1110', name: 'Current account', bank: true }, { code: '1120', name: 'Petty cash', bank: true }, { code: '1130', name: 'Savings', bank: true }, { code: '1200', name: 'Receivables' }]
+  const bal: Record<string, number> = { '1110': -336.03, '1120': -0.004, '1130': 500, '1200': -50 }
+  assert.deepEqual(overdrawnAccounts(accounts, c => bal[c] ?? 0), [{ code: '1110', name: 'Current account', balance: -336.03 }])
+  // most overdrawn first
+  bal['1130'] = -400
+  assert.deepEqual(overdrawnAccounts(accounts, c => bal[c] ?? 0).map(a => a.code), ['1130', '1110'])
+  assert.deepEqual(overdrawnAccounts([], () => -1), [])
 })

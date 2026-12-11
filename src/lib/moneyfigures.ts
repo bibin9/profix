@@ -38,3 +38,12 @@ export function grossProfitBridge(ledger: { revenue: number; cost: number }, cos
   const notCosted = round2(costed.uncostedNet), costedGp = round2(costed.gp)
   return { ledgerSales, ledgerCost, ledgerGp, notCosted, other: round2(ledgerGp - notCosted - costedGp), costedGp }
 }
+
+/**
+ * Bank and cash accounts whose book balance is below zero (an overdraft, or payments recorded before the money came in),
+ * most overdrawn first. Balances are rounded to the fils, so a balance of a fraction of a fils is not an overdraft.
+ */
+export function overdrawnAccounts(accounts: { code: string; name: string; bank?: boolean }[], balanceOf: (code: string) => number): { code: string; name: string; balance: number }[] {
+  return accounts.filter(a => a.bank).map(a => ({ code: a.code, name: a.name, balance: round2(balanceOf(a.code)) }))
+    .filter(a => a.balance < 0).sort((a, b) => a.balance - b.balance || a.code.localeCompare(b.code))
+}

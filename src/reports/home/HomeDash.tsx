@@ -12,7 +12,8 @@ import { useApp, defaultFilters, type Route } from '../../lib/store'
 import { t as tr, isRtl } from '../../lib/i18n'
 import { chartAnim } from '../../lib/motion'
 import { currencyCode, cx, daysBetween, fmtAED, fmtAEDShort, fmtQty } from '../../lib/util'
-import { billBalance } from '../../lib/accounting'
+import { balances, billBalance, journalFor } from '../../lib/accounting'
+import { overdrawnAccounts } from '../../lib/moneyfigures'
 import { pendingFor } from '../../lib/approvals'
 import { reportById } from '../defs'
 import { useGoReport } from '../dashBits'
@@ -413,6 +414,12 @@ function AttentionW(p: WP) {
         detail: `${money(late.reduce((a, i) => a + i.balance, 0))} ${tr('past due')}. ${tr('Oldest')}: ${late.slice().sort((a, b) => b.late - a.late)[0].no}, ${late.slice().sort((a, b) => b.late - a.late)[0].late} ${tr('days')}.`, count: late.length,
         act: { label: 'Receivables', run: () => goReport('receivables-aging', { branch: s.branch }) },
         open: late.slice(0, 3).map(i => ({ label: `${i.no} · ${clip(i.customer, 18)} · ${short(i.balance)}`, run: () => openDrawer({ kind: 'invoice', id: i.id }) })) })
+      // a bank or cash account below zero, named with its balance (UAT 11 Dec: 1110 at minus 336.03 with no warning)
+      const bal = balances(idx, journalFor(idx), null, s.today)
+      const od = overdrawnAccounts(idx.data.accounts, c => bal.get(c)?.net ?? 0)
+      if (od.length) out.push({ id: 'overdrawn', tone: 'red', icon: <AlertTriangle size={17} />, title: `${od.length} ${tr(od.length === 1 ? 'bank or cash account below zero' : 'bank and cash accounts below zero')}`,
+        detail: `${od.map(a => `${a.code} ${a.name} ${money(a.balance)}`).join(', ')}.`, count: od.length,
+        act: opens('finance', 'bank') ? { label: 'Bank & Cash', run: () => navigate({ module: 'finance', page: 'bank' } as Route) } : undefined })
       let due = 0, n = 0
       for (const bl of data.bills) { if (bl.date > s.today || (s.branch !== 'all' && bl.branchId !== s.branch)) continue; const bal = billBalance(bl); if (bal <= 0) continue; const d = daysBetween(s.today, bl.dueDate); if (d >= 0 && d <= 14) { due += bal; n++ } }
       if (n) out.push({ id: 'ap-due', tone: 'blue', icon: <ReceiptText size={17} />, title: `${n} ${tr(n === 1 ? 'supplier bill due' : 'supplier bills due')} ${tr('in 14 days')}`, detail: `${money(due)} ${tr('to pay')}.`, count: n,
