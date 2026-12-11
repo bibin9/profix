@@ -5,7 +5,7 @@ import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2,
 import { cx, fmtDate, fmtQty } from '../../lib/util'
 import { t } from '../../lib/i18n'
 import { presets, type CompareMode } from './profit'
-import { money, moneyShort, pct, pp } from './fmt'
+import { marginMeaningful, meaningOf, money, moneyShort, pct, pp } from './fmt'
 import './mis.css'
 
 /* ---------- page frame ---------- */
@@ -83,10 +83,13 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
   basis?: 'period' | 'asof'; note?: ReactNode; missing?: string; tip?: string; icon?: ReactNode; tone?: 'teal' | 'violet' | 'blue' | 'amber' | 'navy'; onClick?: () => void; testid?: string
   /** A headline figure: the card is filled with its tone and the text is white. */ rich?: boolean
 }) {
-  const show = (v: number | null) => v == null ? t('Not available') : kind === 'aed' ? moneyShort(v) : kind === 'pct' ? pct(v) : kind === 'qty' ? fmtQty(v) : v.toLocaleString('en-GB')
+  const show = (v: number | null) => v == null ? t('Not available') : kind === 'aed' ? moneyShort(v) : kind === 'pct' ? (marginMeaningful(v) ? pct(v) : t('Not meaningful')) : kind === 'qty' ? fmtQty(v) : v.toLocaleString('en-GB')
+  // colour by meaning (UX review 11 Dec, problem 4): a loss is red and a zero grey, whatever the card's tone; a margin too large to mean anything is not shown as a figure
+  const capped = kind === 'pct' && value != null && !marginMeaningful(value)
+  const meaning = capped ? 'warn' : meaningOf(value, fav)
   const exact = value == null ? '' : kind === 'aed' ? money(value) : kind === 'pct' ? pct(value, 2) : String(value)
   let delta: ReactNode = null
-  if (value != null && prev != null) {
+  if (value != null && prev != null && !capped && (kind !== 'pct' || marginMeaningful(prev))) {
     const d = kind === 'pct' ? (value - prev) * 100 : Math.abs(prev) > 0.005 ? (value - prev) / Math.abs(prev) : null
     const dir = value > prev + 1e-9 ? 'up' : value < prev - 1e-9 ? 'down' : 'flat'
     const good = fav === 'none' || dir === 'flat' ? 'neutral' : dir === fav ? 'good' : 'bad'
@@ -96,7 +99,7 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
   }
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag className={cx('mis-metric', `tone-${tone}`, onClick && 'clickable', value == null && 'is-missing', rich && 'rich')} onClick={onClick} data-testid={testid} {...(onClick ? { type: 'button' as const } : {})}>
+    <Tag className={cx('mis-metric', `tone-${tone}`, onClick && 'clickable', value == null && 'is-missing', rich && 'rich', meaning && `is-${meaning}`)} data-meaning={meaning ?? undefined} onClick={onClick} data-testid={testid} {...(onClick ? { type: 'button' as const } : {})}>
       <div className="mis-metric-top">
         {icon && <span className="mis-metric-icon" aria-hidden>{icon}</span>}
         <span className="mis-metric-label">{t(label)}</span>
@@ -105,6 +108,7 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
       </div>
       <div className="mis-metric-value" title={exact}>{show(value)}</div>
       {value == null && missing && <div className="mis-metric-note">{missing}</div>}
+      {capped && <div className="mis-metric-note" data-testid={testid ? `${testid}-capped` : undefined}>{t('Sales are very small this period')}</div>}
       {delta}
       {note && <div className="mis-metric-note">{note}</div>}
     </Tag>

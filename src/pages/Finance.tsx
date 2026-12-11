@@ -15,6 +15,7 @@ import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/D
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
 import { DensityToggle } from '../components/TableBits'
 import { Kpi } from '../components/Kpi'
+import { NOT_MEANINGFUL, marginMeaningful } from '../reports/mis/fmt'
 import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today, cx } from '../lib/util'
 import { ChevronRight, FolderPlus, FolderTree, List } from 'lucide-react'
 import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, type GroupNode } from '../lib/coa'
@@ -177,7 +178,7 @@ export function ProfitLoss() {
         <Kpi testid="pl-revenue" label="Revenue" value={fmtAEDShort(p.revenue)} sub="Sales net of VAT" icon={<Landmark size={18} />} onClick={() => {}} />
         <Kpi testid="pl-gross" label="Gross profit" value={fmtAEDShort(p.gross)} sub={`${p.revenue ? ((p.gross / p.revenue) * 100).toFixed(1) : 0}% gross margin`} tone="green" icon={<Scale size={18} />} onClick={() => {}} />
         <Kpi testid="pl-opex" label="Operating expenses" value={fmtAEDShort(p.op)} sub="Payroll, rent, freight and admin" tone="amber" icon={<Wallet size={18} />} onClick={() => {}} />
-        <Kpi testid="pl-net" label="Net profit" value={fmtAEDShort(p.net)} sub={`${(margin * 100).toFixed(1)}% net margin`} tone={p.net >= 0 ? 'teal' : 'red'} icon={<CheckCircle2 size={18} />} onClick={() => {}} />
+        <Kpi testid="pl-net" label="Net profit" value={fmtAEDShort(p.net)} sub={marginMeaningful(margin) ? `${(margin * 100).toFixed(1)}% net margin` : tr(NOT_MEANINGFUL)} tone={p.net >= 0 ? 'teal' : 'red'} icon={<CheckCircle2 size={18} />} onClick={() => {}} />
       </div>
       <Section title="Statement" className="statement-card" actions={<ViewSwitch view={view} setView={setView} />}>
         {view === 'groups' ? <GroupStatement testid="pnl-groups" parts={[

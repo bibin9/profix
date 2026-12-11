@@ -333,3 +333,16 @@ html.dark .dw-filter.off { background: rgba(255, 255, 255, .06); color: #A9B6CA;
 .thin-trend-fig b { font-variant-numeric: tabular-nums; }
 .thin-trend-note { margin: 12px 0 0; color: var(--muted, #5B6678); font-size: .92em; max-width: 60ch; }
 html.dark .thin-trend-when, html.dark .thin-trend-fig .l, html.dark .thin-trend-note { color: #A9B6CA; }
+
+/* colour by meaning (UX review 11 Dec, problem 4): a loss is red, a warning amber, zero grey, whatever the card's tone */
+.mis-metric.is-loss { --tone: #B42318; }
+.mis-metric.is-loss .mis-metric-value { color: #B42318; }
+.mis-metric.is-warn { --tone: #B57616; }
+.mis-metric.is-warn .mis-metric-value { color: #8A5A10; font-size: 1.05em; font-weight: 650; }
+.mis-metric.is-zero .mis-metric-value { color: var(--mis-text-2, #5B6678); }
+.mis-metric.rich.is-loss { --rich: #A01F14; --rich-2: #B42318; }
+.mis-metric.rich.is-warn { --rich: #8A5A10; --rich-2: #A36B14; }
+.mis-metric.rich.is-zero { --rich: #4B5568; --rich-2: #5B6678; }
+.mis-metric.rich.is-loss .mis-metric-value, .mis-metric.rich.is-warn .mis-metric-value, .mis-metric.rich.is-zero .mis-metric-value { color: #fff; }
+html.dark .mis-metric.is-loss:not(.rich) .mis-metric-value { color: #FF8A80; }
+html.dark .mis-metric.is-warn:not(.rich) .mis-metric-value { color: #F2C46B; }

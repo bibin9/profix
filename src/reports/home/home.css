@@ -351,3 +351,11 @@ html.dark .hk.hk-tilting::before { background: radial-gradient(260px circle at v
   .hd-scene .lv-stage, .hd-scene-logo .lv-logo3d-in { transform: none !important; transition: none; }
 }
 @media print { .hd-scene { display: none; } }
+
+/* colour by meaning (UX review 11 Dec, problem 4): a negative figure is red, zero grey, whatever the card's colour */
+.hk-rich.hk-is-loss { background: linear-gradient(150deg, #B42318 0%, #A01F14 55%, #861A10 100%); --hk-glow: rgba(180, 35, 24, .4); }
+.hk-rich.hk-is-zero { background: linear-gradient(150deg, #5B6678 0%, #4B5568 100%); --hk-glow: rgba(75, 85, 104, .35); }
+.hk-soft.hk-is-loss .hk-value { color: #A3291D; }
+.hk-soft.hk-is-zero .hk-value { color: #5B6678; }
+html.dark .hd .hk-soft.hk-is-loss .hk-value { color: #FF9C8F; }
+html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }

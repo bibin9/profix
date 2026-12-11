@@ -22,7 +22,7 @@ import { addDays, currencyCode, daysBetween, fmtDate, round2, today } from '../.
 import { comparePeriod, filterLines, groupBy, marginOf, shareOf, monthsBetween, pointsChange, changeOf, presets, profitLines, total } from './profit'
 import { openMisView } from './catalog'
 import { ActiveFilters, ChartPanel, Definitions, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, type Obs, type PeriodState } from './ui'
-import { MEASURE, money, moneyShort, pct, pp } from './fmt'
+import { MEASURE, marginText, money, moneyShort, pct, pp } from './fmt'
 import { RxPie } from '../rx/RxPie'
 import { pieSlices } from '../rx/pieSlices'
 import { BucketBars, SortedBars, TrendChart, Waterfall } from './charts'
@@ -235,7 +235,7 @@ export function ExecutiveMis() {
         <Metric label="Gross margin" kind="pct" value={hasLines ? lineGm : null} prev={prevHasLines ? prevLineGm : undefined} tone="teal" tip="Gross profit ÷ net sales of costed invoice lines." missing={hasLines ? 'No costed sales, so a margin cannot be worked out.' : 'No invoiced sales in the period.'} testid="exec-gm" />
         <Metric label="Operating expenses" value={P(pl.op)} prev={Q(prev?.op)} fav="down" tone="amber" missing="No postings in the period." testid="exec-opex" />
         <Metric label="Operating profit" value={P(opProfit)} prev={Q(prevOp)} tone="navy" missing="No postings in the period." testid="exec-op" />
-        <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <>{t('Net margin')} {pct(pl.net / pl.revenue)}</> : undefined} testid="exec-net" rich />
+        <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <span data-testid="exec-net-margin">{t('Net margin')} {marginText(pl.net / pl.revenue)}</span> : undefined} testid="exec-net" rich />
         {target && <Metric label="Sales target achieved" kind="pct" value={target.achieved / target.amount} tone="blue" tip="Net sales of salespeople with a target ÷ their targets for these months." note={<>{money(target.achieved)} {t('of')} {money(target.amount)}</>} onClick={() => openMisView('targets', { p: { ...p } })} testid="exec-target" />}
       </div>
 
