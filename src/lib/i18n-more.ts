@@ -1,6 +1,12 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'The trend appears after a second month of postings': 'يظهر الاتجاه بعد شهر ثانٍ من القيود',
+  'So far': 'حتى الآن',
+  'net sales': 'صافي المبيعات',
+  'The line starts once': 'يبدأ الخط عندما يحتوي',
+  'has postings.': 'على قيود.',
+  'Nothing posted in the last twelve months yet.': 'لا توجد قيود في آخر اثني عشر شهرًا بعد.',
   'Ordered, last 6 months': 'المطلوب، آخر 6 أشهر',
   'Billed this month': 'المفوتر هذا الشهر',
   'Billed, last 6 months': 'المفوتر، آخر 6 أشهر',
