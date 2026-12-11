@@ -43,8 +43,13 @@ export const TransferIn = z.object({
   lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn() })).min(1).max(500),
 })
 
-interface TLine { lineNo: number; sku: string; name: string; qty: string; dispatched: string; received: string; inTransit: string; unitCost: string }
+interface TLine { lineNo: number; sku: string; name: string; qty: string; dispatched: string; received: string; inTransit: string; unitCost: string;
+  /** What the line's dispatch and receipts posted, read from the movement ledger, so the panel shows the journal's own figures. */
+  sentValue: string; receivedValue: string }
 interface TDoc { id: string; docNo: string; date: string; fromWh: string; fromName: string; fromBranch: string; toWh: string; toName: string; toBranch: string; status: string; notes: string; version: number; lines: TLine[] }
+/** A line's posted value out (dispatch) and in (receipts so far): the same moves its journals were posted from. */
+const TLINE_VALUES = `(SELECT COALESCE(sum(m.value), 0) FROM stock_move m WHERE m.company_id=l.company_id AND m.doc_type='TRF' AND m.doc_id=l.transfer_id::text AND m.sku=l.sku AND m.kind='transfer_out') AS "sentValue",
+            (SELECT COALESCE(sum(m.value), 0) FROM stock_move m WHERE m.company_id=l.company_id AND m.doc_type='TRF' AND m.doc_id=l.transfer_id::text AND m.sku=l.sku AND m.kind='transfer_in') AS "receivedValue"`
 async function readTransfer(tx: Tx, companyId: string, id: string): Promise<TDoc | null> {
   const t = await tx.query(
     `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch",
@@ -54,7 +59,7 @@ async function readTransfer(tx: Tx, companyId: string, id: string): Promise<TDoc
   if (!t.rows[0]) return null
   const l = await tx.query<TLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
-            l.dispatched_qty - l.received_qty AS "inTransit", l.unit_cost AS "unitCost"
+            l.dispatched_qty - l.received_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id=$2 ORDER BY l.line_no`, [companyId, id])
   return { ...t.rows[0], lines: l.rows }
 }
@@ -70,7 +75,7 @@ async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promi
       WHERE t.company_id=$1 AND t.id = ANY($2)`, [companyId, ids])
   const l = await tx.query<TLine & { transferId: string }>(
     `SELECT l.transfer_id AS "transferId", l.line_no AS "lineNo", l.sku, i.name, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
-            l.dispatched_qty - l.received_qty AS "inTransit", l.unit_cost AS "unitCost"
+            l.dispatched_qty - l.received_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id = ANY($2) ORDER BY l.transfer_id, l.line_no`, [companyId, ids])
   const lines = new Map<string, TLine[]>()
   for (const { transferId, ...x } of l.rows) { const a = lines.get(transferId) ?? []; a.push(x as TLine); lines.set(transferId, a) }
@@ -532,20 +537,29 @@ export async function inventoryRoutes(app: FastifyInstance) {
           batches.push({ batchNo: x.batch_no, qty: q }); need = need.minus(q)
           await tx.query('UPDATE transfer_batch SET received = received + $5 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3 AND batch_no=$4', [p.companyId, id, l.lineNo, x.batch_no, q.toFixed(4)])
         }
-        const r = await stockIn(tx, doc, { sku: l.sku, wh: t.toWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false, batches: batches.length ? batches : undefined })
+        // The receipt that closes a line takes what is left of its dispatch value, so partial receipts rounded to the fils
+        // (3 units sent at 10.00: 3.33 + 3.33 + 3.33) add up to exactly what left the sender (10.00), and transit clears to zero.
+        const closes = l.take.eq(l.inTransit)
+        const value = closes ? D(l.sentValue).minus(l.receivedValue) : undefined
+        const r = await stockIn(tx, doc, { sku: l.sku, wh: t.toWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false, batches: batches.length ? batches : undefined, value })
         await tx.query('UPDATE transfer_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
         total = total.plus(r.value)
       }
       const left = await tx.query(`SELECT COALESCE(sum(dispatched_qty - received_qty), 0) AS left FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
       const newStatus = D(left.rows[0].left).isZero() ? 'received' : 'partly_received'
       await tx.query(`UPDATE transfer SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, newStatus])
+      // Transit was put on the sending branch at dispatch, so it is cleared there. Within one branch that is one journal.
+      // Between two branches each branch gets its own journal, each balanced in that branch, so no journal carries an
+      // Inter-branch debit and credit that cancel out (UAT 11 Dec): the receiver posts Dr Inventory, Cr Inter-branch; the
+      // sender posts Dr Inter-branch, Cr Goods in transit. Across the company Inter-branch nets to zero, as before.
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.toBranch, sourceType: 'transfer_receipt', sourceId: id,
         narration: `Transfer ${t.docNo} received at ${t.toName}`,
-        // transit was put on the sending branch at dispatch, so it is cleared there; between two branches an
-        // inter-branch pair keeps each branch's books balanced (Dr Inter-branch at the sender, Cr at the receiver)
         lines: t.fromBranch === t.toBranch ? [{ purpose: 'inventory', debit: total }, { purpose: 'transit', credit: total }]
-          : [{ purpose: 'inventory', debit: total, branchId: t.toBranch }, { purpose: 'inter_branch', credit: total, branchId: t.toBranch },
-             { purpose: 'inter_branch', debit: total, branchId: t.fromBranch }, { purpose: 'transit', credit: total, branchId: t.fromBranch }] })
+          : [{ purpose: 'inventory', debit: total }, { purpose: 'inter_branch', credit: total }] })
+      if (t.fromBranch !== t.toBranch)
+        await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.fromBranch, sourceType: 'transfer_receipt', sourceId: id,
+          narration: `Transfer ${t.docNo} received at ${t.toName}: goods in transit cleared at ${t.fromName}`,
+          lines: [{ purpose: 'inter_branch', debit: total }, { purpose: 'transit', credit: total }] })
       await audit(tx, p, 'receive', 'transfer', id, { status }, { status: newStatus, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
       await proc.event(tx, p, 'transfer', 'transfer.received', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.fromBranch, title: `Transfer ${t.docNo} received`, body: `${p.name} received ${t.docNo} at ${t.toName}.` })
       const after = (await readTransfer(tx, p.companyId, id))!

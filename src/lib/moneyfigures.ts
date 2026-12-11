@@ -1,0 +1,58 @@
+/* The money figures the UAT review (11 Dec) found shown differently on different screens: one rule for each, here,
+   so every screen that shows the figure uses the same one. Pure functions, unit-tested in tests/moneyfigures.test.ts. */
+import type { Movement, Payment, Transfer } from './types'
+import { round2 } from './util'
+
+/**
+ * A transfer's value as its journals posted it: what left the sender at dispatch, and what the receipts have brought in so
+ * far. Server mode reads the posted values; the demo works them out from its own movements. A draft has posted nothing (null).
+ */
+export function transferValue(t: Pick<Transfer, 'id' | 'dispatch' | 'value'>, movements: Pick<Movement, 'docId' | 'kind' | 'qty' | 'unitCost'>[]): { sent: number; received: number } | null {
+  if (t.value) return t.value
+  if (!t.dispatch) return null
+  const sum = (kind: Movement['kind']) => round2(movements.filter(m => m.docId === t.id && m.kind === kind).reduce((s, m) => s + round2(Math.abs(m.qty) * (m.unitCost ?? 0)), 0))
+  return { sent: sum('TRANSFER_OUT'), received: sum('TRANSFER_IN') }
+}
+
+/** The one name every screen gives the shared gross profit (Home, Executive MIS, Profitability & Margins). */
+export const GP_LABEL = 'Gross profit on costed sales'
+
+export interface GpBridge {
+  /** Sales less cost of goods sold, as the ledger has them. */
+  ledgerSales: number; ledgerCost: number; ledgerGp: number
+  /** Sales whose goods have not left stock yet: the ledger counts them in full, gross profit on costed sales leaves them out. */
+  notCosted: number
+  /** Everything else between the two: ledger postings that are not invoice lines (stock adjustments, price differences,
+   *  returns posted on their own, other sales accounts). Zero when the two agree once the uncosted sales are taken out. */
+  other: number
+  /** Gross profit on costed sales: net sales of invoice lines with a posted cost, less that cost. */
+  costedGp: number
+}
+/**
+ * Why the ledger's gross profit and gross profit on costed sales differ: ledger gross profit, less the sales not costed yet,
+ * less (or plus) the other ledger items, equals gross profit on costed sales. Each step is rounded to the fils, and the
+ * steps always add up, so the panel never shows a bridge that does not reconcile.
+ */
+export function grossProfitBridge(ledger: { revenue: number; cost: number }, costed: { gp: number; uncostedNet: number }): GpBridge {
+  const ledgerSales = round2(ledger.revenue), ledgerCost = round2(ledger.cost), ledgerGp = round2(ledgerSales - ledgerCost)
+  const notCosted = round2(costed.uncostedNet), costedGp = round2(costed.gp)
+  return { ledgerSales, ledgerCost, ledgerGp, notCosted, other: round2(ledgerGp - notCosted - costedGp), costedGp }
+}
+
+/**
+ * Bank and cash accounts whose book balance is below zero (an overdraft, or payments recorded before the money came in),
+ * most overdrawn first. Balances are rounded to the fils, so a balance of a fraction of a fils is not an overdraft.
+ */
+export function overdrawnAccounts(accounts: { code: string; name: string; bank?: boolean }[], balanceOf: (code: string) => number): { code: string; name: string; balance: number }[] {
+  return accounts.filter(a => a.bank).map(a => ({ code: a.code, name: a.name, balance: round2(balanceOf(a.code)) }))
+    .filter(a => a.balance < 0).sort((a, b) => a.balance - b.balance || a.code.localeCompare(b.code))
+}
+
+/** Review item 6: how much of a customer receipt went to the customer's advance. The server stores it when the receipt is posted;
+ * the demo works it out as the money not matched to an invoice. A foreign-currency receipt never leaves an advance. 0 means none. */
+export function receiptAdvance(p: Pick<Payment, 'amount' | 'allocations' | 'advance' | 'fx'>): number {
+  if (p.advance != null) return round2(p.advance)
+  if (p.fx) return 0
+  const left = round2(p.amount - p.allocations.reduce((s, a) => s + a.amount, 0))
+  return left > 0 ? left : 0
+}

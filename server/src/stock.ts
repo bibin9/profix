@@ -214,7 +214,10 @@ async function ensureBatch(tx: Tx, companyId: string, sku: string, hasExpiry: bo
  * A transfer receipt (newStock false) is already in the company's quantity, so the average does not change.
  * A batch item needs its batches (adding up to the quantity); each batch gets its own ledger line.
  */
-export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; unitCost: Decimal; kind: string; newStock: boolean; batches?: BatchIn[] }) {
+export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; unitCost: Decimal; kind: string; newStock: boolean; batches?: BatchIn[];
+  /** A transfer receipt that closes its line takes exactly what is left in transit, so the fils of per-receipt rounding are not stranded there. */
+  value?: Decimal }) {
+  if (f.value && f.newStock) throw new Error('A value is given only for a transfer receipt')
   const bi = await batchInfo(tx, d.companyId, f.sku)
   if (bi.tracked && !f.batches?.length) throw badRequest(`${f.sku} is tracked by batch: enter the batch number${bi.hasExpiry ? ' and expiry date' : ''}.`)
   if (!bi.tracked && f.batches?.length) throw badRequest(`${f.sku} is not tracked by batch.`)
@@ -222,7 +225,7 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
   const v = await valuationOf(tx, d.companyId)
   guardDate(v, d.date)
   const cost = await lockCost(tx, d.companyId, f.sku)
-  const value = r2(f.qty.mul(f.unitCost))
+  const value = f.value ?? r2(f.qty.mul(f.unitCost))
   // new stock is debited to Inventory at this value, so the item's book value rises with it (in the same update);
   // a transfer receipt only moves it from transit, which is still the company's
   if (f.newStock && v.method === 'fifo') {
