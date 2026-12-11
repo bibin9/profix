@@ -1,5 +1,5 @@
 import { HelpPage } from './components/Help'
-import { AppProvider, useApp, type Route } from './lib/store'
+import { AppProvider, askedForReports, useApp, type Route } from './lib/store'
 import { replaceScreen } from './lib/backTrail'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia, GlobalSearch } from './Shell'
@@ -81,7 +81,7 @@ function DemoGate({ signedIn }: { signedIn: boolean }) {
   return picked ? <><Login onChangeIndustry={() => { ss.remove(INDUSTRY_PICKED); setPicked(false) }} /><Toasts /></> : <><IndustryPick onDone={() => setPicked(true)} /><Toasts /></>
 }
 function Main({ held }: { held?: boolean } = {}) {
-  const { route, prefs, shown, role, defaultPage, can, data, navigate } = useApp()
+  const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf } = useApp()
   const mobile = useMedia('(max-width: 760px)')
   const [menu, setMenu] = useState(false)
   // the phone menu closes when an entry panel opens, so it never covers the form (UAT review F12);
@@ -101,6 +101,8 @@ function Main({ held }: { held?: boolean } = {}) {
   useEffect(() => { const x = route.module === 'masters' && route.page && route.page !== 'home' ? masterById(route.page) : undefined; if (x) redirect({ module: x.module, page: x.page }) }, [route, redirect])
   // the server's Dashboard is part of Home now: an old link or bookmark goes there, and the trail says Home (UX-015)
   useEffect(() => { if (SERVER && route.module === 'reports' && route.page === 'overview') redirect({ module: 'reports', page: 'home' }) }, [route, redirect])
+  // a shared #/reports link opens Reports, the Report Library, after sign-in too; Home has its own address (UX review 11 Dec, problem 5)
+  useEffect(() => { if (route.module === 'reports' && !route.page && askedForReports()) redirect({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : 'home' }) }, [route, redirect, pagesOf])
   // the Report Library is the one list of reports (10 Dec): an old All Reports link or bookmark opens it
   useEffect(() => { if (route.module === 'reports' && route.page === 'library') redirect({ module: 'reports', page: 'report-hub' }) }, [route, redirect])
   let page: React.ReactNode

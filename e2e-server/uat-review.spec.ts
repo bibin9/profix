@@ -341,7 +341,33 @@ test('F14: a link opened while signed out (#/finance/bills or /finance/bills) is
   await page.getByTestId('login-email').fill('arjun@marwacoast.example')
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page).toHaveURL(/#\/reports$/)
+  // Home has its own address now, so a shared #/reports link can open Reports (UX review 11 Dec, problem 5)
+  await expect(page).toHaveURL(/#\/reports\/home$/)
+  await expect(page.getByTestId('home-page')).toBeVisible()
+  await expect(page.getByTestId('breadcrumbs')).not.toContainText('Reports')
+})
+
+test('UX review 11 Dec, problem 5: a shared #/reports link opens the Report Library after sign-in; the trail is built from the real route', async ({ page }) => {
+  await page.context().clearCookies()
+  await page.goto('/#/reports')
+  await page.getByTestId('login-email').fill('arjun@marwacoast.example')
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page).toHaveURL(/#\/reports\/report-hub$/)
+  await expect(page.getByTestId('home-page')).toHaveCount(0)
+  await expect(page.getByTestId('breadcrumbs')).toContainText('Report Library')
+  await shot(page, 'ux5-shared-reports-link-opens-library')
+  // Home from the trail: the trail reads Home alone, never "Home › Reports › Home"
+  await page.getByTestId('breadcrumbs').getByRole('button', { name: 'Home' }).click()
+  await expect(page).toHaveURL(/#\/reports\/home$/)
+  await expect(page.getByTestId('home-page')).toBeVisible()
+  await expect(page.getByTestId('breadcrumbs')).not.toContainText('Reports')
+  await shot(page, 'ux5-home-trail')
+  // a report's trail: Home › Reports › the report; Reports opens the Report Library
+  await page.goto('/#/reports/mis')
+  await expect(page.getByTestId('breadcrumbs')).toContainText('Executive MIS')
+  await page.getByTestId('breadcrumbs').getByRole('button', { name: 'Reports' }).click()
+  await expect(page).toHaveURL(/#\/reports\/report-hub$/)
 })
 
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
@@ -567,7 +593,7 @@ test('8 Dec request: global search on the home page and in the top bar finds mas
   expect(b.status()).toBe(200)
   const bill = await b.json() as { id: string; docNo: string }
   const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c4', wh: 'WH-SHJ', deliver: true, lines: [{ sku: 'LED-12', qty: '1', unitPrice: '38' }] } })).json() as { id: string; docNo: string }
-  await page.goto('/#/reports')
+  await page.goto('/#/reports/home')
   // home page: the big box, grouped results
   const home = page.getByTestId('home-search')
   await expect(home).toBeVisible()
@@ -686,7 +712,7 @@ test('8 Dec design polish: statuses carry an icon as well as colour, cards 12px 
   expect(await sizes()).toEqual({ card: '12px', btn: '8px', toolbarPad: '16px' })
   await page.getByTestId('user-menu').click(); await page.getByTestId('look-daylight').click()
   await shot(page, 'req-design-polish-invoices')
-  await page.goto('/#/reports')
+  await page.goto('/#/reports/home')
   await shot(page, 'req-design-polish-home')
 })
 
