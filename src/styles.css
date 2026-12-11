@@ -2940,3 +2940,18 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .share-track > span { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
 .share-bar.full .share-track > span { background: var(--green); }
 .share-bar small { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* transfer route picture in the transfer panel (graphics, 11 Dec) */
+.tr-route { margin: 4px 0 10px; }
+.tr-route svg { width: 100%; max-width: 420px; height: auto; display: block; }
+.tr-road { stroke: var(--line-strong); stroke-width: 3; stroke-dasharray: 6 6; }
+.tr-road-done { stroke: var(--teal); stroke-width: 3; }
+.tr-wh path { fill: var(--card); stroke: var(--line-strong); stroke-width: 2; }
+.tr-wh.on path { stroke: var(--teal); fill: var(--teal-soft); }
+.tr-door { fill: var(--line-strong); }
+.tr-wh.on .tr-door { fill: var(--teal); }
+.tr-van rect, .tr-van path { fill: var(--teal); }
+.tr-wheel { fill: var(--navy); }
+.tr-route-names { display: flex; justify-content: space-between; max-width: 420px; font-size: 12px; color: var(--muted); }
+.tr-route-names span { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[dir="rtl"] .tr-route svg { transform: scaleX(-1); }

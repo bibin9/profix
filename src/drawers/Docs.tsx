@@ -283,6 +283,27 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
   )
 }
 
+/** The transfer as a picture (graphics, 11 Dec): two warehouses joined by a road, with the van at the stage it has reached. */
+function TransferRoute({ from, to, stage }: { from: string; to: string; stage: 0 | 1 | 2 }) {
+  const x = [62, 200, 338][stage]
+  return (
+    <div className="tr-route" data-testid="tr-route" data-stage={stage}>
+      <svg viewBox="0 0 400 70" role="img" aria-label={`${from} → ${to}`}>
+        <line x1="62" y1="34" x2="338" y2="34" className="tr-road" />
+        <line x1="62" y1="34" x2={x} y2="34" className="tr-road-done" />
+        {[62, 338].map((cx0, i) => <g key={i} className={stage === 2 || i === 0 ? 'tr-wh on' : 'tr-wh'} transform={`translate(${cx0 - 16} 18)`}>
+          <path d="M0 12 L16 2 L32 12 V30 H0 Z" /><rect x="11" y="18" width="10" height="12" className="tr-door" />
+        </g>)}
+        <g className="tr-van" transform={`translate(${x - 14} ${stage === 1 ? 22 : 40})`}>
+          <rect x="0" y="0" width="18" height="11" rx="2" /><path d="M18 3 H24 L28 7 V11 H18 Z" />
+          <circle cx="6" cy="13" r="2.6" className="tr-wheel" /><circle cx="22" cy="13" r="2.6" className="tr-wheel" />
+        </g>
+      </svg>
+      <div className="tr-route-names"><span>{from}</span><span>{to}</span></div>
+    </div>
+  )
+}
+
 export function TransferView({ id }: { id: string }) {
   const { idx, act, openDrawer, navigate, setReportState, setPrefs, busy, server, serverAct, closeDrawer, can } = useApp()
   const st = useStock()
@@ -304,11 +325,11 @@ export function TransferView({ id }: { id: string }) {
   }
   return (
     <Drawer wide nav={nav} del={{ type: 'transfer', id: t.id }} title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden /> {to.name} · created {fmtDate(t.date)}{t.note ? ` · ${t.note}` : ''}</>}
-      head={<DocStepper steps={[
+      head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} /><DocStepper steps={[
         { label: 'Drafted', sub: fmtDate(t.date), state: 'done' },
         { label: 'Dispatched', sub: t.dispatch ? fmtDate(t.dispatch.date) : 'Waiting', state: t.dispatch ? 'done' : 'current' },
         { label: t.status === 'Partially Received' ? 'Partly received' : 'Received', sub: t.status === 'Received' ? fmtDate(t.receipts.at(-1)!.date) : t.dispatch ? `${fmtQty(units - outUnits)} of ${fmtQty(units)} units` : '', state: t.status === 'Received' ? 'done' : t.dispatch ? 'current' : 'todo' },
-      ]} />}
+      ]} /></>}
       aside={<>
         <AsideBlock title="Route">
           <AsideRow label="From">{from.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(from.branchId)?.name}</AsideRow>
