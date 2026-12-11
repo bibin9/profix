@@ -842,8 +842,10 @@ function mapTransfer(t: STransfer): Transfer {
 }
 /** A transfer between warehouses: saved as a draft, and dispatched straight away when asked. */
 export async function transferOnServer(t: { fromWh: string; toWh: string; note: string; lines: { sku: string; qty: number }[] }, dispatch: boolean) {
-  const r = await withFields(x => api<STransfer>('POST', '/transfers', { fromWh: t.fromWh, toWh: t.toWh, notes: t.note, lines: t.lines.map(l => ({ sku: l.sku, qty: dec(l.qty) })), ...x }))
-  if (dispatch) { const g = await orApproval('transfer', r.id, () => api('POST', `/transfers/${r.id}/dispatch`, {})); if (g.waiting !== undefined) return { ...r, waiting: g.waiting as string | undefined } }
+  // UAT retest (1): "create and dispatch" is one request, so a dispatch the server refuses (not enough stock) leaves no draft behind.
+  // A transfer that needs approval comes back as a draft and is sent for approval as before.
+  const r = await withFields(x => api<STransfer>('POST', '/transfers', { fromWh: t.fromWh, toWh: t.toWh, notes: t.note, lines: t.lines.map(l => ({ sku: l.sku, qty: dec(l.qty) })), ...x, ...(dispatch ? { dispatch: true } : {}) }))
+  if (dispatch && r.status === 'draft') { const g = await orApproval('transfer', r.id, () => api('POST', `/transfers/${r.id}/dispatch`, {})); if (g.waiting !== undefined) return { ...r, waiting: g.waiting as string | undefined } }
   return { ...r, waiting: undefined as string | undefined }
 }
 export const dispatchTransferOnServer = (id: string) => api<STransfer>('POST', `/transfers/${id}/dispatch`, {})

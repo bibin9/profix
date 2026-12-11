@@ -1,10 +1,10 @@
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
 import { api, billLinesOnServer, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { costCentres, HO } from '../lib/control'
@@ -14,7 +14,8 @@ import { fmtFx } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, missingFields } from '../components/ui'
 import { Btn, Postings, Actions, LineEditor, type EditLine } from './common'
-import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC } from '../lib/accounting'
+import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC, balances, journalFor } from '../lib/accounting'
+import { bankAfterPayment } from '../lib/docFacts'
 import { fmtAED, fmtDate, today, round2, currencyCode, fmtQty } from '../lib/util'
 import { releaseHold } from '../lib/buying'
 import { ShieldAlert } from 'lucide-react'
@@ -81,8 +82,10 @@ export function BillView({ id }: { id: string }) {
         </> })()}
       <ForeignPanel kind="bill" id={b.id} />
       {!b.hold && <ApplyAdvancePanel kind="bill" id={b.id} partyId={b.supplierId} bal={bal} />}
-      {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><b>{p.no}</b> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
-      <Section title="Finance posting"><Postings sourceId={b.id} /></Section>
+      {/* UAT retest (4): each payment opens in its own panel, like the other document links */}
+      {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><button className="link" onClick={() => openDrawer({ kind: 'payment', id: p.id })} data-testid={`bill-payment-${p.no}`}>{p.no}</button> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
+      {/* UAT retest (4): the bill's own journal and the journals of the payments made against it */}
+      <Section title="Finance posting"><Postings sourceId={b.id} sourceIds={pays.map(p => p.id)} /></Section>
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
       <History docId={b.id} kind="purchase_bill" apart={['purchase_order']} />
     </Drawer>
@@ -258,6 +261,16 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   // more than the open bills (UAT review F09): the excess is only paid as an advance the user agrees to
   const excess = server ? round2(Number(shown || due) - due) : 0
   const [asAdvance, setAsAdvance] = useState(false)
+  // UAT retest (2): a payment that takes the bank or cash account below zero is not blocked (an overdraft can be right), but the
+  // panel shows the balance now and after, and the payment is recorded only once the user ticks that it may go overdrawn
+  const payAmt = round2(Number(shown || due) || 0)
+  const bankBefore = useMemo(() => {
+    const rec = idx.data.bankAccounts?.find(x => x.account === bank)
+    return rec && rec.balance != null && rec.balance !== '' ? Number(rec.balance) : balances(idx, journalFor(idx), null, '9999-12-31').get(bank)?.net ?? 0
+  }, [idx, bank])
+  const od = bankAfterPayment(bankBefore, payAmt)
+  const [odOkFor, setOdOkFor] = useState('')
+  const odOk = odOkFor === `${bank}|${payAmt}`
   const saveOnServer = () => {
     let left = round2(Number(shown || due)); const allocations: { billId: string; amount: number }[] = []
     for (const b of open) { if (left <= 0.005) break; const a = round2(Math.min(left, billBalance(b))); allocations.push({ billId: b.id, amount: a }); left = round2(left - a) }
@@ -265,7 +278,7 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(shown || due), bankAccount: bank, date, ref: ref.trim() || undefined, billIds: billId ? [billId] : undefined }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
-    <Drawer wide title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(shown) > 0)) || (excess > 0.005 && !asAdvance)} data-testid="pay-save">Record payment of {fmtAED(Number(shown || due))}</Btn></Actions>}>
+    <Drawer wide title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(shown) > 0)) || (excess > 0.005 && !asAdvance) || (od.overdrawn && !odOk)} data-testid="pay-save">Record payment of {fmtAED(Number(shown || due))}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required={server} wide><select value={sup} onChange={e => { setSup(e.target.value); setAmt(null); setAsAdvance(false) }} disabled={!!billId} data-testid="pay-supplier">{!sup && <option value="">Choose…</option>}{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           {noBills.length > 0 && <optgroup label="No open bills: pay in advance">{noBills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}</select></Field>
@@ -279,6 +292,10 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
         <label className="check-row"><input type="checkbox" checked={asAdvance} onChange={e => setAsAdvance(e.target.checked)} data-testid="pay-as-advance" /> Pay {fmtAED(excess)} as an advance to the supplier</label>
         {open.length > 0 && <p className="small muted">Or lower the amount to {fmtAED(due)}.</p>}
         {!open.length && myBranches.length > 1 && <div className="form-grid"><Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="pay-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field></div>}</div>}
+      {od.overdrawn && <div className="approval-box pending" data-testid="pay-overdraft"><div className="ab-head"><b>{tf('This payment takes {account} below zero', { account: `${bank} · ${idx.data.accounts.find(a => a.code === bank)?.name ?? ''}` })}</b></div>
+        <p className="small">{tx('Balance now')}: <b data-testid="pay-overdraft-before">{fmtAED(od.before)}</b> · {tx('After this payment')}: <b className="neg" data-testid="pay-overdraft-after">{fmtAED(od.after)}</b></p>
+        <label className="check-row"><input type="checkbox" checked={odOk} onChange={e => setOdOkFor(e.target.checked ? `${bank}|${payAmt}` : '')} data-testid="pay-overdraft-ok" /> {tx('Pay it anyway: the account goes overdrawn')}</label>
+        <p className="small muted">{tx('Or pay from another account, or lower the amount.')}</p></div>}
       <Section title={`Open bills (${open.length})`}>
         <table className="dt"><thead><tr><th>{tx('Bill')}</th><th>{tx('Supplier invoice')}</th><th>{tx('Due')}</th><th className="num">{tx('Balance')}</th></tr></thead>
           <tbody>{open.map(b => <tr key={b.id}><td>{b.no}</td><td>{b.supplierRef}</td><td className={b.dueDate < today() ? 'neg' : ''}>{fmtDate(b.dueDate)}</td><td className="num">{fmtAED(billBalance(b))}{b.fx && <div className="muted small" data-testid={`pay-fx-${b.no}`}>{fmtFx(round2(billBalance(b) / b.fx.rate), b.fx.currency)}</div>}</td></tr>)}</tbody></table>

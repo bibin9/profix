@@ -178,6 +178,40 @@ export async function createTransferDraft(tx: Tx, p: Principal, b: z.infer<typeo
   return proc.decorateOne(tx, p, 'transfer', { ...t, actions: transferActions(p, t) })
 }
 
+/** Dispatch a draft transfer: stock leaves the source warehouse into goods in transit (Dr Transit, Cr Inventory). Throws, and so
+ *  rolls back the caller's transaction, when the stock is not there or the transfer waits for approval. */
+async function dispatchTransfer(tx: Tx, p: Principal, id: string, lines: { lineNo: number; batches: z.infer<typeof BatchOutZ>[] }[] | undefined, ip: string | undefined) {
+  const t = await readTransfer(tx, p.companyId, id)
+  if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
+  requireBranch(p, t.fromBranch)
+  // Process Setup: a transfer held for approval is dispatched only once approved (checked here, on the server)
+  if (t.status === 'draft') await proc.assertGate(tx, p, 'transfer', id)
+  // Claim the transfer: a second dispatch (double click, two users) finds it no longer a draft.
+  const claim = await tx.query(`UPDATE transfer SET status='dispatched', dispatched_by=$3, dispatched_at=now(), version=version+1
+                                 WHERE company_id=$1 AND id=$2 AND status='draft' RETURNING doc_no`, [p.companyId, id, p.userId])
+  if (!claim.rowCount) throw conflict(t.status === 'draft' ? 'This transfer changed. Reload and try again.' : `This transfer is already ${t.status.replace('_', ' ')}.`)
+  const date = today() < t.date ? t.date : today()
+  const doc = { companyId: p.companyId, userId: p.userId, date, docType: 'TRF', docId: id, docNo: t.docNo }
+  let total = D(0)
+  for (const l of [...t.lines].sort(bySku)) {
+    await stockItem(tx, p.companyId, l.sku)
+    const out = await stockOut(tx, doc, { sku: l.sku, wh: t.fromWh, qty: D(l.qty), kind: 'transfer_out', leavesCompany: false, whName: t.fromName,
+      batches: lines?.find(x => x.lineNo === l.lineNo)?.batches })
+    await tx.query('UPDATE transfer_line SET dispatched_qty=qty, unit_cost=$4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3',
+      [p.companyId, id, l.lineNo, out.unitCost.toFixed(4)])
+    // Remember which batches left, so the destination receives the same ones.
+    for (const x of out.batches)
+      await tx.query('INSERT INTO transfer_batch (company_id, transfer_id, line_no, batch_no, dispatched) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, l.lineNo, x.batchNo, x.qty.toFixed(4)])
+    total = total.plus(out.value)
+  }
+  const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: 'transfer_dispatch', sourceId: id,
+    narration: `Transfer ${t.docNo} dispatched from ${t.fromName} to ${t.toName}`, lines: [{ purpose: 'transit', debit: total }, { purpose: 'inventory', credit: total }] })
+  await audit(tx, p, 'dispatch', 'transfer', id, { status: 'draft' }, { status: 'dispatched', value: total.toFixed(2) }, ip)
+  await proc.event(tx, p, 'transfer', 'transfer.dispatched', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.toBranch, title: `Transfer ${t.docNo} is on its way`, body: `${p.name} dispatched ${t.docNo} from ${t.fromName} to ${t.toName}.` })
+  const after = (await readTransfer(tx, p.companyId, id))!
+  return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
+}
+
 export async function inventoryRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -411,8 +445,18 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.post('/transfers', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
-    const b = TransferIn.parse(req.body)
-    return withCompany(db, p.companyId, tx => createTransferDraft(tx, p, b, req.ip))
+    // dispatch: create and dispatch in one step (UAT retest 1). Both happen in one transaction, so a dispatch that is refused
+    // (not enough stock) leaves nothing behind: no draft and no transfer number used up.
+    const { dispatch, ...b } = TransferIn.extend({ dispatch: z.boolean().optional() }).parse(req.body)
+    if (dispatch) requirePerm(p, 'inventory', 'post')
+    return withCompany(db, p.companyId, async tx => {
+      const t = await createTransferDraft(tx, p, b, req.ip)
+      if (!dispatch) return t
+      requireBranch(p, t.fromBranch)
+      // Process Setup: a transfer that needs approval stays a draft, so it can be sent for approval and dispatched once approved
+      if ((await proc.gateState(tx, p, 'transfer', t.id)).needs) return t
+      return dispatchTransfer(tx, p, t.id, undefined, req.ip)
+    })
   })
 
   /** Edit a draft (lines, warehouses, date, notes). version must match. */
@@ -467,37 +511,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     // Optional: which batches to send on a line; by default the earliest expiry goes first.
     const b = z.object({ lines: z.array(z.object({ lineNo: z.number().int().positive(), batches: z.array(BatchOutZ).min(1).max(200) })).optional() }).parse(req.body ?? {})
-    return withCompany(db, p.companyId, async tx => {
-      const t = await readTransfer(tx, p.companyId, id)
-      if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
-      requireBranch(p, t.fromBranch)
-      // Process Setup: a transfer held for approval is dispatched only once approved (checked here, on the server)
-      if (t.status === 'draft') await proc.assertGate(tx, p, 'transfer', id)
-      // Claim the transfer: a second dispatch (double click, two users) finds it no longer a draft.
-      const claim = await tx.query(`UPDATE transfer SET status='dispatched', dispatched_by=$3, dispatched_at=now(), version=version+1
-                                     WHERE company_id=$1 AND id=$2 AND status='draft' RETURNING doc_no`, [p.companyId, id, p.userId])
-      if (!claim.rowCount) throw conflict(t.status === 'draft' ? 'This transfer changed. Reload and try again.' : `This transfer is already ${t.status.replace('_', ' ')}.`)
-      const date = today() < t.date ? t.date : today()
-      const doc = { companyId: p.companyId, userId: p.userId, date, docType: 'TRF', docId: id, docNo: t.docNo }
-      let total = D(0)
-      for (const l of [...t.lines].sort(bySku)) {
-        await stockItem(tx, p.companyId, l.sku)
-        const out = await stockOut(tx, doc, { sku: l.sku, wh: t.fromWh, qty: D(l.qty), kind: 'transfer_out', leavesCompany: false, whName: t.fromName,
-          batches: b.lines?.find(x => x.lineNo === l.lineNo)?.batches })
-        await tx.query('UPDATE transfer_line SET dispatched_qty=qty, unit_cost=$4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3',
-          [p.companyId, id, l.lineNo, out.unitCost.toFixed(4)])
-        // Remember which batches left, so the destination receives the same ones.
-        for (const x of out.batches)
-          await tx.query('INSERT INTO transfer_batch (company_id, transfer_id, line_no, batch_no, dispatched) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, l.lineNo, x.batchNo, x.qty.toFixed(4)])
-        total = total.plus(out.value)
-      }
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: 'transfer_dispatch', sourceId: id,
-        narration: `Transfer ${t.docNo} dispatched from ${t.fromName} to ${t.toName}`, lines: [{ purpose: 'transit', debit: total }, { purpose: 'inventory', credit: total }] })
-      await audit(tx, p, 'dispatch', 'transfer', id, { status: 'draft' }, { status: 'dispatched', value: total.toFixed(2) }, req.ip)
-      await proc.event(tx, p, 'transfer', 'transfer.dispatched', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.toBranch, title: `Transfer ${t.docNo} is on its way`, body: `${p.name} dispatched ${t.docNo} from ${t.fromName} to ${t.toName}.` })
-      const after = (await readTransfer(tx, p.companyId, id))!
-      return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
-    })
+    return withCompany(db, p.companyId, tx => dispatchTransfer(tx, p, id, b.lines, req.ip))
   })
 
   /**
