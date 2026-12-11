@@ -12,6 +12,7 @@ import { CustomFieldsSection } from '../components/Customize'
 import { useApp } from '../lib/store'
 import { addBranch, addItem, addParty, addWarehouse, customerExposure, dealValue, invoiceBalance, updateItem, updateParty } from '../lib/engine'
 import { contacts } from '../lib/crm'
+import { findPartyDupes } from '../lib/partyDupes'
 import { ActivityPanel } from './Crm'
 import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, compoundName, compoundUnits, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
@@ -264,7 +265,15 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     const row = { ref, date: ob.date, dueDate: addDays(ob.date, ob.dueDays), amount: ob.amount }
     postOpeningBalances(d, { date: ob.date, accounts: [], invoices: type === 'customers' ? [{ customerId: pid, ...row }] : [], bills: type === 'suppliers' ? [{ supplierId: pid, ...row }] : [] }, user.id)
   }
+  // the same TRN on another of the same kind stops the save; a matching phone or email is only said (duplicate check, 11 Dec)
+  const dupes = findPartyDupes(idx.data[type], f, existing)
+  const dupeNote = (dupes.trn || dupes.phone || dupes.email) && <div className="small" data-testid="party-dupes">
+    {dupes.trn && <p className="bad-text" data-testid="party-dupe-trn">TRN {f.trn.trim()} is already on {label} {dupes.trn.code} · {dupes.trn.name}, so this one can't be saved. <button className="link small" onClick={() => openDrawer({ kind: 'party', type, id: dupes.trn!.id })} data-testid="party-dupe-open">Open {dupes.trn.code}</button></p>}
+    {dupes.phone && <p className="warn-text" data-testid="party-dupe-phone">This phone is also on {label} {dupes.phone.code} · {dupes.phone.name}. Save only if this is a different company.</p>}
+    {dupes.email && <p className="warn-text" data-testid="party-dupe-email">This email is also on {label} {dupes.email.code} · {dupes.email.name}. Save only if this is a different company.</p>}
+  </div>
   const save = () => {
+    if (dupes.trn) { toast('err', `TRN ${f.trn.trim()} is already on ${label} ${dupes.trn.code} · ${dupes.trn.name}.`); return }
     if (server) {
       // required on the server build: who they are and how to reach them
       const miss = missingFields([['Company name', f.name], ['Phone', f.phone], ['City / emirate', f.city]])
@@ -295,7 +304,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const twin = f.name.trim() ? idx.data[type].find(x => x.id !== existing?.id && x.name.trim().toLowerCase() === f.name.trim().toLowerCase()) : undefined
   const twinNote = twin && <p className="small warn-text" data-testid="party-twin">There is already a {label} called {twin.name} ({twin.code}). Save only if this is a different company.</p>
   const [more, setMore] = useState(!!pick)
-  const createBtn = <Btn variant="primary" onClick={save} data-testid="party-save">{existing ? 'Save changes' : 'Save'}</Btn>
+  const createBtn = <Btn variant="primary" onClick={save} disabled={!!dupes.trn} title={dupes.trn ? `TRN already on ${dupes.trn.code}` : undefined} data-testid="party-save">{existing ? 'Save changes' : 'Save'}</Btn>
   if (pick && !existing && !more) return (
     <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
@@ -305,11 +314,12 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>
-        <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
+        <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} className={dupes.trn ? 'input-bad' : undefined} data-testid="party-trn" /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
         {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
       </div>
       {twinNote}
+      {dupeNote}
       <p className="small muted quick-note" data-testid="quick-hint">Fields marked * are required. Address, currency, price list{type === 'customers' ? ', salesman' : ''}, opening balance and the rest are under More details, or later in Masters › {type === 'customers' ? 'Customers' : 'Suppliers'}.</p>
     </Drawer>
   )
@@ -319,19 +329,20 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
-        <Field label="Email"><input type="email" value={f.email} onChange={s('email')} /></Field>
+        <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>
         {/* the country sits beside the city it decides, outside More details (usability audit UX-014) */}
         {server ? <Field label="Country"><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={v => setF(x => ({ ...x, country: v, city: x.city && listValues(idx.data, 'city', v, '').some(c => c.code === x.city) ? x.city : '' }))} testid="party-country" /></Field>
           : <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => setF(x => ({ ...x, country: e.target.value }))} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>}
         {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
-        <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} /></Field>
+        <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} className={dupes.trn ? 'input-bad' : undefined} data-testid="party-trn" /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
         <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
         {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
       </div>
       {/* the main details first; optional sales and reporting tags in their own group (usability audit UX-014) */}
       {twinNote}
+      {dupeNote}
       {/* optional details folded away on a new record, open when editing; a field named in an error opens it (usability audit UX-014) */}
       <details className="more-details" data-testid="party-more" open={!!existing || !!pick}>
       <summary data-testid="party-more-toggle">More details <span className="muted small">{type === 'customers' ? 'sales and reporting, address, bank' : 'reporting, address, bank'}</span></summary>
