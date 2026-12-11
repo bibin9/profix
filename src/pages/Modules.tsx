@@ -185,7 +185,7 @@ function Transfers() {
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
-    _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
+    _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ? `${idx.items.get(l.sku)!.name} (${l.sku})` : l.sku}`).join(', '),
     qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],

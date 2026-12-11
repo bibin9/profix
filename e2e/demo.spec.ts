@@ -629,7 +629,7 @@ test('funnel, chart periods, Ctrl+K, notifications and dark mode', async ({ page
   await expect(page.getByTestId('global-search')).toBeFocused()
   await page.keyboard.press('Escape')
   await page.getByTestId('notif-btn').click()
-  await expect(page.locator('.notif-pop')).toContainText('LED-12 low at Sharjah')
+  await expect(page.locator('.notif-pop')).toContainText('(LED-12) low at Sharjah') // the item's name comes first (UAT check 11 Dec)
   await shot(page, `62-notifications-${info.project.name}`)
   await page.getByTestId('notif-read').click()
   await expect(page.getByTestId('notif-count')).toHaveCount(0)
