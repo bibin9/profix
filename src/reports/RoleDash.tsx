@@ -232,8 +232,8 @@ export function SalesFunnel({ from, to, branch, testid = 'funnel' }: { from: str
 
 export function PeriodSelect({ value, onChange, options, testid }: { value: number; onChange: (v: number) => void; options: { v: number; label: string }[]; testid?: string }) {
   return (
-    <select className="period-select" value={value} onChange={e => onChange(Number(e.target.value))} aria-label="Period" data-testid={testid}>
-      {options.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
+    <select className="period-select" value={value} onChange={e => onChange(Number(e.target.value))} aria-label={tr('Period')} data-testid={testid}>
+      {options.map(o => <option key={o.v} value={o.v}>{tr(o.label)}</option>)}
     </select>
   )
 }

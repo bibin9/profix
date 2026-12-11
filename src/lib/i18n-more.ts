@@ -1,6 +1,18 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'Not set': 'غير محدد',
+  'Weekly value at cost · click a week to open the ledger': 'القيمة الأسبوعية بالتكلفة · انقر على أسبوع لفتح السجل',
+  'Purchase receipts': 'استلامات المشتريات',
+  'Sales deliveries': 'تسليمات المبيعات',
+  'Inventory value · click to drill in': 'قيمة المخزون · انقر للتفاصيل',
+  'low-stock locations': 'مواقع منخفضة المخزون',
+  'Finance Manager': 'مدير المالية',
+  'Warehouse Supervisor': 'مشرف المستودع',
+  'HR & Payroll Officer': 'مسؤول الموارد البشرية والرواتب',
+  'Branch Manager': 'مدير الفرع',
+  'Purchaser': 'مسؤول المشتريات',
+  'User Administrator': 'مسؤول المستخدمين',
   'transfer still in transit': 'تحويل لا يزال في الطريق',
   'transfers still in transit': 'تحويلات لا تزال في الطريق',
   'Create new': 'إنشاء',

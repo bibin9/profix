@@ -17,6 +17,8 @@ const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
 // Arabic screens show Arabic month names, in the same day-month-year order (review, Arabic section)
 const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 const monthName = (i: number) => (getLang() === 'ar' ? MONTHS_AR : MONTHS_EN)[i]
+/** '2026-12' as a short month label in the reader's language: 'Dec 26' or 'ديسمبر 26'. */
+export const monthLabel = (ym: string) => { const [y, m] = ym.split('-'); return `${monthName(Number(m) - 1)} ${y.slice(2)}` }
 export function fmtDate(iso?: string): string {
   if (!iso) return '—'
   const [y, m, d] = iso.split('-').map(Number)

@@ -118,7 +118,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
       {!warehouse && !emb && <AiHighlights />}
       <div className="ov-grid">
         <div className="card">
-          <div className="card-head"><h3>{tr('Stock movement trend')}</h3><span className="card-actions"><span className="muted small">Weekly value at cost · click a week to open the ledger</span><PeriodSelect value={weeks} onChange={setWeeks} options={[{ v: 8, label: 'Last 8 weeks' }, { v: 12, label: 'Last 12 weeks' }, { v: 26, label: 'Last 26 weeks' }]} testid="period-weeks" /></span></div>
+          <div className="card-head"><h3>{tr('Stock movement trend')}</h3><span className="card-actions"><span className="muted small">{tr('Weekly value at cost · click a week to open the ledger')}</span><PeriodSelect value={weeks} onChange={setWeeks} options={[{ v: 8, label: 'Last 8 weeks' }, { v: 12, label: 'Last 12 weeks' }, { v: 26, label: 'Last 26 weeks' }]} testid="period-weeks" /></span></div>
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={trend} margin={{ top: 6, right: 8, left: 4, bottom: 0 }} onClick={(s: { activeIndex?: number | string | null }) => { const w = s?.activeIndex != null ? trend[Number(s.activeIndex)] : undefined; if (w) goReport('ledger', { from: w.from, to: w.to }) }}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
@@ -126,21 +126,21 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
               <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={(v, n) => [fmtAED(Number(v)), n]} cursor={{ fill: '#eef3f7' }} />
               <Legend wrapperStyle={{ fontSize: 13 }} />
-              <Bar dataKey="receipts" name="Purchase receipts" stackId="in" fill={chart.accent} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
-              <Bar dataKey="tin" name="Transfers in" stackId="in" fill={chart.light} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
-              <Bar dataKey="issues" name="Sales deliveries" stackId="out" fill={chart.dark} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
-              <Bar dataKey="tout" name="Transfers out" stackId="out" fill={chart.muted} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
+              <Bar dataKey="receipts" name={tr('Purchase receipts')} stackId="in" fill={chart.accent} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
+              <Bar dataKey="tin" name={tr('Transfers in')} stackId="in" fill={chart.light} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
+              <Bar dataKey="issues" name={tr('Sales deliveries')} stackId="out" fill={chart.dark} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
+              <Bar dataKey="tout" name={tr('Transfers out')} stackId="out" fill={chart.muted} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
             </BarChart>
           </ResponsiveContainer>
         </div>
         <div className="card">
-          <div className="card-head"><h3>{tr('Branch comparison')}</h3><span className="muted small">Inventory value · click to drill in</span></div>
+          <div className="card-head"><h3>{tr('Branch comparison')}</h3><span className="muted small">{tr('Inventory value · click to drill in')}</span></div>
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={branches} layout="vertical" margin={{ top: 6, right: 16, left: 8, bottom: 0 }}>
               <CartesianGrid horizontal={false} stroke="#e6eaf0" />
               <XAxis reversed={isRtl()} type="number" tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={{ fontSize: 13, fill: '#1a202c' }} width={78} />
-              <Tooltip formatter={(v) => [fmtAED(Number(v)), 'Inventory value']} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.low ?? 0} low-stock locations`} cursor={{ fill: '#eef3f7' }} />
+              <Tooltip formatter={(v) => [fmtAED(Number(v)), tr('Inventory value')]} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.low ?? 0} ${tr('low-stock locations')}`} cursor={{ fill: '#eef3f7' }} />
               <Bar dataKey="value" fill={chart.accent} radius={[0, 4, 4, 0]} cursor="pointer" maxBarSize={34} isAnimationActive={chartAnim()} animationDuration={750}
                 onClick={(d: { payload?: { id: string } }) => { if (d.payload) { setPrefs(p => ({ ...p, branch: d.payload!.id, warehouse: 'all' })); goReport('stock-valuation') } }} />
             </BarChart>
