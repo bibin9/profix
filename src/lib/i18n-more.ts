@@ -1,6 +1,18 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'Invoices settled': 'الفواتير المسددة',
+  'Bills paid': 'الفواتير المدفوعة',
+  'Not matched to an invoice': 'غير مرتبط بفاتورة',
+  'Not matched to a bill': 'غير مرتبط بفاتورة مورد',
+  'How sure': 'مدى التأكد',
+  'Customer asked by': 'طلب العميل عبر',
+  'From an enquiry (none waiting for a quote)': 'من استفسار (لا يوجد ما ينتظر عرض سعر)',
+  'Company settings': 'إعدادات الشركة',
+  'Danger zone': 'منطقة الخطر',
+  'Only for a test company. It asks for the company name and your password first.': 'لشركة تجريبية فقط. يطلب اسم الشركة وكلمة المرور أولاً.',
+  'Net (before VAT)': 'الصافي (قبل الضريبة)',
+  'Total incl. VAT': 'الإجمالي شامل الضريبة',
   'Search anything: items, customers, suppliers, invoices, orders, bills, payments…': 'ابحث عن أي شيء: الأصناف، العملاء، الموردين، الفواتير، الأوامر، فواتير الموردين، الدفعات…',
   'Search items, barcodes, customers, orders…': 'ابحث عن الأصناف، الباركود، العملاء، الأوامر…',
   '% of revenue': '% من الإيرادات',

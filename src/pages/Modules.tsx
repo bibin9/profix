@@ -1,4 +1,5 @@
 import { DeleteRecord } from '../components/DeleteRecord'
+import { MarkNotFound } from '../lib/notFound'
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
@@ -123,10 +124,9 @@ function Items() {
         {can('settings', 'view') && <Btn perm={['inventory', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, 'items')} data-testid="items-import">Import</Btn>}
         <InactiveList kind="items" />
         <Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'item-new' })}>New item</Btn></>}
-      cols={[...cfCols(idx.data, 'item'), { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item name' }, { key: 'barcode', label: 'Barcode' }, { key: 'uom', label: 'Unit' }, { key: 'category', label: 'Category' }, { key: 'group', label: 'Stock group' }, { key: 'hsCode', label: 'HS code' }, { key: 'origin', label: 'Origin' },
+      cols={[...cfCols(idx.data, 'item'), { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item name' }, { key: 'uom', label: 'Unit' }, { key: 'here', label: 'On hand (scope)', type: 'qty', total: true }, { key: 'total', label: 'On hand (all)', type: 'qty', total: true }, { key: 'barcode', label: 'Barcode' }, { key: 'category', label: 'Category' }, { key: 'group', label: 'Stock group' }, { key: 'hsCode', label: 'HS code' }, { key: 'origin', label: 'Origin' },
         { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'minPrice', label: 'Bottom price', type: 'aed' }, { key: 'price', label: 'List price', type: 'aed', render: r => <InlineNumber value={r.price} money disabled={!editable} label={`List price for ${r.sku}`} onSave={saveNum(r.sku, 'price', 'list price')} testid={`edit-price-${r.sku}`} /> },
-        { key: 'reorderLevel', label: 'Reorder level', type: 'num', render: r => <InlineNumber value={r.reorderLevel} disabled={!editable} label={`Reorder level for ${r.sku}`} onSave={saveNum(r.sku, 'reorderLevel', 'reorder level')} testid={`edit-reorder-${r.sku}`} /> },
-        { key: 'here', label: 'On hand (scope)', type: 'qty', total: true }, { key: 'total', label: 'On hand (all)', type: 'qty', total: true }]} />
+        { key: 'reorderLevel', label: 'Reorder level', type: 'num', render: r => <InlineNumber value={r.reorderLevel} disabled={!editable} label={`Reorder level for ${r.sku}`} onSave={saveNum(r.sku, 'reorderLevel', 'reorder level')} testid={`edit-reorder-${r.sku}`} /> }]} />
   )
 }
 /** What on the item list needs a look (UX review 11 Dec, problem 14): list price 0, a category written two ways, names in
@@ -184,7 +184,7 @@ function Transfers() {
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
-    _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${l.sku}`).join(', '),
+    _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ? `${idx.items.get(l.sku)!.name} (${l.sku})` : l.sku}`).join(', '),
     qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],
@@ -322,7 +322,7 @@ function Enquiries() {
     actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-new">New enquiry</Btn>}
     cols={[{ key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'subject', label: 'Request' },
       { key: 'items', label: 'Items asked for', render: r => <span className="enq-items" data-testid={`enq-items-${r.no}`}>{String(r.items || '—')}</span> }, { key: 'qty', label: 'Qty', type: 'num', total: true },
-      { key: 'source', label: 'Via' }, { key: 'owner', label: 'Owner' },
+      { key: 'source', label: 'Customer asked by' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 function Quotations() {
@@ -354,13 +354,22 @@ function SalesOrders() {
       <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn></>}
     cols={[{ key: 'no', label: 'Order', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
+// UAT check 11 Dec: the invoices list had no status tabs, and its total (with VAT) read against Home's net sales with no label
+const INV_TABS: Record<string, (status: string) => boolean> = {
+  All: () => true,
+  Unpaid: st => st === 'Unpaid' || st.startsWith('Partly paid') || st === 'Overdue',
+  Overdue: st => st === 'Overdue' || st === 'Partly paid, overdue',
+  Paid: st => st === 'Paid' || st === 'Credited' || st === 'No charge' || st === 'Credit due',
+}
 function Invoices() {
   const { idx, openDrawer, prefs } = useApp()
-  const rows: Row[] = [...idx.data.invoices].reverse().filter(i => prefs.branch === 'all' || i.branchId === prefs.branch).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, total: i.total, balance: invoiceBalance(i),
+  const [tab, setTab] = useState('All')
+  const rows: Row[] = [...idx.data.invoices].reverse().filter(i => (prefs.branch === 'all' || i.branchId === prefs.branch) && (INV_TABS[tab] ?? INV_TABS.All)(invoiceStatus(i))).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, net: i.net, total: i.total, balance: invoiceBalance(i),
     status: invoiceStatus(i) }))
   return <ListPage title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
+    tabs={{ value: tab, set: setTab, options: Object.keys(INV_TABS) }}
     actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}
-    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 
 /* ---------------- Finance ---------------- */
@@ -557,6 +566,6 @@ export function ModulePage({ route }: { route: Route }) {
     case 'crm/reports': return <CrmReportsPage />
     case 'crm/campaigns': return <CampaignsPage />
     case 'branches/locations': return <Locations />
-    default: return <EmptyState title="Page not found">Pick a page from the menu.</EmptyState>
+    default: return <><MarkNotFound /><EmptyState title="Page not found">Pick a page from the menu.</EmptyState></>
   }
 }

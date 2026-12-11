@@ -77,7 +77,7 @@ function DemoLcPage() {
               <Field label="Interest % a year"><input type="number" min={0} step={0.01} value={settle.rate} onChange={e => setSettle({ ...settle, rate: e.target.value })} data-testid="lcs-rate" /></Field></>}
           </div>
           {b && <p className="small" data-testid="lcs-split">{fmtAED(pay)} paid to the supplier: {fmtAED(Math.min(lc.margin, pay))} from the margin, {fmtAED(rest)} {settle.mode === 'tr' ? `as a trust receipt due ${fmtDate(addDays(t, Number(settle.days) || 0))}, interest about ${fmtAED(trInterest({ amount: rest, ratePct: Number(settle.rate) || 0 }, Number(settle.days) || 0))}` : 'from the bank account'}.</p>}
-          {!bs.length && <p className="small muted">No open bill from this supplier yet. Record the mill's invoice as a bill first (Procurement › Goods Receipts, or a direct bill).</p>}
+          {!bs.length && <p className="small muted">No open bill from this supplier yet. Record the mill's invoice as a bill first (Purchase › Goods Receipts, or a direct bill).</p>}
           <div className="inline-form"><Btn variant="primary" disabled={busy || !settle.billId} onClick={doSettle} data-testid="lcs-save">Settle</Btn><Btn onClick={() => setSettle(null)}>Cancel</Btn></div>
         </Section> })()}
 

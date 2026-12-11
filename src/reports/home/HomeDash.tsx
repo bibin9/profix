@@ -429,7 +429,7 @@ function AttentionW(p: WP) {
       const pos = new Set(rows.map(r => r.po)), late = new Set(rows.filter(r => r.overdue > 0).map(r => r.po))
       if (pos.size) out.push({ id: 'po', tone: late.size ? 'amber' : 'teal', icon: <Truck size={17} />, title: `${pos.size} ${tr(pos.size === 1 ? 'purchase order to receive' : 'purchase orders to receive')}`,
         detail: late.size ? `${late.size} ${tr('past the expected date')}.` : tr('None is late.'), count: pos.size,
-        act: { label: 'Procurement', run: () => goReport('procurement-status', { branch: s.branch }) } })
+        act: { label: 'Purchase', run: () => goReport('procurement-status', { branch: s.branch }) } })
     }
     if (seeSales) {
       const whs = new Set(idx.data.warehouses.filter(w => (s.branch === 'all' || w.branchId === s.branch) && (s.warehouse === 'all' || w.id === s.warehouse)).map(w => w.id))

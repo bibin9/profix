@@ -40,19 +40,20 @@ export function easeAt(now: number, t0: number, ms: number): number {
 }
 
 /** Where a count starts, or null to show the figure at once (UX review second pass, problem 24). A negative figure is
- *  never counted: it is shown as it is. A positive one counts up from zero, or from the figure shown before when that was
- *  in the same unit and not negative, so no frame of the count can show a minus sign the figure does not have. */
+ *  never counted: it is shown as it is. A figure's first showing is never counted either: a card that reads AED 0 for
+ *  a moment reads as no sales and no stock (UAT check 11 Dec), so the real figure shows straight away. After that a
+ *  positive figure counts from the one shown before, when that was in the same unit and above zero, so no frame of the
+ *  count can show a zero or a minus sign the figure does not have. */
 export function countFrom(prev: { pre: string; post: string; n: number } | null, target: { pre: string; post: string; n: number }): number | null {
   if (target.n < 0) return null
-  return prev && prev.pre === target.pre && prev.post === target.post && prev.n >= 0 ? prev.n : 0
+  return prev && prev.pre === target.pre && prev.post === target.post && prev.n > 0 ? prev.n : null
 }
 
 /** Counts the first number in a formatted value to its new value, keeping its prefix, suffix, commas, decimals and sign.
- *  The first time it counts from zero; after that it counts from the value shown before, so a figure never runs in from
- *  a large or negative number it never had (UX review 11 Dec, problem 2). A change of unit (K to M) starts from zero. */
+ *  The first figure shows at once; after that it counts from the value shown before, so a figure never runs in from
+ *  zero or from a large or negative number it never had (UX review 11 Dec, problem 2). A change of unit (K to M) shows at once. */
 export function CountUp({ value, ms = 700 }: { value: string; ms?: number }) {
-  const target0 = parseShown(value)
-  const [shown, setShown] = useState(() => (target0 && target0.n > 0 && !reducedMotion() ? shownAt(target0, 0) : value))
+  const [shown, setShown] = useState(value)
   const last = useRef<{ pre: string; post: string; n: number } | null>(null)
   useEffect(() => {
     const target = parseShown(value)

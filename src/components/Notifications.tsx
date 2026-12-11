@@ -49,7 +49,7 @@ export function Notifications() {
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))
     for (const a of pendingFor(idx.data, user)) out.push({ id: `apr-${a.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: `${a.docNo} needs your approval`, detail: `${userName(idx.data, a.requestedBy)} · ${a.reasons[0]}`, go: () => openDrawer(approvalTarget(a)) })
     if (can('inventory', 'view')) {
-      for (const l of lowStock(idx, whs)) out.push({ id: `low-${l.sku}-${l.wh}`, icon: <PackageSearch size={16} />, tone: 'red', title: `${l.sku} low at ${idx.whs.get(l.wh)?.name.replace(' Warehouse', '')}`, detail: `${l.available} available, reorder level ${l.reorder}${onOrderQty(idx.data, l.sku, l.wh) ? `, ${onOrderQty(idx.data, l.sku, l.wh)} on order` : ''}`, go: () => report('low-stock') })
+      for (const l of lowStock(idx, whs)) out.push({ id: `low-${l.sku}-${l.wh}`, icon: <PackageSearch size={16} />, tone: 'red', title: `${idx.items.get(l.sku)?.name ? `${idx.items.get(l.sku)!.name} (${l.sku})` : l.sku} low at ${idx.whs.get(l.wh)?.name.replace(' Warehouse', '')}`, detail: `${l.available} available, reorder level ${l.reorder}${onOrderQty(idx.data, l.sku, l.wh) ? `, ${onOrderQty(idx.data, l.sku, l.wh)} on order` : ''}`, go: () => report('low-stock') })
       for (const tr of idx.data.transfers) if (tr.dispatch && tr.status !== 'Received' && (whs.has(tr.toWh) || whs.has(tr.fromWh)) && daysBetween(tr.dispatch.date, t) >= 2)
         out.push({ id: `trf-${tr.id}-${tr.receipts.length}`, icon: <Truck size={16} />, tone: 'blue', title: `${tr.no} still in transit`, detail: `Dispatched ${daysBetween(tr.dispatch.date, t)} days ago to ${idx.whs.get(tr.toWh)?.name}`, go: () => openDrawer({ kind: 'transfer', id: tr.id }) })
     }

@@ -180,6 +180,7 @@ test('F08: a customer pays from the invoice itself, and from Finance > Customer 
   await page.goto('/#/sales/invoices')
   // click the invoice number: the customer's name in the row opens the customer's profile instead
   await page.getByRole('row', { name: new RegExp(a.docNo) }).first().getByText(a.docNo, { exact: true }).click()
+  await page.getByTestId('inv-receive').click() // the payment form opens from the one Receive payment button
   await expect(page.getByTestId('inv-pay')).toBeVisible()
   await page.getByTestId('inv-pay-amount').fill('71.82')
   await page.getByTestId('inv-pay-ref').fill('QA TEST shortcut')

@@ -25,6 +25,7 @@ import { HelpButton } from './components/Help'
 import { ReportShare, isReportPage } from './components/ReportShare'
 import { QuickActions } from './components/QuickActions'
 import { FindProcess } from './components/FindProcess'
+import { useNotFoundShown } from './lib/notFound'
 export { DemoGuide }
 
 export const MODULE_ICON: Record<ModuleId, React.ReactNode> = {
@@ -86,10 +87,11 @@ const PAGE_BLURB: Record<string, string> = {
 const pageBlurb = (id: ModuleId, pid: string) => PAGE_BLURB[`${id}:${pid}`] ?? (id === 'reports' && REPORT_GROUPS.some(g => g.id === pid) ? 'Every report in this area.' : '')
 /** Settings in the wide menu, by kind; a screen not listed here shows under More settings. */
 const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
-  { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country', 'demo'] },
+  // UAT check 11 Dec: Sample Data (load or clear) sat beside Company Profile; it now sits with the other data tools
+  { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country'] },
   { id: 'set-people', label: 'People & access', pages: ['users', 'navigation', 'audit'] },
   { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows', 'process'] },
-  { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp'] },
+  { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp', 'demo'] },
 ]
 const SETTINGS_ICON: Record<string, React.ReactNode> = { 'set-company': <Building2 size={15} aria-hidden />, 'set-people': <Users size={15} aria-hidden />, 'set-rules': <ReceiptText size={15} aria-hidden />, 'set-connect': <ArrowLeftRight size={15} aria-hidden />, 'set-more': <Settings size={15} aria-hidden /> }
 type PanelPage = { id: string; label: string }
@@ -699,7 +701,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
       </div>
       <div className="top-actions">
         {/* menu layout and light/dark mode live in the account menu (UX-018: a calmer top bar) */}
-        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Setup: company, theme, users, navigation" aria-label="Setup and settings"><Settings size={18} /><span className="hide-sm">{t('Settings')}</span></button>}
+        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Company settings: profile, theme, users, navigation" aria-label="Company settings"><Settings size={18} /><span className="hide-sm">{t('Company settings')}</span></button>}
         <RecentButton />
         <Notifications />
         <button className="btn btn-ghost layout-toggle lang-btn" onClick={() => setPrefs(p => ({ ...p, lang: p.lang === 'ar' ? 'en' : 'ar' }))} data-testid="lang-toggle"
@@ -760,6 +762,7 @@ export function TopNav() {
     document.addEventListener('mousedown', h); window.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', h); window.removeEventListener('keydown', k) }
   }, [])
+  const notFound = useNotFoundShown()
   const go = (r: Parameters<typeof navigate>[0]) => { setOpen(null); navigate(r) }
   return (
     <nav className={cx('topnav', prefs.menu === 'full' && 'tn-full')} aria-label="Main menu" ref={ref}>
@@ -772,7 +775,7 @@ export function TopNav() {
           const label = t(single ? single.label : sec.label)
           // in the four-menu layout an entry screen of a module lights up Transactions, a master list Masters, anything else Reports
           // Home is not part of the Reports menu, so no menu lights up on Home (UX review 11 Dec, problem 5)
-          const active = !(SERVER && route.module === 'reports' && (route.page ?? app.defaultPage('reports')) === 'home') && (mods.some(id => curIn(route, app.defaultPage, id) !== null) || (prefs.menu !== 'full' && !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && sec.id === (TRANSACTIONS.some(x => x.module === route.module && x.page === (route.page ?? app.defaultPage(route.module))) ? 'transactions' : masterOf(route.module, route.page ?? app.defaultPage(route.module)) ? 'masters' : 'insights')))
+          const active = !notFound && !(SERVER && route.module === 'reports' && (route.page ?? app.defaultPage('reports')) === 'home') && (mods.some(id => curIn(route, app.defaultPage, id) !== null) || (prefs.menu !== 'full' && !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && sec.id === (TRANSACTIONS.some(x => x.module === route.module && x.page === (route.page ?? app.defaultPage(route.module))) ? 'transactions' : masterOf(route.module, route.page ?? app.defaultPage(route.module)) ? 'masters' : 'insights')))
           const isOpen = open === sec.id
           return (
             <div key={sec.id} className="tn-group">

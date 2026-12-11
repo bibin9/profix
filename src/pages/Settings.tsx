@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n'
 import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
 import { FactoryReset } from '../components/FactoryReset'
@@ -213,8 +214,11 @@ export function CompanySettings() {
         <Section title="Locations">
           <p className="small">{idx.data.branches.length} branches and {idx.data.warehouses.length} warehouses. Manage them under Branches.</p>
         </Section>
-        {server && <FactoryReset />}
       </div>
+      {/* UAT check 11 Dec: Save only at the top, and Factory reset among everyday settings. Save is now at the foot too,
+          and the reset sits apart under its own heading, after everything else on the page */}
+      <div className="settings-foot"><Btn variant="primary" data-testid="company-save-foot" onClick={saveProfile}>Save profile</Btn></div>
+      {server && <div className="danger-area" data-testid="danger-zone"><h3>{t('Danger zone')}</h3><p className="muted small">{t('Only for a test company. It asks for the company name and your password first.')}</p><FactoryReset /></div>}
     </div>
   )
 }

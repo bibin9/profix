@@ -177,7 +177,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Start from the purchase order', screen: 'procurement:orders', clicks: [
         { do: 'Open the purchase order the goods came on and click Return goods.' },
         { do: 'Type the quantities going back and the reason.' },
-        { do: 'Click Return and raise debit note.', see: 'The return appears under Procurement › Purchase Returns with its debit note.' },
+        { do: 'Click Return and raise debit note.', see: 'The return appears under Purchase › Purchase Returns with its debit note.' },
       ] },
     ] },
   { id: 'material-request', area: 'Buying', title: 'A site or branch asks for materials', who: 'Site staff, then a manager', industries: ['manufacturing', 'contracting'],

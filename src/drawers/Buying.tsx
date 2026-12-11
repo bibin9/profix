@@ -108,7 +108,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
     if (server) {
       // saved on the server; the side panel closes and the user is back on the order or list they came from
       void serverAct(() => createRfqOnServer({ wh, dueDate: due, supplierIds: sups, lines: ls, ...(preset?.soId ? { soId: preset.soId } : {}) }),
-        r => `${r.docNo} sent to ${r.supplierIds.length} suppliers. Enter their prices under Procurement › Supplier Quotes to compare them.`).then(r => { if (r) closeDrawer() })
+        r => `${r.docNo} sent to ${r.supplierIds.length} suppliers. Enter their prices under Purchase › Supplier Quotes to compare them.`).then(r => { if (r) closeDrawer() })
       return
     }
     let id = ''
