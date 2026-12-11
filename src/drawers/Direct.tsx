@@ -6,7 +6,8 @@ import { useApp } from '../lib/store'
 import { ForeignPanel } from './Fx'
 import { fmtFx } from '../lib/currency'
 import { Drawer, Field, Section } from '../components/ui'
-import { Btn, Actions } from './common'
+import { Btn, Actions, OverpayBox } from './common'
+import { overpaid } from '../lib/payDue'
 import { Plus } from 'lucide-react'
 import { ACC, receiveFromCustomer } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
@@ -15,7 +16,8 @@ import { returnableOnInvoice } from '../lib/selling'
 import { fmtAED, fmtDate, round2, today } from '../lib/util'
 import { receiptOnServer } from '../lib/server'
 
-export function ReceiptNew({ customerId }: { customerId?: string }) {
+/** invoiceIds: raised from a sales order with an amount due (UAT 11 Dec): its invoices come ticked, with the amount due. */
+export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; invoiceIds?: string[] }) {
   const { idx, act, openDrawer, closeDrawer, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   const [cust, setCust] = useState(customerId ?? '')
@@ -25,12 +27,18 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
   const [bank, setBank] = useState<string>(ACC.bank)
   const [date, setDate] = useState(today())
   const [ref, setRef] = useState('')
-  const [ticked, setTicked] = useState<string[]>([])
-  const [amt, setAmt] = useState('')
   const open = d.invoices.filter(i => i.customerId === cust && !i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
+  const [ticked, setTicked] = useState<string[]>(() => open.filter(i => invoiceIds?.includes(i.id)).map(i => i.id))
+  // UAT 11 Dec: the amount follows what is due (the ticked invoices, or all open ones) until the user types one
+  const [amt, setAmt] = useState<string | null>(null)
+  const [asAdvance, setAsAdvance] = useState(false)
   const owing = round2(open.reduce((s, i) => s + invoiceBalance(i), 0))
   const selDue = round2(open.filter(i => ticked.includes(i.id)).reduce((s, i) => s + invoiceBalance(i), 0))
-  const amount = Number(amt || (ticked.length ? selDue : owing))
+  const auto = ticked.length ? selDue : owing
+  const shown = amt ?? (auto > 0 ? auto.toFixed(2) : '')
+  const amount = Number(shown || auto)
+  // more than is due on the server is kept as the customer's advance: say so and ask first (only when something is due)
+  const excess = server && open.length ? overpaid(amount, auto) : 0
   const withDue = d.customers.filter(c => d.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0.005))
   // start at any stage (10 Dec, server): money from a customer with nothing due is kept as their advance, applied to their next invoice
   const noDue = server ? d.customers.filter(c => !c.inactive && !withDue.includes(c)) : []
@@ -44,15 +52,16 @@ export function ReceiptNew({ customerId }: { customerId?: string }) {
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (
     <Drawer wide title="New customer receipt" subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0) || !(amount > 0)} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0) || !(amount > 0) || (excess > 0 && !asAdvance)} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setAmt('') }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setAmt(null); setAsAdvance(false) }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           {noDue.length > 0 && <optgroup label="Nothing due: kept as an advance">{noDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</select></Field>
         <Field label="Received into"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="rcpt-bank">{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-        <Field label="Amount (AED)" hint={cust ? `Owes ${fmtAED(owing)}` : undefined}><input type="number" min={0} step={0.01} value={amt} placeholder={String(ticked.length ? selDue : owing)} onChange={e => setAmt(e.target.value)} data-testid="rcpt-amount" /></Field>
-        <Field label="Reference" hint="Transfer reference or cheque number"><input value={ref} onChange={e => setRef(e.target.value)} /></Field>
+        <Field label="Amount (AED)" hint={cust ? `Owes ${fmtAED(owing)}` : undefined}><input type="number" min={0} step={0.01} value={shown} placeholder={String(auto)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} data-testid="rcpt-amount" /></Field>
+        <Field label="Reference" hint="Transfer reference or cheque number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="rcpt-ref" /></Field>
       </div>
+      {excess > 0 && <OverpayBox excess={excess} due={auto} checked={asAdvance} onChange={setAsAdvance} testid="rcpt" />}
       {cust && <Section title={`Open invoices (${open.length})`}>
         {open.length ? <table className="dt" data-testid="rcpt-invoices"><thead><tr><th aria-label="Pick" /><th>Invoice</th><th>Date</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th></tr></thead>
           <tbody>{open.map(i => <tr key={i.id}><td><input type="checkbox" checked={ticked.includes(i.id)} onChange={e => setTicked(t => e.target.checked ? [...t, i.id] : t.filter(x => x !== i.id))} aria-label={`Receive against ${i.no}`} data-testid={`rcpt-tick-${i.no}`} /></td>

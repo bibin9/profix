@@ -1,7 +1,7 @@
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
-import { api, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
+import { api, billLinesOnServer, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
@@ -14,18 +14,44 @@ import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, missingFields } from '../components/ui'
 import { Btn, Postings, Actions, LineEditor, type EditLine } from './common'
 import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC } from '../lib/accounting'
-import { fmtAED, fmtDate, today, round2, currencyCode } from '../lib/util'
+import { fmtAED, fmtDate, today, round2, currencyCode, fmtQty } from '../lib/util'
 import { releaseHold } from '../lib/buying'
 import { ShieldAlert } from 'lucide-react'
 import { History } from '../components/Approvals'
 import { PurchaseChain } from './Chain'
 import { VAT_RATE } from '../lib/engine'
+import { t } from '../lib/i18n'
+import { billLinesNet, demoBillLines, type BillLineRow } from '../lib/payDue'
 
 const banks = (accounts: { code: string; name: string; bank?: boolean }[]) => accounts.filter(a => a.bank)
 
+/** Server: the bill's own lines, read again whenever the books reload. */
+function useServerBillLines(id: string) {
+  const { server, idx } = useApp()
+  const [rows, setRows] = useState<SBillLine[] | null>(null)
+  useEffect(() => { if (!server) return; let on = true; billLinesOnServer(id).then(r => { if (on) setRows(r) }, () => { if (on) setRows([]) }); return () => { on = false } }, [server, id, idx.data])
+  return rows
+}
+
+/** UAT 11 Dec: the bill's lines (item or account, quantity, price, net and VAT), as the invoice panel shows its own. */
+function BillLines({ rows, net, vat, total }: { rows: BillLineRow[] | null; net: number; vat: number; total: number }) {
+  const { idx } = useApp()
+  return <Section title="Lines">
+    {!rows ? <p className="small muted">{t('Loading…')}</p> : !rows.length ? <p className="small muted" data-testid="bill-lines-none">{t('No lines recorded on this bill.')}</p>
+      : <table className="dt" data-testid="bill-lines"><thead><tr><th>{t('Item or account')}</th><th className="num">{t('Qty')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Net')}</th><th className="num">{t('VAT')}</th></tr></thead>
+        <tbody>{rows.map(l => <tr key={l.key} data-testid={`bill-line-${l.sku ?? l.account ?? l.key}`}>
+          <td>{l.sku ? <><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name ?? (l.label !== l.sku ? l.label : '')}</span></>
+            : <b>{l.account ? `${l.account} · ${idx.data.accounts.find(a => a.code === l.account)?.name ?? l.label}` : l.label}</b>}
+            {l.note && <div className="muted small">{l.note}</div>}</td>
+          <td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.net)}</td><td className="num">{fmtAED(l.vat)}</td></tr>)}</tbody></table>}
+    {rows && rows.length > 0 && <div className="totals" data-testid="bill-lines-total"><span>{t('Net')} {fmtAED(net)}</span><span>{t('VAT')} {fmtAED(vat)}</span><b>{t('Total')} {fmtAED(total)}</b></div>}
+  </Section>
+}
+
 export function BillView({ id }: { id: string }) {
-  const { idx, openDrawer, act, user, busy, can } = useApp()
+  const { idx, openDrawer, act, user, busy, can, server } = useApp()
   const [note, setNote] = useState('')
+  const serverLines = useServerBillLines(id)
   const b = idx.data.bills.find(x => x.id === id)
   if (!b) return <Drawer title="Bill not found"><p>This bill no longer exists.</p></Drawer>
   const bal = billBalance(b)
@@ -42,6 +68,9 @@ export function BillView({ id }: { id: string }) {
         <div className="ab-actions"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Why the difference is acceptable" aria-label="Release note" data-testid="hold-note" />
           <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => releaseHold(d, b.id, user, note), `${b.no} released for payment.`)} data-testid="hold-release">Release for payment</Btn></div></div>}
       <KV items={[['Bill date', fmtDate(b.date)], ['Due date', fmtDate(b.dueDate)], ['Branch', idx.branches.get(b.branchId)?.name ?? ''], ['Description', b.memo || '—']]} />
+      <BillLines net={b.net} vat={b.vat} total={b.total} rows={server ? serverLines && serverLines.map(l => ({ key: String(l.lineNo), sku: l.sku ?? undefined, account: l.account ?? undefined,
+        label: l.sku ? l.itemName ?? l.sku : l.chargeType ?? l.accountName ?? l.account ?? '', note: [l.description, l.receiptNo].filter(x => x && x !== l.itemName).join(' · ') || undefined,
+        qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat) })) : demoBillLines(b, po)} />
       {po && <p><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> · covers {b.receiptIds.length} goods receipt{b.receiptIds.length === 1 ? '' : 's'}</p>}
       {(() => { const extra = idx.data.bills.filter(x => x.landedFor === b.id), main = b.landedFor ? idx.data.bills.find(x => x.id === b.landedFor) : undefined
         return <>
@@ -54,7 +83,7 @@ export function BillView({ id }: { id: string }) {
       {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><b>{p.no}</b> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
       <Section title="Finance posting"><Postings sourceId={b.id} /></Section>
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
-      <History docId={b.id} kind="purchase_bill" />
+      <History docId={b.id} kind="purchase_bill" apart={['purchase_order']} />
     </Drawer>
   )
 }
@@ -108,6 +137,9 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
   const poDoc = idx.data.pos.find(p => p.id === po)
   const returnedOff = round2(idx.data.purchaseReturns.filter(r => r.poId === po && r.mode === 'before-bill' && !r.billId).reduce((s, r) => s + r.net, 0))
   const poNet = round2(open.reduce((s, r) => s + r.lines.reduce((t, l) => t + l.qty * (poDoc?.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0), 0))
+  // UAT 11 Dec: on the server the total at the top follows the lines as they are changed here (a part quantity, the
+  // supplier's price, items not on the order), not the order's cost of what was received
+  const billNet = server && mode === 'po' && poLines ? billLinesNet(poLines.map(l => ({ qty: billQ(l), price: billP(l) })), bextra) : poNet
   // server, PO bill: charges from other suppliers for the same goods (freight, customs, clearing), each its own supplier's bill
   const [charges, setCharges] = useState<LandedChargeIn[]>([])
   const [spreadBy, setSpreadBy] = useState<'value' | 'qty'>('value')
@@ -134,7 +166,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
     if (ok) openDrawer({ kind: 'bill', id }, true)
   }
   return (
-    <Drawer title="New purchase bill" subtitle="Record a supplier invoice. VAT at 5% is added automatically (demo)." footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
+    <Drawer xwide title="New purchase bill" subtitle={t(server ? "Record a supplier invoice. VAT is added by each line's tax code." : 'Record a supplier invoice. VAT at 5% is added automatically (demo).')} footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}><button className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>Match a purchase order</button><button className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>Expense (no PO)</button>{server && <button className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">Items (no PO)</button>}</div>
       <div className="form-grid">
         {mode === 'items' ? <>
@@ -154,7 +186,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. Cash purchase from the market" /></Field>
         </> : mode === 'po' ? <>
           <Field label="Purchase order" required={server} wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length && <option value="">No unbilled receipts</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {unbilledReceipts(idx.data, p.id).length} receipt(s)</option>)}</select></Field>
-          <div className="field-wide muted small">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(poNet)}, VAT {fmtAED(round2(poNet * VAT_RATE))}, total <b>{fmtAED(round2(poNet * (1 + VAT_RATE)))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
+          <div className="field-wide muted small" data-testid="bill-po-total">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(billNet)}, VAT {fmtAED(round2(billNet * VAT_RATE))}, total <b>{fmtAED(round2(billNet * (1 + VAT_RATE)))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           {server && poLines && poLines.length > 0 && <div className="field-wide" data-testid="bill-po-lines">
             <table className="dt"><thead><tr><th>Item</th><th className="num">Received, not billed</th><th className="num">Bill now</th><th className="num">Unit price</th><th className="num">Amount</th><th /></tr></thead>
               <tbody>{poLines.map(l => <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.toBill}</td>
@@ -168,8 +200,8 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           </div>}
           {server && (() => { const loose = (idx.data.grns ?? []).filter(g => (!supplierId || g.supplierId === supplierId) && g.lines.some(l => l.poLineNo === null && l.toBill > 0))
             return loose.length > 0 && <div className="field-wide small" data-testid="bill-grn-links">Goods received without an order are billed from their receipt: {loose.slice(0, 8).map((g, i) => <span key={g.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'grn', id: g.id })}>{g.no}</button></span>)}.</div> })()}
-          {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2(poNet * (1 + VAT_RATE) / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
-          <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(round2((poNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
+          {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2(billNet * (1 + VAT_RATE) / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
+          <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(round2((billNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
           {server && <div className="field-wide" data-testid="bill-charges">
             <div className="field-label">Other suppliers' charges for these goods <span className="muted small">(freight, customs duty, clearing)</span></div>
             {charges.length > 0 && <>
@@ -216,26 +248,30 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   const [sup, setSup] = useState(supplierId ?? withOpen[0]?.id ?? '')
   const open = idx.data.bills.filter(b => b.supplierId === sup && billBalance(b) > 0 && (!billId || b.id === billId)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
   const due = round2(open.reduce((s, b) => s + billBalance(b), 0))
-  const [amt, setAmt] = useState('')
+  // UAT 11 Dec: the amount starts at what is open on the supplier's bills until the user types one
+  const [amt, setAmt] = useState<string | null>(null)
+  const shown = amt ?? (due > 0 ? due.toFixed(2) : '')
   const [bank, setBank] = useState<string>(ACC.bank)
   const [date, setDate] = useState(today())
+  const [ref, setRef] = useState('')
   // more than the open bills (UAT review F09): the excess is only paid as an advance the user agrees to
-  const excess = server ? round2(Number(amt || due) - due) : 0
+  const excess = server ? round2(Number(shown || due) - due) : 0
   const [asAdvance, setAsAdvance] = useState(false)
   const saveOnServer = () => {
-    let left = round2(Number(amt || due)); const allocations: { billId: string; amount: number }[] = []
+    let left = round2(Number(shown || due)); const allocations: { billId: string; amount: number }[] = []
     for (const b of open) { if (left <= 0.005) break; const a = round2(Math.min(left, billBalance(b))); allocations.push({ billId: b.id, amount: a }); left = round2(left - a) }
-    void serverAct(() => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(amt || due), allocations, ...(allocations.length ? {} : { branchId }) }), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(r => { if (r) closeDrawer() })
+    void serverAct(() => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }) }), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(r => { if (r) closeDrawer() })
   }
-  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(amt || due), bankAccount: bank, date, billIds: billId ? [billId] : undefined }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
+  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(shown || due), bankAccount: bank, date, ref: ref.trim() || undefined, billIds: billId ? [billId] : undefined }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
-    <Drawer title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(amt) > 0)) || (excess > 0.005 && !asAdvance)} data-testid="pay-save">Record payment of {fmtAED(Number(amt || due))}</Btn></Actions>}>
+    <Drawer wide title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(shown) > 0)) || (excess > 0.005 && !asAdvance)} data-testid="pay-save">Record payment of {fmtAED(Number(shown || due))}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Supplier" required={server} wide><select value={sup} onChange={e => setSup(e.target.value)} disabled={!!billId} data-testid="pay-supplier">{!sup && <option value="">Choose…</option>}{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        <Field label="Supplier" required={server} wide><select value={sup} onChange={e => { setSup(e.target.value); setAmt(null); setAsAdvance(false) }} disabled={!!billId} data-testid="pay-supplier">{!sup && <option value="">Choose…</option>}{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           {noBills.length > 0 && <optgroup label="No open bills: pay in advance">{noBills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}</select></Field>
         <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)}>{banks(idx.data.accounts).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Payment date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-        <Field label="Amount" hint={`Open: ${fmtAED(due)}`}><input type="number" min={0} step="0.01" value={amt} placeholder={due.toFixed(2)} onChange={e => setAmt(e.target.value)} data-testid="pay-amount" /></Field>
+        <Field label="Amount" hint={`Open: ${fmtAED(due)}`}><input type="number" min={0} step="0.01" value={shown} placeholder={due.toFixed(2)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} data-testid="pay-amount" /></Field>
+        <Field label="Reference" hint={t('Cheque no. or transfer reference')}><input value={ref} onChange={e => setRef(e.target.value)} maxLength={60} data-testid="pay-ref" /></Field>
       </div>
       {excess > 0.005 && <div className="approval-box pending" data-testid="pay-excess"><div className="ab-head"><b>{fmtAED(excess)} more than the open bills</b></div>
         <p className="small">{open.length ? <>{fmtAED(due)} settles {open.length === 1 ? 'the bill' : `the ${open.length} bills`}. The rest is paid in advance</> : <>The supplier has no open bill, so all of it is paid in advance</>}: it stays on the supplier's account and is set off against their next bill, or refunded by them.</p>

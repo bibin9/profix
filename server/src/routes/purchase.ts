@@ -896,6 +896,26 @@ export async function purchaseRoutes(app: FastifyInstance) {
         ORDER BY b.due_date, b.doc_no`, [p.companyId, q.supplierId ?? null, q.open == null ? null : q.open === 'true'])).rows
   })
 
+  /** A bill's own lines (UAT 11 Dec: the bill panel shows them as the invoice panel does): the item or account, the
+   *  quantity, unit price, net and VAT of each, and the goods receipt it bills. Read only; only in the user's branches. */
+  app.get('/purchase-bills/:id/lines', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const id = z.string().min(1).max(100).parse((req.params as { id: string }).id)
+    return withCompany(db, p.companyId, async tx => {
+      const bill = (await tx.query<{ branchId: string }>('SELECT branch_id AS "branchId" FROM purchase_bill WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+      if (!bill || !canBranch(p, bill.branchId)) throw notFound('Bill')
+      return (await tx.query(
+        `SELECT l.line_no AS "lineNo", l.sku, i.name AS "itemName", l.account, a.name AS "accountName", l.charge_type AS "chargeType", l.description,
+                l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.net, l.vat, g.doc_no AS "receiptNo"
+           FROM purchase_bill_line l
+           LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
+           LEFT JOIN account a ON a.company_id=l.company_id AND a.code=l.account
+           LEFT JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
+          WHERE l.company_id=$1 AND l.bill_id=$2 ORDER BY l.line_no`, [p.companyId, id])).rows
+    })
+  })
+
   /** Landed cost of a bill: each charge and how it was spread over the item lines. */
   app.get('/purchase-bills/:id/landed-cost', async req => {
     const p = me(req)

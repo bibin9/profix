@@ -1145,8 +1145,8 @@ export const directCreditNoteOnServer = (b: { customerId: string; wh: string; re
 export const purchaseReturnOnServer = (b: { poId: string; reason: string; lines: { lineNo: number; qty: number }[] }) =>
   api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { poId: b.poId, reason: b.reason.trim(), lines: b.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty) })) })
 
-export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; branchId?: string; allocations: { billId: string; amount: number }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), ...(p.branchId ? { branchId: p.branchId } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
+export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations: { billId: string; amount: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
 
 /* ---------------- value lists, your own lists, bank accounts, cost centres ---------------- */
 /** Add a value to a list from its master screen or a dropdown's "+ New" popup; the code comes back to select it. */
@@ -1201,6 +1201,9 @@ export async function termsOnServer(t: { id?: string; name: string; lines: { lab
 /** A customer's or supplier's default terms; none = back to their credit days. */
 export const partyTermsOnServer = (kind: 'customer' | 'supplier', partyId: string, termsId?: string) => api('PUT', `/${kind}s/${encodeURIComponent(partyId)}/payment-terms`, { termsId: termsId || null })
 /** Terms on one unpaid invoice or bill: the due date becomes the last instalment's. */
+/** A purchase bill's own lines (UAT 11 Dec: the bill panel shows them as the invoice panel does). */
+export interface SBillLine { lineNo: number; sku: string | null; itemName: string | null; account: string | null; accountName: string | null; chargeType: string | null; description: string; qty: string; unitPrice: string; taxCode: string; net: string; vat: string; receiptNo: string | null }
+export const billLinesOnServer = (id: string) => api<SBillLine[]>('GET', `/purchase-bills/${encodeURIComponent(id)}/lines`)
 export const docTermsOnServer = (kind: 'invoice' | 'bill', id: string, termsId: string) => api<{ dueDate: string }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${encodeURIComponent(id)}/terms`, { termsId })
 
 /* ---------------- post-dated cheques, VAT filing, bank reconciliation (item 2) ---------------- */
