@@ -39,20 +39,27 @@ export function easeAt(now: number, t0: number, ms: number): number {
   return 1 - Math.pow(1 - p, 3)
 }
 
+/** Where a count starts, or null to show the figure at once (UX review second pass, problem 24). A negative figure is
+ *  never counted: it is shown as it is. A positive one counts up from zero, or from the figure shown before when that was
+ *  in the same unit and not negative, so no frame of the count can show a minus sign the figure does not have. */
+export function countFrom(prev: { pre: string; post: string; n: number } | null, target: { pre: string; post: string; n: number }): number | null {
+  if (target.n < 0) return null
+  return prev && prev.pre === target.pre && prev.post === target.post && prev.n >= 0 ? prev.n : 0
+}
+
 /** Counts the first number in a formatted value to its new value, keeping its prefix, suffix, commas, decimals and sign.
  *  The first time it counts from zero; after that it counts from the value shown before, so a figure never runs in from
  *  a large or negative number it never had (UX review 11 Dec, problem 2). A change of unit (K to M) starts from zero. */
 export function CountUp({ value, ms = 700 }: { value: string; ms?: number }) {
   const target0 = parseShown(value)
-  const [shown, setShown] = useState(() => (target0 && !reducedMotion() ? shownAt(target0, 0) : value))
+  const [shown, setShown] = useState(() => (target0 && target0.n > 0 && !reducedMotion() ? shownAt(target0, 0) : value))
   const last = useRef<{ pre: string; post: string; n: number } | null>(null)
   useEffect(() => {
     const target = parseShown(value)
     if (!target || reducedMotion()) { setShown(value); last.current = target && { pre: target.pre, post: target.post, n: target.n }; return }
-    const prev = last.current
-    const from = prev && prev.pre === target.pre && prev.post === target.post ? prev.n : 0
+    const from = countFrom(last.current, target)
     last.current = { pre: target.pre, post: target.post, n: target.n }
-    if (from === target.n) { setShown(value); return }
+    if (from === null || from === target.n) { setShown(value); return }
     let raf = 0; const t0 = performance.now()
     const tick = (now: number) => {
       const e = easeAt(now, t0, ms)
