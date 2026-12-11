@@ -1,6 +1,11 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'No employees yet': 'لا يوجد موظفون بعد',
+  'Add employees': 'إضافة موظفين',
+  'Open employees': 'فتح الموظفين',
+  'Payroll is worked out from each employee\'s pay. Add your employees first, then prepare the first month here.': 'تُحسب الرواتب من أجر كل موظف. أضف موظفيك أولاً، ثم جهّز الشهر الأول هنا.',
+  'Employee added. Add the next one, or prepare the payroll when everyone is on file.': 'تمت إضافة الموظف. أضف الموظف التالي، أو جهّز الرواتب عندما يكتمل تسجيل الجميع.',
   'Not set': 'غير محدد',
   'Weekly value at cost · click a week to open the ledger': 'القيمة الأسبوعية بالتكلفة · انقر على أسبوع لفتح السجل',
   'Purchase receipts': 'استلامات المشتريات',
