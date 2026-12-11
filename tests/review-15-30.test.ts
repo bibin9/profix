@@ -40,3 +40,15 @@ test('19: stock held elsewhere but all reserved is named as reserved, not as fre
   assert.deepEqual(row.others, [], 'nothing is free to transfer')
   assert.ok(row.held.length > 0 && row.held.every(h => h.reserved >= h.onHand && h.onHand > 0))
 })
+
+test('21: VAT box 1 names the branches it adds up, by emirate, the way each build reports them', async () => {
+  const { branchEmirate } = await import('../src/lib/einvoice')
+  // server: from the branch city, as the server's VAT return does
+  assert.equal(branchEmirate({ id: 'x', city: 'Dubai' }, true), 'Dubai')
+  assert.equal(branchEmirate({ id: 'x', city: 'Al Quoz Industrial Area' }, true), 'Dubai')
+  assert.equal(branchEmirate({ id: 'x', city: 'Mussafah' }, true), 'Abu Dhabi')
+  assert.equal(branchEmirate({ id: 'x', city: 'Nowhere' }, true), undefined)
+  // demo: its own branch map, unknown branches under Dubai as the demo's return does
+  assert.equal(branchEmirate({ id: 'BR-SHJ' }, false), 'Sharjah')
+  assert.equal(branchEmirate({ id: 'BR-NEW' }, false), 'Dubai')
+})

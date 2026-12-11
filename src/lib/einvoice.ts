@@ -9,7 +9,7 @@
 import type { Data, Invoice, Party, SalesReturn } from './types'
 import { PostingError, invoiceLines, VAT_RATE } from './engine'
 import { audit } from './approvals'
-import { createExpenseBill } from './accounting'
+import { createExpenseBill, DEMO_BRANCH_EMIRATE } from './accounting'
 import { addDays, round2, today, uid } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
@@ -41,6 +41,13 @@ export function emirateOf(city?: string): string | undefined {
   if (/mussafah|al ain|khalifa|kizad|ruwais/.test(c)) return 'AUH'
   if (/hamriyah|saif|khor fakkan|kalba/.test(c)) return 'SHJ'
   return undefined
+}
+/** The emirate a branch's sales are reported under in VAT 201 box 1: on the server from the branch's city, as the
+ *  server's return works it out; in the demo from its own branch map. */
+export function branchEmirate(b: { id: string; city?: string }, server: boolean): string | undefined {
+  if (!server) return DEMO_BRANCH_EMIRATE[b.id] ?? 'Dubai'
+  const code = emirateOf(b.city)
+  return code ? EMIRATES.find(e => e.code === code)?.name : undefined
 }
 
 export interface EInvoiceSettings {

@@ -310,7 +310,7 @@ export function ledgerFor(entries: JournalEntry[], account: string, from: string
 }
 
 /* ---------------- VAT 201 (UAE): boxes 1 to 14 ---------------- */
-const EMIRATE: Record<string, string> = { 'BR-DXB': 'Dubai', 'BR-SHJ': 'Sharjah', 'BR-AUH': 'Abu Dhabi' }
+export const DEMO_BRANCH_EMIRATE: Record<string, string> = { 'BR-DXB': 'Dubai', 'BR-SHJ': 'Sharjah', 'BR-AUH': 'Abu Dhabi' }
 export const EMIRATES = ['Abu Dhabi', 'Dubai', 'Sharjah', 'Ajman', 'Umm Al Quwain', 'Ras Al Khaimah', 'Fujairah']
 /** VAT we self-account on a reverse charge bill. */
 export const rcmVat = (b: Bill) => round2(b.net * VAT_RATE)
@@ -321,7 +321,7 @@ export function vatSummary(idx: Index, from: string, to: string) {
   for (const i of idx.data.invoices) {
     if (!inP(i.date) || i.opening) continue
     if (i.zeroRated) { zeroNet += i.net; continue }
-    const e = EMIRATE[i.branchId] ?? 'Dubai'; const x = byEmirate.get(e) ?? { net: 0, vat: 0 }
+    const e = DEMO_BRANCH_EMIRATE[i.branchId] ?? 'Dubai'; const x = byEmirate.get(e) ?? { net: 0, vat: 0 }
     x.net += i.net; x.vat += i.vat; byEmirate.set(e, x)
   }
   // credit notes reduce output VAT in the emirate of the original sale
@@ -329,7 +329,7 @@ export function vatSummary(idx: Index, from: string, to: string) {
     if (!inP(r.date)) continue
     const inv = idx.data.invoices.find(i => i.id === r.invoiceId)
     if (inv?.zeroRated) { zeroNet -= r.net; continue }
-    const e = EMIRATE[inv?.branchId ?? ''] ?? 'Dubai'; const x = byEmirate.get(e) ?? { net: 0, vat: 0 }
+    const e = DEMO_BRANCH_EMIRATE[inv?.branchId ?? ''] ?? 'Dubai'; const x = byEmirate.get(e) ?? { net: 0, vat: 0 }
     x.net -= r.net; x.vat -= r.vat; byEmirate.set(e, x)
   }
   let stdNet = 0, stdVat = 0, rcGoodsNet = 0, rcSvcNet = 0
