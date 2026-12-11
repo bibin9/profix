@@ -3218,6 +3218,7 @@ html.dark .sb-mobile .logo .wordmark, html.dark .mob-logo .wordmark {
   .drawer-foot:has(.foot-reason) .drawer-foot-row, .drawer-foot .drawer-actions:has(> .foot-reason) { flex-wrap: wrap; flex: 1 1 100%; max-width: 100%; }
   .drawer-foot .drawer-actions > .foot-reason { order: -2; white-space: normal; overflow-wrap: anywhere; }
   .drawer-foot .drawer-actions:has(> .foot-reason) .btn { max-width: 100%; white-space: normal; }
+}
 
 /* ---------- round 3: the 360 view on a customer's or supplier's panel ---------- */
 .p360 { margin-bottom: 24px; }
