@@ -422,6 +422,10 @@ export function BankCash() {
   const clearedBal = lines.filter(l => cleared.has(l.key)).reduce((s, l) => s + l.debit - l.credit, 0)
   const diff = Math.round((rec.statementBalance - clearedBal) * 100) / 100
   const open = lines.filter(l => !cleared.has(l.key))
+  // "Reconciled" needs a statement to agree with (review 11 Dec, problem 16): with no statement balance entered and
+  // nothing ticked there is nothing reconciled yet, even though statement minus cleared is nil
+  const outstanding = Math.round((book - clearedBal) * 100) / 100
+  const started = rec.statementBalance !== 0 || cleared.size > 0 || outstanding === 0
   const shown = (show === 'all' ? lines : open).slice().reverse()
   const editable = can('finance', 'post')
   useEffect(() => { takeFocus() }, [])
@@ -442,7 +446,10 @@ export function BankCash() {
             onBlur={() => { if (server && typing?.account === account) void saveStatement(rec.statementDate, Number(typing.v || 0)).then(() => setTyping(null)) }} data-testid="stmt-balance" /></label>
           <div><small>Book balance</small><b>{fmtAED(book)}</b></div>
           <div><small>Cleared balance</small><b>{fmtAED(clearedBal)}</b></div>
-          <div className={cx('rec-diff', diff === 0 ? 'ok' : 'bad')} data-testid="rec-diff"><small>Difference</small><b>{diff === 0 ? <><CheckCircle2 size={16} /> Reconciled</> : fmtAED(diff)}</b></div>
+          <div className={cx('rec-diff', !started ? 'todo' : diff === 0 ? 'ok' : 'bad')} data-testid="rec-diff"><small>Difference</small>
+            <b>{!started ? 'Not started' : diff === 0 ? <><CheckCircle2 size={16} /> Reconciled</> : fmtAED(diff)}</b>
+            {!started ? <small data-testid="rec-hint">Enter the statement balance, then tick the items on the statement.</small>
+              : diff === 0 && outstanding !== 0 ? <small data-testid="rec-outstanding">{fmtAED(outstanding)} in the books is not on the statement yet ({open.length} item{open.length === 1 ? '' : 's'}).</small> : null}</div>
         </div>
       </Section>
       <BankMatch account={account} />
