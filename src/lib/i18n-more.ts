@@ -753,6 +753,9 @@ export const MORE_AR: Record<string, string> = {
   'From this enquiry': 'من هذا الاستفسار',
   'From enquiry': 'من الاستفسار',
   'more to sign for': 'المزيد للتوقيع عليه',
+  // Round 2 (sales screens): the delivery receipt still to be signed for when it is not the next step, and why Post waits on short stock
+  'waiting to be signed for': 'بانتظار التوقيع على الاستلام',
+  'Not enough stock in {wh} for {items}. Lower the quantity or ship from another warehouse to post.': 'لا يوجد مخزون كافٍ في {wh} لـ {items}. خفّض الكمية أو اشحن من مستودع آخر للترحيل.',
   'next step': 'الخطوة التالية',
   'more to go': 'المزيد للإرسال',
   'more to invoice': 'المزيد للفوترة',

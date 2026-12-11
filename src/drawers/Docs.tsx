@@ -24,7 +24,7 @@ import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib
 import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
 import { poSteps, poReceiptLine } from '../lib/postatus'
-import { deliversGoods, proformaOffered, receiptStillDue, uniqueById } from '../lib/docFacts'
+import { deliversGoods, invoiceNextStep, proformaOffered, receiptStillDue, shortStockLines, uniqueById } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
@@ -668,7 +668,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     const short = wh && !it?.kind ? qty > st.avail(sku, wh) : false
     return <div className="so-checks">
       {wh && it?.kind && <span className="muted" data-testid={`nostock-${sku}`}>{it.kind === 'service' ? 'Service: not kept in stock' : 'Non-stock item: not counted in stock'}</span>}
-      {wh && !it?.kind && <span className={short ? 'neg' : ''}>Available: <b>{st.avail(sku, wh)}</b>{short ? (ctl.negativeStock === 'allow' ? ' · will go negative on delivery' : ' · short for delivery') : ''}</span>}
+      {wh && !it?.kind && <span className={short ? 'neg' : ''}>Available: <b>{st.avail(sku, wh)}</b>{short ? (ctl.negativeStock === 'allow' && !server ? ' · will go negative on delivery' : ' · short for delivery') : ''}</span>}
       {customerId && <span className="muted" data-testid={`last-rate-${sku}`}>{last ? <>Last sold to them: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not sold to them before'}</span>}
       <PriceHistoryLink sku={sku} customerId={customerId} />
       {it?.minPrice ? <span className={belowBottom(it, unitNet) && ctl.bottomPrice !== 'off' ? 'neg' : 'muted'} data-testid={`bottom-${sku}`}>Bottom price {fmtAED(it.minPrice)}{belowBottom(it, unitNet) && ctl.bottomPrice !== 'off' ? (ctl.bottomPrice === 'block' ? ' · below it: will be refused' : ' · below it') : ''}</span> : null}
@@ -694,6 +694,12 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   }
   // UX review 11 Dec, problem 6: the post button is live only once there is something to post, and says what is missing
   const missing = [...(customerId ? [] : ['a customer']), ...(lines.some(l => l.sku && l.qty > 0) ? [] : ['an item line'])]
+  // Round 2: an invoice issues its stock as it posts, so a stock line short at the warehouse (the "short for delivery" note
+  // under it) would be refused; Post waits until the quantity fits or another warehouse is chosen. Services and non-stock
+  // items never count. On the server only a user who delivers issues the stock with the invoice, and stock never goes negative there.
+  const shortLines = direct && (!server || can('sales', 'post'))
+    ? shortStockLines(lines, { wh, negativeStock: server ? 'block' : ctl.negativeStock, isStock: sku => !idx.items.get(sku)?.kind, avail: sku => st.avail(sku, wh) }) : []
+  const shortWhy = shortLines.length ? tf('Not enough stock in {wh} for {items}. Lower the quantity or ship from another warehouse to post.', { wh: idx.whs.get(wh)?.name ?? wh, items: [...new Set(shortLines.map(l => l.sku))].join(', ') }) : ''
   const save2 = (thenInvoice: boolean) => {
     if (server) return saveOnServer(thenInvoice)
     if (!thenInvoice) return save()
@@ -709,7 +715,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <>Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted. <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
-        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : undefined} onClick={() => save2(false)} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
+        {!missing.length && shortWhy && <span className="small neg save-missing" data-testid="save-short">{shortWhy}</span>}
+        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={() => save2(false)} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
         {!direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={() => save2(true)} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt))}</b></> : null}</span>
       </Actions>}>
@@ -987,6 +994,9 @@ export function InvoiceView({ id }: { id: string }) {
   const canPay = bal > 0 && !inv.fx && (!server || can('finance', 'post'))
   // UAT 11 Dec: the amount starts at the balance due
   const toPay = () => { setPayOpen(true); setAmt(bal.toFixed(2)) }
+  // Round 2: one next step for the stepper's "Next:" line and the footer's primary button, so the two never disagree
+  const receiptDue = receiptStillDue(detail)
+  const next = invoiceNextStep({ awaitingDelivery: waiting, canPay, receiptDue })
   const print = () => printDocument(idx.data, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: inv.serviceLines ? inv.serviceLines.map(l => ({ sku: l.description, qty: l.qty, price: l.price })) : lines.map(l => ({ ...l, uom: so?.lines.find(x => x.sku === l.sku)?.uom, mix: so?.lines.find(x => x.sku === l.sku)?.mix })), meta: [...(inv.fx ? [[`Total in ${inv.fx.currency}`, `${fmtFx(Math.round(inv.total / inv.fx.rate * 100) / 100, inv.fx.currency)} at ${inv.fx.rate}`] as [string, string]] : []), ['Due date', fmtDate(inv.dueDate)], ['Sales order', so?.no ?? ''], ['Delivery note', inv.deliveryNo ?? so?.delivery?.no ?? ''], ['Supply from', idx.branches.get(inv.branchId)?.name ?? ''], ...(inv.salesmanId ? [['Salesman', salesmanName(idx.data, inv.salesmanId)] as [string, string]] : [])], note: `Payment terms: ${idx.customers.get(inv.customerId)?.creditDays ?? 30} days. Please quote ${inv.no} with your payment.${inv.zeroRated ? ' Zero-rated export: goods exported outside the UAE.' : ''}`, rate: inv.zeroRated ? 0 : undefined })
   return (
     <Drawer wide nav={nav} del={inv.opening ? undefined : { type: 'sales_invoice', id: inv.id,
@@ -996,8 +1006,8 @@ export function InvoiceView({ id }: { id: string }) {
         : undefined }} title={<>{inv.no} <StatusBadge status={invoiceStatus(inv)} /></>}
       // UAT 11 Dec: one stepper, the same five steps as the quotation and the sales order (Quotation, Order, Delivery, Invoice, Payment)
       head={<SalesChain here="invoice" invoiceId={inv.id} testid={journey ? 'inv-journey' : 'inv-steps'} hintTestid="inv-journey-hint"
-        invoiceDelivery={detail ? { deliveries: detail.deliveries.map(x => x.docNo), toDeliver: detail.lines.some(l => Number(l.toDeliver) > 0), receipts: detail.receipts.map(x => x.docNo), toReceive: detail.lines.some(l => Number(l.toReceive) > 0), receiptNext: detail.actions.includes('delivery_receipt') } : undefined}
-        hint={!journey || !so ? undefined : waiting ? tf('Goods have not left {wh} yet. Create the delivery note when they go out; stock is reserved for this order until then.', { wh: idx.whs.get(so.wh)?.name ?? '' }) : receiptStillDue(detail) ? tx('Next: record what the customer signed for. Part of it is fine; the rest stays open until it is signed for or credited.') : ''} />}
+        invoiceDelivery={detail ? { deliveries: detail.deliveries.map(x => x.docNo), toDeliver: detail.lines.some(l => Number(l.toDeliver) > 0), receipts: detail.receipts.map(x => x.docNo), toReceive: detail.lines.some(l => Number(l.toReceive) > 0), receiptNext: next === 'receipt', receiptDue } : undefined}
+        hint={!journey || !so ? undefined : waiting ? tf('Goods have not left {wh} yet. Create the delivery note when they go out; stock is reserved for this order until then.', { wh: idx.whs.get(so.wh)?.name ?? '' }) : next === 'receipt' ? tx('Next: record what the customer signed for. Part of it is fine; the rest stays open until it is signed for or credited.') : ''} />}
       aside={<><PartyBlock title="Customer" id={inv.customerId} type="customers" />
         {!inv.posShiftId && !inv.interco && <AsideBlock title="Salesman">
           {!server && can('sales', 'post') ? <select value={inv.salesmanId ?? ''} onChange={e => act(d => retagInvoice(d, inv.id, e.target.value || undefined, user.id), 'Salesman changed on the invoice.')} aria-label={tx('Salesman')} data-testid="inv-salesman"><option value="">{tx('Not tagged')}</option>{salesmenOf(idx.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
@@ -1006,9 +1016,10 @@ export function InvoiceView({ id }: { id: string }) {
         </AsideBlock>}
         {inv.saleType === 'cash' && <AsideBlock title="Sale type"><span data-testid="inv-sale-type-view"><b>{tx('Cash sale')}</b>, {tf('due {date}', { date: fmtDate(inv.dueDate) })}</span><p className="muted small">{tx('Followed up on Sales › Cash Sales Collection until the money is in.')}</p></AsideBlock>}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · {idx.branches.get(inv.branchId)?.name}{inv.salesmanId ? ` · ${salesmanName(idx.data, inv.salesmanId)}` : ''}</>}
       footer={<Actions>
-        {waiting && <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} onClick={sendDn} data-testid="inv-deliver">Create delivery note</Btn>}
-        {canPay && !payOpen && <Btn perm={['finance', 'post']} variant={waiting ? undefined : 'primary'} icon={<Banknote size={16} />} onClick={toPay} data-testid="inv-receive">Receive payment</Btn>}
-        {receiptStillDue(detail) && !drcOpen && <Btn variant={waiting || canPay ? undefined : 'primary'} icon={<PackageCheck size={16} />} onClick={() => setDrcOpen(true)} data-testid="inv-drc">Record delivery receipt</Btn>}
+        {waiting && <Btn perm={['sales', 'post']} variant={next === 'deliver' ? 'primary' : undefined} icon={<Truck size={16} />} onClick={sendDn} data-testid="inv-deliver">Create delivery note</Btn>}
+        {canPay && !payOpen && <Btn perm={['finance', 'post']} variant={next === 'pay' ? 'primary' : undefined} icon={<Banknote size={16} />} onClick={toPay} data-testid="inv-receive">Receive payment</Btn>}
+        {/* Round 2: the one Record delivery receipt button (the Delivery receipt card no longer repeats it), while something waits to be signed for */}
+        {receiptDue && !drcOpen && <Btn variant={next === 'receipt' ? 'primary' : undefined} icon={<PackageCheck size={16} />} onClick={() => setDrcOpen(true)} data-testid="inv-drc">Record delivery receipt</Btn>}
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="inv-print">Print tax invoice</Btn>
         {!inv.opening && <WhatsAppButton perm={['sales', 'view']} testid="inv-wa" draft={() => draftForInvoice(idx.data, inv.id)} />}
         {inv.deliverLater && dlEvent && <Btn icon={<Printer size={16} />} onClick={printDn} data-testid="inv-print-dn">Print delivery note</Btn>}
@@ -1079,7 +1090,6 @@ function DeliveryReceiptPanel({ inv, open, setOpen, onSaved }: { inv: SInvDetail
   const [date, setDate] = useState(today())
   const [qty, setQty] = useState<Record<number, string>>({})
   if (!stock.length) return null
-  const can = inv.actions.includes('delivery_receipt')
   const q = (l: SInvDetail['lines'][number]) => qty[l.lineNo] ?? String(Number(l.toReceive))
   // UX review 11 Dec, problem 8: Waiting is everything the customer has still to receive and sign for, including goods not delivered yet
   const waitingOf = (l: SInvDetail['lines'][number]) => Math.max(0, Number(l.toDeliver)) + Number(l.toReceive)
@@ -1088,7 +1098,8 @@ function DeliveryReceiptPanel({ inv, open, setOpen, onSaved }: { inv: SInvDetail
   const save = () => void serverAct(() => deliveryReceiptOnServer(inv.id, { date, receivedBy: who.trim(), note: note.trim(), lines }),
     r => `Delivery receipt ${r.receipt.docNo} recorded, signed by ${who.trim()}.${r.short.length ? ` Still to be signed for: ${r.short.join(', ')}.` : ' Everything delivered is signed for.'}`)
     .then(r => { if (r) { if (r.lines && r.receipts) onSaved?.(r); setOpen(false); setWho(''); setNote(''); setQty({}) } })
-  return <Section title="Delivery receipt" actions={can && !open ? <Btn size="sm" icon={<PackageCheck size={14} />} onClick={() => setOpen(true)} data-testid="drc-open">Record delivery receipt</Btn> : undefined}>
+  // Round 2: the step's button is the panel footer's Record delivery receipt (as Receive payment is), so the card does not repeat it
+  return <Section title="Delivery receipt">
     <table className="dt" data-testid="drc-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Delivered')}</th><th className="num">{tx('Signed for')}</th><th className="num" title="Still to reach the customer and be signed for">{tx('Waiting')}</th>{open && <th className="num">{tx('Signed for now')}</th>}</tr></thead>
       <tbody>{stock.map(l => <tr key={l.lineNo}><td>{l.sku} <span className="muted">{l.name}</span></td><td className="num">{fmtQty(Number(l.qty))}</td><td className="num">{fmtQty(Number(l.delivered) - Number(l.returned))}</td>
         <td className="num">{fmtQty(Number(l.received))}</td><td className="num"><span data-testid={`drc-wait-${l.sku}`}>{fmtQty(waitingOf(l))}</span>{Number(l.toDeliver) > 0 && <div className="small muted" data-testid={`drc-undelivered-${l.sku}`}>{tf('{n} not delivered yet', { n: fmtQty(Number(l.toDeliver)) })}</div>}</td>
@@ -1105,7 +1116,7 @@ function DeliveryReceiptPanel({ inv, open, setOpen, onSaved }: { inv: SInvDetail
     </div>}
     {inv.receipts.length > 0 && <table className="dt" data-testid="drc-list"><thead><tr><th>{tx('Receipt')}</th><th>{tx('Date')}</th><th>{tx('Signed by')}</th><th>{tx('Items')}</th><th>{tx('Note')}</th></tr></thead>
       <tbody>{inv.receipts.map(r => <tr key={r.id}><td>{r.docNo}</td><td>{fmtDate(r.date)}</td><td>{r.receivedBy}</td><td>{r.lines.map(l => `${l.sku} × ${fmtQty(Number(l.qty))}`).join(', ')}</td><td className="muted">{r.note}</td></tr>)}</tbody></table>}
-    {!can && !inv.receipts.length && <p className="muted small">{tx('Nothing delivered on this invoice yet.')}</p>}
+    {!inv.actions.includes('delivery_receipt') && !inv.receipts.length && <p className="muted small">{tx('Nothing delivered on this invoice yet.')}</p>}
   </Section>
 }
 

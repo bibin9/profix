@@ -380,7 +380,7 @@ async function creditCheck(tx: Tx, p: Principal, branchId: string, cust: Paramet
 }
 
 /** Post a tax invoice. Dr Accounts Receivable, Cr Sales and VAT output. Stock stays reserved until delivery. */
-export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string; fx?: [string | null, string | null];
+export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; fx?: [string | null, string | null];
   lines: { soLineNo?: number; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal }[] }) {
   const subtotal = f.lines.reduce((s, l) => s.plus(l.net), D(0)), vat = f.lines.reduce((s, l) => s.plus(l.vat), D(0)), total = subtotal.plus(vat)
   const id = randomUUID()
@@ -392,7 +392,7 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
   const due = saleType === 'cash' ? f.date : terms ? terms.due : addDays(f.date, f.cust.credit_days)
   await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, sale_type, salesman_id, terms_id)
                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-    [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId ?? p.userId, terms?.termsId ?? null])
+    [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId === null ? null : (f.salesmanId ?? p.userId), terms?.termsId ?? null])
   if (f.fx) await tagFx(tx, 'sales_invoice', p.companyId, id, f.fx)
   let n = 0
   for (const l of f.lines)
@@ -413,7 +413,9 @@ const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().m
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn })
 
 const SaleIn = {
-  saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).optional(),
+  // salesmanId null (round 2): the form said Not tagged, so the invoice stores no salesman; left out, it goes as before to the
+  // order's maker or the user posting it
+  saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).nullable().optional(),
   // Cash taken at the counter with the sale, into a cash or bank account.
   payment: z.object({ bankAccount: z.string().min(1), amount: decIn('Amount received', 2, true), reference: z.string().max(60).default('') }).optional(),
   // Why the salesman goes ahead on credit with a customer rated D.
@@ -613,7 +615,7 @@ async function billDelivered(tx: Tx, companyId: string, soId: string, soLineNo: 
 }
 
 /** Invoice all or part of a confirmed order (the order's own amounts, in proportion). Used by the order screen and pick lists. */
-export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: string; lines?: { lineNo: number; qty: Decimal; unitPrice?: Decimal; description?: string }[]; saleType?: 'cash' | 'credit'; salesmanId?: string;
+export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: string; lines?: { lineNo: number; qty: Decimal; unitPrice?: Decimal; description?: string }[]; saleType?: 'cash' | 'credit'; salesmanId?: string | null;
   payment?: { bankAccount: string; amount: Decimal; reference: string }; extra?: LineInT[] }, ip?: string) {
   const o0 = await readSO(tx, p.companyId, id)
   if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Sales order')
@@ -664,7 +666,7 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
     lines.push({ sku: x.sku, description: x.description, stock: x.stock, qty: x.qty, unitPrice: x.unitPrice, discount: x.discount, taxCode: x.tax.code, vatRate: x.tax.rate, net: x.net, vat: x.vat } as typeof lines[number])
   }
   const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]?.created_by
-  const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : (soBy ?? p.userId)
+  const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : b.salesmanId === null ? null : (soBy ?? p.userId)
   const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm, fx: [o.currency ?? null, o.fxRate ?? null] })
   // the goods on each stock line went out on the order's delivery notes: the invoice line is delivered, at their cost
   for (const [k, l] of lines.entries()) if (l.stock && l.soLineNo) await billDelivered(tx, p.companyId, id, l.soLineNo, inv.id, k + 1, l.qty)
@@ -1105,7 +1107,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await proc.requirePrior(tx, p, 'sales', 'sales_order', w.branchId, 'raise the sales order first and invoice from it', async () => ({ ...await saleFacts(tx, p.companyId, priced), cashSale: b.saleType === 'cash' }))
       if (unpaid.gt(0)) await creditCheck(tx, p, w.branchId, c, unpaid)
       const risk = unpaid.gt(0) ? await checkRisk(tx, p, c, unpaid, 'sales invoice', b.riskReason, req.ip) : null
-      const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : p.userId
+      const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : b.salesmanId === null ? null : p.userId
       const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: await fxCols(tx, p.companyId, b.fx),
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
