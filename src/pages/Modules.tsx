@@ -16,7 +16,7 @@ import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal } fr
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
-import { t, tf, tStatus } from '../lib/i18n'
+import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
@@ -71,7 +71,7 @@ import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
-import { ALL_TAB, offerShowAll, useStartTab } from '../lib/startTab'
+import { ALL_TAB, QUOTE_START_TAB, offerShowAll, useStartTab } from '../lib/startTab'
 
 function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
@@ -109,7 +109,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {g.dateBox}
         {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
         {(g.q.trim() || g.preset !== 'All dates') && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates') }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
-        <span className="chips-count">{g.count} {t('records')}</span>
+        <span className="chips-count" data-testid="list-count">{tCount(g.count, 'record', 'records')}</span>
         <DensityToggle />
         {lc.chooser}
       </div>
@@ -363,7 +363,8 @@ const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Sent', 'Accep
 function Quotations() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  const [tab, setTab] = useStartTab('Sent', QT_TABS, tb => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length)
+  // opens on All (UX review 11 Dec: it opened on Accepted when nothing was Sent); a tab the user picks is kept
+  const [tab, setTab] = useStartTab(QUOTE_START_TAB, QT_TABS, tb => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length)
   const all = [...idx.data.quotations].reverse().filter(q => scope.has(q.wh))
   const rows: Row[] = all.filter(q => tab === 'All' || quoteStatus(q) === tab).map(q => ({
     _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),

@@ -158,6 +158,8 @@ export function DemoSettings() {
   )
 }
 
+/** The bank details box's hint (UX review 11 Dec): plainly an example, not a company's real account. */
+const BANK_HINT = 'e.g. Bank name and branch\ne.g. Account name\ne.g. IBAN AE07 0331 … · SWIFT code'
 export function CompanySettings() {
   const { data, act, prefs, setPrefs, idx, server, serverAct, allPagesOf, navigate } = useApp()
   const { tenantId, refresh } = useTenant()
@@ -192,7 +194,9 @@ export function CompanySettings() {
             <Field label="Address" wide><input value={f.address} onChange={s('address')} /></Field>
             <Field label="Document footer" wide><input value={f.docFooter} onChange={s('docFooter')} /></Field>
           </div>
-          <p className="muted small">Currency is {currencyCode()} and VAT is shown at {Math.round(data.company.vatRate * 100)}% for illustration. VAT returns, corporate tax and post-dated cheques are under Finance.</p>
+          {/* the server is the real product: its line states the VAT rate the books use, with no demo wording (UX review 11 Dec) */}
+          <p className="muted small" data-testid="company-vat-note">{server ? tf('Currency is {cc} and the VAT rate is {pct}%. VAT returns, corporate tax and post-dated cheques are under Finance.', { cc: currencyCode(), pct: Math.round(data.company.vatRate * 100) })
+            : <>Currency is {currencyCode()} and VAT is shown at {Math.round(data.company.vatRate * 100)}% for illustration. VAT returns, corporate tax and post-dated cheques are under Finance.</>}</p>
         </Section>
         <Section title="Company logo">
           <LogoField value={f.logo} name={f.name} onChange={v => setF({ ...f, logo: v || undefined })} testid="company-logo" />
@@ -201,7 +205,7 @@ export function CompanySettings() {
         <Section title="On printed documents" className="span-2">
           <p className="muted small">Shown on printed tax invoices, proformas, quotations and sales orders. Save the profile to keep them.</p>
           <div className="form-grid flat">
-            <Field label="Bank details" wide hint="Bank, account name, account number, IBAN and SWIFT, as customers should pay"><textarea rows={4} value={f.printBank ?? ''} onChange={s('printBank')} placeholder={'Emirates NBD, Deira branch\nAccount: Marwa Coast Trading LLC\nIBAN AE07 0331 2345 6789 0123 456 · SWIFT EBILAEAD'} data-testid="company-print-bank" /></Field>
+            <Field label="Bank details" wide hint="Bank, account name, account number, IBAN and SWIFT, as customers should pay"><textarea rows={4} value={f.printBank ?? ''} onChange={s('printBank')} placeholder={t(BANK_HINT)} className="ph-hint" data-testid="company-print-bank" /></Field>
             <Field label="Notes and terms" wide hint="Printed above the signatures on every document, e.g. payment terms or warranty"><textarea rows={3} value={f.printNotes ?? ''} onChange={s('printNotes')} data-testid="company-print-notes" /></Field>
           </div>
           <LogoField value={f.signature} name={f.name} what="signature" onChange={v => setF({ ...f, signature: v || undefined })} testid="company-signature"

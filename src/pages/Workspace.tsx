@@ -12,7 +12,7 @@ import { ArrowRight, BarChart3, FilePlus2, LayoutGrid, Wand2 } from 'lucide-reac
 import { useApp, moduleById, type DrawerSpec } from '../lib/store'
 import type { ModuleId } from '../lib/types'
 import { PageHeader } from '../components/ui'
-import { addDays, fmtAED, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
+import { addDays, fmtAED, fmtAEDShort, fmtDate, monthLabel, round2, today } from '../lib/util'
 import { chartAnim } from '../lib/motion'
 import { invoiceBalance, key, lowStock, stockAsOf, avgCostAsOf, type Index } from '../lib/engine'
 import { billBalance, cashPosition, journalFor, vatPeriods, vatSummary } from '../lib/accounting'
@@ -29,7 +29,8 @@ interface WS { blurb: string; cards: Card[]; shorts: Short[]; chart: { title: st
   pie?: { title: string; sub: string; aed: boolean; data: { name: string; value: number }[]; empty?: string }; create: { label: string; spec: DrawerSpec; perm: ModuleId }[] }
 
 const months = (n = 6) => { const out: string[] = []; const d = new Date(today() + 'T00:00:00Z'); for (let i = n - 1; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push(x.toISOString().slice(0, 7)) } return out }
-const mLabel = (ym: string) => new Date(ym + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })
+// the month alone, in the reader's language (UX review 11 Dec, Arabic)
+const mLabel = (ym: string) => monthLabel(ym).replace(/ \d+$/, '')
 const byMonth = <T,>(list: T[], date: (x: T) => string | undefined, val: (x: T) => number) => months().map(m => ({ name: mLabel(m), value: round2(list.filter(x => date(x)?.startsWith(m)).reduce((s, x) => s + val(x), 0)) }))
 const n = (x: number) => x.toLocaleString('en-US')
 const plural = (x: number, one: string, many = one + 's') => `${n(x)} ${x === 1 ? one : many}`

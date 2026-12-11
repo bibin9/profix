@@ -24,6 +24,8 @@ export function useStartTab<T extends string>(initial: T, tabs: readonly T[], co
 
 /** The tab that shows every record. */
 export const ALL_TAB = 'All'
+/** Quotations open on All, so every quote shows first (UX review 11 Dec: the list opened on Accepted). */
+export const QUOTE_START_TAB = ALL_TAB
 /**
  * Whether a list should offer "Show all" (retest review 11 Dec): the chosen tab has no records and the list has an All tab
  * to go back to. A list with nothing at all shows its own first-use empty state instead (firstUse in ListPage).

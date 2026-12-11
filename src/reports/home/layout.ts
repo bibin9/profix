@@ -107,3 +107,22 @@ export async function clearLayout(company: string, user: string): Promise<void> 
   if (SERVER) { await api('DELETE', '/me/home-layout'); return }
   localStorage.removeItem(LOCAL(company, user))
 }
+
+/* ---------- filling each row ---------- */
+/** Columns each size takes on the 12-column Home grid: on a wide screen, and on a medium one (where small and medium
+ *  widgets are half the row and large ones the full row). Narrow screens put every widget on its own row. */
+export const SPAN_WIDE: Record<Size, number> = { s: 4, m: 6, l: 8, xl: 12 }
+export const SPAN_MID: Record<Size, number> = { s: 6, m: 6, l: 12, xl: 12 }
+/** The columns each widget takes so every row is full (UX review 11 Dec: "Sales and gross margin" and "Sales by category"
+ *  left a third of the row empty). Widgets keep their order and size; when the next one does not fit in what is left of a
+ *  row, the last widget in the row widens to the row's end. */
+export function fillRows(sizes: Size[], span: Record<Size, number>, cols = 12): number[] {
+  const out = sizes.map(s => Math.min(cols, span[s]))
+  let used = 0
+  out.forEach((n, i) => {
+    if (used + n > cols) { out[i - 1] += cols - used; used = 0 }
+    used += n
+    if (i === out.length - 1 && used < cols) out[i] += cols - used
+  })
+  return out
+}

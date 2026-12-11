@@ -6,7 +6,7 @@
 import type { Index } from '../../lib/engine'
 import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
 import { cashPosition, entriesForBranch, journalFor, payablesFromBills } from '../../lib/accounting'
-import { addDays, daysBetween, round2, uid } from '../../lib/util'
+import { addDays, daysBetween, monthLabel, round2, uid } from '../../lib/util'
 import { comparePeriod, filterLines, marginOf, presets, profitLines, type ProfitLine } from '../mis/profit'
 import { toneOf, type MetricTone } from '../rx/palette'
 
@@ -114,7 +114,8 @@ export interface Cache { lines?: ProfitLine[]; je?: ReturnType<typeof journalFor
 
 export const periodOf = (p: PeriodId, today: string) => presets(today).find(x => x.id === p) ?? presets(today).find(x => x.id === 'ytd')!
 const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10) }
-const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+// in the reader's language, as every other chart's months (UX review 11 Dec, Arabic)
+const monthName = (m: string) => monthLabel(m)
 
 function linesIn(ctx: DashCtx, cache: Cache, from: string, to: string) {
   cache.lines ??= profitLines(ctx.idx)

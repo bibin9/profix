@@ -433,3 +433,11 @@ html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }
 .hw-m6-sum { margin: 0 0 4px; font-size: .9em; color: var(--hd-text-2); }
 .hw-m6-sum b { color: var(--hd-text); font-size: 1.05em; }
 .hw-m6-nomargin { margin: 0; padding: 28px 8px; text-align: center; font-size: .88em; }
+
+/* every row full (UX review 11 Dec): the last widget in a row widens to the row's end. The columns come from fillRows
+   (layout.ts), for a wide screen and for a medium one, under the same breakpoints as the sizes above */
+.hd-grid > .hw.hw-fill { grid-column: span var(--hw-span); }
+@media (max-width: 1280px) { .hd-grid > .hw.hw-fill { grid-column: span var(--hw-span-m); } }
+@container hdgrid (max-width: 1200px) { .hd-grid > .hw.hw-fill { grid-column: span var(--hw-span-m); } }
+@media (max-width: 980px) { .hd-grid > .hw.hw-fill { grid-column: 1 / -1; } }
+@container hdgrid (max-width: 900px) { .hd-grid > .hw.hw-fill { grid-column: 1 / -1; } }
