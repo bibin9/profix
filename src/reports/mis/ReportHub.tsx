@@ -164,10 +164,7 @@ export function ReportHub() {
             {favs.filter(id => byId.has(id)).length ? <ul>{favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e).slice(0, 8).map(e => <li key={e.id}><button type="button" onClick={() => open(e)}>{t(e.name)}</button></li>)}</ul>
               : <p className="mis-empty-line">{t('None yet.')}</p>}
           </div>
-          <div>
-            <h3><Wand2 size={13} aria-hidden /> {t('Need something else?')}</h3>
-            <ul><li><button type="button" onClick={() => navigate({ module: 'reports', page: 'builder' })} data-testid="hub-builder">{t('Report builder')}</button></li></ul>
-          </div>
+          {/* Report builder: one entry, the button at the top of the page (UX review 11 Dec, problem 10) */}
           <dl className="hub-def">
             <dt>{t('Needs data')}</dt><dd>{t('The books do not hold what this report needs yet; it opens with the exact data requirement instead of figures.')}</dd>
             <dt>{t('Limited')}</dt><dd>{t('Works, with a stated gap in the underlying data.')}</dd>

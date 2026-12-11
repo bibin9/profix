@@ -682,7 +682,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
       </div>
       <div className="top-actions">
         {/* menu layout and light/dark mode live in the account menu (UX-018: a calmer top bar) */}
-        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Setup: company, theme, users, navigation" aria-label="Setup and settings"><Settings size={18} /></button>}
+        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Setup: company, theme, users, navigation" aria-label="Setup and settings"><Settings size={18} /><span className="hide-sm">{t('Settings')}</span></button>}
         <RecentButton />
         <Notifications />
         <button className="btn btn-ghost layout-toggle lang-btn" onClick={() => setPrefs(p => ({ ...p, lang: p.lang === 'ar' ? 'en' : 'ar' }))} data-testid="lang-toggle"

@@ -460,6 +460,16 @@ test('UX review 11 Dec, problem 9: one Needs attention list, one breadcrumb and 
   }
 })
 
+test('UX review 11 Dec, problem 10: Report builder is listed once; header icons carry a label', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/reports/report-hub')
+  await expect(page.getByTestId('lib-builder')).toBeVisible()
+  await expect(page.getByTestId('hub-builder')).toHaveCount(0)
+  for (const [id, label] of [['settings-btn', 'Settings'], ['notif-btn', 'Alerts'], ['quick-actions', 'Quick actions'], ['find-process', 'Find a process'], ['recent-btn', 'Recent']]) await expect(page.getByTestId(id)).toContainText(label)
+  await shot(page, 'ux10-header-labels')
+})
+
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')

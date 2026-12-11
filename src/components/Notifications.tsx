@@ -79,7 +79,7 @@ export function Notifications() {
   return (
     <div className="notif" ref={ref}>
       <button className="btn btn-ghost layout-toggle notif-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`Notifications, ${unread} unread`} title="Notifications" data-testid="notif-btn">
-        <Bell size={18} />{unread > 0 && <span className="notif-count" data-testid="notif-count">{unread > 99 ? '99+' : unread}</span>}
+        <Bell size={18} /><span className="hide-sm">{t('Alerts')}</span>{unread > 0 && <span className="notif-count" data-testid="notif-count">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
         <div className="notif-pop" role="dialog" aria-label="Notifications">
