@@ -374,6 +374,9 @@ html.presentation .dt { font-size: 1em; }
 .pipeline { display: flex; gap: 10px; margin-bottom: 14px; }
 .pipe { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; display: flex; justify-content: space-between; }
 .pipe b { font-size: 1.3em; }
+button.pipe { font: inherit; color: inherit; cursor: pointer; text-align: start; align-items: center; }
+button.pipe:hover { border-color: var(--teal-line); }
+button.pipe.on { border-color: var(--accent, #0f766e); box-shadow: inset 0 0 0 1px var(--accent, #0f766e); background: var(--teal-hover, #eef8f6); }
 
 @media (max-width: 1360px) {
   :root { --sb-w: 226px; }

@@ -71,3 +71,10 @@ test('22: "Received, not yet billed" is the list of waiting receipts, and a bill
   idx = buildIndex(d)
   assert.ok(!waitingReceipts(idx, today()).some(r => r.poId === po.id))
 })
+
+test('26: a Business type column that is blank for every customer starts hidden', async () => {
+  const { emptyColumns } = await import('../src/lib/columns')
+  const col = { key: 'category', label: 'Business type', render: () => null, value: (r: Record<string, unknown>) => (r.category as string) ?? '' }
+  assert.ok(emptyColumns([col], [{ _id: '1', category: '' }, { _id: '2' }]).has('category'))
+  assert.ok(!emptyColumns([col], [{ _id: '1', category: 'Hospitality' }, { _id: '2' }]).has('category'))
+})
