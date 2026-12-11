@@ -79,7 +79,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
   for (const r of k.low.slice().sort((a, b) => b.shortfall / b.reorder - a.shortfall / a.reorder)) attention.push({
     id: 'low' + r._id, tone: 'red', icon: <PackageSearch size={18} />,
     title: <><b>{r.sku}</b> {r.name} is below reorder level at {r.warehouse}</>,
-    detail: `${r.available} ${r.uom} available, reorder level ${r.reorder}.${r._others[0] ? ` ${idx.whs.get(r._others[0].wh)!.name} has ${r._others[0].qty}.` : ' No other location has stock.'}`,
+    detail: `${r.available} ${r.uom} available, reorder level ${r.reorder}.${r._others[0] ? ` ${idx.whs.get(r._others[0].wh)!.name} has ${r._others[0].qty} free.` : r._held[0] ? ` ${idx.whs.get(r._held[0].wh)!.name} has 0 free, ${r._held[0].reserved} reserved for orders.` : ' No other location has stock.'}`,
     actions: [
       ...(r._bestFrom ? [{ label: `Transfer ${r.suggested}`, primary: true, perm: ['inventory', 'create'] as [ModuleId, PermAction], run: () => openDrawer({ kind: 'transfer-new', preset: { sku: r.sku, toWh: r._wh, fromWh: r._bestFrom, qty: r.suggested, reason: 'From the attention list' } } as DrawerSpec) }] : []),
       { label: 'View item', run: () => openDrawer({ kind: 'item', sku: r.sku }) }],

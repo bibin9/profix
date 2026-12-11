@@ -123,6 +123,9 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const inScope = (wid: string) => (prefs.branch === 'all' || idx.whs.get(wid)!.branchId === prefs.branch) && (prefs.warehouse === 'all' || prefs.warehouse === wid)
   const target = low.find(r => inScope(r.w.id)) ?? low[0]
   const best = (to?: string) => rows.filter(r => r.w.id !== to).sort((a, b) => b.avail - a.avail)[0]
+  // a transfer is the next step only when another location has stock that is not reserved for orders
+  const freeFrom = target ? best(target.w.id) : undefined
+  const canMove = !target || (freeFrom?.avail ?? 0) > 0
   const history = idx.sorted.filter(m => m.sku === sku).slice(-14).reverse()
   const avg = avgCostAsOf(idx, sku, today())
   const openLedger = () => {
@@ -168,12 +171,12 @@ export function ItemDrawer({ sku }: { sku: string }) {
       </>}
       footer={<Actions>
         {/* an inactive item takes no new documents: only its history, and switching it back on */}
-        {!it.inactive && <Btn perm={['inventory', 'create']} variant="primary" icon={<Truck size={16} />} data-testid="item-start-transfer" onClick={() => {
+        {!it.inactive && <Btn perm={['inventory', 'create']} variant={canMove ? 'primary' : undefined} icon={<Truck size={16} />} data-testid="item-start-transfer" title={canMove ? undefined : 'No other location has free stock: what it holds is reserved for orders'} onClick={() => {
           const to = target?.w.id ?? (prefs.warehouse !== 'all' ? prefs.warehouse : '')
           const from = best(to)
           openDrawer({ kind: 'transfer-new', preset: { sku, toWh: to, fromWh: from?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : 10, reason: target ? `${target.w.name} is below reorder level` : undefined } })
-        }}>{target ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
-        {!it.inactive && <Btn perm={['procurement', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
+        }}>{target && canMove ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
+        {!it.inactive && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type: 'items', id: sku } })} data-testid="item-profile">Profile</Btn>
         <Btn variant="ghost" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</Btn>

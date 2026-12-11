@@ -26,3 +26,17 @@ test('18: quantities in different units are never added into one number', () => 
   assert.equal(fmtByUnit(byUnit(idx, [{ sku: 'C1', qty: 3 }])), '3 ROLL')
   assert.equal(fmtByUnit([]), '0')
 })
+
+test('19: stock held elsewhere but all reserved is named as reserved, not as free or as none', async () => {
+  const { seedData } = await import('../src/lib/seed')
+  const { buildIndex, lowStock, key } = await import('../src/lib/engine')
+  const idx = buildIndex(seedData())
+  const row0 = lowStock(idx, new Set(['WH-SHJ'])).find(r => r.sku === 'LED-12')!
+  assert.ok(row0.others.length > 0, 'the demo has free LED-12 elsewhere')
+  assert.deepEqual(row0.held, [])
+  // reserve every unit held elsewhere for orders
+  for (const o of idx.data.warehouses) if (o.id !== 'WH-SHJ') { const q = idx.balance.get(key('LED-12', o.id)) ?? 0; if (q > 0) idx.reserved.set(key('LED-12', o.id), q) }
+  const row = lowStock(idx, new Set(['WH-SHJ'])).find(r => r.sku === 'LED-12')!
+  assert.deepEqual(row.others, [], 'nothing is free to transfer')
+  assert.ok(row.held.length > 0 && row.held.every(h => h.reserved >= h.onHand && h.onHand > 0))
+})
