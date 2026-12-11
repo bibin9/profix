@@ -904,7 +904,11 @@ export function Breadcrumbs() {
         // a screen that is neither a transaction nor a master lights the Reports tab in the four-menu layout, so the trail
         // names Reports too and the two always agree (design review 11 Dec, D3)
         : !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && <><ChevronRight size={13} aria-hidden /><button data-testid="crumb-reports" onClick={() => navigate({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined })}>{t('Reports')}</button></>}
-      {!(reportsHome && pid === reportsHome) && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button></>}
+      {/* a transaction screen names the Transactions group it sits under in the menu (Purchase, Production & Projects), not
+          the module that keeps it (Finance, Procurement), so the trail and the menu use the same words (review problem 28) */}
+      {!(reportsHome && pid === reportsHome) && <><ChevronRight size={13} aria-hidden />{tx && prefs.menu !== 'full'
+        ? <button onClick={() => navigate({ module: 'transactions', page: tx.group })} data-testid="crumb-group">{t(TX_GROUPS.find(g => g.id === tx.group)?.label ?? m.label)}</button>
+        : <button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button>}</>}
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
       <span className="crumbs-help">{isReportPage(route.module, pid) && <ReportShare />}<HelpButton /></span>
     </nav>
