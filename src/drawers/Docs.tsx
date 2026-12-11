@@ -321,7 +321,8 @@ export function TransferView({ id }: { id: string }) {
           <AsideRow label="Value at cost">{fmtAED(t.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, today()), 0))}</AsideRow>
           {t.note && <AsideRow label="Reason">{t.note}</AsideRow>}
         </AsideBlock>
-        <AsideBlock title="History">
+        {/* the document's own steps; the History section below is the audit trail, so the two no longer share a name (problem 29) */}
+        <AsideBlock title="Timeline">
           <ul className="aside-hist">
             <li>Drafted<small>{fmtDate(t.date)}</small></li>
             {t.dispatch && <li>Dispatched · {t.dispatch.no}<small>{fmtDate(t.dispatch.date)}</small></li>}
@@ -343,7 +344,8 @@ export function TransferView({ id }: { id: string }) {
       </Actions>}>
       {server && t.status === 'Draft' && <ProcessBox docType="transfer" id={t.id} no={t.no} proc={t.proc} />}
       <Section title="Lines and live stock">
-        <table className="dt" data-testid="transfer-lines">
+        {/* the table scrolls inside its column instead of running under the Route card, so Receive now stays in reach (problem 29) */}
+        <div className="dt-scroll"><table className="dt" data-testid="transfer-lines">
           <thead><tr><th>Item</th><th className="num">Transfer qty</th><th className="num">Received</th><th className="num">In transit</th><th className="num">{from.name.replace(' Warehouse', '')} on hand</th><th className="num">{to.name.replace(' Warehouse', '')} on hand</th>{canReceive && <th className="num">Receive now</th>}</tr></thead>
           <tbody>{t.lines.map(l => {
             const out = t.dispatch ? l.qty - l.received : 0
@@ -357,7 +359,7 @@ export function TransferView({ id }: { id: string }) {
                 {canReceive && <td className="num">{out > 0 ? <QtyInput it={it} max={out} value={recQty(l.sku, out)} label={`Receive quantity for ${l.sku}`} testid={`receive-${l.sku}`} onChange={n => setRec(r => ({ ...r, [l.sku]: n }))} /> : <span className="muted">Done</span>}</td>}
               </tr>)
           })}</tbody>
-        </table>
+        </table></div>
         {t.status === 'Draft' && <p className="muted small">Dispatch reduces stock at {from.name} and creates stock in transit. Nothing has been posted yet.</p>}
         {canReceive && <p className="muted small">Enter a lower quantity for a partial receipt. The remainder stays in transit.</p>}
       </Section>
