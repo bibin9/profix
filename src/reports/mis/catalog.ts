@@ -26,6 +26,8 @@ export interface HubEntry {
   /** An existing screen, a builder preset, or a view of the Profitability & Margins hub. */
   target: LibTarget | { mis: string }
   readiness?: Readiness; needs?: string; keywords?: string
+  /** Other names the same report is listed under, folded into this entry by hubDistinct. */
+  also?: string[]
 }
 
 const AREA_CAT: Record<string, CatId> = { Dashboards: 'executive', Accounts: 'finance', Selling: 'sales', Buying: 'purchasing', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'hr', Projects: 'hr' }
@@ -112,6 +114,24 @@ export function hubEntries(): HubEntry[] {
     const base = { name: e.name, what: e.what, module: a.module, target: e.target, keywords: `${a.area} ${e.erp ?? ''}`, ...('later' in e.target ? { readiness: 'needs-data' as const, needs: e.target.later } : {}) }
     out.push({ id: `lib-${slug(a.area)}-${OLD_SLUG[e.name] ?? slug(e.name)}`, cat, ...base })
     if (ALSO_PROFIT.has(e.name)) out.push({ id: `lib-profit-${slug(e.name)}`, cat: 'profit', ...base })
+  }
+  return out
+}
+
+/* ---------- each report once (retest review 11 Dec: the library listed some reports twice) ---------- */
+/** The entries to list, each report once: an entry that opens exactly what an earlier one opens (the same screen, view or
+ *  builder preset) is folded into that earlier one, whose card names the other names under "Also listed as" and whose
+ *  search finds them. Ids are untouched, so favourites, recents and links to a folded entry still open it. Reports that
+ *  need data first open nothing yet and are never folded. */
+export function hubDistinct(list: HubEntry[]): HubEntry[] {
+  const first = new Map<string, HubEntry>()
+  const out: HubEntry[] = []
+  for (const e of list) {
+    if ('later' in e.target) { out.push(e); continue }
+    const k = JSON.stringify(e.target)
+    const kept = first.get(k)
+    if (!kept) { const copy = { ...e }; first.set(k, copy); out.push(copy); continue }
+    if (e.name !== kept.name && !kept.also?.includes(e.name)) { kept.also = [...(kept.also ?? []), e.name]; kept.keywords = `${kept.keywords ?? ''} ${e.name}`.trim() }
   }
   return out
 }
