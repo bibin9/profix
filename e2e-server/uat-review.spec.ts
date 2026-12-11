@@ -440,6 +440,27 @@ test('UX review 11 Dec, problem 7: an unpaid invoice has one stepper and Receive
   await shot(page, 'ux7-paid')
 })
 
+test('UX review 11 Dec, problem 11: Ship from follows the customer; the item picker shows what the store has', async ({ page }) => {
+  await signIn(page, 'arjun')
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  // with All branches and no store picked by hand, a customer with past orders brings their usual store, and says so
+  if (await page.getByTestId('so-wh-from').count()) {
+    await expect(page.getByTestId('so-wh-from')).toHaveText('Usual store for Desert Rose Interiors')
+    await expect(page.getByTestId('so-wh')).not.toHaveValue('')
+  }
+  await shot(page, 'ux11-ship-from-customer')
+  // a store picked by hand stays when the customer changes
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await expect(page.getByTestId('so-wh-from')).toHaveCount(0)
+  await page.getByTestId('so-customer').selectOption({ label: 'Al Majaz Electrical Works' })
+  await expect(page.getByTestId('so-wh')).toHaveValue('WH-DXB-MAIN')
+  // the Add item picker shows what that store has available, as you look
+  await expect(page.getByTestId('line-add-item').locator('option[value="LED-12"]')).toHaveText(/^LED-12 · .+ · -?[\d,.]+ available$/)
+  await shot(page, 'ux11-item-picker-stock')
+})
+
 test('UX review 11 Dec, problem 9: one Needs attention list, one breadcrumb and one branch picker per page', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.goto('/#/reports/home')

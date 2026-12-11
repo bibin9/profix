@@ -19,7 +19,7 @@ import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance } from '../lib/accounting'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
-import { invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
+import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
 import { Drawer, StatusBadge, KV, Field, Section, Badge, DocStepper, AsideBlock, AsideRow, Modal, type DocNav } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
@@ -572,13 +572,21 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const isMain = (w: { id: string; name: string }) => /MAIN/i.test(w.id) || /\bmain\b/i.test(w.name)
   const [wh, setWhState] = useState(amendSo ? amendSo.wh : quote?.wh && d.warehouses.some(w => w.id === quote.wh) ? quote.wh : prefs.warehouse !== 'all' ? prefs.warehouse
     : (pool.find(w => w.id === lastWh) ?? pool.find(isMain) ?? pool[0] ?? d.warehouses.find(w => prefs.branch === 'all' || w.branchId === prefs.branch))?.id ?? '')
-  const setWh = (v: string) => { setWhState(v); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
+  // where Ship from came from, said under it: '' (picked by hand, or the form's own default) or 'customer'
+  const [whFrom, setWhFrom] = useState<'' | 'customer'>('')
+  const [whTouched, setWhTouched] = useState(false)
+  const setWh = (v: string) => { setWhState(v); setWhFrom(''); setWhTouched(true); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
   const [lines, setLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : [])
   const [discount, setDiscount] = useState('')
   const [riskReason, setRiskReason] = useState('')
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
-  const pickCustomer = (v: string) => { setCust(v); setSalesman(salesmanForCustomer(d, v) ?? ''); setFxp(fxPick(d, d.customers.find(c => c.id === v)?.currency, direct ? invDate : today())) }
+  // with All branches and no store picked by hand, the customer's usual store replaces the company default (problem 11)
+  const followCustomer = !amendSo && !quote && prefs.warehouse === 'all' && prefs.branch === 'all'
+  const pickCustomer = (v: string) => {
+    if (followCustomer && !whTouched) { const usual = customerStore(d, v); if (usual) { setWhState(usual); setWhFrom('customer') } else setWhFrom('') }
+    setCust(v); setSalesman(salesmanForCustomer(d, v) ?? ''); setFxp(fxPick(d, d.customers.find(c => c.id === v)?.currency, direct ? invDate : today()))
+  }
   const afterLine = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0)
   const docDisc = Math.max(0, Number(discount) || 0)
   const sum = discountSummary(lines.map(l => ({ qty: l.qty, list: l.amount ?? 0, disc: l.disc, price: (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) * (afterLine ? (afterLine - docDisc) / afterLine : 1) })), docDisc)
@@ -694,7 +702,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             <dl>
               <dt>Number</dt><dd>{server ? <span className="muted small">Given on saving</span> : <>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></>}</dd>
               {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
-              <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect></dd>
+              <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect>{whFrom === 'customer' && cust && <div className="small muted" data-testid="so-wh-from">Usual store for {cust.name}</div>}</dd>
               <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} testid="so" /></dd>
               <dt>Salesman</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">Not tagged</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
               {direct && <><dt>Sale type</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label="Sale type" title="Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days."><option value="credit">Credit sale{cust ? ` (${cust.creditDays} days)` : ''}</option><option value="cash">Cash sale (due today)</option></select></dd></>}
@@ -711,7 +719,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-risk-reason" /></label>
             : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
-        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks} fx={lineFx} />
+        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} />
         <div className="paper-foot">
           <div className="paper-notes small muted">
             {ctl.maxLineDiscount < 100 && <p>Line discounts up to {ctl.maxLineDiscount}% are allowed{ctl.bottomPrice !== 'off' ? `; prices below an item's bottom price are ${ctl.bottomPrice === 'block' ? 'refused' : 'flagged'}` : ''}. Set in Settings › Sales & Stock Controls.</p>}

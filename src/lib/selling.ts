@@ -128,3 +128,17 @@ export function seedSelling(d: Data, T: string) {
     if (so && balance(d, l.sku, so.wh) >= 0) createSalesReturn(d, { invoiceId: inv.id, lines: [{ sku: l.sku, qty: 2 }], reason: 'Two units arrived damaged', date: addDays(inv.date, 6) }, 'u4')
   }
 }
+
+/** The store a customer's goods usually leave from: the store on their newest sales order, else the main store of the
+ *  branch that billed them last. Undefined for a new customer, so the form keeps its own default (UX review 11 Dec, problem 11). */
+export function customerStore(d: Pick<Data, 'salesOrders' | 'invoices' | 'warehouses'>, customerId: string): string | undefined {
+  if (!customerId) return undefined
+  const usable = (id?: string) => !!id && d.warehouses.some(w => w.id === id && !w.subcontractor)
+  const newest = <T extends { date: string; no: string }>(xs: T[]) => [...xs].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
+  const so = newest(d.salesOrders.filter(s => s.customerId === customerId && usable(s.wh)))[0]
+  if (so) return so.wh
+  const inv = newest(d.invoices.filter(i => i.customerId === customerId && i.branchId))[0]
+  if (!inv) return undefined
+  const pool = d.warehouses.filter(w => w.branchId === inv.branchId && !w.subcontractor)
+  return (pool.find(w => /MAIN/i.test(w.id) || /\bmain\b/i.test(w.name)) ?? pool[0])?.id
+}
