@@ -379,7 +379,8 @@ export function Bills() {
         <div><small>Open payables</small><b data-testid="ap-total">{fmtAED(ap.total)}</b></div>
         <div><small>Overdue</small><b className={ap.overdue ? 'neg' : ''}>{fmtAED(ap.overdue)}</b></div>
         <div><small>Due in 14 days</small><b>{fmtAED(ap.dueSoon)}</b></div>
-        <div><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></div>
+        {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title="See the goods receipts waiting for a bill"><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></button>
+          : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>
       <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{['Open', 'Overdue', 'Paid', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}</button>)}</div>{g.dateBox}<span className="chips-count">{g.count} bills</span><DensityToggle /></div>
       <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={billCols} />{g.pager}</div>

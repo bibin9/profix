@@ -52,3 +52,22 @@ test('21: VAT box 1 names the branches it adds up, by emirate, the way each buil
   assert.equal(branchEmirate({ id: 'BR-SHJ' }, false), 'Sharjah')
   assert.equal(branchEmirate({ id: 'BR-NEW' }, false), 'Dubai')
 })
+
+test('22: "Received, not yet billed" is the list of waiting receipts, and a bill takes a receipt off it', async () => {
+  const { seedData } = await import('../src/lib/seed')
+  const { buildIndex, receivePO } = await import('../src/lib/engine')
+  const { waitingReceipts, payablesFromBills, createBillFromPO } = await import('../src/lib/accounting')
+  const { today } = await import('../src/lib/util')
+  const d = seedData()
+  const po = d.pos.find(p => p.status === 'Open' && !p.approvalId)!
+  receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: l.qty })))
+  let idx = buildIndex(d)
+  const list = waitingReceipts(idx, today())
+  assert.ok(list.some(r => r.poId === po.id))
+  const sum = Math.round(list.reduce((s, r) => s + r.value, 0) * 100) / 100
+  const returnsBeforeBill = d.purchaseReturns.filter(r => r.mode === 'before-bill' && !r.billId).reduce((s, r) => s + r.net, 0)
+  assert.equal(payablesFromBills(idx, today()).grni, Math.round((sum - returnsBeforeBill) * 100) / 100)
+  createBillFromPO(d, po.id, { supplierRef: 'T-22' })
+  idx = buildIndex(d)
+  assert.ok(!waitingReceipts(idx, today()).some(r => r.poId === po.id))
+})

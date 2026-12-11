@@ -13,7 +13,7 @@ import { fmtFx } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, missingFields } from '../components/ui'
 import { Btn, Postings, Actions, LineEditor, type EditLine } from './common'
-import { billBalance, billSourceLabel, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC } from '../lib/accounting'
+import { billBalance, billSourceLabel, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2, currencyCode } from '../lib/util'
 import { releaseHold } from '../lib/buying'
 import { ShieldAlert } from 'lucide-react'
@@ -320,6 +320,22 @@ export function JournalNew() {
           <td className="num" data-label={`Credit${fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={`Credit line ${i + 1}`} data-testid={`jv-cr-${i}`} /></td>
           <td className="lc-remove">{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
       <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> Add line</button>
+    </Drawer>
+  )
+}
+
+/** 'Received, not yet billed' opened: the goods receipts that no bill covers yet, each with its own Create bill. */
+export function WaitingReceipts() {
+  const { idx, openDrawer } = useApp()
+  const rows = waitingReceipts(idx, today())
+  const total = round2(rows.reduce((s, r) => s + r.value, 0))
+  return (
+    <Drawer title="Received, not yet billed" subtitle={rows.length ? `${rows.length} goods receipt${rows.length === 1 ? '' : 's'} waiting for the supplier's bill, ${fmtAED(total)} at order cost` : 'Every goods receipt has a bill.'}>
+      {rows.length ? <table className="dt compact-table" data-testid="grni-list"><thead><tr><th>Receipt</th><th>Supplier</th><th>Received</th><th className="num">Value</th><th /></tr></thead>
+        <tbody>{rows.map(r => <tr key={r.id}><td>{r.no}<div className="muted small"><button type="button" className="link" onClick={() => openDrawer({ kind: 'po', id: r.poId })}>{r.poNo}</button></div></td>
+          <td className="wrap">{idx.suppliers.get(r.supplierId)?.name ?? ''}</td><td>{fmtDate(r.date)}</td><td className="num">{fmtAED(round2(r.value))}</td>
+          <td><Btn size="sm" perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', poId: r.poId })} data-testid={`grni-bill-${r.id}`}>Create bill</Btn></td></tr>)}</tbody></table>
+        : <p className="muted">Nothing is waiting: every goods receipt has a bill.</p>}
     </Drawer>
   )
 }

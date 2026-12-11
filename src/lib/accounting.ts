@@ -377,6 +377,14 @@ export function billSourceLabel(b: Bill, poNo?: string): string {
   }
 }
 /** Receipts on a PO that no bill covers yet. */
+/** Goods receipts on purchase orders that no bill covers yet, oldest first: what makes up 'Received, not yet billed'. */
+export function waitingReceipts(idx: Index, asOf: string) {
+  const billed = new Set(idx.data.bills.flatMap(b => b.receiptIds))
+  const out: { id: string; no: string; date: string; poId: string; poNo: string; supplierId: string; value: number }[] = []
+  for (const po of idx.data.pos) for (const r of po.receipts) if (!billed.has(r.id) && !r.billed && r.date <= asOf)
+    out.push({ id: r.id, no: r.no, date: r.date, poId: po.id, poNo: po.no, supplierId: po.supplierId, value: r.lines.reduce((s, l) => s + l.qty * (po.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
+}
 export function unbilledReceipts(d: Data, poId: string) {
   const po = d.pos.find(p => p.id === poId); if (!po) return []
   const billed = new Set(d.bills.flatMap(b => b.receiptIds))
@@ -530,9 +538,7 @@ export function payablesFromBills(idx: Index, asOf: string) {
     if (days < 0) overdue += bal; else if (days <= 14) dueSoon += bal
   }
   // goods received but not yet billed
-  const billed = new Set(idx.data.bills.flatMap(b => b.receiptIds))
-  let grni = 0
-  for (const po of idx.data.pos) for (const r of po.receipts) if (!billed.has(r.id) && !r.billed && r.date <= asOf) grni += r.lines.reduce((s, l) => s + l.qty * (po.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0)
+  let grni = waitingReceipts(idx, asOf).reduce((s, r) => s + r.value, 0)
   for (const r of idx.data.purchaseReturns) if (r.mode === 'before-bill' && !r.billId && r.date <= asOf) grni -= r.net
   return { total: round2(total), dueSoon: round2(dueSoon), overdue: round2(overdue), grni: round2(grni) }
 }
