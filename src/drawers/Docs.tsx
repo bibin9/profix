@@ -27,7 +27,7 @@ import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown } from './common'
-import { SOInvoiceEdit } from './AnyStage'
+import { SOInvoiceEdit, ServerPostings } from './AnyStage'
 import { ApprovalBox, History } from '../components/Approvals'
 import { audit, createPOWithApproval } from '../lib/approvals'
 import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today, currencyCode } from '../lib/util'
@@ -357,7 +357,7 @@ export function TransferView({ id }: { id: string }) {
         {canReceive && <p className="muted small">Enter a lower quantity for a partial receipt. The remainder stays in transit.</p>}
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
-      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={t.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.'} /> : <Postings sourceId={t.id} />}</Section>
       <History docId={t.id} kind="transfer" />
     </Drawer>
   )
@@ -509,7 +509,7 @@ export function POView({ id }: { id: string }) {
         {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small">{unbilledReceipts(idx.data, po.id).length} goods receipt(s) not yet billed. <Btn size="sm" perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn></p>
           : !idx.data.bills.some(b => b.poId === po.id) && <p className="muted small">Bills can be recorded once goods are received.</p>}
       </Section>
-      <Section title={productWording('Finance posting (illustrative)')}><Postings sourceId={po.id} /></Section>
+      <Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceIds={[...(po.grns ?? []).map(g => g.id), ...idx.data.bills.filter(b => b.poId === po.id).map(b => b.id)]} empty="Nothing posts for an order itself: its goods receipts and bills post when they are made." /> : <Postings sourceId={po.id} />}</Section>
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
       <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
       <History docId={po.id} kind="purchase_order" />

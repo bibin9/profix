@@ -35,3 +35,17 @@ test('15: each bill says what it pays for; goods bought on a bill post to Invent
   assert.ok(!(await acc(exp.json().id)).includes('1300'))
   assert.ok((await acc(goods.json().id)).includes('1300'))
 })
+
+test('17: a transfer\'s dispatch and receipt both post under the transfer, so its panel can show goods in transit', async () => {
+  const t = await send('POST', '/api/transfers', { fromWh: 'WH-DXB-MAIN', toWh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: 4 }] }, OWN)
+  assert.equal(t.statusCode, 200, t.body)
+  const id = t.json().id
+  assert.equal(((await get(`/api/journals?sourceId=${id}`, FIN)).json() as Row[]).length, 0) // a draft posts nothing
+  assert.equal((await send('POST', `/api/transfers/${id}/dispatch`, {}, OWN)).statusCode, 200)
+  const afterDispatch = (await get(`/api/journals?sourceId=${id}`, FIN)).json() as Row[]
+  assert.ok(afterDispatch.some(l => l.sourceType === 'transfer_dispatch' && Number(l.debit) > 0), 'dispatch posts Dr goods in transit')
+  assert.equal((await send('POST', `/api/transfers/${id}/receive`, {}, OWN)).statusCode, 200)
+  const all = (await get(`/api/journals?sourceId=${id}`, FIN)).json() as Row[]
+  assert.deepEqual([...new Set(all.map(l => l.sourceType))].sort(), ['transfer_dispatch', 'transfer_receipt'])
+  assert.equal(new Set(all.map(l => l.docNo)).size, 2) // two journals, shown under two headings
+})

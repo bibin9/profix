@@ -13,16 +13,29 @@ import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 
 /** The ledger entry a server document posted, read from the server. */
-export function ServerPostings({ sourceId }: { sourceId: string }) {
+export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: string; sourceIds?: string[]; empty?: string }) {
   const { idx } = useApp()
-  const [rows, setRows] = useState<{ docNo: string; date: string; narration: string; account: string; debit: string; credit: string }[] | null>(null)
-  useEffect(() => { let on = true; api<typeof rows>('GET', `/journals?sourceId=${encodeURIComponent(sourceId)}`).then(r => { if (on) setRows(r ?? []) }).catch(() => { if (on) setRows([]) }); return () => { on = false } }, [sourceId, idx])
+  type PRow = { docNo: string; date: string; narration: string; account: string; debit: string; credit: string }
+  const [rows, setRows] = useState<PRow[] | null>(null)
+  // several documents can post for one (review 11 Dec, problem 17): a transfer's dispatch and each receipt, or an
+  // order's goods receipts and bills; each journal is shown under its own heading
+  const ids = [...new Set(sourceIds ?? (sourceId ? [sourceId] : []))]
+  const key = ids.join('|')
+  useEffect(() => {
+    let on = true
+    Promise.all(ids.map(id => api<PRow[]>('GET', `/journals?sourceId=${encodeURIComponent(id)}`).catch(() => [] as PRow[])))
+      .then(r => { if (on) setRows(r.flatMap(x => x ?? [])) })
+    return () => { on = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, idx])
   if (!rows) return <p className="muted small">Loading…</p>
-  if (!rows.length) return <p className="muted small">No finance postings for this document.</p>
+  if (!rows.length) return <p className="muted small">{empty ?? 'No finance postings for this document.'}</p>
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
-  return <div className="postings"><div className="posting"><div className="posting-head"><b>{rows[0]!.docNo}</b> · {fmtDate(String(rows[0]!.date).slice(0, 10))} · {rows[0]!.narration}</div>
+  const groups = [...rows.reduce((m, l) => m.set(l.docNo, [...(m.get(l.docNo) ?? []), l]), new Map<string, PRow[]>()).values()]
+    .sort((a, b) => String(a[0]!.date).localeCompare(String(b[0]!.date)) || a[0]!.docNo.localeCompare(b[0]!.docNo))
+  return <div className="postings">{groups.map(g => <div key={g[0]!.docNo} className="posting"><div className="posting-head"><b>{g[0]!.docNo}</b> · {fmtDate(String(g[0]!.date).slice(0, 10))} · {g[0]!.narration}</div>
     <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
-      <tbody>{rows.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div></div>
+      <tbody>{g.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{Number(l.debit) ? fmtAED(Number(l.debit)) : ''}</td><td className="num">{Number(l.credit) ? fmtAED(Number(l.credit)) : ''}</td></tr>)}</tbody></table></div>)}</div>
 }
 
 /** The stores this user may work in, with the one in view first. */
