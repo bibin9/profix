@@ -40,6 +40,7 @@ import { EInvoicePanel } from '../pages/EInvoicing'
 import { SOBackOrderPanel } from '../pages/BackOrders'
 import { SOSupplierQuotes, SOFootActions } from './Buying'
 import { SalesChain, PurchaseChain, TransferChain } from './Chain'
+import { soPanelStatus } from '../lib/chain'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
@@ -783,6 +784,9 @@ export function SOView({ id }: { id: string }) {
   const canDeliver = flow ? dnNext && sellOk : canInvoice && dnOk
   const partOk = flow ? dnNext || canInvoice : canInvoice
   const toInvoiceDelivered = flow ? flow.lines.some(l => l.kind === 'stock' && l.toInvoice > 0) : false
+  // UAT 11 Dec (5a): the badge says what went out: part of the goods out is Partly delivered, never Delivered; the amber note
+  // only says that delivered goods wait for their invoice
+  const panelStatus = soPanelStatus(so.status, flow)
   const pp = (x: ['sales', 'post']) => (server ? undefined : x)
   const leftToInv = (sku: string) => toInv.find(x => x.sku === sku)?.qty ?? 0
   const partMax = (sku: string) => flow ? Math.max(fl(sku)?.toDeliver ?? 0, fl(sku)?.toInvoice ?? 0) : leftToInv(sku)
@@ -808,7 +812,7 @@ export function SOView({ id }: { id: string }) {
   // and the whole-order ones step aside; with none typed, only the whole-order ones show
   const partOn = Object.values(part).some(v => Number(v) > 0)
   return (
-    <Drawer wide linesWide nav={nav} del={{ type: 'sales_order', id: so.id }} title={<>{so.no} <StatusBadge status={so.status} />{pendingDn.length > 0 && <Badge tone="amber">Invoiced · delivery note due</Badge>}{toInvoiceDelivered && <Badge tone="amber">Delivered · invoice due</Badge>}</>}
+    <Drawer wide linesWide nav={nav} del={{ type: 'sales_order', id: so.id }} title={<>{so.no} <StatusBadge status={panelStatus.status} />{pendingDn.length > 0 && <Badge tone="amber">{tx('Invoiced · delivery note due')}</Badge>}{toInvoiceDelivered && <Badge tone="amber"><span data-testid="so-invoice-due">{tx('Invoice due for delivered goods')}</span></Badge>}</>}
       // UAT 11 Dec: one stepper, the same five steps as the quotation and the invoice (Quotation, Order, Delivery, Invoice, Payment)
       head={<SalesChain here="so" soId={so.id} testid={showJourney ? 'so-journey' : 'so-steps'} hintTestid="so-journey-hint" hint={!showJourney ? undefined : flow
         ? (pendingDn.length ? `Invoice ${pendingDn.map(i => i.no).join(', ')} is raised. Send the delivery note when the goods leave ${idx.whs.get(so.wh)?.name}.` : toInvoiceDelivered ? 'Goods have gone out. Next: invoice what was delivered.' : dnNext || flow.lines.some(l => l.toDeliver > 0) ? `Next: the delivery note from this order when the goods leave ${idx.whs.get(so.wh)?.name}. The invoice follows for what went out.` : canInvoice ? 'Next: invoice the service lines.' : '')

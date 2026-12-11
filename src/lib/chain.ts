@@ -128,3 +128,18 @@ export function transferChain(f: TransferFacts): ChainStep[] {
       : { key: 'received', label: 'Received', sub: f.dispatched ? 'On arrival' : '', state: 'todo' }
   return [dispatched, transit, received]
 }
+
+/**
+ * The sales order panel's status (UAT 11 Dec, 5a): what actually went out, read from the order's own lines, so a part-delivered
+ * order never reads "Delivered". Only an order still live counts what is left; a closed order (no step left at all) keeps
+ * the status the server gave it, as the list does.
+ */
+export function soPanelStatus(status: string, flow?: { actions: string[]; lines: { kind: string; delivered: number; toDeliver: number; toInvoice: number }[] }): { status: string; invoiceDue: boolean } {
+  const stock = flow ? flow.lines.filter(l => l.kind === 'stock') : []
+  const invoiceDue = stock.some(l => l.toInvoice > 0.0001)
+  if (!flow || !stock.length || !['Confirmed', 'Partly delivered', 'Delivered'].includes(status)) return { status, invoiceDue }
+  const out = stock.some(l => l.delivered > 0.0001), left = stock.some(l => l.toDeliver > 0.0001)
+  if (!out) return { status, invoiceDue }
+  if (left) return { status: status === 'Delivered' && !flow.actions.length ? status : 'Partly delivered', invoiceDue }
+  return { status: 'Delivered', invoiceDue }
+}

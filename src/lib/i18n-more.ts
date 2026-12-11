@@ -1,6 +1,9 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  // UAT 11 Dec, top 10 batch 1: true status texts
+  'Invoiced · delivery note due': 'مفوترة · إشعار التسليم مستحق',
+  'Invoice due for delivered goods': 'فاتورة مستحقة للبضاعة المسلّمة',
   // UAT 11 Dec, top 10 batch 1: the one stepper of each chain
   'To prepare': 'قيد الإعداد',
   'Direct sale, no quotation': 'بيع مباشر، بلا عرض سعر',

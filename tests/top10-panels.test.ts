@@ -1,7 +1,7 @@
 // UAT 11 Dec, top 10 fixes, batch 1 (panels and status texts): the browser-side logic of each fix.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { salesChain, purchaseChain, transferChain, SALES_STEPS, PURCHASE_STEPS, TRANSFER_STEPS, type SalesFacts } from '../src/lib/chain'
+import { salesChain, purchaseChain, transferChain, soPanelStatus, SALES_STEPS, PURCHASE_STEPS, TRANSFER_STEPS, type SalesFacts } from '../src/lib/chain'
 
 const money = (n: number) => `AED ${n.toFixed(2)}`
 const sale = (x: Partial<SalesFacts>): SalesFacts => ({ deliveries: [], toDeliver: false, invoices: [], toInvoice: false, balance: 0, money, ...x })
@@ -90,4 +90,24 @@ test('4: transfers show Dispatched, In transit, Received', () => {
   assert.equal(states(part), 'done current current'); assert.equal(part[2].sub, '4 of 10 units')
   const done = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 10, received: 10, receivedOn: '11 Dec 2026', qty })
   assert.equal(states(done), 'done done done'); assert.equal(done[2].sub, '11 Dec 2026')
+})
+
+test('5a: the sales order panel never says Delivered while goods are still to go out', () => {
+  const line = (delivered: number, toDeliver: number, toInvoice: number, kind = 'stock') => ({ kind, delivered, toDeliver, toInvoice })
+  // part delivered, nothing invoiced (server status confirmed)
+  assert.deepEqual(soPanelStatus('Confirmed', { actions: ['deliver', 'invoice'], lines: [line(1, 2, 1), line(0, 2, 0)] }), { status: 'Partly delivered', invoiceDue: true })
+  // the sales role sees the same, though it cannot deliver itself
+  assert.deepEqual(soPanelStatus('Confirmed', { actions: ['invoice'], lines: [line(1, 2, 1)] }), { status: 'Partly delivered', invoiceDue: true })
+  // part invoiced (server partly_invoiced) with goods still to go
+  assert.equal(soPanelStatus('Partly delivered', { actions: ['deliver'], lines: [line(1, 2, 0)] }).status, 'Partly delivered')
+  // everything out, part invoiced: delivered, invoice due
+  assert.deepEqual(soPanelStatus('Partly delivered', { actions: ['invoice'], lines: [line(3, 0, 2)] }), { status: 'Delivered', invoiceDue: true })
+  // nothing out yet stays as it was
+  assert.equal(soPanelStatus('Confirmed', { actions: ['deliver'], lines: [line(0, 3, 0)] }).status, 'Confirmed')
+  // a closed order that gave up the rest keeps the server's status
+  assert.equal(soPanelStatus('Delivered', { actions: [], lines: [line(1, 2, 0)] }).status, 'Delivered')
+  // services only, hold, cancelled and the demo (no flow) are left alone
+  assert.equal(soPanelStatus('Confirmed', { actions: ['invoice'], lines: [line(0, 0, 1, 'service')] }).status, 'Confirmed')
+  assert.equal(soPanelStatus('On credit hold', { actions: [], lines: [line(1, 2, 0)] }).status, 'On credit hold')
+  assert.equal(soPanelStatus('Delivered').status, 'Delivered')
 })
