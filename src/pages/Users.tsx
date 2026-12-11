@@ -7,11 +7,13 @@ import { patchUserOnServer, resetUserPasswordOnServer, roleOnServer, SERVER_MODU
 import { uid } from '../lib/util'
 import { PLAN_USERS } from '../lib/tenants'
 import { editionName, editionOf } from '../lib/industry'
+import { t as tr } from '../lib/i18n'
 
 /* a face for each user and a colour per role, so a long list is quick to scan (graphics review 11 Dec) */
 const initials = (name: string) => name.trim().split(/\s+/).map(x => x[0] ?? '').join('').slice(0, 2).toUpperCase()
 const ROLE_TONE: Record<string, string> = { owner: 'navy', finance: 'blue', sales: 'teal', warehouse: 'amber', hr: 'violet', procurement: 'green' }
 const roleTone = (id: string) => ROLE_TONE[id] ?? 'gray'
+const fill = (s: string, v: Record<string, string>) => Object.entries(v).reduce((out, [k, x]) => out.split(`{${k}}`).join(x), s)
 
 export function UsersRoles() {
   const { data, act, can, user, server, serverAct, busy } = useApp()
@@ -33,6 +35,7 @@ export function UsersRoles() {
   const mayReset = (u: AppUser) => { const r = data.roles.find(x => x.id === u.roleId); return server && rowEditable(u) && u.id !== user.id && u.active && !!r && within(r) }
   // changes wait on the row until Save (UX review second pass, problem 25): nothing is saved while a box is being ticked
   const [drafts, setDrafts] = useState<Record<string, Partial<AppUser>>>({})
+  const anyDirty = Object.keys(drafts).length > 0
   const shown = (u: AppUser): AppUser => ({ ...u, ...drafts[u.id] })
   const edit = (u: AppUser, patch: Partial<AppUser>) => setDrafts(d => {
     const next = { ...d[u.id], ...patch }
@@ -46,6 +49,21 @@ export function UsersRoles() {
     if (server) void serverAct(() => patchUserOnServer(u.id, { ...(patch.roleId ? { roleId: patch.roleId } : {}), ...(patch.active !== undefined ? { active: patch.active } : {}), ...(patch.branches ? { branches: patch.branches } : {}) }), 'User saved.').then(r => { if (r !== undefined) dropDraft(u.id) })
     else if (setUser(u.id, patch) !== false) dropDraft(u.id) }
   const [resetPick, setResetPick] = useState(false)
+  // Save on a row asks first, naming the change (UAT review 11 Dec: "Change Aisha's role from Sales to Finance Manager?");
+  // Cancel there keeps the change on the row, still unsaved
+  const [confirming, setConfirming] = useState<AppUser | null>(null)
+  const roleName_ = (id: string) => data.roles.find(r => r.id === id)?.name ?? id
+  const branchText = (b: AppUser['branches']) => b === 'all' ? tr('All branches') : b.map(id => data.branches.find(x => x.id === id)?.name ?? id).join(', ')
+  const changes = (u: AppUser): { key: string; text: string }[] => { const p = drafts[u.id] ?? {}; const out: { key: string; text: string }[] = []
+    if (p.name !== undefined) out.push({ key: 'name', text: fill(tr('Name: {from} to {to}'), { from: u.name, to: p.name }) })
+    if (p.email !== undefined) out.push({ key: 'email', text: fill(tr('Email: {from} to {to}'), { from: u.email || '—', to: p.email || '—' }) })
+    if (p.roleId !== undefined) out.push({ key: 'role', text: fill(tr('Role: {from} to {to}'), { from: roleName_(u.roleId), to: roleName_(p.roleId) }) })
+    if (p.branches !== undefined) out.push({ key: 'branches', text: fill(tr('Branch access: {from} to {to}'), { from: branchText(u.branches), to: branchText(p.branches) }) })
+    if (p.active !== undefined) out.push({ key: 'active', text: p.active ? tr('Active again: they can sign in') : tr('Not active: they can no longer sign in') })
+    return out }
+  const confirmTitle = (u: AppUser) => { const p = drafts[u.id] ?? {}
+    return Object.keys(p).length === 1 && p.roleId !== undefined ? fill(tr("Change {name}'s role from {from} to {to}?"), { name: u.name, from: roleName_(u.roleId), to: roleName_(p.roleId) })
+      : fill(tr("Save the changes to {name}'s access?"), { name: u.name }) }
   const setUser = (id: string, patch: Partial<AppUser>) => server ? void serverAct(() => patchUserOnServer(id, { ...(patch.roleId ? { roleId: patch.roleId } : {}), ...(patch.active !== undefined ? { active: patch.active } : {}), ...(patch.branches ? { branches: patch.branches } : {}) }), 'User saved.') : act(d => {
     const u = d.users.find(x => x.id === id)!
     const next = { ...u, ...patch }
@@ -73,11 +91,13 @@ export function UsersRoles() {
         actions={<Btn perm={['settings', 'create']} icon={<Plus size={16} />} onClick={() => server ? setAdding({ name: '', email: '', roleId: 'sales', all: false, branchId: data.branches[0]?.id ?? '', password: '' }) : act(d => { const lim = PLAN_USERS[editionOf(d.company)]; if (d.users.filter(u => u.active).length >= lim) throw new Error(`The ${editionName(d.company)} plan allows up to ${lim} active users. Move to a bigger plan in Settings › Organization & Plan, or deactivate a user first.`); d.users.push({ id: uid('u'), name: 'New user', email: '', roleId: 'sales', branches: 'all', active: true }) }, 'User added. Set their name, role and branches.')}>Add user</Btn>} />
       <Section title="Users" actions={server && data.users.some(mayReset) ? <Btn size="sm" data-testid="user-reset-open" onClick={() => setResetPick(true)}>Reset a password</Btn> : undefined}>
         <div className="table-wrap"><table className="dt" data-testid="users-table">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch access</th><th>Active</th><th><span className="sr-only">Save</span></th></tr></thead>
+          {/* the Save column shows only while a row has a change to save, with its Save and Cancel (UAT review 11 Dec: it stood empty) */}
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch access</th><th>Active</th>{anyDirty && <th data-testid="users-save-col">{tr('Save changes')}</th>}</tr></thead>
           <tbody>{data.users.map(u0 => { const u = shown(u0); const dirty = !!drafts[u0.id]; return (
             <tr key={u.id} className={dirty ? 'row-dirty' : undefined}>
               <td><span className="user-cell"><span className={`avatar role-dot role-${roleTone(u.roleId)}`} aria-hidden data-testid={`avatar-${u.id}`}>{initials(u.name)}</span><input className="cell-in" value={u.name} disabled={!editable || server} onChange={e => edit(u0, { name: e.target.value })} aria-label="User name" /></span></td>
-              <td><input className="cell-in" value={u.email} disabled={!editable || server} onChange={e => edit(u0, { email: e.target.value })} aria-label="Email" /></td>
+              {/* the whole address shows (it was cut off), and in a tooltip too */}
+              <td className="user-email" title={u.email}><input className="cell-in" value={u.email} size={Math.max(16, u.email.length + 1)} title={u.email} disabled={!editable || server} onChange={e => edit(u0, { email: e.target.value })} aria-label="Email" data-testid={`user-email-${u.id}`} /></td>
               <td><select disabled={!rowEditable(u)} value={u.roleId} onChange={e => edit(u0, { roleId: e.target.value })} aria-label={`Role for ${u.name}`}>{data.roles.filter(r => r.id === u.roleId || within(r)).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></td>
               <td><div className="branch-checks">
                 <label className="check"><input type="checkbox" disabled={!rowEditable(u)} checked={u.branches === 'all'} onChange={e => edit(u0, { branches: e.target.checked ? 'all' : [data.branches[0].id] })} /> All</label>
@@ -85,7 +105,7 @@ export function UsersRoles() {
                   onChange={e => { const cur = u.branches as string[]; const next = e.target.checked ? [...cur, b.id] : cur.filter(x => x !== b.id); if (next.length) edit(u0, { branches: next }) }} /> {b.name}</label>)}
               </div></td>
               <td><input type="checkbox" disabled={!rowEditable(u) || u.id === user.id} checked={u.active} onChange={e => edit(u0, { active: e.target.checked })} aria-label={`Active ${u.name}`} /></td>
-              <td className="row-save">{dirty && <><Btn size="sm" variant="primary" disabled={busy} data-testid={`user-save-${u.id}`} onClick={() => saveUser(u0)}>Save</Btn><Btn size="sm" variant="ghost" data-testid={`user-cancel-${u.id}`} onClick={() => dropDraft(u0.id)}>Cancel</Btn></>}</td>
+              {anyDirty && <td className="row-save">{dirty && <><Btn size="sm" variant="primary" disabled={busy} data-testid={`user-save-${u.id}`} onClick={() => setConfirming(u0)}>Save</Btn><Btn size="sm" variant="ghost" data-testid={`user-cancel-${u.id}`} onClick={() => dropDraft(u0.id)}>Cancel</Btn></>}</td>}
             </tr>) })}
           </tbody></table></div>
         {Object.keys(drafts).length > 0 && <p className="small muted" data-testid="users-unsaved">{Object.keys(drafts).length === 1 ? 'One user has' : `${Object.keys(drafts).length} users have`} changes that are not saved yet. Save each row to apply them.</p>}
@@ -120,6 +140,12 @@ export function UsersRoles() {
             <option value="all">All branches</option>{data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           <Field label="Starting password" hint="At least 10 characters, with letters and a number. They must change it at first sign-in. Someone who already signs in to another company of your group keeps their password: leave this empty."><input type="password" value={adding.password} onChange={e => setAdding({ ...adding, password: e.target.value })} autoComplete="new-password" data-testid="user-add-password" /></Field>
         </div>
+      </Modal>}
+      {confirming && drafts[confirming.id] && <Modal title={confirmTitle(confirming)} onClose={() => setConfirming(null)} actions={<>
+        <Btn variant="primary" disabled={busy} data-testid="user-confirm-save" onClick={() => { const u = confirming; setConfirming(null); saveUser(u) }}>Save</Btn>
+        <Btn data-testid="user-confirm-cancel" onClick={() => setConfirming(null)}>Cancel</Btn></>}>
+        <ul className="confirm-list" data-testid="user-confirm-changes">{changes(confirming).map(c => <li key={c.key} data-testid={`user-confirm-${c.key}`}>{c.text}</li>)}</ul>
+        <p className="small muted">{server ? tr('It applies the next time they sign in, and is recorded in the audit trail.') : tr('It applies straight away.')}</p>
       </Modal>}
       {resetPick && <Modal title="Reset a password" onClose={() => setResetPick(false)} actions={<Btn onClick={() => setResetPick(false)}>Cancel</Btn>}>
         <p className="small muted">For someone who forgot their password. Pick the person; you set a starting password next.</p>

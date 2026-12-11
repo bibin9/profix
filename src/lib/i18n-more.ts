@@ -1,6 +1,17 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  'Name: {from} to {to}': 'الاسم: من {from} إلى {to}',
+  'Email: {from} to {to}': 'البريد الإلكتروني: من {from} إلى {to}',
+  'Role: {from} to {to}': 'الدور: من {from} إلى {to}',
+  'Branch access: {from} to {to}': 'الوصول إلى الفروع: من {from} إلى {to}',
+  'Active again: they can sign in': 'نشط مجدداً: يمكنه تسجيل الدخول',
+  'Not active: they can no longer sign in': 'غير نشط: لم يعد بإمكانه تسجيل الدخول',
+  "Change {name}'s role from {from} to {to}?": 'تغيير دور {name} من {from} إلى {to}؟',
+  "Save the changes to {name}'s access?": 'حفظ التغييرات على صلاحيات {name}؟',
+  'Save changes': 'حفظ التغييرات',
+  'It applies the next time they sign in, and is recorded in the audit trail.': 'يسري التغيير عند تسجيل دخوله التالي، ويُسجَّل في سجل التدقيق.',
+  'It applies straight away.': 'يسري التغيير فوراً.',
   'Pick an area on the left to see its lists.': 'اختر مجالاً من اليسار لعرض قوائمه.',
   'Pick an area on the left to see its screens.': 'اختر مجالاً من اليسار لعرض شاشاته.',
   'In this area': 'في هذا المجال',

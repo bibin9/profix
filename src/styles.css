@@ -3027,3 +3027,6 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .tn-idle { display: flex; flex-direction: column; gap: 6px; }
 .tn-idle-hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .tn-menu .tn-grid .tn-new .tn-item-name { display: inline-flex; align-items: center; gap: 6px; color: var(--teal-2); }
+/* Users & Roles: the email shows in full (UAT review 11 Dec: it was cut off); the Save confirmation lists each change */
+.dt td.user-email .cell-in { width: auto; min-width: 0; max-width: none; }
+.confirm-list { margin: 0 0 10px; padding-inline-start: 18px; display: grid; gap: 4px; }
