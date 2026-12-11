@@ -907,7 +907,8 @@ export function InvoiceView({ id }: { id: string }) {
   const dlEvent = so ? deliveriesOf(so).find(x => x.invoiceId === inv.id)?.event : undefined
   const printDn = () => { if (so && dlEvent) printDocument(idx.data, { kind: 'delivery-note', no: dlEvent.no, date: dlEvent.date, customerId: so.customerId, lines: dlEvent.lines, meta: [['Sales order', so.no], ['Tax invoice', inv.no], ['From', idx.whs.get(so.wh)?.name ?? '']] }) }
   const journey = !!so && !inv.posShiftId
-  const paidStep = { label: 'Paid', doc: bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open · due ${fmtDate(inv.dueDate)}`, done: bal <= 0, testid: 'journey-paid' }
+  const noCharge = invoiceStatus(inv) === 'No charge'
+  const paidStep = { label: 'Paid', doc: noCharge ? 'No charge' : bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open · due ${fmtDate(inv.dueDate)}`, done: bal <= 0, testid: 'journey-paid' }
   // UX review 11 Dec, problem 7: Receive payment sits in the footer with the other next steps and takes you to the payment form
   const canPay = bal > 0 && !inv.fx && (!server || can('finance', 'post'))
   const toPay = () => { const el = document.getElementById(`inv-pay-${inv.id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true }) }
@@ -923,7 +924,7 @@ export function InvoiceView({ id }: { id: string }) {
         { label: 'Issued', sub: fmtDate(inv.date), state: 'done' },
         ...(inv.deliverLater ? [{ label: 'Delivered', sub: inv.deliveryNo ?? 'Goods to follow', state: (waiting ? 'current' : 'done') as 'current' | 'done' }] : []),
         { label: 'Due', sub: fmtDate(inv.dueDate), state: bal <= 0 || late ? 'done' : 'current' },
-        { label: 'Paid', sub: bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open`, state: bal <= 0 ? 'done' : late ? 'current' : 'todo' },
+        { label: 'Paid', sub: noCharge ? 'No charge' : bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open`, state: bal <= 0 ? 'done' : late ? 'current' : 'todo' },
       ]} />}
       aside={<><PartyBlock title="Customer" id={inv.customerId} type="customers" />
         {!inv.posShiftId && !inv.interco && <AsideBlock title="Salesman">
@@ -1015,15 +1016,17 @@ function DeliveryReceiptPanel({ inv, open, setOpen }: { inv: SInvDetail; open: b
   if (!stock.length) return null
   const can = inv.actions.includes('delivery_receipt')
   const q = (l: SInvDetail['lines'][number]) => qty[l.lineNo] ?? String(Number(l.toReceive))
+  // UX review 11 Dec, problem 8: Waiting is everything the customer has still to receive and sign for, including goods not delivered yet
+  const waitingOf = (l: SInvDetail['lines'][number]) => Math.max(0, Number(l.toDeliver)) + Number(l.toReceive)
   const lines = stock.map(l => ({ lineNo: l.lineNo, qty: Number(q(l)) || 0 })).filter(x => x.qty > 0)
   const over = stock.some(l => (Number(q(l)) || 0) > Number(l.toReceive) + 1e-9)
   const save = () => void serverAct(() => deliveryReceiptOnServer(inv.id, { date, receivedBy: who.trim(), note: note.trim(), lines }),
     r => `Delivery receipt ${r.receipt.docNo} recorded, signed by ${who.trim()}.${r.short.length ? ` Still to be signed for: ${r.short.join(', ')}.` : ' Everything delivered is signed for.'}`)
     .then(r => { if (r) { setOpen(false); setWho(''); setNote(''); setQty({}) } })
   return <Section title="Delivery receipt" actions={can && !open ? <Btn size="sm" icon={<PackageCheck size={14} />} onClick={() => setOpen(true)} data-testid="drc-open">Record delivery receipt</Btn> : undefined}>
-    <table className="dt" data-testid="drc-lines"><thead><tr><th>Item</th><th className="num">Invoiced</th><th className="num">Delivered</th><th className="num">Signed for</th><th className="num">Waiting</th>{open && <th className="num">Signed for now</th>}</tr></thead>
+    <table className="dt" data-testid="drc-lines"><thead><tr><th>Item</th><th className="num">Invoiced</th><th className="num">Delivered</th><th className="num">Signed for</th><th className="num" title="Still to reach the customer and be signed for">Waiting</th>{open && <th className="num">Signed for now</th>}</tr></thead>
       <tbody>{stock.map(l => <tr key={l.lineNo}><td>{l.sku} <span className="muted">{l.name}</span></td><td className="num">{fmtQty(Number(l.qty))}</td><td className="num">{fmtQty(Number(l.delivered) - Number(l.returned))}</td>
-        <td className="num">{fmtQty(Number(l.received))}</td><td className="num" data-testid={`drc-wait-${l.sku}`}>{fmtQty(Number(l.toReceive))}</td>
+        <td className="num">{fmtQty(Number(l.received))}</td><td className="num"><span data-testid={`drc-wait-${l.sku}`}>{fmtQty(waitingOf(l))}</span>{Number(l.toDeliver) > 0 && <div className="small muted" data-testid={`drc-undelivered-${l.sku}`}>{fmtQty(Number(l.toDeliver))} not delivered yet</div>}</td>
         {open && <td className="num"><input type="number" min={0} max={Number(l.toReceive)} disabled={!(Number(l.toReceive) > 0)} value={q(l)} onChange={e => setQty({ ...qty, [l.lineNo]: e.target.value })} style={{ width: 76 }} aria-label={`Signed for now ${l.sku}`} data-testid={`drc-qty-${l.sku}`} /></td>}</tr>)}</tbody></table>
     {open && <div className="form-grid" data-testid="drc-form">
       <Field label="Received by" required><input value={who} onChange={e => setWho(e.target.value)} placeholder="Name as on the signed delivery receipt" data-testid="drc-who" autoFocus /></Field>

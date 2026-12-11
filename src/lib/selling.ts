@@ -64,6 +64,8 @@ export function refundCustomer(d: Data, invoiceId: string, amount: number, bankA
 }
 export const invoiceStatus = (inv: Invoice, on = today()) => {
   const b = invoiceBalance(inv)
+  // UX review 11 Dec, problem 8: an invoice of AED 0.00 was never paid; it is shown as No charge
+  if (Math.abs(inv.total) < 0.005 && !inv.paid && !inv.credits) return 'No charge'
   return b < -0.004 ? 'Credit due' : b <= 0.004 ? (inv.credits ? 'Credited' : 'Paid') : inv.paid > 0 || inv.credits ? (inv.dueDate < on ? 'Partly paid, overdue' : 'Partly paid') : inv.dueDate < on ? 'Overdue' : 'Unpaid'
 }
 
