@@ -10,13 +10,14 @@ import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { itemChecks } from '../lib/itemChecks'
-import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
+import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
 import { t, tStatus } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
+import { useMedia } from '../Shell'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { quoteStatus } from '../drawers/Quotes'
@@ -83,12 +84,19 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
 }) {
   const g = useGridControls(rows, cols, { title, search })
   const lc = useListColumns(g.id, cols, rows)
+  // phones (UAT 11 Dec): the status tabs, date range, density and columns fold behind one Filters button, so the first
+  // records show sooner; search and the count stay, and every filter is one tap away
+  const phone = useMedia('(max-width: 760px)')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const foldable = phone && !!(tabs || g.dateBox)
+  const applied = tabs && tabs.value !== tabs.options[0] ? 1 : 0
   return (
     <div>
       <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={actions} info={info} />
       {summary}
-      <div className="toolbar slim">
+      <div className={cx('toolbar slim', foldable && !filtersOpen && 'lt-folded')}>
         {g.searchBox}
+        {foldable && <button type="button" className="btn btn-default lt-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="list-filters-toggle"><SlidersHorizontal size={16} aria-hidden /> {t(filtersOpen ? 'Hide filters' : 'Filters')}{applied ? ` (${applied})` : ''}</button>}
         {tabs && <div className="seg" role="tablist">{tabs.options.map(o => <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)}>{tStatus(o)}</button>)}</div>}
         {g.dateBox}
         <span className="chips-count">{g.count} {t('records')}</span>

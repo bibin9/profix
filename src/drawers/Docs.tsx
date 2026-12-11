@@ -368,7 +368,7 @@ export function TransferView({ id }: { id: string }) {
       {server && t.status === 'Draft' && <ProcessBox docType="transfer" id={t.id} no={t.no} proc={t.proc} />}
       <Section title="Lines and live stock">
         {/* the table scrolls inside its column instead of running under the Route card, so Receive now stays in reach (problem 29) */}
-        <div className="dt-scroll"><table className="dt" data-testid="transfer-lines">
+        <div className="dt-scroll"><table className="dt dt-stack" data-testid="transfer-lines">
           <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Transfer qty')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('In transit')}</th><th className="num">{tf('{wh} on hand', { wh: from.name.replace(' Warehouse', '') })}</th><th className="num">{tf('{wh} on hand', { wh: to.name.replace(' Warehouse', '') })}</th>{canReceive && <th className="num">{tx('Receive now')}</th>}</tr></thead>
           <tbody>{t.lines.map(l => {
             const out = t.dispatch ? l.qty - l.received : 0
@@ -500,7 +500,7 @@ export function POView({ id }: { id: string }) {
       <FxLine fx={po.fx} total={round2(net * (1 + VAT_RATE))} what="purchase order" />
       {po.approvalId && <ApprovalBox approvalId={po.approvalId} />}
       <Section title="Lines">
-        <table className="dt">
+        <table className="dt dt-stack" data-testid="po-lines">
           <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Remaining')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Line value')}</th>{canReceive && <th className="num">{tx('Receive now')}</th>}</tr></thead>
           <tbody>{po.lines.map(l => {
             const rem = l.qty - l.received
@@ -525,7 +525,7 @@ export function POView({ id }: { id: string }) {
         <LineEditor side="buy" lines={extra} onChange={setExtra} amountLabel="Cost" defaultAmount={it => it.cost} />
       </Section>}
       {po.grns?.length ? <Section title={tf('Goods receipts ({n})', { n: po.grns.length })}>
-        <table className="dt" data-testid="po-grns"><thead><tr><th>{tx('Goods receipt')}</th><th>{tx('Date')}</th><th>{tx('Received into')}</th><th>{tx('Items')}</th><th>{tx('Supplier delivery note')}</th></tr></thead>
+        <table className="dt dt-stack" data-testid="po-grns"><thead><tr><th>{tx('Goods receipt')}</th><th>{tx('Date')}</th><th>{tx('Received into')}</th><th>{tx('Items')}</th><th>{tx('Supplier delivery note')}</th></tr></thead>
           <tbody>{po.grns.map(r => <tr key={r.id} data-testid={`po-grn-${r.no}`}><td>{server && idx.data.grns?.some(g => g.id === r.id) ? <button className="link" onClick={() => openDrawer({ kind: 'grn', id: r.id })}>{r.no}</button> : <b>{r.no}</b>}</td><td>{fmtDate(r.date)}</td><td>{idx.whs.get(r.wh ?? po.wh)?.name ?? r.wh}</td><td>{r.lines.map(l => `${fmtQty(l.qty)} × ${l.sku}`).join(', ')}</td><td>{r.deliveryNote || <span className="muted">-</span>}</td></tr>)}</tbody></table>
         <p className="muted small">{tx('Bills against this order are listed under Supplier bills below.')}</p>
       </Section> : po.receipts.length > 0 && <Section title="Goods receipts">
@@ -897,7 +897,7 @@ export function SOView({ id }: { id: string }) {
         <Btn variant="primary" disabled={relReason.trim().length < 5} onClick={() => void serverAct(() => releaseCreditHoldOnServer(so.id, relReason), `Credit hold released on ${so.no}. Stock is reserved until delivery.`).then(r => { if (r) setRelReason('') })} data-testid="so-release">Release credit hold</Btn>
       </div> : <p className="small muted" data-testid="so-hold-wait">{tx('Waiting for Finance or the Owner to release it.')}</p>)}
       <Section title="Lines">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Delivered')}</th><th className="num">{tx('Invoiced')}</th>{hasDisc && <th className="num">{tx('List price')}</th>}{hasDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(hasDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Line total')}</th>{partOk && <th className="num">{tx('This time')}</th>}</tr></thead>
+        <table className="dt dt-stack" data-testid="so-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Delivered')}</th><th className="num">{tx('Invoiced')}</th>{hasDisc && <th className="num">{tx('List price')}</th>}{hasDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(hasDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Line total')}</th>{partOk && <th className="num">{tx('This time')}</th>}</tr></thead>
           <tbody>{so.lines.map(l => { const left = flow ? l.qty - (fl(l.sku)?.delivered ?? 0) : l.qty - shipped(l.sku); return <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span>{!l.uom && !l.mix && compoundHint(idx.items.get(l.sku), l.qty) && <div className="muted small">= {compoundHint(idx.items.get(l.sku), l.qty)}</div>}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtQty(l.qty - left)}</td><td className="num">{fmtQty(l.qty - leftToInv(l.sku))}</td>{hasDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{hasDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>
             {partOk && <td className="num"><input type="number" min={0} max={partMax(l.sku)} disabled={!partMax(l.sku)} value={part[l.sku] ?? ''} placeholder={String(partMax(l.sku))} style={{ width: 76 }} onChange={e => setPart({ ...part, [l.sku]: e.target.value })} aria-label={tf('Deliver now {sku}', { sku: l.sku })} data-testid={`so-part-${l.sku}`} /></td>}</tr> })}</tbody></table>
         <div className="totals">{hasDisc && <><span>{tx('Gross')} {fmtAED(ds.gross)}</span>{ds.lineDisc > 0 && <span>{tx('Line discounts')} −{fmtAED(ds.lineDisc)}</span>}{ds.docDisc > 0.004 && <span>{tx('Total discount')} −{fmtAED(ds.docDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
@@ -915,7 +915,7 @@ export function SOView({ id }: { id: string }) {
       <SOBackOrderPanel so={so} />
       <SOSupplierQuotes so={so} />
       {dels.length > 0 && <Section title={tf('Deliveries ({n})', { n: dels.length })}>
-        <table className="dt"><thead><tr><th>{tx('Delivery note')}</th><th>{tx('Date')}</th><th>{tx('Items')}</th><th>{tx('Invoice')}</th><th /></tr></thead>
+        <table className="dt dt-stack" data-testid="so-deliveries"><thead><tr><th>{tx('Delivery note')}</th><th>{tx('Date')}</th><th>{tx('Items')}</th><th>{tx('Invoice')}</th><th /></tr></thead>
           <tbody>{dels.map(x => { const inv = idx.data.invoices.find(i => i.id === x.invoiceId); return <tr key={x.event.id}><td>{x.event.no}</td><td>{fmtDate(x.event.date)}</td><td>{x.event.lines.map(l => `${l.sku} × ${l.qty}`).join(', ')}</td>
             <td>{inv && <button className="link" onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{inv.no}</button>}</td>
             <td><button className="link small" onClick={() => printDocument(idx.data, { kind: 'delivery-note', no: x.event.no, date: x.event.date, customerId: so.customerId, lines: x.event.lines, meta: [['Sales order', so.no], ['From', idx.whs.get(so.wh)?.name ?? '']] })}>{tx('Print')}</button></td></tr> })}</tbody></table>
@@ -1008,14 +1008,14 @@ export function InvoiceView({ id }: { id: string }) {
       <KV items={[['Invoice date', fmtDate(inv.date)], ['Due date', `${fmtDate(inv.dueDate)}${late && bal > 0 ? ` (${tf('{n} days overdue', { n: late })})` : ''}`], ['Net', fmtAED(inv.net)], [VAT_LABEL, fmtAED(inv.vat)], ['Total', fmtAED(inv.total)], ['Paid', fmtAED(inv.paid)],
         ...(inv.credits ? [['Credit notes', fmtAED(inv.credits)] as [string, React.ReactNode]] : []), [bal < 0 ? 'Credit due to customer' : 'Balance due', <b key="b" data-testid="inv-balance">{fmtAED(Math.abs(bal))}</b>]]} />
       {inv.serviceLines && <Section title="Lines">
-        <table className="dt" data-testid="inv-service-lines"><thead><tr><th>{tx('Description')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Rate')}</th><th className="num">{tx('Net')}</th></tr></thead>
+        <table className="dt dt-stack" data-testid="inv-service-lines"><thead><tr><th>{tx('Description')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Rate')}</th><th className="num">{tx('Net')}</th></tr></thead>
           <tbody>{inv.serviceLines.map((l, i) => <tr key={i}><td>{l.description}</td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
         {inv.interco && <p className="small" data-testid="inv-interco">{tf('Inter-company charge {no}: the other company holds the matching bill.', { no: inv.interco })} <button className="link" onClick={() => navigate({ module: 'finance', page: 'group' })}>{tx('Group companies')}</button></p>}
         {inv.projectId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'project', id: inv.projectId! })}>{tx('Open the project')}</button></p>}
         {inv.serviceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'service', id: inv.serviceId! })}>{tx('Open the service call')}</button></p>}
       </Section>}
       {lines.length > 0 && <Section title="Lines">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><th>{tx('HS code · origin')}</th><th className="num">{tx('Qty')}</th>{invDisc && <th className="num">{tx('List price')}</th>}{invDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(invDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Net')}</th></tr></thead>
+        <table className="dt dt-stack" data-testid="inv-lines"><thead><tr><th>{tx('Item')}</th><th>{tx('HS code · origin')}</th><th className="num">{tx('Qty')}</th>{invDisc && <th className="num">{tx('List price')}</th>}{invDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(invDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Net')}</th></tr></thead>
           <tbody>{(lines as ({ sku: string; qty: number; price: number } & import('../lib/types').LineDisc)[]).map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="small muted">{[idx.items.get(l.sku)?.hsCode, idx.items.get(l.sku)?.origin].filter(Boolean).join(' · ')}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={so?.lines.find(x => x.sku === l.sku)?.uom} mix={so?.lines.find(x => x.sku === l.sku)?.mix} /></td>{invDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{invDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
         {invDisc && (() => { const x = discountSummary(lines as ({ qty: number; price: number } & import('../lib/types').LineDisc)[]); return <div className="totals" data-testid="inv-discounts"><span>{tx('Gross')} {fmtAED(x.gross)}</span><span>Discount −{fmtAED(round2(x.gross - x.net))}</span><span>{tx('Net')} {fmtAED(x.net)}</span></div> })()}
       </Section>}

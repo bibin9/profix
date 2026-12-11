@@ -3000,3 +3000,41 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 
 /* module home pie card with nothing to draw yet (UAT 11 Dec) */
 .ws-pie-empty { margin: 24px 4px; font-size: 13px; text-align: center; }
+
+/* Phones (UAT 11 Dec, fourth pass): the order, invoice, purchase order and transfer panels' line tables read as one card per
+   line (item name and code, then each figure under its column's name) instead of scrolling sideways; the footer keeps its one
+   row and gets a More button when its buttons run past the screen; the "Can't delete" note wraps inside the screen. */
+@media (max-width: 760px) {
+  .drawer table.dt.dt-stack, .drawer table.dt.dt-stack tbody, .drawer table.dt.dt-stack tfoot { display: block; max-width: 100%; overflow: visible; }
+  .drawer table.dt.dt-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .drawer table.dt.dt-stack tbody tr, .drawer table.dt.dt-stack tfoot tr { display: block; border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; padding: 6px 10px; background: var(--card); }
+  .drawer table.dt.dt-stack td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0 !important; border: 0; text-align: end; white-space: normal; min-width: 0; overflow-wrap: anywhere; position: static !important; }
+  .drawer table.dt.dt-stack td::before { content: attr(data-stack-label); color: var(--muted); font-weight: 500; text-align: start; flex: none; max-width: 45%; }
+  .drawer table.dt.dt-stack td:not([data-stack-label])::before { content: none; }
+  .drawer table.dt.dt-stack tbody td:first-child { display: block; text-align: start; font-weight: 600; padding-bottom: 4px !important; }
+  .drawer table.dt.dt-stack tbody td:first-child::before { content: none; }
+  .drawer table.dt.dt-stack td:empty { display: none; }
+  .drawer table.dt.dt-stack td input { max-width: 140px; }
+  .drawer .dt-scroll:has(> table.dt-stack) { overflow: visible; }
+  /* footer: the blocked-delete note wraps to the screen's width instead of running off it */
+  .drawer-foot .drawer-del:has(.del-blocked) { flex: 0 0 auto; max-width: calc(100vw - 24px); }
+  .drawer-foot .del-blocked { max-width: calc(100vw - 24px); min-width: 0; white-space: normal; }
+  .drawer-foot .del-blocked .small { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .drawer-foot .foot-more { position: sticky; inset-inline-end: 0; order: 99; flex: 0 0 auto; margin-inline-start: auto; box-shadow: -10px 0 10px var(--card); }
+  html[dir="rtl"] .drawer-foot .foot-more { box-shadow: 10px 0 10px var(--card); }
+  /* More: every button and note laid out in rows, all inside the screen */
+  .drawer-foot.foot-open { flex-wrap: wrap; overflow-x: visible; }
+  .drawer-foot.foot-open .drawer-foot-row, .drawer-foot.foot-open .drawer-actions, .drawer-foot.foot-open .drawer-del { flex-wrap: wrap; flex: 1 1 100%; max-width: 100%; }
+  .drawer-foot.foot-open .btn { max-width: 100%; white-space: normal; }
+  .drawer-foot.foot-open .del-blocked .small { -webkit-line-clamp: unset; display: block; }
+  .drawer-foot.foot-open .foot-more { position: static; box-shadow: none; }
+}
+.foot-more { display: none; }
+@media (max-width: 760px) { .drawer-foot .foot-more { display: inline-flex; } }
+/* Phones: a list's filters folded behind its Filters button (search and the record count stay in view) */
+.lt-filters { display: none; }
+@media (max-width: 760px) {
+  .toolbar .lt-filters { display: inline-flex; align-items: center; gap: 6px; }
+  .toolbar.lt-folded > :not(.list-search):not(.chips-count):not(.lt-filters) { display: none !important; }
+  .toolbar.slim:has(> .lt-filters) .seg { flex-wrap: wrap; }
+}

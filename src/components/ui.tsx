@@ -138,6 +138,34 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const fullCtx = useContext(DrawerFull)
   full = full || fullCtx
   const ref = useRef<HTMLDivElement>(null)
+  // phones (UAT 11 Dec): a line table marked dt-stack shows one card per line, each figure under its column's name
+  useEffect(() => {
+    const root = ref.current
+    if (!root || typeof MutationObserver === 'undefined') return
+    const label = () => root.querySelectorAll<HTMLTableElement>('table.dt-stack').forEach(stackLabels)
+    label()
+    const mo = new MutationObserver(label)
+    mo.observe(root, { childList: true, subtree: true })
+    return () => mo.disconnect()
+  }, [])
+  // phones: the footer stays one row; when its buttons run past the screen a More button lays them all out in rows
+  const footRef = useRef<HTMLElement>(null)
+  const [footOpen, setFootOpen] = useState(false)
+  const [footOver, setFootOver] = useState(false)
+  const hasFoot = !!(reset || cancel || del || footer)
+  useLayoutEffect(() => {
+    const f = footRef.current
+    if (!f || typeof window === 'undefined' || !window.matchMedia || typeof ResizeObserver === 'undefined') return
+    const mq = window.matchMedia('(max-width: 760px)')
+    const check = () => setFootOver(mq.matches && f.scrollWidth > f.clientWidth + 1)
+    check()
+    const ro = new ResizeObserver(check); ro.observe(f)
+    const mo = new MutationObserver(check); mo.observe(f, { childList: true, subtree: true, characterData: true })
+    mq.addEventListener?.('change', check)
+    return () => { ro.disconnect(); mo.disconnect(); mq.removeEventListener?.('change', check) }
+  }, [hasFoot])
+  const more = (footOver || footOpen) && <button type="button" className="btn foot-more" aria-expanded={footOpen} onClick={() => setFootOpen(o => !o)} data-testid="drawer-foot-more">{t(footOpen ? 'Fewer' : 'More')}</button>
+  const footCls = cx('drawer-foot', footOpen && 'foot-open')
   // the field last in use here: when a "+ New …" popup on top closes, the cursor goes back to it, not to the top (8 Dec)
   const lastField = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -174,12 +202,12 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         </header>
         {head && <div className="drawer-strip">{head}</div>}
         {aside ? <div className="drawer-body doc-grid"><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
-        {reset ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div></footer>
-          : cancel ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div></footer>
-          : del ? <footer className="drawer-foot"><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div></div></footer>
-          : footer && <footer className="drawer-foot">{footer}</footer>}
+        {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
+          : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
+            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
+          : del ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div></div>{more}</footer>
+          : footer && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
         <Btn variant="primary" onClick={() => setAsk(null)} data-testid="discard-keep" autoFocus>Keep editing</Btn>
@@ -314,6 +342,21 @@ export function Section({ title, actions, children, className }: { title?: React
   )
 }
 
+/** Phones: a dt-stack table shows each line as a card; every cell gets its column's heading as its label. */
+function stackLabels(tb: HTMLTableElement) {
+  const head = tb.tHead?.rows[tb.tHead.rows.length - 1]
+  if (!head) return
+  const names: string[] = []
+  for (const th of Array.from(head.cells)) for (let i = 0; i < (th.colSpan || 1); i++) names.push((th.textContent ?? '').trim())
+  for (const body of Array.from(tb.tBodies)) for (const tr of Array.from(body.rows)) {
+    let col = 0
+    for (const td of Array.from(tr.cells)) {
+      const name = td.colSpan > 1 ? '' : names[col] ?? ''
+      if (td.getAttribute('data-stack-label') !== name) { if (name) td.setAttribute('data-stack-label', name); else td.removeAttribute('data-stack-label') }
+      col += td.colSpan || 1
+    }
+  }
+}
 /** A value that carries digits (an amount, a date, a document number) keeps its own direction inside Arabic text. */
 const valueOf = (v: ReactNode): ReactNode => typeof v === 'string' ? (getLang() === 'ar' && /\d/.test(v) ? <bdi>{t(v)}</bdi> : t(v)) : typeof v === 'number' && getLang() === 'ar' ? <bdi>{v}</bdi> : v
 /** A value keeps its own direction inside Arabic text (first strong character decides; digits alone run left to right). */
