@@ -871,6 +871,12 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .fin-stats > div b { font-size: 1.3em; }
 .fin-stats > button { background: var(--card); padding: 10px 14px; box-shadow: var(--shadow); color: inherit; font: inherit; }
 .fin-stats > button b { font-size: 1.3em; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* UAT 11 Dec: a row of five figures (purchase bills) stays one row on a desktop instead of wrapping the fifth to a second row */
+.fin-stats.fin-stats-fit { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+/* purchase bills list: headings may take two lines and long text wraps, so the Status column is in view at 1440 wide */
+.bills-fit .dt th { white-space: normal; vertical-align: bottom; }
+.bills-fit .dt th, .bills-fit .dt td { padding-inline: 9px; }
+.bills-fit .dt td.wrap { min-width: 96px; max-width: 220px; overflow-wrap: anywhere; }
 .bank-cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .bank-card { display: flex; align-items: center; gap: 12px; text-align: start; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; cursor: pointer; min-width: 280px; box-shadow: var(--shadow); color: var(--text-2); }
 .bank-card span { display: flex; flex-direction: column; } .bank-card b { font-size: 1.35em; color: var(--text); }

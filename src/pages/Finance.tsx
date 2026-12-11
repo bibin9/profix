@@ -368,7 +368,8 @@ export function Bills() {
   const rows: Row[] = idx.data.bills.filter(b => tab === 'All' || (tab === 'Open' ? billBalance(b) > 0 : tab === 'Overdue' ? billBalance(b) > 0 && b.dueDate < t : billBalance(b) <= 0))
     .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: billSourceLabel(b, b.poId ? idx.data.pos.find(p => p.id === b.poId)?.no : undefined), total: b.total, balance: billBalance(b),
       status: billBalance(b) <= 0 ? 'Paid' : b.dueDate < t ? 'Overdue' : 'Open' })).reverse()
-  const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier' }, { key: 'source', label: 'Source' }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },
+  // UAT 11 Dec: the reference, supplier and source may take two lines, so every column (Status included) fits at 1440 wide
+  const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice', wrap: true }, { key: 'supplier', label: 'Supplier', wrap: true }, { key: 'source', label: 'Source', wrap: true }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },
     { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]
   const g = useGridControls(rows, billCols, { title: 'Purchase Bills', dateKey: 'date' })
   const billTrend = lastMonths(6).map(m => idx.data.bills.filter(b => b.date.startsWith(m)).reduce((s, b) => s + b.total, 0))
@@ -376,7 +377,7 @@ export function Bills() {
     <div>
       <PageHeader title="Purchase Bills" subtitle={<span className="muted">Supplier invoices matched to goods receipts, plus expense bills.</span>}
         actions={<><Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })}>Pay supplier</Btn><Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="bill-new">New bill</Btn></>} />
-      <div className="mini-stats fin-stats">
+      <div className="mini-stats fin-stats fin-stats-fit" data-testid="ap-stats">
         <div><small>Open payables</small><b data-testid="ap-total">{fmtAED(ap.total)}</b></div>
         <div><small>Overdue</small><b className={ap.overdue ? 'neg' : ''}>{fmtAED(ap.overdue)}</b></div>
         <div><small>Due in 14 days</small><b>{fmtAED(ap.dueSoon)}</b></div>
@@ -385,7 +386,7 @@ export function Bills() {
           : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>
       <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{['Open', 'Overdue', 'Paid', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div>{g.dateBox}<span className="chips-count">{g.count} bills</span><DensityToggle /></div>
-      <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={billCols} />{g.pager}</div>
+      <div className="card table-card bills-fit" data-testid="bills-table"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={billCols} />{g.pager}</div>
       <DemoScope />
     </div>
   )
