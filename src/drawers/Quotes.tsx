@@ -1,4 +1,4 @@
-import { t } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 import { CurrencyPicker, FxLine, FxTotal, fxPick, pickRate, type FxPick } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
@@ -34,9 +34,9 @@ function Lines({ lines }: { lines: ({ sku: string; qty: number; price: number } 
   const { idx, openDrawer } = useApp()
   const net = docValue(lines)
   return <>
-    <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price</th><th className="num">Line total</th></tr></thead>
+    <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th></tr></thead>
       <tbody>{lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
-    <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+    <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
   </>
 }
 
@@ -65,16 +65,16 @@ export function EnquiryView({ id }: { id: string }) {
       r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
-    <Drawer wide del={{ type: 'enquiry', id: e.id }} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · via {e.source}</>}
+    <Drawer wide del={{ type: 'enquiry', id: e.id }} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · {tf('via {source}', { source: tx(e.source) })}</>}
       head={<FlowSteps enquiryId={e.id} here="enquiry" />}
       aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
-        <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{e.source}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
+        <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{tx(e.source)}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
           {e.lostReason && <AsideRow label="Lost reason">{e.lostReason}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
         {e.status === 'Open' && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy} onClick={quote} data-testid="enq-quote">Prepare quotation</Btn>}
-        {e.status === 'Open' && <><input className="inline-reason" value={reason} onChange={ev => setReason(ev.target.value)} placeholder="Reason, e.g. bought elsewhere" aria-label="Lost reason" />
+        {e.status === 'Open' && <><input className="inline-reason" value={reason} onChange={ev => setReason(ev.target.value)} placeholder={tx('Reason, e.g. bought elsewhere')} aria-label={tx('Lost reason')} />
           <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server ? void serverAct(() => loseEnquiryOnServer(e.id, reason), `${e.no} closed as lost.`) : act(d => { loseEnquiry(d, e.id, reason); audit(d, user.id, e.id, e.no, 'Closed as lost', reason) }, `${e.no} closed as lost.`)} data-testid="enq-lost">Mark lost</Btn></>}
-        {q && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote', id: q.id })}>Open quotation {q.no}</Btn>}
+        {q && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote', id: q.id })}>{tf('Open quotation {no}', { no: q.no })}</Btn>}
         <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Print enquiry</Btn>
       </Actions>}>
       <Section title="Requested items (list prices)"><Lines lines={e.lines} /></Section>
@@ -163,7 +163,7 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
     <Drawer wide dirty={server && (mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title="New quotation" subtitle="Quote from a customer's enquiry, or start a direct quote." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="qn-save">Prepare quotation</Btn></Actions>}>
       <div className="seg" role="radiogroup" aria-label="Start from">
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? `From an enquiry (${open.length} waiting for a quote)` : 'From an enquiry (none waiting for a quote)'}</button>
-        <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">Direct quote</button>
+        <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">{tx('Direct quote')}</button>
       </div>
       {mode === 'enquiry' ? <>
         <div className="form-grid" style={{ marginTop: 12 }}>
@@ -173,7 +173,7 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
           <LineEditor side="sell" lines={elines} onChange={setElines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, pick.customerId, i.sku)} fx={lineFx} />
           {elines.length > 0 && <QuoteTotals lines={elines} />}</>}
-        {pick && !server && <Section title="Lines from the enquiry"><table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th></tr></thead>
+        {pick && !server && <Section title="Lines from the enquiry"><table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
           <tbody>{pick.lines.map(l => <tr key={l.sku}><td>{l.sku} <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
           <QuoteTotals lines={pick.lines} />
           {fxp.currency !== currencyCode() && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(pick.lines) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
@@ -214,7 +214,7 @@ export function QuoteView({ id }: { id: string }) {
   const send = () => { let needed = false; if (act(d => { needed = !!sendQuote(d, q.id, user.id, note) }, mine.reasons.length ? `${q.no} sent for approval.` : `${q.no} sent to the customer.`)) setNote(''); void needed }
   const net = docValue(q.lines)
   return (
-    <Drawer wide del={{ type: 'quotation', id: q.id }} title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · valid until {fmtDate(q.validUntil)} · {q.owner}</>}
+    <Drawer wide del={{ type: 'quotation', id: q.id }} title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · {tf('valid until {date}', { date: fmtDate(q.validUntil) })} · {q.owner}</>}
       head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} here="quote" />}
       aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
         <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Valid until">{fmtDate(q.validUntil)}</AsideRow>
@@ -223,35 +223,35 @@ export function QuoteView({ id }: { id: string }) {
           {so && <AsideRow label="Sales order"><button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button></AsideRow>}
           {q.decidedOn && <AsideRow label="Decided">{fmtDate(q.decidedOn)}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
-        {st === 'Draft' && <><input className="inline-reason" value={note} onChange={ev => setNote(ev.target.value)} placeholder={mine.reasons.length ? 'Why this price? (for the approver)' : 'Note (optional)'} aria-label="Note" />
+        {st === 'Draft' && <><input className="inline-reason" value={note} onChange={ev => setNote(ev.target.value)} placeholder={tx(mine.reasons.length ? 'Why this price? (for the approver)' : 'Note (optional)')} aria-label={tx('Note')} />
           <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={send} data-testid="quote-send">{mine.reasons.length ? 'Send for approval' : 'Send to customer'}</Btn></>}
         {st === 'Sent' && may('convert') && <Btn perm={['sales', 'create']} variant="primary" icon={<CheckCircle2 size={16} />} disabled={busy} onClick={accept} data-testid="quote-accept"
           // the button says what it does (review 11 Dec, batch 6): on the server it opens the order form with the quoted lines,
           // and the quotation is marked accepted when that order is saved; the demo accepts and makes the order at once
-          title={server ? t('Opens the sales order form with the quoted lines. The quotation is marked accepted when you save the order.') : undefined}>{server ? 'Make sales order' : 'Accept and create sales order'}</Btn>}
+          title={server ? tx('Opens the sales order form with the quoted lines. The quotation is marked accepted when you save the order.') : undefined}>{server ? 'Make sales order' : 'Accept and create sales order'}</Btn>}
         {st === 'Sent' && may('lost') && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server
           ? void serverAct(() => lostQuoteOnServer(q.id, note.trim() || 'Customer declined'), `${q.no} marked as declined.`)
           : act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}
         {st === 'Sent' && <Btn variant="ghost" icon={<Send size={15} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print / PDF</Btn>}
         {st === 'Sent' && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, round2(net * (1 + VAT_RATE)))} />}
-        {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>Open {so.no}</Btn>}
+        {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>{tf('Open {no}', { no: so.no })}</Btn>}
         {st !== 'Sent' && <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print quotation</Btn>}
-        {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> Expired on {fmtDate(q.validUntil)}. Record a new enquiry to quote again.</span>}
+        {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> {tf('Expired on {date}. Record a new enquiry to quote again.', { date: fmtDate(q.validUntil) })}</span>}
       </Actions>}>
       {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}
       {server && st === 'Sent' && <ProcessBox docType="quotation" id={q.id} no={q.no} proc={q.proc} />}
       <FxLine fx={q.fx} total={round2(net * (1 + VAT_RATE))} what="quotation" />
       {st === 'Draft' || st === 'Awaiting approval' ? <Section title="Quoted lines">
-        <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">List</th><th className="num">Unit price</th><th className="num">Discount</th><th className="num">Margin</th><th className="num">Line total</th></tr></thead>
+        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('List')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Discount')}</th><th className="num">{tx('Margin')}</th><th className="num">{tx('Line total')}</th></tr></thead>
           <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
             <td className="num">{st === 'Draft' ? <InlineNumber value={l.price} money label={`Unit price for ${l.sku}`} testid={`qprice-${l.sku}`} onSave={v => act(d => setQuotePrice(d, q.id, l.sku, v, user.id))} /> : fmtAED(l.price)}</td>
             <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
-        <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
-        {st === 'Draft' && <p className="small muted">Your discount limit is {(mine.limit * 100).toFixed(0)}%. {mine.reasons.length ? <b>{mine.reasons.join('. ')}. Sending will ask for approval.</b> : 'Within your limits: it goes straight to the customer.'}</p>}
+        <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
+        {st === 'Draft' && <p className="small muted">{tf('Your discount limit is {pct}%.', { pct: (mine.limit * 100).toFixed(0) })} {mine.reasons.length ? <b>{mine.reasons.join('. ')}. {tx('Sending will ask for approval.')}</b> : tx('Within your limits: it goes straight to the customer.')}</p>}
       </Section> : <Section title="Quoted lines"><Lines lines={q.lines} /></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
       <History docId={q.id} kind="quotation" />
-      {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">This quotation has passed its validity date.</p>}
+      {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">{tx('This quotation has passed its validity date.')}</p>}
     </Drawer>
   )
 }

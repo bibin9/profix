@@ -420,3 +420,11 @@ html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }
 /* the same spacing rhythm: 16px between cards and sections */
 .hd .hd-kpis, .hd .hd-grid { gap: var(--sp-4); }
 .hd .home-sec { margin-bottom: var(--sp-5); }
+
+/* Phones (UAT 11 Dec, fourth pass: "quick actions cut off"): the quick-action chips wrap two to a row inside the header
+   instead of running off its edge in a hidden-scrollbar row; an odd last chip (Customize home) takes the full row. */
+@media (max-width: 640px) {
+  .hd .hd-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; overflow: visible; box-sizing: border-box; }
+  .hd .hd-quick, .hd .hd-customize { min-width: 0; max-width: 100%; justify-content: center; text-align: center; white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
+  .hd .hd-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

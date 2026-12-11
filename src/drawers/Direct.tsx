@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 /* "+ New" for screens whose documents are made from another document: a customer receipt over several invoices,
    and pickers that open the purchase order to receive against, the invoice to return goods on, or the order to return to a supplier. */
 import { MasterSelect } from '../components/MasterSelect'
@@ -63,7 +64,7 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
       </div>
       {excess > 0 && <OverpayBox excess={excess} due={auto} checked={asAdvance} onChange={setAsAdvance} testid="rcpt" />}
       {cust && <Section title={`Open invoices (${open.length})`}>
-        {open.length ? <table className="dt" data-testid="rcpt-invoices"><thead><tr><th aria-label="Pick" /><th>Invoice</th><th>Date</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th></tr></thead>
+        {open.length ? <table className="dt" data-testid="rcpt-invoices"><thead><tr><th aria-label="Pick" /><th>{tx('Invoice')}</th><th>{tx('Date')}</th><th>{tx('Due')}</th><th className="num">{tx('Total')}</th><th className="num">{tx('Balance')}</th></tr></thead>
           <tbody>{open.map(i => <tr key={i.id}><td><input type="checkbox" checked={ticked.includes(i.id)} onChange={e => setTicked(t => e.target.checked ? [...t, i.id] : t.filter(x => x !== i.id))} aria-label={`Receive against ${i.no}`} data-testid={`rcpt-tick-${i.no}`} /></td>
             <td>{i.no}</td><td>{fmtDate(i.date)}</td><td className={i.dueDate < today() ? 'neg' : ''}>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
           : <p className="muted" data-testid="rcpt-nothing-due">Nothing due.{server && ' The amount received is kept as the customer\'s advance and set against their next invoice.'}</p>}
@@ -104,7 +105,7 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
           {kind === 'grn' ? 'Receive without a purchase order' : kind === 'prn' ? 'Return without a purchase order' : 'Return without an invoice'}</Btn></div>}
       {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && <p className="small muted" data-testid="pick-or">{kind === 'srn' ? 'Or choose the invoice the goods were sold on (optional):' : kind === 'grn' ? 'Or choose the purchase order the goods came in on (optional):' : 'Or choose the purchase order whose goods go back (optional):'}</p>}
       <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{matched.length} to choose from{matched.length > shown.length ? ` · the newest ${shown.length} shown: type to find another` : ''}</span></div>
-      {shown.length ? <table className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>Date</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>
+      {shown.length ? <table className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>{tx('Date')}</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>
         <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>
         : <p className="muted">{kind === 'grn' ? 'No purchase order is waiting for goods. Raise a purchase order first.' : 'Nothing that can be returned.'}</p>}
     </Drawer>

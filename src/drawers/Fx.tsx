@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { t as tr, tf, tfParts } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { Globe2 } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -90,5 +91,5 @@ export function FxTotal({ fx, aed, label = 'Total', testid = 'fx-total' }: { fx?
 /** On a saved document: the currency it was made in, its rate, and the total in that currency. */
 export function FxLine({ fx, total, what = 'document' }: { fx?: DocFx; total: number; what?: string }) {
   if (!fx) return null
-  return <div className="banner info fx-line" data-testid="fx-line"><Globe2 size={15} aria-hidden /> This {what} is in <b>{fx.currency}</b> at {fx.rate} AED for 1 {fx.currency}: total <b>{fmtFx(round2(total / fx.rate), fx.currency)}</b> <span className="muted">({fmtAED(total)} in the books)</span></div>
+  return <div className="banner info fx-line" data-testid="fx-line"><Globe2 size={15} aria-hidden /> {tfParts<ReactNode>('This {what} is in {cur} at {rate} AED for 1 {cur2}: total {total}', { what: tr(what), cur: <b>{fx.currency}</b>, rate: fx.rate, cur2: fx.currency, total: <b>{fmtFx(round2(total / fx.rate), fx.currency)}</b> }).map((x, i) => <Fragment key={i}>{x}</Fragment>)} <span className="muted">({tf('{amount} in the books', { amount: fmtAED(total) })})</span></div>
 }

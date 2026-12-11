@@ -4,6 +4,7 @@ import { useApp } from '../lib/store'
 import { api, ApiError } from '../lib/server'
 import { Section } from './ui'
 import { fmtDate } from '../lib/util'
+import { t, tf } from '../lib/i18n'
 
 export type AttachDocType = 'quotation' | 'sales_order' | 'sales_invoice' | 'credit_note' | 'customer_receipt' | 'purchase_order' | 'purchase_bill' | 'goods_receipt'
   | 'supplier_payment' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'item' | 'customer' | 'supplier'
@@ -46,12 +47,12 @@ export function Attachments({ docType, docId, canAdd }: { docType: AttachDocType
     finally { setBusy(false); load() }
   }
   return (
-    <Section title={`Supporting documents${list?.length ? ` (${list.length})` : ''}`}
-      actions={canAdd ? <label className={`btn btn-sm${busy ? ' disabled' : ''}`} data-testid="att-add"><Upload size={14} aria-hidden /> Upload
+    <Section title={list?.length ? tf('Supporting documents ({n})', { n: list.length }) : t('Supporting documents')}
+      actions={canAdd ? <label className={`btn btn-sm${busy ? ' disabled' : ''}`} data-testid="att-add"><Upload size={14} aria-hidden /> {t('Upload')}
         <input ref={input} type="file" multiple accept={ACCEPT} hidden disabled={busy} onChange={e => void upload(e.target.files)} data-testid="att-file" /></label> : undefined}>
       <div data-testid="att-list">
-        {list === null ? <p className="muted small">Loading…</p> : list.length === 0
-          ? <p className="muted small" data-testid="att-empty"><Paperclip size={13} aria-hidden /> No supporting documents yet.{canAdd ? ' Upload a PDF, image, Excel or Word file (up to 5 MB).' : ''}</p>
+        {list === null ? <p className="muted small">{t('Loading…')}</p> : list.length === 0
+          ? <p className="muted small" data-testid="att-empty"><Paperclip size={13} aria-hidden /> {t('No supporting documents yet.')}{canAdd ? ` ${t('Upload a PDF, image, Excel or Word file (up to 5 MB).')}` : ''}</p>
           : list.map(a => <div key={a.id} className="wh-row" data-testid="att-row">
             <span><FileText size={14} aria-hidden /> <a href={`/api/attachments/${a.id}/file`} target="_blank" rel="noopener noreferrer" className="link" data-testid="att-open">{a.fileName}</a>
               <span className="muted small"> · {kb(a.size)} · {a.uploadedBy ?? ''} · {fmtDate(String(a.uploadedAt).slice(0, 10))}</span></span>
@@ -75,9 +76,9 @@ export function usePendingFiles() {
   }
   const picker = !server ? null : (
     <div className="att-pending" data-testid="att-pending">
-      <label className="btn btn-sm" data-testid="att-pick"><Paperclip size={14} aria-hidden /> Attach files
+      <label className="btn btn-sm" data-testid="att-pick"><Paperclip size={14} aria-hidden /> {t('Attach files')}
         <input type="file" multiple accept={ACCEPT} hidden onChange={e => { add(e.target.files); e.target.value = '' }} data-testid="att-pick-file" /></label>
-      {files.length === 0 ? <span className="muted small">Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save.</span>
+      {files.length === 0 ? <span className="muted small">{t("Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save.")}</span>
         : files.map((f, i) => <span key={i} className="att-chip" data-testid="att-pending-row"><FileText size={13} aria-hidden /> {f.name} <span className="muted">{kb(f.size)}</span>
           <button className="icon-btn" onClick={() => setFiles(x => x.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><Trash2 size={13} /></button></span>)}
     </div>

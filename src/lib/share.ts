@@ -64,7 +64,8 @@ export function readReport(root: ParentNode, title: string, subtitle: string, co
       c.querySelectorAll('button.row-acts, .row-acts, [aria-hidden="true"]').forEach(x => x.remove())
       // text of each piece with a space between, so "AED 250K" and a share under it do not run together
       const parts: string[] = []; const walk = (n: Node) => { if (n.nodeType === 3) parts.push(n.textContent ?? ''); else n.childNodes.forEach(walk) }; walk(c)
-      return parts.map(x => x.trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+      // the direction marks that keep numbers left to right in Arabic text are for the screen, not the exported cell
+      return parts.map(x => x.trim()).filter(Boolean).join(' ').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim()
     }
     const headRow = tb.querySelector('thead tr:last-child')
     const header = headRow ? Array.from(headRow.children).filter(c => !c.classList.contains('acts-cell')).map(text) : []

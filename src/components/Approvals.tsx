@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, X, ShieldCheck, History as HistoryIcon } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { t } from '../lib/i18n'
 import { canDecide, decide, historyOf, rulesOf, userName } from '../lib/approvals'
 import { Btn, Section, StatusBadge } from './ui'
 import { fmtAED, fmtDate } from '../lib/util'
 import { historyOnServer, type HistoryKind, type SHistory } from '../lib/server'
+import { getLang, t, tf } from '../lib/i18n'
 import type { DrawerSpec } from '../lib/store'
 
 /** The approval request on a document, with Approve / Reject for someone allowed to decide. */
@@ -18,15 +18,15 @@ export function ApprovalBox({ approvalId }: { approvalId?: string }) {
   const who = rulesOf(idx.data).approverRoles.map(r => idx.data.roles.find(x => x.id === r)?.name ?? r).join(' or ')
   return (
     <div className={`approval-box ${a.status.toLowerCase()}`} data-testid="approval-box">
-      <div className="ab-head"><ShieldCheck size={17} aria-hidden /><b>{a.no} · approval {a.status === 'Pending' ? 'needed' : a.status.toLowerCase()}</b><StatusBadge status={a.status} /></div>
+      <div className="ab-head"><ShieldCheck size={17} aria-hidden /><b>{a.no} · {t(`approval ${a.status === 'Pending' ? 'needed' : a.status.toLowerCase()}`)}</b><StatusBadge status={a.status} /></div>
       <ul className="ab-reasons">{a.reasons.map(r => <li key={r}>{r}</li>)}</ul>
-      <p className="small muted">Requested by <b>{userName(idx.data, a.requestedBy)}</b> on {fmtDate(a.requestedOn)} · {fmtAED(a.amount)}{a.note ? <> · “{a.note}”</> : null}</p>
-      {a.status !== 'Pending' && <p className="small">{a.status} by <b>{userName(idx.data, a.decidedBy)}</b> on {fmtDate(a.decidedOn!)}{a.decisionNote ? <> · “{a.decisionNote}”</> : null}</p>}
+      <p className="small muted">{t('Requested by')} <b>{userName(idx.data, a.requestedBy)}</b> {t('on')} {fmtDate(a.requestedOn)} · {fmtAED(a.amount)}{a.note ? <> · “{a.note}”</> : null}</p>
+      {a.status !== 'Pending' && <p className="small">{t(`${a.status} by`)} <b>{userName(idx.data, a.decidedBy)}</b> {t('on')} {fmtDate(a.decidedOn!)}{a.decisionNote ? <> · “{a.decisionNote}”</> : null}</p>}
       {a.status === 'Pending' && (mine
-        ? <div className="ab-actions"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Note (needed to reject)" aria-label="Approval note" data-testid="approval-note" />
+        ? <div className="ab-actions"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Note (needed to reject)')} aria-label={t('Approval note')} data-testid="approval-note" />
             <Btn variant="primary" icon={<CheckCircle2 size={15} />} disabled={busy} onClick={() => act(d => decide(d, a.id, user, true, note), `${a.docNo} approved.`)} data-testid="approval-approve">Approve</Btn>
             <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => act(d => decide(d, a.id, user, false, note), `${a.docNo} rejected and returned.`)} data-testid="approval-reject">Reject</Btn></div>
-        : <p className="small muted">{a.requestedBy === user.id ? `Waiting for the ${who}. You cannot approve your own request.` : `Waiting for the ${who}.`}</p>)}
+        : <p className="small muted">{a.requestedBy === user.id ? tf('Waiting for the {who}. You cannot approve your own request.', { who }) : tf('Waiting for the {who}.', { who })}</p>)}
     </div>
   )
 }
@@ -40,9 +40,9 @@ export function History({ docId, kind, apart }: { docId: string; kind?: HistoryK
   const rows = historyOf(idx.data, docId)
   if (!rows.length) return null
   return (
-    <Section title={<><HistoryIcon size={15} aria-hidden /> History</>}>
+    <Section title={<><HistoryIcon size={15} aria-hidden /> {t('History')}</>}>
       <ul className="history" data-testid="history">{rows.map(r => <li key={r.id}><span className="h-when">{new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-        <span><b>{r.action}</b>{r.detail ? <span className="muted"> · {r.detail}</span> : null}</span><span className="h-who">{userName(idx.data, r.userId)} <span className="muted">({idx.data.roles.find(x => x.id === r.roleId)?.name})</span></span></li>)}</ul>
+        <span><b>{t(r.action)}</b>{r.detail ? <span className="muted"> · {r.detail}</span> : null}</span><span className="h-who">{userName(idx.data, r.userId)} <span className="muted">({idx.data.roles.find(x => x.id === r.roleId)?.name})</span></span></li>)}</ul>
     </Section>
   )
 }
@@ -68,9 +68,9 @@ const DRAWER: Partial<Record<HistoryKind, (id: string) => DrawerSpec>> = {
   adjustment: id => ({ kind: 'ste', id }), journal: id => ({ kind: 'journal', id }), pdc: id => ({ kind: 'pdc', id }), material_request: id => ({ kind: 'mr', id }), rfq: id => ({ kind: 'rfq', id }),
   payroll_run: id => ({ kind: 'payroll', id }),
 }
-const actionLabel = (a: string) => ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+const actionLabel = (a: string) => t(ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()))
 const KEY: Record<string, string> = { poNo: 'PO number', soNo: 'Sales order number', invoiceNo: 'Invoice number', sku: 'Item', wh: 'Warehouse' }
-const words = (k: string) => KEY[k] ?? k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, c => c.toUpperCase())
+const words = (k: string) => t(KEY[k] ?? k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, c => c.toUpperCase()))
 const show = (v: unknown): string => v == null || v === '' || (Array.isArray(v) && !v.length) ? '—' : Array.isArray(v) ? (v.length && typeof v[0] === 'object' ? `${v.length} line${v.length === 1 ? '' : 's'}` : v.map(show).join(', '))
   : typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${words(k)} ${show(x)}`).join(', ') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v)
 /** What changed: old → new for a value in both, the value for one only in after. Internal ids are left out. */
@@ -89,6 +89,14 @@ function changesOf(before: unknown, after: unknown, name: (k: string, v: unknown
   return out.slice(0, 8)
 }
 
+/** When a step was taken, in Dubai time: "11 Dec 2026, 10:24"; Arabic screens get the Arabic month, as fmtDate gives it. */
+function whenOf(at: string): string {
+  const d = new Date(at)
+  if (getLang() !== 'ar') return d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(d)
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit' }).format(d)
+  return `${fmtDate(day)}، ${time}`
+}
 function ServerHistory({ kind, docId, apart }: { kind: HistoryKind; docId: string; apart?: HistoryKind[] }) {
   const { idx, openDrawer } = useApp()
   const [rows, setRows] = useState<SHistory[] | null>(null)
@@ -102,9 +110,9 @@ function ServerHistory({ kind, docId, apart }: { kind: HistoryKind; docId: strin
   const groups = new Map<string, { kind: HistoryKind; id: string; docNo: string; rows: SHistory[] }>()
   for (const r of all ?? []) if (isApart(r)) { const k = `${r.fromDoc!.kind}:${r.fromDoc!.id}`; groups.set(k, { ...r.fromDoc!, rows: [...(groups.get(k)?.rows ?? []), r] }) }
   return (
-    <Section title={<><HistoryIcon size={15} aria-hidden /> History · who did what{list ? <span className="muted small"> ({list.length})</span> : null}</>} className="doc-history">
+    <Section title={<><HistoryIcon size={15} aria-hidden /> {t('History · who did what')}{list ? <span className="muted small"> ({list.length})</span> : null}</>} className="doc-history">
       {list && !err && list.length > 0 && <HistoryRows list={list} />}
-      {!list ? <p className="small muted">Loading…</p> : err ? <p className="small muted" data-testid="history-error">{err}</p> : !list.length ? <p className="small muted" data-testid="history-empty">Nothing recorded yet.</p> : null}
+      {!list ? <p className="small muted">{t('Loading…')}</p> : err ? <p className="small muted" data-testid="history-error">{err}</p> : !list.length ? <p className="small muted" data-testid="history-empty">{t('Nothing recorded yet.')}</p> : null}
       {!err && [...groups.values()].map(g => { const open = DRAWER[g.kind]
         return <div key={`${g.kind}:${g.id}`} className="history-apart" data-testid={`history-apart-${g.kind}`}>
           <p className="small muted" style={{ margin: '10px 0 4px' }}>{g.kind === 'purchase_order' ? t('Steps on the purchase order') : `${t('Steps on the')} ${DOC_LABEL[g.kind]}`} {open ? <button className="link" onClick={() => openDrawer(open(g.id))} data-testid="history-apart-doc">{g.docNo}</button> : g.docNo}</p>
@@ -122,9 +130,9 @@ function HistoryRows({ list, testid = 'history' }: { list: SHistory[]; testid?: 
             : k === 'customers' && Array.isArray(v) ? v.map(x => typeof x === 'string' ? idx.customers.get(x)?.name ?? x : x)
             : typeof v === 'string' && /^-?\d+\.\d{3,}$/.test(v) ? v.replace(/(\.\d\d\d*?)0+$/, '$1') : v)), open = r.fromDoc && DRAWER[r.fromDoc.kind]
           return <li key={i} data-testid="history-row" data-action={r.action}>
-            <span className="h-when">{r.dateOnly ? fmtDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date(r.at))) : new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-            <span><b>{actionLabel(r.action)}</b>{r.fromDoc ? <span className="muted"> · {DOC_LABEL[r.fromDoc.kind]} {open ? <button className="link" onClick={() => openDrawer(open(r.fromDoc!.id))} data-testid="history-doc">{r.fromDoc.docNo}</button> : r.fromDoc.docNo}</span> : null}
+            <span className="h-when">{r.dateOnly ? fmtDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date(r.at))) : whenOf(r.at)}</span>
+            <span><b>{actionLabel(r.action)}</b>{r.fromDoc ? <span className="muted"> · {t(DOC_LABEL[r.fromDoc.kind])} {open ? <button className="link" onClick={() => openDrawer(open(r.fromDoc!.id))} data-testid="history-doc">{r.fromDoc.docNo}</button> : r.fromDoc.docNo}</span> : null}
               {ch.length > 0 && <span className="h-changes">{ch.map(c => <span key={c.key}><span className="muted">{c.key}:</span> {c.from !== undefined ? <><s className="muted">{c.from}</s> → </> : null}<b>{c.to}</b></span>)}</span>}</span>
-            <span className="h-who">{r.userName ?? 'System'}{r.roleName ? <span className="muted"> ({r.roleName})</span> : null}</span></li>
+            <span className="h-who">{r.userName ?? t('System')}{r.roleName ? <span className="muted"> ({r.roleName})</span> : null}</span></li>
         })}</ul>
 }

@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useState } from 'react'
 import { ProfileLink } from '../components/ProfileLink'
 import { MasterSelect } from '../components/MasterSelect'
@@ -41,7 +42,7 @@ export function ProjectView({ id }: { id: string }) {
         {s.invoices.length > 0 && <div className="mt">{s.invoices.map(i => <div key={i.id} className="wh-row small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: i.id })}>{i.no}</button><span>{fmtDate(i.date)} · {fmtAED(i.total)}</span></div>)}</div>}
       </Section>}
       <Section title={`Tasks (${tasks.length})`}>
-        <div className="dt-wrap"><table className="dt compact"><thead><tr><th>Task</th><th>Who</th><th>Due</th><th className="num">Hours</th><th>Status</th></tr></thead>
+        <div className="dt-wrap"><table className="dt compact"><thead><tr><th>{tx('Task')}</th><th>{tx('Who')}</th><th>{tx('Due')}</th><th className="num">{tx('Hours')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td>{emp(t.empId)}</td><td>{fmtDate(t.due)}</td><td className="num">{ts.filter(x => x.taskId === t.id).reduce((a, x) => a + x.hours, 0)}{t.estHours ? ` / ${t.estHours}` : ''}</td><td><StatusBadge status={t.status} /></td></tr>)}</tbody></table></div>
         {p.status === 'Open' && can('projects', 'create') && <div className="form-grid mt">
           <Field label="New task"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="e.g. Install emergency lights" data-testid="task-title" /></Field>
@@ -124,7 +125,7 @@ export function ServiceView({ id }: { id: string }) {
       footer={c.status === 'Resolved' ? <Actions><Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => act(d => closeCall(d, c.id, user.id), `${c.no} closed.`)} data-testid="svc-close">Close call</Btn></Actions> : undefined}>
       {late && <p className="banner warn small" data-testid="svc-late">Past the response time for a {c.priority.toLowerCase()} call ({fmtDate(due)}).</p>}
       <KV items={[['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Technician', idx.data.employees.find(e => e.id === c.empId)?.name ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—']]} />
-      {c.invoiceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: c.invoiceId! })}>Open the visit invoice</button></p>}
+      {c.invoiceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: c.invoiceId! })}>{tx('Open the visit invoice')}</button></p>}
       {(c.status === 'Open' || c.status === 'Scheduled') && <Section title={c.status === 'Open' ? 'Book a visit' : 'Change the visit'}>
         <div className="form-grid">
           <Field label="Technician"><select value={tech} onChange={e => setTech(e.target.value)} data-testid="svc-tech">{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>

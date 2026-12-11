@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
@@ -79,7 +80,7 @@ export function MRView({ id }: { id: string }) {
       </Actions> : undefined}>
       {mr.approvalId && <ApprovalBox approvalId={mr.approvalId} />}
       <Section title="Requested items">
-        <table className="dt"><thead><tr><th>Item</th><th className="num">Requested</th><th className="num">By transfer</th><th className="num">By purchase</th><th className="num">Still open</th>{actionable && <th>Suggestion</th>}</tr></thead>
+        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Requested')}</th><th className="num">{tx('By transfer')}</th><th className="num">{tx('By purchase')}</th><th className="num">{tx('Still open')}</th>{actionable && <th>{tx('Suggestion')}</th>}</tr></thead>
           <tbody>{mr.lines.map(l => { const p = plan.find(x => x.sku === l.sku); return <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{l.viaTransfer || ''}</td><td className="num">{l.viaPurchase || ''}</td><td className="num"><b>{mrOutstanding(l)}</b></td>
             {actionable && <td className="small">{p ? <>{p.transfer > 0 && <span>Move <b>{p.transfer}</b> from {p.fromName}. </span>}{p.buy > 0 && <span>Buy <b>{p.buy}</b>.</span>}{p.onOrder > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {idx.whs.get(mr.wh)?.name}: <b>{p.onOrder}</b> ({p.onOrderPOs.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
         {actionable && <p className="muted small">Spare stock is what another warehouse holds above its reorder level after open sales orders. Anything it cannot cover goes to suppliers for quotes.</p>}
@@ -197,12 +198,12 @@ export function RFQView({ id }: { id: string }) {
       </Actions>}>
       <Section title="Supplier quotes side by side">
         <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
-          <thead><tr><th>Item</th><th className="num">Qty</th>{c.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}>{s.name}</th>)}</tr></thead>
+          <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th>{c.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}>{s.name}</th>)}</tr></thead>
           <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><div className="small muted">Last cost {fmtAED(idx.items.get(l.sku)?.cost ?? 0)}</div></td><td className="num">{l.qty}</td>
             {c.suppliers.map(s => <td key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}><OfferCell rfq={rfq} supplierId={s.supplierId} sku={l.sku} low={c.lowest.get(l.sku)} /></td>)}</tr>)}</tbody>
-          <tfoot><tr><th>Total (net)</th><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num', s.supplierId === c.best && 'best-col')}>{s.complete ? fmtAED(s.total) : <span className="muted small">{s.priced} of {rfq.lines.length} priced</span>}</th>)}</tr>
-            <tr><th>Delivery</th><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')}>{s.priced ? `${s.lead} days` : ''}</th>)}</tr>
-            <tr><th>Scorecard</th><th />{c.suppliers.map(s => { const g = cards.find(x => x.supplierId === s.supplierId); return <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')} data-testid={`rfq-grade-${s.supplierId}`}>{g ? `${g.grade} · ${g.score}/100` : 'New supplier'}</th> })}</tr></tfoot>
+          <tfoot><tr><th>{tx('Total (net)')}</th><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num', s.supplierId === c.best && 'best-col')}>{s.complete ? fmtAED(s.total) : <span className="muted small">{s.priced} of {rfq.lines.length} priced</span>}</th>)}</tr>
+            <tr><th>{tx('Delivery')}</th><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')}>{s.priced ? `${s.lead} days` : ''}</th>)}</tr>
+            <tr><th>{tx('Scorecard')}</th><th />{c.suppliers.map(s => { const g = cards.find(x => x.supplierId === s.supplierId); return <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')} data-testid={`rfq-grade-${s.supplierId}`}>{g ? `${g.grade} · ${g.score}/100` : 'New supplier'}</th> })}</tr></tfoot>
         </table></div>
         {rfq.status === 'Open' && <p className="muted small">Type each supplier's price and lead time as their quote comes in. The lowest price per item is marked; the highlighted column is the lowest complete offer.</p>}
       </Section>
@@ -227,10 +228,10 @@ export function PRNNew({ poId }: { poId: string }) {
   return (
     <Drawer wide title={`Return goods on ${po.no}`} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy} onClick={save} data-testid="prn-save">Return and raise debit note</Btn></Actions>}>
-      <table className="dt"><thead><tr><th>Item</th><th className="num">Received</th><th className="num">Already returned</th><th className="num">Unit cost</th><th className="num">Return now</th></tr></thead>
+      <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.sku}><td><b><ProfileLink type="items" id={r.sku}>{r.sku}</ProfileLink></b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
-      <div className="totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
       <p className="muted small">{server ? "Stock leaves at what it cost on this order, so a plain return makes no profit or loss. Goods not billed yet come off the supplier's next bill; goods already billed raise a debit note at the billed price with VAT, set off against the order's open bill (any rest is due back from the supplier)."
         : "Stock leaves at the purchase price. If the goods are already billed, the debit note is set off against the supplier's bill; if not, it comes off the next bill."}</p>
@@ -256,7 +257,7 @@ export function PRNView({ id }: { id: string }) {
       footer={<Actions><Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email debit note</Btn><Btn variant="ghost" icon={<Printer size={15} />} onClick={() => window.print()}>Print / PDF</Btn></Actions>}>
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <Section title="Returned items">
-        <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th><th className="num">Value</th></tr></thead>
+        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
@@ -305,7 +306,7 @@ export function SOSupplierQuotes({ so }: { so: SalesOrder }) {
   return (
     <Section title="Supplier quotes">
       {r.canAsk && <p className="small muted" data-testid="so-rfq-hint">{idx.whs.get(so.wh)?.name} is short of {r.short.map(a => `${a.backOrdered} × ${a.sku}`).join(', ')} for this order, and nothing is on order for it yet. Use <b>Request supplier quotes</b> below to ask two or more suppliers to price it, then award the best offer.</p>}
-      {r.linked.length > 0 && <table className="dt" data-testid="so-rfqs"><thead><tr><th>Request</th><th>Status</th><th>Quotes in</th><th>Purchase order</th></tr></thead>
+      {r.linked.length > 0 && <table className="dt" data-testid="so-rfqs"><thead><tr><th>{tx('Request')}</th><th>{tx('Status')}</th><th>{tx('Quotes in')}</th><th>{tx('Purchase order')}</th></tr></thead>
         <tbody>{r.linked.map(q => <tr key={q.id}><td><button className="link" onClick={() => openRfq(q.id)} data-testid={`so-rfq-${q.no}`}>{q.no}</button></td><td><StatusBadge status={q.status} /></td><td>{q.quoted} of {q.suppliers}</td><td>{q.poNo ?? <span className="muted">Not awarded yet</span>}</td></tr>)}</tbody></table>}
     </Section>
   )

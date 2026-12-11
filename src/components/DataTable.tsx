@@ -1,4 +1,4 @@
-import { t } from '../lib/i18n'
+import { t, tf } from '../lib/i18n'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pager, usePrinting } from './Pager'
@@ -210,7 +210,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
         {hasTotals && sorted.length > 0 && (
           <tfoot>
             <tr>
-              {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? `Total (${(totalsOf ?? sorted).length} rows)` : null}</td>)}
+              {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? tf('Total ({n} rows)', { n: (totalsOf ?? sorted).length }) : null}</td>)}
               {rowCards && <td className="card-more-cell" />}
               {rowActions && <td className="acts-cell" />}
             </tr>

@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
@@ -29,11 +30,11 @@ export function AssetView({ id }: { id: string }) {
     <Drawer wide title={<>{a.no} <StatusBadge status={status} /></>} subtitle={<>{a.name} · {a.category} · {branch}</>}
       aside={<AsideBlock title="Values"><AsideRow label="Cost">{fmtAED(a.cost)}</AsideRow><AsideRow label="Depreciated">{fmtAED(accumulated(a))}</AsideRow><AsideRow label="Book value">{fmtAED(a.disposed ? 0 : bookValue(a))}</AsideRow><AsideRow label="Salvage">{fmtAED(a.salvage)}</AsideRow></AsideBlock>}>
       <KV items={[['Bought', fmtDate(a.purchaseDate)], ['Account', idx.data.accounts.find(x => x.code === a.account)?.name ?? a.account], ['Useful life', `${a.lifeMonths} months`], ['Per month', fmtAED(monthlyDep(a))], ['Months left', a.disposed ? '—' : String(monthsLeft)], ['Cost centre', branch]]} />
-      {a.disposed && <p className="banner small" data-testid="asset-disposed">Disposed on {fmtDate(a.disposed.date)} for {fmtAED(a.disposed.proceeds)}: {a.disposed.gainLoss >= 0 ? 'gain' : 'loss'} of {fmtAED(Math.abs(a.disposed.gainLoss))}. <button className="link" onClick={() => openDrawer({ kind: 'journal', id: a.disposed!.journalId })}>See the journal</button></p>}
+      {a.disposed && <p className="banner small" data-testid="asset-disposed">Disposed on {fmtDate(a.disposed.date)} for {fmtAED(a.disposed.proceeds)}: {a.disposed.gainLoss >= 0 ? 'gain' : 'loss'} of {fmtAED(Math.abs(a.disposed.gainLoss))}. <button className="link" onClick={() => openDrawer({ kind: 'journal', id: a.disposed!.journalId })}>{tx('See the journal')}</button></p>}
       <Section title={`Depreciation schedule (${a.depreciated.length} months posted)`}>
         {a.depreciated.length === 0 ? <p className="muted small">Nothing posted yet. Depreciation starts the month after purchase.</p> :
-          <div className="dt-wrap"><table className="dt compact"><thead><tr><th>Month</th><th className="num">Amount</th><th className="num">Book value after</th><th /></tr></thead>
-            <tbody>{a.depreciated.slice().reverse().slice(0, 12).map(x => <tr key={x.month}><td>{x.month}</td><td className="num">{fmtAED(x.amount)}</td><td className="num">{fmtAED(bookValue(a, x.month))}</td><td><button className="link small" onClick={() => openDrawer({ kind: 'journal', id: x.journalId })}>Journal</button></td></tr>)}</tbody></table></div>}
+          <div className="dt-wrap"><table className="dt compact"><thead><tr><th>{tx('Month')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('Book value after')}</th><th /></tr></thead>
+            <tbody>{a.depreciated.slice().reverse().slice(0, 12).map(x => <tr key={x.month}><td>{x.month}</td><td className="num">{fmtAED(x.amount)}</td><td className="num">{fmtAED(bookValue(a, x.month))}</td><td><button className="link small" onClick={() => openDrawer({ kind: 'journal', id: x.journalId })}>{tx('Journal')}</button></td></tr>)}</tbody></table></div>}
       </Section>
       {!a.disposed && <Section title="Sell or scrap it">
         <div className="form-grid">
@@ -103,12 +104,12 @@ export function ClaimView({ id }: { id: string }) {
       </Actions> : undefined}>
       <WorkflowBar doctype="claim" id={c.id} />
       {c.status === 'Rejected' && <p className="banner warn small">Rejected: {c.note}</p>}
-      <div className="dt-wrap"><table className="dt"><thead><tr><th>Expense</th><th>Account</th><th className="num">Amount</th><th className="num">VAT</th></tr></thead>
+      <div className="dt-wrap"><table className="dt"><thead><tr><th>{tx('Expense')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('VAT')}</th></tr></thead>
         <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{fmtAED(l.amount)}</td><td className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
       {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Receipt missing, not a business expense…" data-testid="claim-note" /></Field>}
       {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
       {server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected' && <Postings sourceId={c.id} />}
-      {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>See the expense journal</button></p>}
+      {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>{tx('See the expense journal')}</button></p>}
       <KV items={[['Employee', emp?.name ?? ''], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} />
       <History docId={c.id} />
     </Drawer>
@@ -140,12 +141,12 @@ export function ClaimNew() {
   }
   return (
     <Drawer wide title="New expense claim" subtitle="One line per receipt. Tick VAT when the receipt is a tax invoice, so the 5% can be recovered."
-      footer={<Actions><span>Total {fmtAED(total)}</span><Btn perm={['hr', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="claim-save">Submit claim</Btn></Actions>}>
+      footer={<Actions><span>{tx('Total')} {fmtAED(total)}</span><Btn perm={['hr', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="claim-save">Submit claim</Btn></Actions>}>
       <Field label="Employee" hint={server && srvEmps && !srvEmps.length ? (newEmpOk ? 'No current employees in your branches yet: choose + New employee.' : 'No current employees in your branches yet: add them under HR › Employees.') : undefined}><select value={empId} onChange={e => { if (e.target.value === NEW_EMP) setNewEmp(true); else setEmp(e.target.value) }} data-testid="claim-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}{newEmpOk && <option value={NEW_EMP}>+ New employee…</option>}</select></Field>
       {/* a new employee is added right here, over the claim: the lines typed so far stay, and the new employee is picked (UI gap audit, 9 Dec) */}
       {newEmp && <EmployeePopup testid="claim-new-emp" branch={prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''} onClose={() => setNewEmp(false)}
         onSaved={id => { setNewEmp(false); void claimEmployeesOnServer().then(r => { setSrvEmps(r); setEmp(id) }, () => setEmp(id)) }} />}
-      <table className="dt jv-table"><thead><tr><th>What for</th><th>Account</th><th className="num">Amount (before VAT)</th><th>Tax invoice</th><th /></tr></thead>
+      <table className="dt jv-table"><thead><tr><th>{tx('What for')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount (before VAT)')}</th><th>{tx('Tax invoice')}</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
           <td><input value={l.description} onChange={e => set(i, 'description', e.target.value)} placeholder="Taxi to customs" data-testid={`claim-desc-${i}`} aria-label={`Description line ${i + 1}`} /></td>
           <td><MasterSelect kind="account" accountType="Expense" newOnServer noOpen value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`} testid={`claim-acc-${i}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>

@@ -1,4 +1,4 @@
-import { tStatus } from '../lib/i18n'
+import { tStatus, t as tx, tf } from '../lib/i18n'
 import { customerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
@@ -94,7 +94,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
   const [more, setMore] = useState(!!pick)
   const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={save} data-testid="item-save">{existing ? 'Save changes' : 'Save'}</Btn>
   if (pick && !existing && !more) return (
-    <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
+    <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-item">
         <Field label="SKU" required={server}><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Stock unit" required={server}><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
@@ -110,7 +110,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
     </Drawer>
   )
   return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
@@ -164,7 +164,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
       <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
       <h3 className="form-sub">Units: bigger packs it is bought, sold or counted in</h3>
       <p className="small muted">Stock is always kept in {f.uom || 'the stock unit'}. Add each pack with how many {f.uom} it holds, for example BOX of 24 and CTN of 240 (a carton of 10 boxes). A pack can have its own barcode and its own selling price.</p>
-      <table className="dt compact-table unit-edit" data-testid="item-units"><thead><tr><th>Unit</th><th className="num">Holds ({f.uom})</th><th>Barcode</th><th className="num">Price (AED)</th><th aria-label="Remove" /></tr></thead>
+      <table className="dt compact-table unit-edit" data-testid="item-units"><thead><tr><th>{tx('Unit')}</th><th className="num">Holds ({f.uom})</th><th>{tx('Barcode')}</th><th className="num">{tx('Price (AED)')}</th><th aria-label="Remove" /></tr></thead>
         <tbody>{(f.uoms ?? []).map((u, i) => <tr key={i}>
           <td><MasterSelect kind="unit" noOpen value={u.uom} onChange={v => setUnit(i, { uom: v, ...(!u.factor && resolveFactor(idx.data, v, f.uom) ? { factor: resolveFactor(idx.data, v, f.uom)! } : {}) })} aria-label={`Unit ${i + 1}`} testid={`iu-uom-${i}`}><option value="">Choose…</option>{simpleUnits(idx.data).filter(x => x.code !== f.uom).map(x => { const ks = packSizes(idx.data, x.code, f.uom); return <option key={x.code} value={x.code}>{x.code} · {x.name}{ks.length ? ` (compound: ${ks.join(' or ')} ${f.uom})` : ''}</option> })}</MasterSelect></td>
           <td className="num"><input type="number" min={2} step={1} value={u.factor || ''} onChange={e => setUnit(i, { factor: Math.floor(Number(e.target.value)) })} aria-label={`${u.uom || 'Unit'} holds`} data-testid={`iu-factor-${i}`} list={u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 ? `iu-sizes-${i}` : undefined} />
@@ -184,7 +184,7 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
         <label className="check-row"><input type="checkbox" checked={!!f.batchTracked} onChange={e => setF(x => ({ ...x, batchTracked: e.target.checked, ...(e.target.checked ? {} : { hasExpiry: false }) }))} data-testid="item-batch" /> Track by batch (lot)</label>
         {f.batchTracked && <label className="check-row"><input type="checkbox" checked={!!f.hasExpiry || (f.shelfLifeDays ?? 0) > 0} onChange={e => setF(x => ({ ...x, hasExpiry: e.target.checked, ...(e.target.checked ? {} : { shelfLifeDays: 0 }) }))} data-testid="item-expiry" /> Batches have manufacturing and expiry dates</label>}
         {server && f.batchTracked && idx.data.company.batchTracking === false && <p className="small warn-text" data-testid="item-batch-off">Batch tracking is off for the company.{can('settings', 'create')
-          ? <> <button className="link small" onClick={() => void serverAct(() => batchTrackingOnServer(true), 'Batch and expiry tracking switched on for the company.')} data-testid="item-batch-on">Switch it on</button></>
+          ? <> <button className="link small" onClick={() => void serverAct(() => batchTrackingOnServer(true), 'Batch and expiry tracking switched on for the company.')} data-testid="item-batch-on">{tx('Switch it on')}</button></>
           : ' Ask an administrator to switch it on.'}</p>}
         <Field label="Shelf life (days)" hint="0 or blank: lots do not expire"><input type="number" min={0} value={f.shelfLifeDays ?? ''} disabled={!f.batchTracked} onChange={e => setF(x => ({ ...x, shelfLifeDays: Number(e.target.value) || 0 }))} data-testid="item-shelf" /></Field>
         <label className="check-row"><input type="checkbox" checked={!!f.serialTracked} onChange={e => setF(x => ({ ...x, serialTracked: e.target.checked }))} data-testid="item-serial" /> Track each unit by serial number</label>
@@ -199,14 +199,14 @@ export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; ty
           <Btn onClick={() => setSplit(null)}>Cancel</Btn>
           <Btn variant="primary" disabled={splitLeft !== 0} onClick={applySplit} data-testid="os-split-ok">Use this split</Btn></>}>
           <div data-testid="os-split">
-            <table className="dt compact-table"><thead><tr><th>Store</th><th className="num">Quantity</th></tr></thead>
+            <table className="dt compact-table"><thead><tr><th>{tx('Store')}</th><th className="num">{tx('Quantity')}</th></tr></thead>
               <tbody>{myStores.map((w, i) => <tr key={w.id}><td>{w.name}</td><td className="num"><input type="number" min={0} step={1} value={split[w.id] ?? ''} autoFocus={i === 0}
                 onChange={e => setSplit(x => ({ ...x, [w.id]: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (splitLeft === 0) applySplit(); else (e.currentTarget.closest('tr')?.nextElementSibling?.querySelector('input') as HTMLInputElement | null)?.focus() } }}
                 aria-label={`Quantity at ${w.name}`} data-testid={`os-split-${w.id}`} /></td></tr>)}</tbody></table>
             <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
           </div>
         </Modal>}
-        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>Location</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">Rate (AED)</th>{f.batchTracked && <><th>Batch no.</th><th>Made on</th><th>Expiry</th></>}<th className="num">Value</th><th aria-label="Remove" /></tr></thead>
+        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
             <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
             <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
@@ -297,7 +297,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const [more, setMore] = useState(!!pick)
   const createBtn = <Btn variant="primary" onClick={save} data-testid="party-save">{existing ? 'Save changes' : 'Save'}</Btn>
   if (pick && !existing && !more) return (
-    <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">More details</button>{createBtn}</Actions>}>
+    <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
@@ -314,7 +314,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     </Drawer>
   )
   return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">Required fields only</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
@@ -394,7 +394,7 @@ function CustomerCrm({ id }: { id: string }) {
   const deals = idx.data.deals.filter(x => x.customerId === id).sort((a, b) => b.created.localeCompare(a.created))
   return <>
     <Section title={`Deals (${deals.length})`}>
-      {deals.length ? <table className="dt"><thead><tr><th>Deal</th><th>Stage</th><th>Owner</th><th>Expected close</th><th className="num">Value</th></tr></thead>
+      {deals.length ? <table className="dt"><thead><tr><th>{tx('Deal')}</th><th>{tx('Stage')}</th><th>{tx('Owner')}</th><th>{tx('Expected close')}</th><th className="num">{tx('Value')}</th></tr></thead>
         <tbody>{deals.slice(0, 10).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'deal', id: x.id })}><td className="link">{x.no} · {x.title}</td><td><StatusBadge status={x.stage} /></td><td>{x.owner}</td><td>{fmtDate(x.expectedClose)}</td><td className="num">{fmtAED(dealValue(x))}</td></tr>)}</tbody></table>
         : <p className="muted small">No deals yet.</p>}
     </Section>
@@ -421,7 +421,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', supplierId: id })}>New bill</Btn>}
         <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
       <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
-      <KV items={[['Contact', p.contact], ['Phone', p.phone], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', `${p.creditDays} days`], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
+      <KV items={[['Contact', p.contact], ['Phone', p.phone], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
       {(p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       <CounterpartSection type={type} id={p.id} />
@@ -429,13 +429,13 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => server ? void serverAct(() => partyStageOnServer(id, s), `Stage set to ${s}.`) : act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{tStatus(s)}</button>)}</div>
       </Section>}
       {type === 'customers' && <Section title={`Invoices (${invs.length})`}>
-        {invs.length ? <table className="dt"><thead><tr><th>Invoice</th><th>Date</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th></tr></thead>
+        {invs.length ? <table className="dt"><thead><tr><th>{tx('Invoice')}</th><th>{tx('Date')}</th><th>{tx('Due')}</th><th className="num">{tx('Total')}</th><th className="num">{tx('Balance')}</th></tr></thead>
           <tbody>{invs.slice(0, 15).map(i => <tr key={i.id} className="clickable" onClick={() => openDrawer({ kind: 'invoice', id: i.id })}><td className="link">{i.no}</td><td>{fmtDate(i.date)}</td><td>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
           : <p className="muted">No invoices yet.</p>}
       </Section>}
       {type === 'customers' && <CustomerCrm id={p.id} />}
       {type === 'suppliers' && <Section title={`Purchase orders (${pos.length})`}>
-        <table className="dt"><thead><tr><th>PO</th><th>Date</th><th>Status</th></tr></thead>
+        <table className="dt"><thead><tr><th>{tx('PO')}</th><th>{tx('Date')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{pos.slice(0, 15).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: x.id })}><td className="link">{x.no}</td><td>{fmtDate(x.date)}</td><td><StatusBadge status={x.status} /></td></tr>)}</tbody></table>
       </Section>}
       <Attachments docType={type === 'customers' ? 'customer' : 'supplier'} docId={p.id} canAdd={can('crm', 'create') || can(type === 'customers' ? 'sales' : 'procurement', 'create')} />
@@ -634,8 +634,8 @@ export function UnitForm({ pick, compound, typed }: { pick?: string; compound?: 
   return (
     <Drawer quick={!!pick} full={!pick} cancel={!pick} title="New unit" subtitle="A simple unit is one you count in, such as PCS, BOX or KG. A compound unit is made of two of them, such as BOX of 12 PCS." footer={<Actions><Btn variant="primary" onClick={save} data-testid="unit-save">Create unit</Btn></Actions>}>
       <div className="seg" role="radiogroup" aria-label="Unit type">
-        <button role="radio" aria-checked={type === 'simple'} className={`seg-btn${type === 'simple' ? ' on' : ''}`} onClick={() => setType('simple')} data-testid="unit-type-simple">Simple unit</button>
-        <button role="radio" aria-checked={type === 'compound'} className={`seg-btn${type === 'compound' ? ' on' : ''}`} onClick={() => setType('compound')} data-testid="unit-type-compound">Compound unit</button>
+        <button role="radio" aria-checked={type === 'simple'} className={`seg-btn${type === 'simple' ? ' on' : ''}`} onClick={() => setType('simple')} data-testid="unit-type-simple">{tx('Simple unit')}</button>
+        <button role="radio" aria-checked={type === 'compound'} className={`seg-btn${type === 'compound' ? ' on' : ''}`} onClick={() => setType('compound')} data-testid="unit-type-compound">{tx('Compound unit')}</button>
       </div>
       {type === 'simple' ? <div className="form-grid">
         <Field label="Unit" required={server} hint="As printed on documents: BOX, CTN, KG, SQM"><input value={f.symbol} onChange={e => setF({ ...f, symbol: e.target.value.toUpperCase().replace(/\s+/g, '') })} placeholder="e.g. PLT" data-testid="unit-symbol" /></Field>
@@ -711,9 +711,9 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
       <KV items={[['They owe us (receivable)', fmtAED(nb.receivable)], ['We owe them (payable)', fmtAED(nb.payable)], ['Net', <b key="n" data-testid="cp-net">{nb.summary}</b>]]} />
       <div className="inline-form">
         {can('finance', 'post') && nb.canSetOff > 0.005 && <Btn variant="primary" onClick={() => setSetOff({ amount: String(nb.canSetOff), date: today(), note: '' })} data-testid="cp-contra">Set off {fmtAED(nb.canSetOff)}</Btn>}
-        {canLink && contras.length === 0 && <button className="link small" onClick={() => server ? void serverAct(() => unlinkPartyOnServer(type, id), 'Unlinked.') : act(dd => unlinkCounterpart(dd, type, id, user.id), 'Unlinked.')} data-testid="cp-unlink">Unlink</button>}
+        {canLink && contras.length === 0 && <button className="link small" onClick={() => server ? void serverAct(() => unlinkPartyOnServer(type, id), 'Unlinked.') : act(dd => unlinkCounterpart(dd, type, id, user.id), 'Unlinked.')} data-testid="cp-unlink">{tx('Unlink')}</button>}
       </div>
-      {contras.length > 0 && <table className="dt compact-table" data-testid="cp-contras"><thead><tr><th>Contra</th><th>Date</th><th className="num">Amount</th><th>Journal</th></tr></thead>
+      {contras.length > 0 && <table className="dt compact-table" data-testid="cp-contras"><thead><tr><th>{tx('Contra')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th><th>{tx('Journal')}</th></tr></thead>
         <tbody>{contras.map(c => <tr key={c.id}><td>{c.no}</td><td>{fmtDate(c.date)}</td><td className="num">{fmtAED(c.amount)}</td><td>{c.journalNo ?? d.journals.find(j => j.id === c.journalId)?.no}</td></tr>)}</tbody></table>}
     </div>
     {setOff && <Modal title="Set off receivable against payable" onClose={() => setSetOff(null)} actions={<>

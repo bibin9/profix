@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { ProfileLink } from '../components/ProfileLink'
 import { Attachments } from '../components/Attachments'
@@ -24,7 +25,7 @@ export function STEView({ id }: { id: string }) {
   return (
     <Drawer wide del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{idx.whs.get(e.wh)?.name} · {fmtDate(e.date)} · {e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
       aside={<AsideBlock title="Value"><AsideRow label={count ? 'Net difference' : 'Stock value'}>{fmtAED(value)}</AsideRow><AsideRow label="Posted to">{acc ? `${acc.code} ${acc.name}` : e.account}</AsideRow><AsideRow label="By">{idx.data.users.find(u => u.id === e.by)?.name ?? ''}</AsideRow></AsideBlock>}>
-      <table className="dt"><thead><tr><th>Item</th>{count && <th className="num">System</th>}{count && <th className="num">Counted</th>}<th className="num">{count ? 'Difference' : 'Quantity'}</th><th className="num">Unit cost</th><th className="num">Value</th><th>Lots / serials</th></tr></thead>
+      <table className="dt"><thead><tr><th>{tx('Item')}</th>{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{count ? 'Difference' : 'Quantity'}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
         <tbody>{e.lines.map(l => { const m = mv.find(x => x.sku === l.sku); const c = m ? idx.movCost.get(m.id) ?? 0 : 0
           const lots = m ? tr.lotsByMovement.get(m.id)?.map(x => `${x.batch} × ${x.qty}`).join(', ') : ''; const units = m ? tr.unitsByMovement.get(m.id) : undefined
           return <tr key={l.sku} className={count && l.qty ? 'row-warn' : undefined}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>
@@ -87,9 +88,9 @@ export function LCVView({ id }: { id: string }) {
     <Drawer wide title={<>{l.no} · Landed cost</>} subtitle={<>{l.receiptNo} on {po?.no} · <ProfileLink type="suppliers" id={po?.supplierId ?? ''} /></>}
       aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow><AsideRow label="Billed by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</AsideRow></AsideBlock>}>
       <KV items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], ['Forwarder invoice', l.supplierRef]]} />
-      <p><button className="link" onClick={() => po && openDrawer({ kind: 'po', id: po.id })}>Open {po?.no}</button>{idx.data.bills.some(b => b.id === l.billId) && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">Open the charges bill</button></>}</p>
-      <Section title="Charges"><table className="dt"><thead><tr><th>Charge</th><th>VAT</th><th className="num">Amount</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{c.vat ? '5%' : 'None'}</td><td className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>
-      <Section title="Added to the cost of each item"><table className="dt"><thead><tr><th>Item</th><th className="num">Qty received</th><th className="num">Purchase cost</th><th className="num">Landed cost per unit</th><th className="num">New unit cost</th></tr></thead>
+      <p><button className="link" onClick={() => po && openDrawer({ kind: 'po', id: po.id })}>Open {po?.no}</button>{idx.data.bills.some(b => b.id === l.billId) && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">{tx('Open the charges bill')}</button></>}</p>
+      <Section title="Charges"><table className="dt"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{c.vat ? '5%' : 'None'}</td><td className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>
+      <Section title="Added to the cost of each item"><table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty received')}</th><th className="num">{tx('Purchase cost')}</th><th className="num">{tx('Landed cost per unit')}</th><th className="num">{tx('New unit cost')}</th></tr></thead>
         <tbody>{l.alloc.map(a => { const m = idx.data.movements.find(x => x.id === a.movementId); return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><td className="num">{fmtQty(a.qty)}</td><td className="num">{fmtAED(a.unitCost ?? m?.unitCost ?? 0)}</td><td className="num">+{fmtAED(a.perUnit)}</td><td className="num"><b>{fmtAED((a.unitCost ?? m?.unitCost ?? 0) + a.perUnit)}</b></td></tr> })}</tbody></table></Section>
       <History docId={l.id} />
     </Drawer>
@@ -120,12 +121,12 @@ export function LCVNew({ receiptNo }: { receiptNo?: string }) {
         <Field label="Their invoice number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="lcv-ref" /></Field>
         <Field label="Spread the charges by"><select value={method} onChange={e => setMethod(e.target.value as 'value' | 'qty')} data-testid="lcv-method"><option value="value">Value of each item</option><option value="qty">Quantity of each item</option></select></Field>
       </div>
-      <Section title="Charges"><table className="dt line-table"><thead><tr><th>Charge</th><th>VAT 5%</th><th className="num">Amount (AED)</th></tr></thead><tbody>
+      <Section title="Charges"><table className="dt line-table"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th></tr></thead><tbody>
         {charges.map((c, i) => <tr key={i}><td><input value={c.label} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} /></td>
           <td><input type="checkbox" checked={c.vat} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, vat: e.target.checked } : x))} aria-label={`VAT on ${c.label}`} /></td>
           <td className="num"><input type="number" className="amt" value={c.amount || ''} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, amount: Number(e.target.value) } : x))} data-testid={`lcv-amt-${i}`} /></td></tr>)}
       </tbody></table></Section>
-      {sel && <Section title={`Goods on ${sel.r.no}`}><table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit cost</th></tr></thead><tbody>{sel.r.lines.map(l => <tr key={l.sku}><td>{l.sku} <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(sel.po.lines.find(x => x.sku === l.sku)?.cost ?? 0)}</td></tr>)}</tbody></table></Section>}
+      {sel && <Section title={`Goods on ${sel.r.no}`}><table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead><tbody>{sel.r.lines.map(l => <tr key={l.sku}><td>{l.sku} <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(sel.po.lines.find(x => x.sku === l.sku)?.cost ?? 0)}</td></tr>)}</tbody></table></Section>}
     </Drawer>
   )
 }

@@ -1,7 +1,8 @@
+import { t as tx } from '../lib/i18n'
 import { useState } from 'react'
 import { Pencil, Printer, FileText, Plus, Wallet, Truck, ShoppingCart } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { Drawer, Section, StatusBadge } from '../components/ui'
+import { Drawer, Section, StatusBadge, Iso } from '../components/ui'
 import { Btn, Actions } from './common'
 import { PartyStart } from './PartyStart'
 import { Attachments } from '../components/Attachments'
@@ -133,10 +134,10 @@ export function ProfileView({ of }: { of: ProfileOf }) {
         {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = d[of.type].find(x => x.id === of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}
         <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
         <div className="profile-grid">
-          <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>
-          {bank.length > 0 && <Section title="Bank details"><dl className="profile-facts" data-testid="party-bank-view">{bank.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>}
+          <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{tx(v)}</Iso></dd></div>)}</dl></Section>
+          {bank.length > 0 && <Section title="Bank details"><dl className="profile-facts" data-testid="party-bank-view">{bank.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{v}</Iso></dd></div>)}</dl></Section>}
           <Section title={`Transactions (${rows.length})`} actions={<select value={filter} onChange={e => { setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}</select>}>
-            <table className="dt" data-testid="profile-tx"><thead><tr><th>Date</th><th>Type</th><th>Document</th>{isItem ? <><th>Warehouse</th><th className="num">Qty</th></> : <><th className="num">Amount</th><th className="num">Balance</th><th>Status</th></>}</tr></thead>
+            <table className="dt" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{isItem ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>
               <tbody>{pageRows.length ? pageRows.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
                 <td>{fmtDate(r.date)}</td><td>{r.kind}</td><td className="link">{r.no}</td>
                 {isItem ? <><td>{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>

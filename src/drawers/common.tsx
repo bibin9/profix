@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ScanLine, Trash2, Plus, MoreHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -74,16 +74,16 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
     <div className="lines">
       <div className="scan-row">
         <label className="scan"><ScanLine size={16} aria-hidden />
-          <input value={code} onChange={e => setCode(e.target.value)} placeholder="Scan or type barcode / SKU, then Enter" aria-label="Scan or type barcode or SKU"
+          <input value={code} onChange={e => setCode(e.target.value)} placeholder={tr('Scan or type barcode / SKU, then Enter')} aria-label={tr('Scan or type barcode or SKU')}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} data-testid="scan-input" /></label>
-        <MasterSelect kind="item" value="" aria-label="Add item" onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
-          <option value="">Add item…</option>{idx.data.items.map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} available` : ''}</option> })}
+        <MasterSelect kind="item" value="" aria-label={tr('Add item')} onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
+          <option value="">{tr('Add item…')}</option>{idx.data.items.map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}</option> })}
         </MasterSelect>
       </div>
       <table className="dt line-table line-cards">
-        <thead><tr><th>Item</th><th className="num">Quantity</th>{amountLabel && <th className="num">{amountLabel} ({cur})</th>}{withDisc && <th className="num">Disc %</th>}{withDisc && <th className="num">Net ({cur})</th>}{info && <th>{withDisc ? 'Stock, last rate and checks' : 'Availability'}</th>}<th aria-label="Remove" /></tr></thead>
+        <thead><tr><th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={withDisc ? 7 : 5} className="empty-cell">No lines yet. Scan a barcode or pick an item above.</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={withDisc ? 7 : 5} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)
@@ -92,7 +92,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
             return (
               <tr key={l.sku}>
                 <td className="lc-item"><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
-                <td className="num" data-label="Quantity"><span className="qty-in">
+                <td className="num" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
                     ? <input className="qty-mix" value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
                       onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, { qty: parseQty(it, v) }) } catch { /* still typing */ } }}
@@ -106,13 +106,13 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                     setLine(i, { mix: false, uom: v, qty: Math.max(1, Math.round(l.qty / f)) * nf, amount: amountIn(it, v, defaultAmount && side === 'sell' ? defaultAmount(it) : l.amount) })
                   }}>
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
-                    <option value={MIX}>Mixed units…</option></select> : <span className="muted">{it?.uom}</span>}
+                    <option value={MIX}>{tr('Mixed units…')}</option></select> : <span className="muted">{it?.uom}</span>}
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}</span></td>
-                {amountLabel && <td className="num" data-label={`${amountLabel} (${cur})`}><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
-                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">per {l.mix ? it?.uom : l.uom}</small>}</td>}
-                {withDisc && <td className="num" data-label="Disc %"><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
+                {amountLabel && <td className="num" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
+                {withDisc && <td className="num" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
-                {withDisc && <td className="num" data-label={`Net (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
+                {withDisc && <td className="num" data-label={`${tr('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
                 {info && <td className="small lc-info">{info(l.sku, l.qty)}</td>}
                 <td className="lc-remove"><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button></td>
               </tr>
@@ -138,23 +138,33 @@ export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sou
         <div key={e.id} className="posting">
           <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {e.memo}</div>
           <table className="dt compact-table">
-            <thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
+            <thead><tr><th>{tr('Account')}</th><th className="num">{tr('Debit')}</th><th className="num">{tr('Credit')}</th></tr></thead>
             <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {acc.get(l.account)}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
           </table>
         </div>
       ))}
-      {!SERVER && <p className="demo-note">Illustrative posting for the demo. Ledger mapping and 5% VAT treatment are not a statutory accounting configuration.</p>}
+      {!SERVER && <p className="demo-note">{tr('Illustrative posting for the demo. Ledger mapping and 5% VAT treatment are not a statutory accounting configuration.')}</p>}
     </div>
   )
 }
 
-export function AddLineHint() { return <span className="muted small"><Plus size={12} /> Tip: a scanner gun works in the scan box.</span> }
+export function AddLineHint() { return <span className="muted small"><Plus size={12} /> {tr('Tip: a scanner gun works in the scan box.')}</span> }
 export function Actions({ children }: { children: React.ReactNode }) { return <div className="drawer-actions">{children}</div> }
 /** A panel footer with at most `max` steps in view (UAT 11 Dec: the sales order footer ran to two rows). `first` are the valid next
  *  steps (deliver, invoice): they always stay in view. `rest` fills the remaining places in the order given; what does not fit goes
  *  under More, which opens a short list above the footer. Every step still shows only while it is valid (the caller leaves the
  *  others out), and the steps under More stay on the page, hidden until More is opened. */
+const PHONE = '(max-width: 760px)'
+const phoneNow = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(PHONE).matches
+const onPhoneChange = (cb: () => void) => {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {}
+  const mq = window.matchMedia(PHONE); mq.addEventListener?.('change', cb)
+  return () => mq.removeEventListener?.('change', cb)
+}
 export function FootActions({ first, rest, max = 3 }: { first: ReactElement[]; rest: ReactElement[]; max?: number }) {
+  // one More per footer: on a phone the panel's own More (drawer-foot-more, UAT 11 Dec phone pass) lays every step out in rows
+  // when the footer runs past the screen, so here nothing is capped and this list's More is not shown
+  const phone = useSyncExternalStore(onPhoneChange, phoneNow, () => false)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -165,7 +175,7 @@ export function FootActions({ first, rest, max = 3 }: { first: ReactElement[]; r
     document.addEventListener('mousedown', down); window.addEventListener('keydown', key, true)
     return () => { document.removeEventListener('mousedown', down); window.removeEventListener('keydown', key, true) }
   }, [open])
-  const room = Math.max(0, max - first.length)
+  const room = phone ? rest.length : Math.max(0, max - first.length)
   const shownRest = rest.slice(0, room), more = rest.slice(room)
   return <div className="drawer-actions foot-capped">{first}{shownRest}
     {more.length > 0 && <div className="foot-more" ref={ref}>

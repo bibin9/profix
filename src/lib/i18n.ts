@@ -147,6 +147,31 @@ for (const [k, v] of Object.entries(MORE_AR)) if (!(k in AR)) AR[k] = v
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
 }
+/** A sentence with values in it (UAT 11 Dec, Arabic panels): the English template is the key, e.g. '{n} days', and its
+ *  Arabic in MORE_AR, e.g. '{n} يوماً'; each {name} is filled in after translating, so the words move and the values stay. */
+export function tf(template: string, vals: Record<string, string | number>): string {
+  return t(template).replace(/\{(\w+)\}/g, (m, k: string) => (k in vals ? iso(vals[k]) : m))
+}
+/** Numbers inside Arabic text (UAT 11 Dec: a phone number and "30 days" printed reversed). A value set into a translated
+ *  sentence keeps its own direction: wrapped in Unicode isolates, first-strong (FSI) so a number, code or amount runs left
+ *  to right while an Arabic date or word stays right to left. English is left exactly as it was. */
+const FSI = '\u2068', LRI = '\u2066', PDI = '\u2069'
+export function iso(v: string | number): string {
+  return current === 'ar' && v !== '' ? FSI + v + PDI : String(v)
+}
+/** Always left to right inside Arabic text: a phone number, an IBAN, a TRN. */
+export function isoLtr(v: string | number): string {
+  return current === 'ar' && v !== '' ? LRI + v + PDI : String(v)
+}
+/** The same, for a sentence whose values are elements (a bold amount, a link): the translated words and the values in order. */
+export function tfParts<T>(template: string, vals: Record<string, T>): (string | T)[] {
+  return t(template).split(/(\{\w+\})/).filter(x => x !== '').map(x => {
+    const m = /^\{(\w+)\}$/.exec(x)
+    if (!m || !(m[1] in vals)) return x
+    const v = vals[m[1]]
+    return typeof v === 'string' || typeof v === 'number' ? iso(v) : v
+  })
+}
 /** Translate only when the whole child is a plain string. */
 export function tn<T>(v: T): T | string { return typeof v === 'string' ? t(v) : v }
 

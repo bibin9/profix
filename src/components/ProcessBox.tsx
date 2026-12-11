@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Check, Send, Undo2, X, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -65,7 +66,7 @@ export function ProcessFieldAsk() {
   return (
     <Modal title="One more detail is needed" onClose={() => done(null)} actions={<>
       {/* a plain button: the save that asked is still under way, which makes the app's primary buttons wait */}
-      <button type="button" className="btn btn-primary" disabled={!ok} onClick={() => done(Object.fromEntries(ask.ids.map(f => [f, v[f]!.trim()])))} data-testid="proc-fields-save">Save and continue</button>
+      <button type="button" className="btn btn-primary" disabled={!ok} onClick={() => done(Object.fromEntries(ask.ids.map(f => [f, v[f]!.trim()])))} data-testid="proc-fields-save">{tx('Save and continue')}</button>
       <Btn onClick={() => done(null)} data-testid="proc-fields-cancel">Cancel</Btn></>}>
       <p className="small" data-testid="proc-fields-message">{ask.message}</p>
       {ask.ids.map((f, i) => <Field key={f} label={FIELD_LABEL[f]?.label ?? f} required>

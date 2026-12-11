@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { VAT_LABEL } from '../lib/server'
@@ -70,9 +71,9 @@ export function DealView({ id }: { id: string }) {
       </Section>
       <ActivityPanel kind="deal" id={d.id} />
       {d.lines.length > 0 ? <Section title="Quoted lines">
-        <table className="dt"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price</th><th className="num">Line total</th></tr></thead>
+        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th></tr></thead>
           <tbody>{d.lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
-        <div className="totals"><span>Net {fmtAED(value)}</span><span>{VAT_LABEL} {fmtAED(value * VAT_RATE)}</span><b>Total {fmtAED(value * (1 + VAT_RATE))}</b></div>
+        <div className="totals"><span>{tx('Net')} {fmtAED(value)}</span><span>{VAT_LABEL} {fmtAED(value * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(value * (1 + VAT_RATE))}</b></div>
       </Section> : <Section title="Items"><p className="muted small">No item lines yet: the value is an estimate. Add the items when you prepare the quotation (Sales › Quotations › New quotation for this customer).</p></Section>}
       <Section title="Stage history">
         <ul className="plain">{[...d.history].reverse().map((h, i) => <li key={i}>{fmtDate(h.date)} · {h.stage}</li>)}</ul>
@@ -109,8 +110,8 @@ export function DealNew({ preset }: { preset?: { stage?: string; customerId?: st
         <Field label="Next step" wide><input value={f.nextStep} onChange={e => setF({ ...f, nextStep: e.target.value })} placeholder="e.g. Site visit on Monday" /></Field>
       </div>
       <div className="seg" role="radiogroup" aria-label="Value">
-        <button role="radio" aria-checked={mode === 'items'} className={`seg-btn${mode === 'items' ? ' on' : ''}`} onClick={() => setMode('items')} data-testid="deal-mode-items">Item lines</button>
-        <button role="radio" aria-checked={mode === 'amount'} className={`seg-btn${mode === 'amount' ? ' on' : ''}`} onClick={() => setMode('amount')} data-testid="deal-mode-amount">Estimated amount only</button>
+        <button role="radio" aria-checked={mode === 'items'} className={`seg-btn${mode === 'items' ? ' on' : ''}`} onClick={() => setMode('items')} data-testid="deal-mode-items">{tx('Item lines')}</button>
+        <button role="radio" aria-checked={mode === 'amount'} className={`seg-btn${mode === 'amount' ? ' on' : ''}`} onClick={() => setMode('amount')} data-testid="deal-mode-amount">{tx('Estimated amount only')}</button>
       </div>
       {mode === 'amount' ? <div className="form-grid"><Field label="Estimated amount (AED, before VAT)"><input type="number" min={0} step={500} value={amount} onChange={e => setAmount(Number(e.target.value))} data-testid="deal-amount" /></Field></div>
         : <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Quoted price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} />}

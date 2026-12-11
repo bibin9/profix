@@ -6,7 +6,7 @@ import { deliveriesOf, invoiceBalance, quoteExpired, soToInvoice } from '../lib/
 import { billBalance, unbilledReceipts } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
 import { cx, fmtAED, fmtDate, fmtQty } from '../lib/util'
-import { t } from '../lib/i18n'
+import { t, tf, tStatus } from '../lib/i18n'
 import type { Data, Transfer } from '../lib/types'
 
 /**
@@ -21,8 +21,15 @@ export function ChainBox({ steps, testid, hint, hintTestid }: { steps: Step[]; t
   </div>
 }
 
-// the line under a step is made of parts joined by ' · ' (a document number, a state); each part is translated on its own
-const tSub = (sub: string) => sub.split(' · ').map(x => t(x)).join(' · ')
+// the line under a step is made of parts joined by ' · ' (a document number, a state); each part is translated on its own,
+// and a part with an amount, a date or a count in it keeps the value as it is and translates the words around it (UAT 11 Dec, Arabic)
+const PART_TEMPLATES: [RegExp, string, string][] = [[/^(.+) open$/, '{amount} open', 'amount'], [/^(.+) to refund$/, '{amount} to refund', 'amount'],
+  [/^due (.+)$/, 'due {date}', 'date'], [/^Expected (.+)$/, 'Expected {date}', 'date'], [/^(.+) units on the way$/, '{n} units on the way', 'n']]
+const tPart = (x: string) => {
+  for (const [re, tpl, key] of PART_TEMPLATES) { const m = re.exec(x); if (m) return tf(tpl, { [key]: m[1] }) }
+  return tStatus(x)
+}
+const tSub = (sub: string) => sub.split(' · ').map(tPart).join(' · ')
 const toStep = (c: ChainStep, extra: Partial<Step> = {}): Step => ({ label: t(c.label), sub: c.sub ? tSub(c.sub) : undefined, state: c.state, skip: c.skip, ...extra })
 
 /** The sale's documents, found from any one of them: an invoice finds its order, the order its quotation, the quotation its enquiry. */
