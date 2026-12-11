@@ -95,7 +95,9 @@ const LIST_COLS: Record<string, string[]> = {
 }
 
 /** Transactions: the table, the module and branch that guard them, the states in which nothing is posted, and what was made from them. */
-interface DocSpec { table: string; label: string; module: ModuleId; branchSql?: string; draft: (row: Record<string, unknown>) => string | null
+interface DocSpec { table: string; label: string; module: ModuleId; branchSql?: string
+  /** why it can't be deleted, from its state and what was made from it (UAT 11 Dec: each state its own true reason); null while nothing is posted */
+  draft: (row: Record<string, unknown>, made: Blocker[]) => string | null
   /** downstream documents made from this one (they block the delete) */ refs: { table: string; col: string; label: string; kind?: string; where?: string }[]
   /** what happens to the document it came from, and its own lines, inside the delete */ remove: (tx: Tx, p: Principal, row: Record<string, unknown>) => Promise<void> }
 const POSTED: Record<string, { table: string; label: string; module: ModuleId; undo: string; refs: { table: string; col: string; label: string; kind?: string }[] }> = {
@@ -128,7 +130,12 @@ const DOCS: Record<string, DocSpec> = {
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='q' AND doc_id=$2`, [p.companyId, row.id])
     } },
   sales_order: { table: 'sales_order', label: 'Sales order', module: 'sales', branchSql: 'x.branch_id',
-    draft: row => ['draft', 'cancelled'].includes(statusOf(row)) ? null : 'It is confirmed: stock is held for it. Cancel the order first (nothing invoiced), then delete it.',
+    // UAT 11 Dec: a delivered order holds no stock any more, so it says what went out and how to undo that instead
+    draft: (row, made) => ['draft', 'cancelled'].includes(statusOf(row)) ? null
+      : made.some(x => x.label === 'Delivery note') ? 'Goods have gone out on its delivery notes. Take them back with a sales return instead.'
+        : made.some(x => x.label === 'Sales invoice') || ['partly_invoiced', 'invoiced'].includes(statusOf(row)) ? 'It has been invoiced. Reverse the invoice with a credit note (sales return) instead.'
+          : statusOf(row) === 'closed' ? 'It is closed. Nothing more is delivered or invoiced on it.'
+            : 'It is confirmed: stock is held for it. Cancel the order first (nothing invoiced), then delete it.',
     refs: [{ table: 'sales_invoice', col: 'so_id', label: 'Sales invoice', kind: 'invoice' }, { table: 'delivery_note', col: 'so_id', label: 'Delivery note' }, { table: 'pick_list_line', col: 'so_id', label: 'Pick list' }],
     remove: async (tx, p, row) => {
       await tx.query(`UPDATE deal SET so_id=NULL WHERE company_id=$1 AND so_id=$2`, [p.companyId, row.id])
@@ -136,7 +143,11 @@ const DOCS: Record<string, DocSpec> = {
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, row.id])
     } },
   purchase_order: { table: 'purchase_order', label: 'Purchase order', module: 'procurement', branchSql: 'x.branch_id',
-    draft: row => ['draft', 'cancelled'].includes(statusOf(row)) ? null : 'It has been issued to the supplier. Cancel it first (nothing received), then delete it.',
+    draft: (row, made) => ['draft', 'cancelled'].includes(statusOf(row)) ? null
+      : made.some(x => x.label === 'Goods receipt') || ['partly_received', 'received'].includes(statusOf(row)) ? 'Goods were received against it. Send them back with a purchase return instead.'
+        : made.some(x => x.label === 'Purchase bill') ? 'A supplier bill was recorded against it. Reverse the bill with a purchase return (debit note) instead.'
+          : statusOf(row) === 'closed' ? 'It is closed. Nothing more is received on it.'
+            : 'It has been issued to the supplier. Cancel it first (nothing received), then delete it.',
     refs: [{ table: 'goods_receipt', col: 'po_id', label: 'Goods receipt' }, { table: 'purchase_bill', col: 'po_id', label: 'Purchase bill', kind: 'bill' },
       { table: 'purchase_return', col: 'po_id', label: 'Purchase return', kind: 'prn' }, { table: 'landed_voucher', col: 'po_id', label: 'Landed cost voucher' }],
     remove: async (tx, p, row) => {
@@ -159,7 +170,11 @@ const DOCS: Record<string, DocSpec> = {
       await tx.query('DELETE FROM rfq_line WHERE company_id=$1 AND rfq_id=$2', [p.companyId, row.id])
     } },
   transfer: { table: 'transfer', label: 'Transfer', module: 'inventory', branchSql: `(SELECT branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.from_wh)`,
-    draft: row => statusOf(row) === 'draft' ? null : 'It has been dispatched: the stock is on the move. Receive it, or send it back with a new transfer.',
+    draft: row => statusOf(row) === 'draft' ? null
+      : statusOf(row) === 'received' ? 'The goods were received at the other store. Send them back with a new transfer instead.'
+        : statusOf(row) === 'partly_received' ? 'Part of the goods were received and the rest is on the move. Receive the rest, or send them back with a new transfer.'
+          : statusOf(row) === 'cancelled' ? 'It was cancelled.'
+            : 'It has been dispatched: the stock is on the move. Receive it, or send it back with a new transfer.',
     refs: [],
     remove: async (tx, p, row) => {
       await tx.query(`UPDATE material_request SET transfer_ids = array_remove(transfer_ids, $2), version=version+1 WHERE company_id=$1 AND $2 = ANY(transfer_ids)`, [p.companyId, row.id])
@@ -237,6 +252,9 @@ function uniq(b: Blocker[]) {
   return b.filter(x => { const k = `${x.label}|${x.no}`; if (seen.has(k)) return false; seen.add(k); return true })
 }
 
+/** Why a document of this type, in this state and with these documents made from it, can't be deleted (null: it can be). */
+export const deleteReason = (type: string, row: Record<string, unknown>, made: Blocker[] = []) => DOCS[type]?.draft(row, made) ?? null
+
 export async function checkDelete(tx: Tx, p: Principal, type: string, id: string): Promise<DeleteCheck & { remove?: () => Promise<void> }> {
   const base = { type, id }
   // ---- masters
@@ -306,8 +324,8 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
         : await blockersIn(tx, p.companyId, r.table, r.col, id)
       blockers.push(...found.map(x => ({ ...x, label: r.label, ...(r.kind ? { kind: r.kind } : {}) })))
     }
-    const why = d.draft(row)
     const b = uniq(blockers)
+    const why = d.draft(row, b)
     const name = `${d.label} ${row.doc_no}`
     return { ...base, name, allowed, deletable: allowed && !why && !b.length, reason: why ?? (b.length ? 'Documents were made from it.' : null), blockers: b,
       remove: async () => { await d.remove(tx, p, row); await tx.query(`DELETE FROM ${d.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id]) } }

@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
+/** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
+async function stepInView(page: Page, id: string) {
+  const b = page.getByTestId(id)
+  await expect(b).toHaveCount(1)
+  if (!(await b.isVisible())) await page.getByTestId('foot-more').click()
+  await expect(b).toBeVisible()
+  return b
+}
+
 /* Start at any stage, edit items freely when converting, and Delete on every screen (9 Dec).
    Purchase: a goods receipt without a purchase order (warehouse, other branch), a receipt on an order with an item the
    order did not have (owner), billing receipt lines in part at another price (finance), a purchase return without an
@@ -187,6 +196,7 @@ test('sales: the order invoice with a new rate, a line left out and a service ad
   await signIn(page, 'aisha')
   await fresh(page, '/#/sales/orders', 'Dubai')
   await page.getByRole('cell', { name: so.docNo, exact: true }).click()
+  await stepInView(page, 'so-invoice-edit')
   await page.getByTestId('so-invoice-edit').click()
   await page.getByTestId('so-inv-qty-LED-12').fill('5')
   await page.getByTestId('so-inv-price-LED-12').fill('36')

@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
+/** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
+async function stepInView(page: Page, id: string) {
+  const b = page.getByTestId(id)
+  await expect(b).toHaveCount(1)
+  if (!(await b.isVisible())) await page.getByTestId('foot-more').click()
+  await expect(b).toBeVisible()
+  return b
+}
+
 /* Process Setup (10 Dec): each company sets its own sales, purchase and transfer flow on one screen: steps, approvals,
    rules and notifications. These tests walk it as every role of the sample company: Layla (Owner) sets it up, Aisha
    (Sales) raises documents, Arjun (Finance) and Mariam (HR, as his delegate) approve, Yousuf (Warehouse) and Mariam
@@ -94,7 +103,7 @@ test('standard flow: a sales order is confirmed straight away, with no approval 
   await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
   await expect(page.locator('.drawer').last()).toContainText('Confirmed')
   await expect(page.getByTestId('proc-box')).toHaveCount(0)
-  await expect(page.getByTestId('so-amend')).toBeVisible()
+  await stepInView(page, 'so-amend')
   await shot(page, 'ps-06-sales-standard-order-confirmed-no-approval')
 })
 
@@ -208,9 +217,10 @@ test('approval, rework and approve: Sales saves an order above the limit and it 
   await expect(page.getByTestId('proc-box')).toHaveAttribute('data-status', 'sent_back')
   await expect(page.getByTestId('proc-message')).toContainText('Sent back for revision by Arjun Menon: Add the customer PO and check the quantity')
   await expect(page.getByTestId('proc-submit')).toHaveText('Send for approval again')
-  await expect(page.getByTestId('so-amend')).toBeVisible()
+  await stepInView(page, 'so-amend')
   await expect(page.getByTestId('proc-approve')).toHaveCount(0)
   await shot(page, 'ps-16-sales-order-sent-back-with-reason')
+  await stepInView(page, 'so-amend')
   await page.getByTestId('so-amend').click()
   await page.getByTestId('qty-LED-18').fill('160')
   await page.getByTestId('so-amend-save').click()

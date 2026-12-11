@@ -4,13 +4,13 @@ import { ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
 import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
-import { useState } from 'react'
+import { useState, type ReactElement } from 'react'
 import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { useApp, type RfqPreset } from '../lib/store'
 import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow, Badge } from '../components/ui'
-import { Btn, LineEditor, Actions, Postings, type EditLine } from './common'
+import { Btn, LineEditor, Actions, Postings, FootActions, type EditLine } from './common'
 import { PartyBlock } from './Docs'
 import { ApprovalBox, History } from '../components/Approvals'
 import { createMR, mrPlan, mrTransfer, mrToRFQ, mrOutstanding, createRFQ, recordOffer, compareRFQ, awardRFQ, cancelRFQ, returnable, createPurchaseReturn } from '../lib/buying'
@@ -287,6 +287,14 @@ export function SORfqButton({ so }: { so: SalesOrder }) {
   const { busy } = useApp()
   const r = useSoRfq(so)
   return r.canAsk ? <Btn icon={<FileSearch size={16} />} disabled={busy} onClick={r.ask} data-testid="so-rfq">Request supplier quotes</Btn> : null
+}
+/** The sales order's footer: the delivery and invoice steps, then the other steps (change, request supplier quotes, print), at most
+ *  three in view and the rest under More (UAT 11 Dec). */
+export function SOFootActions({ so, first, rest, after }: { so: SalesOrder; first: (ReactElement | false | undefined | null)[]; rest: (ReactElement | false | undefined | null)[]; after: (ReactElement | false | undefined | null)[] }) {
+  const { busy } = useApp()
+  const rfq = useSoRfq(so)
+  const keep = (xs: (ReactElement | false | undefined | null)[]) => xs.filter((x): x is ReactElement => !!x)
+  return <FootActions first={keep(first)} rest={[...keep(rest), ...(rfq.canAsk ? [<Btn key="rfq" icon={<FileSearch size={16} />} disabled={busy} onClick={rfq.ask} data-testid="so-rfq">Request supplier quotes</Btn>] : []), ...keep(after)]} />
 }
 /** What is short and the quotes asked for from this order. */
 export function SOSupplierQuotes({ so }: { so: SalesOrder }) {
