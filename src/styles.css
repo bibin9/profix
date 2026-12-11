@@ -2913,3 +2913,12 @@ html[dir="rtl"] .num, html[dir="rtl"] bdi, html[dir="rtl"] .doc-no { unicode-bid
 html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 var(--line-2); }
 .dt tbody tr:hover td.acts-cell:has(.row-key-act) { background: var(--teal-hover) !important; }
 .dt th.acts-cell { background: var(--th-bg, var(--surface-2)) !important; }
+
+/* Phones (review 11 Dec, Quotations): the list search box takes the full row instead of being cut,
+   and an empty list's message stays centred on the screen, not in the middle of a table wider than it */
+@media (max-width: 760px) {
+  .list-search { flex: 1 1 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .list-search input { min-width: 0; width: 100%; font-size: 16px; }
+  .dt td.empty-cell { text-align: start; }
+  .dt td.empty-cell .empty-cell-in { position: sticky; inset-inline-start: 12px; display: inline-block; width: calc(100vw - 72px); max-width: 100%; text-align: center; white-space: normal; }
+}
