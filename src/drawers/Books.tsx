@@ -1,4 +1,4 @@
-import { t as tx } from '../lib/i18n'
+import { t as tx, tAccount, tMemo } from '../lib/i18n'
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
@@ -319,10 +319,10 @@ export function JournalView({ id }: { id: string }) {
   const { idx } = useApp()
   const j = idx.data.journals.find(x => x.id === id)
   if (!j) return <Drawer title="Journal not found"><p>This journal no longer exists.</p></Drawer>
-  return <Drawer wide del={{ type: 'journal', id: j.id }} title={j.no} subtitle={<>{fmtDate(j.date)} · {j.memo} · {j.auto ? 'recurring / opening entry' : 'manual journal'}</>}>
+  return <Drawer wide del={{ type: 'journal', id: j.id }} title={j.no} subtitle={<>{fmtDate(j.date)} · {tMemo(j.memo)} · {j.auto ? 'recurring / opening entry' : 'manual journal'}</>}>
     {j.fx && <><FxLine fx={j.fx} total={round2(j.lines.reduce((s, l) => s + l.debit, 0))} what="journal" />
       <table className="dt compact-table" data-testid="jv-fx-lines"><thead><tr><th>{tx('Account')}</th><th className="num">Debit ({j.fx.currency})</th><th className="num">Credit ({j.fx.currency})</th><th className="num">{tx('Debit (AED)')}</th><th className="num">{tx('Credit (AED)')}</th></tr></thead>
-        <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.account} {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{j.fx!.lines[i]?.debit ? fmtFx(j.fx!.lines[i].debit, j.fx!.currency) : ''}</td><td className="num">{j.fx!.lines[i]?.credit ? fmtFx(j.fx!.lines[i].credit, j.fx!.currency) : ''}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody></table></>}
+        <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(idx.data.accounts.find(a => a.code === l.account)?.name)}</td><td className="num">{j.fx!.lines[i]?.debit ? fmtFx(j.fx!.lines[i].debit, j.fx!.currency) : ''}</td><td className="num">{j.fx!.lines[i]?.credit ? fmtFx(j.fx!.lines[i].credit, j.fx!.currency) : ''}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody></table></>}
     <Postings sourceId={j.id} />
     <History docId={j.id} kind="journal" /></Drawer>
 }

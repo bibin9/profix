@@ -1,4 +1,4 @@
-import { tStatus } from '../lib/i18n'
+import { t, tStatus } from '../lib/i18n'
 import { ls } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -126,7 +126,7 @@ export function SalesmanReportsPage() {
   const [sm, setSm] = useState('all')
   const summary = useMemo(() => salesmanSummary(idx, from, to, prefs.branch), [idx, from, to, prefs.branch])
   const invs = d.invoices.filter(i => i.date >= from && i.date <= to && (prefs.branch === 'all' || i.branchId === prefs.branch) && !i.interco && (sm === 'all' || (i.salesmanId ?? UNTAGGED) === sm))
-  const name = (id?: string) => salesmenOf(d).find(s => s.id === id)?.name ?? 'Not tagged'
+  const name = (id?: string) => salesmenOf(d).find(s => s.id === id)?.name ?? t('Not tagged')
   const tot = summary.reduce((s, r) => ({ net: s.net + r.net, margin: s.margin + r.margin, overdue: s.overdue + r.overdue }), { net: 0, margin: 0, overdue: 0 })
   const tagged = summary.filter(r => r.id !== UNTAGGED).reduce((s, r) => s + r.net, 0)
   let rows: Row[] = [], cols: Parameters<typeof DataTable>[0]['cols'] = []

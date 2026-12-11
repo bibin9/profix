@@ -741,7 +741,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
               {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
               <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect>{whFrom === 'customer' && cust && <div className="small muted" data-testid="so-wh-from">Usual store for {cust.name}</div>}</dd>
               <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} testid="so" /></dd>
-              <dt>Salesman</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">Not tagged</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
+              <dt>Salesman</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">{tx('Not tagged')}</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
               {direct && <><dt>Sale type</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label="Sale type" title="Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days."><option value="credit">Credit sale{cust ? ` (${cust.creditDays} days)` : ''}</option><option value="cash">Cash sale (due today)</option></select></dd></>}
             </dl>
           </div>
@@ -869,7 +869,7 @@ export function SOView({ id }: { id: string }) {
           <AsideRow label="Delivery notes">{dels.length ? dels.map(x => x.event.no).join(', ') : 'Not yet'}</AsideRow>
         </AsideBlock>
         <AsideBlock title="Sale">
-          <AsideRow label="Salesman"><span data-testid="so-salesman-view">{salesmanName(idx.data, so.salesmanId) || 'Not tagged'}</span></AsideRow>
+          <AsideRow label="Salesman"><span data-testid="so-salesman-view">{salesmanName(idx.data, so.salesmanId) || tx('Not tagged')}</span></AsideRow>
           {(so.discount || so.lines.some(l => l.disc)) ? <AsideRow label="Discount given">{fmtAED(discountSummary(so.lines, so.discount).lineDisc + discountSummary(so.lines, so.discount).docDisc)}</AsideRow> : null}
         </AsideBlock>
         <AsideBlock title="Amounts">

@@ -310,7 +310,7 @@ function AgeW(p: WP) {
   const lateColor = (name: string) => C.late[AGE_BUCKETS.indexOf(name as typeof AGE_BUCKETS[number])] ?? '#9AA8BC'
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
   const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.rows[number] | undefined : undefined
-    return d ? <TipBox title={d.name} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }
+    return d ? <TipBox title={tr(d.name)} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }
   return (
     <Frame cfg={p.cfg} title="Receivables ageing" meta={`${tr('Unpaid invoices incl. VAT')}, ${currencyCode()} · ${money(r.total)} ${tr('open')}, ${money(r.overdue)} ${tr('overdue')}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-ar-age"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-ar-age" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ar-age" /></>}>
@@ -324,7 +324,7 @@ function AgeW(p: WP) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={r.rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke={C.grid} />
-              <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => v.replace(' days', 'd')} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => isRtl() ? tr(v) : v.replace(' days', 'd')} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(181,118,22,.08)' }} />
               <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={go} isAnimationActive={chartAnim()}>

@@ -98,7 +98,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   return (
     <div>
       {/* nothing at all yet: the empty state's button is the one primary action, so the header's New steps back (retest review 11 Dec) */}
-      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={firstUse?.none && firstUse.action && actions ? <span className="pg-actions-quiet" data-testid="list-actions-quiet">{actions}</span> : actions} info={info} />
+      <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{t(sub)}</span>}</>} actions={firstUse?.none && firstUse.action && actions ? <span className="pg-actions-quiet" data-testid="list-actions-quiet">{actions}</span> : actions} info={info} />
       {summary}
       <div className={cx('toolbar slim', foldable && !filtersOpen && 'lt-folded')}>
         {g.searchBox}
@@ -367,7 +367,7 @@ function Quotations() {
     enquiry: idx.data.enquiries.find(e => e.id === q.enquiryId)?.no ?? '', so: idx.data.salesOrders.find(s => s.id === q.soId)?.no ?? '' }))
   const decided = all.filter(q => q.status !== 'Sent')
   const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
-  return <ListPage title="Quotations" sub={`Quotes sent to customers. Accepting one creates the sales order with the same lines. Win rate ${Math.round(winRate * 100)}% of decided quotes.`} rows={rows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
+  return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${tf('Win rate {pct}% of decided quotes.', { pct: Math.round(winRate * 100) })}`} rows={rows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     tabs={{ value: tab, set: setTab, options: [...QT_TABS] }}
     firstUse={{ none: !all.length, art: 'quote', title: 'No quotations yet', text: 'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}

@@ -1,6 +1,6 @@
 /** Light-weight UI translation. English strings are the keys; anything not listed stays in English. */
 import { MORE_AR } from './i18n-more'
-import { SCREENS_AR } from './i18n-screens'
+import { ACCOUNT_AR, COUNT_AR, MEMO_AR, SCREENS_AR } from './i18n-screens'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -189,5 +189,33 @@ export function tStatus(s: string): string {
   return current === 'ar' ? STATUS_AR[s] ?? t(s) : s
 }
 
+/** A count with its noun, plural-aware in both languages (retest item 6: "1 line" in Arabic): English "1 line" / "3 lines";
+ *  Arabic uses the noun's dual and plural forms from COUNT_AR ("بند واحد", "بندان", "3 بنود", "12 بنداً"), and falls back to
+ *  the number and the translated noun when a noun has no forms there. */
+export function tCount(n: number, one: string, many: string): string {
+  if (current !== 'ar') return `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+  const f = COUNT_AR[one]
+  if (!f) return `${iso(n.toLocaleString('en-GB'))} ${t(n === 1 ? one : many)}`
+  const k = n === 1 ? f.one : n === 2 ? f.two : n % 100 >= 3 && n % 100 <= 10 ? f.few : f.many
+  return k.replace('{n}', iso(n.toLocaleString('en-GB')))
+}
+/** An account or account group name on screen: its own Arabic name when it has one, else the Arabic of a standard system
+ *  account or group (ACCOUNT_AR), else as it was named. English screens always show the name as it is. */
+export function tAccount(name: string | undefined, nameAr?: string): string {
+  if (!name) return name ?? ''
+  if (current !== 'ar') return name
+  return nameAr?.trim() || ACCOUNT_AR[name] || AR[name] || name
+}
+/** A journal narration on screen ("Invoice SI-0012 to Al Noor Trading"): on Arabic screens the words around the document
+ *  numbers and names are Arabic, and the numbers and names stay as written. A narration no pattern knows is shown as is. */
+export function tMemo(memo: string | undefined): string {
+  if (!memo || current !== 'ar') return memo ?? ''
+  if (memo in AR) return AR[memo]
+  for (const [re, ar] of MEMO_AR) {
+    const m = re.exec(memo)
+    if (m) return ar.replace(/\$(\d)/g, (_, i: string) => iso(m[Number(i)] ?? ''))
+  }
+  return memo
+}
 /** Right-to-left screens: charts run from the right (time axis reversed, value axis on the right). */
 export const isRtl = () => current === 'ar'

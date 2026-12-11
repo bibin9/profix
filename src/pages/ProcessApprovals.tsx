@@ -3,12 +3,13 @@ import { Check, Undo2, X, UserCheck, Plus } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { Btn, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
 import { fmtAED, fmtDate, today } from '../lib/util'
+import { companyWhen } from '../lib/when'
 import { approvalsOnServer, decideApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type InboxRow, type Delegate, type ProcDocType } from '../lib/process'
 
 const DRAWER: Record<ProcDocType, (id: string) => DrawerSpec> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }) }
 const TONE: Record<string, 'amber' | 'green' | 'red' | 'blue'> = { pending: 'amber', approved: 'green', rejected: 'red', sent_back: 'blue' }
 const WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', sent_back: 'Sent back' }
-const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+const when = (iso: string) => companyWhen(iso, { year: false })
 const TABS = [['mine', 'Waiting for me'], ['sent', 'Sent by me'], ['all', 'All']] as const
 
 /**
