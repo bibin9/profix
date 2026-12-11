@@ -2864,3 +2864,12 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 /* UX review 11 Dec, problem 14: item data checks above the Items list */
 .item-checks { margin: 0 0 12px; }
 .item-checks-list { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; }
+
+/* Users & Roles: changes wait for Save (UX review second pass, problem 25) */
+.dt tr.row-dirty > td { background: var(--amber-bg, #fff8e6); }
+.dt td.row-save { white-space: nowrap; }
+.dt td.row-save .btn + .btn { margin-inline-start: 6px; }
+.save-bar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface-2); }
+.save-bar > span { margin-inline-end: auto; font-weight: 600; }
+.unsaved-dot { color: var(--amber, #b45309); font-weight: 700; }
+.pick-list { display: flex; flex-wrap: wrap; gap: 8px; }
