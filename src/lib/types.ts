@@ -413,6 +413,9 @@ export interface Bill {
   /** Server: another supplier's charge (freight, customs, clearing) for the goods on this bill id, added to their cost. */
   landedFor?: string
   fx?: { currency: string; rate: number }
+  /** Server: what the bill pays for, from its lines. 'goods' are items bought straight on the bill (they come into stock),
+   *  'expense' is account lines only, 'mixed' is both; 'receipt' bills a goods receipt (receiptNo), 'order' a purchase order. */
+  source?: 'order' | 'receipt' | 'goods' | 'expense' | 'mixed'; receiptNo?: string
 }
 /** Post-dated cheque: received from a customer or issued to a supplier, held until its date. */
 export type PDCStatus = 'In hand' | 'Deposited' | 'Cleared' | 'Bounced' | 'Issued' | 'Cancelled'

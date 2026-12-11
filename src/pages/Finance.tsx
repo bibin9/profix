@@ -9,7 +9,7 @@ import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { SERVER, productWording, bankClearOnServer, bankStatementOnServer } from '../lib/server'
-import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
+import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, billSourceLabel, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
 import { useGridControls } from '../components/GridControls'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
@@ -366,7 +366,7 @@ export function Bills() {
   const t = today()
   const ap = payablesFromBills(idx, t)
   const rows: Row[] = idx.data.bills.filter(b => tab === 'All' || (tab === 'Open' ? billBalance(b) > 0 : tab === 'Overdue' ? billBalance(b) > 0 && b.dueDate < t : billBalance(b) <= 0))
-    .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: b.poId ? idx.data.pos.find(p => p.id === b.poId)?.no : 'Expense', total: b.total, balance: billBalance(b),
+    .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: billSourceLabel(b, b.poId ? idx.data.pos.find(p => p.id === b.poId)?.no : undefined), total: b.total, balance: billBalance(b),
       status: billBalance(b) <= 0 ? 'Paid' : b.dueDate < t ? 'Overdue' : 'Open' })).reverse()
   const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier' }, { key: 'source', label: 'Source' }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },
     { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]

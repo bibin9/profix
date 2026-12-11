@@ -364,6 +364,18 @@ export function vatPeriods(asOf: string, n = 4) {
 
 /* ---------------- AP: bills and supplier payments ---------------- */
 export const billBalance = (b: Bill) => round2(b.total - b.paid - (b.credits ?? 0))
+/** What a bill pays for, in words (review 11 Dec, problem 15): the order or receipt it bills, goods bought straight on the
+ *  bill (they come into stock), or an expense. A bill without an order is only an expense when it has no item lines. */
+export function billSourceLabel(b: Bill, poNo?: string): string {
+  if (b.poId) return poNo ?? 'Purchase order'
+  switch (b.source) {
+    case 'receipt': return b.receiptNo ?? 'Goods receipt'
+    case 'goods': return 'Goods bought on the bill'
+    case 'mixed': return 'Goods and expenses'
+    case 'order': return poNo ?? 'Purchase order'
+    default: return 'Expense'
+  }
+}
 /** Receipts on a PO that no bill covers yet. */
 export function unbilledReceipts(d: Data, poId: string) {
   const po = d.pos.find(p => p.id === poId); if (!po) return []
