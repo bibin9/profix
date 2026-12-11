@@ -21,6 +21,13 @@ import { me } from '../app.js'
  */
 
 export interface Blocker { label: string; no: string; kind?: string; id?: string; count?: number }
+/** The ledger entry that keeps a posted record. Only a manual journal has a screen of its own, and the screens know it by
+ *  its source id. An entry that a document posted is that document's own posting, shown on the document itself, so it is
+ *  named without a link (UAT retest 11 Dec: the "Ledger entry JV-…" link on an invoice opened "Journal not found"). */
+export function ledgerBlocker(type: string, x: { id: string; doc_no: string; source_type: string; source_id: string }): Blocker {
+  return { label: type === 'journal' ? 'Posted to the ledger' : 'Ledger entry', no: x.doc_no,
+    ...(x.source_type === 'manual' && type !== 'journal' ? { id: x.source_id, kind: 'journal' } : {}) }
+}
 export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null; blockers: Blocker[] }
 
 /** How a table that points at a record is named to the user, and the document a line belongs to. */
@@ -336,8 +343,8 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
     const row = (await tx.query(`SELECT * FROM ${ps.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0] as Record<string, unknown> | undefined
     if (!row) throw notFound(ps.label)
     const blockers: Blocker[] = []
-    const j = (await tx.query<{ id: string; doc_no: string }>(`SELECT id, doc_no FROM journal WHERE company_id=$1 AND ${type === 'journal' ? 'id' : 'source_id'}=$2 ORDER BY doc_no LIMIT 3`, [p.companyId, id])).rows
-    for (const x of j) blockers.push({ label: type === 'journal' ? 'Posted to the ledger' : 'Ledger entry', no: x.doc_no, id: x.id, kind: 'journal' })
+    const j = (await tx.query<{ id: string; doc_no: string; source_type: string; source_id: string }>(`SELECT id, doc_no, source_type, source_id FROM journal WHERE company_id=$1 AND ${type === 'journal' ? 'id' : 'source_id'}=$2 ORDER BY doc_no LIMIT 3`, [p.companyId, id])).rows
+    for (const x of j) blockers.push(ledgerBlocker(type, x))
     const mv = (await tx.query<{ n: string }>(`SELECT count(*) AS n FROM stock_move WHERE company_id=$1 AND doc_id=$2`, [p.companyId, id])).rows[0]!.n
     if (Number(mv)) blockers.push({ label: 'Stock movement', no: `${mv} line${mv === '1' ? '' : 's'}`, count: Number(mv) })
     for (const r of ps.refs) {

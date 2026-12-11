@@ -293,11 +293,23 @@ export function balanceSheet(idx: Index, entries: JournalEntry[], asOf: string) 
   return { assets, liabilities, equity, earnings, ta, tl, te, balanced: Math.abs(ta - tl - te) < 0.01 }
 }
 
+/** Two numbers of one series, like JV-2026-00012 and JV-2026-00013: the same text before the last dash. */
+const series = (no: string) => { const i = no.lastIndexOf('-'); return i < 0 ? '' : no.slice(0, i) }
+/** Oldest first. Entries of the same day keep the order they were posted in: on the server every entry has a journal
+ *  number in one running series, so the lower number came first (UAT retest 11 Dec: a payment showed a balance
+ *  worked out before the receipt that came in earlier that day). Other entries fall back to their id, as before. */
+export function postingOrder(a: JournalEntry, b: JournalEntry) {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1
+  if (a.docNo && b.docNo && a.docNo !== b.docNo && series(a.docNo) && series(a.docNo) === series(b.docNo))
+    return a.docNo.localeCompare(b.docNo, 'en', { numeric: true })
+  return a.id.localeCompare(b.id)
+}
+
 /** Lines posted to one account, oldest first, with a running balance (debit positive). */
 export function ledgerFor(entries: JournalEntry[], account: string, from: string, to: string) {
   let opening = 0
   const lines: { id: string; date: string; docNo: string; ref: string; memo: string; debit: number; credit: number; balance: number; source: JournalEntry['source']; br?: string; cc?: string }[] = []
-  const asc = [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)))
+  const asc = [...entries].sort(postingOrder)
   for (const e of asc) for (const l of e.lines) {
     if (l.account !== account) continue
     if (e.date < from) { opening += l.debit - l.credit; continue }
