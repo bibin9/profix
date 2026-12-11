@@ -133,6 +133,13 @@ export function EnquiryNew({ customerId }: { customerId?: string } = {}) {
 }
 
 /** New quotation: start from an open enquiry, or quote straight away (an enquiry is recorded behind it so the sales funnel stays whole). */
+/** Live net, VAT and total while a quotation is being made, as on the new purchase order form (review 11 Dec, batch 6).
+ *  A line discount, where one is set, comes off the line first. */
+function QuoteTotals({ lines }: { lines: { qty: number; amount?: number; price?: number; disc?: number }[] }) {
+  const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? l.price ?? 0) * (1 - (l.disc ?? 0) / 100), 0))
+  return <div className="totals" data-testid="qn-totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+}
+
 export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; customerId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   const att = usePendingFiles()
@@ -189,9 +196,11 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
           <Field label="Enquiry" wide><select value={enq} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
         </div>
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
-          <LineEditor side="sell" lines={elines} onChange={setElines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, pick.customerId, i.sku)} fx={lineFx} /></>}
+          <LineEditor side="sell" lines={elines} onChange={setElines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, pick.customerId, i.sku)} fx={lineFx} />
+          {elines.length > 0 && <QuoteTotals lines={elines} />}</>}
         {pick && !server && <Section title="Lines from the enquiry"><table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
           <tbody>{pick.lines.map(l => <tr key={l.sku}><td>{l.sku} <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
+          <QuoteTotals lines={pick.lines} />
           {fxp.currency !== currencyCode() && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(pick.lines) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
       </> : <>
@@ -202,6 +211,7 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
         </div>
         <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} fx={lineFx} />
+        {lines.length > 0 && <QuoteTotals lines={lines} />}
         {fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}
       {att.picker}
@@ -240,7 +250,10 @@ export function QuoteView({ id }: { id: string }) {
       footer={<Actions>
         {st === 'Draft' && <><input className="inline-reason" value={note} onChange={ev => setNote(ev.target.value)} placeholder={tx(mine.reasons.length ? 'Why this price? (for the approver)' : 'Note (optional)')} aria-label={tx('Note')} />
           <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={send} data-testid="quote-send">{mine.reasons.length ? 'Send for approval' : 'Send to customer'}</Btn></>}
-        {st === 'Sent' && may('convert') && <Btn perm={['sales', 'create']} variant="primary" icon={<CheckCircle2 size={16} />} disabled={busy} onClick={accept} data-testid="quote-accept">Accept and create sales order</Btn>}
+        {st === 'Sent' && may('convert') && <Btn perm={['sales', 'create']} variant="primary" icon={<CheckCircle2 size={16} />} disabled={busy} onClick={accept} data-testid="quote-accept"
+          // the button says what it does (review 11 Dec, batch 6): on the server it opens the order form with the quoted lines,
+          // and the quotation is marked accepted when that order is saved; the demo accepts and makes the order at once
+          title={server ? tx('Opens the sales order form with the quoted lines. The quotation is marked accepted when you save the order.') : undefined}>{server ? 'Make sales order' : 'Accept and create sales order'}</Btn>}
         {st === 'Sent' && may('lost') && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server
           ? void serverAct(() => lostQuoteOnServer(q.id, note.trim() || 'Customer declined'), `${q.no} marked as declined.`)
           : act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}

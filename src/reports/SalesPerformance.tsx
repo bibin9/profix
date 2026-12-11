@@ -16,7 +16,7 @@ import { TONE_COLOR } from './rx/palette'
 import { RxPie } from './rx/RxPie'
 import { pieSlices } from './rx/pieSlices'
 import { chartAnim } from '../lib/motion'
-import { addDays, cx, downloadText, fmtAED, fmtAEDShort, fmtAxis, fmtDate, today } from '../lib/util'
+import { addDays, cx, downloadText, fmtAED, fmtAEDShort, fmtAxis, today, fmtRange } from '../lib/util'
 import { UNTAGGED, salesmenOf } from '../lib/trade'
 import { SERVER, salesTargetOnServer } from '../lib/server'
 import { targetOf } from '../lib/salesperf'
@@ -84,7 +84,7 @@ export function SalesPerformancePage() {
   const matrix = useMemo(() => segmentMatrix(idx, from, to, dim, mcol, branch), [idx, from, to, dim, mcol, branch])
   const base = useMemo(() => customerBase(idx, from, to, branch), [idx, from, to, branch])
   const baseSum = useMemo(() => baseSummary(base), [base])
-  const periodText = `${fmtDate(from)} to ${fmtDate(to)}`
+  const periodText = `${fmtRange(from, to)}`
 
   /* ---------- each tab: its table, a builder spec and a chart ---------- */
   let cols: Col[] = [], rows: Row[] = [], spec: Omit<BuilderSpec, 'id' | 'name'> & { name: string }, body: ReactNode = null

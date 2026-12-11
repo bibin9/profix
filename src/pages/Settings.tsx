@@ -158,7 +158,7 @@ export function DemoSettings() {
 }
 
 export function CompanySettings() {
-  const { data, act, prefs, setPrefs, idx, server, serverAct } = useApp()
+  const { data, act, prefs, setPrefs, idx, server, serverAct, allPagesOf, navigate } = useApp()
   const { tenantId, refresh } = useTenant()
   const [f, setF] = useState(data.company)
   const saveProfile = () => {
@@ -218,7 +218,20 @@ export function CompanySettings() {
       {/* UAT check 11 Dec: Save only at the top, and Factory reset among everyday settings. Save is now at the foot too,
           and the reset sits apart under its own heading, after everything else on the page */}
       <div className="settings-foot"><Btn variant="primary" data-testid="company-save-foot" onClick={saveProfile}>Save profile</Btn></div>
-      {server && <div className="danger-area" data-testid="danger-zone"><h3>{t('Danger zone')}</h3><p className="muted small">{t('Only for a test company. It asks for the company name and your password first.')}</p><FactoryReset /></div>}
+      {/* review 11 Dec, batch 6: Factory reset now has its own screen under Settings › Data tools › Danger zone; a line
+          here still points the Owner to it */}
+      {server && allPagesOf('settings').some(p => p.id === 'danger') && <p className="muted small danger-moved" data-testid="danger-zone-link">{t('Factory reset is under Settings › Data tools.')} <button type="button" className="link" onClick={() => navigate({ module: 'settings', page: 'danger' })}>{t('Open Danger zone')}</button></p>}
+    </div>
+  )
+}
+
+/** Settings › Data tools › Danger zone (review 11 Dec, batch 6): the server's Factory reset, apart from everyday settings.
+ *  Owner only (the menu lists it only for the Owner, and the server checks the role again). */
+export function DangerZonePage() {
+  return (
+    <div className="settings">
+      <PageHeader title="Danger zone" subtitle={<span className="muted">{t('Tools that clear data. Only for a test company.')}</span>} />
+      <div className="danger-area danger-page" data-testid="danger-zone"><h3>{t('Danger zone')}</h3><p className="muted small">{t('Only for a test company. It asks for the company name and your password first.')}</p><FactoryReset /></div>
     </div>
   )
 }

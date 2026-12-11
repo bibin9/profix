@@ -473,7 +473,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
       { do: 'Click Prepare quotation, check the prices and click Send to customer (or Send for approval if the discount is large).' },
     ] },
-    { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Accept and create sales order, or Decline with a reason.' }] },
+    { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order, then save the order), or Decline with a reason.' }] },
   ], mistakes: ['Letting quotations expire unnoticed: check the Expired tab weekly.'], flows: ['quote-to-cash'], terms: ['Quotation (QT)'] },
   'sales:orders': { purpose: 'Confirmed customer orders. Delivering an order takes the stock out and raises the tax invoice.', steps: [
     list('orders', 'New sales order'),
@@ -1278,6 +1278,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ] },
   'settings:demo': { purpose: 'The sample company used for demos, stored only in this browser.', steps: [
     { title: 'Start fresh', clicks: [{ do: 'Click Reset demo data to undo everything done in the demo.' }] },
+  ] },
+  'settings:danger': { purpose: 'Owner only: clear every transaction and master to start the company again. A backup is taken first and can be downloaded here.', steps: [
+    { title: 'Clear the company', clicks: [{ do: 'Check the list of what will be cleared, then click Factory reset.' }, { do: 'Type the company name and your password, then click Clear everything.' }] },
+    { title: 'Keep a copy', clicks: [{ do: 'Under the backups, click Download to save a backup taken before a reset.' }] },
   ] },
 }
 

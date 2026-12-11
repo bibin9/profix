@@ -21,3 +21,16 @@ test('by default the empty and hidden-by-default columns are left out; the user\
   assert.deepEqual(shownColumns(cols, empty, null), ['sku', 'name', 'qty', 'paid'])
   assert.deepEqual(shownColumns(cols, empty, ['hsCode', 'qty']), ['sku', 'hsCode', 'qty'])
 })
+
+// review 11 Dec, batch 6: a few filled rows do not bring a mostly blank column back for everyone
+test('a sparse column blank in 80% or more of the rows starts hidden; below that it shows; unmarked columns are not judged', async () => {
+  const { sparseColumns } = await import('../src/lib/columns')
+  const many = Array.from({ length: 10 }, (_, i) => ({ _id: String(i), sku: `S${i}`, hsCode: i < 2 ? '8539' : '', origin: i < 3 ? 'CN' : '', minPrice: i < 1 ? 5 : 0, name: i < 1 ? 'x' : '' }))
+  const c = [{ key: 'sku' }, { key: 'hsCode', sparse: true }, { key: 'origin', sparse: true }, { key: 'minPrice', type: 'aed', sparse: true }, { key: 'name' }]
+  assert.deepEqual([...sparseColumns(c, many)].sort(), ['hsCode', 'minPrice'])
+  assert.equal(sparseColumns(c, []).size, 0)
+  // shown by default: hidden sparse ones left out, the user's choice still wins
+  const hide = new Set([...emptyColumns(c, many), ...sparseColumns(c, many)])
+  assert.deepEqual(shownColumns(c, hide, null), ['sku', 'origin', 'name'])
+  assert.deepEqual(shownColumns(c, hide, ['hsCode']), ['sku', 'hsCode'])
+})

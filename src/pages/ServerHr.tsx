@@ -13,7 +13,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, FormCtl, EmptyState } from '../components/ui'
 import { History } from '../components/Approvals'
-import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today, fmtRange } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
 import { EmployeePopup } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
@@ -321,7 +321,7 @@ export function ServerLeavePage() {
       </Section>}
       {l && !form && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="lv-panel">
-          <p className="small">{l.type} leave, {fmtDate(l.from)} to {fmtDate(l.to)}: <b>{n(l.days)} working days</b>{l.type === 'Annual' ? ` · ${n(l.balance)} days left in the balance` : ''}{l.note ? ` · ${l.note}` : ''}</p>
+          <p className="small">{l.type} leave, {fmtRange(l.from, l.to)}: <b>{n(l.days)} working days</b>{l.type === 'Annual' ? ` · ${n(l.balance)} days left in the balance` : ''}{l.note ? ` · ${l.note}` : ''}</p>
           <p className="small muted">Requested by {l.requestedByName ?? ''} on {fmtDate(l.requested)}{l.decidedByName ? ` · ${l.status.toLowerCase()} by ${l.decidedByName}${l.decideNote ? `: ${l.decideNote}` : ''}` : ''}</p>
           {l.status === 'Requested' && l.actions.length === 0 && <p className="small muted" data-testid="lv-own">This is your own request: someone else approves it.</p>}
           {l.actions.length > 0 && <div className="inline-form">
@@ -343,9 +343,14 @@ export function ServerLeavePage() {
 
 /* ---------------- payroll ---------------- */
 export function ServerPayrollPage() {
-  const { idx, busy, serverAct, toast } = useApp()
+  const { idx, busy, serverAct, toast, prefs, branchesAllowed, navigate } = useApp()
   const banks = useBanks()
   const [d, setD] = useState<{ rows: SPayrollRow[]; next: string | null; canCreate: boolean; wholeCompanyOnly?: boolean } | null>(null)
+  // with no payroll yet, the empty list says whether employees are on file and lets HR add them here, in a popup (UAT review)
+  const [staff, setStaff] = useState<{ count: number; canCreate: boolean } | null>(null)
+  const [newEmp, setNewEmp] = useState(false)
+  const noRuns = d != null && d.rows.length === 0
+  useEffect(() => { if (noRuns) employeesOnServer('Active').then(r => setStaff({ count: r.rows.length, canCreate: r.canCreate }), () => setStaff(null)) }, [noRuns, idx.data])
   const [open, setOpen] = useState<string | null>(null)
   const [run, setRun] = useState<SPayrollRun | null>(null)
   const [bank, setBank] = useState(banks[0]?.code ?? '')
@@ -392,9 +397,13 @@ export function ServerPayrollPage() {
         </div>
       </Section>}
       <div className="card table-card" data-testid="pr-list"><DataTable tools rows={(d?.rows ?? []).map(r => ({ _id: r.id, no: r.docNo, month: monthLabel(r.month), employees: r.employees, gross: n(r.gross), net: n(r.net), status: r.status, by: r.createdByName ?? '', ap: r.approvedByName ?? '' }))}
-        onRowClick={r => setOpen(String(r._id))} empty={d ? <EmptyState art="payroll" title="No payroll yet">{tr('Run the first month from the button above. Finance then approves it and pays salaries through WPS.')}</EmptyState> : 'No payroll yet.'}
+        onRowClick={r => setOpen(String(r._id))} empty={d ? <div data-testid="pr-empty">{staff?.count === 0
+          ? <EmptyState art="payroll" title="No employees yet" action={<span className="empty-actions">{staff.canCreate && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setNewEmp(true)} data-testid="pr-add-employees">Add employees</Btn>}<Btn variant="ghost" onClick={() => navigate({ module: 'hr', page: 'employees' })} data-testid="pr-open-employees">Open employees</Btn></span>}>{tr('Payroll is worked out from each employee\'s pay. Add your employees first, then prepare the first month here.')}</EmptyState>
+          : <EmptyState art="payroll" title="No payroll yet" action={staff?.canCreate ? <span className="empty-actions"><Btn icon={<Plus size={16} />} onClick={() => setNewEmp(true)} data-testid="pr-add-employees">Add employees</Btn></span> : undefined}>{tr('Run the first month from the button above. Finance then approves it and pays salaries through WPS.')}</EmptyState>}</div> : 'No payroll yet.'}
         cols={[{ key: 'no', label: 'Run' }, { key: 'month', label: 'Month' }, { key: 'employees', label: 'Employees', type: 'num' }, { key: 'gross', label: 'Gross', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' },
           { key: 'by', label: 'Prepared by' }, { key: 'ap', label: 'Approved by' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+      {newEmp && <EmployeePopup testid="pr-new-emp" branch={prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''} onClose={() => setNewEmp(false)}
+        onSaved={() => { setNewEmp(false); toast('ok', tr('Employee added. Add the next one, or prepare the payroll when everyone is on file.')); void reload() }} />}
       <HrNote />
     </div>
   )

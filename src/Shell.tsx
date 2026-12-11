@@ -3,12 +3,12 @@ import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Database, LayoutGrid, BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft } from 'lucide-react'
+import { TriangleAlert, Database, LayoutGrid, BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
-import { cx, fmtDate, lowerWords } from './lib/util'
+import { cx, fmtDate, newLabel } from './lib/util'
 import { api, SERVER } from './lib/server'
 import type { SearchGroup } from './lib/server'
 import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
@@ -82,7 +82,7 @@ const PAGE_BLURB: Record<string, string> = {
   'settings:custom-fields': 'Your own fields on items, customers and documents.', 'settings:workflows': 'Approval steps and automatic actions.', 'settings:process': 'Steps, approvals and rules of sales, purchase and transfers, per company, branch or department.',
   'settings:api': 'Keys and webhooks for other systems.', 'settings:web-shop': 'Stock and orders with your WooCommerce shop.',
   'settings:whatsapp': 'Send invoices, statements and reminders on WhatsApp.', 'settings:country': 'VAT, e-invoicing and the rules of your country.',
-  'settings:audit': 'Who changed what, and when.', 'settings:demo': 'Load or clear the sample company.',
+  'settings:audit': 'Who changed what, and when.', 'settings:demo': 'Load or clear the sample company.', 'settings:danger': 'Factory reset of a test company. Owner only.',
 }
 const pageBlurb = (id: ModuleId, pid: string) => PAGE_BLURB[`${id}:${pid}`] ?? (id === 'reports' && REPORT_GROUPS.some(g => g.id === pid) ? 'Every report in this area.' : '')
 /** Settings in the wide menu, by kind; a screen not listed here shows under More settings. */
@@ -91,9 +91,11 @@ const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
   { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country'] },
   { id: 'set-people', label: 'People & access', pages: ['users', 'navigation', 'audit'] },
   { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows', 'process'] },
-  { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp', 'demo'] },
+  { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp'] },
+  // review 11 Dec, batch 6: Sample Data and Factory reset sit apart from everyday settings, Owner only
+  { id: 'set-data', label: 'Data tools', pages: ['demo', 'danger'] },
 ]
-const SETTINGS_ICON: Record<string, React.ReactNode> = { 'set-company': <Building2 size={15} aria-hidden />, 'set-people': <Users size={15} aria-hidden />, 'set-rules': <ReceiptText size={15} aria-hidden />, 'set-connect': <ArrowLeftRight size={15} aria-hidden />, 'set-more': <Settings size={15} aria-hidden /> }
+const SETTINGS_ICON: Record<string, React.ReactNode> = { 'set-company': <Building2 size={15} aria-hidden />, 'set-people': <Users size={15} aria-hidden />, 'set-rules': <ReceiptText size={15} aria-hidden />, 'set-connect': <ArrowLeftRight size={15} aria-hidden />, 'set-data': <TriangleAlert size={15} aria-hidden />, 'set-more': <Settings size={15} aria-hidden /> }
 type PanelPage = { id: string; label: string }
 /**
  * The Reports and Settings menus as a wide panel, like Masters and Transactions: sections on the left, the open section's
@@ -325,7 +327,7 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
         {/* no area open: the user's Quick Create choices, which used to sit in the top bar's corner */}
         {!sel && qc.map(q => <button key={q.id} type="button" role="menuitem" className="tn-aside-row new" onClick={() => { onDone?.(); q.run() }} data-testid={`taside-qc-${q.id}`}><Plus size={14} aria-hidden /><span>{q.label}</span></button>)}
         {(sel ? list.length === 0 : qc.length === 0) && <p className="tn-aside-empty">{t('Nothing to start here for your role.')}</p>}
-        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? x.create.label ?? `${t('New')} ${lowerWords(t(x.label))}` : x.start?.label}</span></button>)}
+        {list.map(x => <button key={x.id} type="button" className="tn-aside-row new" onClick={() => { onDone?.(); if (x.create) app.openDrawer(x.create.spec); else onGo({ module: x.module, page: x.page }) }} data-testid={`taside-new-${x.id}`}><Plus size={14} aria-hidden /><span>{x.create ? (x.create.label ? t(x.create.label) : newLabel(x.label)) : t(x.start?.label ?? '')}</span></button>)}
         {approvals && <button type="button" className="tn-aside-link" onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="taside-approvals">{t('Waiting for approval')} <ChevronRight size={14} aria-hidden /></button>}</> }} />
 }
 
@@ -573,7 +575,8 @@ function useQuickCreate() {
   const app = useApp()
   const { prefs, can } = app
   return prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers')))
-    .map(id => ({ id, label: t(QUICK_ACTIONS.find(q => q.id === id)?.label ?? ''), run: () => app.openDrawer(QC_SPEC[id]) }))
+    // one style with the area lists beside it: "New stock transfer", not "Stock Transfer" (review 11 Dec, batch 6)
+    .map(id => ({ id, label: newLabel(QUICK_ACTIONS.find(q => q.id === id)?.label ?? ''), run: () => app.openDrawer(QC_SPEC[id]) }))
 }
 function QuickCreate() {
   const app = useApp()
@@ -590,7 +593,7 @@ function QuickCreate() {
       {open && <>
         <div className="click-away" onClick={() => setOpen(false)} />
         <div className="popover menu right" role="menu">
-          {prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers'))).map(id => <button key={id} role="menuitem" onClick={() => run(id)}>{t(QUICK_ACTIONS.find(q => q.id === id)?.label ?? '')}</button>)}
+          {prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers'))).map(id => <button key={id} role="menuitem" onClick={() => run(id)}>{newLabel(QUICK_ACTIONS.find(q => q.id === id)?.label ?? '')}</button>)}
           {!prefs.quickCreate.length && <div className="muted small pad-s">No actions chosen. Pick them in Settings › Navigation.</div>}
         </div>
       </>}
@@ -701,7 +704,9 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
       </div>
       <div className="top-actions">
         {/* menu layout and light/dark mode live in the account menu (UX-018: a calmer top bar) */}
-        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => navigate({ module: 'settings' })} data-testid="settings-btn" title="Company settings: profile, theme, users, navigation" aria-label="Company settings"><Settings size={18} /><span className="hide-sm">{t('Company settings')}</span></button>}
+        {/* the header Settings opens the same Settings menu as the top menu (review 11 Dec: "same word, different place");
+            without a top menu (side menu, phone) it opens Settings itself */}
+        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={() => { if (!openTopMenu('settings')) navigate({ module: 'settings' }) }} data-testid="settings-btn" data-opens-menu title={t('Settings: company profile, users, rules, connections and data tools')} aria-label={t('Settings')} aria-haspopup="menu"><Settings size={18} /><span className="hide-sm">{t('Settings')}</span></button>}
         <RecentButton />
         <Notifications />
         <button className="btn btn-ghost layout-toggle lang-btn" onClick={() => setPrefs(p => ({ ...p, lang: p.lang === 'ar' ? 'en' : 'ar' }))} data-testid="lang-toggle"
@@ -747,6 +752,14 @@ export function useScanner() {
 }
 export { MODULES }
 
+const OPEN_MENU = 'profix:open-menu'
+/** Opens the top menu that holds this module. False when no top menu is on screen to open it. */
+function openTopMenu(module: ModuleId): boolean {
+  const detail = { module, handled: false }
+  window.dispatchEvent(new CustomEvent(OPEN_MENU, { detail }))
+  return detail.handled
+}
+
 /** Horizontal top menu: one dropdown per menu group, same order, hiding and grouping as the sidebar. */
 export function TopNav() {
   const app = useApp()
@@ -754,9 +767,22 @@ export function TopNav() {
   const me = useMenuEdit()
   const fold = useFold()
   const [open, setOpen] = useState<string | null>(null)
+  // another control (the header Settings button) can open a menu here, so both open the same menu
+  useEffect(() => {
+    const h = (e: Event) => {
+      const ev = e as CustomEvent<{ module: ModuleId; handled: boolean }>
+      const sec = menuSections(prefs).find(x => x.modules.includes(ev.detail.module) && me.mods(x.modules).some(m => menuPages(m, me.pages(m)).length > 0))
+      if (!sec) return
+      ev.detail.handled = true
+      setOpen(o => (o === sec.id ? null : sec.id))
+      setTimeout(() => (ref.current?.querySelector('.tn-menu button') as HTMLElement | null)?.focus(), 0)
+    }
+    window.addEventListener(OPEN_MENU, h)
+    return () => window.removeEventListener(OPEN_MENU, h)
+  })
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null) }
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('[data-opens-menu]')) setOpen(null) }
     // Escape closes the menu and puts the keyboard back on its button
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(o => { if (o) (ref.current?.querySelector(`[data-testid="topnav-${o}"]`) as HTMLElement | null)?.focus(); return null }) }
     document.addEventListener('mousedown', h); window.addEventListener('keydown', k)
@@ -877,11 +903,24 @@ export function Breadcrumbs() {
   const page = pagesOf(route.module).find(p => p.id === pid) ?? m.pages.find(p => p.id === pid)
   const mx = masterOf(route.module, pid)
   const tx = TRANSACTIONS.find(x => x.module === route.module && x.page === pid)
+  const notFound = useNotFoundShown()
+  // a wrong link sits in no menu, so the trail names no menu either: Home › Page not found (review 11 Dec, batch 6)
+  if (notFound) return (
+    <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+      <PageBack />
+      <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
+      <ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t('Page not found')}</b></span>
+      <span className="crumbs-help"><HelpButton /></span>
+    </nav>
+  )
   if (mx) return (
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
       <PageBack />
       <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
       <ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters' })}>{t('Masters')}</button>
+      {/* the menu group the master sits under (Accounts, Inventory, HR & Payroll, CRM), so the trail follows the menu path
+          Masters › Accounts › Customers even on a screen another module keeps (review 11 Dec, naming) */}
+      {MASTER_GROUPS.some(g => g.id === mx.group) && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters', page: mx.group })} data-testid="crumb-master-group">{t(MASTER_GROUPS.find(g => g.id === mx.group)!.label)}</button></>}
       <ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(mx.label)}</b></span>
       <span className="crumbs-help"><HelpButton /></span>
     </nav>

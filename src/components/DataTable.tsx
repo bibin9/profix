@@ -2,7 +2,7 @@ import { t, tf } from '../lib/i18n'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pager, usePrinting } from './Pager'
-import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronsUpDown, MoreHorizontal, Search } from 'lucide-react'
 import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
 import { cx, csvEscape, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { useApp } from '../lib/store'
@@ -11,7 +11,7 @@ import { ProfileLink } from './ProfileLink'
 export type Row = Record<string, any> & { _id: string }
 export interface Col {
   key: string; label: string; type?: 'text' | 'qty' | 'aed' | 'date' | 'pct' | 'num'
-  total?: boolean; totalFn?: (rows: Row[]) => number; defaultHidden?: boolean; locked?: boolean
+  total?: boolean; totalFn?: (rows: Row[]) => number; defaultHidden?: boolean; locked?: boolean; sparse?: boolean
   render?: (r: Row) => ReactNode; value?: (r: Row) => string | number; noSort?: boolean; noCsv?: boolean; title?: string; sticky?: boolean
   /** A customer, supplier or SKU column links to the profile by default; true leaves it as plain text. */
   noProfile?: boolean
@@ -107,6 +107,8 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   // compact phone cards: rows opened to show every column
   const rowCards = !!onRowClick && !groupBy && cols.some(c => c.card)
   const [openCards, setOpenCards] = useState<Set<string>>(() => new Set())
+  // the row whose other actions are pinned open by its ⋯ button (touch screens have no hover; review 11 Dec, batch 6)
+  const [actsOpen, setActsOpen] = useState<string | null>(null)
   const toggleCard = (id: string) => setOpenCards(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const [page, setPage] = useState(0)
   useEffect(() => { setPage(0) }, [rows.length, effSort, size, q, preset])
@@ -156,7 +158,12 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
         // the first action (usually Open) stays in view on every row; the others show on hover or focus (UX review 11 Dec, problem 13)
         const acts = rowActions.filter(a => !a.show || a.show(r))
         const btn = (a: RowAction, key?: boolean) => <button key={a.label} type="button" className={cx('row-act', key && 'row-key-act')} title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
-        return <td className="acts-cell">{acts[0] && btn(acts[0], true)}{acts.length > 1 && <span className="row-acts">{acts.slice(1).map(a => btn(a))}</span>}</td>
+        // the first action stays in view, and a ⋯ button beside it always shows that the row has more (review 11 Dec, batch 6)
+        const open = actsOpen === r._id
+        return <td className={cx('acts-cell', acts.length > 1 && 'has-more', open && 'acts-open')} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setActsOpen(null) } }}>{acts[0] && btn(acts[0], true)}
+          {acts.length > 1 && <button type="button" className="row-act row-more" aria-expanded={open} title={t('More actions')} aria-label={`${t('More actions')} ${rowName ? rowName(r) : ''}`.trim()} data-testid="row-more"
+            onClick={e => { e.stopPropagation(); setActsOpen(open ? null : r._id) }}><MoreHorizontal size={15} aria-hidden /></button>}
+          {acts.length > 1 && <span className="row-acts">{acts.slice(1).map(a => btn(a))}</span>}</td>
       })()}
     </tr>
   )

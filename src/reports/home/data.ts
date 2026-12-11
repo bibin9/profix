@@ -14,8 +14,9 @@
  *   result says whether the selection applied, so a widget never shows an unfiltered total as if it were filtered.
  */
 import type { Index } from '../../lib/engine'
+import { t as tr } from '../../lib/i18n'
 import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
-import { addDays, daysBetween, round2 } from '../../lib/util'
+import { addDays, daysBetween, monthLabel, round2 } from '../../lib/util'
 import { comparePeriod, marginOf, monthsBetween, presets, profitLines, total, type ProfitLine } from '../mis/profit'
 
 /* ---------- periods ---------- */
@@ -85,7 +86,7 @@ export const changeOf = (cur: number, prev: number | null | undefined): number |
 
 /* ---------- sales and gross profit by month ---------- */
 export interface MonthPoint { month: string; name: string; net: number; gp: number | null; costedNet: number; margin: number | null; uncostedNet: number; invoices: number; inPeriod: boolean; prevYear: number | null }
-const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+const monthName = (m: string) => monthLabel(m)
 const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10) }
 /** The twelve months to this month (or more, when the period is longer), so the period is seen in its context. */
 export function salesTrend(s: Scope, r: Range, sel: Selection | null): { data: MonthPoint[]; applied: Applied } {
@@ -120,7 +121,7 @@ export function salesBy(s: Scope, r: Range, dim: SalesDim, measure: 'net' | 'gp'
   const group = (ls: ProfitLine[]) => { const m = new Map<string, ProfitLine[]>(); for (const l of ls) { const x = k(l) || 'Not set'; const a = m.get(x); if (a) a.push(l); else m.set(x, [l]) } return m }
   const g = group(cur), gp = group(prev)
   const val = (t: Totals) => (measure === 'gp' ? t.gp : t.net)
-  let rows: Slice[] = [...g].map(([key, ls]) => { const t = totals(ls); const pt = gp.get(key); return { key, name: dimName[dim](ls[0]) || 'Not set', value: val(t), net: t.net, gp: t.gp, margin: t.margin, share: null, prev: pt ? val(totals(pt)) : null, count: t.invoices } })
+  let rows: Slice[] = [...g].map(([key, ls]) => { const t = totals(ls); const pt = gp.get(key); return { key, name: dimName[dim](ls[0]) || tr('Not set'), value: val(t), net: t.net, gp: t.gp, margin: t.margin, share: null, prev: pt ? val(totals(pt)) : null, count: t.invoices } })
   rows = rows.filter(x => Math.abs(x.value) > 0.004).sort((a, b) => b.value - a.value)
   const total = round2(rows.reduce((a, x) => a + x.value, 0))
   for (const x of rows) x.share = total > 0.005 ? x.value / total : null
@@ -132,7 +133,7 @@ export function salesBy(s: Scope, r: Range, dim: SalesDim, measure: 'net' | 'gp'
       const rest = rows.slice(top - 1)
       const sum = (f: (x: Slice) => number) => round2(rest.reduce((a, x) => a + f(x), 0))
       const net = sum(x => x.net), gpv = sum(x => x.gp)
-      rows = [...rows.slice(0, top - 1), { key: '__others', name: `Others (${rest.length})`, value: sum(x => x.value), net, gp: gpv, margin: null, share: total > 0.005 ? sum(x => x.value) / total : null, prev: null, count: rest.reduce((a, x) => a + x.count, 0), others: rest.length }]
+      rows = [...rows.slice(0, top - 1), { key: '__others', name: `${tr('Others')} (${rest.length})`, value: sum(x => x.value), net, gp: gpv, margin: null, share: total > 0.005 ? sum(x => x.value) / total : null, prev: null, count: rest.reduce((a, x) => a + x.count, 0), others: rest.length }]
     } else rows = rows.slice(0, top)
   }
   const unc = totals(cur).uncostedNet
@@ -186,7 +187,7 @@ export function inventoryBy(s: Scope, by: 'warehouse' | 'category', sel: Selecti
     const q = st.get(key(it.sku, w.id)) ?? 0; if (!q) continue
     const v = q * avgCostAsOf(s.idx, it.sku, s.today); total += v
     const k = by === 'warehouse' ? w.id : it.category || 'Not set'
-    const e = vals.get(k) ?? { name: by === 'warehouse' ? w.name : it.category || 'Not set', value: 0 }
+    const e = vals.get(k) ?? { name: by === 'warehouse' ? w.name : it.category || tr('Not set'), value: 0 }
     e.value += v; vals.set(k, e)
   }
   const tot = round2(total)

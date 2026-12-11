@@ -938,7 +938,7 @@ function ErosionViewBody({ ctx }: { ctx: Ctx }) {
     .filter(r => r.chg != null && r.chg < -0.05).sort((a, b) => (a.gpImpact ?? 0) - (b.gpImpact ?? 0))
   const cols: Col[] = [{ key: 'label', label: by === 'sku' ? 'Item' : 'Customer', noProfile: true }, { key: 'net', label: 'Net sales', type: 'aed', total: true }, { key: 'prevMargin', label: 'Margin before', type: 'pct', value: r => r.prevMargin ?? -999, render: r => pct(r.prevMargin) },
     { key: 'margin', label: 'Margin now', type: 'pct', value: r => r.margin ?? -999, render: r => pct(r.margin) }, { key: 'chg', label: 'Change', type: 'num', value: r => r.chg ?? 0, render: r => pp(r.chg) }, { key: 'gpImpact', label: 'Gross profit lost at this volume', type: 'aed', total: true, value: r => r.gpImpact ?? 0, render: r => money(r.gpImpact) }]
-  useExport(ctx, 'Margin erosion', cols, rows, [`Compared with ${cmp.from} – ${cmp.to}`])
+  useExport(ctx, 'Margin erosion', cols, rows, [`Compared with ${fmtRange(cmp.from, cmp.to)}`])
   return (
     <>
       <div className="mis-filters"><div className="mis-seg" role="group" aria-label={t('By')}>{(['sku', 'customerId'] as const).map(b => <button key={b} type="button" aria-pressed={by === b} onClick={() => setBy(b)}>{t(b === 'sku' ? 'Items' : 'Customers')}</button>)}</div>
@@ -958,7 +958,7 @@ function BridgeViewBody({ ctx }: { ctx: Ctx }) {
   const cmp = ctx.cmp!
   const b = profitBridge(prevLines, lines)
   const steps = [{ name: t('Gross profit before'), value: b.start, total: true }, ...b.steps.filter(x => Math.abs(x.value) >= 0.01).map(x => ({ name: t(x.label), value: x.value })), { name: t('Gross profit now'), value: b.end, total: true }]
-  const rows: Row[] = [{ _id: 's', step: 'Gross profit, comparison period', value: b.start, note: `${cmp.from} – ${cmp.to}` }, ...b.steps.map(x => ({ _id: x.label, step: x.label, value: x.value, note: x.note })), { _id: 'e', step: 'Gross profit, this period', value: b.end, note: '' }]
+  const rows: Row[] = [{ _id: 's', step: 'Gross profit, comparison period', value: b.start, note: fmtRange(cmp.from, cmp.to) }, ...b.steps.map(x => ({ _id: x.label, step: x.label, value: x.value, note: x.note })), { _id: 'e', step: 'Gross profit, this period', value: b.end, note: '' }]
   const cols: Col[] = [{ key: 'step', label: 'Step' }, { key: 'value', label: 'Amount', type: 'aed' }, { key: 'note', label: 'What it means' }]
   useExport(ctx, 'Profit bridge', cols, rows, ['Method: items matched by SKU in both periods; volume at the earlier average margin per unit; mix, price and cost on matched items; unmatched items, returns and services shown separately'])
   return (
