@@ -2842,3 +2842,19 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
   .dt-rowcards .dt tbody td.empty-cell { flex: 1 1 100%; }
   .dt-rowcards .dt tbody td.empty-cell::before { content: none; }
 }
+
+/* UX review 11 Dec, problem 13: each row keeps its key action (Open) in view; the other actions still show on hover */
+.dt td.acts-cell:has(.row-key-act) { width: 40px; padding: 0 6px !important; text-align: end; }
+.dt .row-key-act { display: inline-grid; background: var(--card); opacity: .7; }
+.dt tbody tr:hover .row-key-act, .dt .row-key-act:focus-visible { opacity: 1; }
+.dt .row-key-act ~ .row-acts { inset-inline-end: 44px; }
+@media (max-width: 600px) { .dt-rowcards .dt td.acts-cell:has(.row-key-act) { width: auto; } .dt-rowcards .dt td.acts-cell { display: flex; gap: 2px; } }
+
+/* Columns chooser on lists */
+.col-chooser { position: relative; }
+.col-chooser > summary { list-style: none; }
+.col-chooser > summary::-webkit-details-marker { display: none; }
+.col-chooser-pop { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(15, 27, 45, .14); padding: 10px 12px; min-width: 230px; max-height: 60vh; overflow: auto; display: grid; gap: 4px; }
+.col-chooser-pop label { display: flex; align-items: center; gap: 8px; font-size: .92em; min-height: 30px; }
+.col-chooser-pop .muted { margin-inline-start: auto; font-size: .82em; }

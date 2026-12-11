@@ -150,9 +150,12 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
       {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r')}>{cell(c, r)}</td>)}
       {rowCards && <td className="card-more-cell"><button type="button" className="link small" aria-expanded={openCards.has(r._id)} data-testid="card-more"
         onClick={e => { e.stopPropagation(); toggleCard(r._id) }}>{openCards.has(r._id) ? t('Less') : t('More')}</button></td>}
-      {rowActions && <td className="acts-cell"><span className="row-acts">{rowActions.filter(a => !a.show || a.show(r)).map(a => (
-        <button key={a.label} type="button" className="row-act" title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
-      ))}</span></td>}
+      {rowActions && (() => {
+        // the first action (usually Open) stays in view on every row; the others show on hover or focus (UX review 11 Dec, problem 13)
+        const acts = rowActions.filter(a => !a.show || a.show(r))
+        const btn = (a: RowAction, key?: boolean) => <button key={a.label} type="button" className={cx('row-act', key && 'row-key-act')} title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
+        return <td className="acts-cell">{acts[0] && btn(acts[0], true)}{acts.length > 1 && <span className="row-acts">{acts.slice(1).map(a => btn(a))}</span>}</td>
+      })()}
     </tr>
   )
   return (

@@ -8,6 +8,7 @@ import { useApp } from '../../lib/store'
 import { ss } from '../../lib/tenants'
 import { t } from '../../lib/i18n'
 import { DataTable, type Col, type Row } from '../../components/DataTable'
+import { useListColumns } from '../../components/ColumnChooser'
 import { EmptyState, ScopeBadge } from '../../components/ui'
 import { useOnReportBar } from '../../lib/exportActions'
 import { useMisExport } from './exportMis'
@@ -266,6 +267,8 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
   const cols = useMemo(() => aggCols(label, cur.net, cur.gp, cmp ? prevRows : undefined), [label, cur.net, cur.gp, cmp, prevRows])
   const tableRows = useMemo(() => rows.map(toRow), [rows])
   useExport(ctx, `${ctx.view.name} — ${label}`, cols, tableRows)
+  // the detail table opens on its key columns; the rest are under Columns, and the export keeps every column (UX review 11 Dec, problem 13)
+  const lc = useListColumns(`mis-${ctx.view.id}`, cols, tableRows)
   const val = (a: Agg) => s.measure === 'gp' ? a.gp : s.measure === 'net' ? a.net : marginOf(a) ?? 0
   const sorted = [...rows].filter(a => s.measure !== 'margin' || marginOf(a) != null).sort((a, b) => val(b) - val(a))
   const shown = sorted.slice(0, 12)
@@ -303,8 +306,8 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
         <Observations items={gpObservations(rows, cur, prev, spec.label, ctx)} />
       </>}
       <section className="mis-table" data-testid="mis-table">
-        <div className="mis-table-head"><h2>{t('Detail')}: {t(label.toLowerCase())}</h2><p className="mis-question">{t('Click a row to see its invoice lines. Totals cover every row, not just this page.')}</p></div>
-        <DataTable tools cols={cols} rows={tableRows} onRowClick={open} caption={`${ctx.view.name} — ${label}`} empty={t('No sales match these filters.')} />
+        <div className="mis-table-head"><h2>{t('Detail')}: {t(label.toLowerCase())}</h2><p className="mis-question">{t('Click a row to see its invoice lines. Totals cover every row, not just this page.')}</p>{lc.chooser}</div>
+        <DataTable tools cols={lc.visibleCols} rows={tableRows} onRowClick={open} caption={`${ctx.view.name} — ${label}`} empty={t('No sales match these filters.')} />
       </section>
     </>
   )
@@ -334,12 +337,13 @@ function LineView({ ctx, rows: given, title }: { ctx: Ctx; rows?: ProfitLine[]; 
   const cols = useMemo(() => lineCols(ctx), []) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => ls.map(lineRow), [ls])
   useExport(ctx, title ?? ctx.view.name, cols, rows)
+  const lc = useListColumns('mis-lines', cols, rows)
   return (
     <>
       <GpMetrics cur={cur} prev={prev} cmp={!!prev} />
       <section className="mis-table" data-testid="mis-table">
-        <div className="mis-table-head"><h2>{t(title ?? 'Invoice lines')}</h2><p className="mis-question">{t('Click a document number to open the invoice. Returns show as negative lines under their credit note.')}</p></div>
-        <DataTable tools cols={cols} rows={rows} onRowClick={r => r.invoiceId && ctx.openDrawer({ kind: 'invoice', id: r.invoiceId })} caption={title ?? 'Invoice lines'} empty={t('No invoice lines match these filters.')} />
+        <div className="mis-table-head"><h2>{t(title ?? 'Invoice lines')}</h2><p className="mis-question">{t('Click a document number to open the invoice. Returns show as negative lines under their credit note.')}</p>{lc.chooser}</div>
+        <DataTable tools cols={lc.visibleCols} rows={rows} onRowClick={r => r.invoiceId && ctx.openDrawer({ kind: 'invoice', id: r.invoiceId })} caption={title ?? 'Invoice lines'} empty={t('No invoice lines match these filters.')} />
       </section>
     </>
   )

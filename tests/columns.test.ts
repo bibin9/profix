@@ -1,0 +1,23 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { emptyColumns, shownColumns } from '../src/lib/columns'
+
+// UX review 11 Dec, problem 13: empty columns start hidden, behind a Columns chooser
+const cols = [{ key: 'sku' }, { key: 'name' }, { key: 'hsCode' }, { key: 'minPrice', type: 'aed' }, { key: 'qty', type: 'qty' }, { key: 'barcode', defaultHidden: true }, { key: 'paid', type: 'aed', total: true }]
+const rows = [{ _id: '1', sku: 'A', name: 'Lamp', hsCode: '', minPrice: 0, qty: 0, barcode: '1', paid: 0 }, { _id: '2', sku: 'B', name: 'Cable', minPrice: 0, qty: 0, paid: 0 }]
+
+test('a drawn column with nothing in the row (flags) is not judged empty', () => {
+  assert.equal(emptyColumns([{ key: 'flags', render: () => null }], rows).size, 0)
+})
+test('a money total of 0 (Paid) still shows', () => {
+  assert.equal(emptyColumns(cols, rows.map(r => ({ ...r, paid: 0 }))).has('paid'), false)
+})
+test('a column blank in every row is empty; a money column of zeros is empty; a quantity of 0 is a value', () => {
+  assert.deepEqual([...emptyColumns(cols, rows)], ['hsCode', 'minPrice'])
+  assert.equal(emptyColumns(cols, []).size, 0)
+})
+test('by default the empty and hidden-by-default columns are left out; the user\'s choice wins; the first column stays', () => {
+  const empty = emptyColumns(cols, rows)
+  assert.deepEqual(shownColumns(cols, empty, null), ['sku', 'name', 'qty', 'paid'])
+  assert.deepEqual(shownColumns(cols, empty, ['hsCode', 'qty']), ['sku', 'hsCode', 'qty'])
+})

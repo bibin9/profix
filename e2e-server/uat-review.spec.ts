@@ -523,6 +523,43 @@ test('UX review 11 Dec, problem 12: on a phone an invoice is a compact row, More
   await shot(page, 'ux12-home-phone')
 })
 
+test('UX review 11 Dec, problem 13: empty columns start hidden behind Columns; Open stays on every row', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/inventory/items')
+  const cols = page.getByTestId('list-columns')
+  await expect(cols).toBeVisible()
+  // a column with nothing in any row is listed as empty and left off the table until it is ticked
+  await cols.locator('summary').click()
+  const emptyOnes = cols.locator('label', { hasText: 'empty' })
+  const n = await emptyOnes.count()
+  await shot(page, 'ux13-items-columns')
+  if (n) {
+    const name = (await emptyOnes.first().innerText()).replace(/empty$/, '').trim()
+    await expect(page.locator('.table-card thead th', { hasText: name })).toHaveCount(0)
+    await emptyOnes.first().locator('input').check()
+    await expect(page.locator('.table-card thead th', { hasText: name })).toHaveCount(1)
+    await cols.getByTestId('cols-reset').click()
+    await expect(page.locator('.table-card thead th', { hasText: name })).toHaveCount(0)
+  }
+  await cols.locator('summary').click()
+  // the row's Open button shows without hovering; Transfer still shows on hover
+  const row = page.locator('tbody tr', { has: page.getByRole('cell', { name: 'LED-12', exact: true }) }).first()
+  await page.mouse.move(0, 0)
+  await expect(row.getByRole('button', { name: 'Open LED-12' })).toBeVisible()
+  await row.hover()
+  await expect(row.getByRole('button', { name: 'Transfer LED-12' })).toBeVisible()
+  await shot(page, 'ux13-items-key-action')
+  // Profitability by item opens on its key columns; the rest are one tick away
+  await page.goto('/#/reports/profitability')
+  await page.getByTestId('mis-view-item').click()
+  const mc = page.getByTestId('mis-table').getByTestId('list-columns')
+  if (await mc.count()) {
+    expect(await page.getByTestId('mis-table').locator('thead th').count()).toBeLessThan(12)
+    await shot(page, 'ux13-profit-by-item')
+  }
+})
+
 test('F15: on a phone (390 wide) the invoice controls are 44px touch targets, the header is one line and lines are cards', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')

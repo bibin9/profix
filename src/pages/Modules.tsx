@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
+import { useListColumns } from '../components/ColumnChooser'
 import { t } from '../lib/i18n'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
@@ -68,6 +69,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   tabs?: { value: string; set: (v: string) => void; options: string[] }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
 }) {
   const g = useGridControls(rows, cols, { title, search })
+  const lc = useListColumns(g.id, cols, rows)
   return (
     <div>
       <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{sub}</span>}</>} actions={actions} />
@@ -77,8 +79,9 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {g.dateBox}
         <span className="chips-count">{g.count} {t('records')}</span>
         <DensityToggle />
+        {lc.chooser}
       </div>
-      <div className="card table-card"><DataTable cols={cols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={empty}
+      <div className="card table-card"><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={empty}
         rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
     </div>
   )
