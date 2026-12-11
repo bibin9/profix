@@ -13,3 +13,28 @@ export function transferValue(t: Pick<Transfer, 'id' | 'dispatch' | 'value'>, mo
   const sum = (kind: Movement['kind']) => round2(movements.filter(m => m.docId === t.id && m.kind === kind).reduce((s, m) => s + round2(Math.abs(m.qty) * (m.unitCost ?? 0)), 0))
   return { sent: sum('TRANSFER_OUT'), received: sum('TRANSFER_IN') }
 }
+
+/** The one name every screen gives the shared gross profit (Home, Executive MIS, Profitability & Margins). */
+export const GP_LABEL = 'Gross profit on costed sales'
+
+export interface GpBridge {
+  /** Sales less cost of goods sold, as the ledger has them. */
+  ledgerSales: number; ledgerCost: number; ledgerGp: number
+  /** Sales whose goods have not left stock yet: the ledger counts them in full, gross profit on costed sales leaves them out. */
+  notCosted: number
+  /** Everything else between the two: ledger postings that are not invoice lines (stock adjustments, price differences,
+   *  returns posted on their own, other sales accounts). Zero when the two agree once the uncosted sales are taken out. */
+  other: number
+  /** Gross profit on costed sales: net sales of invoice lines with a posted cost, less that cost. */
+  costedGp: number
+}
+/**
+ * Why the ledger's gross profit and gross profit on costed sales differ: ledger gross profit, less the sales not costed yet,
+ * less (or plus) the other ledger items, equals gross profit on costed sales. Each step is rounded to the fils, and the
+ * steps always add up, so the panel never shows a bridge that does not reconcile.
+ */
+export function grossProfitBridge(ledger: { revenue: number; cost: number }, costed: { gp: number; uncostedNet: number }): GpBridge {
+  const ledgerSales = round2(ledger.revenue), ledgerCost = round2(ledger.cost), ledgerGp = round2(ledgerSales - ledgerCost)
+  const notCosted = round2(costed.uncostedNet), costedGp = round2(costed.gp)
+  return { ledgerSales, ledgerCost, ledgerGp, notCosted, other: round2(ledgerGp - notCosted - costedGp), costedGp }
+}

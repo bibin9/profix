@@ -1,6 +1,15 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  "Gross profit on costed sales": "إجمالي الربح على المبيعات ذات التكلفة",
+  "gross profit on costed sales": "إجمالي الربح على المبيعات ذات التكلفة",
+  "Gross profit on costed sales and margin": "إجمالي الربح على المبيعات ذات التكلفة والهامش",
+  "Gross margin on costed sales": "هامش الربح الإجمالي على المبيعات ذات التكلفة",
+  "Why do these differ?": "لماذا يختلف هذان الرقمان؟",
+  "Net sales in the ledger": "صافي المبيعات في دفتر الأستاذ",
+  "Less cost of goods sold in the ledger": "ناقص تكلفة البضاعة المباعة في دفتر الأستاذ",
+  "Less sales not costed yet (goods not issued from stock)": "ناقص مبيعات لم تُحتسب تكلفتها بعد (بضاعة لم تُصرف من المخزون)",
+  "Less other ledger items that are not invoice lines (stock adjustments, price differences, returns)": "ناقص قيود أخرى في دفتر الأستاذ ليست بنود فواتير (تسويات المخزون، فروق الأسعار، المرتجعات)",
   "Value sent": "القيمة المُرسلة",
   "Value received": "القيمة المستلمة",
   "Received so far": "المستلم حتى الآن",

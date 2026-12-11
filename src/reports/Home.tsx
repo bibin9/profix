@@ -219,7 +219,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   if (sales) {
     const c = sales.cur
     cards.push({ key: 'sales', label: 'Net sales', value: fmtAEDShort(c.net), basis: periodBasis, icon: <Banknote size={18} />, tone: 'blue',
-      sub: `${c.invoices} ${tr(c.invoices === 1 ? 'invoice' : 'invoices')} · ${c.margin != null ? `${tr('gross profit')} ${fmtAEDShort(c.gp)} (${marginMeaningful(c.margin) ? `${(c.margin * 100).toFixed(1)}% ${tr('margin')}` : tr('margin not meaningful: sales are very small')})` : c.net ? tr('gross profit not available: no posted cost yet') : tr('no sales')}${c.uncostedNet && c.margin != null ? ` · ${fmtAEDShort(c.uncostedNet)} ${tr('not costed')}` : ''}`,
+      sub: `${c.invoices} ${tr(c.invoices === 1 ? 'invoice' : 'invoices')} · ${c.margin != null ? `${tr('gross profit on costed sales')} ${fmtAEDShort(c.gp)} (${marginMeaningful(c.margin) ? `${(c.margin * 100).toFixed(1)}% ${tr('margin')}` : tr('margin not meaningful: sales are very small')})` : c.net ? tr('gross profit not available: no posted cost yet') : tr('no sales')}${c.uncostedNet && c.margin != null ? ` · ${fmtAEDShort(c.uncostedNet)} ${tr('not costed')}` : ''}`,
       delta: sales.change != null ? <Delta value={sales.change} label={tr('vs previous period')} /> : <span className="hk-nocmp">{tr('No sales in the previous period to compare')}</span>, spark: sales.spark,
       onClick: opens('reports', 'profitability') && (can('sales', 'view') || seeFin) ? () => openMisView('trend', { p: { from: range.from, to: range.to, preset: range.id === '30d' ? 'custom' : range.id, compare: 'previous' }, where: [] }) : opens('reports', 'sales-margin') ? () => goReport('sales-margin', { from: range.from, to: range.to }) : undefined })
   }

@@ -21,7 +21,8 @@ import { AR_BUCKETS, arBucket } from '../defs'
 import { addDays, currencyCode, daysBetween, fmtDate, fmtRange, round2, today } from '../../lib/util'
 import { comparePeriod, filterLines, groupBy, marginOf, shareOf, monthsBetween, pointsChange, changeOf, presets, profitLines, total } from './profit'
 import { openMisView } from './catalog'
-import { ActiveFilters, ChartPanel, Definitions, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, type Obs, type PeriodState } from './ui'
+import { GP_LABEL } from '../../lib/moneyfigures'
+import { ActiveFilters, ChartPanel, Definitions, GpWhyDiffer, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, type Obs, type PeriodState } from './ui'
 import { MEASURE, marginText, money, moneyShort, pct, pp } from './fmt'
 import { RxPie } from '../rx/RxPie'
 import { pieSlices } from '../rx/pieSlices'
@@ -40,7 +41,7 @@ const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); retu
 const DEFS: [string, string][] = [
   ['Net sales', 'Sales (revenue) accounts in the general ledger for the period, after discounts and returns, excluding VAT.'],
   ['Cost of goods sold', 'Cost-of-sales accounts in the ledger: the cost posted when goods left stock, with stock adjustments and price differences.'],
-  ['Gross profit and margin', 'Net sales of invoice lines with a posted cost, less that cost: the same figure as Home and Profitability & Margins. Margin = gross profit ÷ those net sales; changes are in percentage points (pp). Sales whose goods have not left stock yet have no cost, so they are left out and shown under the card.'],
+  ['Gross profit on costed sales and margin', 'Net sales of invoice lines with a posted cost, less that cost: the same figure as Home and Profitability & Margins. Margin = gross profit ÷ those net sales; changes are in percentage points (pp). Sales whose goods have not left stock yet have no cost, so they are left out and shown under the card.'],
   ['Gross profit (ledger)', 'Sales accounts less cost-of-sales accounts in the general ledger. It counts sales that have no cost posted yet in full, so it can be higher than gross profit; operating and net profit start from it.'],
   ['Operating expenses', 'Expense accounts that are not cost of sales.'],
   ['Operating profit', 'Gross profit less operating expenses.'],
@@ -156,8 +157,8 @@ export function ExecutiveMis() {
     { _id: 'cogs', section: 'Period', name: 'Cost of goods sold', amount: P(pl.cost), prev: Q(prev?.cost) },
     { _id: 'gp', section: 'Period', name: 'Gross profit (ledger)', amount: P(pl.gross), prev: Q(prev?.gross) },
     { _id: 'gm', section: 'Period', name: 'Gross margin (ledger)', amount: posted ? gm : null, prev: Q(prevGm), isPct: true },
-    { _id: 'gp-lines', section: 'Period', name: 'Gross profit (costed invoice lines)', amount: hasLines ? lineTotal.gp : null, prev: prevHasLines ? prevLineTotal!.gp : undefined },
-    { _id: 'gm-lines', section: 'Period', name: 'Gross margin (costed invoice lines)', amount: hasLines ? lineGm : null, prev: prevHasLines ? prevLineGm : undefined, isPct: true },
+    { _id: 'gp-lines', section: 'Period', name: GP_LABEL, amount: hasLines ? lineTotal.gp : null, prev: prevHasLines ? prevLineTotal!.gp : undefined },
+    { _id: 'gm-lines', section: 'Period', name: 'Gross margin on costed sales', amount: hasLines ? lineGm : null, prev: prevHasLines ? prevLineGm : undefined, isPct: true },
     { _id: 'uncosted', section: 'Period', name: 'Sales not costed yet', amount: lineTotal.uncostedNet },
     { _id: 'opex', section: 'Period', name: 'Operating expenses', amount: P(pl.op), prev: Q(prev?.op) },
     { _id: 'op', section: 'Period', name: 'Operating profit', amount: P(opProfit), prev: Q(prevOp) },
@@ -236,7 +237,7 @@ export function ExecutiveMis() {
       <div className="mis-metrics" data-testid="exec-period">
         <Metric label="Net sales" value={P(pl.revenue)} prev={Q(prev?.revenue)} tone="blue" icon={<ShoppingCart size={15} />} tip="Sales accounts in the ledger, after discounts and returns, excluding VAT." missing="No postings in the period." testid="exec-net-sales" rich />
         <Metric label="Cost of goods sold" value={P(pl.cost)} prev={Q(prev?.cost)} fav="down" tone="violet" missing="No postings in the period." testid="exec-cogs" rich />
-        <Metric label="Gross profit" value={hasLines ? lineTotal.gp : null} prev={prevHasLines ? prevLineTotal!.gp : undefined} tone="teal" icon={<TrendingUp size={15} />} missing="No invoiced sales in the period."
+        <Metric label={GP_LABEL} value={hasLines ? lineTotal.gp : null} prev={prevHasLines ? prevLineTotal!.gp : undefined} tone="teal" icon={<TrendingUp size={15} />} missing="No invoiced sales in the period."
           tip="Net sales of invoice lines with a posted cost, less that cost. The same figure as Home and Profitability & Margins."
           note={hasLines && lineTotal.uncostedNet > 0.005 ? <span data-testid="exec-gp-reconcile">{money(lineTotal.uncostedNet)} {t('of sales has no cost yet and is left out')}. {t('The ledger figure further down')} ({money(pl.gross)}) {t('counts those sales in full.')}</span> : undefined} testid="exec-gp" rich />
         <Metric label="Gross margin" kind="pct" value={hasLines ? lineGm : null} prev={prevHasLines ? prevLineGm : undefined} tone="teal" tip="Gross profit ÷ net sales of costed invoice lines." missing={hasLines ? 'No costed sales, so a margin cannot be worked out.' : 'No invoiced sales in the period.'} testid="exec-gm" />
@@ -245,6 +246,7 @@ export function ExecutiveMis() {
         <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <span data-testid="exec-net-margin">{t('Net margin')} {marginText(pl.net / pl.revenue)}</span> : undefined} testid="exec-net" rich />
         {target && <Metric label="Sales target achieved" kind="pct" value={target.achieved / target.amount} tone="blue" tip="Net sales of salespeople with a target ÷ their targets for these months." note={<>{money(target.achieved)} {t('of')} {money(target.amount)}</>} onClick={() => openMisView('targets', { p: { ...p } })} testid="exec-target" />}
       </div>
+      {posted && hasLines && <GpWhyDiffer ledger={pl} costed={lineTotal} testid="exec-gp-why" />}
 
       <h2 className="mis-section">{t('Position on')} {fmtDate(asOf)}</h2>
       <div className="mis-metrics" data-testid="exec-balances">
