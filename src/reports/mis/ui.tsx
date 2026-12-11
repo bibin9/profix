@@ -6,6 +6,7 @@ import { cx, fmtDate, fmtRange, fmtQty } from '../../lib/util'
 import { t } from '../../lib/i18n'
 import { presets, type CompareMode } from './profit'
 import { marginMeaningful, meaningOf, money, moneyShort, pct, pp } from './fmt'
+import { grossProfitBridge, GP_LABEL } from '../../lib/moneyfigures'
 import './mis.css'
 
 /* ---------- page frame ---------- */
@@ -186,3 +187,28 @@ export function Notice({ tone = 'info', children, testid }: { tone?: 'info' | 'w
   return <div className={cx('mis-notice', tone)} role={tone === 'warn' ? 'status' : undefined} data-testid={testid}>{tone === 'warn' ? <AlertTriangle size={15} aria-hidden /> : <Info size={15} aria-hidden />}<div>{children}</div></div>
 }
 
+
+/* ---------- why the ledger's gross profit and gross profit on costed sales differ ---------- */
+/**
+ * One line under a gross-profit card when the ledger shows a different figure, opening to the steps between the two
+ * (UAT review 11 Dec): ledger gross profit, less sales not costed yet, less other ledger items, equals gross profit on
+ * costed sales. Nothing is shown when the two agree.
+ */
+export function GpWhyDiffer({ ledger, costed, testid = 'gp-why-differ' }: { ledger: { revenue: number; cost: number }; costed: { gp: number; uncostedNet: number }; testid?: string }) {
+  const b = grossProfitBridge(ledger, costed)
+  if (Math.abs(b.ledgerGp - b.costedGp) < 0.005) return null
+  const row = (label: string, v: number, strong = false, id?: string) => <tr className={cx(strong && 'total')} data-testid={id ? `${testid}-${id}` : undefined}><td>{t(label)}</td><td className="num">{strong ? <b>{money(v)}</b> : money(v)}</td></tr>
+  return (
+    <details className="mis-defs mis-why" data-testid={testid}>
+      <summary><Info size={14} aria-hidden /> {t('Why do these differ?')} <span className="muted">{t('Gross profit (ledger)')} {money(b.ledgerGp)} · {t(GP_LABEL)} {money(b.costedGp)}</span></summary>
+      <table className="mis-why-table"><tbody>
+        {row('Net sales in the ledger', b.ledgerSales)}
+        {row('Less cost of goods sold in the ledger', -b.ledgerCost)}
+        {row('Gross profit (ledger)', b.ledgerGp, true, 'ledger')}
+        {b.notCosted > 0.005 || b.notCosted < -0.005 ? row('Less sales not costed yet (goods not issued from stock)', -b.notCosted, false, 'not-costed') : null}
+        {Math.abs(b.other) >= 0.005 ? row('Less other ledger items that are not invoice lines (stock adjustments, price differences, returns)', -b.other, false, 'other') : null}
+        {row(GP_LABEL, b.costedGp, true, 'costed')}
+      </tbody></table>
+    </details>
+  )
+}
