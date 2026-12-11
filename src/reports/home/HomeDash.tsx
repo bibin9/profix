@@ -211,7 +211,8 @@ function SalesBreakW(p: WP) {
   const source = b.dim === 'customer' ? (s: Slice) => openDrawer({ kind: 'party', type: 'customers', id: s.key }) : b.dim === 'item' ? (s: Slice) => openDrawer({ kind: 'item', sku: s.key }) : undefined
   const go = () => openMisView(b.mis, { p: misPeriod(p.range, p.sel), where: misWhere(p.sel?.dim === b.dim ? null : p.sel) })
   const single = b.dim === 'branch' && r.rows.length === 1 && p.scope.branch !== 'all'
-  const meta = `${mLabel}, ${currencyCode()} ${tr('excl. VAT')} · ${tr(p.range.label)}`
+  // branch figures are by selling branch; VAT 201 box 1 adds up every branch in an emirate, so say which this is (UAT 11 Dec)
+  const meta = `${mLabel}, ${currencyCode()} ${tr('excl. VAT')} · ${tr(p.range.label)}${b.dim === 'branch' ? ` · ${tr('by selling branch, less credit notes')}` : ''}`
   const tipFor = (s: Slice) => <TipBox title={s.name} rows={[
     { label: mLabel, value: money(s.value), tone: color }, ...(s.share != null ? [{ label: tr('Share of total'), value: pct(s.share) }] : []),
     ...(measure === 'net' && s.margin != null ? [{ label: tr('Gross margin'), value: pct(s.margin) }] : []),

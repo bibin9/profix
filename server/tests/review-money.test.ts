@@ -100,3 +100,19 @@ test('1: within one branch a receipt is still one journal (Dr Inventory, Cr Good
   assert.equal(new Set(rec.map(l => l.docNo)).size, 1)
   assert.deepEqual(rec.map(l => l.account).sort(), ['1300', '1350'])
 })
+
+test('3: VAT box 1 is by emirate and names what each branch in it sold, so it can be matched to Home\'s branch sales', async () => {
+  // a second branch in Dubai (Jebel Ali): its sales belong in box 1b Dubai, but are not the Dubai branch's sales on Home
+  assert.equal((await send('POST', '/api/branches', { code: 'JAF', name: 'Jafza Branch', city: 'Jebel Ali' }, OWN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/warehouses', { code: 'JAF', name: 'Jafza Store', branchId: 'BR-JAF' }, OWN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-JAF', reason: 'opening', lines: [{ sku: 'LED-12', qty: '2', unitCost: '5' }] }, OWN)).statusCode, 200)
+  const inv = await send('POST', '/api/sales-invoices', { customerId: 'c3', wh: 'WH-JAF', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '13' }] }, OWN)
+  assert.equal(inv.statusCode, 200, inv.body)
+  const today = new Date().toISOString().slice(0, 10)
+  const v = (await get(`/api/reports/vat-return?from=${today.slice(0, 8)}01&to=${today}`, FIN)).json() as { box1: { emirate: string; amount: string; branches: Row[] }[] }
+  const du = v.box1.find(x => x.emirate === 'DU')!
+  assert.ok(du.branches.some(b => b.id === 'BR-JAF' && b.amount === '13.00' && b.name === 'Jafza Branch'), JSON.stringify(du))
+  // the branches add up to the box, to the fils
+  assert.equal(du.branches.reduce((s, b) => s + fils(b.amount!), 0), fils(du.amount))
+  for (const e of v.box1) assert.equal(e.branches.reduce((s, b) => s + fils(b.amount!), 0), fils(e.amount), e.emirate)
+})

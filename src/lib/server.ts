@@ -1177,7 +1177,7 @@ export const intercoChargeOnServer = (b: { toCompanyId: string; date?: string; m
 export const intercoNetOnServer = (b: { companyId: string; date?: string; amount?: string }) => api<{ docNo: string; amount: string; message: string }>('POST', '/interco/net', b)
 
 /** The VAT 201 return from the server's posted invoices, credit notes and bills, with the ledger check. */
-export interface SVatReturn { box1: { emirate: string; name: string; amount: string; vat: string }[]; box3: { amount: string; vat: string }; box4: { amount: string }; box5: { amount: string }; box6: { amount: string; vat: string }
+export interface SVatReturn { box1: { emirate: string; name: string; amount: string; vat: string; branches?: { id: string; name: string; amount: string; vat: string }[] }[]; box3: { amount: string; vat: string }; box4: { amount: string }; box5: { amount: string }; box6: { amount: string; vat: string }
   box8: { amount: string; vat: string }; box9: { amount: string; vat: string }; box10: { amount: string; vat: string }; box11: { amount: string; vat: string }; box14: string; ledger: { agrees: boolean }; warnings: string[] }
 export const vatReturnOnServer = (from: string, to: string) => api<SVatReturn>('GET', `/reports/vat-return?from=${from}&to=${to}`)
 
