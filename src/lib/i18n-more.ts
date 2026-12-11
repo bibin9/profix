@@ -2,6 +2,8 @@
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
   'Company settings': 'إعدادات الشركة',
+  'Net (before VAT)': 'الصافي (قبل الضريبة)',
+  'Total incl. VAT': 'الإجمالي شامل الضريبة',
   'Search anything: items, customers, suppliers, invoices, orders, bills, payments…': 'ابحث عن أي شيء: الأصناف، العملاء، الموردين، الفواتير، الأوامر، فواتير الموردين، الدفعات…',
   'Search items, barcodes, customers, orders…': 'ابحث عن الأصناف، الباركود، العملاء، الأوامر…',
   '% of revenue': '% من الإيرادات',
