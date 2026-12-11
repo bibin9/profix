@@ -54,6 +54,7 @@ test('sales role: a direct invoice says the goods are still in the warehouse; no
   // finance sees the payment form on the unpaid invoice
   await signIn(page, 'arjun')
   await openInvoice(page, no)
+  await page.getByTestId('inv-receive').click() // the payment form opens from the one Receive payment button
   await expect(page.getByTestId('inv-pay')).toBeVisible()
   await expect(page.getByTestId('inv-pay-save')).toBeVisible()
 })

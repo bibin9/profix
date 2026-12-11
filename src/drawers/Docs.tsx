@@ -908,6 +908,9 @@ export function InvoiceView({ id }: { id: string }) {
   // server mode (9 Dec): the invoice's own delivery notes and the customer's delivery receipts, read fresh from the server
   const detail = useInvoiceDetail(server && inv?.soId ? id : null)
   const [drcOpen, setDrcOpen] = useState(false)
+  // UAT check 11 Dec: the payment form opens from the one Receive payment button, so the step shows once
+  const [payOpen, setPayOpen] = useState(false)
+  useEffect(() => { if (!payOpen) return; const el = document.getElementById(`inv-pay-${id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true }) }, [payOpen, id])
   if (!inv) return <Drawer title="Invoice not found"><p>This invoice no longer exists.</p></Drawer>
   const bal = invoiceBalance(inv)
   const late = Math.max(0, Math.round((Date.parse(today()) - Date.parse(inv.dueDate)) / 86400000))
@@ -926,7 +929,7 @@ export function InvoiceView({ id }: { id: string }) {
   const paidStep = { label: 'Paid', doc: noCharge ? 'No charge' : bal < 0 ? `${fmtAED(-bal)} to refund` : bal <= 0 ? 'Settled' : `${fmtAED(bal)} open · due ${fmtDate(inv.dueDate)}`, done: bal <= 0, testid: 'journey-paid' }
   // UX review 11 Dec, problem 7: Receive payment sits in the footer with the other next steps and takes you to the payment form
   const canPay = bal > 0 && !inv.fx && (!server || can('finance', 'post'))
-  const toPay = () => { const el = document.getElementById(`inv-pay-${inv.id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true }) }
+  const toPay = () => setPayOpen(true)
   const print = () => printDocument(idx.data, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: inv.serviceLines ? inv.serviceLines.map(l => ({ sku: l.description, qty: l.qty, price: l.price })) : lines.map(l => ({ ...l, uom: so?.lines.find(x => x.sku === l.sku)?.uom, mix: so?.lines.find(x => x.sku === l.sku)?.mix })), meta: [...(inv.fx ? [[`Total in ${inv.fx.currency}`, `${fmtFx(Math.round(inv.total / inv.fx.rate * 100) / 100, inv.fx.currency)} at ${inv.fx.rate}`] as [string, string]] : []), ['Due date', fmtDate(inv.dueDate)], ['Sales order', so?.no ?? ''], ['Delivery note', inv.deliveryNo ?? so?.delivery?.no ?? ''], ['Supply from', idx.branches.get(inv.branchId)?.name ?? ''], ...(inv.salesmanId ? [['Salesman', salesmanName(idx.data, inv.salesmanId)] as [string, string]] : [])], note: `Payment terms: ${idx.customers.get(inv.customerId)?.creditDays ?? 30} days. Please quote ${inv.no} with your payment.${inv.zeroRated ? ' Zero-rated export: goods exported outside the UAE.' : ''}`, rate: inv.zeroRated ? 0 : undefined })
   return (
     <Drawer wide nav={nav} del={inv.opening ? undefined : { type: 'sales_invoice', id: inv.id,
@@ -950,7 +953,7 @@ export function InvoiceView({ id }: { id: string }) {
         {inv.saleType === 'cash' && <AsideBlock title="Sale type"><span data-testid="inv-sale-type-view"><b>Cash sale</b>, due {fmtDate(inv.dueDate)}</span><p className="muted small">Followed up on Sales › Cash Sales Collection until the money is in.</p></AsideBlock>}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · {idx.branches.get(inv.branchId)?.name}{inv.salesmanId ? ` · ${salesmanName(idx.data, inv.salesmanId)}` : ''}</>}
       footer={<Actions>
         {waiting && <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} onClick={sendDn} data-testid="inv-deliver">Create delivery note</Btn>}
-        {canPay && <Btn perm={['finance', 'post']} variant={waiting ? undefined : 'primary'} icon={<Banknote size={16} />} onClick={toPay} data-testid="inv-receive">Receive payment</Btn>}
+        {canPay && !payOpen && <Btn perm={['finance', 'post']} variant={waiting ? undefined : 'primary'} icon={<Banknote size={16} />} onClick={toPay} data-testid="inv-receive">Receive payment</Btn>}
         {detail?.actions.includes('delivery_receipt') && !drcOpen && <Btn variant={waiting || canPay ? undefined : 'primary'} icon={<PackageCheck size={16} />} onClick={() => setDrcOpen(true)} data-testid="inv-drc">Record delivery receipt</Btn>}
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="inv-print">Print tax invoice</Btn>
         {!inv.opening && <WhatsAppButton perm={['sales', 'view']} testid="inv-wa" draft={() => draftForInvoice(idx.data, inv.id)} />}
@@ -993,10 +996,10 @@ export function InvoiceView({ id }: { id: string }) {
       {inv.soId && <p><button className="link" onClick={() => openDrawer({ kind: 'so', id: inv.soId! })}>Open source sales order</button></p>}
       <ForeignPanel kind="invoice" id={inv.id} />
       <ApplyAdvancePanel kind="invoice" id={inv.id} partyId={inv.customerId} bal={bal} />
-      {canPay && <div id={`inv-pay-${inv.id}`}><Section title="Record customer payment">
-        {server ? <InvoicePayOnServer inv={inv} bal={bal} />
+      {canPay && payOpen && <div id={`inv-pay-${inv.id}`}><Section title="Record customer payment" actions={<Btn size="sm" variant="ghost" onClick={() => { setPayOpen(false); setAmt('') }} data-testid="inv-pay-cancel">Cancel</Btn>}>
+        {server ? <InvoicePayOnServer inv={inv} bal={bal} onDone={() => setPayOpen(false)} />
           : <div className="inline-form pay-form"><input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" />
-          <Btn perm={['finance', 'post']} variant="primary" onClick={() => { if (act(d => recordPayment(d, inv.id, Number(amt || bal)), 'Payment recorded. Receivables aging updated.')) setAmt('') }}>Record payment</Btn></div>}
+          <Btn perm={['finance', 'post']} variant="primary" onClick={() => { if (act(d => recordPayment(d, inv.id, Number(amt || bal)), 'Payment recorded. Receivables aging updated.')) { setAmt(''); setPayOpen(false) } }}>Record payment</Btn></div>}
       </Section></div>}
       {bal < 0 && <Section title="Refund the customer">
         <p className="small muted">The customer paid more than they now owe after the credit note. Pay it back, or keep it against their next invoice.</p>
@@ -1121,7 +1124,7 @@ function PriceHistoryLink({ sku, customerId }: { sku: string; customerId?: strin
 
 /** On the server: the customer's payment against this invoice, from the invoice itself, into the bank or cash account
  *  chosen. It is a customer receipt like one from Finance › Customer Receipts, allocated to this invoice (UAT review F08). */
-function InvoicePayOnServer({ inv, bal }: { inv: import('../lib/types').Invoice; bal: number }) {
+function InvoicePayOnServer({ inv, bal, onDone }: { inv: import('../lib/types').Invoice; bal: number; onDone?: () => void }) {
   const { idx, serverAct, busy } = useApp()
   const banks = idx.data.accounts.filter(a => a.bank)
   const [bank, setBank] = useState(banks[0]?.code ?? '')
@@ -1129,7 +1132,7 @@ function InvoicePayOnServer({ inv, bal }: { inv: import('../lib/types').Invoice;
   const [ref, setRef] = useState('')
   const amount = round2(Number(amt || bal))
   const pay = () => void serverAct(() => receiptOnServer({ customerId: inv.customerId, date: today(), bankAccount: bank, amount, reference: ref.trim(), allocations: [{ invoiceId: inv.id, amount: Math.min(amount, bal) }] }),
-    r => `Receipt ${r.docNo} of ${fmtAED(amount)} recorded against ${inv.no}.${amount > bal + 0.005 ? ` ${fmtAED(round2(amount - bal))} is kept on the customer's account as an advance.` : ''}`).then(r => { if (r) { setAmt(''); setRef('') } })
+    r => `Receipt ${r.docNo} of ${fmtAED(amount)} recorded against ${inv.no}.${amount > bal + 0.005 ? ` ${fmtAED(round2(amount - bal))} is kept on the customer's account as an advance.` : ''}`).then(r => { if (r) { setAmt(''); setRef(''); onDone?.() } })
   return <div className="inline-form pay-form" data-testid="inv-pay">
     <MasterSelect kind="bank" newOnServer noOpen value={bank} onChange={setBank} aria-label="Received into" testid="inv-pay-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
     <input type="number" min={0} step={0.01} value={amt} placeholder={bal.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Payment amount" data-testid="inv-pay-amount" />

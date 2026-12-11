@@ -140,6 +140,7 @@ test('finance: Arjun opens the unpaid cash sale from the report, takes the payme
   await expect(page.getByTestId('cc-show')).toHaveValue('overdue')
   await page.getByTestId(`cc-status-${ids.unpaid.docNo}`).click()
   await expect(page.getByTestId('inv-sale-type-view')).toContainText('Cash sale')
+  await page.getByTestId('inv-receive').click() // the payment form opens from the one Receive payment button
   await expect(page.getByTestId('inv-pay')).toBeVisible()
   await page.getByTestId('inv-pay-amount').fill(String(ids.unpaid.total))
   await shot(page, '525-finance-collects-from-invoice')

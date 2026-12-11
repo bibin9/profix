@@ -41,6 +41,7 @@ test('Cash Sales Collection: a cash invoice is due today, shows as not collected
   await expect(page.getByTestId('cc-allowed-days')).toHaveText('3 days')
   // record the payment from the invoice: it turns Collected on time (paid the same day)
   await page.getByTestId(`cc-status-${no}`).click()
+  await page.getByTestId('inv-receive').click() // the payment form opens from the one Receive payment button
   await page.getByRole('button', { name: 'Record payment' }).click()
   await expect(page.getByRole('button', { name: 'Record payment' })).toHaveCount(0) // paid: the step is done
   for (let k = 0; k < 4 && await page.getByRole('dialog').count(); k++) await page.keyboard.press('Escape')
