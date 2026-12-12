@@ -19,7 +19,10 @@ import './styles.css'
 import App from './App'
 import { SelectSearch } from './components/SelectSearch'
 import { installNumberInputs } from './lib/numberInputs'
+import { installStaleBuildReload } from './lib/staleBuild'
+import { AppErrorBoundary } from './components/AppErrorBoundary'
 
 installNumberInputs()
+installStaleBuildReload()
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /><SelectSearch /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><SelectSearch /></StrictMode>)

@@ -2924,4 +2924,5 @@ export const MORE_AR: Record<string, string> = {
   'Last activity: {date} {doc}': 'آخر نشاط: {date} {doc}',
   'All brands': 'كل العلامات التجارية',
   'No brand': 'بدون علامة تجارية',
+  'New purchase order': 'أمر شراء جديد',
 }
