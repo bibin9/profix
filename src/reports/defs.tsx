@@ -7,8 +7,9 @@ import { onOrderQty, openPOLines } from '../lib/onorder'
 import { avgCostAsOf, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, suggestQty, transitLines, whInScope, type Index } from '../lib/engine'
 import type { DrawerSpec } from '../lib/store'
 import type { Col, Row } from '../components/DataTable'
-import { addDays, daysBetween, fmtQty, round2 } from '../lib/util'
+import { addDays, daysBetween, fmtAED, fmtQty, round2 } from '../lib/util'
 import { backOrderedByLocation } from '../lib/backorders'
+import { profitLines, type ProfitLine } from './mis/profit'
 
 export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
@@ -305,6 +306,16 @@ const stockAging: ReportDef = {
 }
 
 /* ---------- Sales & Gross Margin ---------- */
+/* On the server books a sale is the tax invoice (a direct invoice has no sales order) and its cost is what its delivery
+   took out of stock, the same facts Home and Profitability use. The demo books keep reading their sales order deliveries.
+   Before 12 Dec the report read only sales order deliveries, so on the server it showed no rows at all (ninth pass, R1). */
+const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1'
+let invoiceBasis = ON_SERVER
+/** Tests: build the report the way the server books do (true) or the demo books (false). */
+export const setMarginInvoiceBasis = (on: boolean) => { invoiceBasis = on }
+const factCache = new WeakMap<Index, ProfitLine[]>()
+const factsOf = (idx: Index) => { let f = factCache.get(idx); if (!f) { f = profitLines(idx); factCache.set(idx, f) } return f }
+const NOT_COSTED = 'Not costed yet: goods not issued'
 const salesMargin: ReportDef = {
   id: 'sales-margin', title: 'Sales & Gross Margin', short: 'Sales & Margin',
   description: 'Delivered sales lines in the date range with revenue, cost of goods sold and gross margin.',
@@ -312,42 +323,65 @@ const salesMargin: ReportDef = {
   filters: ['range', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku', 'customer'],
   build: ({ idx, f, open }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
-    const costByRef = new Map<string, number>()
-    for (const m of idx.sorted) if (m.kind === 'ISSUE') costByRef.set(m.refNo + '|' + m.sku, idx.movCost.get(m.id) ?? 0)
     const rows: Row[] = []
-    for (const so of idx.data.salesOrders) {
-      if (!whs.has(so.wh)) continue
-      if (f.customer !== 'all' && so.customerId !== f.customer) continue
-      for (const l of deliveredLines(so)) {
-        if (l.date < f.from || l.date > f.to) continue
+    if (invoiceBasis) {
+      const whName = f.warehouse && f.warehouse !== 'all' ? idx.whs.get(f.warehouse)?.name : undefined
+      for (const l of factsOf(idx)) {
+        if (l.date < f.from || l.date > f.to || !l.sku) continue
+        if (f.branch && f.branch !== 'all' && l.branchId !== f.branch) continue
+        if (whName && l.warehouse !== whName) continue
+        if (f.customer !== 'all' && l.customerId !== f.customer) continue
         const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
-        const revenue = round2(l.qty * l.price); const cogs = round2(l.qty * (costByRef.get(l.no + '|' + l.sku) ?? 0))
-        rows.push({ _id: so.id + l.no + l.sku, _uom: it!.uom, _so: so.id, date: l.date, so: so.no, customer: idx.customers.get(so.customerId)?.name, branch: idx.branches.get(idx.whs.get(so.wh)!.branchId)?.name, warehouse: idx.whs.get(so.wh)!.name,
-          sku: l.sku, name: it!.name, category: it!.category, brand: brandOf(it), qty: l.qty, price: l.price, revenue, cogs, margin: round2(revenue - cogs), pct: revenue ? (revenue - cogs) / revenue : 0 })
+        const costed = l.cost != null
+        rows.push({ _id: l.id, _uom: it!.uom, _inv: l.invoiceId, _srn: l.kind === 'return' ? (idx.data.salesReturns ?? []).find(r => r.creditNoteNo === l.doc)?.id : undefined,
+          date: l.date, so: l.doc, customer: l.customer, branch: l.branch, warehouse: l.warehouse === 'Not set' ? '' : l.warehouse,
+          sku: l.sku, name: it!.name, category: it!.category, brand: brandOf(it), qty: l.qty, price: l.qty ? round2(l.net / l.qty) : 0,
+          revenue: l.net, cogs: costed ? l.cost : null, margin: costed ? l.gp : null, pct: costed && l.net ? l.gp! / l.net : null })
+      }
+    } else {
+      const costByRef = new Map<string, number>()
+      for (const m of idx.sorted) if (m.kind === 'ISSUE') costByRef.set(m.refNo + '|' + m.sku, idx.movCost.get(m.id) ?? 0)
+      for (const so of idx.data.salesOrders) {
+        if (!whs.has(so.wh)) continue
+        if (f.customer !== 'all' && so.customerId !== f.customer) continue
+        for (const l of deliveredLines(so)) {
+          if (l.date < f.from || l.date > f.to) continue
+          const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
+          const revenue = round2(l.qty * l.price); const cogs = round2(l.qty * (costByRef.get(l.no + '|' + l.sku) ?? 0))
+          rows.push({ _id: so.id + l.no + l.sku, _uom: it!.uom, _so: so.id, date: l.date, so: so.no, customer: idx.customers.get(so.customerId)?.name, branch: idx.branches.get(idx.whs.get(so.wh)!.branchId)?.name, warehouse: idx.whs.get(so.wh)!.name,
+            sku: l.sku, name: it!.name, category: it!.category, brand: brandOf(it), qty: l.qty, price: l.price, revenue, cogs, margin: round2(revenue - cogs), pct: revenue ? (revenue - cogs) / revenue : 0 })
+        }
+      }
+      // sales returns show as negative lines under their credit note
+      for (const r of idx.data.salesReturns ?? []) {
+        if (r.date < f.from || r.date > f.to || !whs.has(r.wh) || (f.customer !== 'all' && r.customerId !== f.customer)) continue
+        for (const l of r.lines) {
+          const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
+          const revenue = round2(-l.qty * l.price), cogs = round2(-l.qty * l.cost)
+          rows.push({ _id: r.id + l.sku, _uom: it!.uom, _so: r.soId, _srn: r.id, date: r.date, so: r.creditNoteNo, customer: idx.customers.get(r.customerId)?.name, branch: idx.branches.get(idx.whs.get(r.wh)!.branchId)?.name, warehouse: idx.whs.get(r.wh)!.name,
+            sku: l.sku, name: it!.name, category: it!.category, brand: brandOf(it), qty: -l.qty, price: l.price, revenue, cogs, margin: round2(revenue - cogs), pct: revenue ? (revenue - cogs) / revenue : 0 })
+        }
       }
     }
-    // sales returns show as negative lines under their credit note
-    for (const r of idx.data.salesReturns ?? []) {
-      if (r.date < f.from || r.date > f.to || !whs.has(r.wh) || (f.customer !== 'all' && r.customerId !== f.customer)) continue
-      for (const l of r.lines) {
-        const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
-        const revenue = round2(-l.qty * l.price), cogs = round2(-l.qty * l.cost)
-        rows.push({ _id: r.id + l.sku, _uom: it!.uom, _so: r.soId, _srn: r.id, date: r.date, so: r.creditNoteNo, customer: idx.customers.get(r.customerId)?.name, branch: idx.branches.get(idx.whs.get(r.wh)!.branchId)?.name, warehouse: idx.whs.get(r.wh)!.name,
-          sku: l.sku, name: it!.name, category: it!.category, brand: brandOf(it), qty: -l.qty, price: l.price, revenue, cogs, margin: round2(revenue - cogs), pct: revenue ? (revenue - cogs) / revenue : 0 })
-      }
-    }
-    const pctTotal = (rs: Row[]) => { const r = sumBy(rs, x => x.revenue); return r ? sumBy(rs, x => x.margin) / r : 0 }
+    // the margin % total weighs only the lines that carry a cost, so a line not costed yet never shows as pure profit
+    const pctTotal = (rs: Row[]) => { const c = rs.filter(x => x.cogs != null); const r = sumBy(c, x => x.revenue); return r ? sumBy(c, x => x.margin) / r : 0 }
+    const docCol = invoiceBasis
+      ? { key: 'so', label: 'Invoice', render: (r: Row) => <button className="link" onClick={e => { e.stopPropagation(); open(r._srn ? { kind: 'srn', id: r._srn } : { kind: 'invoice', id: r._inv }) }}>{r.so}</button> }
+      : { key: 'so', label: 'Sales order', render: (r: Row) => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'so', id: r._so }) }}>{r.so}</button> }
+    const notCosted = (v: number | null, type: 'aed' | 'pct') => v == null ? <span className="muted" title={NOT_COSTED}>Not costed yet</span> : type === 'pct' ? `${(v * 100).toFixed(1)}%` : fmtAED(v)
     return {
       rows, groupable: ['customer', 'category', 'brand', 'sku', 'branch', 'warehouse'],
-      chart: { title: 'Gross margin by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.margin), whole: chartFrom(rows, 'category', r => r.margin, 500) },
-      cols: [{ key: 'date', label: 'Delivered', type: 'date' }, { key: 'so', label: 'Sales order', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'so', id: r._so }) }}>{r.so}</button> },
+      chart: { title: 'Gross margin by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.margin ?? 0), whole: chartFrom(rows, 'category', r => r.margin ?? 0, 500) },
+      cols: [{ key: 'date', label: invoiceBasis ? 'Date' : 'Delivered', type: 'date' }, docCol,
         { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse', defaultHidden: true }, skuCol(open), { key: 'name', label: 'Item', defaultHidden: true }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true },
-        { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'price', label: 'Unit price', type: 'aed', defaultHidden: true }, { key: 'revenue', label: 'Revenue', type: 'aed', total: true }, { key: 'cogs', label: 'COGS', type: 'aed', total: true },
-        { key: 'margin', label: 'Gross margin', type: 'aed', total: true }, { key: 'pct', label: 'Margin %', type: 'pct', total: true, totalFn: pctTotal }],
-      empty: 'No deliveries in this date range for the selected filters.',
+        { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'price', label: 'Unit price', type: 'aed', defaultHidden: true }, { key: 'revenue', label: 'Revenue', type: 'aed', total: true },
+        { key: 'cogs', label: 'COGS', type: 'aed', total: true, ...(invoiceBasis ? { render: (r: Row) => notCosted(r.cogs, 'aed') } : {}) },
+        { key: 'margin', label: 'Gross margin', type: 'aed', total: true, ...(invoiceBasis ? { render: (r: Row) => notCosted(r.margin, 'aed') } : {}) },
+        { key: 'pct', label: 'Margin %', type: 'pct', total: true, totalFn: pctTotal, ...(invoiceBasis ? { render: (r: Row) => notCosted(r.pct, 'pct') } : {}) }],
+      empty: invoiceBasis ? 'No invoices in this date range for the selected filters.' : 'No deliveries in this date range for the selected filters.',
     }
   },
-  rowOpen: r => (r._srn ? { kind: 'srn', id: r._srn } : { kind: 'so', id: r._so }),
+  rowOpen: r => (r._srn ? { kind: 'srn', id: r._srn } : r._inv ? { kind: 'invoice', id: r._inv } : { kind: 'so', id: r._so }),
 }
 
 export const REPORTS: ReportDef[] = [valuation, ledger, inTransit, low, procurement, receivables, stockAging, salesMargin]
