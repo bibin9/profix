@@ -12,6 +12,8 @@ export type Uom = string
 /** A bigger unit the item is also bought, sold or counted in: factor = how many stock units it holds. */
 export interface ItemUnit { uom: string; factor: number; barcode?: string; price?: number }
 export interface Item {
+  /** Server: the item's own picture (BR-59), and its product family's, shown for a variant with none of its own. */
+  pictureId?: string; familyPictureId?: string
   /** Server only: a service (labour, installation) or a non-stock item (bought and sold, never counted). Blank: a stock item. */
   kind?: 'service' | 'nonstock'
   sku: string; name: string; barcode: string; uom: Uom
@@ -550,6 +552,8 @@ export interface Deal {
 }
 
 export interface CompanyProfile {
+  /** Server: item pictures shown in item lists and item reports (BR-61), switched by an administrator; off by default. */
+  itemPicturesInReports?: boolean
   name: string; legalName: string; trn: string; address: string; phone: string; email: string
   currency: string; vatRate: number;
   /** Server mode: the base currency (currency) is locked because something has been posted. */

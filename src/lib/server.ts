@@ -154,7 +154,7 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
 interface SParty { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
@@ -201,6 +201,8 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.costCentre ? { costCentre: i.costCentre } : {}), ...(i.attrs && Object.keys(i.attrs).length ? { fields: i.attrs } : {}),
   ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}), ...(i.paper ? { paper: i.paper } : {}),
   ...(i.catId ? { catId: i.catId } : {}), ...(i.spec && Object.keys(i.spec).length ? { spec: i.spec } : {}),
+  // BR-59: the item's own picture, and its family's (shown when a variant has none of its own)
+  ...(i.pictureId ? { pictureId: i.pictureId } : {}), ...(i.familyPictureId ? { familyPictureId: i.familyPictureId } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== currencyCode() ? { currency: p.currency } : {}),
@@ -222,7 +224,7 @@ function poReceipts(p: SPO) {
 
 /** The company row on the server: profile, letterhead and its group. */
 export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
-export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: CompanyFeatures | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string }
+export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: CompanyFeatures | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'> & Partial<Pick<CompanyProfile, 'printBank' | 'printNotes' | 'signature' | 'docFooter'>>) {
@@ -360,7 +362,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
     d.company = { ...d.company, currency: co.baseCurrency || d.company.currency, baseCurrencyLocked: co.baseCurrencyLocked ?? true, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}),
-      printBank: co.printBank ?? '', printNotes: co.printNotes ?? '', ...(co.signatureUrl ? { signature: co.signatureUrl } : {}), ...(co.docFooter ? { docFooter: co.docFooter } : {}) }
+      printBank: co.printBank ?? '', printNotes: co.printNotes ?? '', ...(co.signatureUrl ? { signature: co.signatureUrl } : {}), ...(co.docFooter ? { docFooter: co.docFooter } : {}), itemPicturesInReports: !!co.itemPicturesInReports }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
   d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId })))
@@ -923,6 +925,12 @@ export const openingStockOnServer = (date: string, lines: { sku: string; wh: str
   api<{ docs: { docNo: string }[] }>('POST', '/opening-stock', { date, lines: lines.filter(l => l.qty > 0).map(l => ({ sku: l.sku, wh: l.wh, qty: dec(l.qty), cost: dec(l.cost),
     ...(l.batch?.trim() ? { batch: l.batch.trim().toUpperCase(), mfgDate: l.mfg || null, expiryDate: l.expiry || null } : {}) })) })
 /** Company switch: batch and expiry tracking (an administrator turns it on before the first batch-tracked item). */
+/** BR-59: upload (or replace) an item's picture; the browser has already made the preview and the thumbnail. */
+export const itemPictureOnServer = (sku: string, p: { fileName: string; picture: string; thumb: string }) =>
+  api<{ pictureId: string; replaced: boolean }>('POST', `/items/${encodeURIComponent(sku)}/picture`, p)
+export const removeItemPictureOnServer = (sku: string) => api('POST', `/items/${encodeURIComponent(sku)}/picture/remove`, {})
+/** BR-61: pictures in item lists and reports, for the whole company (an administrator). */
+export const itemPicturesInReportsOnServer = (on: boolean) => api<{ inReports: boolean }>('PUT', '/company/item-pictures', { inReports: on })
 export const batchTrackingOnServer = (on: boolean) => api('PUT', '/settings/batches', { batchTracking: on })
 /** A customer's or supplier's opening balance on the go-live date: an open opening invoice or bill. */
 export const partyOpeningOnServer = (type: 'customers' | 'suppliers', id: string, o: { amount: number; date: string; ref: string; dueDays: number; branchId: string }) =>

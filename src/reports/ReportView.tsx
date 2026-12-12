@@ -10,6 +10,7 @@ import { useApp, defaultFilters, type ReportState } from '../lib/store'
 import type { Filters, SavedView } from '../lib/types'
 import { reportById, rangePresets, brandOf, NO_BRAND, type ReportDef } from './defs'
 import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
+import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
 import { productWording } from '../lib/server'
@@ -52,7 +53,11 @@ export function ReportView({ id }: { id: string }) {
   // Low Stock: "Get quotes" shows only where this user and company can ask suppliers for quotes (10 Dec)
   const rfqOk = useRfqOk()
   const rfqs = useLinkedRfqs(undefined, id === 'low-stock' && rfqOk)
-  const out = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open') } : undefined }), [def, idx, f, openDrawer, app.can, id, rfqOk, rfqs])
+  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open') } : undefined }), [def, idx, f, openDrawer, app.can, id, rfqOk, rfqs])
+  // BR-60, BR-61: item pictures, after the SKU, on reports whose rows are single items, when the administrator has
+  // switched them on for the company (off: no column and no picture is fetched). Totals, filters and grouping are unchanged.
+  const picsShown = usePicturesShown()
+  const out = useMemo(() => { const cols = withPictureCol(out0.cols, out0.rows, picsShown); return cols === out0.cols ? out0 : { ...out0, cols: cols.map(c => c.key === '_pic' ? { ...c, locked: true } : c) } }, [out0, picsShown])
   const rows = useMemo(() => f.segment ? out.rows.filter(r => String(r[f.segment!.key]) === f.segment!.value) : out.rows, [out.rows, f.segment])
   const visibleKeys = rs.columns ?? out.cols.filter(c => !c.defaultHidden).map(c => c.key)
   const cols = out.cols.filter(c => c.locked || visibleKeys.includes(c.key))

@@ -29,6 +29,7 @@ import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO,
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument } from '../lib/printDoc'
 import { Drawer, StatusBadge, KV, Field, Section, Badge, AsideBlock, AsideRow, Modal, Ltr, type DocNav } from '../components/ui'
+import { ItemThumb, pictureOf } from '../components/ItemPicture'
 import { ProcessBox } from '../components/ProcessBox'
 import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
@@ -121,7 +122,7 @@ const WhSelect = ({ value, onChange, label, exclude, testid }: { value: string; 
 
 /* =================== ITEM =================== */
 export function ItemDrawer({ sku }: { sku: string }) {
-  const { idx, openDrawer, navigate, setReportState, prefs, setPrefs, markDemo, can } = useApp()
+  const { idx, openDrawer, navigate, setReportState, prefs, setPrefs, markDemo, can, server } = useApp()
   const st = useStock()
   const it = idx.items.get(sku)
   const [tab, setTab] = useState<'moves' | 'sales' | 'buys'>('moves')
@@ -166,6 +167,8 @@ export function ItemDrawer({ sku }: { sku: string }) {
         <div className="item-flags">{low.length ? <span className="flag flag-red">Low at {low.length} location{low.length === 1 ? '' : 's'}</span> : <span className="flag flag-green">Stock healthy</span>}<span className="flag">Sold</span><span className="flag">Purchased</span><span className="flag">Stock tracked</span>{it.batchTracked && <span className="flag">Batch{it.shelfLifeDays ? `, ${it.shelfLifeDays}-day shelf life` : ''}</span>}{it.serialTracked && <span className="flag">Serial numbers</span>}{it.paper && <span className="flag" data-testid="item-paper-flag">{it.paper.gsm} gsm · {it.paper.widthCm} × {it.paper.lengthCm} cm · {paperFacts(it.paper).reamKg} kg a ream</span>}{it.uoms?.map(u => <span key={u.uom} className="flag">{nestedLabel(it, u)}</span>)}</div>
       </div>}
       aside={<>
+        {/* BR-59: the item's picture (or its family's), with a larger preview on click */}
+        {server && pictureOf(it) && <AsideBlock title="Picture"><div className="item-pic-aside" data-testid="item-view-picture"><ItemThumb sku={sku} size={150} />{!it.pictureId && <p className="small muted">{tx('Product family picture')}</p>}</div></AsideBlock>}
         <AsideBlock title="Stock position">
           <AsideRow label="On hand">{fmtQty(totOn)} {it.uom}{compoundHint(it, totOn) && <div className="muted small" data-testid="item-onhand-packs">{compoundHint(it, totOn)}</div>}</AsideRow>
           <AsideRow label="Reserved for orders">{fmtQty(totRes)}</AsideRow>

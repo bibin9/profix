@@ -5,6 +5,7 @@ import { Printer, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { tCount } from '../lib/i18n'
 import { DataTable, toCsv } from '../components/DataTable'
+import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, PageHeader } from '../components/ui'
 import { cx, downloadText, today } from '../lib/util'
 import { downloadBytes } from '../lib/xlsx'
@@ -27,6 +28,8 @@ export function SalesReportsPage() {
   const spec = useMemo(() => salesSpec(def, f), [def, f])
   const out = useMemo(() => runSpec(idx, spec), [idx, spec])
   const table = outTable(out, spec)
+  // BR-60, BR-61: a picture beside each item line when the administrator has switched pictures on (none on group rows)
+  const picsShown = usePicturesShown()
   const set = (p: Partial<SalesFilters>) => setF(x => ({ ...x, ...p }))
   const monthWise = !!def.spec.pivot
   const isSales = def.spec.source === 'sales-items', isTargets = def.spec.source === 'salesman-targets'
@@ -95,7 +98,7 @@ export function SalesReportsPage() {
             <span className="chips-count" data-testid="sr-count">{tCount(out.rows.length, 'line', 'lines')}{out.groups ? ` in ${out.groups.length} groups` : ''}</span></div>
           {!monthWise && <ReportViz rows={out.rows} fields={sourceById(spec.source)?.fields ?? []} dateField={sourceById(spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}
           <div className="card table-card" data-testid="sr-table">
-            <DataTable tools cols={table.cols} rows={table.rows} caption={def.name} highlight={table.bold}
+            <DataTable tools cols={withPictureCol(table.cols, table.kind === 'records' || table.kind === 'levels' ? table.rows : [], picsShown)} rows={table.rows} caption={def.name} highlight={table.bold}
               onRowClick={table.kind === 'records' || table.kind === 'levels' ? r => { if (table.clickable(r) && r._open) openDrawer(r._open) } : undefined}
               empty={<RxEmpty title="No sales match" testid="sr-empty" action={<Btn onClick={() => setF(x => ({ from: firstOfYear(), to: today(), code: '', detail: x.detail }))} data-testid="sr-reset">Clear filters</Btn>}>Widen the dates or clear a filter.</RxEmpty>} />
           </div>
