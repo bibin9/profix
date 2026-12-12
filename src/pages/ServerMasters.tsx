@@ -99,6 +99,18 @@ export function ItemListsPage() {
   )
 }
 
+/** Masters › Customer Types (BRD BR-06): the values picked as Customer type on a customer. */
+export function CustomerTypesPage() {
+  const { idx } = useApp()
+  const cs = idx.data.customers
+  return (
+    <div>
+      <PageHeader title="Customer Types" subtitle={<span className="muted">How customers are classed, such as Trade, Project or Export. Pick one on the customer; add new ones here or with "+ New" on the customer. Renaming keeps every customer on it.</span>} />
+      <ListMaster list="customer_type" counts={c => cs.filter(p => p.customerType === c).length} />
+    </div>
+  )
+}
+
 /** Masters › Countries & Cities. */
 export function PlacesPage() {
   const { idx } = useApp()

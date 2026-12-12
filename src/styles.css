@@ -3340,3 +3340,8 @@ html.dark select.profile-filter { background: var(--surface-2); border-color: va
 .phone-pair { display: flex; gap: 6px; }
 .phone-pair .phone-code { width: 72px; flex: none; }
 .phone-pair input:not(.phone-code) { flex: 1; min-width: 0; }
+/* BRD BR-01: Create and List beside each master in the Masters menu */
+.msub-pair { position: relative; }
+.msub-pair .msub-acts { position: absolute; inset-inline-end: 8px; top: 6px; display: flex; gap: 10px; align-items: center; }
+.msub-pair .msub-acts .link { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.msub-pair > .msub-item { padding-inline-end: 120px; }

@@ -1,15 +1,23 @@
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useEffect, useState } from 'react'
-import { departmentsOnServer, renameDeptOnServer, type SDeptRow } from '../lib/server'
+import { departmentsOnServer, renameDeptOnServer, unitUpdateOnServer, type SDeptRow } from '../lib/server'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable } from '../components/DataTable'
-import { Btn, PageHeader, Section } from '../components/ui'
-import { compoundUnits, nestedLabel, renameEmpClass, renameItemClass, simpleUnits } from '../lib/units'
+import { Btn, Field, Modal, PageHeader, Section } from '../components/ui'
+import { compoundUnits, nestedLabel, renameEmpClass, renameItemClass, setUnitUqc, simpleUnits, type UnitDef } from '../lib/units'
 
 /** Masters › Units of Measure: the unit codes, and which items are packed in more than one. */
 export function UnitsPage() {
-  const { idx, openDrawer, server, can } = useApp()
+  const { idx, openDrawer, server, can, act, serverAct } = useApp()
+  // BRD BR-11: a unit's description and UQC are edited in a popup; its code and conversions stay
+  const [ed, setEd] = useState<(UnitDef & { uqcIn: string; nameIn: string }) | null>(null)
+  const saveEd = () => {
+    if (!ed) return
+    const done = () => setEd(null)
+    if (server) { void serverAct(() => unitUpdateOnServer(ed.code, { name: ed.nameIn, uqc: ed.uqcIn, whole: ed.whole }), `Unit ${ed.code} saved.`).then(r => { if (r) done() }); return }
+    if (act(d => setUnitUqc(d, ed.code, { name: ed.nameIn, uqc: ed.uqcIn }), `Unit ${ed.code} saved.`)) done()
+  }
   const d = idx.data
   const used = (code: string) => d.items.filter(i => i.uom === code || i.uoms?.some(u => u.uom === code)).length
   const multi = d.items.filter(i => i.uoms?.length)
@@ -18,9 +26,17 @@ export function UnitsPage() {
       <PageHeader title="Units of Measure (UOM)" subtitle={<span className="muted">The units items are counted in: simple units such as PCS or KG, and compound units made of two of them, such as DZN of 12 PCS. Every item keeps its stock in its smallest unit (such as PCS); bigger packs such as BOX of 24 or CTN of 240 are set on the item, each with its own barcode and price. Documents can be entered in any of them, or as mixed units like 2 CTN 3 BOX 5 PCS.</span>}
         actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'unit-new' })} data-testid="unit-new">New unit</Btn>} />
       <Section title="Units">
-        <div data-testid="unit-list"><DataTable tools compact cols={[{ key: 'code', label: 'Unit' }, { key: 'name', label: 'Description' }, { key: 'whole', label: 'Whole units only' }, { key: 'items', label: 'Items using it', type: 'num' },
+        <div data-testid="unit-list"><DataTable tools compact cols={[{ key: 'code', label: 'Unit' }, { key: 'name', label: 'Description' }, { key: 'uqc', label: 'UQC' }, { key: 'whole', label: 'Whole units only' }, { key: 'items', label: 'Items using it', type: 'num' },
+          ...(can('inventory', 'create') ? [{ key: 'edit', label: '', noSort: true, noCsv: true, render: (r: Record<string, unknown>) => { const u = simpleUnits(d).find(x => x.code === r._id)!; return <button className="link small" onClick={e => { e.stopPropagation(); setEd({ ...u, uqcIn: u.uqc ?? '', nameIn: u.name }) }} data-testid={`unit-edit-${u.code}`}>Edit</button> } }] : []),
           ...(server ? [{ key: 'del', label: '', noSort: true, noCsv: true, render: (r: Record<string, unknown>) => <DeleteRecord lazy perm={can('inventory', 'create')} type="uom" id={String(r._id)} /> }] : [])]}
-          rows={simpleUnits(d).map(u => ({ _id: u.code, code: u.code, name: u.name === u.code ? '' : u.name, whole: u.whole ? 'Yes' : 'No, can be split', items: used(u.code) }))} /></div>
+          rows={simpleUnits(d).map(u => ({ _id: u.code, code: u.code, name: u.name === u.code ? '' : u.name, uqc: u.uqc ?? '', whole: u.whole ? 'Yes' : 'No, can be split', items: used(u.code) }))} /></div>
+        {ed && <Modal title={`Unit ${ed.code}`} onClose={() => setEd(null)} actions={<><Btn onClick={() => setEd(null)}>Cancel</Btn><Btn variant="primary" onClick={saveEd} data-testid="unit-edit-save">Save</Btn></>}>
+          <div className="form-grid flat" data-testid="unit-edit">
+            <Field label="Description"><input value={ed.nameIn} onChange={e => setEd({ ...ed, nameIn: e.target.value })} data-testid="unit-edit-name" /></Field>
+            <Field label="UQC (Unit Quantity Code)" hint="For e-invoices, as your provider gives it"><input value={ed.uqcIn} onChange={e => setEd({ ...ed, uqcIn: e.target.value.toUpperCase().slice(0, 10) })} data-testid="unit-edit-uqc" /></Field>
+            <p className="small muted">The unit code {ed.code}, whole units only and every conversion stay as they are, as documents already use them.</p>
+          </div>
+        </Modal>}
       </Section>
       <Section title="Compound units" actions={<Btn perm={['inventory', 'create']} size="sm" icon={<Plus size={14} />} onClick={() => openDrawer({ kind: 'unit-new', compound: true })} data-testid="cu-new">New compound unit</Btn>}>
         <p className="small muted">Two existing units joined by a conversion, such as DZN of 12 PCS. When an item counted in the smaller unit is given the bigger one as a pack, the conversion fills in by itself (chains work too: PLT of 40 CTN and CTN of 10 BOX give a pallet of 400 boxes).</p>

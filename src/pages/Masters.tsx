@@ -34,6 +34,7 @@ const MASTER_GO: Record<string, { testid: string; perm: [ModuleId, PermAction][]
   salesmen: { testid: 'sm-new', perm: [['sales', 'create'], ['sales', 'post']] },
   contacts: { testid: 'con-new', perm: [['crm', 'create']] },
   places: { testid: 'lm-country-new', perm: [['crm', 'create']] },
+  'customer-types': { testid: 'lm-customer_type-new', perm: [['crm', 'create']] },
   'own-lists': { testid: 'ol-new', perm: [['settings', 'create']] },
 }
 /** Wait for the screen to draw, then press its New button (or pick "+ New …" in its list). Gives up quietly after 6 s. */
@@ -49,6 +50,14 @@ function pressNewOn(go: { testid: string; option?: string }) {
     if (Date.now() - t0 < 6000) setTimeout(tick, 120)
   }
   setTimeout(tick, 60)
+}
+
+/** BRD BR-01: what "Create" does for a master in the menu: its New popup, or its screen with the New form open. Null when the role may not add one. */
+export function masterCreate(id: string, x: { can: (m: ModuleId, a: PermAction) => boolean; openDrawer: (s: DrawerSpec) => void; navigate: (r: { module: ModuleId; page: string }) => void }, m: { module: ModuleId; page: string }): (() => void) | null {
+  const nw = MASTER_NEW[id], go = MASTER_GO[id]
+  if (nw) return x.can(nw.perm[0], nw.perm[1]) ? () => x.openDrawer(nw.spec) : null
+  if (go && go.perm.every(([mm, a]) => x.can(mm, a))) return () => { x.navigate(m); pressNewOn(go) }
+  return null
 }
 
 /** Masters › All Masters, or one group (Sales, Purchase, Inventory…): every master list grouped like Transactions, with how many records each holds. */

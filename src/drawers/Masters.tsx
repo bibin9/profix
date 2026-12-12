@@ -15,7 +15,7 @@ import { contacts } from '../lib/crm'
 import { findPartyDupes } from '../lib/partyDupes'
 import { ActivityPanel } from './Crm'
 import { postOpeningBalances } from '../lib/tax'
-import { addUnit, addCompoundUnit, compoundName, compoundUnits, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
+import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
 import { MasterSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
 import { NewList } from '../pages/Selling'
@@ -718,13 +718,13 @@ export function UnitForm({ pick, compound, typed }: { pick?: string; compound?: 
   const { idx, act, closeDrawer, setPicked, server, serverAct } = useApp()
   const simple = simpleUnits(idx.data)
   const [type, setType] = useState<'simple' | 'compound'>(compound ? 'compound' : 'simple')
-  const [f, setF] = useState({ symbol: (typed ?? '').toUpperCase().replace(/\s+/g, ''), name: '', whole: true })
+  const [f, setF] = useState({ symbol: (typed ?? '').toUpperCase().replace(/\s+/g, ''), name: '', whole: true, uqc: '' })
   const [c, setC] = useState({ first: '', factor: 0, second: '' })
   const save = () => {
     if (server && type === 'compound') { void serverAct(() => compoundUnitOnServer(c), r => `Unit ${r.code} added.`).then(r => { if (r) closeDrawer() }); return }
-    if (server && type === 'simple') { void serverAct(() => unitOnServer({ code: f.symbol, name: f.name, whole: f.whole }), r => `Unit ${r.code} added.`).then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return }
+    if (server && type === 'simple') { void serverAct(() => unitOnServer({ code: f.symbol, name: f.name, whole: f.whole, uqc: f.uqc }), r => `Unit ${r.code} added.`).then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return }
     let code = ''
-    if (act(d => { code = type === 'simple' ? addUnit(d, { code: f.symbol, name: f.name, whole: f.whole }) : addCompoundUnit(d, c) }, () => `Unit ${code} added.`)) { if (pick && type === 'simple') setPicked(pick, code); closeDrawer() }
+    if (act(d => { code = type === 'simple' ? addUnit(d, { code: f.symbol, name: f.name, whole: f.whole }) : addCompoundUnit(d, c); if (type === 'simple' && f.uqc.trim()) setUnitUqc(d, code, { uqc: f.uqc }) }, () => `Unit ${code} added.`)) { if (pick && type === 'simple') setPicked(pick, code); closeDrawer() }
   }
   const preview = c.first && c.second && c.factor > 1 ? compoundName(c) : ''
   return (
@@ -736,6 +736,7 @@ export function UnitForm({ pick, compound, typed }: { pick?: string; compound?: 
       {type === 'simple' ? <div className="form-grid">
         <Field label="Unit" required={server} hint="As printed on documents: BOX, CTN, KG, SQM"><input value={f.symbol} onChange={e => setF({ ...f, symbol: e.target.value.toUpperCase().replace(/\s+/g, '') })} placeholder="e.g. PLT" data-testid="unit-symbol" /></Field>
         <Field label="Description (optional)"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Pallet" data-testid="unit-name" /></Field>
+        <Field label="UQC (optional)" hint="Unit Quantity Code for e-invoices"><input value={f.uqc} onChange={e => setF({ ...f, uqc: e.target.value.toUpperCase().slice(0, 10) })} placeholder="e.g. BX" data-testid="unit-uqc" /></Field>
         <label className="check-row"><input type="checkbox" checked={f.whole} onChange={e => setF({ ...f, whole: e.target.checked })} /> Whole units only (no 2.5 of it)</label>
       </div> : <>
         <div className="form-grid compound-grid">

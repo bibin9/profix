@@ -10,10 +10,10 @@ import { addAccountUnder, allGroups, updateAccount } from './coa'
 import { audit } from './approvals'
 import { ACC } from './accounting'
 import { CURRENCIES } from './currency'
-import { addUnit, simpleUnits } from './units'
+import { addUnit, setUnitUqc, simpleUnits } from './units'
 import { addDays, round2, round4, today, uid, currencyCode } from './util'
 
-export type ImportKind = 'items' | 'opening-stock' | 'customers' | 'suppliers' | 'employees' | 'accounts' | 'ledger-balances'
+export type ImportKind = 'items' | 'opening-stock' | 'customers' | 'suppliers' | 'employees' | 'accounts' | 'ledger-balances' | 'units'
 export interface ImportCol { key: string; label: string; required?: boolean; hint: string; example: string; aliases?: string[] }
 export interface ImportDef {
   id: ImportKind; label: string; blurb: string; perm: [ModuleId, PermAction]
@@ -106,6 +106,13 @@ export const IMPORT_DEFS: ImportDef[] = [
     C('code', 'Code', 'Blank: the next free code for its type.', '6320', { aliases: ['account code', 'ledger code', 'gl code'] }),
     C('name', 'Account name', '', 'Generator Rental', { ...R, aliases: ['name', 'ledger', 'ledger name', 'account'] }),
     C('group', 'Group', 'The group it goes under, as in Chart of Accounts.', 'Indirect Expenses', { ...R, aliases: ['under', 'parent', 'account group', 'group name'] }),
+  ] },
+  // BRD BR-11: units with their UQC; a unit already here keeps its code and conversions, only its description and UQC change
+  { id: 'units', label: 'Units (UOM)', blurb: 'Units of measure with their UQC (Unit Quantity Code) for e-invoices. Units already here get the description and UQC from the file.', perm: ['inventory', 'create'], matchBy: 'unit code', posts: false, cols: [
+    C('code', 'Unit', 'As printed on documents: up to 10 letters or digits.', 'BOX', { ...R, aliases: ['uom', 'unit code', 'code', 'symbol'] }),
+    C('name', 'Description', '', 'Box', { aliases: ['unit name', 'name'] }),
+    C('whole', 'Whole units only', 'Yes or No. Blank: Yes. Only for a new unit.', 'Yes', { aliases: ['whole', 'integer'] }),
+    C('uqc', 'UQC', 'Unit Quantity Code, as your e-invoicing provider gives it.', 'BOX', { aliases: ['unit quantity code', 'uqc code'] }),
   ] },
   { id: 'ledger-balances', label: 'Opening ledger balances', blurb: 'Bank, cash, assets, loans and capital at go-live (a trial balance). Customer and supplier balances go in their own imports, stock through opening stock.', perm: ['finance', 'post'], posts: true, cols: [
     C('account', 'Account', 'Code or name of a ledger account.', '1110', { ...R, aliases: ['code', 'account code', 'ledger', 'ledger name', 'account name', 'name', 'particulars'] }),
@@ -389,6 +396,19 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
     }
   }
 
+  if (kind === 'units') {
+    const seen = new Set<string>()
+    for (const r of recs) {
+      const v = r.values, code = (v.code ?? '').trim().toUpperCase(), u = simpleUnits(d).find(x => x.code === code), c = row(r, code || '(no unit)')
+      if (!code) { c.errors.push('Enter the unit.'); continue }
+      if (!/^[A-Z0-9]{1,10}$/.test(code)) c.errors.push('A unit is up to 10 letters or digits, such as BOX or KG.')
+      if (seen.has(code)) c.errors.push(`${code} appears twice in the file.`); seen.add(code)
+      if ((v.uqc ?? '').trim().length > 10) c.errors.push('A UQC is up to 10 characters.')
+      existing(c, !!u, u ? `${u.code} · ${u.name}` : '')
+      if (u && v.whole && yes(v.whole) !== u.whole) c.notes.push('Whole units only is kept as it is: documents already use it.')
+    }
+  }
+
   if (kind === 'ledger-balances') {
     const seen = new Set<string>()
     for (const r of recs) {
@@ -523,6 +543,15 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
     })
   }
 
+  if (kind === 'units') {
+    for (const r of ok) at(r, () => {
+      const v = r.values, code = v.code.trim().toUpperCase()
+      if (r.status === 'new') { addUnit(d, { code, name: v.name?.trim() || undefined, whole: v.whole ? yes(v.whole) : true }); res.created++ } else res.updated++
+      setUnitUqc(d, code, { name: v.name, uqc: v.uqc ?? undefined })
+      res.refs.push(code)
+    })
+  }
+
   if (kind === 'ledger-balances' && ok.length) {
     const accounts = ok.map(r => { const a = findAccount(d, r.values.account)!; const dr = n(r.values.debit) ?? 0, cr = n(r.values.credit) ?? 0; return { account: a.code, debit: dr > cr ? round2(dr - cr) : 0, credit: cr > dr ? round2(cr - dr) : 0 } })
     res.posted.push(postOpeningBalances(d, { date: o.date, accounts, invoices: [], bills: [] }, by).no)
@@ -536,7 +565,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
 /* ---------------- several imports in one go (a Tally export) ---------------- */
 export interface ImportPart { kind: ImportKind; recs: ImportRecord[] }
 /** The order parts must go in: accounts before their balances, items before their stock. */
-export const IMPORT_ORDER: ImportKind[] = ['accounts', 'customers', 'suppliers', 'items', 'opening-stock', 'employees', 'ledger-balances']
+export const IMPORT_ORDER: ImportKind[] = ['accounts', 'customers', 'suppliers', 'units', 'items', 'opening-stock', 'employees', 'ledger-balances']
 export interface BundleResult { checks: { kind: ImportKind; rows: CheckedRow[] }[]; results: ImportResult[] }
 /** Check and bring in each part in turn, so later parts see what earlier ones added (a ledger's balance needs the ledger).
  *  On a copy of the data this is the preview; on the real data it is the import. */
@@ -565,6 +594,7 @@ export function exportRows(d: Data, k: ImportKind): string[][] {
   if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? currencyCode(), '', '', '', ''])
   if (k === 'employees') return d.employees.map(e => [e.no, e.name, e.nationality, e.department, e.designation, d.branches.find(b => b.id === e.branchId)?.code ?? '', e.joinDate, e.email, e.phone, S(e.basic), S(e.housing), S(e.transport), S(e.other), S(e.eidNo), e.eidExpiry, e.visaExpiry, e.passportExpiry, e.laborCardNo, e.bank, e.iban, e.routingCode, S(e.leaveBalance), e.status])
   if (k === 'accounts') return d.accounts.map(a => [a.code, a.name, allGroups(d).find(g => g.id === a.groupId)?.name ?? ''])
+  if (k === 'units') return simpleUnits(d).map(u => [u.code, u.name, yn(u.whole), u.uqc ?? ''])
   return []
 }
 /** A few made-up rows that pass the checks on the sample company, to try the screen. */
@@ -596,6 +626,7 @@ export function sampleRows(d: Data, k: ImportKind): string[][] {
       ['', 'Joseph Mathew', 'Indian', 'Warehouse', 'Forklift Operator', d.branches[0]?.code ?? '', '2022-09-12', 'joseph.m@example.ae', '+971 55 555 0144', '2200', '900', '300', '0', '784-1991-7654321-2', addDays(today(), 400), addDays(today(), 400), '2031-01-31', '98765432', 'Emirates NBD', 'AE070260001015555012345', '302620122', '9', 'Active'],
       ['', 'Aisha Rahman', 'Pakistani', 'Accounts', 'Accountant', d.branches[1]?.code ?? '', '01/02/2024', 'aisha.r@example.ae', '+971 50 555 0161', '6500', '2500', '600', '0', '', addDays(today(), 20), addDays(today(), 20), '2029-05-10', '', 'ADCB', 'AE12345', '', '14', ''],
     ]
+    case 'units': return [['BOX', 'Box', 'Yes', 'BOX'], ['SQM', 'Square metre', 'No', 'MTK']]
     case 'accounts': return [['', 'Generator Rental', 'Indirect Expenses'], ['', 'RAKBANK Current A/c', 'Bank Accounts'], ['', 'Staff Visa Deposits', 'Deposits (Asset)']]
     case 'ledger-balances': return [['1110', '42500', ''], ['1120', '3150', ''], ['3000', '', '250000'], ['1200', '1000', '']]
   }

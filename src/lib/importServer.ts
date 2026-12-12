@@ -6,7 +6,8 @@
    others still go in. Importing the same file again updates what is there by SKU, code or name, so nothing doubles. */
 import type { Data, Item, Party } from './types'
 import { applyRows, type CheckedRow, type ImportKind, type ImportOptions } from './dataimport'
-import { accountOnServer, openingBalancesOnServer, openingStockOnServer, saveItemOnServer, savePartyOnServer } from './server'
+import { accountOnServer, openingBalancesOnServer, openingStockOnServer, saveItemOnServer, savePartyOnServer, unitOnServer, unitUpdateOnServer } from './server'
+import { simpleUnits } from './units'
 import { allGroups } from './coa'
 
 export interface ServerImportResult { created: number; updated: number; skipped: number; failed: { line: number; label: string; message: string }[]; posted: string[] }
@@ -75,6 +76,17 @@ export async function importOnServer(d: Data, kind: ImportKind, rows: CheckedRow
           bills: bills.map(x => ({ supplierId: idMap.get(x.supplierId)!, ref: x.supplierRef ?? '', date: x.date, dueDate: x.dueDate, amount: x.total ?? x.net })) })
         out.posted.push(b.no)
       } catch (e) { failRow({ line: 0, label: 'Opening balances' }, e) }
+    }
+  }
+
+  // BRD BR-11: units with their UQC; one already here keeps its code and conversions
+  if (kind === 'units') {
+    for (const r of ok) {
+      const code = r.values.code.trim().toUpperCase(), u = simpleUnits(c).find(x => x.code === code)!
+      try {
+        if (r.status === 'new') { await unitOnServer({ code, name: u.name, whole: u.whole, uqc: u.uqc }); out.created++ }
+        else { await unitUpdateOnServer(code, { name: u.name, uqc: u.uqc ?? '', whole: u.whole }); out.updated++ }
+      } catch (e) { failRow(r, e) }
     }
   }
 

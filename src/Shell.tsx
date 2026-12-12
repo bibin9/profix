@@ -12,6 +12,7 @@ import { cx, fmtDate, newLabel } from './lib/util'
 import { api, SERVER } from './lib/server'
 import type { SearchGroup } from './lib/server'
 import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
+import { masterCreate } from './pages/Masters'
 import { REPORT_PAGE_GROUP } from './reports/builder'
 import { TRANSACTIONS, REPORT_GROUPS, TX_GROUPS } from './lib/transactions'
 import { START_HERE, areaOf, entryKey, shownAreas, type ReportMenuAccess, type ReportMenuEntry, type ShownArea } from './lib/reportMenu'
@@ -330,7 +331,13 @@ function MasterSubmenu({ variant, here, onGo, edit, onDone }: { variant: 'sb' | 
         </div>,
         items: mine.map(m => { const b = <button key={m.id} role={role} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
             onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-item-${m.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(m.label)}</span><small className="tn-blurb" aria-hidden>{t(m.blurb)}</small></> : t(m.label)}</button>
-            return edit ? <div key={m.id} className={cx(row, off(m.id) && 'menu-off')}>{b}<Eye_ hidden={off(m.id)} label={m.label} onClick={() => edit.togglePage('masters', m.id)} testid={`eye-masters-${m.id}`} /></div> : b }) }
+            if (edit) return <div key={m.id} className={cx(row, off(m.id) && 'menu-off')}>{b}<Eye_ hidden={off(m.id)} label={m.label} onClick={() => edit.togglePage('masters', m.id)} testid={`eye-masters-${m.id}`} /></div>
+            // BRD BR-01: Create and List under each master; Create shows only to a role that may add one
+            const mk = masterCreate(m.id, app, m)
+            return <div key={m.id} className="msub-pair" data-testid={`mnav-pair-${m.id}`}>{b}<span className="msub-acts">
+              <button type="button" role={role} className="link small" onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-list-${m.id}`} aria-label={`${t(m.label)}: ${t('List')}`}>{t('List')}</button>
+              {mk && <button type="button" role={role} className="link small" onClick={() => { onDone?.(); mk() }} data-testid={`mnav-create-${m.id}`} aria-label={`${t(m.label)}: ${t('Create')}`}><Plus size={12} aria-hidden /> {t('Create')}</button>}
+            </span></div> }) }
     })} idle={!edit && <>
       {/* Item, Customer, Supplier and Warehouse are masters: they are started here, not under Transactions › Start new (UAT review 11 Dec) */}
       <div className="tn-pane-head"><span className="tn-pane-title"><Plus size={15} aria-hidden />{t('Start new')}</span></div>

@@ -17,6 +17,7 @@ export function openImport(navigate: (r: Route) => void, kind: ImportKind | 'tal
 const COUNT: Partial<Record<ImportKind, (d: import('../lib/types').Data) => number>> = {
   items: d => d.items.length, 'opening-stock': d => d.openings.length, customers: d => d.customers.filter(c => !c.internal).length, suppliers: d => d.suppliers.filter(s => !s.internal).length,
   employees: d => d.employees.filter(e => e.status !== 'Left').length, accounts: d => d.accounts.length, 'ledger-balances': d => (d.openingBatches ?? []).length,
+  units: d => (d.units ?? []).filter(u => !u.compound).length,
 }
 const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const TONE = { new: 'green', update: 'blue', skip: 'neutral', error: 'red' } as const
@@ -167,7 +168,7 @@ function RowsTable({ rows, testid, max = 300 }: { rows: CheckedRow[]; testid: st
 }
 
 /* ---------------- a whole Tally company ---------------- */
-const PART_LABEL: Record<ImportKind, string> = { accounts: 'Ledgers → chart of accounts', customers: 'Sundry Debtors → customers', suppliers: 'Sundry Creditors → suppliers', items: 'Stock items → items', 'opening-stock': 'Opening stock by godown and batch', 'ledger-balances': 'Ledger opening balances', employees: 'Employees' }
+const PART_LABEL: Record<ImportKind, string> = { accounts: 'Ledgers → chart of accounts', customers: 'Sundry Debtors → customers', suppliers: 'Sundry Creditors → suppliers', items: 'Stock items → items', 'opening-stock': 'Opening stock by godown and batch', 'ledger-balances': 'Ledger opening balances', employees: 'Employees', units: 'Units → units of measure' }
 function TallyImport() {
   const { data, act, user, toast, can } = useApp()
   const [t, setT] = useState<TallyFile | null>(null)

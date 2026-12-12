@@ -387,10 +387,18 @@ export async function masterRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
     const code = (req.params as { code: string }).code.toUpperCase()
-    const b = z.object({ name: z.string().trim().min(1).max(40).optional(), uqc: z.string().trim().toUpperCase().max(10).optional() }).parse(req.body)
+    const b = z.object({ name: z.string().trim().min(1).max(40).optional(), uqc: z.string().trim().toUpperCase().max(10).optional(),
+      // a standard unit the screens list but this company's books never stored is added with these decimals
+      decimals: z.number().int().min(0).max(4).optional() }).parse(req.body)
+    if (!/^[A-Z0-9]{1,10}$/.test(code)) throw badRequest('A unit is up to 10 letters or digits.')
     return withCompany(db, p.companyId, async tx => {
       const before = (await tx.query('SELECT code, name, decimals, uqc, active FROM uom WHERE company_id=$1 AND code=$2 FOR UPDATE', [p.companyId, code])).rows[0]
-      if (!before) throw notFound('Unit')
+      if (!before) {
+        if (b.decimals === undefined) throw notFound('Unit')
+        await tx.query('INSERT INTO uom (company_id, code, name, decimals, uqc) VALUES ($1,$2,$3,$4,$5)', [p.companyId, code, b.name ?? code, b.decimals, b.uqc ?? ''])
+        await audit(tx, p, 'create', 'uom', code, null, b, req.ip)
+        return (await tx.query('SELECT code, name, decimals, uqc, active FROM uom WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
+      }
       await tx.query('UPDATE uom SET name=COALESCE($3,name), uqc=COALESCE($4,uqc) WHERE company_id=$1 AND code=$2', [p.companyId, code, b.name ?? null, b.uqc ?? null])
       await audit(tx, p, 'update', 'uom', code, before, b, req.ip)
       return (await tx.query('SELECT code, name, decimals, uqc, active FROM uom WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]

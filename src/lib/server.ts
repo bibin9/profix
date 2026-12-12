@@ -353,7 +353,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     safe(api<SQuote[]>('GET', '/quotations?full=1'), []),
     safe(api<SCredit[]>('GET', '/credit-notes'), []),
     safe(api<SContra[]>('GET', '/contras'), []),
-    safe(api<{ code: string; name: string; decimals: number; active: boolean }[]>('GET', '/uoms'), []),
+    safe(api<{ code: string; name: string; decimals: number; uqc?: string; active: boolean }[]>('GET', '/uoms'), []),
     safe(api<SJournalRow[]>('GET', '/journals?sourceType=manual&limit=500'), []),
     safe(myCompaniesOnServer(), []),
     safe(api<{ currency: string; date: string; rate: number }[]>('GET', '/fx-rates'), []),
@@ -486,6 +486,9 @@ export async function loadServerData(me: Me): Promise<Data> {
   // units: the standard list, plus any the company added on the server
   const extra = uoms.filter(u => u.active !== false && !DEFAULT_UNITS.some(x => x.code === u.code))
   if (extra.length) d.units = [...DEFAULT_UNITS, ...extra.map(u => ({ code: u.code, name: u.name, whole: u.decimals === 0 }))]
+  // BRD BR-11: each unit's UQC (and a standard unit's own description) as kept on the server
+  const srvUnit = new Map(uoms.map(u => [u.code, u]))
+  if (uoms.some(u => u.uqc)) d.units = (d.units ?? DEFAULT_UNITS).map(u => { const s = srvUnit.get(u.code); return s?.uqc ? { ...u, uqc: s.uqc } : u })
   // and the compound units (DZN of 12 PCS)
   if (cus.length) {
     const base = d.units ?? DEFAULT_UNITS
@@ -728,7 +731,9 @@ export async function groupUpdateOnServer(id: string, g: { name: string; parentI
 export const groupDeleteOnServer = (id: string) => api('DELETE', `/account-groups/${encodeURIComponent(id)}`)
 /** A compound unit such as DZN of 12 PCS. */
 export const compoundUnitOnServer = (c: { first: string; factor: number; second: string }) => api<{ code: string }>('POST', '/uom-compounds', c)
-export const unitOnServer = (u: { code: string; name: string; whole: boolean }) => api<{ code: string }>('POST', '/uoms', { code: u.code.trim().toUpperCase(), name: (u.name.trim() || u.code.trim()).slice(0, 40), decimals: u.whole ? 0 : 3 })
+export const unitOnServer = (u: { code: string; name: string; whole: boolean; uqc?: string }) => api<{ code: string }>('POST', '/uoms', { code: u.code.trim().toUpperCase(), name: (u.name.trim() || u.code.trim()).slice(0, 40), decimals: u.whole ? 0 : 3, ...(u.uqc?.trim() ? { uqc: u.uqc.trim().toUpperCase() } : {}) })
+/** BRD BR-11: a unit's description and UQC (its code and conversions stay). */
+export const unitUpdateOnServer = (code: string, u: { name?: string; uqc?: string; whole?: boolean }) => api<{ code: string }>('PUT', `/uoms/${encodeURIComponent(code)}`, { ...(u.name?.trim() ? { name: u.name.trim().slice(0, 40) } : {}), ...(u.uqc !== undefined ? { uqc: u.uqc.trim().toUpperCase() } : {}), ...(u.whole !== undefined ? { decimals: u.whole ? 0 : 3 } : {}) })
 export const userOnServer = (u: { name: string; email: string; roleId: string; branches: 'all' | string[]; password: string }) => api<{ id: string; sameSignIn?: string | null }>('POST', '/users', u)
 /** A new starting password for someone who forgot theirs: they change it at the next sign-in, and their sessions end. */
 export const resetUserPasswordOnServer = (id: string, password: string) => api<{ ok: true }>('POST', `/users/${id}/reset-password`, { password })

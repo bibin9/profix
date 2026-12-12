@@ -5,6 +5,8 @@ import { weightToSheets } from './paper'
 /** Units master: the codes items can be counted in. `whole` units cannot be split (no 2.5 PCS). */
 export interface UnitDef {
   code: string; name: string; whole: boolean
+  /** BRD BR-11: Unit Quantity Code, free text for the e-invoice (not checked against a list until the code list is confirmed). */
+  uqc?: string
   /** A compound unit (Tally style): one `first` unit holds `factor` of the `second` unit, e.g. BOX of 12 PCS. Both are existing units. */
   compound?: { first: string; factor: number; second: string }
 }
@@ -22,6 +24,14 @@ const fail = (m: string): never => { throw new PostingError(m) }
 const r4 = (n: number) => Math.round(n * 10000) / 10000
 
 export const unitList = (d: Data) => d.units ?? DEFAULT_UNITS
+/** BRD BR-11: set a unit's description and UQC (code and conversions stay). */
+export function setUnitUqc(d: Data, code: string, p: { name?: string; uqc?: string }) {
+  const list = [...unitList(d)]
+  const i = list.findIndex(u => u.code === code)
+  if (i < 0) fail(`No unit ${code}.`)
+  list[i] = { ...list[i], ...(p.name?.trim() ? { name: p.name.trim() } : {}), ...(p.uqc !== undefined ? { uqc: p.uqc.trim().toUpperCase() } : {}) }
+  d.units = list
+}
 export const unitDef = (d: Data, code: string) => unitList(d).find(u => u.code === code)
 
 /** A simple unit: just its name as printed on documents (BOX, CTN, KG), and an optional longer description. */
