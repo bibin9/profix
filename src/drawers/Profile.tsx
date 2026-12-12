@@ -46,9 +46,10 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
     title = p.name; sub = [p.code, p.city, p.trn ? `TRN ${p.trn}` : ''].filter(Boolean).join(' · ')
     edit = { kind: 'party-edit', type: of.type, id: p.id }
-    facts = [['Contact', p.contact || '—'], ['Phone', p.phone || '—'], ['Email', p.email || '—'], ['Address', [p.address, p.city].filter(Boolean).join(', ') || '—'], ['Credit terms', `${p.creditDays} days`]]
+    facts = [['Contact', p.contact || '—'], ['Phone', [p.phoneCode, p.phone].filter(Boolean).join(' ') || '—'], ['Email', p.email || '—'], ['Address', [p.address, p.city].filter(Boolean).join(', ') || '—'], ['Credit terms', `${p.creditDays} days`]]
     // bank details, when any are on file (UAT 8 Dec)
-    if (p.bankName || p.bankAccountNo || p.iban) bank = [['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]
+    // BRD BR-05/09: bank details stay on the supplier profile only; a customer's are kept on file but not shown
+    if (of.type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban)) bank = [['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]
     if (of.type === 'customers') {
       const invs = d.invoices.filter(i => i.customerId === p.id)
       const due = invs.reduce((s, i) => s + invoiceBalance(i), 0)

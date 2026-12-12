@@ -5,9 +5,9 @@ import { uid } from '../lib/util'
 
 export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman'
 const NEW = '__new__'
-const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; also?: [ModuleId, PermAction]; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
-  customer: { label: 'customer', perm: ['crm', 'create'], make: pick => ({ kind: 'party-new', type: 'customers', pick }), open: id => ({ kind: 'party', type: 'customers', id }) },
-  supplier: { label: 'supplier', perm: ['crm', 'create'], make: pick => ({ kind: 'party-new', type: 'suppliers', pick }), open: id => ({ kind: 'party', type: 'suppliers', id }) },
+const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; also?: [ModuleId, PermAction]; /** BRD BR-07: picked only, never created from a document; new ones are made in Masters. */ pickOnly?: boolean; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
+  customer: { label: 'customer', perm: ['crm', 'create'], pickOnly: true, make: pick => ({ kind: 'party-new', type: 'customers', pick }), open: id => ({ kind: 'party', type: 'customers', id }) },
+  supplier: { label: 'supplier', perm: ['crm', 'create'], pickOnly: true, make: pick => ({ kind: 'party-new', type: 'suppliers', pick }), open: id => ({ kind: 'party', type: 'suppliers', id }) },
   item: { label: 'item', perm: ['inventory', 'create'], make: pick => ({ kind: 'item-new', pick }), open: sku => ({ kind: 'item', sku }) },
   warehouse: { label: 'warehouse', perm: ['branches', 'create'], make: pick => ({ kind: 'warehouse-new', pick }) },
   branch: { label: 'branch', perm: ['branches', 'create'], make: pick => ({ kind: 'branch-new', pick }) },
@@ -30,7 +30,7 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   const plain = (newOnServer || kind === 'bank') && !server
   const [token, setToken] = useState<string | null>(null)
   const k = KINDS[kind]
-  const can = (m: ModuleId, a: PermAction) => !plain && canFn(m, a) && (!k.also || canFn(k.also[0], k.also[1]))
+  const can = (m: ModuleId, a: PermAction) => !plain && !k.pickOnly && canFn(m, a) && (!k.also || canFn(k.also[0], k.also[1]))
   const got = token ? picked[token] : undefined
   // the popup saved (got) or was closed: the cursor goes back to this list, on the same document (8 Dec)
   const selRef = useRef<HTMLSelectElement>(null)

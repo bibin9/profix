@@ -3336,3 +3336,7 @@ html.dark select.profile-filter { background: var(--surface-2); border-color: va
 .app-error-card { max-width: 440px; padding: 24px; text-align: center; }
 .app-error-card h2 { margin: 0 0 8px; font-size: 18px; }
 .app-error-card p { margin: 0 0 16px; }
+/* BRD BR-03: calling code beside the phone number */
+.phone-pair { display: flex; gap: 6px; }
+.phone-pair .phone-code { width: 72px; flex: none; }
+.phone-pair input:not(.phone-code) { flex: 1; min-width: 0; }

@@ -93,6 +93,18 @@ async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?:
     if (a.salesmanId && !(await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND id=$2 AND active', [companyId, a.salesmanId])).rowCount) throw badRequest('That salesman is not an active user.')
     await tx.query('UPDATE party SET salesman_id=$3 WHERE company_id=$1 AND id=$2', [companyId, id, a.salesmanId || null])
   }
+  // BRD BR-06: customer type is a master list. A type picked from the list keeps its stored code; one typed by hand
+  // (an import or an older client) is added to the list, so the list stays complete; an inactive one only stays where it already was.
+  if (a.customerType) {
+    const r = (await tx.query<{ code: string; active: boolean }>(
+      `SELECT code, active FROM list_value WHERE company_id=$1 AND list='customer_type' AND (lower(code)=lower($2) OR lower(name)=lower($2)) LIMIT 1`, [companyId, a.customerType])).rows[0]
+    if (!r) await ensureListValue(tx, companyId, 'customer_type', a.customerType, a.customerType)
+    else {
+      const was = (await tx.query<{ customer_type: string }>('SELECT customer_type FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]?.customer_type
+      if (!r.active && r.code !== was) throw badRequest(`${a.customerType} is inactive in customer types.`)
+      a.customerType = r.code
+    }
+  }
   if ([a.category, a.customerType, a.slab].every(v => v === undefined)) return
   await tx.query('UPDATE party SET category=COALESCE($3,category), customer_type=COALESCE($4,customer_type), slab=COALESCE($5,slab) WHERE company_id=$1 AND id=$2',
     [companyId, id, a.category ?? null, a.customerType ?? null, a.slab ?? null])
@@ -120,6 +132,19 @@ const ItemIn = z.object({
 })
 type ItemInT = z.infer<typeof ItemIn>
 
+const idText = (max: number) => z.string().trim().max(max).optional()
+/** BRD BR-02 (Company or Individual), BR-03 (calling code) and BR-10 (E-Invoice / Tax Fields). Every field left out keeps what is stored. */
+const PartyProfileIn = {
+  partyType: z.enum(['company', 'individual']).optional(), firstName: idText(100), lastName: idText(100), legalName: idText(200),
+  phoneCode: z.string().trim().refine(v => v === '' || /^\+\d{1,4}$/.test(v), 'A calling code is + and 1 to 4 digits, such as +971.').optional(),
+  tin: idText(40), peppolId: idText(80), partyZone: z.enum(['', 'designated_zone', 'not_applicable']).optional(), freeZoneNo: idText(40),
+  dlnIssuer: idText(120), dln: idText(40), dinIssuer: idText(120), din: idText(40), agencyId: idText(40), legalAgencyId: idText(40),
+  tradeLicenceNo: idText(40), agencyName: idText(200),
+}
+const PROFILE_COLS: [keyof typeof PartyProfileIn, string][] = [['partyType', 'party_type'], ['firstName', 'first_name'], ['lastName', 'last_name'], ['legalName', 'legal_name'],
+  ['phoneCode', 'phone_code'], ['tin', 'tin'], ['peppolId', 'peppol_id'], ['partyZone', 'party_zone'], ['freeZoneNo', 'free_zone_no'], ['dlnIssuer', 'dln_issuer'], ['dln', 'dln'],
+  ['dinIssuer', 'din_issuer'], ['din', 'din'], ['agencyId', 'agency_id'], ['legalAgencyId', 'legal_agency_id'], ['tradeLicenceNo', 'trade_licence_no'], ['agencyName', 'agency_name']]
+
 const PartyIn = z.object({
   code: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/).optional(),
   name: z.string().trim().min(1).max(200), contact: z.string().trim().max(120).default(''),
@@ -139,6 +164,8 @@ const PartyIn = z.object({
   bankName: z.string().trim().max(120).optional(), bankAccountName: z.string().trim().max(200).optional(), bankAccountNo: z.string().trim().max(40).optional(),
   iban: z.string().trim().toUpperCase().transform(v => v.replace(/\s+/g, '')).refine(v => v === '' || /^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(v), 'An IBAN is two letters, two digits and up to 30 letters or digits, such as AE07 0331 2345 6789 0123 456.').optional(),
   swift: z.string().trim().toUpperCase().refine(v => v === '' || /^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(v), 'A SWIFT code has 8 or 11 letters and digits, such as EBILAEAD.').optional(),
+  // BRD BR-02/03/10 profile and E-Invoice / Tax Fields: left out = unchanged
+  ...PartyProfileIn,
   ...ExtrasIn,
 })
 
@@ -211,9 +238,24 @@ async function partyBank(tx: Tx, companyId: string, id: string, b: { bankName?: 
     [companyId, id, b.bankName ?? null, b.bankAccountName ?? null, b.bankAccountNo ?? null, b.iban ?? null, b.swift ?? null])
 }
 
+/** Save the profile and tax fields given; the rest keep what is stored. An individual needs a first name; a Designated Zone party needs its Free Zone Number. */
+async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Record<keyof typeof PartyProfileIn, string>>) {
+  const given = PROFILE_COLS.filter(([k]) => b[k] !== undefined)
+  if (given.length)
+    await tx.query(`UPDATE party SET ${given.map(([, c], i) => `${c}=$${i + 3}`).join(', ')} WHERE company_id=$1 AND id=$2`, [companyId, id, ...given.map(([k]) => b[k])])
+  const r = (await tx.query<{ party_type: string; first_name: string; party_zone: string; free_zone_no: string }>(
+    'SELECT party_type, first_name, party_zone, free_zone_no FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
+  if (!r) return
+  if (r.party_type === 'individual' && !r.first_name) throw badRequest('Enter the first name of this individual.')
+  if (r.party_zone === 'designated_zone' && !r.free_zone_no) throw badRequest('Enter the Free Zone Number: it is needed for a Designated Zone party.')
+}
+
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
   vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", payment_terms_id AS "paymentTermsId",
   bank_name AS "bankName", bank_account_name AS "bankAccountName", bank_account_no AS "bankAccountNo", iban, swift,
+  party_type AS "partyType", first_name AS "firstName", last_name AS "lastName", legal_name AS "legalName", phone_code AS "phoneCode",
+  tin, peppol_id AS "peppolId", party_zone AS "partyZone", free_zone_no AS "freeZoneNo", dln_issuer AS "dlnIssuer", dln, din_issuer AS "dinIssuer", din,
+  agency_id AS "agencyId", legal_agency_id AS "legalAgencyId", trade_licence_no AS "tradeLicenceNo", agency_name AS "agencyName",
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
@@ -327,16 +369,31 @@ export async function masterRoutes(app: FastifyInstance) {
   // ---- Units and VAT codes -------------------------------------------------
   app.get('/uoms', async req => {
     const p = me(req)
-    return (await cq(db, p.companyId, 'SELECT code, name, decimals, active FROM uom WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
+    return (await cq(db, p.companyId, 'SELECT code, name, decimals, uqc, active FROM uom WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
   })
   app.post('/uoms', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
-    const b = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,10}$/), name: z.string().trim().min(1).max(40), decimals: z.number().int().min(0).max(4).default(0) }).parse(req.body)
+    const b = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,10}$/), name: z.string().trim().min(1).max(40), decimals: z.number().int().min(0).max(4).default(0),
+      uqc: z.string().trim().toUpperCase().max(10).default('') }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      await tx.query('INSERT INTO uom (company_id, code, name, decimals) VALUES ($1,$2,$3,$4)', [p.companyId, b.code, b.name, b.decimals])
+      await tx.query('INSERT INTO uom (company_id, code, name, decimals, uqc) VALUES ($1,$2,$3,$4,$5)', [p.companyId, b.code, b.name, b.decimals, b.uqc])
       await audit(tx, p, 'create', 'uom', b.code, null, b, req.ip)
       return { code: b.code }
+    })
+  })
+  // BRD BR-11: a unit's name and UQC (Unit Quantity Code) can be changed; its code and decimals stay, as documents use them.
+  app.put('/uoms/:code', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const code = (req.params as { code: string }).code.toUpperCase()
+    const b = z.object({ name: z.string().trim().min(1).max(40).optional(), uqc: z.string().trim().toUpperCase().max(10).optional() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('SELECT code, name, decimals, uqc, active FROM uom WHERE company_id=$1 AND code=$2 FOR UPDATE', [p.companyId, code])).rows[0]
+      if (!before) throw notFound('Unit')
+      await tx.query('UPDATE uom SET name=COALESCE($3,name), uqc=COALESCE($4,uqc) WHERE company_id=$1 AND code=$2', [p.companyId, code, b.name ?? null, b.uqc ?? null])
+      await audit(tx, p, 'update', 'uom', code, before, b, req.ip)
+      return (await tx.query('SELECT code, name, decimals, uqc, active FROM uom WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
     })
   })
   app.get('/tax-codes', async req => {
@@ -595,6 +652,7 @@ export async function masterRoutes(app: FastifyInstance) {
             b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         await partyBank(tx, p.companyId, id, b)
+        await partyProfile(tx, p.companyId, id, b)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
         await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
         return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
@@ -626,6 +684,7 @@ export async function masterRoutes(app: FastifyInstance) {
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         await partyBank(tx, p.companyId, id, b)
+        await partyProfile(tx, p.companyId, id, b)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
         // The same company on the other side gets the same name, contacts and address.
         if (before.counterpartId)

@@ -31,6 +31,7 @@ import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
 import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
 import { CurrencySelect } from '../components/CurrencySelect'
+import { followCallingCode } from '../lib/callingCodes'
 
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
 export function ItemForm({ sku, pick, typed }: { sku?: string; pick?: string; typed?: string }) {
@@ -249,6 +250,8 @@ function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; o
 }
 
 const STAGES: LeadStage[] = ['Lead', 'Qualified', 'Customer', 'Inactive']
+/** BRD BR-05: lead stage is left off the customer profile (it stays on the record and in CRM). */
+const SLIM_CUSTOMER = true
 export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'suppliers'; id?: string; pick?: string; typed?: string }) {
   const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct, toast } = useApp()
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
@@ -278,8 +281,10 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     if (dupes.trn) { toast('err', `TRN ${f.trn.trim()} is already on ${label} ${dupes.trn.code} · ${dupes.trn.name}.`); return }
     if (server) {
       // required on the server build: who they are and how to reach them
-      const miss = missingFields([['Company name', f.name], ['Phone', f.phone], ['City / emirate', f.city]])
+      const miss = missingFields([type === 'customers' && f.partyType === 'individual' ? ['First name', f.firstName ?? ''] : ['Company name', f.name], ['Phone', f.phone], ['City / emirate', f.city]])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
+      // BRD BR-10: a Designated Zone customer needs its Free Zone Number
+      if (type === 'customers' && f.partyZone === 'designated_zone' && !f.freeZoneNo?.trim()) { toast('err', 'Enter the Free Zone Number: it is needed for a Designated Zone party.'); return }
       const withOb = !hasOpening && ob.amount > 0 && can('finance', 'post')
       void serverAct(async () => {
         const r = await savePartyOnServer(type, existing?.id, f)
@@ -325,6 +330,108 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       <p className="small muted quick-note" data-testid="quick-hint">Fields marked * are required. Address, currency, price list{type === 'customers' ? ', salesman' : ''}, opening balance and the rest are under More details, or later in Masters › {type === 'customers' ? 'Customers' : 'Suppliers'}.</p>
     </Drawer>
   )
+  const openingBlock = <>
+      {!hasOpening && can('finance', 'post') && <>
+        <h3 className="form-sub">Opening balance</h3>
+        <p className="small muted">{type === 'customers' ? 'What this customer owed you on your go-live date (a debit balance).' : 'What you owed this supplier on your go-live date (a credit balance).'} It is posted as an open {type === 'customers' ? 'invoice they can pay against' : 'bill you can pay'}, against Opening Balance Equity. Leave blank if none. Several old invoices can be entered one by one in Finance › Opening Balances.</p>
+        <div className="form-grid">
+          <Field label={type === 'customers' ? 'Amount receivable (AED, Dr)' : 'Amount payable (AED, Cr)'}><input type="number" min={0} step={0.01} value={ob.amount || ''} onChange={e => setOb({ ...ob, amount: Number(e.target.value) })} data-testid="party-ob-amount" /></Field>
+          <Field label="As on (go-live date)"><input type="date" value={ob.date} onChange={e => setOb({ ...ob, date: e.target.value })} data-testid="party-ob-date" /></Field>
+          {server && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" value={obBranch} onChange={setObBranch} testid="party-ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
+          <Field label="Reference" hint="Old invoice or ledger reference"><input value={ob.ref} onChange={e => setOb({ ...ob, ref: e.target.value })} placeholder="e.g. OLD-1042" /></Field>
+          <Field label="Due in (days)"><input type="number" min={0} value={ob.dueDays} onChange={e => setOb({ ...ob, dueDays: Number(e.target.value) })} /></Field>
+        </div>
+      </>}
+      {hasOpening && <p className="small muted">Opening balance already posted for this {label}. See Finance › Opening Balances.</p>}
+  </>
+
+  // BRD BR-02 to BR-06, BR-10: the customer form, in the client's order: Customer information, Address, Finance, E-Invoice / Tax Fields.
+  // Cost centre, lead stage, bank details and the supplier link are left off it; what is stored in them is kept.
+  const indiv = f.partyType === 'individual'
+  const setName = (k: 'firstName' | 'lastName', v: string) => setF(x => { const y = { ...x, [k]: v }; return { ...y, name: [y.firstName ?? '', y.lastName ?? ''].map(t => t.trim()).filter(Boolean).join(' ') } })
+  const txt = (k: 'legalName' | 'tin' | 'peppolId' | 'freeZoneNo' | 'dlnIssuer' | 'dln' | 'dinIssuer' | 'din' | 'agencyId' | 'legalAgencyId' | 'tradeLicenceNo' | 'agencyName', label: string, testid: string, hint?: string) =>
+    <Field key={k} label={label} hint={hint} required={k === 'freeZoneNo' && f.partyZone === 'designated_zone'}><input value={f[k] ?? ''} onChange={e => setF(x => ({ ...x, [k]: e.target.value }))} data-testid={testid} /></Field>
+  const customerBody = <div data-testid="cust-form">
+    <h3 className="form-sub" data-testid="cust-sec-info">Customer information</h3>
+    <div className="form-grid">
+      <Field label="Customer is" wide><div className="seg" role="group" aria-label="Company or individual" data-testid="party-type">
+        {(['company', 'individual'] as const).map(t => <button key={t} type="button" className={(f.partyType ?? 'company') === t ? 'on' : ''} onClick={() => setF(x => {
+          if (t === 'individual' && !x.firstName && !x.lastName && x.name.trim()) { const [first, ...rest] = x.name.trim().split(/\s+/); return { ...x, partyType: t, firstName: first, lastName: rest.join(' ') } }
+          return { ...x, partyType: t }
+        })} data-testid={`party-type-${t}`}>{t === 'company' ? 'Company' : 'Individual'}</button>)}</div></Field>
+      {indiv ? <>
+        <Field label="First name" required={server}><input value={f.firstName ?? ''} onChange={e => setName('firstName', e.target.value)} data-testid="party-first-name" /></Field>
+        <Field label="Last name"><input value={f.lastName ?? ''} onChange={e => setName('lastName', e.target.value)} data-testid="party-last-name" /></Field>
+      </> : <>
+        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
+        {txt('legalName', 'Legal name', 'party-legal-name', 'As on the trade licence, if different')}
+      </>}
+      <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
+      <Field label="Phone" required={server} hint="The code follows the country; change it if the number is from elsewhere"><span className="phone-pair">
+        <input className="phone-code" value={f.phoneCode ?? ''} onChange={e => setF(x => ({ ...x, phoneCode: e.target.value.replace(/[^+\d]/g, '').slice(0, 5) }))} placeholder="+971" aria-label="Calling code" data-testid="party-phone-code" />
+        <input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></span></Field>
+      <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>
+      {server ? <Field label="Customer type" hint="A business classification, such as Trade or Project"><ListSelect list="customer_type" value={f.customerType ?? ''} onChange={v => setF(x => ({ ...x, customerType: v || undefined }))} testid="party-customerType" /></Field>
+        : <Field label="Customer type"><input value={f.customerType ?? ''} onChange={e => setF(x => ({ ...x, customerType: e.target.value.trim() ? e.target.value : undefined }))} data-testid="party-customerType" /></Field>}
+      {([['category', 'Business type', 'Choose or type, e.g. Contractor'], ['slab', 'Customer slab', 'e.g. A']] as const).map(([k, label, ph]) => {
+        const opts = [...new Set([...(k === 'category' ? BUSINESS_TYPES : []), ...idx.data.customers.map(c => c[k]).filter(Boolean)])] as string[]
+        return <Field key={k} label={label}><input list={`party-${k}-list`} value={f[k] ?? ''} placeholder={ph} onChange={e => setF(x => ({ ...x, [k]: e.target.value.trim() ? e.target.value : undefined }))} data-testid={`party-${k}`} /><datalist id={`party-${k}-list`}>{opts.map(o => <option key={o} value={o} />)}</datalist></Field>
+      })}
+      {(idx.data.commissionPlans ?? []).length > 0 && <Field label="Salesperson"><select value={f.salesRep ?? ''} onChange={e => setF(x => ({ ...x, salesRep: e.target.value || undefined }))} data-testid="party-sales-rep"><option value="">None</option>{(idx.data.commissionPlans ?? []).map(p => <option key={p.empId} value={p.empId}>{idx.data.employees.find(e => e.id === p.empId)?.name}</option>)}</select></Field>}
+      <Field label="Salesman" hint="Tagged on their orders and invoices"><MasterSelect kind="salesman" noOpen value={f.salesmanId ?? ''} onChange={v => setF(x => ({ ...x, salesmanId: v || undefined }))} testid="party-salesman"><option value="">From the salesperson, or none</option>{salesmenOf(idx.data).filter(m => m.active || m.id === f.salesmanId).map(m => <option key={m.id} value={m.id}>{m.name}{m.area ? ` · ${m.area}` : ''}</option>)}</MasterSelect></Field>
+      {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes('customer')).map(l =>
+        <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
+    </div>
+    {twinNote}
+    {dupeNote}
+    <h3 className="form-sub" data-testid="cust-sec-address">Address</h3>
+    <div className="form-grid">
+      {server ? <Field label="Country"><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={v => setF(x => ({ ...x, country: v, phoneCode: followCallingCode(x.phoneCode, x.country ?? 'AE', v), city: x.city && listValues(idx.data, 'city', v, '').some(c => c.code === x.city) ? x.city : '' }))} testid="party-country" /></Field>
+        : <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => { const v = e.target.value; setF(x => ({ ...x, country: v, phoneCode: followCallingCode(x.phoneCode, x.country ?? 'AE', v) })) }} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>}
+      {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
+        : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
+      <Field label="Area"><input list="party-area-list" value={f.area ?? ''} placeholder="e.g. Al Quoz" onChange={e => setF(x => ({ ...x, area: e.target.value.trim() ? e.target.value : undefined }))} data-testid="party-area" /><datalist id="party-area-list">{[...new Set(idx.data.customers.map(c => c.area).filter(Boolean))].map(o => <option key={o} value={o} />)}</datalist></Field>
+      <Field label="Address line 1" wide><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
+      <Field label="Address line 2" wide><input value={f.address2 ?? ''} onChange={e => setF(x => ({ ...x, address2: e.target.value }))} placeholder="Office, floor" data-testid="party-address2" /></Field>
+      <Field label="Emirate / state"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} placeholder="e.g. Dubai" data-testid="party-state" /></Field>
+      <Field label="PO Box"><input value={f.poBox ?? ''} onChange={e => setF(x => ({ ...x, poBox: e.target.value }))} data-testid="party-pobox" /></Field>
+      <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} /></Field>
+    </div>
+    <h3 className="form-sub" data-testid="cust-sec-finance">Finance</h3>
+    <div className="form-grid">
+      <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
+      <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>
+      <Field label="Billing currency" hint="New invoices for this customer carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+      <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
+        if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
+        s('priceListId')(e)
+      }} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
+        {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>
+    </div>
+    {openingBlock}
+    <h3 className="form-sub" data-testid="cust-sec-tax">E-Invoice / Tax Fields</h3>
+    <div className="form-grid" data-testid="party-tax">
+      <Field label="TRN"><input value={f.trn} onChange={s('trn')} className={dupes.trn ? 'input-bad' : undefined} data-testid="party-trn" /></Field>
+      {txt('tin', 'TIN', 'party-tin')}
+      {txt('peppolId', 'Peppol ID', 'party-peppol-id')}
+      <Field label="Type of party"><select value={f.partyZone ?? ''} onChange={e => setF(x => ({ ...x, partyZone: e.target.value as Party['partyZone'] }))} data-testid="party-zone">
+        <option value="">Not set</option><option value="designated_zone">Designated Zone</option><option value="not_applicable">Not Applicable</option></select></Field>
+      {txt('freeZoneNo', 'Free Zone Number', 'party-free-zone-no', f.partyZone === 'designated_zone' ? 'Needed for a Designated Zone party' : undefined)}
+      {txt('dlnIssuer', 'Digital Location Number Issuer', 'party-dln-issuer')}
+      {txt('dln', 'Digital Location Number', 'party-dln')}
+      {txt('dinIssuer', 'Digital Identity Number Issuer', 'party-din-issuer')}
+      {txt('din', 'Digital Identity Number', 'party-din')}
+      {txt('agencyId', 'Agency ID', 'party-agency-id')}
+      {txt('legalAgencyId', 'Legal Agency Identifier', 'party-legal-agency-id')}
+      {txt('tradeLicenceNo', 'Trade License Number', 'party-trade-licence')}
+      {txt('agencyName', 'Agency Name', 'party-agency-name')}
+    </div>
+  </div>
+  if (type === 'customers') return (
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
+      {customerBody}
+    </Drawer>
+  )
   return (
     <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
       <div className="form-grid">
@@ -340,31 +447,17 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="TRN (VAT number)"><input value={f.trn} onChange={s('trn')} className={dupes.trn ? 'input-bad' : undefined} data-testid="party-trn" /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
         <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
-        {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
       </div>
       {/* the main details first; optional sales and reporting tags in their own group (usability audit UX-014) */}
       {twinNote}
       {dupeNote}
       {/* optional details folded away on a new record, open when editing; a field named in an error opens it (usability audit UX-014) */}
       <details className="more-details" data-testid="party-more" open={!!existing || !!pick}>
-      <summary data-testid="party-more-toggle">More details <span className="muted small">{type === 'customers' ? 'sales and reporting, address, bank' : 'reporting, address, bank'}</span></summary>
-      {(type === 'customers' || server) && <h3 className="form-sub" data-testid="party-optional-head">{type === 'customers' ? 'Sales and reporting' : 'Reporting'} <span className="muted small">optional</span></h3>}
+      <summary data-testid="party-more-toggle">More details <span className="muted small">reporting, address, bank</span></summary>
+      {server && <h3 className="form-sub" data-testid="party-optional-head">Reporting <span className="muted small">optional</span></h3>}
       <div className="form-grid">
-        {type === 'customers' && (idx.data.commissionPlans ?? []).length > 0 && <Field label="Salesperson"><select value={f.salesRep ?? ''} onChange={e => setF(x => ({ ...x, salesRep: e.target.value || undefined }))} data-testid="party-sales-rep"><option value="">None</option>{(idx.data.commissionPlans ?? []).map(p => <option key={p.empId} value={p.empId}>{idx.data.employees.find(e => e.id === p.empId)?.name}</option>)}</select></Field>}
-        {type === 'customers' && <Field label="Salesman" hint="Tagged on their orders and invoices"><MasterSelect kind="salesman" noOpen value={f.salesmanId ?? ''} onChange={v => setF(x => ({ ...x, salesmanId: v || undefined }))} testid="party-salesman"><option value="">From the salesperson, or none</option>{salesmenOf(idx.data).filter(m => m.active || m.id === f.salesmanId).map(m => <option key={m.id} value={m.id}>{m.name}{m.area ? ` · ${m.area}` : ''}</option>)}</MasterSelect></Field>}
-        {type === 'customers' && <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
-          // "+ New price list…" (UI gap audit): the price list popup over this form; the new list is picked once created
-          if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
-          s('priceListId')(e)
-        }} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
-          {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>}
-        {type === 'customers' && ([['category', 'Business type', 'Choose or type, e.g. Contractor'], ['customerType', 'Customer type', 'e.g. Key account'], ['area', 'Area', 'e.g. Al Quoz'], ['slab', 'Customer slab', 'e.g. A']] as const).map(([k, label, ph]) => {
-          const opts = [...new Set([...(k === 'category' ? BUSINESS_TYPES : []), ...idx.data.customers.map(c => c[k]).filter(Boolean)])] as string[]
-          return <Field key={k} label={label}><input list={`party-${k}-list`} value={f[k] ?? ''} placeholder={ph} onChange={e => setF(x => ({ ...x, [k]: e.target.value.trim() ? e.target.value : undefined }))} data-testid={`party-${k}`} /><datalist id={`party-${k}-list`}>{opts.map(o => <option key={o} value={o} />)}</datalist></Field>
-        })}
-        {type === 'customers' && <Field label="Lead stage"><select value={f.stage} onChange={s('stage')}>{STAGES.map(x => <option key={x}>{x}</option>)}</select></Field>}
         {server && <Field label="Cost centre" hint="Where this party's sales or purchases are reported"><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="party-cc" /></Field>}
-        {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes(type === 'customers' ? 'customer' : 'supplier')).map(l =>
+        {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes('supplier')).map(l =>
           <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
       </div>
       <h3 className="form-sub">Address</h3>
@@ -376,7 +469,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} /></Field>
       </div>
       <h3 className="form-sub">Bank details</h3>
-      <p className="small muted">{type === 'customers' ? 'Their bank, for refunds and to match their transfers to you.' : 'Where you pay them: printed on payment vouchers and used for bank transfers.'}</p>
+      <p className="small muted">Where you pay them: printed on payment vouchers and used for bank transfers.</p>
       <div className="form-grid" data-testid="party-bank">
         <Field label="Bank name"><input value={f.bankName ?? ''} onChange={e => setF(x => ({ ...x, bankName: e.target.value }))} placeholder="e.g. Emirates NBD" data-testid="party-bank-name" /></Field>
         <Field label="Account name"><input value={f.bankAccountName ?? ''} onChange={e => setF(x => ({ ...x, bankAccountName: e.target.value }))} data-testid="party-bank-acname" /></Field>
@@ -385,18 +478,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <Field label="SWIFT / BIC"><input value={f.swift ?? ''} onChange={e => setF(x => ({ ...x, swift: e.target.value.toUpperCase().trim() }))} placeholder="e.g. EBILAEAD" data-testid="party-swift" /></Field>
       </div>
       </details>
-      {!hasOpening && can('finance', 'post') && <>
-        <h3 className="form-sub">Opening balance</h3>
-        <p className="small muted">{type === 'customers' ? 'What this customer owed you on your go-live date (a debit balance).' : 'What you owed this supplier on your go-live date (a credit balance).'} It is posted as an open {type === 'customers' ? 'invoice they can pay against' : 'bill you can pay'}, against Opening Balance Equity. Leave blank if none. Several old invoices can be entered one by one in Finance › Opening Balances.</p>
-        <div className="form-grid">
-          <Field label={type === 'customers' ? 'Amount receivable (AED, Dr)' : 'Amount payable (AED, Cr)'}><input type="number" min={0} step={0.01} value={ob.amount || ''} onChange={e => setOb({ ...ob, amount: Number(e.target.value) })} data-testid="party-ob-amount" /></Field>
-          <Field label="As on (go-live date)"><input type="date" value={ob.date} onChange={e => setOb({ ...ob, date: e.target.value })} data-testid="party-ob-date" /></Field>
-          {server && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" value={obBranch} onChange={setObBranch} testid="party-ob-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
-          <Field label="Reference" hint="Old invoice or ledger reference"><input value={ob.ref} onChange={e => setOb({ ...ob, ref: e.target.value })} placeholder="e.g. OLD-1042" /></Field>
-          <Field label="Due in (days)"><input type="number" min={0} value={ob.dueDays} onChange={e => setOb({ ...ob, dueDays: Number(e.target.value) })} /></Field>
-        </div>
-      </>}
-      {hasOpening && <p className="small muted">Opening balance already posted for this {label}. See Finance › Opening Balances.</p>}
+      {openingBlock}
     </Drawer>
   )
 }
@@ -435,10 +517,11 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
       <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
       <KV items={[['Contact', p.contact], ['Phone', p.phone], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
-      {(p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
+      {type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
-      <CounterpartSection type={type} id={p.id} />
-      {type === 'customers' && <Section title="Lead stage">
+      {/* BRD BR-05: a customer no longer offers "Also a supplier"; one already linked still shows its combined balance */}
+      {(type === 'suppliers' || p.counterpartId) && <CounterpartSection type={type} id={p.id} />}
+      {type === 'customers' && !SLIM_CUSTOMER && <Section title="Lead stage">
         <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => server ? void serverAct(() => partyStageOnServer(id, s), `Stage set to ${s}.`) : act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{tStatus(s)}</button>)}</div>
       </Section>}
       {type === 'customers' && <Section title={`Invoices (${invs.length})`}>

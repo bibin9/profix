@@ -19,6 +19,8 @@ export const LISTS = {
   division: { label: 'Divisions', modules: ['inventory'], code: 'name', parent: null },
   department: { label: 'Item departments', modules: ['inventory'], code: 'name', parent: null },
   item_type: { label: 'Item types', modules: ['inventory'], code: 'name', parent: null },
+  // BRD BR-06: customer type is a master of its own (filled once from the types already typed on customers)
+  customer_type: { label: 'Customer types', modules: ['crm', 'sales'], code: 'name', parent: null },
 } as const satisfies Record<string, { label: string; modules: ModuleId[]; code: 'name' | RegExp; parent: string | null }>
 export type ListName = keyof typeof LISTS
 export const LIST_NAMES = Object.keys(LISTS) as ListName[]

@@ -86,7 +86,15 @@ export interface Party {
   category?: string; customerType?: string; slab?: string
   /** Customers only: the area or locality they are in (Al Quoz, Mussafah…). The region (Dubai, Abu Dhabi, Northern Emirates, GCC export) follows from the city. */
   area?: string
+  /** BRD BR-02: a company (company and legal name) or an individual (first and last name; `name` is kept as the two together). */
+  partyType?: 'company' | 'individual'; firstName?: string; lastName?: string; legalName?: string
+  /** BRD BR-03: the phone's calling code (+971), kept apart from the number. */
+  phoneCode?: string
+  /** BRD BR-10: E-Invoice / Tax Fields (all text, so leading zeros stay). TRN is `trn`. */
+  tin?: string; peppolId?: string; partyZone?: '' | 'designated_zone' | 'not_applicable'; freeZoneNo?: string; dlnIssuer?: string; dln?: string
+  dinIssuer?: string; din?: string; agencyId?: string; legalAgencyId?: string; tradeLicenceNo?: string; agencyName?: string
 }
+export const PARTY_PROFILE_KEYS = ['partyType', 'firstName', 'lastName', 'legalName', 'phoneCode', 'tin', 'peppolId', 'partyZone', 'freeZoneNo', 'dlnIssuer', 'dln', 'dinIssuer', 'din', 'agencyId', 'legalAgencyId', 'tradeLicenceNo', 'agencyName'] as const
 
 export type MovementKind = 'OPENING' | 'RECEIPT' | 'ISSUE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'RETURN_OUT' | 'RETURN_IN' | 'ADJUST_IN' | 'ADJUST_OUT'
 export type DocType = 'OPEN' | 'PO' | 'TRF' | 'SO' | 'PRN' | 'SRN' | 'STE' | 'WO' | 'SCO'
