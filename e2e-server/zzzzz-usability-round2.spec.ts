@@ -142,12 +142,19 @@ test('UX-015 and UX-014 (owner\'s choice 9 Dec): the role dashboard is part of H
     if (who === 'arjun') await shot(page, 'ub-09-home-with-role-figures')
   }
   await signIn(page, 'layla')
+  // BRD BR-04: the customer form is in the client's order, Customer information, Address, Finance, E-Invoice / Tax Fields
   await page.goto('/#/masters/customers')
   await page.getByRole('button', { name: /New customer/ }).click()
+  const heads = await drawer(page).locator('[data-testid^="cust-sec-"]').evaluateAll(es => es.map(e => e.getAttribute('data-testid')))
+  expect(heads).toEqual(['cust-sec-info', 'cust-sec-address', 'cust-sec-finance', 'cust-sec-tax'])
+  await shot(page, 'ub-10-new-customer-sections')
+  await page.keyboard.press('Escape')
+  // a supplier keeps its optional details folded under More details
+  await page.goto('/#/masters/suppliers')
+  await page.getByRole('button', { name: /New supplier/ }).click()
   const more = drawer(page).getByTestId('party-more')
   expect(await more.evaluate(e => (e as HTMLDetailsElement).open)).toBe(false)
   await expect(drawer(page).getByTestId('party-address')).toBeHidden()
-  await shot(page, 'ub-10-new-customer-short')
   await drawer(page).getByTestId('party-more-toggle').click()
   await expect(drawer(page).getByTestId('party-address')).toBeVisible()
   await page.keyboard.press('Escape')

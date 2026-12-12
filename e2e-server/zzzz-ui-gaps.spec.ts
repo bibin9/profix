@@ -84,7 +84,8 @@ test('owner: material request and RFQ offer "+ New warehouse"; a letter of credi
   await expect(page.getByTestId('rfq-wh').locator('option[value="__new__"]')).toHaveCount(1)
   await page.goto('/#/procurement/lcs')
   await page.getByTestId('lc-new').click()
-  await expect(page.getByTestId('lcf-supplier').locator('option[value="__new__"]')).toHaveText('+ New supplier…')
+  // BRD BR-07: suppliers are picked, not created, on documents
+  await expect(page.getByTestId('lcf-supplier').locator('option[value="__new__"]')).toHaveCount(0)
   await expect(page.getByTestId('lcf-bank').locator('option[value="__new__"]')).toHaveText('+ New bank account…')
   await shot(page, 'gap-05-lc-new-supplier-bank')
 })
@@ -96,7 +97,7 @@ test('owner: customer form offers "+ New price list" and the item form "+ New co
   const name = page.locator('.drawer').last().locator('input').first()
   await name.fill('Gap Audit Trading')
   await markPage(page)
-  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
+  // BRD BR-04: the price list is in the customer's Finance section, always in view
   const pl = page.getByTestId('party-price-list')
   await pl.selectOption('__new__')
   await expect(modal(page)).toContainText('New price list')

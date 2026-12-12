@@ -2310,16 +2310,13 @@ test('masters: one menu for master data; add a customer and an item from inside 
   await expect(page.getByRole('menuitem', { name: 'Customers', exact: true })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Sales Pipeline' })).toBeVisible()
   await page.keyboard.press('Escape')
-  // a sales order: pick the warehouse, then add a customer that is not set up yet
+  // a sales order: pick the warehouse, then the customer (BRD BR-07: customers are set up in Masters, so the order offers no "+ New customer")
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByTestId('so-customer').selectOption({ label: '+ New customer…' })
-  await expect(page.getByRole('dialog', { name: 'New customer' })).toBeVisible()
-  await page.getByRole('dialog', { name: 'New customer' }).getByLabel('Company name').fill('Marina Lights Trading LLC')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByTestId('so-customer').locator('option', { hasText: '+ New customer' })).toHaveCount(0)
+  await page.getByTestId('so-customer').selectOption({ index: 1 })
   await expect(page.getByTestId('so-customer')).toHaveValue(/.+/)
-  await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText('Marina Lights Trading LLC')
   await expect(page.getByTestId('so-wh')).toHaveValue('WH-DXB-MAIN')
   // a new item from the line picker lands on the order
   await page.getByTestId('line-add-item').selectOption({ label: '+ New item…' })
@@ -2380,8 +2377,8 @@ test('units: bulbs bought by the carton and sold by the box, mixed units on a li
   // a carton's own barcode on a purchase order adds a carton
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order|New PO/ }).first().click()
-  // a supplier: the first after "+ New supplier…", which sits at the top of the list
-  await page.getByRole('dialog').locator('select').first().selectOption({ index: 2 })
+  // a supplier: the first in the list (BRD BR-07: there is no "+ New supplier…" row on the order)
+  await page.getByRole('dialog').locator('select').first().selectOption({ index: 1 })
   await page.getByRole('dialog').locator('select').nth(1).selectOption('WH-DXB-MAIN')
   await page.getByTestId('scan-input').fill('100010-240'); await page.getByTestId('scan-input').press('Enter')
   await expect(page.getByTestId('uom-BLB-09')).toHaveValue('CTN')

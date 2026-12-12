@@ -503,16 +503,24 @@ test('sales return on the server: finance takes goods back on a delivered invoic
 test('customer that is also a supplier on the server: the owner links it, finance sets off part then the rest, and the button goes; sales cannot set off', async ({ page }) => {
   await signIn(page, 'layla')
   const name = `Gulf Contra Trading ${Date.now() % 100000}`
-  const cu = await (await page.request.post('/api/customers', { data: { name, city: 'Dubai', creditDays: 30 } })).json() as { id: string }
-  await page.goto('/#/masters/customers')
+  // BRD BR-05: the customer profile no longer offers "Also a supplier", so the link is made from the supplier's side
+  const su = await (await page.request.post('/api/suppliers', { data: { name, city: 'Dubai', creditDays: 30 } })).json() as { id: string }
+  await page.goto('/#/masters/suppliers')
   await page.getByRole('row', { name: new RegExp(name) }).first().click()
   const dr = page.locator('.drawer').last()
   await dr.getByTestId('cp-link').click()
   await page.getByTestId('cp-link-save').click()
-  await expect(page.locator('.toast').last()).toContainText('Supplier record created and linked')
-  const c = await apiGet<{ counterpartId: string | null }>(page, `/customers/${cu.id}`)
-  expect(c.counterpartId).toBeTruthy()
+  await expect(page.locator('.toast').last()).toContainText('Customer record created and linked')
+  const s0 = await apiGet<{ counterpartId: string | null }>(page, `/suppliers/${su.id}`)
+  expect(s0.counterpartId).toBeTruthy()
+  const cu = { id: s0.counterpartId! }
+  const c = { counterpartId: su.id }
   await expect(page.getByTestId('cp-balance')).toBeVisible()
+  // the linked customer still shows the combined balance on its own profile
+  await page.goto('/#/masters/customers')
+  await page.getByRole('row', { name: new RegExp(name) }).first().click()
+  await expect(page.locator('.drawer').last().getByTestId('cp-balance')).toBeVisible()
+  await expect(page.locator('.drawer').last().getByTestId('cp-link')).toHaveCount(0)
   // they owe us an invoice; we owe them a bill of 300 + VAT
   const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: cu.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 10 }] } })).json() as { docNo: string; total: string }
   expect(inv.docNo).toBeTruthy()
@@ -586,12 +594,10 @@ test('setup on the server: a customer lead stage; a new branch and its warehouse
   // lead stage
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Al Majaz Electrical Works/ }).first().click()
-  await page.locator('.drawer').last().getByRole('button', { name: 'Qualified', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('Stage set to Qualified')
-  expect((await apiGet<{ stage: string }>(page, '/customers/c4')).stage).toBe('Qualified')
-  await page.locator('.drawer').last().getByRole('button', { name: 'Customer', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('Stage set to Customer')
-  expect((await apiGet<{ stage: string }>(page, '/customers/c4')).stage).toBe('Customer')
+  // BRD BR-05: lead stage is no longer on the customer profile; the stage stays on the record as it was
+  const st0 = (await apiGet<{ stage: string }>(page, '/customers/c4')).stage
+  await expect(page.locator('.drawer').last().getByRole('button', { name: 'Qualified', exact: true })).toHaveCount(0)
+  expect((await apiGet<{ stage: string }>(page, '/customers/c4')).stage).toBe(st0)
   await closeAll(page)
   // branch, then a warehouse in it
   const code = `R${tag}`.slice(0, 6)
@@ -1021,9 +1027,12 @@ test('sales reports on the server: the manager sets up a salesman with an area a
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Corniche Facilities Management/ }).first().click()
   await page.locator('.drawer').last().getByRole('button', { name: 'Edit details' }).click()
-  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
   await page.getByTestId('party-category').fill('Facilities management')
-  await page.getByTestId('party-customerType').fill('Key account')
+  // BRD BR-06: customer type is picked from its master; a new one is added with "+ New" without leaving the customer
+  await page.getByTestId('party-customerType').selectOption('__new__')
+  await page.getByTestId('party-customerType-new-name').fill('Key account')
+  await page.getByTestId('party-customerType-new-save').click()
+  await expect(page.getByTestId('party-customerType')).toHaveValue('Key account')
   await page.getByTestId('party-slab').fill('A')
   await page.locator('.drawer').last().getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('.toast').last()).toContainText('Saved')
@@ -1404,8 +1413,7 @@ test('customer and supplier on the server: address and opening balance from the 
   const dr = page.locator('.drawer').last()
   await dr.locator('.field', { hasText: 'Company name' }).locator('input').fill('Gulf Fitout LLC')
   await dr.getByTestId('party-phone').fill('+971 4 555 0101')
-  await dr.locator('.field', { hasText: 'TRN' }).locator('input').fill('100234567800003')
-  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
+  await dr.getByTestId('party-trn').fill('100234567800003')
   await dr.getByTestId('party-address').fill('Office 1204, Bay Square 3')
   await dr.getByTestId('party-address2').fill('Business Bay')
   await dr.getByTestId('party-state').fill('Dubai')
@@ -1646,9 +1654,8 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByRole('button', { name: /New customer/ }).click()
   const d3 = page.locator('.drawer').last()
   await expect(d3.getByTestId('party-city').locator('option[value="__new__"]')).toHaveCount(1)
-  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
-  await expect(d3.getByTestId('party-cc').locator('option[value="__new__"]')).toHaveCount(0)
-  await expect(d3.getByTestId('party-cc').locator('option[value="PRJ"]')).toHaveCount(1)
+  // BRD BR-05: cost centre is no longer on the customer form (suppliers keep it, above)
+  await expect(d3.getByTestId('party-cc')).toHaveCount(0)
   await shot(page, 'srv-82-sales-customer-no-new-cost-centre')
 })
 

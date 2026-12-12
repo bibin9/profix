@@ -367,9 +367,8 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         {txt('legalName', 'Legal name', 'party-legal-name', 'As on the trade licence, if different')}
       </>}
       <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
-      <Field label="Phone" required={server} hint="The code follows the country; change it if the number is from elsewhere"><span className="phone-pair">
-        <input className="phone-code" value={f.phoneCode ?? ''} onChange={e => setF(x => ({ ...x, phoneCode: e.target.value.replace(/[^+\d]/g, '').slice(0, 5) }))} placeholder="+971" aria-label="Calling code" data-testid="party-phone-code" />
-        <input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></span></Field>
+      <Field label="Calling code" hint="Follows the country; change it for a number from elsewhere"><input value={f.phoneCode ?? ''} onChange={e => setF(x => ({ ...x, phoneCode: e.target.value.replace(/[^+\d]/g, '').slice(0, 5) }))} placeholder="+971" data-testid="party-phone-code" /></Field>
+      <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
       <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>
       {server ? <Field label="Customer type" hint="A business classification, such as Trade or Project"><ListSelect list="customer_type" value={f.customerType ?? ''} onChange={v => setF(x => ({ ...x, customerType: v || undefined }))} testid="party-customerType" /></Field>
         : <Field label="Customer type"><input value={f.customerType ?? ''} onChange={e => setF(x => ({ ...x, customerType: e.target.value.trim() ? e.target.value : undefined }))} data-testid="party-customerType" /></Field>}

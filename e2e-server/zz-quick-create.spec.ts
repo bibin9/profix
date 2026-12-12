@@ -34,20 +34,14 @@ const uniq = () => String(Date.now()).slice(-6)
 test('invoice: new customer and item open the whole form as a popup, the warehouse its required fields, each picked straight back on the invoice', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'layla')
+  // BRD BR-07: customers are set up in Masters, not from the invoice; the invoice only picks them
+  const qc = await (await page.request.post('/api/customers', { data: { name: `Quick Customer ${n}`, phone: '+971 4 555 0101', city: 'Dubai', trn: '100234567800003', creditLimit: '25000' } })).json() as { id: string }
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
-  // customer
-  await page.getByTestId('so-customer').selectOption(NEW)
-  await popupOver(page, 'New customer', 'New sales invoice', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms', 'Credit limit'], true)
-  await expect(popup(page).getByTestId('quick-less')).toBeVisible()
-  await shot(page, 'qc-01-invoice-new-customer-popup')
-  await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Quick Customer ${n}`)
-  await popup(page).getByTestId('party-phone').fill('+971 4 555 0101')
-  await popup(page).locator('.field', { hasText: 'TRN' }).locator('input').fill('100234567800003')
-  await popup(page).getByTestId('party-credit-limit').fill('25000')
-  await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('New customer created')
-  await expect(page.locator('.drawer-quick')).toHaveCount(0)
+  // customer: no "+ New customer" on the invoice
+  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  await page.getByTestId('so-customer').selectOption(qc.id)
+  await shot(page, 'qc-01-invoice-customer-picked-no-new')
   await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText(`Quick Customer ${n}`)
   // warehouse
   await page.getByTestId('so-wh').selectOption(NEW)
@@ -80,15 +74,13 @@ test('invoice: new customer and item open the whole form as a popup, the warehou
 test('purchase order: new supplier and new item open the whole form as a popup straight away, picked on the PO; Required fields only still gives the short form', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'layla')
+  // BRD BR-07: suppliers are set up in Masters, not from the order; the order only picks them
+  const qs = await (await page.request.post('/api/suppliers', { data: { name: `Quick Supplier ${n}`, phone: '+971 6 555 0102', city: 'Dubai' } })).json() as { id: string }
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
-  await page.getByTestId('po-supplier').selectOption(NEW)
-  await popupOver(page, 'New supplier', 'New purchase order', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms'], true)
-  await shot(page, 'qc-04-po-new-supplier-popup')
-  await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Quick Supplier ${n}`)
-  await popup(page).getByTestId('party-phone').fill('+971 6 555 0102')
-  await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('New supplier created')
+  await expect(page.getByTestId('po-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  await page.getByTestId('po-supplier').selectOption(qs.id)
+  await shot(page, 'qc-04-po-supplier-picked-no-new')
   await expect(page.getByTestId('po-supplier').locator('option:checked')).toHaveText(`Quick Supplier ${n}`)
   // an item with all its details: the whole form opens at once, one click, as a popup over the PO (9 Dec)
   await page.getByTestId('line-add-item').selectOption(NEW)
@@ -187,15 +179,10 @@ test('roles: "+ New …" only where the role may create it; the Sharjah storekee
   await signIn(page, 'aisha')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
-  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(1)
+  // BRD BR-07: no "+ New customer" on the invoice for any role; sales still may not add items here
+  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(0)
   await expect(page.getByTestId('line-add-item').locator(`option[value="${NEW}"]`)).toHaveCount(0)
-  await page.getByTestId('so-customer').selectOption(NEW)
-  await popupOver(page, 'New customer', 'New sales invoice', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms', 'Credit limit'], true)
-  await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Sales Lead Co ${n}`)
-  await popup(page).getByTestId('party-phone').fill('+971 4 555 0104')
-  await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText(`Sales Lead Co ${n}`)
-  await shot(page, 'qc-09-sales-new-customer-picked-no-new-item')
+  await shot(page, 'qc-09-sales-no-new-customer-no-new-item')
   await signOut(page)
   // warehouse: items yes, from a transfer
   await signIn(page, 'yousuf')
@@ -234,19 +221,16 @@ test('phone: the popup fits a 390-wide screen and picks back', async ({ page }) 
   await expect(page.getByTestId(`qty-QM-${n}`)).toBeVisible()
 })
 
-test('owner: new supplier from a purchase bill is a popup and is picked on the bill', async ({ page }) => {
+test('owner: a purchase bill picks its supplier and offers no "+ New supplier" (BRD BR-07)', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'layla')
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
   // with goods received but not billed the bill opens on Match a purchase order: an expense bill has the supplier list
   await page.getByRole('button', { name: 'Expense (no PO)' }).click()
-  await page.getByTestId('bill-supplier').selectOption(NEW)
-  await popupOver(page, 'New supplier', 'New purchase bill', ['Company name', 'Phone', 'City / emirate', 'Contact person', 'Email', 'TRN', 'Credit terms'], true)
-  await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Quick Vendor ${n}`)
-  await popup(page).getByTestId('party-phone').fill('+971 2 555 0103')
-  await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByTestId('bill-supplier').locator('option:checked')).toHaveText(`Quick Vendor ${n}`)
-  await shot(page, 'qc-13-bill-new-supplier-picked')
+  // BRD BR-07: the bill picks a supplier set up in Masters; there is no "+ New supplier" on it
+  await expect(page.getByTestId('bill-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  void n
+  await shot(page, 'qc-13-bill-no-new-supplier')
   await closeAll(page)
 })
 
@@ -254,7 +238,9 @@ test('"+ New …" is the first choice in the list, not buried under the records'
   await signIn(page, 'layla')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
-  for (const id of ['so-customer', 'so-wh', 'line-add-item']) {
+  // BRD BR-07: the customer list has no "+ New" at all
+  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  for (const id of ['so-wh', 'line-add-item']) {
     const vals = await page.getByTestId(id).locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))
     // after the blank "Choose …" line, if the list has one
     expect(vals.indexOf(NEW), id).toBeLessThanOrEqual(1)
@@ -271,11 +257,8 @@ test('what was typed in the dropdown search before "+ New …" is the new record
   await page.getByTestId('inv-new').click()
   // the dropdown search leaves the typed text on the list as data-typed, just before it picks "+ New …"
   const pickNew = async (id: string, typed: string) => { await page.getByTestId(id).evaluate((el, t) => { (el as HTMLElement).dataset.typed = t }, typed); await page.getByTestId(id).selectOption(NEW) }
-  await pickNew('so-customer', 'Palm Fit-Out ')
-  await expect(popup(page).locator('.field', { hasText: 'Company name' }).locator('input')).toHaveValue('Palm Fit-Out')
-  await shot(page, 'qc-14-typed-name-prefilled')
-  await page.keyboard.press('Escape')
   await pickNew('line-add-item', 'Track light 30W')
+  await shot(page, 'qc-14-typed-name-prefilled')
   await expect(popup(page).locator('.field', { hasText: 'Item name' }).locator('input')).toHaveValue('Track light 30W')
   // a value list inside the popup: stock category
   await popup(page).getByTestId('item-category').evaluate(el => { (el as HTMLElement).dataset.typed = 'Track Lights' })
@@ -335,10 +318,10 @@ test('after a popup saves or closes: no page reload, the cursor is back on the s
   await expect(page.getByTestId('line-add-item')).toBeFocused()
   await expect(page.getByTestId(`qty-QF-${n}`)).toBeVisible()
   // closed without saving: back on the same list too
-  await page.getByTestId('so-customer').focus()
-  await page.getByTestId('so-customer').selectOption(NEW)
+  await page.getByTestId('so-wh').focus()
+  await page.getByTestId('so-wh').selectOption(NEW)
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('so-customer')).toBeFocused()
+  await expect(page.getByTestId('so-wh')).toBeFocused()
   // nothing typed was lost and the page never reloaded
   await expect(page.getByTestId('so-customer').locator('option:checked')).toHaveText(/Desert Rose Interiors/)
   await expect(page.getByTestId('qty-LED-12')).toHaveValue('7')

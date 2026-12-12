@@ -95,3 +95,28 @@ test('BR-11: UQC on units: create, read, edit; code, decimals and item conversio
   u = (await ok(get('/api/uoms', FIN))).find((x: { code: string }) => x.code === 'BX')
   assert.equal(u.uqc, 'BX')
 })
+
+test('BR-08: an opening balance shows once in the ledger, statement, outstanding and monthly ageing; posting it again is refused', async () => {
+  const c = await ok(send('POST', '/api/customers', { name: 'Opening Check LLC', phone: '1', city: 'Dubai' }, OWN))
+  const s = await ok(send('POST', '/api/suppliers', { name: 'Opening Supplier LLC', phone: '1', city: 'Dubai' }, OWN))
+  const d = new Date(Date.now() + 4 * 3600000 - 40 * 86400000).toISOString().slice(0, 10)
+  const ci = await ok(send('POST', `/api/customers/${c.id}/opening-balance`, { amount: '1500.50', date: d, ref: 'OLD-9', dueDays: 30, branchId: 'BR-DXB' }, FIN))
+  const sb = await ok(send('POST', `/api/suppliers/${s.id}/opening-balance`, { amount: '820', date: d, ref: 'SUP-77', dueDays: 30, branchId: 'BR-DXB' }, FIN))
+  await no(send('POST', `/api/customers/${c.id}/opening-balance`, { amount: '1500.50', date: d, ref: 'old-9', dueDays: 30, branchId: 'BR-DXB' }, FIN), 409, new RegExp(ci.docNo))
+  await no(send('POST', `/api/suppliers/${s.id}/opening-balance`, { amount: '820', date: d, ref: 'SUP-77', dueDays: 30, branchId: 'BR-DXB' }, FIN), 409, new RegExp(sb.docNo))
+  // ledger: one AR line for the customer, one AP line for the supplier
+  const gl = (await owner.query(`SELECT party_id, sum(debit)::float AS dr, sum(credit)::float AS cr, count(*)::int AS n FROM journal_line WHERE company_id='marwa' AND party_id = ANY($1) GROUP BY party_id`, [[c.id, s.id]])).rows
+  assert.deepEqual(gl.find(r => r.party_id === c.id), { party_id: c.id, dr: 1500.5, cr: 0, n: 1 })
+  assert.deepEqual(gl.find(r => r.party_id === s.id), { party_id: s.id, dr: 0, cr: 820, n: 1 })
+  // outstanding (statements list) and the statement itself
+  assert.equal((await ok(get('/api/statements?kind=customer', FIN))).find((r: { partyId: string }) => r.partyId === c.id).open, '1500.50')
+  assert.equal((await ok(get('/api/statements?kind=supplier', FIN))).find((r: { partyId: string }) => r.partyId === s.id).open, '820.00')
+  const st = await ok(get(`/api/statements/${c.id}?kind=customer&from=${d}&to=${new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10)}`, FIN))
+  assert.equal(JSON.stringify(st).includes(ci.docNo), true)
+  // monthly ageing: once, overdue (due 10 days ago)
+  const ag = await ok(get('/api/monthly-ageing?kind=customer', FIN))
+  const row = ag.rows.find((r: { partyId: string }) => r.partyId === c.id)
+  assert.equal(row.total, '1500.50'); assert.equal(row.docs, 1); assert.equal(row.overdue, '1500.50')
+  const ags = await ok(get('/api/monthly-ageing?kind=supplier', FIN))
+  assert.equal(ags.rows.find((r: { partyId: string }) => r.partyId === s.id).total, '820.00')
+})

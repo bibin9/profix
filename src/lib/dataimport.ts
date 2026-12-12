@@ -27,6 +27,19 @@ export interface ImportDef {
 const C = (key: string, label: string, hint: string, example: string, more: { required?: boolean; aliases?: string[] } = {}): ImportCol => ({ key, label, hint, example, ...more })
 const R = { required: true }
 
+/** BRD BR-10: E-Invoice / Tax Fields on the customers import and export (TRN has its own column). */
+const TAX_COLS: ImportCol[] = [
+  C('tin', 'TIN', '', '00123'), C('peppolId', 'Peppol ID', '', '0235:100123456700003'),
+  C('partyZone', 'Type of party', 'Designated Zone or Not Applicable.', 'Not Applicable', { aliases: ['party type', 'zone'] }),
+  C('freeZoneNo', 'Free Zone Number', 'Needed for a Designated Zone party.', '', { aliases: ['free zone no'] }),
+  C('dlnIssuer', 'Digital Location Number Issuer', '', ''), C('dln', 'Digital Location Number', '', ''),
+  C('dinIssuer', 'Digital Identity Number Issuer', '', ''), C('din', 'Digital Identity Number', '', ''),
+  C('agencyId', 'Agency ID', '', ''), C('legalAgencyId', 'Legal Agency Identifier', '', ''),
+  C('tradeLicenceNo', 'Trade License Number', '', '', { aliases: ['trade licence number', 'trade license no', 'licence no'] }), C('agencyName', 'Agency Name', '', ''),
+]
+const ZONE: Record<string, Party['partyZone']> = { 'designated zone': 'designated_zone', designated_zone: 'designated_zone', 'not applicable': 'not_applicable', not_applicable: 'not_applicable' }
+const ZONE_LABEL: Record<string, string> = { designated_zone: 'Designated Zone', not_applicable: 'Not Applicable' }
+
 export const IMPORT_DEFS: ImportDef[] = [
   { id: 'items', label: 'Items', blurb: 'Products and services with unit, category, cost and price. Add an opening quantity to bring in stock in the same go.', perm: ['inventory', 'create'], matchBy: 'SKU', posts: true, cols: [
     C('sku', 'SKU', 'Your item code. Existing SKUs are updated.', 'LED-50', { ...R, aliases: ['item code', 'code', 'product code', 'part no', 'part number', 'stock code'] }),
@@ -75,6 +88,8 @@ export const IMPORT_DEFS: ImportDef[] = [
       C('openingRef', 'Invoice no.', cust ? 'Old invoice number. Blank: OB-code.' : 'Supplier’s bill number. Blank: OB-code.', cust ? 'INV-2291' : 'NB-7781', { aliases: ['reference', 'ref', 'bill no', 'invoice number', 'document no', 'opening ref'] }),
       C('openingDate', 'Invoice date', 'Blank: the go-live date.', '2026-11-15', { aliases: ['bill date', 'document date', 'date'] }),
       C('dueDate', 'Due date', 'Blank: date plus credit days.', '2026-12-15', { aliases: ['due', 'due on'] }),
+      // BRD BR-10: the customer's E-Invoice / Tax Fields, kept as text so leading zeros stay (TRN is above)
+      ...(cust ? TAX_COLS : []),
     ] }
   }),
   { id: 'employees', label: 'Employees', blurb: 'Staff with department, pay, visa, Emirates ID and bank details for WPS.', perm: ['hr', 'create'], matchBy: 'employee no., then name', posts: false, cols: [
@@ -334,6 +349,9 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       const v = r.values, name = (v.name ?? '').trim(), code = (v.code ?? '').trim()
       const p = findParty(d, kind, code, name), c = row(r, p ? `${p.code} · ${p.name}` : name || code || '(no name)')
       if (!name && !p) { c.errors.push('Enter the name.'); continue }
+      // BRD BR-10: the type of party is one of two; a Designated Zone party needs its Free Zone Number
+      if (cust && v.partyZone && !ZONE[lc(v.partyZone)]) c.errors.push('Type of party is Designated Zone or Not Applicable.')
+      if (cust && ZONE[lc(v.partyZone ?? '')] === 'designated_zone' && !(v.freeZoneNo ?? '').trim() && !p?.freeZoneNo) c.errors.push('Enter the Free Zone Number: it is needed for a Designated Zone party.')
       const key = lc(p?.id ?? name), first = firstOf.get(key)
       if (first) c.notes.push(`More of ${name || p!.name}: only the opening balance on this row is used.`)
       else { firstOf.set(key, c); existing(c, !!p, p?.name ?? '') }
@@ -490,7 +508,9 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
       const key = lc(p0?.id ?? name)
       let pid = idOf.get(key) ?? idOf.get(lc(name))
       if (!pid) {
-        const patch: Partial<Party> = set({} as Partial<Party>, { name, contact: v.contact, phone: v.phone, email: v.email, city: v.city, trn: v.trn?.replace(/[\s-]/g, ''), creditDays: n(v.creditDays), currency: v.currency && v.currency.toUpperCase() !== currencyCode() ? v.currency.toUpperCase() : undefined, ...(cust ? { creditLimit: n(v.creditLimit), category: v.category } : {}) })
+        const patch: Partial<Party> = set({} as Partial<Party>, { name, contact: v.contact, phone: v.phone, email: v.email, city: v.city, trn: v.trn?.replace(/[\s-]/g, ''), creditDays: n(v.creditDays), currency: v.currency && v.currency.toUpperCase() !== currencyCode() ? v.currency.toUpperCase() : undefined, ...(cust ? { creditLimit: n(v.creditLimit), category: v.category } : {}),
+          ...(cust ? { tin: v.tin, peppolId: v.peppolId, partyZone: v.partyZone ? ZONE[lc(v.partyZone)] : undefined, freeZoneNo: v.freeZoneNo, dlnIssuer: v.dlnIssuer, dln: v.dln, dinIssuer: v.dinIssuer, din: v.din,
+            agencyId: v.agencyId, legalAgencyId: v.legalAgencyId, tradeLicenceNo: v.tradeLicenceNo, agencyName: v.agencyName } : {}) })
         if (p0) { if (r.status === 'update') { updateParty(d, kind, p0.id, patch); res.updated++ } pid = p0.id }
         else if (r.status === 'new') { pid = addParty(d, kind, { name, contact: '', phone: '', email: '', city: '', trn: '', creditDays: 30, ...(cust ? { stage: 'Customer' as const } : {}), ...patch }).id; res.created++ }
         if (pid) { idOf.set(key, pid); idOf.set(lc(name), pid) }
@@ -591,7 +611,8 @@ export function exportRows(d: Data, k: ImportKind): string[][] {
   const S = (v: unknown) => (v == null ? '' : String(v))
   const yn = (b?: boolean) => (b ? 'Yes' : 'No')
   if (k === 'items') return d.items.filter(i => !i.hasVariants).map(i => [i.sku, i.name, i.barcode, i.uom, i.category, i.group, S(i.cost), S(i.price), S(i.reorderLevel), S(i.minPrice), S(i.brand), S(i.hsCode), S(i.origin), yn(i.batchTracked), S(i.shelfLifeDays || ''), yn(i.serialTracked), '', '', ''])
-  if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? currencyCode(), '', '', '', ''])
+  if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? currencyCode(), '', '', '', '',
+    ...(k === 'customers' ? [p.tin, p.peppolId, ZONE_LABEL[p.partyZone ?? ''] ?? '', p.freeZoneNo, p.dlnIssuer, p.dln, p.dinIssuer, p.din, p.agencyId, p.legalAgencyId, p.tradeLicenceNo, p.agencyName].map(S) : [])])
   if (k === 'employees') return d.employees.map(e => [e.no, e.name, e.nationality, e.department, e.designation, d.branches.find(b => b.id === e.branchId)?.code ?? '', e.joinDate, e.email, e.phone, S(e.basic), S(e.housing), S(e.transport), S(e.other), S(e.eidNo), e.eidExpiry, e.visaExpiry, e.passportExpiry, e.laborCardNo, e.bank, e.iban, e.routingCode, S(e.leaveBalance), e.status])
   if (k === 'accounts') return d.accounts.map(a => [a.code, a.name, allGroups(d).find(g => g.id === a.groupId)?.name ?? ''])
   if (k === 'units') return simpleUnits(d).map(u => [u.code, u.name, yn(u.whole), u.uqc ?? ''])

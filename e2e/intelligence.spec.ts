@@ -23,15 +23,13 @@ async function invoice(page: Page, customer: string, date?: string) {
 }
 
 test('customer rating: a slow payer is rated D; the salesman is warned, Refuse stops sales, Finance rights sell with a reason', async ({ page }, info) => {
-  // a customer created from the invoice dropdown with cash terms, and two invoices two months old never paid
-  await page.goto('/#/sales/invoices')
-  await page.getByTestId('inv-new').click()
-  await page.getByTestId('so-customer').selectOption({ label: '+ New customer…' })
-  const q = page.locator('.drawer-quick')
+  // a customer set up in Masters with cash terms (BRD BR-07: not from the invoice dropdown), and two invoices two months old never paid
+  await page.goto('/#/masters/customers')
+  await page.getByRole('button', { name: /New customer/ }).first().click()
+  const q = page.locator('.drawer').last()
   await q.getByLabel('Company name').fill('Slow Payer Trading LLC')
-  // the whole customer form opens at once, credit terms included (9 Dec)
-  await page.locator('.drawer-quick').getByLabel('Credit terms (days)').fill('0')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await q.getByLabel('Credit terms (days)').fill('0')
+  await q.getByRole('button', { name: 'Save', exact: true }).click()
   await closeAll(page)
   for (const n of [66, 64]) { await invoice(page, 'Slow Payer Trading LLC', ago(n)); await page.getByTestId('inv-save').click(); await expect(page.getByRole('dialog').locator('h2').first()).toContainText('INV-'); await closeAll(page) }
   // warn (the default): the order shows the grade and why, and still goes through
@@ -88,10 +86,18 @@ test('customer record: rating breakdown; linked as also a supplier, one balance,
   const dr = page.locator('.drawer').last()
   await expect(dr.getByTestId('party-rating')).toContainText('Score')
   await expect(dr.getByTestId('grade-chip')).toContainText('Rated')
-  // link to an existing supplier that has open bills
-  await dr.getByTestId('cp-link').click()
-  await page.getByTestId('cp-link-to').selectOption({ label: 'S-004 · Lumenbay Accessories FZCO' })
+  // BRD BR-05: the customer profile no longer offers the link; it is made from the supplier with open bills
+  await expect(dr.getByTestId('cp-link')).toHaveCount(0)
+  await closeAll(page)
+  await page.goto('/#/masters/suppliers')
+  await page.getByRole('row', { name: /Lumenbay Accessories FZCO/ }).first().click()
+  await page.locator('.drawer').last().getByTestId('cp-link').click()
+  const pg = await page.getByTestId('cp-link-to').locator('option', { hasText: 'Palm Grove Property Maintenance' }).first().getAttribute('value')
+  await page.getByTestId('cp-link-to').selectOption(pg!)
   await page.getByTestId('cp-link-save').click()
+  await closeAll(page)
+  await page.goto('/#/masters/customers')
+  await page.getByRole('row', { name: /Palm Grove Property Maintenance/ }).first().click()
   await expect(dr.getByTestId('cp-balance')).toContainText('We owe them')
   await expect(dr.getByTestId('cp-net')).toContainText('They owe us')
   // the most that can be set off is the smaller side

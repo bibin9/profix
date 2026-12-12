@@ -151,13 +151,9 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await dr.getByTestId('party-name').fill(`Harbour Lights Trading ${n}`)
   await expect(dr.getByTestId('party-twin')).toHaveCount(0)
   await dr.getByTestId('party-phone').fill('+971 4 555 0199')
-  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
-  await dr.getByTestId('party-bank-name').fill('Emirates NBD')
-  await dr.getByTestId('party-bank-acname').fill(`Harbour Lights Trading ${n}`)
-  await dr.getByTestId('party-bank-acno').fill('1012345678901')
-  await dr.getByTestId('party-iban').fill('AE07 0331 2345 6789 0123 456')
-  await dr.getByTestId('party-swift').fill('ebilaead')
-  await shot(page, 'uat-08-customer-bank-details')
+  // BRD BR-05: bank details are no longer on the customer form (suppliers keep them, below)
+  await expect(dr.getByTestId('party-bank-name')).toHaveCount(0)
+  await shot(page, 'uat-08-customer-no-bank-details')
   await dr.getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New customer created: Harbour Lights Trading ${n}. Enter the next customer.`)
   await expect(dr.locator('h2')).toHaveText('New customer')
@@ -166,8 +162,7 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await closeAll(page)
   const c = (await apiGet<{ id: string; name: string; bankName: string; iban: string; swift: string; bankAccountNo: string }[] | { rows: { id: string; name: string; bankName: string; iban: string; swift: string; bankAccountNo: string }[] }>(page, '/customers?active=all'))
   const rows = Array.isArray(c) ? c : c.rows
-  const me = rows.find(x => x.name === `Harbour Lights Trading ${n}`)!
-  expect(me).toMatchObject({ bankName: 'Emirates NBD', iban: 'AE070331234567890123456', swift: 'EBILAEAD', bankAccountNo: '1012345678901' })
+  expect(rows.some(x => x.name === `Harbour Lights Trading ${n}`)).toBe(true)
   // the new customer is in the list straight away; words in between are skipped when searching
   await page.goto('/#/crm/customers')
   await page.getByPlaceholder('Filter this list…').fill(`harbour ${n}`)
@@ -178,8 +173,9 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   // the customer's page shows the bank details
   await page.getByPlaceholder('Filter this list…').fill(`harbour ${n}`)
   await page.getByRole('button', { name: `Harbour Lights Trading ${n}` }).first().click().catch(async () => { await page.locator('table.dt tbody tr').first().click() })
-  await expect(page.getByTestId('party-bank-view')).toContainText('AE070331234567890123456')
-  await shot(page, 'uat-11-customer-bank-view')
+  await expect(page.locator('.drawer').last()).toContainText(`Harbour Lights Trading ${n}`)
+  await expect(page.getByTestId('party-bank-view')).toHaveCount(0)
+  await shot(page, 'uat-11-customer-view-no-bank')
   await closeAll(page)
   // the top search skips words in between too
   const s = await apiGet<{ groups: { type: string; hits: { title: string }[] }[] }>(page, '/search?q=majaz%20works')
@@ -191,7 +187,12 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await ds.getByTestId('party-name').fill(`Dune Cables FZE ${n}`)
   await ds.getByTestId('party-phone').fill('+971 6 555 0142')
   await ds.getByTestId('party-more').evaluate(e => { (e as HTMLDetailsElement).open = true }) // bank details are under More details
+  // BRD BR-09: the supplier keeps its bank details
+  await ds.getByTestId('party-bank-name').fill('Emirates NBD')
+  await ds.getByTestId('party-bank-acno').fill('1012345678901')
   await ds.getByTestId('party-iban').fill('AE460260001015555555501')
+  await ds.getByTestId('party-swift').fill('ebilaead')
+  await shot(page, 'uat-08b-supplier-bank-details')
   await ds.getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New supplier created: Dune Cables FZE ${n}. Enter the next supplier.`)
   await expect(ds.getByTestId('party-name')).toHaveValue('')
@@ -206,6 +207,8 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await ds.getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New supplier created: Dune Cables Two ${n}.`)
   await shot(page, 'uat-12-supplier-saved')
+  const sr = await apiGet<{ rows: { name: string; bankName: string; iban: string; swift: string; bankAccountNo: string }[] }>(page, '/suppliers?active=all')
+  expect(sr.rows.find(x => x.name === `Dune Cables FZE ${n}`)).toMatchObject({ bankName: 'Emirates NBD', iban: 'AE460260001015555555501', swift: 'EBILAEAD', bankAccountNo: '1012345678901' })
   await closeAll(page)
 })
 

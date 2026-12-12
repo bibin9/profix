@@ -220,7 +220,6 @@ test('F07: the salesman set on the customer is saved, and a new invoice for that
   await page.getByRole('row', { name: new RegExp(name) }).first().click()
   await page.locator('.drawer').last().getByRole('button', { name: 'Edit details' }).click()
   const ed = page.locator('.drawer').last()
-  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
   await ed.getByTestId('party-salesman').selectOption(sm.id)
   await shot(page, 'uat-f07-customer-salesman')
   await ed.getByRole('button', { name: /^Save/ }).click()

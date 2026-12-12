@@ -73,20 +73,18 @@ test('owner: a purchase order picked by search (supplier, warehouse, item); "+ N
   await shot(page, '704-search-po-issued')
 })
 
-test('owner: "+ New supplier" is the first row; with no match, Enter opens the new-supplier form on top of the order, with the typed name passed on', async ({ page }) => {
+test('owner: the supplier search on an order offers no "+ New supplier" (BRD BR-07: suppliers are set up in Masters)', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   const supplier = page.locator('.drawer').first().getByRole('combobox').first()
-  // nothing matches: Enter takes "+ New supplier", and the typed name goes with it for the new form
   await supplier.click()
   await searchBox(page).fill('Gulf Star Trading')
-  await expect(pop(page).getByRole('option').first()).toHaveText(/\+ New supplier/)
+  await expect(pop(page).getByRole('option', { name: /\+ New supplier/ })).toHaveCount(0)
+  // Enter with no match opens nothing on top of the order
   await page.keyboard.press('Enter')
-  await expect(page.locator('.drawer')).toHaveCount(2)
-  // the order underneath is set aside while the new form is open, so find its supplier list by the text passed on
-  await expect(page.locator('select[data-typed="Gulf Star Trading"]')).toHaveCount(1)
-  await shot(page, '705-search-new-supplier-form')
+  await expect(page.locator('.drawer')).toHaveCount(1)
+  await shot(page, '705-search-no-new-supplier')
 })
 
 test('sales: a sales order by search (customer, warehouse, item) is confirmed on the server', async ({ page }) => {
