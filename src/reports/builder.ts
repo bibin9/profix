@@ -162,7 +162,7 @@ export const SOURCES: Source[] = [
   },
   {
     id: 'stock-balance', label: 'Stock balance', module: 'inventory', doc: 'Bin',
-    fields: [F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('branch', 'Branch'), F('warehouse', 'Warehouse'),
+    fields: [F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('brand', 'Brand'),
       F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), F('available', 'Available', 'qty'), F('reorder', 'Reorder level', 'qty'), F('avg', 'Valuation rate', 'aed'), F('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
     defaults: ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'avg', 'value'],
     rows: idx => {
@@ -170,7 +170,7 @@ export const SOURCES: Source[] = [
       for (const w of idx.data.warehouses) for (const it of idx.data.items) {
         const qty = st.get(key(it.sku, w.id)) ?? 0; if (!qty) continue
         const reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0; const avg = avgCostAsOf(idx, it.sku, today())
-        out.push({ _id: key(it.sku, w.id), _open: { kind: 'item', sku: it.sku }, sku: it.sku, item: it.name, category: it.category, group: it.group, uom: it.uom, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
+        out.push({ _id: key(it.sku, w.id), _open: { kind: 'item', sku: it.sku }, sku: it.sku, item: it.name, category: it.category, brand: it.brand ?? '', group: it.group, uom: it.uom, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
           qty, reserved, available: qty - reserved, reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
       }
       return out
@@ -178,7 +178,7 @@ export const SOURCES: Source[] = [
   },
   {
     id: 'stock-ledger', label: 'Stock movements', module: 'inventory', doc: 'Stock Ledger Entry', dateField: 'date',
-    fields: [F('date', 'Date', 'date'), F('month', 'Month'), F('docNo', 'Document'), F('kind', 'Type'), F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('party', 'Party'),
+    fields: [F('date', 'Date', 'date'), F('month', 'Month'), F('docNo', 'Document'), F('kind', 'Type'), F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('party', 'Party'), F('brand', 'Brand'),
       F('qtyIn', 'In', 'qty'), F('qtyOut', 'Out', 'qty'), F('qty', 'Net qty', 'qty'), F('rate', 'Rate', 'aed'), F('value', 'Value change', 'aed')],
     defaults: ['date', 'docNo', 'kind', 'sku', 'warehouse', 'qtyIn', 'qtyOut', 'value'],
     rows: idx => {
@@ -186,7 +186,7 @@ export const SOURCES: Source[] = [
       return idx.sorted.map(m => {
         const it = idx.items.get(m.sku); const w = idx.whs.get(m.wh); const rate = idx.movCost.get(m.id) ?? m.unitCost ?? 0
         const open: DrawerSpec | null = m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PRN' ? { kind: 'prn', id: m.docId } : { kind: 'item', sku: m.sku }
-        return { _id: m.id, _open: open, date: m.date, month: month(m.date), docNo: m.docNo, kind: K[m.kind] ?? m.kind, sku: m.sku, item: it?.name, category: it?.category, branch: w ? idx.branches.get(w.branchId)?.name : '', warehouse: w?.name, party: m.party ?? '',
+        return { _id: m.id, _open: open, date: m.date, month: month(m.date), docNo: m.docNo, kind: K[m.kind] ?? m.kind, sku: m.sku, item: it?.name, category: it?.category, brand: it?.brand ?? '', branch: w ? idx.branches.get(w.branchId)?.name : '', warehouse: w?.name, party: m.party ?? '',
           qtyIn: m.qty > 0 ? m.qty : 0, qtyOut: m.qty < 0 ? -m.qty : 0, qty: m.qty, rate, value: round2(m.qty * rate) }
       })
     },
@@ -264,9 +264,9 @@ export const SOURCES: Source[] = [
   },
   {
     id: 'items', label: 'Items and prices', module: 'inventory', doc: 'Item',
-    fields: [F('sku', 'SKU'), F('name', 'Item'), F('barcode', 'Barcode'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('cost', 'Standard cost', 'aed'), F('price', 'Selling price', 'aed'), F('markup', 'Margin %', 'pct'), F('reorder', 'Reorder level', 'qty'), F('onHand', 'On hand, all', 'qty')],
+    fields: [F('sku', 'SKU'), F('name', 'Item'), F('barcode', 'Barcode'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('cost', 'Standard cost', 'aed'), F('brand', 'Brand'), F('price', 'Selling price', 'aed'), F('markup', 'Margin %', 'pct'), F('reorder', 'Reorder level', 'qty'), F('onHand', 'On hand, all', 'qty')],
     defaults: ['sku', 'name', 'category', 'cost', 'price', 'markup', 'onHand'],
-    rows: idx => idx.data.items.map(i => ({ _id: i.sku, _open: { kind: 'item', sku: i.sku }, sku: i.sku, name: i.name, barcode: i.barcode, category: i.category, group: i.group, uom: i.uom, cost: i.cost, price: i.price,
+    rows: idx => idx.data.items.map(i => ({ _id: i.sku, _open: { kind: 'item', sku: i.sku }, sku: i.sku, name: i.name, barcode: i.barcode, category: i.category, brand: i.brand ?? '', group: i.group, uom: i.uom, cost: i.cost, price: i.price,
       markup: i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + (idx.balance.get(key(i.sku, w.id)) ?? 0), 0) })),
   },
   {

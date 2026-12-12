@@ -8,7 +8,7 @@ import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal } from 'luc
 import { useMedia } from '../Shell'
 import { useApp, defaultFilters, type ReportState } from '../lib/store'
 import type { Filters, SavedView } from '../lib/types'
-import { reportById, rangePresets, type ReportDef } from './defs'
+import { reportById, rangePresets, brandOf, NO_BRAND, type ReportDef } from './defs'
 import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
@@ -35,6 +35,7 @@ export function filterChips(def: ReportDef, f: Filters, names: { branch: string;
   if (f.branch !== 'all') chips.push({ k: 'branch', label: `Branch: ${names.branch}` })
   if (f.warehouse !== 'all') chips.push({ k: 'warehouse', label: `Warehouse: ${names.warehouse}` })
   if (f.category !== 'all' && def.filters.includes('category')) chips.push({ k: 'category', label: `Category: ${f.category}` })
+  if (f.brand && f.brand !== 'all' && def.filters.includes('brand')) chips.push({ k: 'brand', label: `Brand: ${f.brand}` })
   if (f.group !== 'all' && def.filters.includes('group')) chips.push({ k: 'group', label: `Group: ${f.group}` })
   if (f.sku !== 'all' && def.filters.includes('sku')) chips.push({ k: 'sku', label: `SKU: ${names.sku}` })
   if (f.customer !== 'all' && def.filters.includes('customer')) chips.push({ k: 'customer', label: `Customer: ${names.customer}` })
@@ -94,6 +95,8 @@ export function ReportView({ id }: { id: string }) {
     setSaving(false)
   }
   const cats = [...new Set(idx.data.items.map(i => i.category))]
+  // Brands for the stock reports' Brand filter; items with none show as "No brand" (12 Dec)
+  const brands = [...new Set(idx.data.items.map(i => brandOf(i)))].sort((a, b) => a === NO_BRAND ? 1 : b === NO_BRAND ? -1 : a.localeCompare(b))
   const groups = [...new Set(idx.data.items.filter(i => f.category === 'all' || i.category === f.category).map(i => i.group))]
   const whOptions = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
   const chart = out.chart
@@ -145,6 +148,8 @@ export function ReportView({ id }: { id: string }) {
           <option value="all">All warehouses</option>{whOptions.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
         {def.filters.includes('category') && <label className="tf"><span>Category</span><select value={f.category} onChange={e => setF({ category: e.target.value, group: 'all' })}>
           <option value="all">All categories</option>{cats.map(c => <option key={c}>{c}</option>)}</select></label>}
+        {def.filters.includes('brand') && <label className="tf"><span>Brand</span><select value={f.brand ?? 'all'} onChange={e => setF({ brand: e.target.value })} data-testid="rf-brand">
+          <option value="all">All brands</option>{brands.map(b => <option key={b} value={b}>{b}</option>)}</select></label>}
         {def.filters.includes('group') && <label className="tf"><span>Stock group</span><select value={f.group} onChange={e => setF({ group: e.target.value })}>
           <option value="all">All groups</option>{groups.map(c => <option key={c}>{c}</option>)}</select></label>}
         {def.filters.includes('sku') && <label className="tf"><span>SKU</span><select value={f.sku} onChange={e => setF({ sku: e.target.value })}>

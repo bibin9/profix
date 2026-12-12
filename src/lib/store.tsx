@@ -102,7 +102,7 @@ export const SIMPLE_SECTIONS: NavSection[] = [
 export const menuSections = (p: Prefs) => (p.menu === 'full' ? p.sections : SIMPLE_SECTIONS)
 export function defaultFilters(): Omit<Filters, 'branch' | 'warehouse'> {
   const t = today()
-  return { asOf: t, from: addDays(t, -29), to: t, category: 'all', group: 'all', sku: 'all', customer: 'all', segment: null }
+  return { asOf: t, from: addDays(t, -29), to: t, category: 'all', group: 'all', sku: 'all', customer: 'all', brand: 'all', segment: null }
 }
 
 export interface Route { module: ModuleId; page?: string }

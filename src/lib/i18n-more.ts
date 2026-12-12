@@ -2922,4 +2922,6 @@ export const MORE_AR: Record<string, string> = {
   '{pct} of the limit is used': 'استُخدم {pct} من الحد',
   'No credit limit set': 'لم يُحدَّد حد ائتماني',
   'Last activity: {date} {doc}': 'آخر نشاط: {date} {doc}',
+  'All brands': 'كل العلامات التجارية',
+  'No brand': 'بدون علامة تجارية',
 }
