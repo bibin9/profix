@@ -1,0 +1,102 @@
+/* Data Import on the server build (BRD v1.2 evaluation, 12 Dec: Excel and CSV import refused with "This step is not
+   connected to the server yet"). The rows are checked and mapped exactly as in the demo (dataimport.ts, run here on a
+   copy of the books), then each record is saved through the same server calls the screens use: items with their
+   opening stock, customers and suppliers with their opening invoices and bills, ledger accounts and opening ledger
+   balances. Records are saved one by one; a row the server refuses is reported with the server's reason and the
+   others still go in. Importing the same file again updates what is there by SKU, code or name, so nothing doubles. */
+import type { Data, Item, Party } from './types'
+import { applyRows, type CheckedRow, type ImportKind, type ImportOptions } from './dataimport'
+import { accountOnServer, openingBalancesOnServer, openingStockOnServer, saveItemOnServer, savePartyOnServer } from './server'
+import { allGroups } from './coa'
+
+export interface ServerImportResult { created: number; updated: number; skipped: number; failed: { line: number; label: string; message: string }[]; posted: string[] }
+
+const msg = (e: unknown) => (e as Error)?.message ?? String(e)
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+export async function importOnServer(d: Data, kind: ImportKind, rows: CheckedRow[], o: ImportOptions, by: string): Promise<ServerImportResult> {
+  const out: ServerImportResult = { created: 0, updated: 0, skipped: rows.filter(r => r.status === 'skip').length, failed: [], posted: [] }
+  const ok = rows.filter(r => r.status === 'new' || r.status === 'update')
+  if (kind === 'employees') throw new Error('Employees cannot be imported on the server yet. Add them in HR › Employees.')
+  // the demo's own mapping, on a copy: what each record would look like once imported
+  const c = structuredClone(d)
+  applyRows(c, kind, rows, o, by)
+  const branchId = d.warehouses.find(w => w.id === o.wh)?.branchId ?? d.warehouses[0]?.branchId ?? ''
+  const rowOf = (pred: (r: CheckedRow) => boolean) => ok.find(pred) ?? { line: 0, label: '' }
+  const failRow = (r: { line: number; label: string }, e: unknown) => out.failed.push({ line: r.line, label: r.label, message: msg(e) })
+
+  if (kind === 'items') {
+    const before = new Set(d.items.map(i => i.sku.toUpperCase()))
+    const openIds = new Set(c.openings.filter(x => !d.openings.some(y => y.id === x.id)).map(x => x.id))
+    for (const r of ok) {
+      const sku = (r.values.sku ?? '').trim().toUpperCase()
+      const it = c.items.find(i => i.sku.toUpperCase() === sku)
+      if (!it) continue
+      const isNew = !before.has(sku)
+      const lines = c.movements.filter(m => openIds.has(m.docId) && m.sku === it.sku).map(m => ({ wh: m.wh, qty: m.qty, cost: m.unitCost ?? it.cost, batch: (m as { batch?: string }).batch, expiry: (m as { expiry?: string }).expiry }))
+      try {
+        if (!isNew && same(d.items.find(i => i.sku.toUpperCase() === sku), it) && !lines.length) { out.skipped++; continue }
+        await saveItemOnServer(it as Item, isNew, isNew && lines.length ? { date: o.date, lines } : undefined)
+        // opening stock for an item that was already here goes in as an opening stock entry of its own
+        if (!isNew && lines.length) { const s = await openingStockOnServer(o.date, lines.map(l => ({ ...l, sku: it.sku }))); out.posted.push(...s.docs.map(x => x.docNo)) }
+        if (isNew) out.created++; else out.updated++
+      } catch (e) { failRow(r, e) }
+    }
+  }
+
+  if (kind === 'opening-stock' && ok.length) {
+    const openIds = new Set(c.openings.filter(x => !d.openings.some(y => y.id === x.id)).map(x => x.id))
+    const lines = c.movements.filter(m => openIds.has(m.docId)).map(m => ({ sku: m.sku, wh: m.wh, qty: m.qty, cost: m.unitCost ?? 0, batch: (m as { batch?: string }).batch, expiry: (m as { expiry?: string }).expiry }))
+    // posted together, or none: the server refuses the whole entry if one line is wrong
+    try { const s = await openingStockOnServer(o.date, lines); out.created = lines.length; out.posted.push(...s.docs.map(x => x.docNo)) }
+    catch (e) { failRow({ line: 0, label: 'Opening stock' }, e) }
+  }
+
+  if (kind === 'customers' || kind === 'suppliers') {
+    const idMap = new Map<string, string>()
+    for (const p of c[kind]) {
+      const old = d[kind].find(x => x.id === p.id)
+      const r = rowOf(x => (x.values.name ?? '').trim().toLowerCase() === p.name.trim().toLowerCase() || (!!x.values.code && x.values.code.trim().toLowerCase() === p.code.toLowerCase()))
+      if (old && same(old, p)) { idMap.set(p.id, p.id); continue }
+      try {
+        const { id: _i, code: _c, ...rest } = p as Party
+        const saved = await savePartyOnServer(kind, old ? p.id : undefined, rest)
+        idMap.set(p.id, saved.id)
+        if (old) out.updated++; else out.created++
+      } catch (e) { failRow(r, e) }
+    }
+    // their opening invoices or bills, for the parties the server took, in one opening entry
+    const invs = kind === 'customers' ? c.invoices.filter(i => i.opening && !d.invoices.some(x => x.id === i.id) && idMap.has(i.customerId)) : []
+    const bills = kind === 'suppliers' ? c.bills.filter(b => b.opening && !d.bills.some(x => x.id === b.id) && idMap.has(b.supplierId)) : []
+    if (invs.length || bills.length) {
+      try {
+        const b = await openingBalancesOnServer({ date: o.date, branchId, accounts: [],
+          invoices: invs.map(i => ({ customerId: idMap.get(i.customerId)!, ref: i.no, date: i.date, dueDate: i.dueDate, amount: i.total ?? i.net })),
+          bills: bills.map(x => ({ supplierId: idMap.get(x.supplierId)!, ref: x.supplierRef ?? '', date: x.date, dueDate: x.dueDate, amount: x.total ?? x.net })) })
+        out.posted.push(b.no)
+      } catch (e) { failRow({ line: 0, label: 'Opening balances' }, e) }
+    }
+  }
+
+  if (kind === 'accounts') {
+    for (const a of c.accounts.filter(x => !d.accounts.some(y => y.code === x.code))) {
+      const r = rowOf(x => (x.values.code ?? '').trim() === a.code || (x.values.name ?? '').trim().toLowerCase() === a.name.toLowerCase())
+      const g = allGroups(c).find(x => x.id === a.groupId)
+      try { await accountOnServer({ code: a.code, name: a.name, type: a.type, ...(g ? { groupId: g.id } : {}) }); out.created++ }
+      catch (e) { failRow(r, e) }
+    }
+    // accounts already here are left as they are on the server: rename or move them in Chart of Accounts
+    out.skipped += c.accounts.filter(x => { const y = d.accounts.find(z => z.code === x.code); return y && !same(x, y) }).length
+  }
+
+  if (kind === 'ledger-balances' && ok.length) {
+    const batch = (c.openingBatches ?? []).find(x => !(d.openingBatches ?? []).some(y => y.id === x.id))
+    const j = batch && c.journals.find(x => x.id === batch.journalId)
+    const lines = (j?.lines ?? []).filter(l => ok.some(r => r.label.startsWith(`${l.account} `)))
+    try {
+      const b = await openingBalancesOnServer({ date: o.date, branchId, accounts: lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit })), invoices: [], bills: [] })
+      out.created = lines.length; out.posted.push(b.no)
+    } catch (e) { failRow({ line: 0, label: 'Opening ledger balances' }, e) }
+  }
+  return out
+}

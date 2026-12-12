@@ -6,6 +6,7 @@ import { applyRows, checkRows, defaultOptions, exportRows, importDef, IMPORT_DEF
   type CheckedRow, type ColumnMap, type ImportKind, type ImportOptions, type ImportRecord, type ImportResult } from '../lib/dataimport'
 import { readTally, sampleTallyXml, tallyParts, guessWarehouse, type TallyFile } from '../lib/tally'
 import { xlsxRows } from '../lib/bankformats'
+import { importOnServer } from '../lib/importServer'
 import { downloadBytes, writeSheet } from '../lib/xlsx'
 import { csvEscape, cx, downloadText, fmtDate, today } from '../lib/util'
 
@@ -41,8 +42,9 @@ export function DataImportPage() {
 
 /* ---------------- one list from Excel or CSV ---------------- */
 function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKind) => void }) {
-  const { data, act, user, can, toast } = useApp()
+  const { data, act, user, can, toast, server, reload } = useApp()
   const def = importDef(kind)
+  const [saving, setSaving] = useState(false)
   const [rows, setRows] = useState<string[][] | null>(null)
   const [fileName, setFileName] = useState('')
   const [paste, setPaste] = useState('')
@@ -66,9 +68,27 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
   const n = { new: 0, update: 0, skip: 0, error: 0 }; for (const r of checked) n[r.status]++
   const ready = n.new + n.update
   const run = () => {
+    // the server build saves each record through the server (BRD v1.2 evaluation: import was refused there)
+    if (server) { void runOnServer(); return }
     let res: ImportResult | null = null
     if (act(dd => { res = applyRows(dd, kind, checkRows(dd, kind, recs, o), o, user.id) }, () => `${def.label}: ${res!.created} added${res!.updated ? `, ${res!.updated} updated` : ''}${res!.posted.length ? ` · posted ${res!.posted.join(', ')}` : ''}.`)) { setDone(res); setRows(null); setPaste('') }
   }
+  const runOnServer = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      const r = await importOnServer(data, kind, checkRows(data, kind, recs, o), o, user.id)
+      await reload()
+      const head = `${def.label}: ${r.created} added${r.updated ? `, ${r.updated} updated` : ''}${r.posted.length ? ` · posted ${r.posted.join(', ')}` : ''}.`
+      if (r.failed.length) {
+        toast('err', `${head} ${r.failed.length} not saved: ${r.failed.slice(0, 3).map(f => `${f.line ? `row ${f.line} ` : ''}${f.label}: ${f.message}`).join(' · ')}${r.failed.length > 3 ? ' …' : ''}`)
+        setFailed(r.failed)
+      } else { toast('ok', head); setFailed([]) }
+      if (r.created || r.updated || r.posted.length) setDone({ kind, created: r.created, updated: r.updated, skipped: r.skipped, failed: r.failed.length, posted: r.posted, refs: [] })
+      if (!r.failed.length) { setRows(null); setPaste('') }
+    } catch (e) { toast('err', (e as Error).message) } finally { setSaving(false) }
+  }
+  const [failed, setFailed] = useState<{ line: number; label: string; message: string }[]>([])
   const tpl = (csv: boolean) => {
     const head = templateHeader(kind)
     if (csv) downloadText(`profix-import-${kind}.csv`, head.map(csvEscape).join(',') + '\n')
@@ -125,10 +145,13 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
         </div>
         <RowsTable rows={checked.filter(r => show === 'all' || (show === 'error' ? r.status === 'error' : r.status === 'new' || r.status === 'update'))} testid="imp-rows" />
         <div className="imp-actions">
-          <Btn perm={def.perm} variant="primary" disabled={!ready} onClick={run} data-testid="imp-run">Import {ready} {ready === 1 ? 'row' : 'rows'}{n.error ? `, leave out ${n.error} with errors` : ''}</Btn>
+          <Btn perm={def.perm} variant="primary" disabled={!ready || saving} onClick={run} data-testid="imp-run">Import {ready} {ready === 1 ? 'row' : 'rows'}{n.error ? `, leave out ${n.error} with errors` : ''}</Btn>
           {n.error > 0 && <Btn icon={<Download size={15} />} onClick={errCsv} data-testid="imp-errors">Download rows with errors</Btn>}
-          <Btn variant="ghost" onClick={() => { setRows(null); setFileName('') }}>Clear</Btn>
+          <Btn variant="ghost" onClick={() => { setRows(null); setFileName(''); setFailed([]) }}>Clear</Btn>
         </div>
+        {failed.length > 0 && <div className="approval-box pending" data-testid="imp-server-failed"><div className="ab-head"><b>{failed.length} not saved by the server</b></div>
+          <p className="small">The other rows are saved. Correct these in your file and import it again: rows already saved are matched and updated, not added twice.</p>
+          <ul className="small plain">{failed.map((f, i) => <li key={i}>{f.line ? `Row ${f.line} · ` : ''}<b>{f.label}</b>: {f.message}</li>)}</ul></div>}
       </>}
     </Section>}
   </>
