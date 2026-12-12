@@ -114,7 +114,7 @@ async function closeChecks(tx: Tx, companyId: string, through: string) {
   const grni = Number((await tx.query<{ n: string }>(
     `SELECT count(DISTINCT o.id) AS n FROM purchase_order o JOIN purchase_order_line l ON l.company_id=o.company_id AND l.po_id=o.id
       WHERE o.company_id=$1 AND l.received_qty > l.billed_qty + l.return_unbilled_qty
-        AND EXISTS (SELECT 1 FROM goods_receipt r WHERE r.company_id=o.company_id AND r.po_id=o.id AND r.doc_date <= $2)`, [companyId, through])).rows[0]!.n)
+        AND EXISTS (SELECT 1 FROM goods_receipt_order r WHERE r.company_id=o.company_id AND r.po_id=o.id AND r.doc_date <= $2)`, [companyId, through])).rows[0]!.n)
   const drafts = Number((await tx.query<{ n: string }>(`SELECT count(*) AS n FROM transfer WHERE company_id=$1 AND status='draft' AND doc_date <= $2`, [companyId, through])).rows[0]!.n)
   return [
     { id: 'bank', label: 'Bank statements reconciled to the period end', ok: !behind.length, soft: false,

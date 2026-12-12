@@ -173,9 +173,10 @@ export async function qualityRoutes(app: FastifyInstance) {
         if (!can(p, 'procurement', 'post')) throw forbidden('Your role cannot return goods to a supplier.')
         const ins = n.inspection_id ? (await tx.query<{ po_id: string | null; receipt_id: string | null }>('SELECT po_id, receipt_id FROM qc_inspection WHERE company_id=$1 AND id=$2', [p.companyId, n.inspection_id])).rows[0] : null
         if (!ins?.po_id) throw conflict('Only goods received on a purchase order can go back to the supplier.')
-        const line = (await tx.query<{ po_line_no: number }>('SELECT po_line_no FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 AND sku=$3 AND po_line_no IS NOT NULL ORDER BY po_line_no LIMIT 1', [p.companyId, ins.receipt_id, n.sku])).rows[0]
+        // a receipt can combine several orders (BR-40): the goods go back on the order they came in on
+        const line = (await tx.query<{ po_line_no: number; po_id: string | null }>('SELECT po_line_no, po_id FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 AND sku=$3 AND po_line_no IS NOT NULL ORDER BY po_line_no LIMIT 1', [p.companyId, ins.receipt_id, n.sku])).rows[0]
         if (!line) throw conflict('The receipt line for these goods was not found.')
-        const r = await postPurchaseReturn(tx, p, { poId: ins.po_id, date: b.date, reason: `${n.doc_no}: ${n.problem}`.slice(0, 300), lines: [{ lineNo: line.po_line_no, qty: D(n.qty) }] }, req.ip)
+        const r = await postPurchaseReturn(tx, p, { poId: line.po_id ?? ins.po_id, date: b.date, reason: `${n.doc_no}: ${n.problem}`.slice(0, 300), lines: [{ lineNo: line.po_line_no, qty: D(n.qty) }] }, req.ip)
         outDoc = r.docNo
       } else if (b.disposition === 'Scrap') {
         const r = await postAdjustment(tx, p, { date: b.date, wh: n.wh, reason: 'damage', purpose: 'damage', notes: `${n.doc_no} scrapped: ${n.problem}`.slice(0, 500), lines: [{ sku: n.sku, qty: D(n.qty).neg() }] }, req.ip)

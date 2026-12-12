@@ -114,7 +114,7 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
   requireBranch(p, po.branch_id)
   const sup = (await tx.query<{ name: string; vat_treatment: string }>('SELECT name, vat_treatment FROM party WHERE company_id=$1 AND id=$2', [p.companyId, po.supplier_id])).rows[0]!
   const pl = (await tx.query<PRLine>(
-    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.unit_price AS "unitPrice", l.vat_rate AS "vatRate", l.tax_code AS "taxCode", l.received_qty AS received, l.billed_qty AS billed,
+    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.net_unit AS "unitPrice", l.vat_rate AS "vatRate", l.tax_code AS "taxCode", l.received_qty AS received, l.billed_qty AS billed,
             l.returned_qty AS returned, l.return_unbilled_qty AS "returnUnbilled"
        FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no FOR UPDATE OF l`, [p.companyId, b.poId])).rows
   const want = b.lines.filter(l => l.qty.gt(0))
