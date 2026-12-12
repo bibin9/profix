@@ -63,3 +63,34 @@ test('only Finance and the Owner: Sales, the warehouse and HR can neither see no
     assert.equal((await send('/api/opening-balances', { date: day(1), branchId: 'BR-DXB', accounts: [{ account: '1110', debit: 5 }] }, c)).statusCode, 403)
   }
 })
+
+test('BRD BR-08: the same opening balance is not posted twice, from the party form or the batch screen; the statement shows its OB number', async () => {
+  const cust = (await ok(get('/api/customers', FIN))).rows as { id: string; code: string; name: string }[]
+  const sup = (await ok(get('/api/suppliers', FIN))).rows as { id: string; code: string; name: string }[]
+  const c = cust[3]!, s = sup[1]!
+  const one = { amount: '1000', date: day(12), ref: 'OLD-77', dueDays: 30, branchId: 'BR-DXB' }
+  const first = await ok(send(`/api/customers/${c.id}/opening-balance`, one, FIN))
+  const again = await send(`/api/customers/${c.id}/opening-balance`, one, FIN)
+  assert.equal(again.statusCode, 409, again.body)
+  assert.match(again.json().message, new RegExp(`already posted \\(${first.docNo}\\)`))
+  // a different reference is a different old invoice: allowed
+  await ok(send(`/api/customers/${c.id}/opening-balance`, { ...one, ref: 'OLD-78', amount: '250' }, FIN))
+  // with no reference the form's default (OPENING-<code>) is used, and a retry of that is refused too
+  await ok(send(`/api/suppliers/${s.id}/opening-balance`, { ...one, ref: '' }, FIN))
+  assert.equal((await send(`/api/suppliers/${s.id}/opening-balance`, { ...one, ref: '' }, FIN)).statusCode, 409)
+  // the batch screen refuses a reference already posted, and the same reference twice in one go; nothing is half posted
+  const before = (await owner.query(`SELECT count(*)::int AS n FROM journal WHERE company_id='marwa'`)).rows[0].n
+  assert.equal((await send('/api/opening-balances', { date: day(12), branchId: 'BR-DXB', invoices: [{ partyId: c.id, ref: 'old-77', amount: 5 }] }, FIN)).statusCode, 409)
+  assert.equal((await send('/api/opening-balances', { date: day(12), branchId: 'BR-DXB', invoices: [{ partyId: c.id, ref: 'X-1', amount: 5 }, { partyId: c.id, ref: 'X-1', amount: 6 }] }, FIN)).statusCode, 400)
+  assert.equal((await owner.query(`SELECT count(*)::int AS n FROM journal WHERE company_id='marwa'`)).rows[0].n, before)
+  // a blank reference on the batch screen takes the next free OB-<code>
+  await ok(send('/api/opening-balances', { date: day(12), branchId: 'BR-DXB', invoices: [{ partyId: c.id, ref: '', amount: 10 }] }, FIN))
+  await ok(send('/api/opening-balances', { date: day(12), branchId: 'BR-DXB', invoices: [{ partyId: c.id, ref: '', amount: 11 }] }, FIN))
+  const refs = (await owner.query(`SELECT customer_ref FROM sales_invoice WHERE company_id='marwa' AND opening AND customer_id=$1 ORDER BY customer_ref`, [c.id])).rows.map(r => r.customer_ref)
+  assert.deepEqual(refs, ['OB-' + c.code, 'OB-' + c.code + '-2', 'OLD-77', 'OLD-78'])
+  // statement: 1,000 + 250 + 10 + 11, each line named by its own OB-INV number
+  const st = await ok(get(`/api/statements/${c.id}?kind=customer&from=${day(40)}&to=${day(0)}`, FIN))
+  assert.equal(st.closing, '1271.00')
+  assert.equal(st.lines[0].doc, first.docNo)
+  assert.ok(st.lines.every((l: { doc: string }) => /^OB-INV-/.test(l.doc)), JSON.stringify(st.lines))
+})

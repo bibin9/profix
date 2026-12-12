@@ -15,6 +15,7 @@ import { postJournal } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
 import { BatchInZ } from '../batchz.js'
 import { groupType } from './coa.js'
+import { openingRefTaken, openingTakenMsg } from './opening.js'
 import { nextLedgerCodeIn } from '../ledgercode.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
@@ -523,6 +524,8 @@ export async function masterRoutes(app: FastifyInstance) {
         const party = (await tx.query<{ id: string; code: string; name: string }>('SELECT id, code, name FROM party WHERE company_id=$1 AND id=$2 AND kind=$3 FOR UPDATE', [p.companyId, id, kind])).rows[0]
         if (!party) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
         const ref = b.ref || `OPENING-${party.code}`
+        const taken = await openingRefTaken(tx, p.companyId, kind, party.id, ref)
+        if (taken) throw conflict(openingTakenMsg(kind, party.name, ref, taken))
         const due = new Date(b.date + 'T00:00:00Z'); due.setUTCDate(due.getUTCDate() + b.dueDays)
         const dueDate = due.toISOString().slice(0, 10)
         const docId = randomUUID()
@@ -534,13 +537,13 @@ export async function masterRoutes(app: FastifyInstance) {
           await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, opening)
                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,$10,$11,true)`, [p.companyId, docId, docNo, b.date, dueDate, party.id, wh, b.branchId, ref, b.amount, p.userId])
           await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: b.branchId, sourceType: 'sales_invoice', sourceId: docId,
-            narration: `Opening invoice ${ref} for ${party.name}`, lines: [{ purpose: 'ar', debit: D(b.amount), partyId: party.id }, { purpose: 'opening', credit: D(b.amount) }] })
+            narration: `Opening invoice ${docNo} for ${party.name}, ref ${ref}`, lines: [{ purpose: 'ar', debit: D(b.amount), partyId: party.id }, { purpose: 'opening', credit: D(b.amount) }] })
         } else {
           docNo = await nextDocNo(tx, p.companyId, 'OBB', b.date, 'OB-BILL')
           await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, branch_id, subtotal, vat, total, notes, posted_by, opening)
                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,$9,'Opening balance',$10,true)`, [p.companyId, docId, docNo, b.date, dueDate, party.id, `${ref} (opening)`, b.branchId, b.amount, p.userId])
           await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: b.branchId, sourceType: 'purchase_bill', sourceId: docId,
-            narration: `Opening bill ${ref} from ${party.name}`, lines: [{ purpose: 'opening', debit: D(b.amount) }, { purpose: 'ap', credit: D(b.amount), partyId: party.id }] })
+            narration: `Opening bill ${docNo} from ${party.name}, ref ${ref}`, lines: [{ purpose: 'opening', debit: D(b.amount) }, { purpose: 'ap', credit: D(b.amount), partyId: party.id }] })
         }
         await audit(tx, p, 'opening_balance', 'party', party.id, null, { docNo, amount: b.amount, date: b.date, ref }, req.ip)
         return { id: docId, docNo }

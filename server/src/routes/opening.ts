@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, requireBranch, notFound, badRequest } from '../access.js'
+import { requirePerm, requireBranch, notFound, badRequest, conflict } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, parseDecIn, type Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
@@ -38,6 +38,17 @@ const read = async (tx: Tx, companyId: string, id?: string) => (await tx.query<B
           b.posted_by AS "postedBy", u.name AS "postedByName", to_char(b.posted_at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD') AS "postedOn"
      FROM opening_batch b LEFT JOIN app_user u ON u.id = b.posted_by
     WHERE b.company_id=$1 AND ($2::text IS NULL OR b.id=$2) ORDER BY b.posted_at DESC`, [companyId, id ?? null])).rows
+
+/** An opening invoice or bill already posted for this party under this reference (BRD BR-08: a retry or a second
+ *  save of the same opening balance must not post it twice). Opening bills keep the reference as "<ref> (opening)". */
+export async function openingRefTaken(tx: Tx, companyId: string, kind: 'customer' | 'supplier', partyId: string, ref: string) {
+  const r = kind === 'customer'
+    ? await tx.query<{ doc_no: string }>('SELECT doc_no FROM sales_invoice WHERE company_id=$1 AND customer_id=$2 AND opening AND lower(customer_ref)=lower($3) LIMIT 1', [companyId, partyId, ref])
+    : await tx.query<{ doc_no: string }>('SELECT doc_no FROM purchase_bill WHERE company_id=$1 AND supplier_id=$2 AND opening AND lower(supplier_invoice_no)=lower($3) LIMIT 1', [companyId, partyId, `${ref} (opening)`])
+  return r.rows[0]?.doc_no ?? null
+}
+export const openingTakenMsg = (kind: 'customer' | 'supplier', name: string, ref: string, docNo: string) =>
+  `The opening ${kind === 'customer' ? 'invoice' : 'bill'} ${ref} for ${name} is already posted (${docNo}). It was not posted again.`
 
 export async function openingRoutes(app: FastifyInstance) {
   const db = app.db
@@ -75,7 +86,7 @@ export async function openingRoutes(app: FastifyInstance) {
       const wh = (await tx.query<{ id: string }>('SELECT id FROM warehouse WHERE company_id=$1 AND branch_id=$2 AND active ORDER BY id LIMIT 1', [p.companyId, b.branchId])).rows[0]?.id
       if (invs.length && !wh) throw badRequest('The branch has no active warehouse.')
       // each customer and supplier, checked before anything is posted; a line with no number gets OB-<code>
-      const seen = new Map<string, number>()
+      const seen = new Map<string, number>(), typed = new Set<string>()
       const docs = async (rows: z.infer<typeof Doc>[], kind: 'customer' | 'supplier') => {
         const out: { party: { id: string; code: string; name: string }; ref: string; date: string; due: string; amount: Decimal }[] = []
         for (const r of rows) {
@@ -84,7 +95,18 @@ export async function openingRoutes(app: FastifyInstance) {
           const amount = amt(r.amount, 'Amount')
           if (!amount.gt(0)) throw badRequest(kind === 'customer' ? `Enter the amount ${party.name} owed${r.ref ? ` on ${r.ref}` : ''}.` : `Enter the amount owed to ${party.name}${r.ref ? ` on ${r.ref}` : ''}.`)
           let ref = r.ref.trim()
-          if (!ref) { const n = (seen.get(party.id) ?? 0) + 1; seen.set(party.id, n); ref = `OB-${party.code}${n > 1 ? `-${n}` : ''}` }
+          if (!ref) {
+            // a line with no number gets the next OB-<code> not already used by this party
+            let n = seen.get(party.id) ?? 0
+            do { n += 1; ref = `OB-${party.code}${n > 1 ? `-${n}` : ''}` } while (await openingRefTaken(tx, p.companyId, kind, party.id, ref))
+            seen.set(party.id, n)
+          } else {
+            const key = `${party.id}|${ref.toLowerCase()}`
+            if (typed.has(key)) throw badRequest(`${ref} is entered twice for ${party.name}.`)
+            typed.add(key)
+            const taken = await openingRefTaken(tx, p.companyId, kind, party.id, ref)
+            if (taken) throw conflict(openingTakenMsg(kind, party.name, ref, taken))
+          }
           const date = r.date || b.date
           if (date > today()) throw badRequest(`${ref}: the date cannot be in the future.`)
           out.push({ party, ref, date, due: r.dueDate || date, amount })
@@ -110,14 +132,14 @@ export async function openingRoutes(app: FastifyInstance) {
         await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, opening)
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,$10,$11,true)`, [p.companyId, docId, docNo, x.date, x.due, x.party.id, wh, b.branchId, x.ref, x.amount.toFixed(2), p.userId])
         await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: x.date, branchId: b.branchId, sourceType: 'sales_invoice', sourceId: docId,
-          narration: `Opening invoice ${x.ref} for ${x.party.name} (${no})`, lines: [{ purpose: 'ar', debit: x.amount, partyId: x.party.id }, { purpose: 'opening', credit: x.amount }] })
+          narration: `Opening invoice ${docNo} for ${x.party.name}, ref ${x.ref}, ${no}`, lines: [{ purpose: 'ar', debit: x.amount, partyId: x.party.id }, { purpose: 'opening', credit: x.amount }] })
       }
       for (const x of bil) {
         const docId = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'OBB', x.date, 'OB-BILL')
         await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, branch_id, subtotal, vat, total, notes, posted_by, opening)
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,$9,'Opening balance',$10,true)`, [p.companyId, docId, docNo, x.date, x.due, x.party.id, `${x.ref} (opening)`, b.branchId, x.amount.toFixed(2), p.userId])
         await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: x.date, branchId: b.branchId, sourceType: 'purchase_bill', sourceId: docId,
-          narration: `Opening bill ${x.ref} from ${x.party.name} (${no})`, lines: [{ purpose: 'opening', debit: x.amount }, { purpose: 'ap', credit: x.amount, partyId: x.party.id }] })
+          narration: `Opening bill ${docNo} from ${x.party.name}, ref ${x.ref}, ${no}`, lines: [{ purpose: 'opening', debit: x.amount }, { purpose: 'ap', credit: x.amount, partyId: x.party.id }] })
       }
       await tx.query(`INSERT INTO opening_batch (company_id, id, doc_no, go_live, branch_id, journal_no, accounts, invoices, bills, to_equity, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, id, no, b.date, b.branchId, journalNo, lines.length, inv.length, bil.length, toEquity.toFixed(2), p.userId])

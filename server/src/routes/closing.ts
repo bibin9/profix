@@ -173,7 +173,7 @@ export async function closingRoutes(app: FastifyInstance) {
       const lines = rows.filter(r => r.date >= q.from).map(r => {
         run = run.plus(D(r.debit).minus(r.credit).mul(sign))
         // the document behind the entry, as its number appears in the narration, else the journal
-        const doc = /[A-Z]{2,5}-\d{4}-\d{3,}/.exec(r.narration)?.[0] ?? r.jv
+        const doc = /(?:[A-Z]{2,5}-)?[A-Z]{2,5}-\d{4}-\d{3,}/.exec(r.narration)?.[0] ?? r.jv
         return { date: r.date, doc, ref: r.jv, sourceType: r.source_type, memo: r.narration, debit: n2(D(r.debit)), credit: n2(D(r.credit)), balance: n2(run) }
       })
       const aging = { current: D(0), d30: D(0), d60: D(0), d90: D(0), over: D(0) }
