@@ -181,26 +181,28 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await signIn(page, 'aisha')
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
   await shot(page, 'salesman', 'home')
-  // a walk-in contractor: added from the customer list of the order, picked straight away
+  // a walk-in contractor: set up in Masters › Customers (BRD BR-07: the order only picks customers), then picked on the order
   const cust = `Jumeirah Lights Trading ${T}`
-  await page.goto('/#/sales/orders')
-  await page.getByRole('button', { name: 'New sales order' }).click()
-  await page.getByTestId('so-customer').selectOption('__new__')
-  // "+ New customer" opens the whole customer form at once, as a popup over the order (9 Dec)
-  const full = page.locator('.drawer.drawer-quick-big')
+  await page.goto('/#/masters/customers')
+  await page.getByRole('button', { name: /New customer/ }).first().click()
+  const full = page.locator('.drawer').last()
   await full.locator('.field', { hasText: 'Company name' }).locator('input').fill(cust)
-  await full.locator('.field', { hasText: 'Phone' }).locator('input').fill('+971 50 555 0199')
-  await expect(full.locator('.field', { hasText: 'Company name' }).locator('input')).toHaveValue(cust)
+  await full.getByTestId('party-phone').fill('+971 50 555 0199')
   await full.locator('.field', { hasText: 'Contact person' }).locator('input').fill('Sana Iqbal')
   await full.locator('.field', { hasText: 'Credit terms' }).locator('input').fill('30')
   await page.getByTestId('party-credit-limit').fill('1000')
   await shot(page, 'salesman', 'new-customer-popup')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(toast(page)).toContainText('New customer created')
+  await page.keyboard.press('Escape')
+  await page.goto('/#/sales/orders')
+  await page.getByRole('button', { name: 'New sales order' }).click()
+  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(0)
   const list = await apiGet<unknown>(page, `/customers?active=all&q=${encodeURIComponent(cust)}`)
   const rows = (Array.isArray(list) ? list : (list as { rows: unknown[] }).rows) as { id: string; name: string; creditLimit: string }[]
   const c = rows.find(x => x.name === cust)!
   expect(Number(c.creditLimit)).toBe(1000)
+  await page.getByTestId('so-customer').selectOption(c.id)
   await expect(page.getByTestId('so-customer')).toHaveValue(c.id)
   // 50 panels at 49 = AED 2,572.50 with VAT: over the 1,000 limit
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')

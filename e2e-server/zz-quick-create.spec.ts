@@ -35,7 +35,7 @@ test('invoice: new customer and item open the whole form as a popup, the warehou
   const n = uniq()
   await signIn(page, 'layla')
   // BRD BR-07: customers are set up in Masters, not from the invoice; the invoice only picks them
-  const qc = await (await page.request.post('/api/customers', { data: { name: `Quick Customer ${n}`, phone: '+971 4 555 0101', city: 'Dubai', trn: '100234567800003', creditLimit: '25000' } })).json() as { id: string }
+  const qc = await (await page.request.post('/api/customers', { data: { name: `Quick Customer ${n}`, phone: '+971 4 555 0101', city: 'Dubai', creditLimit: '25000' } })).json() as { id: string }
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
   // customer: no "+ New customer" on the invoice

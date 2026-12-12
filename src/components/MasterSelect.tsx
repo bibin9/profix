@@ -21,16 +21,18 @@ const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; a
 
 /** A list that picks master data in a document. "+ New …" at the bottom adds a record without leaving the document
  *  (it opens on top, and is selected once saved); Open shows the chosen record's full details. */
-export function MasterSelect({ kind, value, onChange, children, testid, accountType, noOpen, newOnServer, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+export function MasterSelect({ kind, value, onChange, children, testid, accountType, noOpen, newOnServer, allowNew, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
   kind: MasterKind; value: string; onChange: (v: string) => void; testid?: string; accountType?: AccountType; noOpen?: boolean
   /** "+ New" and Open only in the server build; the demo keeps the plain list it always had. */
   newOnServer?: boolean
+  /** BR-07 limits pick-only to documents: a CRM record (contact, task) keeps "+ New" for customers and suppliers. */
+  allowNew?: boolean
 }) {
   const { can: canFn, openDrawer, picked, server, drawers } = useApp()
   const plain = (newOnServer || kind === 'bank') && !server
   const [token, setToken] = useState<string | null>(null)
   const k = KINDS[kind]
-  const can = (m: ModuleId, a: PermAction) => !plain && !k.pickOnly && canFn(m, a) && (!k.also || canFn(k.also[0], k.also[1]))
+  const can = (m: ModuleId, a: PermAction) => !plain && (allowNew || !k.pickOnly) && canFn(m, a) && (!k.also || canFn(k.also[0], k.also[1]))
   const got = token ? picked[token] : undefined
   // the popup saved (got) or was closed: the cursor goes back to this list, on the same document (8 Dec)
   const selRef = useRef<HTMLSelectElement>(null)

@@ -83,11 +83,13 @@ test('side panels: a record opened from a list, a full-screen entry form, and a 
   await page.getByTestId('inv-new').click()
   await expect(page.locator('.drawer-full').getByTestId('drawer-back')).toBeVisible()
   await shot(page, 'back-03-new-invoice')
-  // "+ New customer" over it: Back returns to the invoice, which is still open
-  await page.getByTestId('so-customer').selectOption('__new__')
+  // a "+ New" popup over it: Back returns to the invoice, which is still open (BR-07: the customer picker is pick-only,
+  // so the warehouse "+ New" is the popup used here)
+  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(0)
+  await page.getByTestId('so-wh').selectOption('__new__')
   const pop = page.locator('.drawer.drawer-quick').last()
   await expect(pop.getByRole('button', { name: 'Back', exact: true })).toBeVisible()
-  await shot(page, 'back-04-new-customer-popup')
+  await shot(page, 'back-04-new-warehouse-popup')
   await pop.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.locator('.drawer-quick')).toHaveCount(0)
   await expect(page.locator('.drawer-full')).toHaveCount(1)

@@ -145,10 +145,12 @@ test('owner: a master\'s own New form has Cancel beside Save; Cancel with someth
     } else await foot.getByTestId('master-cancel').click()
     await expect(page.locator('aside.drawer')).toHaveCount(0)
   }
-  // the "+ New customer" popup over an invoice keeps only its own buttons
+  // a "+ New" popup over an invoice keeps only its own buttons (BR-07: the customer picker is pick-only, so the
+  // warehouse "+ New" is the popup checked here)
   await page.goto('/#/sales/invoices')
   await page.locator('main').getByRole('button', { name: 'New invoice', exact: true }).first().click()
-  await page.getByTestId('so-customer').selectOption('__new__')
+  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(0)
+  await page.getByTestId('so-wh').selectOption('__new__')
   await expect(page.locator('aside.drawer')).toHaveCount(2)
   await expect(page.locator('aside.drawer').last().getByTestId('master-cancel')).toHaveCount(0)
 })

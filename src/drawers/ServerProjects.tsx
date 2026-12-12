@@ -135,7 +135,7 @@ export function ServerProjectNew() {
       footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="project-save">Create project</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Name *"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="Office lighting upgrade, JLT" data-testid="project-name" /></Field>
-        <Field label="Customer *"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{(idx.data.customers.length ? idx.data.customers.filter(c => !c.inactive) : d?.customers ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{(idx.data.customers.length ? idx.data.customers.filter(c => !c.inactive) : d?.customers ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Branch (cost centre) *"><MasterSelect kind="branch" newOnServer value={branchId} onChange={set('branchId')} testid="project-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
         <Field label="Project manager"><EmployeeSelect value={f.managerId} onChange={set('managerId')} none="Not set" employees={d?.employees ?? []} branchId={branchId} testid="project-manager" /></Field>
         <Field label="Start *"><input type="date" value={f.start} onChange={e => set('start')(e.target.value)} /></Field>
@@ -349,7 +349,7 @@ export function ServerServiceNew() {
     <Drawer title="New service call" subtitle="A fault or a visit request from a customer. Enter the serial number to check the warranty."
       footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="svc-save">Open call</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer *"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Priority *"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as SServiceCall['priority'] })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
         <Field label="Problem *" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder="What the customer reports" data-testid="svc-issue" /></Field>
         <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>

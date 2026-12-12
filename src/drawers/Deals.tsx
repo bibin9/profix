@@ -100,7 +100,7 @@ export function DealNew({ preset }: { preset?: { stage?: string; customerId?: st
     <Drawer wide title="New pipeline deal" footer={<Actions><Btn perm={['crm', 'create']} variant="primary" onClick={save} data-testid="deal-save">Add to pipeline</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Deal title" wide><input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} placeholder="e.g. Office tower lighting upgrade" data-testid="deal-title" /></Field>
-        <Field label="Customer or lead"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="deal-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name} ({c.stage})</option>)}</MasterSelect></Field>
+        <Field label="Customer or lead"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="deal-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name} ({c.stage})</option>)}</MasterSelect></Field>
         <Field label="Owner"><input list="owners" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /><datalist id="owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
         <Field label="Stage"><select value={f.stage} onChange={e => setF({ ...f, stage: e.target.value as DealStage })}>{DEAL_STAGES.filter(s => s !== 'Won' && s !== 'Lost').map(s => <option key={s}>{s}</option>)}</select></Field>
         <Field label="Expected close"><input type="date" value={f.expectedClose} onChange={e => setF({ ...f, expectedClose: e.target.value })} /></Field>

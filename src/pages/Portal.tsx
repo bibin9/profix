@@ -47,7 +47,7 @@ export function PortalPage() {
               ...(canManage ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => <button className="link small" onClick={e => { e.stopPropagation(); revoke(String(r._id)) }} aria-label={`Remove access for ${r.cust}`}>Remove</button> }] : [])]}
               rows={rows} onRowClick={r => setWho(String(r._id))} highlight={r => r._id === who} empty="Nobody has portal access yet." />
             {canManage && <div className="inline-form portal-invite" data-testid="portal-invite">
-              <MasterSelect kind="customer" newOnServer noOpen value={inv.customerId} onChange={v => setInv(x => ({ ...x, customerId: v }))} aria-label="Customer" testid="pi-customer"><option value="">Customer…</option>
+              <MasterSelect kind="customer" newOnServer allowNew noOpen value={inv.customerId} onChange={v => setInv(x => ({ ...x, customerId: v }))} aria-label="Customer" testid="pi-customer"><option value="">Customer…</option>
                 {d.customers.filter(c => !c.internal && (server || c.stage === 'Customer') && !hasAccess(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>
               <input value={inv.email} onChange={e => setInv({ ...inv, email: e.target.value })} placeholder="buyer@customer.com" aria-label="Email" data-testid="pi-email" />
               <Btn variant="primary" icon={<UserPlus size={16} />} disabled={busy} onClick={invite} data-testid="pi-send">Invite</Btn>

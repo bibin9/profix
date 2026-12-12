@@ -33,7 +33,7 @@ async function pick(page: Page, sel: Locator, typed: string, row: string | RegEx
 }
 const chosen = (sel: Locator) => sel.locator('option:checked')
 
-test('owner: a purchase order picked by search (supplier, warehouse, item); "+ New supplier" stays in view; no match says so; the branch filter searches too', async ({ page }) => {
+test('owner: a purchase order picked by search (supplier, warehouse, item); no "+ New supplier" (BRD BR-07); no match says so; the branch filter searches too', async ({ page }) => {
   await signIn(page, 'layla')
   // the top-bar branch list
   await pick(page, page.getByTestId('branch-select'), 'shar', 'Sharjah')
@@ -47,11 +47,10 @@ test('owner: a purchase order picked by search (supplier, warehouse, item); "+ N
   const all = await supplier.locator('option').count()
   await supplier.click()
   await expect(pop(page).getByRole('option')).toHaveCount(all)
-  // "+ New supplier" is the first row, so a long list never buries it
-  await expect(pop(page).getByRole('option').first()).toHaveText(/\+ New supplier/)
+  // BRD BR-07: suppliers are picked, never created here, so the list has no "+ New supplier" row
+  await expect(pop(page).getByRole('option', { name: /\+ New supplier/ })).toHaveCount(0)
   await searchBox(page).fill('zzqq')
   await expect(page.getByTestId('select-search-none')).toContainText('No match for')
-  await expect(pop(page).getByRole('option', { name: /\+ New supplier/ })).toBeVisible()
   await shot(page, '700-search-no-match-new-stays')
   await page.keyboard.press('Escape')
   await expect(pop(page)).toHaveCount(0)
