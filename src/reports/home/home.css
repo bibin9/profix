@@ -448,3 +448,9 @@ html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }
 .hd-grid > .hw.hw-few .hw-body { flex: 0 0 auto; }
 /* receivables and payables by age when one side is under 5% of the other: every bar carries its value */
 .hd .fc-barlabel { font-size: 10.5px; font-weight: 600; fill: var(--fc-axis); }
+
+/* round 4 (12 Dec, H1): a card with one or two bars no longer stops short of its row, which left an empty gap under it beside
+   a taller card. It reaches the bottom of the row like its neighbours, and its chart keeps its own height in the middle of
+   the card, so a single bar is still not stretched into a tall empty chart (round 3). */
+.hd-grid > .hw.hw-few { align-self: stretch; }
+.hd-grid > .hw.hw-few .hw-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }

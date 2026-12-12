@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** True when the operating system asks for less motion. Read live so a change applies on the next render. */
 export function reducedMotion(): boolean {
@@ -6,6 +6,38 @@ export function reducedMotion(): boolean {
 }
 /** Recharts animation flag: on, unless the user prefers less motion. */
 export const chartAnim = () => !reducedMotion()
+
+/** How long the Bank & Cash and stock-by-branch charts take to draw in (round 4: recharts' own 1.5 s for a line read as slow). */
+export const CHART_MS = 600
+/** The longest a chart may stay part drawn: past this its animation is switched off and it shows whole (round 4). */
+export const CHART_LIMIT_MS = 1000
+
+/** Whether a chart's animation should still be running: on when it first shows and each time `data` changes, and off once
+ *  the animation ends or `limit` has passed, whichever is first. The limit is counted from when the animation started and
+ *  is not restarted by later changes, so a chart whose figures keep arriving while the page loads, or a browser that pauses
+ *  animation frames, still ends up fully drawn (round 4: Bank & Cash and Items drew empty at desktop until a resize). */
+export function chartLive(prevLive: boolean, dataChanged: boolean, motion: boolean): boolean {
+  return motion && (prevLive || dataChanged)
+}
+
+/** Props for a recharts series: a short animation that always finishes (see chartLive). Pass the chart's data array. */
+export function useChartMotion(data: unknown, limit = CHART_LIMIT_MS) {
+  const motion = chartAnim()
+  const [live, setLive] = useState(motion)
+  const seen = useRef(data)
+  if (seen.current !== data) {
+    seen.current = data
+    const next = chartLive(live, true, motion)
+    if (next !== live) setLive(next)
+  }
+  useEffect(() => {
+    if (!live) return
+    const t = setTimeout(() => setLive(false), limit)
+    return () => clearTimeout(t)
+  }, [live, limit])
+  const onAnimationEnd = useCallback(() => setLive(false), [])
+  return { isAnimationActive: live, animationDuration: CHART_MS, onAnimationEnd }
+}
 
 // a number inside a formatted value: an optional sign (ASCII hyphen or the typographic minus U+2212), digits with commas, decimals
 const NUM = /[-\u2212]?\d[\d,]*(\.\d+)?/
