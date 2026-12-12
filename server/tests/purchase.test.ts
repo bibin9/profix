@@ -145,6 +145,6 @@ test('a sales user cannot raise orders; a supplier in a foreign currency is held
   const r = await send('POST', '/api/purchase-orders', { supplierId: usd.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitPrice: 1 }] }, OWN)
   assert.equal(r.statusCode, 400); assert.match(r.json().message, /USD/)
   // Services are billed through accounts, not ordered as stock.
-  assert.equal((await send('POST', '/api/items', { sku: 'SVC-X', name: 'Service', uom: 'PCS', kind: 'service' }, OWN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'SVC-X', name: 'Service', uom: 'PCS', kind: 'service' }, OWN)).statusCode, 200)
   assert.equal((await send('POST', '/api/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'SVC-X', qty: 1, unitPrice: 1 }] }, OWN)).statusCode, 400)
 })

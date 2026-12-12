@@ -1,5 +1,13 @@
 import { test, expect, type Page } from '@playwright/test'
 
+// item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
+test.beforeAll(async ({ playwright }) => {
+  const r = await playwright.request.newContext({ baseURL: 'http://localhost:4100' })
+  await r.post('/api/auth/login', { data: { email: 'layla@marwacoast.example', password: 'Profix-e2e-2026' } })
+  await r.post('/api/lists/brand', { data: { name: 'E2E Brand' } })
+  await r.dispose()
+})
+
 /*
  * Persona walk-throughs on the server build (real API and PostgreSQL): a day in the life of a UAE trading company,
  * as the trader who buys and sells, the salesman, the accounts manager and the owner. Every check reads back from
@@ -40,7 +48,9 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await dr.getByPlaceholder('e.g. LED-24').fill(NEW_SKU)
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('LED Floodlight 30W IP66')
   // round 3: a new item starts with no stock category chosen
-  await dr.getByTestId('item-category').selectOption('Lighting'); await dr.getByTestId('item-group').selectOption('Indoor Lighting')
+  await dr.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
+  // the maker's code is a search alias now, under More details (BRD v1.2 BR-12)
+  await dr.getByTestId('item-more-toggle').click()
   await dr.getByTestId('item-part').fill('FL-30-IP66')
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('42')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('69')

@@ -43,7 +43,7 @@ test('scanning a barcode finds the item; search finds by SKU, name or barcode', 
 })
 
 test('item with carton and box units: each unit barcode scans to its unit and factor', async () => {
-  const r = await send('POST', '/api/items', {
+  const r = await send('POST', '/api/items', { brand: 'Generic',
     sku: 'led-24', name: 'LED Panel 24W', barcode: '100004', uom: 'PCS', category: 'Lighting', group: 'Indoor Lighting',
     stdCost: '35.125', salePrice: '59.50', reorderLevel: '12',
     units: [{ uom: 'BOX', factor: '4', barcode: '100004-B' }, { uom: 'CTN', factor: '24', barcode: '100004-C' }],
@@ -55,17 +55,17 @@ test('item with carton and box units: each unit barcode scans to its unit and fa
 })
 
 test('a barcode can belong to only one item, and a SKU only once', async () => {
-  const dupBarcode = await send('POST', '/api/items', { sku: 'X-1', name: 'X', barcode: '100002', uom: 'PCS' }, OWN)
+  const dupBarcode = await send('POST', '/api/items', { brand: 'Generic', sku: 'X-1', name: 'X', barcode: '100002', uom: 'PCS' }, OWN)
   assert.equal(dupBarcode.statusCode, 409); assert.match(dupBarcode.json().message, /LED-12/)
-  const dupUnitBarcode = await send('POST', '/api/items', { sku: 'X-2', name: 'X', uom: 'PCS', units: [{ uom: 'BOX', factor: 10, barcode: '100004-C' }] }, OWN)
+  const dupUnitBarcode = await send('POST', '/api/items', { brand: 'Generic', sku: 'X-2', name: 'X', uom: 'PCS', units: [{ uom: 'BOX', factor: 10, barcode: '100004-C' }] }, OWN)
   assert.equal(dupUnitBarcode.statusCode, 409)
-  assert.equal((await send('POST', '/api/items', { sku: 'LED-12', name: 'Again', uom: 'PCS' }, OWN)).statusCode, 409)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'LED-12', name: 'Again', uom: 'PCS' }, OWN)).statusCode, 409)
   // A failed save leaves nothing behind.
   assert.equal((await get('/api/items/X-1', OWN)).statusCode, 404)
 })
 
 test('item checks: unknown unit or VAT code, minimum above sale price, too many decimals, negative values, service with reorder level', async () => {
-  const bad = async (body: object) => (await send('POST', '/api/items', { sku: 'BAD-1', name: 'Bad', uom: 'PCS', ...body }, OWN)).statusCode
+  const bad = async (body: object) => (await send('POST', '/api/items', { brand: 'Generic', sku: 'BAD-1', name: 'Bad', uom: 'PCS', ...body }, OWN)).statusCode
   assert.equal(await bad({ uom: 'XYZ' }), 400)
   assert.equal(await bad({ taxCode: 'NOPE' }), 400)
   assert.equal(await bad({ salePrice: '10', minPrice: '12' }), 400)
@@ -75,7 +75,7 @@ test('item checks: unknown unit or VAT code, minimum above sale price, too many 
   assert.equal(await bad({ units: [{ uom: 'PCS', factor: 1 }] }), 400)
   assert.equal(await bad({ units: [{ uom: 'BOX', factor: 0 }] }), 400)
   // A service (non-stock) item is fine without a reorder level.
-  assert.equal((await send('POST', '/api/items', { sku: 'SVC-INST', name: 'Installation service', uom: 'PCS', kind: 'service', salePrice: '150' }, OWN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'SVC-INST', name: 'Installation service', uom: 'PCS', kind: 'service', salePrice: '150' }, OWN)).statusCode, 200)
 })
 
 test('two people editing the same item: the second save is refused, not lost', async () => {
@@ -91,8 +91,8 @@ test('two people editing the same item: the second save is refused, not lost', a
 })
 
 test('item permissions: sales and finance view but cannot add; HR cannot even view', async () => {
-  assert.equal((await send('POST', '/api/items', { sku: 'S-1', name: 'S', uom: 'PCS' }, SAL)).statusCode, 403)
-  assert.equal((await send('POST', '/api/items', { sku: 'S-1', name: 'S', uom: 'PCS' }, FIN)).statusCode, 403)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'S-1', name: 'S', uom: 'PCS' }, SAL)).statusCode, 403)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'S-1', name: 'S', uom: 'PCS' }, FIN)).statusCode, 403)
   assert.equal((await get('/api/items', SAL)).statusCode, 200)
   assert.equal((await get('/api/items', HR)).statusCode, 403)
   assert.equal((await get('/api/barcodes/100002', HR)).statusCode, 403)
@@ -155,7 +155,7 @@ test('a new company starts with its own units, VAT codes and accounts, and never
   assert.ok((await get('/api/uoms', c)).json().length >= 10)
   assert.equal((await get('/api/tax-codes', c)).json().length, 5)
   // The same SKU and barcode can exist in two companies.
-  assert.equal((await send('POST', '/api/items', { sku: 'LED-12', name: 'Their own panel', barcode: '100002', uom: 'PCS' }, c)).statusCode, 200)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'LED-12', name: 'Their own panel', barcode: '100002', uom: 'PCS' }, c)).statusCode, 200)
   assert.equal((await get('/api/items/LED-12', OWN)).json().name, 'LED Panel 12W')
   const cust = await send('POST', '/api/customers', { name: 'First customer' }, c)
   assert.equal(cust.json().code, 'C-001')

@@ -1,5 +1,13 @@
 import { test, expect, type Page } from '@playwright/test'
 
+// item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
+test.beforeAll(async ({ playwright }) => {
+  const r = await playwright.request.newContext({ baseURL: 'http://localhost:4100' })
+  await r.post('/api/auth/login', { data: { email: 'layla@marwacoast.example', password: 'Profix-e2e-2026' } })
+  await r.post('/api/lists/brand', { data: { name: 'E2E Brand' } })
+  await r.dispose()
+})
+
 /** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
 async function stepInView(page: Page, id: string) {
   const b = page.getByTestId(id)
@@ -50,7 +58,7 @@ test('items as the Owner: Save keeps a blank form, a 0 is replaced by typing, th
   await expect(dr.getByTestId('item-save')).toHaveText('Save')
   await dr.getByTestId('item-sku').fill(`UAT-${n}`)
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill(`UAT Floodlight ${n}`)
-  await dr.getByTestId('item-category').selectOption({ label: 'Accessories' })
+  await dr.getByTestId('item-cat').selectOption({ label: 'Accessories' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   // the 0 in Standard cost is replaced by the first key, not typed after
   const cost = dr.locator('.field', { hasText: 'Standard cost' }).locator('input')
   await expect(cost).toHaveValue('0')
@@ -83,7 +91,7 @@ test('items as the Owner: Save keeps a blank form, a 0 is replaced by typing, th
   await expect(dr.locator('h2')).toHaveText('New item')
   await expect(dr.getByTestId('item-sku')).toHaveValue('')
   await expect(dr.locator('.field', { hasText: 'Item name' }).locator('input')).toHaveValue('')
-  await expect(dr.getByTestId('item-category')).toHaveValue('Accessories')
+  await expect(dr.getByTestId('item-cat').locator('option:checked')).toHaveText('Accessories')
   await shot(page, 'uat-04-item-saved-blank-form')
   // each store at its own rate: 10 × 5 at Dubai Main, 20 × 6 at Sharjah
   const moves = (await apiGet<{ rows: { sku: string; wh: string; qtyIn: string; unitCost: string }[] }>(page, '/stock-moves')).rows.filter(m => m.sku === `UAT-${n}`)
@@ -120,7 +128,7 @@ test('opening stock on an item as the Sharjah storekeeper: only Sharjah stores a
   const dr = page.locator('.drawer').last()
   await dr.getByTestId('item-sku').fill(`UAS-${n}`)
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill(`UAT Sharjah Cable ${n}`)
-  await dr.getByTestId('item-category').selectOption({ label: 'Accessories' })
+  await dr.getByTestId('item-cat').selectOption({ label: 'Accessories' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   const stores = await dr.getByTestId('item-os-wh-0').locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value).filter(v => v && v !== '__new__'))
   expect(stores.length).toBeGreaterThan(0)
   expect(stores.every(v => v.startsWith('WH-SHJ'))).toBe(true)

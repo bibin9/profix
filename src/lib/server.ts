@@ -13,7 +13,7 @@ import { emptyData } from './seed'
 import { withFields, orApproval, procOf, type ApprovalView } from './process'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
-import type { Asset, GoodsReceiptDoc, CostAdjustment } from './types'
+import type { Asset, GoodsReceiptDoc, CostAdjustment, CatNode, CatAttr } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
@@ -154,7 +154,7 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; brand?: string; division?: string; department?: string; itemType?: string }
 interface SParty { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
@@ -200,6 +200,7 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}), ...(i.size ? { size: i.size } : {}),
   ...(i.costCentre ? { costCentre: i.costCentre } : {}), ...(i.attrs && Object.keys(i.attrs).length ? { fields: i.attrs } : {}),
   ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}), ...(i.paper ? { paper: i.paper } : {}),
+  ...(i.catId ? { catId: i.catId } : {}), ...(i.spec && Object.keys(i.spec).length ? { spec: i.spec } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== currencyCode() ? { currency: p.currency } : {}),
@@ -306,6 +307,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // Every list is asked for at once, so the books arrive in one round trip instead of eight one after another
   // (on a distant server each round trip costs seconds: UAT "Loading your books…").
   const early = {
+    catalogue: safe(api<NonNullable<Data['catalogue']>>('GET', '/item-categories'), null),
     lists: safe(api<ListDef[]>('GET', '/lists'), []), listValues: safe(api<ListValue[]>('GET', '/list-values'), []), banks: safe(api<BankAccountRec[]>('GET', '/bank-accounts'), []),
     gl: safe(readGl(), null),
     groups: safe(api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), compounds: safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), []),
@@ -386,6 +388,9 @@ export async function loadServerData(me: Me): Promise<Data> {
   // value lists (stock categories and groups, cost centres, brands, countries …, and the company's own) and bank accounts
   const [ldefs, lvals, banks] = await Promise.all([early.lists, early.listValues, early.banks])
   d.lists = { defs: ldefs, values: lvals }
+  // the item category tree and its attributes (BR-17 to BR-19)
+  const cat = await early.catalogue
+  if (cat) d.catalogue = cat
   // the general ledger as posted (finance users): trial balance, P&L, balance sheet and ledgers are built from it
   // Never worked out again in the browser on the server: without the server's ledger (no finance access) the books are
   // empty rather than a partial copy that leaves out invoices and deliveries (UAT review F02).
@@ -861,7 +866,10 @@ export const cancelTransferOnServer = (id: string) => api('POST', `/transfers/${
 const dec = (x: number, dp = 4) => (Math.round(x * 10 ** dp) / 10 ** dp).toString()
 
 export function itemBody(i: Item) {
-  return { sku: i.sku.trim().toUpperCase(), name: i.name.trim(), barcode: i.barcode?.trim() || undefined, uom: i.uom, category: i.category, group: i.group, stdCost: dec(i.cost), salePrice: dec(i.price), minPrice: dec(i.minPrice ?? 0), reorderLevel: i.kind ? '0.00' : dec(i.reorderLevel),
+  return { sku: i.sku.trim().toUpperCase(), name: i.name.trim(), barcode: i.barcode?.trim() || undefined, uom: i.uom,
+    // filed in the category tree: the server fills the stock category and group from the node
+    ...(i.catId !== undefined ? { catId: i.catId || null, category: i.catId ? '' : i.category, group: i.catId ? '' : i.group } : { category: i.category, group: i.group }),
+    ...(i.spec ? { spec: i.spec } : {}), stdCost: dec(i.cost), salePrice: dec(i.price), minPrice: dec(i.minPrice ?? 0), reorderLevel: i.kind ? '0.00' : dec(i.reorderLevel),
     ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !i.kind && !!i.batchTracked, kind: i.kind ?? 'stock',
     brand: i.brand ?? '', division: i.division ?? '', department: i.department ?? '', itemType: i.itemType ?? '',
     ...(i.oldCode !== undefined ? { oldCode: i.oldCode.trim() || null } : {}), partNumber: i.partNumber?.trim() ?? '', description: i.description?.trim() ?? '', shelfLifeDays: i.batchTracked ? Math.max(0, Math.floor(i.shelfLifeDays ?? 0)) : 0,
@@ -1334,6 +1342,19 @@ export const templatesOnServer = () => api<{ rows: { sku: string; name: string; 
 export const templateOnServer = (sku: string, wh = '') => api<STemplate>('GET', `/item-templates/${encodeURIComponent(sku)}${wh ? `?wh=${encodeURIComponent(wh)}` : ''}`)
 export const createTemplateOnServer = (b: { sku: string; name: string; category?: string; cost: string; price: string; reorderLevel?: string; attributes: { name: string; values: { value: string; code?: string; priceDelta?: string }[] }[] }) => api<STemplate>('POST', '/item-templates', b)
 export const makeVariantsOnServer = (sku: string) => api<STemplate>('POST', `/item-templates/${encodeURIComponent(sku)}/variants`, {})
+/* ---------------- item catalogue: category tree, attributes, product families (BR-16 to BR-20) ---------------- */
+export const catNewOnServer = (name: string, parentId: string | null) => api<CatNode>('POST', '/item-categories', { name: name.trim(), parentId })
+export const catUpdateOnServer = (n: CatNode, ch: { name?: string; parentId?: string | null; active?: boolean }) =>
+  api<CatNode>('PUT', `/item-categories/${encodeURIComponent(n.id)}`, { name: (ch.name ?? n.name).trim(), parentId: ch.parentId !== undefined ? ch.parentId : n.parentId, active: ch.active ?? n.active, sort: n.sort, version: n.version })
+export const catDeleteOnServer = (id: string) => api<{ deleted: string }>('DELETE', `/item-categories/${encodeURIComponent(id)}`)
+export type CatAttrIn = { name: string; unit: string; kind: CatAttr['kind']; options: string[]; required: boolean; filterable: boolean }
+export const catAttrNewOnServer = (catId: string, a: CatAttrIn) => api<CatAttr>('POST', `/item-categories/${encodeURIComponent(catId)}/attributes`, a)
+export const catAttrUpdateOnServer = (a: CatAttr, ch: Partial<CatAttrIn> & { active?: boolean }) =>
+  api<CatAttr>('PUT', `/item-category-attributes/${encodeURIComponent(a.id)}`, { name: a.name, unit: a.unit, kind: a.kind, options: a.options, required: a.required, filterable: a.filterable, sort: a.sort, active: a.active, ...ch, version: a.version })
+export interface FamilyIn { sku: string; name: string; brand: string; catId: string | null; spec: Record<string, string>; uom: string; cost: string; price: string; category?: string
+  attributes: { name: string; values: { value: string }[] }[]
+  variants: { values: Record<string, string>; sku: string; name: string; barcode?: string; uom?: string; cost?: string; price?: string }[] }
+export const createFamilyOnServer = (b: FamilyIn) => api<STemplate & { made: string[] }>('POST', '/item-templates', b)
 export const repriceTemplateOnServer = (sku: string, price: string) => api<STemplate>('POST', `/item-templates/${encodeURIComponent(sku)}/reprice`, { price })
 
 export interface SCommissionPlan { userId: string; name: string; rate: string; target: string; bonusRate: string }

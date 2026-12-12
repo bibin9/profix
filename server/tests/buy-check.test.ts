@@ -86,7 +86,7 @@ test('stock elsewhere: other warehouses with free stock, after sales reservation
 })
 
 test('a new item nobody holds or has ordered: no warning; once ordered, it is on order with no stock elsewhere; an unknown item is left out', async () => {
-  await ok(send('/api/items', { sku: 'NEW-DIMMER', name: 'Rotary dimmer 400W', uom: 'PCS', salePrice: '30', reorderLevel: '5' }, OWN))
+  await ok(send('/api/items', { brand: 'Generic', sku: 'NEW-DIMMER', name: 'Rotary dimmer 400W', uom: 'PCS', salePrice: '30', reorderLevel: '5' }, OWN))
   let r = await check('WH-DXB-MAIN', ['NEW-DIMMER', 'NO-SUCH-SKU'], FIN)
   assert.deepEqual(r.map(x => x.sku), ['NEW-DIMMER'])
   assert.deepEqual(r[0]!.openPOs, []); assert.deepEqual(r[0]!.elsewhere, [])

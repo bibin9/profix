@@ -50,7 +50,7 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
   const ok = async (p: Promise<import('@playwright/test').APIResponse>) => { const r = await p; expect(r.status(), await r.text()).toBe(200); return r.json() }
   const cust = await ok(api.post('/api/customers', { data: { name: 'Gulf Fitout Test LLC', city: 'Dubai' } }))
   const sup = await ok(api.post('/api/suppliers', { data: { name: 'Jebel Ali Lighting Test', city: 'Dubai' } }))
-  await ok(api.post('/api/items', { data: { sku: 'RT-LED', name: 'Test LED panel', uom: 'PCS', salePrice: '80', stdCost: '50', opening: [{ wh: 'WH-RT-MAIN', qty: 20, unitCost: '50' }] } }))
+  await ok(api.post('/api/items', { data: { brand: 'Generic', sku: 'RT-LED', name: 'Test LED panel', uom: 'PCS', salePrice: '80', stdCost: '50', opening: [{ wh: 'WH-RT-MAIN', qty: 20, unitCost: '50' }] } }))
   await ok(api.post('/api/items', { data: { sku: 'RT-SVC', name: 'Test installation service', uom: 'PCS', salePrice: '150', stdCost: '0', kind: 'service' } }))
   // a stock item and a service on one invoice, part of a PO received
   await ok(api.post('/api/sales-invoices', { data: { customerId: cust.id, wh: 'WH-RT-MAIN', lines: [{ sku: 'RT-LED', qty: 3 }, { sku: 'RT-SVC', qty: 1 }] } }))
@@ -121,7 +121,7 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
 
   // the company works again from empty
   const c2 = await ok(api.post('/api/customers', { data: { name: 'After Reset Customer', city: 'Dubai' } }))
-  await ok(api.post('/api/items', { data: { sku: 'RT-NEW', name: 'New after reset', uom: 'PCS', salePrice: '10', stdCost: '5', opening: [{ wh: 'WH-RT-MAIN', qty: 5, unitCost: '5' }] } }))
+  await ok(api.post('/api/items', { data: { brand: 'Generic', sku: 'RT-NEW', name: 'New after reset', uom: 'PCS', salePrice: '10', stdCost: '5', opening: [{ wh: 'WH-RT-MAIN', qty: 5, unitCost: '5' }] } }))
   const inv = await ok(api.post('/api/sales-invoices', { data: { customerId: c2.id, wh: 'WH-RT-MAIN', lines: [{ sku: 'RT-NEW', qty: 1 }] } }))
   expect(inv.docNo).toMatch(/-00001$/)
 

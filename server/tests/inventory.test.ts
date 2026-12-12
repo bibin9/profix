@@ -173,7 +173,7 @@ test('stock count and damage at the current average cost, posted to Stock Adjust
 })
 
 test('opening stock and stock found are averaged in; metres take two decimals', async () => {
-  assert.equal((await send('POST', '/api/items', { sku: 'CBL-FLX', name: 'Flexible cable 1.5mm', uom: 'MTR', stdCost: '2' }, OWN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'CBL-FLX', name: 'Flexible cable 1.5mm', uom: 'MTR', stdCost: '2' }, OWN)).statusCode, 200)
   assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'opening', lines: [{ sku: 'CBL-FLX', qty: '100.5' }] }, OWN)).statusCode, 400) // needs a cost
   assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'opening', lines: [{ sku: 'CBL-FLX', qty: '100.555', unitCost: '2.5' }] }, OWN)).statusCode, 400)
   const o = await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'opening', lines: [{ sku: 'CBL-FLX', qty: '100.50', unitCost: '2.5' }] }, OWN)
@@ -182,7 +182,7 @@ test('opening stock and stock found are averaged in; metres take two decimals', 
   const s = (await get('/api/stock?sku=CBL-FLX', FIN)).json() as Row[]
   assert.ok(s.every(r => r.avgCost === '2.9975')) // (100.5 × 2.5 + 99.5 × 3.5) ÷ 200
   // A service item does not move stock.
-  await send('POST', '/api/items', { sku: 'SVC-DEL', name: 'Delivery', uom: 'PCS', kind: 'service' }, OWN)
+  await send('POST', '/api/items', { brand: 'Generic', sku: 'SVC-DEL', name: 'Delivery', uom: 'PCS', kind: 'service' }, OWN)
   assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-SHJ', reason: 'found', lines: [{ sku: 'SVC-DEL', qty: 1, unitCost: 1 }] }, OWN)).statusCode, 400)
   assert.equal((await send('POST', '/api/adjustments', { wh: 'WH-SHJ', reason: 'count', date: '2999-01-01', lines: [{ sku: 'LED-06', qty: 1 }] }, OWN)).statusCode, 400)
 })

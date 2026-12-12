@@ -4,8 +4,9 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, can, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { D, parseDec, Decimal } from '../money.js'
-import { checkListValue } from '../lists.js'
+import { checkListValue, ensureListValue } from '../lists.js'
 import { me } from '../app.js'
+import { fileItem } from '../catalogue.js'
 
 /* Functionality list item 6: item variants. A template item (an LED slim panel) has attributes such as Wattage and
    Colour; each combination is its own item, with its own SKU, barcode, stock and price. The template itself is kept
@@ -77,6 +78,58 @@ async function readTemplate(tx: Tx, p: Principal, sku: string, wh?: string) {
     total: vs.reduce((s, v) => s + Number(v.stock), 0), missing: combos(t.attrs).length - vs.length, canEdit: can(p, 'inventory', 'create') }
 }
 
+type Chosen = { sku: string; name: string; barcode?: string; uom?: string; cost?: Decimal; price?: Decimal; values: Record<string, string> }
+/**
+ * A product family with only the variants picked on the preview (BR-20): each checked for its values, a free SKU and
+ * barcode, a name and a known unit, all before anything is saved. The family itself is a template: never stocked or sold.
+ */
+async function familyWithChosen(tx: Tx, p: Principal, b: { sku: string; name: string; category: string; uom: string; cost: Decimal; price: Decimal; reorderLevel?: Decimal; taxCode: string;
+  brand?: string; catId?: string | null; spec?: Record<string, string>; variants: Chosen[] }, attrs: Attr[], ip?: string) {
+  const skus = new Set<string>(), bars = new Set<string>(), combosSeen = new Set<string>()
+  const problems: string[] = []
+  for (const v of b.variants) {
+    const key = attrs.map(a => {
+      const val = Object.entries(v.values).find(([k]) => k.toLowerCase() === a.name.toLowerCase())?.[1]
+      if (!val || !a.values.some(x => x.value.toLowerCase() === val.toLowerCase())) problems.push(`${v.sku}: choose one of ${a.values.map(x => x.value).join(', ')} for ${a.name}.`)
+      return (val ?? '').toLowerCase()
+    }).join('|')
+    if (combosSeen.has(key)) problems.push(`${v.sku}: the same combination is listed twice.`)
+    combosSeen.add(key)
+    if (skus.has(v.sku) || v.sku === b.sku) problems.push(`SKU / Part Number ${v.sku} is used twice.`)
+    skus.add(v.sku)
+    if (v.barcode) { if (bars.has(v.barcode)) problems.push(`Barcode ${v.barcode} is used twice.`); bars.add(v.barcode) }
+  }
+  if ((await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, b.sku])).rowCount) problems.push(`Item ${b.sku} already exists.`)
+  const taken = (await tx.query<{ sku: string }>('SELECT sku FROM item WHERE company_id=$1 AND sku = ANY($2)', [p.companyId, [...skus]])).rows
+  for (const t of taken) problems.push(`SKU / Part Number ${t.sku} already exists.`)
+  if (bars.size) for (const r of (await tx.query<{ barcode: string; sku: string }>('SELECT barcode, sku FROM item_barcode WHERE company_id=$1 AND barcode = ANY($2)', [p.companyId, [...bars]])).rows)
+    problems.push(`Barcode ${r.barcode} already belongs to ${r.sku}.`)
+  const units = new Set((await tx.query<{ code: string }>('SELECT code FROM uom WHERE company_id=$1', [p.companyId])).rows.map(r => r.code))
+  for (const v of b.variants) if (v.uom && !units.has(v.uom)) problems.push(`${v.sku}: unit ${v.uom} is not in Units of Measure.`)
+  if (!units.has(b.uom)) problems.push(`Unit ${b.uom} is not in Units of Measure.`)
+  if (problems.length) throw badRequest(problems.slice(0, 8).join(' '))
+  const category = b.category ? (await checkListValue(tx, p.companyId, 'item_category', b.category)).code : ''
+  await tx.query(`INSERT INTO item (company_id, sku, name, uom, category, kind, std_cost, sale_price, tax_code, active, has_variants, variant_attributes, brand)
+                  VALUES ($1,$2,$3,$4,$5,'stock',$6,$7,$8,false,true,$9,$10)`,
+    [p.companyId, b.sku, b.name, b.uom, category, r2(b.cost).toFixed(4), r2(b.price).toFixed(4), b.taxCode, JSON.stringify(attrs), b.brand])
+  await ensureListValue(tx, p.companyId, 'brand', b.brand!, b.brand!)
+  if (b.catId !== undefined || b.spec) await fileItem(tx, p.companyId, b.sku, b.catId ?? null, b.spec, { isNew: true, skip: attrs.map(a => a.name) })
+  const made: string[] = []
+  for (const v of b.variants) {
+    const values = Object.fromEntries(attrs.map(a => { const val = Object.entries(v.values).find(([k]) => k.toLowerCase() === a.name.toLowerCase())![1]; return [a.name, a.values.find(x => x.value.toLowerCase() === val.toLowerCase())!.value] }))
+    const uom = v.uom || b.uom
+    await tx.query(`INSERT INTO item (company_id, sku, name, barcode, uom, category, kind, std_cost, sale_price, reorder_level, tax_code, variant_of, variant_values, brand)
+                    VALUES ($1,$2,$3,$4,$5,$6,'stock',$7,$8,$9,$10,$11,$12,$13)`,
+      [p.companyId, v.sku, v.name, v.barcode || null, uom, category, r2(v.cost ?? b.cost).toFixed(4), r2(v.price ?? b.price).toFixed(4), (b.reorderLevel ?? D(0)).toFixed(4), b.taxCode, b.sku, JSON.stringify(values), b.brand])
+    if (v.barcode) await tx.query('INSERT INTO item_barcode (company_id, barcode, sku, uom) VALUES ($1,$2,$3,$4)', [p.companyId, v.barcode, v.sku, uom])
+    // the family's place in the tree and shared values, with the variant's own values (so search and filters find them)
+    if (b.catId !== undefined || b.spec) await fileItem(tx, p.companyId, v.sku, b.catId ?? null, { ...(b.spec ?? {}), ...values }, { isNew: true })
+    made.push(v.sku)
+  }
+  await audit(tx, p, 'create', 'item_template', b.sku, null, { name: b.name, attributes: attrs, brand: b.brand, catId: b.catId ?? null, made }, ip)
+  return { ...(await readTemplate(tx, p, b.sku)), made }
+}
+
 export async function variantRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -103,7 +156,18 @@ export async function variantRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'create')
     const b = z.object({ sku: z.string().trim().toUpperCase().min(2).max(30).regex(/^[A-Z0-9-]+$/, 'Template SKU: letters, digits and dashes'), name: z.string().trim().min(2).max(160), category: z.string().trim().default(''),
       uom: z.string().trim().toUpperCase().default('PCS'), cost: dec('Base cost'), price: dec('Base price'), reorderLevel: dec('Reorder level').optional(), taxCode: z.string().trim().toUpperCase().default('SR'),
-      attributes: z.array(AttrIn).min(1).max(3) }).parse(req.body)
+      attributes: z.array(AttrIn).min(1).max(3),
+      // item catalogue (BR-16, BR-20): brand, place in the tree and shared attribute values, and the variants chosen on the
+      // preview (each with its own code, name, barcode, unit, cost and price). Given: only these are made, never every
+      // combination. Left out: every combination, as before.
+      brand: z.string().trim().max(80).optional(), catId: z.string().trim().max(40).nullish(), spec: z.record(z.string().trim().min(1).max(40), z.string().trim().max(200)).optional(),
+      variants: z.array(z.object({
+        values: z.record(z.string(), z.string().trim().min(1).max(30)),
+        sku: z.string().trim().toUpperCase().min(1, 'Each variant needs its SKU / Part Number.').max(30).regex(/^[A-Z0-9][A-Z0-9._/-]*$/, 'SKU: letters, digits, dot, dash, slash'),
+        name: z.string().trim().min(1, 'Each variant needs a name.').max(200),
+        barcode: z.string().trim().max(40).regex(/^[A-Za-z0-9-]*$/, 'Barcode: letters, digits and dashes').optional(),
+        uom: z.string().trim().toUpperCase().max(10).optional(), cost: dec('Cost').optional(), price: dec('Price').optional(),
+      })).min(1, 'Tick at least one variant to make.').max(200).optional() }).parse(req.body)
     if (!b.cost.gt(0) || !b.price.gt(0)) throw badRequest('Enter the base cost and price; variants start from them.')
     const attrs: Attr[] = b.attributes.map(a => ({ name: a.name, values: a.values.map(v => ({ value: v.value, code: v.code ? v.code.replace(/[^A-Z0-9]/g, '').slice(0, 6) : autoCode(v.value), ...(v.priceDelta && !v.priceDelta.isZero() ? { priceDelta: r2(v.priceDelta).toFixed(2) } : {}) })) }))
     // an automatic code that clashes with an earlier one gets a number (WW, WW2); a code typed in must be unique
@@ -117,8 +181,10 @@ export async function variantRoutes(app: FastifyInstance) {
       if (new Set(a.values.map(v => v.code)).size !== a.values.length) throw badRequest(`Two values of ${a.name} have the same code.`)
     }
     if (new Set(attrs.map(a => a.name.toLowerCase())).size !== attrs.length) throw badRequest('Each attribute name can appear once.')
-    if (combos(attrs).length > 200) throw badRequest('That makes more than 200 variants. Split it into smaller templates.')
+    if (!b.variants && combos(attrs).length > 200) throw badRequest('That makes more than 200 variants. Split it into smaller templates.')
+    if (b.variants && !b.brand) throw badRequest('Choose the brand. Every new item except a service needs one.')
     return withCompany(db, p.companyId, async tx => {
+      if (b.variants) return familyWithChosen(tx, p, b as typeof b & { variants: NonNullable<typeof b.variants> }, attrs, req.ip)
       if ((await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, b.sku])).rowCount) throw conflict(`Item ${b.sku} already exists.`)
       const category = b.category ? (await checkListValue(tx, p.companyId, 'item_category', b.category)).code : ''
       // the template is inactive: it is never stocked or sold, only its variants are

@@ -203,7 +203,7 @@ test('an export customer is zero rated; reverse charge cannot be used on a sale'
 })
 
 test('a service line needs no delivery: only the panel goes out, then Deliver disappears', async () => {
-  const it = await send('POST', '/api/items', { sku: 'SRV-INST', name: 'Installation and testing', uom: 'PCS', kind: 'service', salePrice: '150' }, OWN)
+  const it = await send('POST', '/api/items', { brand: 'Generic', sku: 'SRV-INST', name: 'Installation and testing', uom: 'PCS', kind: 'service', salePrice: '150' }, OWN)
   assert.equal(it.statusCode, 200, it.body)
   const r = await send('POST', '/api/sales-invoices', { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-18', qty: 1 }, { sku: 'SRV-INST', qty: 1 }] }, SAL)
   assert.equal(r.statusCode, 200, r.body)

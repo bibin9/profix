@@ -21,7 +21,7 @@ const serials = async (cookie = OWN) => ((await get('/api/serials?sku=UPS-3K', c
 const yymm = () => { const d = new Date(Date.now() + 4 * 3600000).toISOString(); return d.slice(2, 4) + d.slice(5, 7) }
 
 test('a serial-tracked item gets one number per unit on receipt; a part unit is refused', async () => {
-  const it = await send('/api/items', { sku: 'UPS-3K', name: 'UPS 3kVA online', uom: 'PCS', category: 'Accessories', salePrice: '2400', serialTracked: true, serialPrefix: 'UPS3' }, OWN)
+  const it = await send('/api/items', { brand: 'Generic', sku: 'UPS-3K', name: 'UPS 3kVA online', uom: 'PCS', category: 'Accessories', salePrice: '2400', serialTracked: true, serialPrefix: 'UPS3' }, OWN)
   assert.equal(it.statusCode, 200, it.body)
   const po = (await send('/api/purchase-orders', { supplierId: 's4', wh: 'WH-DXB-MAIN', lines: [{ sku: 'UPS-3K', qty: 5, unitPrice: '1500' }] }, FIN)).json().id
   assert.equal((await send(`/api/purchase-orders/${po}/confirm`, {}, FIN)).statusCode, 200)

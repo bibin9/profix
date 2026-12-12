@@ -1,5 +1,13 @@
 import { test, expect, type Page } from '@playwright/test'
 
+// item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
+test.beforeAll(async ({ playwright }) => {
+  const r = await playwright.request.newContext({ baseURL: 'http://localhost:4100' })
+  await r.post('/api/auth/login', { data: { email: 'layla@marwacoast.example', password: 'Profix-e2e-2026' } })
+  await r.post('/api/lists/brand', { data: { name: 'E2E Brand' } })
+  await r.dispose()
+})
+
 /* "+ New …" from a transaction screen (8 Dec: "new item not coming properly from invoice screen and PO screen, better
    mandatory fields come in a popup"). Each one opens a popup with only the required fields, over the document, which
    stays in view; once saved the new record is picked on the document straight away. More details opens the full form,
@@ -60,11 +68,11 @@ test('invoice: new customer and item open the whole form as a popup, the warehou
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   // item
   await page.getByTestId('line-add-item').selectOption(NEW)
-  await popupOver(page, 'New item', 'New sales invoice', ['SKU', 'Stock unit', 'Item name', 'Stock category', 'Stock group', 'Standard cost', 'List price', 'Barcode'], true)
+  await popupOver(page, 'New item', 'New sales invoice', ['SKU', 'Stock unit', 'Item name', 'Brand', 'Category', 'Standard cost', 'List price', 'Barcode'], true)
   await shot(page, 'qc-02-invoice-new-item-popup')
   await popup(page).getByPlaceholder('e.g. LED-24').fill(`QI-${n}`)
   await popup(page).locator('.field', { hasText: 'Item name' }).locator('input').fill(`Quick Item ${n}`)
-  await popup(page).getByTestId('item-category').selectOption({ label: 'Accessories' })
+  await popup(page).getByTestId('item-cat').selectOption({ label: 'Accessories' }); await popup(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText(`Item QI-${n} created`)
   await expect(page.locator('.drawer-quick')).toHaveCount(0)
@@ -96,6 +104,7 @@ test('purchase order: new supplier and new item open the whole form as a popup s
   await expect(popup(page).getByTestId('quick-more')).toHaveCount(0)
   await popup(page).getByPlaceholder('e.g. LED-24').fill(`QP-${n}`)
   await popup(page).locator('.field', { hasText: 'Item name' }).locator('input').fill(`Quick Bought Item ${n}`)
+  await popup(page).getByTestId('item-cat').selectOption({ label: 'Accessories' }); await popup(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await expect(page.locator('[data-under] .drawer h2').first()).toHaveText('New purchase order')
   await expect(popup(page).getByPlaceholder('e.g. LED-24')).toHaveValue(`QP-${n}`)
   await popup(page).locator('.field', { hasText: 'Standard cost' }).locator('input').fill('12.5')
@@ -202,10 +211,10 @@ test('roles: "+ New …" only where the role may create it; the Sharjah storekee
   await page.goto('/#/inventory/transfers')
   await page.getByTestId('new-transfer').click()
   await page.getByTestId('line-add-item').selectOption(NEW)
-  await popupOver(page, 'New item', 'New stock transfer', ['SKU', 'Stock unit', 'Item name', 'Stock category', 'Stock group', 'Standard cost', 'List price', 'Barcode'], true)
+  await popupOver(page, 'New item', 'New stock transfer', ['SKU', 'Stock unit', 'Item name', 'Brand', 'Category', 'Standard cost', 'List price', 'Barcode'], true)
   await popup(page).getByPlaceholder('e.g. LED-24').fill(`QT-${n}`)
   await popup(page).locator('.field', { hasText: 'Item name' }).locator('input').fill(`Store Item ${n}`)
-  await popup(page).getByTestId('item-category').selectOption({ label: 'Accessories' })
+  await popup(page).getByTestId('item-cat').selectOption({ label: 'Accessories' }); await popup(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByTestId(`qty-QT-${n}`)).toBeVisible()
   await shot(page, 'qc-10-storekeeper-item-on-transfer')
@@ -229,7 +238,7 @@ test('phone: the popup fits a 390-wide screen and picks back', async ({ page }) 
   await shot(page, 'qc-12-phone-new-item-popup')
   await popup(page).getByPlaceholder('e.g. LED-24').fill(`QM-${n}`)
   await popup(page).locator('.field', { hasText: 'Item name' }).locator('input').fill(`Phone Item ${n}`)
-  await popup(page).getByTestId('item-category').selectOption({ label: 'Accessories' })
+  await popup(page).getByTestId('item-cat').selectOption({ label: 'Accessories' }); await popup(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByTestId(`qty-QM-${n}`)).toBeVisible()
 })
@@ -260,7 +269,7 @@ test('"+ New …" is the first choice in the list, not buried under the records'
     expect(vals.indexOf(NEW), id).toBeLessThanOrEqual(1)
   }
   await page.getByTestId('line-add-item').selectOption(NEW)
-  const cat = await popup(page).getByTestId('item-category').locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))
+  const cat = await popup(page).getByTestId('item-cat').locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))
   expect(cat.indexOf(NEW)).toBeLessThanOrEqual(1)
   await closeAll(page)
 })
@@ -278,9 +287,9 @@ test('what was typed in the dropdown search before "+ New …" is the new record
   await pickNew('line-add-item', 'Track light 30W')
   await expect(popup(page).locator('.field', { hasText: 'Item name' }).locator('input')).toHaveValue('Track light 30W')
   // a value list inside the popup: stock category
-  await popup(page).getByTestId('item-category').evaluate(el => { (el as HTMLElement).dataset.typed = 'Track Lights' })
-  await popup(page).getByTestId('item-category').selectOption(NEW)
-  await expect(page.getByTestId('item-category-new-name')).toHaveValue('Track Lights')
+  await popup(page).getByTestId('item-cat').evaluate(el => { (el as HTMLElement).dataset.typed = 'Track Lights' })
+  await popup(page).getByTestId('item-cat').selectOption(NEW)
+  await expect(page.getByTestId('item-cat-new-name')).toHaveValue('Track Lights')
   await closeAll(page)
 })
 
@@ -325,11 +334,12 @@ test('after a popup saves or closes: no page reload, the cursor is back on the s
   await page.getByTestId('line-add-item').selectOption(NEW)
   await popup(page).getByPlaceholder('e.g. LED-24').fill(`QF-${n}`)
   await popup(page).locator('.field', { hasText: 'Item name' }).locator('input').fill(`Focus Item ${n}`)
+  await popup(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   // a new stock category from inside the popup: the cursor comes back to the category list
-  await popup(page).getByTestId('item-category').selectOption(NEW)
-  await page.getByTestId('item-category-new-name').fill(`Focus Cat ${n}`)
-  await page.getByTestId('item-category-new-save').click()
-  await expect(popup(page).getByTestId('item-category')).toBeFocused()
+  await popup(page).getByTestId('item-cat').selectOption(NEW)
+  await page.getByTestId('item-cat-new-name').fill(`Focus Cat ${n}`)
+  await page.getByTestId('item-cat-new-save').click()
+  await expect(popup(page).getByTestId('item-cat')).toBeFocused()
   await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.drawer-quick')).toHaveCount(0)
   await expect(page.getByTestId('line-add-item')).toBeFocused()

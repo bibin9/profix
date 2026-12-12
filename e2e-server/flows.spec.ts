@@ -1,5 +1,13 @@
 import { test, expect, type Page } from '@playwright/test'
 
+// item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
+test.beforeAll(async ({ playwright }) => {
+  const r = await playwright.request.newContext({ baseURL: 'http://localhost:4100' })
+  await r.post('/api/auth/login', { data: { email: 'layla@marwacoast.example', password: 'Profix-e2e-2026' } })
+  await r.post('/api/lists/brand', { data: { name: 'E2E Brand' } })
+  await r.dispose()
+})
+
 /* Server mode: every check here reads back from the PROfix API (PostgreSQL), not from the browser. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
@@ -42,7 +50,7 @@ test('masters on the server: new item with opening stock split across stores, cu
   await dr.getByPlaceholder('e.g. LED-24').fill('SRV-LAMP-1')
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Server Test Lamp')
   // round 3: a new item starts with no stock category chosen
-  await dr.getByTestId('item-category').selectOption('Lighting'); await dr.getByTestId('item-group').selectOption('Indoor Lighting')
+  await dr.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('10')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('18')
   await dr.getByTestId('item-os-total').fill('50')
@@ -1320,10 +1328,12 @@ test('item master on the server: part number and description; batch tracking swi
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()
   await dr.getByPlaceholder('e.g. LED-24').fill('SEAL-300')
+  // the maker's code is a search alias now, under More details (BRD v1.2 BR-12)
+  await dr.getByTestId('item-more-toggle').click()
   await dr.getByTestId('item-part').fill('DOW-791')
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Silicone sealant 300ml')
   // round 3: a new item starts with no stock category chosen
-  await dr.getByTestId('item-category').selectOption('Lighting'); await dr.getByTestId('item-group').selectOption('Indoor Lighting')
+  await dr.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await dr.getByTestId('item-desc').fill('Neutral cure weatherproof silicone, 300ml cartridge, white')
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('8')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('15')
@@ -1366,7 +1376,7 @@ test('item master on the server: part number and description; batch tracking swi
   await d2.getByPlaceholder('e.g. LED-24').fill('GLUE-50')
   await d2.locator('.field', { hasText: 'Item name' }).locator('input').fill('Contact glue 50ml')
   // round 3: a new item starts with no stock category chosen
-  await d2.getByTestId('item-category').selectOption('Lighting'); await d2.getByTestId('item-group').selectOption('Indoor Lighting')
+  await d2.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await d2.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await d2.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('3')
   await d2.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText('Item GLUE-50 created.')
@@ -1463,7 +1473,7 @@ test('opening stock page and goods receipt with batches on the server: several i
   await signInMarwa(page, 'layla')
   expect((await page.request.put('/api/settings/batches', { data: { batchTracking: true } })).ok()).toBe(true)
   for (const [sku, name, batch] of [['CRT-1', 'Sealant cartridge', true], ['TAPE-48', 'Duct tape 48mm', false]] as const)
-    expect((await page.request.post('/api/items', { data: { sku, name, uom: 'PCS', stdCost: '4', batchTracked: batch, hasExpiry: batch } })).ok()).toBe(true)
+    expect((await page.request.post('/api/items', { data: { brand: 'Generic', sku, name, uom: 'PCS', stdCost: '4', batchTracked: batch, hasExpiry: batch } })).ok()).toBe(true)
   await page.reload()
   await page.goto('/#/inventory/opening-stock')
   await page.getByTestId('os-wh').selectOption('WH-DXB-MAIN')
@@ -1529,6 +1539,8 @@ test('masters on the server: stock categories and groups, your own list on items
   await signInMarwa(page, 'layla')
   // stock categories and groups as a master
   await page.goto('/#/inventory/categories')
+  // item catalogue: the lists behind the tree's first two levels are kept, folded under the tree
+  await page.getByTestId('cls-legacy').locator('summary').click()
   await page.getByTestId('lm-item_category-new').click()
   await page.getByTestId('lm-item_category-name').fill('Solar')
   await page.getByTestId('lm-item_category-save').click()
@@ -1538,6 +1550,9 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByTestId('lm-item_group-parent').selectOption('Solar')
   await page.getByTestId('lm-item_group-save').click()
   await expect(page.getByTestId('lm-item_group')).toContainText('Solar Panels')
+  // and both are in the category tree
+  await page.reload()
+  await expect(page.getByTestId('cat-Solar › Solar Panels')).toBeVisible()
   await shot(page, 'srv-73-stock-categories-groups')
   // your own list, shown on items
   await page.goto('/#/settings/lists')
@@ -1568,19 +1583,21 @@ test('masters on the server: stock categories and groups, your own list on items
   const dr = page.locator('.drawer').last()
   await dr.getByPlaceholder('e.g. LED-24').fill('SOL-550')
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Solar panel 550W mono')
-  await dr.getByTestId('item-category').selectOption('Solar')
-  await dr.getByTestId('item-group').selectOption('__new__')
-  await page.getByTestId('item-group-new-name').fill('Solar Inverters')
+  // item catalogue (BR-17): one category tree in place of stock category and group; a new subcategory from its popup
+  await dr.getByTestId('item-cat').selectOption({ label: 'Solar' })
+  await dr.getByTestId('item-cat').selectOption('__new__')
+  await page.getByTestId('item-cat-new-name').fill('Solar Inverters')
   await shot(page, 'srv-76-new-group-popup-from-item')
-  await page.getByTestId('item-group-new-save').click()
-  await expect(dr.getByTestId('item-group')).toHaveValue('Solar Inverters')
-  await dr.getByTestId('item-group').selectOption('Solar Panels')
+  await page.getByTestId('item-cat-new-save').click()
+  await expect(dr.getByTestId('item-cat').locator('option:checked')).toHaveText('Solar › Solar Inverters')
+  await dr.getByTestId('item-cat').selectOption({ label: 'Solar › Solar Panels' })
   await page.locator('[data-testid="item-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
+  // Brand is at the top of the form now (BR-13)
   await dr.getByTestId('item-brand').selectOption('__new__')
   await page.getByTestId('item-brand-new-name').fill('Jinko')
   await page.getByTestId('item-brand-new-save').click()
   await expect(dr.getByTestId('item-brand')).toHaveValue('Jinko')
-  await dr.getByTestId('item-cc').selectOption('PRJ')
+  // cost centre is off the item form (BR-14); it is set on the item through the API and kept on every save
   await dr.getByTestId('item-f-u_warranty').selectOption('2 years')
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('420')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('590')
@@ -1588,7 +1605,7 @@ test('masters on the server: stock categories and groups, your own list on items
   await dr.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText('Item SOL-550 created.')
   const it = await apiGet<{ category: string; group: string; brand: string; costCentre: string; attrs: Record<string, string> }>(page, '/items/SOL-550')
-  expect(it).toMatchObject({ category: 'Solar', group: 'Solar Panels', brand: 'Jinko', costCentre: 'PRJ', attrs: { u_warranty: '2 years' } })
+  expect(it).toMatchObject({ category: 'Solar', group: 'Solar Panels', brand: 'Jinko', attrs: { u_warranty: '2 years' } })
   await closeAll(page)
   // a bank account with IBAN, its own ledger account and opening balance
   await page.goto('/#/finance/bank-accounts')
@@ -1848,22 +1865,23 @@ test('item master on the server: required fields marked and named when blank; ba
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()
-  // SKU, item name, stock unit and stock category carry the required mark; barcode does not
-  for (const l of ['SKU', 'Item name', 'Stock unit', 'Stock category']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
+  // Brand, SKU / Part Number, item name, stock unit and category carry the required mark; barcode does not (item catalogue, BR-15)
+  for (const l of ['Brand', 'SKU / Part Number', 'Item name', 'Stock unit', 'Category']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
   await expect(dr.locator('.field', { hasText: 'Barcode (optional)' })).not.toHaveClass(/field-required/)
   // barcode comes after the prices, not beside the SKU
   const labels = await dr.locator('.form-grid').first().locator('.field-label').allInnerTexts()
   expect(labels.findIndex(l => l.startsWith('Barcode'))).toBeGreaterThan(labels.findIndex(l => l.startsWith('List price')))
-  await dr.getByTestId('item-category').selectOption('')
+  await dr.getByTestId('item-cat').selectOption('')
   await shot(page, 'srv-97-item-required-fields')
   await dr.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: SKU, Item name, Stock category.')
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: Brand, SKU / Part Number, Item name, Category.')
   // filled in, without a barcode: saved
   const sku = `REQ-${Date.now() % 100000}`
   await dr.getByPlaceholder('e.g. LED-24').fill(sku)
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Required-fields test lamp')
-  // the first stock category (after the blank line and "+ New stock category…", which now sits at the top)
-  await dr.getByTestId('item-category').selectOption({ index: 2 })
+  // the first category (after the blank line and "+ New category…", which sits at the top), and a brand
+  await dr.getByTestId('item-cat').selectOption({ index: 2 })
+  await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await dr.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText(`Item ${sku} created.`)
   expect((await apiGet<{ barcode: string | null }>(page, `/items/${sku}`)).barcode ?? '').toBe('')
