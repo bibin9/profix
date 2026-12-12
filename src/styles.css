@@ -3336,3 +3336,56 @@ html.dark select.profile-filter { background: var(--surface-2); border-color: va
 .app-error-card { max-width: 440px; padding: 24px; text-align: center; }
 .app-error-card h2 { margin: 0 0 8px; font-size: 18px; }
 .app-error-card p { margin: 0 0 16px; }
+
+/* BR-67/68 visual audit (12 Dec): one baseline for every form control.
+   Controls outside a .field/.tf wrapper (the invoice and order header beside "Ship from", the totals boxes, journal and
+   claim account dropdowns, the goods-receipt and return search box) fell back to the browser's own grey, square, 23px look
+   beside 34px styled boxes. :where() has no weight, so every existing rule for a control still wins over this one. */
+:where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden], [type=submit], [type=button], [type=image]), select, textarea) {
+  font: inherit; color: var(--text); background-color: var(--card); border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 8px;
+}
+:where(input, select, textarea):disabled { background-color: var(--surface-3); }
+html.dark :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { border-color: var(--line-strong); }
+/* the document header (Date, Ship from, Currency, Salesman, Sale type) lines up with the customer box beside it */
+@media (min-width: 761px) {
+  .paper-meta dd select, .paper-meta dd input { min-height: 32px; }
+  .jv-table td select, .jv-table td input { min-height: 30px; }
+}
+/* inside a table cell the box stays slim so list rows do not grow */
+:where(.dt td) :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden]), select) { padding: 2px 6px; }
+/* a "Filter this list" box is one piece: the box inside does not show its own white patch */
+.list-search input { background: transparent; flex: 1; }
+/* chart legends: the coloured swatch carries the series colour, the words stay readable (light Forecast blue was 1.7:1) */
+.recharts-legend-item-text { color: var(--text-2) !important; }
+/* workspace counters and builder hints reach 4.5:1 */
+.ws-count { color: var(--teal-2); }
+.rb-hint { color: var(--muted); }
+
+/* BR-48 compact line grid (12 Dec): document lines (invoice, sales order, quotation, delivery, transfer, PO and the rest of
+   LineEditor's users) sat 51–69px tall on a laptop, so only 3 or 4 lines fitted. On a laptop or larger: tighter cells,
+   30px boxes, and the stock / last-rate notes run along one or two lines instead of a three-line stack. Nothing is hidden;
+   phones keep their line cards. */
+@media (min-width: 761px) {
+  .line-table td { padding-top: 3px; padding-bottom: 3px; padding-inline: 8px; }
+  .line-table th { padding-top: 6px; padding-bottom: 6px; padding-inline: 8px; }
+  .line-table td input, .line-table td select, .line-table .qty-in input, .line-table input.amt { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
+  .line-table td.lc-info { white-space: normal; }
+  .line-table .so-checks { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 10px; line-height: 1.3; font-size: 12px; }
+  .line-table .so-checks > * { white-space: nowrap; }
+  /* a tablet has no room for a fixed-width notes column: there the notes stack again, inside the card */
+  .line-table .icon-btn { width: 30px; height: 30px; }
+  /* the quantity boxes line up down the column whatever the unit's name (BOX, PCS, ROLL) */
+  .line-table .qty-in > span.muted, .line-table .qty-in > .uom-sel { min-width: 4.5em; text-align: start; }
+}
+@media (min-width: 1200px) { .line-table td.lc-info { min-width: 220px; } }
+@media (min-width: 761px) and (max-width: 1199px) { .line-table .so-checks > * { white-space: normal; } }
+/* tablet (820 wide): the last column of a document's lines (stock and rate notes, Remove) was cut by the card edge.
+   The item name wraps to make room, and if a line is still too wide it scrolls inside the card instead of being cut. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .line-table td.lc-item { white-space: normal; min-width: 130px; }
+  .line-table th { white-space: normal; }
+  .lines:has(> table.line-table) { overflow-x: auto; }
+  .line-table .qty-in input, .line-table input.amt { width: 72px; }
+  .line-table input.disc { width: 52px; }
+  .line-table .qty-in > span.muted, .line-table .qty-in > .uom-sel { min-width: 3.6em; }
+}

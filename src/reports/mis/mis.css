@@ -281,3 +281,10 @@ html.dark .hub-feature.navy { background: #1E2B47; border-color: #2A3856; }
 .mis .mis-table-head:has(.col-chooser) > h2 { flex: 1 1 auto; }
 .mis .mis-table-head .col-chooser { order: 2; }
 .mis .mis-table-head:has(.col-chooser) > .mis-question { order: 3; flex-basis: 100%; }
+
+/* BR-67 visual audit (12 Dec): on a tablet the one-column layout no longer grows to the detail table's width, so the
+   right-hand cards and the table stay on screen (they ran 175px off the right edge at 820 wide) */
+@media (max-width: 900px) {
+  .mis-work { grid-template-columns: minmax(0, 1fr); }
+  .mis-main { min-width: 0; }
+}
