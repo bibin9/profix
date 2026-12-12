@@ -8,7 +8,7 @@ import { AlertTriangle } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../../lib/store'
 import { t as tr, isRtl } from '../../lib/i18n'
-import { chartAnim } from '../../lib/motion'
+import { useChartMotion } from '../../lib/motion'
 import { currencyCode, fmtDate, fmtQty, today } from '../../lib/util'
 import { stockByBranch, stockChartItems, type BranchStock } from './stockBranch'
 import { ChartCard, FcEmpty, FcKey, FcTable, FcTip, type FcTipRow } from './ChartCard'
@@ -30,7 +30,9 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
   const by: 'qty' | 'value' | 'items' = sku ? 'qty' : seeValue && measure === 'value' ? 'value' : 'items'
   const branchKey = branchesAllowed === 'all' ? 'all' : branchesAllowed.join(',')
   const rows = useMemo(() => stockByBranch(idx, T, { branch: prefs.branch, branches: branchKey === 'all' ? 'all' : branchKey.split(',') }, sku), [idx, T, prefs.branch, branchKey, sku])
-  const data = rows.map(r => ({ ...r, ok: by === 'value' ? Math.max(0, r.value - r.lowValue) : r.okItems, bad: by === 'value' ? r.lowValue : r.lowItems, label: r.lowItems ? tr('Below reorder') : '' }))
+  // kept as the same array until the figures change, so a render for any other reason does not start the bars over (round 4)
+  const data = useMemo(() => rows.map(r => ({ ...r, ok: by === 'value' ? Math.max(0, r.value - r.lowValue) : r.okItems, bad: by === 'value' ? r.lowValue : r.lowItems, label: r.lowItems ? tr('Below reorder') : '' })), [rows, by, prefs.lang])
+  const anim = useChartMotion(data)
   const anyLow = rows.some(r => r.lowItems > 0)
   const anyStock = rows.some(r => r.qty || r.lowItems)
   const unit = by === 'qty' ? item?.uom ?? '' : by === 'value' ? currencyCode() : tr('items')
@@ -82,12 +84,12 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
               <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
               <ReferenceLine x={0} stroke="var(--fc-axis)" />
               {by === 'qty'
-                ? <Bar dataKey="qty" name={tr('On hand')} radius={isRtl() ? [4, 0, 0, 4] : [0, 4, 4, 0]} maxBarSize={26} isAnimationActive={chartAnim()}>
+                ? <Bar dataKey="qty" name={tr('On hand')} radius={isRtl() ? [4, 0, 0, 4] : [0, 4, 4, 0]} maxBarSize={26} {...anim}>
                   {data.map(d => <Cell key={d.branchId} fill={d.lowItems ? FC.low : FC.blue} />)}
                   <LabelList dataKey="label" position={isRtl() ? 'left' : 'right'} fontSize={11} fill="var(--fc-low)" />
                 </Bar>
-                : [<Bar key="ok" dataKey="ok" stackId="s" name={tr('At or above reorder level')} fill={FC.blue} maxBarSize={26} isAnimationActive={chartAnim()} />,
-                  <Bar key="bad" dataKey="bad" stackId="s" name={tr('Below reorder level')} fill={FC.low} radius={isRtl() ? [4, 0, 0, 4] : [0, 4, 4, 0]} maxBarSize={26} isAnimationActive={chartAnim()}>
+                : [<Bar key="ok" dataKey="ok" stackId="s" name={tr('At or above reorder level')} fill={FC.blue} maxBarSize={26} {...anim} />,
+                  <Bar key="bad" dataKey="bad" stackId="s" name={tr('Below reorder level')} fill={FC.low} radius={isRtl() ? [4, 0, 0, 4] : [0, 4, 4, 0]} maxBarSize={26} {...anim}>
                     <LabelList dataKey="label" position={isRtl() ? 'left' : 'right'} fontSize={11} fill="var(--fc-low)" />
                   </Bar>]}
             </BarChart>
