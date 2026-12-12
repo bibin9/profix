@@ -10,7 +10,7 @@ import type { Col, Row } from '../components/DataTable'
 import { addDays, daysBetween, fmtQty, round2 } from '../lib/util'
 import { backOrderedByLocation } from '../lib/backorders'
 
-export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'group' | 'sku' | 'customer'
+export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
   /** Every group, not just the top ten the bars show: the share pie needs the whole. */ whole?: { name: string; value: number }[] }
 export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => void; can?: (m: 'inventory' | 'procurement', a: 'create') => boolean
@@ -22,7 +22,11 @@ export interface ReportDef {
   filters: FilterKey[]; build: (c: BuildCtx) => ReportOut; rowOpen?: (r: Row) => DrawerSpec | null
 }
 
-const itemOk = (it: Item | undefined, f: Filters) => !!it && (f.category === 'all' || it.category === f.category) && (f.group === 'all' || it.group === f.group) && (f.sku === 'all' || it.sku === f.sku)
+/** An item with no brand set shows, groups and filters as "No brand" on the stock reports (12 Dec). */
+export const NO_BRAND = 'No brand'
+export const brandOf = (it: Item | undefined) => it?.brand?.trim() || NO_BRAND
+const brandOk = (it: Item, f: Filters) => !f.brand || f.brand === 'all' || brandOf(it) === f.brand
+const itemOk = (it: Item | undefined, f: Filters) => !!it && (f.category === 'all' || it.category === f.category) && brandOk(it, f) && (f.group === 'all' || it.group === f.group) && (f.sku === 'all' || it.sku === f.sku)
 const KIND_LABEL: Record<string, string> = { OPENING: 'Opening stock', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer dispatch', TRANSFER_IN: 'Transfer receipt', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST_IN: 'Stock entry in', ADJUST_OUT: 'Stock entry out' }
 const sumBy = <T,>(a: T[], f: (x: T) => number) => a.reduce((s, x) => s + f(x), 0)
 function chartFrom(rows: Row[], k: string, v: (r: Row) => number, top = 10) {
@@ -39,7 +43,7 @@ const valuation: ReportDef = {
   id: 'stock-valuation', title: 'Stock on Hand & Valuation', short: 'Stock Valuation',
   description: 'Quantity and value on hand at each location on the as-of date.',
   method: 'Valuation: moving weighted average cost per SKU (company-wide), or first in, first out when set in Company Profile. Landed costs (freight, duty, clearing) are added to the receipt they belong to. Transfers move stock at the current cost.',
-  filters: ['asOf', 'branch', 'warehouse', 'category', 'group', 'sku'],
+  filters: ['asOf', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open }) => {
     const st = stockAsOf(idx, f.asOf)
     const rows: Row[] = []
@@ -48,12 +52,12 @@ const valuation: ReportDef = {
       const qty = st.get(key(it.sku, w.id)) ?? 0
       if (qty === 0) continue
       const avg = avgCostAsOf(idx, it.sku, f.asOf)
-      rows.push({ _id: key(it.sku, w.id), _uom: it.uom, sku: it.sku, name: it.name, category: it.category, group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, uom: it.uom, qty, packs: it.uoms?.length ? compound(it, qty) : '', avg, value: round2(qty * avg), reorder: it.reorderLevel, barcode: it.barcode })
+      rows.push({ _id: key(it.sku, w.id), _uom: it.uom, sku: it.sku, name: it.name, category: it.category, brand: brandOf(it), group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, uom: it.uom, qty, packs: it.uoms?.length ? compound(it, qty) : '', avg, value: round2(qty * avg), reorder: it.reorderLevel, barcode: it.barcode })
     }
     return {
-      rows, groupable: ['branch', 'warehouse', 'category', 'group', 'sku'],
+      rows, groupable: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
       chart: { title: 'Value by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.value), whole: chartFrom(rows, 'category', r => r.value, 500) },
-      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'barcode', label: 'Barcode', defaultHidden: true }, { key: 'category', label: 'Category', render: r => displayCase(r.category as string) }, { key: 'group', label: 'Stock group' },
+      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'barcode', label: 'Barcode', defaultHidden: true }, { key: 'category', label: 'Category', render: r => displayCase(r.category as string) }, { key: 'brand', label: 'Brand' }, { key: 'group', label: 'Stock group' },
         { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse' }, { key: 'uom', label: 'Unit', defaultHidden: true },
         { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => `${fmtQty(r.qty)} ${r.uom}` }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
         { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'value', label: 'Value', type: 'aed', total: true }],
@@ -69,7 +73,7 @@ const ledger: ReportDef = {
   id: 'ledger', title: 'Stock Movement Ledger', short: 'Movement Ledger',
   description: 'Every posted stock movement in the date range, with opening and closing quantity per SKU and location.',
   method: 'Movements are valued at moving weighted average cost at the time of posting. Click a row to open the source document.',
-  filters: ['range', 'branch', 'warehouse', 'category', 'group', 'sku'],
+  filters: ['range', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     const sums = new Map<string, LedgerSummary>()
@@ -90,7 +94,7 @@ const ledger: ReportDef = {
       else if (m.kind === 'TRANSFER_IN') s.tin += m.qty
       else s.tout += -m.qty
       const cost = idx.movCost.get(m.id) ?? 0
-      rows.push({ _id: m.id, _uom: it!.uom, _doc: docOpen(m.docType, m.docId), date: m.date, seq: m.seq, docNo: m.docNo, refNo: m.refNo, type: KIND_LABEL[m.kind], sku: m.sku, name: it!.name, category: it!.category,
+      rows.push({ _id: m.id, _uom: it!.uom, _doc: docOpen(m.docType, m.docId), date: m.date, seq: m.seq, docNo: m.docNo, refNo: m.refNo, type: KIND_LABEL[m.kind], sku: m.sku, name: it!.name, category: it!.category, brand: brandOf(it),
         branch: idx.branches.get(idx.whs.get(m.wh)!.branchId)?.name, warehouse: idx.whs.get(m.wh)!.name, party: m.party ?? '', qtyIn: m.qty > 0 ? m.qty : 0, qtyOut: m.qty < 0 ? -m.qty : 0, balance: bal, cost, value: round2(m.qty * cost), uom: it!.uom })
     }
     const summary = [...sums.values()].filter(s => s.opening || s.receipts || s.issues || s.tin || s.tout || s.closing)
@@ -134,7 +138,7 @@ const inTransit: ReportDef = {
   id: 'in-transit', title: 'Stock in Transit', short: 'In Transit',
   description: 'Dispatched transfers not yet fully received, plus transfers completed in the last 14 days.',
   method: 'Outstanding = dispatched − received as of the selected date. Value at moving average cost. A branch filter matches the origin or destination.',
-  filters: ['asOf', 'branch', 'warehouse', 'category', 'group', 'sku'],
+  filters: ['asOf', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     const rows: Row[] = transitLines(idx, f.asOf).filter(l => (whs.has(l.transfer.fromWh) || whs.has(l.transfer.toWh)) && itemOk(idx.items.get(l.sku), f) &&
@@ -163,7 +167,7 @@ const low: ReportDef = {
   id: 'low-stock', title: 'Low Stock', short: 'Low Stock',
   description: 'Locations where available stock is below the reorder level, with stock at other locations to transfer from.',
   method: 'Available = on hand − reserved for confirmed sales orders. Suggested quantity brings available to 2× reorder level, rounded up to a carton of 10. Current stock (live).',
-  filters: ['branch', 'warehouse', 'category', 'group', 'sku'],
+  filters: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open, can, rfq }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     // an open request for quotation already asking for this item at this warehouse: shown instead of "Get quotes"
@@ -172,14 +176,14 @@ const low: ReportDef = {
     const waiting = backOrderedByLocation(idx.data)
     const rows: Row[] = lowStock(idx, whs).filter(r => itemOk(idx.items.get(r.sku), f)).map(r => {
       const it = idx.items.get(r.sku)!; const w = idx.whs.get(r.wh)!
-      return { _id: key(r.sku, r.wh), _uom: it.uom, _wh: r.wh, sku: r.sku, name: it.name, category: it.category, group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
+      return { _id: key(r.sku, r.wh), _uom: it.uom, _wh: r.wh, sku: r.sku, name: it.name, category: it.category, brand: brandOf(it), group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
         onHand: r.onHand, reserved: r.reserved, available: r.available, reorder: r.reorder, shortfall: r.shortfall, suggested: suggestQty(r.available, r.reorder), _bo: waiting.get(key(r.sku, r.wh)) ?? 0, _others: r.others, _held: r.held, _bestFrom: r.others[0]?.wh,
         others: r.others.map(o => `${idx.whs.get(o.wh)!.name}: ${o.qty}`).join('; '), uom: it.uom,
         onOrder: onOrderQty(idx.data, r.sku, r.wh), _onOrderPOs: openPOLines(idx.data, r.sku, r.wh).map(o => o.no).join(', ') }
     })
     return {
-      rows, groupable: ['branch', 'warehouse', 'category', 'group'],
-      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse', render: r => <span title={r.warehouse}>{r.warehouse.replace(/ Warehouse$/, '')}</span> },
+      rows, groupable: ['branch', 'warehouse', 'category', 'brand', 'group'],
+      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse', render: r => <span title={r.warehouse}>{r.warehouse.replace(/ Warehouse$/, '')}</span> },
         { key: 'onHand', label: 'On hand', type: 'qty', defaultHidden: true }, { key: 'reserved', label: 'Reserved', type: 'qty', defaultHidden: true },
         { key: 'available', label: 'Available', type: 'qty', total: true, render: r => <><b className="neg">{fmtQty(r.available)} {r.uom}</b>{r._bo > 0 && <div className="muted small" data-testid={`low-bo-${r.sku}`}>{fmtQty(r._bo)} back-ordered</div>}</> }, { key: 'reorder', label: 'Reorder level', type: 'qty' },
         { key: 'onOrder', label: 'On order', type: 'qty', title: 'Still to come into this warehouse on open purchase orders', render: r => r.onOrder ? <span title={r._onOrderPOs} data-testid={`low-on-order-${r.sku}-${r._wh}`}><b>{fmtQty(r.onOrder)}</b> <span className="muted small">{r._onOrderPOs}</span></span> : <span className="muted">None</span> },
@@ -205,7 +209,7 @@ const procurement: ReportDef = {
   id: 'procurement-status', title: 'Purchase Status', short: 'Purchase',
   description: 'Purchase order lines with ordered, received and outstanding quantities. Includes every open order plus orders raised in the date range.',
   method: 'Outstanding value at PO unit cost, excluding VAT. Overdue when the expected date has passed with quantity outstanding.',
-  filters: ['range', 'branch', 'warehouse', 'category', 'group', 'sku'],
+  filters: ['range', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     const rows: Row[] = []
@@ -268,7 +272,7 @@ const stockAging: ReportDef = {
   id: 'stock-aging', title: 'Stock Ageing', short: 'Stock Ageing',
   description: 'How long current stock has been held at each location, split into age bands.',
   method: 'FIFO layers per warehouse: on-hand quantity is matched to the most recent inbound movements (opening, purchase receipts, transfers in), and each layer is aged from its inbound date. Valued at moving average cost.',
-  filters: ['asOf', 'branch', 'warehouse', 'category', 'group', 'sku'],
+  filters: ['asOf', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open }) => {
     const st = stockAsOf(idx, f.asOf)
     const inbound = new Map<string, { date: string; qty: number }[]>()
@@ -287,12 +291,12 @@ const stockAging: ReportDef = {
         const age = daysBetween(l.date, f.asOf); const b = ageBand(age)
         const cur = bands.get(b) ?? { qty: 0, oldest: 0 }; cur.qty += q; cur.oldest = Math.max(cur.oldest, age); bands.set(b, cur)
       }
-      for (const [b, v] of bands) rows.push({ _id: key(it.sku, w.id) + b, _uom: it.uom, sku: it.sku, name: it.name, category: it.category, group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, band: b, qty: v.qty, oldest: v.oldest, value: round2(v.qty * avg) })
+      for (const [b, v] of bands) rows.push({ _id: key(it.sku, w.id) + b, _uom: it.uom, sku: it.sku, name: it.name, category: it.category, brand: brandOf(it), group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, band: b, qty: v.qty, oldest: v.oldest, value: round2(v.qty * avg) })
     }
     return {
-      rows, groupable: ['band', 'warehouse', 'category', 'sku', 'branch'],
+      rows, groupable: ['band', 'warehouse', 'category', 'brand', 'sku', 'branch'],
       chart: { title: 'Stock value by age', kind: 'bar', segmentKey: 'band', valueType: 'aed', data: AGE.map(a => ({ name: a, value: round2(sumBy(rows.filter(r => r.band === a), r => r.value)) })).filter(x => x.value) },
-      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse' },
+      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse' },
         { key: 'band', label: 'Age band', value: r => `${AGE.indexOf(r.band)} ${r.band}`, render: r => r.band }, { key: 'oldest', label: 'Oldest (days)', type: 'num' }, { key: 'qty', label: 'Quantity', type: 'qty', total: true }, { key: 'value', label: 'Value', type: 'aed', total: true }],
       empty: 'No stock on hand for this selection.',
     }
@@ -305,7 +309,7 @@ const salesMargin: ReportDef = {
   id: 'sales-margin', title: 'Sales & Gross Margin', short: 'Sales & Margin',
   description: 'Delivered sales lines in the date range with revenue, cost of goods sold and gross margin.',
   method: 'Revenue excludes VAT. Cost of goods sold uses the moving weighted average cost at the moment of delivery.',
-  filters: ['range', 'branch', 'warehouse', 'category', 'group', 'sku', 'customer'],
+  filters: ['range', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku', 'customer'],
   build: ({ idx, f, open }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     const costByRef = new Map<string, number>()
@@ -319,7 +323,7 @@ const salesMargin: ReportDef = {
         const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
         const revenue = round2(l.qty * l.price); const cogs = round2(l.qty * (costByRef.get(l.no + '|' + l.sku) ?? 0))
         rows.push({ _id: so.id + l.no + l.sku, _uom: it!.uom, _so: so.id, date: l.date, so: so.no, customer: idx.customers.get(so.customerId)?.name, branch: idx.branches.get(idx.whs.get(so.wh)!.branchId)?.name, warehouse: idx.whs.get(so.wh)!.name,
-          sku: l.sku, name: it!.name, category: it!.category, qty: l.qty, price: l.price, revenue, cogs, margin: round2(revenue - cogs), pct: revenue ? (revenue - cogs) / revenue : 0 })
+          sku: l.sku, name: it!.name, category: it!.category, brand: brandOf(it), qty: l.qty, price: l.price, revenue, cogs, margin: round2(revenue - cogs), pct: revenue ? (revenue - cogs) / revenue : 0 })
       }
     }
     // sales returns show as negative lines under their credit note
@@ -329,15 +333,15 @@ const salesMargin: ReportDef = {
         const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
         const revenue = round2(-l.qty * l.price), cogs = round2(-l.qty * l.cost)
         rows.push({ _id: r.id + l.sku, _uom: it!.uom, _so: r.soId, _srn: r.id, date: r.date, so: r.creditNoteNo, customer: idx.customers.get(r.customerId)?.name, branch: idx.branches.get(idx.whs.get(r.wh)!.branchId)?.name, warehouse: idx.whs.get(r.wh)!.name,
-          sku: l.sku, name: it!.name, category: it!.category, qty: -l.qty, price: l.price, revenue, cogs, margin: round2(revenue - cogs), pct: revenue ? (revenue - cogs) / revenue : 0 })
+          sku: l.sku, name: it!.name, category: it!.category, brand: brandOf(it), qty: -l.qty, price: l.price, revenue, cogs, margin: round2(revenue - cogs), pct: revenue ? (revenue - cogs) / revenue : 0 })
       }
     }
     const pctTotal = (rs: Row[]) => { const r = sumBy(rs, x => x.revenue); return r ? sumBy(rs, x => x.margin) / r : 0 }
     return {
-      rows, groupable: ['customer', 'category', 'sku', 'branch', 'warehouse'],
+      rows, groupable: ['customer', 'category', 'brand', 'sku', 'branch', 'warehouse'],
       chart: { title: 'Gross margin by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.margin), whole: chartFrom(rows, 'category', r => r.margin, 500) },
       cols: [{ key: 'date', label: 'Delivered', type: 'date' }, { key: 'so', label: 'Sales order', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'so', id: r._so }) }}>{r.so}</button> },
-        { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse', defaultHidden: true }, skuCol(open), { key: 'name', label: 'Item', defaultHidden: true }, { key: 'category', label: 'Category', defaultHidden: true },
+        { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse', defaultHidden: true }, skuCol(open), { key: 'name', label: 'Item', defaultHidden: true }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true },
         { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'price', label: 'Unit price', type: 'aed', defaultHidden: true }, { key: 'revenue', label: 'Revenue', type: 'aed', total: true }, { key: 'cogs', label: 'COGS', type: 'aed', total: true },
         { key: 'margin', label: 'Gross margin', type: 'aed', total: true }, { key: 'pct', label: 'Margin %', type: 'pct', total: true, totalFn: pctTotal }],
       empty: 'No deliveries in this date range for the selected filters.',

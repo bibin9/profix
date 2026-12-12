@@ -519,6 +519,8 @@ export interface Prefs {
 export interface Filters {
   asOf: string; from: string; to: string; branch: string; warehouse: string
   category: string; group: string; sku: string; customer: string
+  /** Item brand on the stock reports (12 Dec). Optional so views saved before it still load; unset means all brands. */
+  brand?: string
   segment: { key: string; value: string; label: string } | null
 }
 export interface SavedView {

@@ -139,7 +139,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const history = idx.sorted.filter(m => m.sku === sku).slice(-14).reverse()
   const avg = avgCostAsOf(idx, sku, today())
   const openLedger = () => {
-    setReportState('ledger', s => ({ ...s, filters: { ...defaultFilters(), ...s.filters, sku, category: 'all', group: 'all', segment: null }, viewId: null }))
+    setReportState('ledger', s => ({ ...s, filters: { ...defaultFilters(), ...s.filters, sku, category: 'all', group: 'all', brand: 'all', segment: null }, viewId: null }))
     setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' }))
     navigate({ module: 'reports', page: 'ledger' })
   }
