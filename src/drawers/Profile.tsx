@@ -6,10 +6,11 @@ import { Drawer, Section, StatusBadge, Iso } from '../components/ui'
 import { Btn, Actions } from './common'
 import { PartyStart } from './PartyStart'
 import { Attachments } from '../components/Attachments'
-import { invoiceBalance, avgCostAsOf, key } from '../lib/engine'
-import { billBalance } from '../lib/accounting'
+import { invoiceBalance, avgCostAsOf, key, docValue, VAT_RATE } from '../lib/engine'
+import { billBalance, billStatus } from '../lib/accounting'
+import { invoiceStatus } from '../lib/selling'
 import { onOrderQty } from '../lib/onorder'
-import { fmtAED, fmtDate, fmtQty, today, cx, downloadText } from '../lib/util'
+import { fmtAED, fmtDate, fmtQty, today, cx, downloadText, round2 } from '../lib/util'
 import { printHtml } from '../lib/printDoc'
 import { Pager } from '../components/Pager'
 import { ExportButton } from '../components/ExportMenu'
@@ -56,10 +57,10 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       tiles = [['Balance due', fmtAED(due)], ['Overdue', fmtAED(overdue), overdue > 0 ? 'neg' : ''], ['Sales this year', fmtAED(ytd)], ['Credit limit', p.creditLimit ? fmtAED(p.creditLimit) : 'No limit']]
       facts.push(['Price list', d.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'])
       rows = [
-        ...invs.map((i): TxRow => ({ date: i.date, kind: 'Invoice', no: i.no, amount: i.total, balance: invoiceBalance(i), status: invoiceBalance(i) <= 0 ? 'Paid' : i.dueDate < today() ? 'Overdue' : 'Unpaid', open: { kind: 'invoice', id: i.id } })),
+        ...invs.map((i): TxRow => ({ date: i.date, kind: 'Invoice', no: i.no, amount: i.total, balance: invoiceBalance(i), status: invoiceStatus(i), open: { kind: 'invoice', id: i.id } })),
         ...d.payments.filter(x => x.kind === 'receipt' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Receipt', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
-        ...d.salesOrders.filter(o => o.customerId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Sales order', no: o.no, amount: o.lines.reduce((s, l) => s + l.qty * l.price, 0), status: o.status, open: { kind: 'so', id: o.id } })),
-        ...d.quotations.filter(q => q.customerId === p.id).map((q): TxRow => ({ date: q.date, kind: 'Quotation', no: q.no, status: q.status, open: { kind: 'quote', id: q.id } })),
+        ...d.salesOrders.filter(o => o.customerId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Sales order', no: o.no, amount: round2(o.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE)), status: o.status, open: { kind: 'so', id: o.id } })),
+        ...d.quotations.filter(q => q.customerId === p.id).map((q): TxRow => ({ date: q.date, kind: 'Quotation', no: q.no, amount: round2(docValue(q.lines) * (1 + VAT_RATE)), status: q.status, open: { kind: 'quote', id: q.id } })),
       ]
       actions = <>
         {!p.inactive && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new', customerId: p.id })} data-testid="profile-new-invoice">New invoice</Btn>}
@@ -73,9 +74,9 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       const openPos = d.pos.filter(o => o.supplierId === p.id && !['Closed', 'Cancelled', 'Received', 'Billed'].includes(o.status)).length
       tiles = [['Payable', fmtAED(due)], ['Overdue', fmtAED(bills.filter(b => b.dueDate < today()).reduce((s, b) => s + billBalance(b), 0))], ['Purchases this year', fmtAED(ytd)], ['Open purchase orders', String(openPos)]]
       rows = [
-        ...bills.map((b): TxRow => ({ date: b.date, kind: 'Bill', no: b.no, amount: b.total, balance: billBalance(b), status: billBalance(b) <= 0 ? 'Paid' : b.dueDate < today() ? 'Overdue' : 'Unpaid', open: { kind: 'bill', id: b.id } })),
+        ...bills.map((b): TxRow => ({ date: b.date, kind: 'Bill', no: b.no, amount: b.total, balance: billBalance(b), status: billStatus(b, today()), open: { kind: 'bill', id: b.id } })),
         ...d.payments.filter(x => x.kind === 'supplier' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Payment', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
-        ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: o.lines.reduce((s, l) => s + l.qty * l.cost, 0), status: o.status, open: { kind: 'po', id: o.id } })),
+        ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: round2(o.lines.reduce((s, l) => s + l.qty * l.cost, 0) * (1 + VAT_RATE)), status: o.status, open: { kind: 'po', id: o.id } })),
       ]
       actions = <>
         {!p.inactive && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { supplierId: p.id } })}>New purchase order</Btn>}
@@ -138,7 +139,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
         <ExportButton own={{ pdf, html }} read={report} testid="profile-export" /></Actions>}>
       <div className="profile" data-testid="profile">
         {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = d[of.type].find(x => x.id === of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}
-        <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{k}</span><b className={cx(tone)}>{v}</b></div>)}</div>
+        <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{tx(k)}</span><b className={cx(tone)}>{tx(v)}</b></div>)}</div>
         {(of.type === 'customers' || of.type === 'suppliers') && <Party360 side={of.type} id={of.id} rows={rows} onFilter={showOnly} />}
         <div className="profile-grid">
           {/* Details and Bank details share the narrow column, so Transactions always gets the wide one (retest S1, 12 Dec) */}
@@ -146,13 +147,13 @@ export function ProfileView({ of }: { of: ProfileOf }) {
             <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{tx(v)}</Iso></dd></div>)}</dl></Section>
             {bank.length > 0 && <Section title="Bank details"><dl className="profile-facts" data-testid="party-bank-view">{bank.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{v}</Iso></dd></div>)}</dl></Section>}
           </div>
-          <Section title={`Transactions (${rows.length})`} actions={<select value={only ? `\u0001${only.label}` : filter} onChange={e => { setOnly(null); if (!e.target.value.startsWith('\u0001')) setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k}>{k}</option>)}{only && <option value={`\u0001${only.label}`}>{only.label}</option>}</select>}>
+          <Section title={`${tx('Transactions')} (${rows.length})`} actions={<select className="profile-filter" value={only ? `\u0001${only.label}` : filter} onChange={e => { setOnly(null); if (!e.target.value.startsWith('\u0001')) setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k} value={k}>{tx(k)}</option>)}{only && <option value={`\u0001${only.label}`}>{only.label}</option>}</select>}>
             <div className="dt-scroll"><table className="dt dt-stack" id="profile-tx" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{isItem ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>
               <tbody>{pageRows.length ? pageRows.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
-                <td>{fmtDate(r.date)}</td><td>{r.kind}</td><td className="link">{r.no}</td>
+                <td>{fmtDate(r.date)}</td><td>{tx(r.kind)}</td><td className="link">{r.no}</td>
                 {isItem ? <><td>{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>
                   : <><td className="num">{r.amount != null ? fmtAED(r.amount) : ''}</td><td className="num">{r.balance != null ? fmtAED(r.balance) : ''}</td><td>{r.status ? <StatusBadge status={r.status} /> : null}</td></>}
-              </tr>) : <tr><td colSpan={6} className="empty-cell">No transactions yet.</td></tr>}</tbody></table></div>
+              </tr>) : <tr><td colSpan={6} className="empty-cell">{tx('No transactions yet.')}</td></tr>}</tbody></table></div>
             {matching.length > 25 && <Pager total={matching.length} size={pgSize} page={pg} setSize={n => { setPgSize(n); setPg(0) }} setPage={setPg} label="Transactions" />}
           </Section>
         </div>

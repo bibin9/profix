@@ -13,7 +13,7 @@ import { invoiceStatus } from '../lib/selling'
 import { quoteStatus } from './Quotes'
 import { facts } from '../reports/home/data'
 import { marginText } from '../reports/mis/fmt'
-import { cx, fmtAED, fmtDate, monthLabel, round2, today } from '../lib/util'
+import { cx, fmtAED, fmtDate, monthTick, monthYear, round2, today } from '../lib/util'
 import {
   AGE_BUCKET_NAME, ageSplit, avgDaysToPay, billNext, billOpen, creditUse, firstOpen, invoiceNext, invoiceOpen, lastActivity, monthSeries,
   monthsWithFigures, NEXT_LABEL, rowKey, owedLabel, payLabel, poNext, poOpen, quoteNext, quoteOpen, seriesTotal, shareOfTotal, soNext, soOpen,
@@ -106,8 +106,8 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
     if (s.docs.length === 1) { openDrawer({ kind: isCust ? 'invoice' : 'bill', id: s.docs[0].id }); return }
     onFilter(`${tx('Open documents')} · ${tx(AGE_BUCKET_NAME[s.bucket])}`, new Set(s.docs.map(x => rowKey(v.ageKind, x.no))))
   }
-  const pickMonth = (m: string) => onFilter(monthLabel(m), v.monthKeys(m))
-  const chartData = series.map(s => ({ month: s.month, name: monthLabel(s.month), value: s.value }))
+  const pickMonth = (m: string) => onFilter(monthYear(m), v.monthKeys(m))
+  const chartData = series.map((s, i) => ({ month: s.month, name: monthYear(s.month), tick: monthTick(s.month, i === 0), value: s.value }))
   const nextBtn = (x: Doc, step: NextStep) => <Btn size="sm" variant="ghost" className="p360-next" onClick={() => openDrawer(x.step ?? x.open)} data-testid={`p360-next-${x.no}`}>{NEXT_LABEL[step]}</Btn>
 
   return (
@@ -134,7 +134,8 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
           </>}
           <p className="p360-pay" data-testid="p360-pay">{pay.days == null
             ? <span className="muted">{tx(isCust ? 'Not enough paid invoices yet' : 'Not enough paid bills yet')}</span>
-            : <>{tf(payLabel(side) + ' {days}', { days: tCount(pay.days, 'day', 'days') })} <span className="muted small">{tf('average of {docs} paid in the last 12 months', { docs: docWord(pay.count) })}</span></>}</p>
+            // round 4 (C2): paid on the day of the document reads as such, not as "0 days"
+            : <>{pay.days === 0 ? tx(isCust ? 'Usually pays on the day of the invoice' : 'We usually pay on the day of the bill') : tf(payLabel(side) + ' {days}', { days: tCount(pay.days, 'day', 'days') })} <span className="muted small">{tf('average of {docs} paid in the last 12 months', { docs: docWord(pay.count) })}</span></>}</p>
         </div>
 
         {/* 2. Open documents */}
@@ -160,7 +161,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
           {withFigures === 0
             ? <p className="muted small" data-testid="p360-trend-note">{tx(isCust ? 'No sales in the last 12 months.' : 'No purchases in the last 12 months.')}</p>
             : !trendDrawable(series)
-              ? <p className="small" data-testid="p360-trend-note">{tf('Only one month of the last 12 has figures: {month}, {amount}. The chart appears once two months have figures.', { month: monthLabel(series.find(s => Math.abs(s.value) > 0.004)!.month), amount: fmtAED(total) })}</p>
+              ? <p className="small" data-testid="p360-trend-note">{tf('Only one month of the last 12 has figures: {month}, {amount}. The chart appears once two months have figures.', { month: monthYear(series.find(s => Math.abs(s.value) > 0.004)!.month), amount: fmtAED(total) })}</p>
               : <Suspense fallback={<div className="chart-loading p360-chart" aria-busy="true" />}><Party360Chart data={chartData} side={side} onPick={pickMonth} /></Suspense>}
           {withFigures > 0 && <p className="small" data-testid="p360-trend-total">{tfParts(isCust ? 'Net sales, excl. VAT: {total}' : 'Purchases, excl. VAT: {total}', {
             total: <button key="t" className="link num" onClick={() => onFilter(tx(isCust ? 'Invoice' : 'Bill'), new Set(rows.filter(r => r.kind === (isCust ? 'Invoice' : 'Bill') && r.date >= `${series[0].month}-01`).map(r => rowKey(r.kind, r.no))))}>{fmtAED(total)}</button> })}</p>}

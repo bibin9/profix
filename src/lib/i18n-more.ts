@@ -1,6 +1,20 @@
 /** Arabic for screen words that had none (review problems 15 to 30, Arabic section). English is the key, as in i18n.ts;
  *  an entry there wins over one here. Codes such as VAT, SKU and GRN stay in Latin letters. */
 export const MORE_AR: Record<string, string> = {
+  // round 4 (12 Dec): the customer and supplier panel, the stage filter and New buttons on their lists
+  'No limit': 'بلا حد',
+  'Payable': 'المستحق للمورّد',
+  'No transactions yet.': 'لا توجد معاملات بعد.',
+  'Qualified': 'مؤهَّل',
+  'New customer': 'عميل جديد',
+  'New supplier': 'مورّد جديد',
+  'Usually pays on the day of the invoice': 'يدفع عادةً في يوم الفاتورة',
+  'We usually pay on the day of the bill': 'ندفع عادةً في يوم فاتورة المورّد',
+  'Start a document for {name}: it opens with the supplier filled in.': 'ابدأ مستنداً لـ {name}: يُفتح وبيانات المورّد معبّأة.',
+  'Start a document for {name}: it opens with the customer filled in.': 'ابدأ مستنداً لـ {name}: يُفتح وبيانات العميل معبّأة.',
+  'Credited': 'مُسوّاة بإشعار دائن',
+  'Credit due': 'رصيد دائن مستحق',
+  'Standard selling': 'سعر البيع القياسي',
   // UAT 11 Dec: the true reasons a sales order, purchase order or transfer can't be deleted (PR 8), in Arabic like the others
   'Goods have gone out on its delivery notes. Take them back with a sales return instead.': 'خرجت البضاعة بمذكرات التسليم الخاصة به. أعِدها بمرتجع مبيعات بدلاً من ذلك.',
   'It has been invoiced. Reverse the invoice with a credit note (sales return) instead.': 'صدرت له فاتورة. اعكس الفاتورة بإشعار دائن (مرتجع مبيعات) بدلاً من ذلك.',

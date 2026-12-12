@@ -19,6 +19,10 @@ const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 const monthName = (i: number) => (getLang() === 'ar' ? MONTHS_AR : MONTHS_EN)[i]
 /** '2026-12' as a short month label in the reader's language: 'Dec 26' or 'ديسمبر 26'. */
 export const monthLabel = (ym: string) => { const [y, m] = ym.split('-'); return `${monthName(Number(m) - 1)} ${y.slice(2)}` }
+/** Round 4 (C4): a month with its full year, "Dec 2026", where "Dec 26" could be read as the 26th of December. */
+export const monthYear = (ym: string) => { const [y, m] = ym.split('-'); return `${monthName(Number(m) - 1)} ${y}` }
+/** A chart's month tick: the month alone, with the year ("Jan '26") on the first tick and on every January. */
+export const monthTick = (ym: string, first = false) => { const [y, m] = ym.split('-'); return first || m === '01' ? `${monthName(Number(m) - 1)} \u2019${y.slice(2)}` : monthName(Number(m) - 1) }
 export function fmtDate(iso?: string): string {
   if (!iso) return '—'
   const [y, m, d] = iso.split('-').map(Number)

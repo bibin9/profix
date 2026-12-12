@@ -7,7 +7,7 @@ import { fmtAED } from '../lib/util'
 import { FC, fcTick } from '../reports/charts/fc'
 import '../reports/charts/charts.css'
 
-export interface P360Point { month: string; name: string; value: number }
+export interface P360Point { month: string; name: string; tick?: string; value: number }
 
 function Tip({ active, payload }: { active?: boolean; payload?: readonly { payload?: unknown }[] }) {
   const p = active ? (payload?.[0]?.payload as P360Point | undefined) : undefined
@@ -20,7 +20,7 @@ export default function Party360Chart({ data, side, onPick }: { data: P360Point[
     <div className="fc-chart fc-vars p360-chart" data-testid="p360-chart" role="img" aria-label={tx(side === 'customers' ? 'Net sales by month' : 'Purchases by month')}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 6, right: 4, bottom: 0, left: 4 }} barCategoryGap="18%">
-          <XAxis reversed={isRtl()} dataKey="name" tick={{ ...fcTick, fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--fc-grid)' }} interval="preserveStartEnd" minTickGap={4} />
+          <XAxis reversed={isRtl()} dataKey="tick" tick={{ ...fcTick, fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--fc-grid)' }} interval="preserveStartEnd" minTickGap={4} />
           <Tooltip content={Tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
           <Bar dataKey="value" fill={side === 'customers' ? FC.blue : FC.amber} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={chartAnim()} cursor="pointer"
             onClick={(d: { payload?: P360Point }) => { if (d?.payload?.value) onPick(d.payload.month) }} />
