@@ -205,6 +205,9 @@ html.presentation .dt { font-size: 1em; }
 .report-top.single { grid-template-columns: 1fr; }
 .report-top:has(> :only-child) { grid-template-columns: 1fr; }
 .chart-card { padding-bottom: 8px; }
+/* round 5: a chart card may shrink with its grid column when the window gets narrower. Without this a grid item keeps the
+   width its chart was first drawn at, so the chart stayed off-centre until a reload. */
+.report-top > *, .fc, .card:has(.recharts-responsive-container) { min-width: 0; }
 .extra-card .ledger-summary { overflow: auto; max-height: 172px; }
 .method { display: flex; gap: 6px; align-items: flex-start; color: var(--muted); font-size: .88em; margin: 10px 2px; max-width: 980px; }
 .method svg { flex-shrink: 0; margin-top: 2px; }
@@ -3327,3 +3330,9 @@ html.dark .p360-tip { color: #E6ECF6; }
 /* Round 4 (12 Dec, C3): the Transactions filter on a customer, supplier or item panel looks like the app's other filters */
 select.profile-filter { font-size: 13.5px; font-weight: 500; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 8px; background: var(--card); min-height: 32px; max-width: 220px; cursor: pointer; }
 html.dark select.profile-filter { background: var(--surface-2); border-color: var(--line-strong); }
+
+/* round 5: shown instead of a blank page when a screen cannot be drawn */
+.app-error { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg, #f5f7fa); }
+.app-error-card { max-width: 440px; padding: 24px; text-align: center; }
+.app-error-card h2 { margin: 0 0 8px; font-size: 18px; }
+.app-error-card p { margin: 0 0 16px; }

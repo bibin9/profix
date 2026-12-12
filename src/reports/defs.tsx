@@ -183,7 +183,7 @@ const low: ReportDef = {
     })
     return {
       rows, groupable: ['branch', 'warehouse', 'category', 'brand', 'group'],
-      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse', render: r => <span title={r.warehouse}>{r.warehouse.replace(/ Warehouse$/, '')}</span> },
+      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true }, { key: 'group', label: 'Stock group', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse', render: r => <span title={r.warehouse}>{r.warehouse.replace(/ Warehouse$/, '')}</span> },
         { key: 'onHand', label: 'On hand', type: 'qty', defaultHidden: true }, { key: 'reserved', label: 'Reserved', type: 'qty', defaultHidden: true },
         { key: 'available', label: 'Available', type: 'qty', total: true, render: r => <><b className="neg">{fmtQty(r.available)} {r.uom}</b>{r._bo > 0 && <div className="muted small" data-testid={`low-bo-${r.sku}`}>{fmtQty(r._bo)} back-ordered</div>}</> }, { key: 'reorder', label: 'Reorder level', type: 'qty' },
         { key: 'onOrder', label: 'On order', type: 'qty', title: 'Still to come into this warehouse on open purchase orders', render: r => r.onOrder ? <span title={r._onOrderPOs} data-testid={`low-on-order-${r.sku}-${r._wh}`}><b>{fmtQty(r.onOrder)}</b> <span className="muted small">{r._onOrderPOs}</span></span> : <span className="muted">None</span> },
