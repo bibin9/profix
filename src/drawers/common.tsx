@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
-import { ScanLine, Trash2, Plus, MoreHorizontal } from 'lucide-react'
+import { ScanLine, Trash2, Plus, MoreHorizontal, ListPlus } from 'lucide-react'
+import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
 import { t as tr, tAccount, tMemo } from '../lib/i18n'
 import { SERVER } from '../lib/server'
@@ -69,6 +70,27 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
     if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
     else onChange([...lines, { sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it)) }])
   }
+  /** Find items (BR-22 to BR-25, BR-64): what the picker's basket holds, added in one go. One line per item, as before:
+   *  an item already on the document gets the quantity added to its line. */
+  const [finding, setFinding] = useState(false)
+  const kept = useRef<Basket[]>([])
+  const keep = useRef((b: Basket[]) => { kept.current = b }).current
+  const addMany = (entries: PickEntry[]) => {
+    let next = [...lines]
+    const skipped: string[] = []
+    for (const e of entries) {
+      const it = idx.items.get(e.sku)
+      if (!it || (pick && !pick(it))) { skipped.push(e.sku); continue }
+      const f = factorOf(it, e.uom), qty = e.qty * f
+      const ex = next.find(l => l.sku === it.sku)
+      if (ex) next = next.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + qty } : l))
+      else next = [...next, { sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it)) }]
+    }
+    onChange(next)
+    if (skipped.length) toast('err', `${tr('Not added')}: ${skipped.join(', ')}`)
+    else toast('ok', `${entries.length} ${tr(entries.length === 1 ? 'item added' : 'items added')}`)
+  }
+  const onDoc = new Map(lines.map(l => [l.sku, l.qty]))
   const scan = () => {
     const hit = findByCode(idx.data.items, code)
     if (!hit) { toast('err', `No item found for “${code}”. Try a barcode such as 100002 or a SKU such as LED-12.`); return }
@@ -81,11 +103,15 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
       <div className="scan-row">
         <label className="scan"><ScanLine size={16} aria-hidden />
           <input value={code} onChange={e => setCode(e.target.value)} placeholder={tr('Scan or type barcode / SKU, then Enter')} aria-label={tr('Scan or type barcode or SKU')}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } }} data-testid="scan-input" /></label>
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } else if (e.key === 'F2') { e.preventDefault(); setFinding(true) } }} data-testid="scan-input" /></label>
         <MasterSelect kind="item" value="" aria-label={tr('Add item')} onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
           <option value="">{tr('Add item…')}</option>{(pick ? idx.data.items.filter(pick) : idx.data.items).map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}</option> })}
         </MasterSelect>
+        <Btn className="ip-open" icon={<ListPlus size={16} />} onClick={() => setFinding(true)} title={tr('Search, filter and pick many items at once (F2 in the scan box)')} data-testid="line-find-items">Find items</Btn>
       </div>
+      {finding && <ItemPicker ctx={side} kept={kept.current} onKeep={keep} onClose={() => setFinding(false)} onAdd={addMany} onDoc={onDoc} stockAt={stockAt}
+        allow={sku => { const it = idx.items.get(sku); if (!it) return tr('This item is not in your item list yet: reload the page.'); return pick && !pick(it) ? (pickRefused?.(it) ?? `${it.sku} ${tr('cannot be added here.')}`) : null }}
+        rateOf={amountLabel ? (sku, u) => { const it = idx.items.get(sku); if (!it) return undefined; const a = amountIn(it, u, defaultAmount?.(it)); return a == null ? undefined : money(a * factorOf(it, u)) } : undefined} />}
       <table className="dt line-table line-cards">
         <thead><tr><th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
