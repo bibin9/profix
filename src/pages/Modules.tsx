@@ -42,6 +42,7 @@ import { ContactsPage, CampaignsPage, LeadsPage, ActivitiesPage, CrmReportsPage 
 import { RecurringPage, CustomerAdvancesPage, BankRulesPage } from './Books'
 import { PackagesPage } from './Shipping'
 import { LcPage } from './Lc'
+import { ServerPayablesAgeingPage, ServerPayablesDuePage, ServerPurchaseRegisterPage, ServerGrnRegisterPage, ServerOnlyNote } from './ServerProcReports'
 import { ServerMaterialRequestsPage, ServerSupplierQuotesPage } from './ServerProcurement'
 import { PaperPage } from './Paper'
 import { ForecastPage, LeadRulesPage } from './CrmPlus'
@@ -533,6 +534,10 @@ export function ModulePage({ route }: { route: Route }) {
     case 'sales/last-rates': return <LastRatesPage key="c" kind="customer" />
     case 'procurement/last-rates': return <LastRatesPage key="s" kind="supplier" />
     case 'finance/monthly-ageing': return <MonthlyAgeingPage />
+    case 'finance/payables-ageing': return SERVER ? <ServerPayablesAgeingPage /> : <ServerOnlyNote what="Payables Ageing" />
+    case 'finance/payables-due': return SERVER ? <ServerPayablesDuePage /> : <ServerOnlyNote what="Payables Due" />
+    case 'finance/purchase-register': return SERVER ? <ServerPurchaseRegisterPage /> : <ServerOnlyNote what="Purchase Register" />
+    case 'procurement/grn-register': return SERVER ? <ServerGrnRegisterPage /> : <ServerOnlyNote what="Goods Receipt Register" />
     case 'finance/amortization': return <AmortizationPage />
     case 'finance/cheque-printing': return <ChequePrintingPage />
     case 'inventory/count': return <StockCountPage />

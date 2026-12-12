@@ -12,7 +12,7 @@ import type { DrawerSpec } from '../lib/store'
 import { t as tr } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { ProfileLink } from '../components/ProfileLink'
-import { api, deliveryNoteOnServer, goodsReceiptOnServer, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
+import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 
@@ -106,6 +106,81 @@ export function GRNNew({ supplierId }: { supplierId?: string } = {}) {
   )
 }
 
+/**
+ * BR-40 / BR-63: one delivery that brings goods of several open orders of one supplier. Tick the orders that came,
+ * change any quantity (less for a part delivery), and post one goods receipt. D8: the orders go together only when
+ * they are from the same supplier, for the same branch and store, in the same currency; the others are shown greyed
+ * with the reason. Each order keeps its own received quantities and status.
+ */
+export function GRNMulti({ supplierId, poId }: { supplierId?: string; poId?: string } = {}) {
+  const { idx, serverAct, openDrawer, busy } = useApp()
+  const start = poId ? idx.data.pos.find(p => p.id === poId) : undefined
+  const [sup, setSup] = useState(start?.supplierId ?? supplierId ?? '')
+  const [got, setGot] = useState<{ sup: string; rows: SOpenPOLine[] } | null>(null)
+  const rows = !sup ? [] : got?.sup === sup ? got.rows : null
+  const [picked, setPicked] = useState<string[]>(poId ? [poId] : [])
+  const [qty, setQty] = useState<Record<string, string>>({})
+  const [lots, setLots] = useState<Record<string, { batch: string; expiry?: string }>>({})
+  const [dn, setDn] = useState('')
+  useEffect(() => {
+    if (!sup) return
+    let on = true
+    openPOLinesOnServer({ supplierId: sup }).then(r => { if (on) setGot({ sup, rows: r }) }, () => { if (on) setGot({ sup, rows: [] }) })
+    return () => { on = false }
+  }, [sup])
+  const pickSupplier = (v: string) => { setSup(v); setPicked([]); setQty({}); setLots({}) }
+  const orders = [...new Map((rows ?? []).map(r => [r.poId, r])).values()]
+  const first = orders.find(o => o.poId === picked[0])
+  // D8: what keeps an order off this receipt, once the first order is chosen
+  const why = (o: SOpenPOLine) => !first || o.poId === first.poId ? '' : o.branchId !== first.branchId ? 'another branch' : o.wh !== first.wh ? `delivered to ${o.whName}` : (o.currency ?? '') !== (first.currency ?? '') ? `in ${o.currency ?? 'the base currency'}` : ''
+  const toggle = (id: string) => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id])
+  const k = (r: SOpenPOLine) => `${r.poId}:${r.lineNo}`
+  const q = (r: SOpenPOLine) => qty[k(r)] !== undefined ? Number(qty[k(r)]) || 0 : Number(r.toReceive)
+  const chosen = (rows ?? []).filter(r => picked.includes(r.poId))
+  const value = round2(chosen.reduce((t, r) => t + q(r) * Number(r.netUnit), 0))
+  const over = chosen.find(r => q(r) > Number(r.toReceive) + 1e-9 || q(r) < 0)
+  const missingBatch = chosen.find(r => r.batchTracked && q(r) > 0 && !lots[k(r)]?.batch?.trim())
+  const ready = picked.length > 0 && chosen.some(r => q(r) > 0) && !over && !missingBatch
+  const save = () => void serverAct(() => multiReceiptOnServer({ deliveryNote: dn, lines: chosen.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })) }),
+    r => `Goods received into ${first?.whName ?? ''} (${r.docNo}) against ${[...new Set(chosen.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')}.`)
+    .then(r => { if (r) openDrawer({ kind: 'grn', id: r.id }, true) })
+  const unit = (r: SOpenPOLine) => r.uom && Number(r.uomFactor) !== 1 ? ` (${+(Number(r.toReceive) / Number(r.uomFactor)).toFixed(4)} ${r.uom})` : ''
+  return (
+    <Drawer xwide dirty={picked.length > 0} title="Receive several orders together" subtitle="One delivery with goods of several open orders of one supplier: tick the orders, change any quantity, and post one goods receipt."
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-multi-save">Receive goods</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="grn-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder="Optional" data-testid="grn-multi-dn" /></Field>
+      </div>
+      {sup && rows === null && <p className="muted" aria-busy="true">Loading open orders…</p>}
+      {sup && rows && !orders.length && <p className="muted" data-testid="grn-multi-none">No open order of this supplier is waiting for goods in your branches.</p>}
+      {orders.length > 0 && <Section title="Open orders of this supplier">
+        <p className="muted small">Orders go on one receipt only when they are for the same branch and store and in the same currency. The first order ticked decides.</p>
+        <table className="dt" data-testid="grn-multi-orders"><thead><tr><th aria-label="Receive" /><th>{tr('Purchase order')}</th><th>{tr('Date')}</th><th>{tr('Expected')}</th><th>{tr('Deliver to')}</th><th>{tr('Still to receive')}</th></tr></thead>
+          <tbody>{orders.map(o => { const off = why(o); return <tr key={o.poId} className={off ? 'muted' : undefined} data-testid={`grn-multi-po-${o.docNo}`}>
+            <td><input type="checkbox" checked={picked.includes(o.poId)} disabled={!!off && !picked.includes(o.poId)} onChange={() => toggle(o.poId)} aria-label={`Receive ${o.docNo}`} data-testid={`grn-multi-pick-${o.docNo}`} /></td>
+            <td><button className="link" onClick={() => openDrawer({ kind: 'po', id: o.poId })}>{o.docNo}</button>{off && <div className="small" data-testid={`grn-multi-off-${o.docNo}`}>Not with {first?.docNo}: {off}</div>}</td>
+            <td>{fmtDate(o.date)}</td><td>{o.expected ? fmtDate(o.expected) : '-'}</td><td>{o.whName}{o.currency ? ` · ${o.currency}` : ''}</td>
+            <td className="small">{(rows ?? []).filter(r => r.poId === o.poId).map(r => `${fmtQty(Number(r.toReceive))} × ${r.sku}`).join(', ')}</td></tr> })}</tbody></table>
+      </Section>}
+      {chosen.length > 0 && <Section title="Quantities received">
+        <table className="dt" data-testid="grn-multi-lines"><thead><tr><th>{tr('Purchase order')}</th><th>{tr('Item')}</th><th className="num">{tr('Ordered')}</th><th className="num">{tr('Received')}</th><th className="num">{tr('Still to receive')}</th><th className="num">{tr('Receive now')}</th><th className="num">{tr('Cost')}</th></tr></thead>
+          <tbody>{chosen.map(r => <tr key={k(r)} data-testid={`grn-multi-line-${r.docNo}-${r.lineNo}`}>
+            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td>
+            <td className="num">{fmtQty(Number(r.qty))}</td><td className="num">{fmtQty(Number(r.received))}</td><td className="num">{fmtQty(Number(r.toReceive))}<span className="muted small">{unit(r)}</span></td>
+            <td className="num"><input type="number" className="amt" min={0} max={Number(r.toReceive)} value={qty[k(r)] ?? r.toReceive.replace(/\.?0+$/, '')} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`Receive quantity for ${r.docNo} line ${r.lineNo}`} data-testid={`grn-multi-qty-${r.docNo}-${r.lineNo}`} />
+              {r.batchTracked && <div className="po-lot"><input value={lots[k(r)]?.batch ?? ''} placeholder="Batch no." aria-label={`Batch for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...x[k(r)], batch: e.target.value } }))} data-testid={`grn-multi-batch-${r.docNo}-${r.lineNo}`} />
+                {r.hasExpiry && <input type="date" value={lots[k(r)]?.expiry ?? ''} title="Expiry" aria-label={`Expiry for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...(x[k(r)] ?? { batch: '' }), expiry: e.target.value } }))} />}</div>}</td>
+            <td className="num">{fmtAED(Number(r.netUnit))}</td></tr>)}</tbody></table>
+        <div className="totals"><b>Value received {fmtAED(value)}</b></div>
+        {over && <p className="field-error" data-testid="grn-multi-over">{over.sku} on {over.docNo}: only {fmtQty(Number(over.toReceive))} is still to receive.</p>}
+        {missingBatch && <p className="field-error" data-testid="grn-multi-batch-missing">{missingBatch.sku} on {missingBatch.docNo} is tracked by batch: enter its batch number.</p>}
+        <p className="muted small">Enter less for a part delivery, or 0 for a line that did not come. The rest stays open on its order. Stock comes in at each order's cost after discounts.</p>
+      </Section>}
+    </Drawer>
+  )
+}
+
 /** One goods receipt as posted, with the bill for its lines that are not on an order. */
 export function GRNView({ id }: { id: string }) {
   const { idx, serverAct, openDrawer, busy, can } = useApp()
@@ -127,11 +202,11 @@ export function GRNView({ id }: { id: string }) {
       // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
       head={<PurchaseChain here="receipt" receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
       footer={po ? <Actions><Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn></Actions> : undefined}>
-      <KV items={[['Purchase order', po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
+      <KV items={[[g.orders ? 'Purchase orders' : 'Purchase order', g.orders ? <span data-testid="grn-orders">{g.orders.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: o.id })}>{o.docNo}</button></span>)}</span> : po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">
         <table className="dt" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th><th className="num">{tx('Billed')}</th></tr></thead>
           <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>
-            <td>{l.poLineNo !== null ? 'Order line' : <span className="muted">Not on an order</span>}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.value)}</td>
+            <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.value)}</td>
             <td className="num">{l.poLineNo !== null ? <span className="muted">on the order</span> : fmtQty(l.billed)}</td></tr>)}</tbody></table>
       </Section>
       {canBill && <Section title="Bill the supplier for these goods">

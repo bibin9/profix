@@ -30,9 +30,9 @@ export interface PrintSpec {
   /** Billed in a foreign currency: the total is also shown in that currency at the document's rate (VAT stays in AED). */
   fx?: { currency: string; rate: number }
 }
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
-const aed = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const dmy = (iso: string) => iso ? iso.split('-').reverse().join('/') : ''
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+export const aed = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const dmy = (iso: string) => iso ? iso.split('-').reverse().join('/') : ''
 
 /** QR payload in the GCC e-invoice style: tag-length-value of seller, TRN, time, total and VAT, base64 encoded. */
 export function invoiceQrPayload(seller: string, trn: string, isoDate: string, total: number, vat: number) {
@@ -46,7 +46,7 @@ export function qrSvg(text: string, cell = 3) {
   return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true })
 }
 
-const STYLE = (brand: string) => `
+export const STYLE = (brand: string) => `
   @page { size: A4; margin: 14mm }
   .lh-logo { max-height: 56px; max-width: 200px; object-fit: contain; margin-bottom: 6px }
   body { font: 12px/1.45 system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; color: #111827; margin: 0 }
@@ -63,7 +63,7 @@ const STYLE = (brand: string) => `
   .aging { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px } .aging div { border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 8px } .aging b { display: block; font-size: 13px }
   .foot { margin-top: 20px; font-size: 10px; color: #9ca3af; text-align: center }`
 
-const header = (d: Data, title: [string, string]) => {
+export const header = (d: Data, title: [string, string]) => {
   const c = d.company
   return `<div class="top"><div class="co">${c.logo && /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/.test(c.logo) ? `<img class="lh-logo" src="${esc(c.logo)}" alt=""><br>` : ''}<b>${esc(c.legalName)}</b><br>${esc(c.address)}<br>${esc(c.phone)} · ${esc(c.email)}<br><b>TRN ${esc(c.trn)}</b> <span class="m" dir="rtl">الرقم الضريبي</span></div>
   <h1>${esc(title[0])}<span dir="rtl">${title[1]}</span></h1></div>`
