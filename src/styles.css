@@ -3389,3 +3389,11 @@ html.dark :where(input:not([type=checkbox], [type=radio], [type=range], [type=co
   .line-table input.disc { width: 52px; }
   .line-table .qty-in > span.muted, .line-table .qty-in > .uom-sel { min-width: 3.6em; }
 }
+/* phones: the Columns chooser opened up to 101px past the screen edge (Items, Customers, Suppliers, Balances,
+   Profitability), because it hung from a button that sits left or right depending on the screen. On a phone it opens
+   in place, under its button, as wide as the screen allows. */
+@media (max-width: 760px) {
+  .col-chooser { max-width: 100%; }
+  .col-chooser[open] { flex-basis: 100%; }
+  .col-chooser-pop { position: static; margin-top: 6px; min-width: 0; max-width: 100%; box-shadow: none; }
+}
