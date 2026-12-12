@@ -3337,7 +3337,7 @@ html.dark select.profile-filter { background: var(--surface-2); border-color: va
 .app-error-card h2 { margin: 0 0 8px; font-size: 18px; }
 .app-error-card p { margin: 0 0 16px; }
 /* BRD BR-01: Create and List beside each master in the Masters menu */
-.msub-pair { position: relative; }
-.msub-pair .msub-acts { position: absolute; inset-inline-end: 8px; top: 6px; display: flex; gap: 10px; align-items: center; }
+.msub-pair { display: flex; align-items: center; gap: 6px; }
+.msub-pair > .msub-item { flex: 1 1 auto; min-width: 0; }
+.msub-pair .msub-acts { flex: none; display: flex; gap: 10px; align-items: center; padding-inline-end: 8px; }
 .msub-pair .msub-acts .link { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
-.msub-pair > .msub-item { padding-inline-end: 120px; }
