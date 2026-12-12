@@ -217,3 +217,37 @@ test('report permissions: the payables and purchase register are finance views; 
   // the Sharjah storekeeper sees only Sharjah receipts and cannot ask for Dubai
   assert.equal((await get(`/api/reports/grn-register?from=${TODAY}&to=${TODAY}&branchId=BR-DXB`, WH)).statusCode, 400)
 })
+
+test('BR-39: 40 of 100 then the other 60 closes the order; one more is refused', async () => {
+  const o = await ok(send('POST', '/api/purchase-orders', { supplierId: 's2', wh: 'WH-SHJ', lines: [{ sku: 'CND-20', qty: 100, unitPrice: '3' }] }, FIN))
+  await ok(send('POST', `/api/purchase-orders/${o.id}/confirm`, {}, FIN))
+  assert.equal((await ok(send('POST', `/api/purchase-orders/${o.id}/receive`, { lines: [{ lineNo: 1, qty: 40 }] }, WH))).status, 'partly_received')
+  assert.equal((await ok(get(`/api/purchase-orders/${o.id}`, WH))).lines[0].toReceive, '60.0000')
+  assert.equal((await ok(send('POST', `/api/purchase-orders/${o.id}/receive`, { lines: [{ lineNo: 1, qty: 60 }] }, WH))).status, 'received')
+  assert.equal((await send('POST', '/api/goods-receipts', { poIds: [o.id], lines: [{ poId: o.id, lineNo: 1, qty: 1 }] }, WH)).statusCode, 409)
+})
+
+test('BR-37/BR-41 with BR-40: a batch item is ordered without a batch; the multi-order receipt needs batches that add up, split over two batches', async () => {
+  assert.equal((await send('PUT', '/api/settings/batches', { batchTracking: true, expiryAlertDays: 30 }, OWN)).statusCode, 200)
+  const it = await ok(send('POST', '/api/items', { sku: 'BRD-GLUE', name: 'Contact adhesive 1L', uom: 'PCS', category: 'Accessories', salePrice: '30', batchTracked: true, hasExpiry: true }, OWN))
+  assert.equal(it.batchTracked, true)
+  const a = await ok(send('POST', '/api/purchase-orders', { supplierId: 's4', wh: 'WH-SHJ', lines: [{ sku: 'BRD-GLUE', qty: 10, unitPrice: '12' }] }, FIN)) // no batch asked on the order
+  const b = await ok(send('POST', '/api/purchase-orders', { supplierId: 's4', wh: 'WH-SHJ', lines: [{ sku: 'BRD-GLUE', qty: 6, unitPrice: '12' }] }, FIN))
+  for (const x of [a, b]) await ok(send('POST', `/api/purchase-orders/${x.id}/confirm`, {}, FIN))
+  const open = await ok(get(`/api/goods-receipts/open-lines?poId=${a.id}`, WH)) as Row[]
+  assert.ok(open.every(r => r.batchTracked && r.hasExpiry)); assert.equal(new Set(open.map(r => r.poId)).size, 2)
+  const noBatch = await send('POST', '/api/goods-receipts', { poIds: [a.id, b.id], lines: [{ poId: a.id, lineNo: 1, qty: 10 }, { poId: b.id, lineNo: 1, qty: 6 }] }, WH)
+  assert.equal(noBatch.statusCode, 400); assert.match(noBatch.json().message, /batch/)
+  const exp = day(200)
+  const short = await send('POST', '/api/goods-receipts', { poIds: [a.id, b.id], lines: [{ poId: a.id, lineNo: 1, qty: 10, batches: [{ batchNo: 'G-1', qty: 9, expiryDate: exp }] }, { poId: b.id, lineNo: 1, qty: 6, batches: [{ batchNo: 'G-2', qty: 6, expiryDate: exp }] }] }, WH)
+  assert.equal(short.statusCode, 400)
+  const g = await ok(send('POST', '/api/goods-receipts', { poIds: [a.id, b.id], deliveryNote: 'DN-GLUE', lines: [
+    { poId: a.id, lineNo: 1, qty: 10, batches: [{ batchNo: 'G-1', qty: 4, expiryDate: exp }, { batchNo: 'G-2', qty: 6, expiryDate: exp }] },
+    { poId: b.id, lineNo: 1, qty: 6, batches: [{ batchNo: 'G-2', qty: 6, expiryDate: exp }] }] }, WH))
+  const batches = (await ok(get('/api/stock/batches?sku=BRD-GLUE&wh=WH-SHJ', OWN)) as Row[]).map(x => [x.batchNo, Number(x.onHand)]).sort()
+  assert.deepEqual(batches, [['G-1', 4], ['G-2', 12]])
+  // the register shows the batches of the receipt, and the batch filter finds it
+  const reg = await ok(get(`/api/reports/grn-register?from=${TODAY}&to=${TODAY}&batch=g-1&detail=1`, WH))
+  assert.deepEqual(reg.rows.map((r: Row) => r.id), [g.id])
+  assert.ok(reg.lines.some((l: Row) => l.batches.some((x: Row) => x.batchNo === 'G-1' && x.expiry === exp)))
+})
