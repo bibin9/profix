@@ -3323,3 +3323,7 @@ html.dark .p360-tip { color: #E6ECF6; }
   .line-cards td.lc-item { position: static; }
   .line-cards td.lc-remove { z-index: 2; }
 }
+
+/* Round 4 (12 Dec, C3): the Transactions filter on a customer, supplier or item panel looks like the app's other filters */
+select.profile-filter { font-size: 13.5px; font-weight: 500; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 8px; background: var(--card); min-height: 32px; max-width: 220px; cursor: pointer; }
+html.dark select.profile-filter { background: var(--surface-2); border-color: var(--line-strong); }

@@ -22,6 +22,7 @@ import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
+import { billBalance } from '../lib/accounting'
 import { quoteStatus } from '../drawers/Quotes'
 import { ProfitLoss, BalanceSheetPage, TrialBalancePage, GeneralLedger, JournalEntries, ChartOfAccounts, Bills, PaymentsList, BankCash } from './Finance'
 import { StockEntries, StockCountPage, BatchesPage, SerialsPage, LandedCostsPage } from './Stock'
@@ -446,7 +447,10 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
   // instead of searched for each customer (speed review 9 Dec)
   const invsOf = new Map<string, typeof idx.data.invoices>()
   if (type === 'customers') for (const i of idx.data.invoices) { const a = invsOf.get(i.customerId); if (a) a.push(i); else invsOf.set(i.customerId, [i]) }
-  const rows: Row[] = idx.data[type].map(p => ({ _id: p.id, ...p, ...cfRow(idx.data, type === 'customers' ? 'customer' : 'supplier', p.id), balance: type === 'customers' ? (invsOf.get(p.id) ?? []).reduce((s, i) => s + invoiceBalance(i), 0) : 0 }))
+  // round 4 (S4): a supplier's balance is what is still owed on its bills, grouped once like the invoices above
+  const billsOf = new Map<string, typeof idx.data.bills>()
+  if (type === 'suppliers') for (const b of idx.data.bills) { const a = billsOf.get(b.supplierId); if (a) a.push(b); else billsOf.set(b.supplierId, [b]) }
+  const rows: Row[] = idx.data[type].map(p => ({ _id: p.id, ...p, ...cfRow(idx.data, type === 'customers' ? 'customer' : 'supplier', p.id), balance: type === 'customers' ? (invsOf.get(p.id) ?? []).reduce((s, i) => s + invoiceBalance(i), 0) : (billsOf.get(p.id) ?? []).reduce((s, b) => s + billBalance(b), 0) }))
   const stages = ['Lead', 'Qualified', 'Customer', 'Inactive']
   // the stage counters filter the list (UX review second pass, problem 26); a second click shows everyone again
   const [stage, setStage] = useState<string | null>(null)
@@ -454,20 +458,20 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
   return (
     <>
       {type === 'customers' && <div className="pipeline" role="group" aria-label="Filter by stage">{stages.map(s => <button type="button" key={s} className={cx('pipe', stage === s && 'on')} aria-pressed={stage === s} onClick={() => setStage(x => x === s ? null : s)} data-testid={`stage-filter-${s}`}
-        title={stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`}><span>{s}</span><b>{idx.data.customers.filter(c => c.stage === s).length}</b></button>)}</div>}
+        title={stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`}><span>{tStatus(s)}</span><b>{idx.data.customers.filter(c => c.stage === s).length}</b></button>)}</div>}
       <ListPage scope={false} title={type === 'customers' ? 'Customers' : 'Suppliers'} sub={type === 'customers' ? 'Customer master with contacts and a simple lead stage.' : 'Supplier master with contacts and terms.'} rows={shownRows}
         notice={type === 'customers' && stage ? <p className="small muted" data-testid="stage-filter-note">Showing {stage.toLowerCase()} customers only. <button type="button" className="link" onClick={() => setStage(null)}>Show all</button></p> : undefined}
         onRow={r => openDrawer({ kind: 'party', type, id: r._id })}
         actions={<>{can('settings', 'view') && <Btn perm={['crm', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, type)} data-testid="party-import">Import</Btn>}
           <InactiveList kind={type} />
-          <Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'party-new', type })}>New {type === 'customers' ? 'customer' : 'supplier'}</Btn></>}
+          <Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'party-new', type })}>{type === 'customers' ? 'New customer' : 'New supplier'}</Btn></>}
         cols={type === 'customers'
           // name, stage and balance first, so they stay on screen on a laptop; contact details after them
           ? [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, { key: 'stage', label: 'Stage', render: (r: Row) => <StatusBadge status={r.stage} /> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true },
             { key: 'city', label: 'City' }, ...cfCols(idx.data, 'customer'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' },
             // empty for every customer, these start hidden (Columns brings them back)
             { key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">Not set</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }]
-          : [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, ...cfCols(idx.data, 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' }, { key: 'creditDays', label: 'Terms (days)', type: 'num' as const }]} />
+          : [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true }, ...cfCols(idx.data, 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' }, { key: 'creditDays', label: 'Terms (days)', type: 'num' as const }]} />
     </>
   )
 }
