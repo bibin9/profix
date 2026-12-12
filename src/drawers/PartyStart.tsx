@@ -6,6 +6,7 @@ import { ShoppingCart, PackageCheck, FileText, Wallet, Undo2, MessageSquare, Cli
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { ModuleId, PermAction } from '../lib/types'
 import { Btn } from './common'
+import { tf } from '../lib/i18n'
 
 interface Start { label: string; spec: DrawerSpec; perm: [ModuleId, PermAction]; icon: React.ReactNode; testid: string; serverOnly?: boolean }
 
@@ -35,7 +36,7 @@ export function PartyStart({ type, id, name, inactive }: { type: 'customers' | '
   const starts = partyStarts(type, id, server).filter(s => can(s.perm[0], s.perm[1]))
   if (!starts.length) return null
   return <div className="party-start" data-testid="party-start">
-    <div className="small muted" style={{ marginBottom: 6 }}>Start a document for {name}: it opens with {type === 'suppliers' ? 'the supplier' : 'the customer'} filled in.</div>
+    <div className="small muted" style={{ marginBottom: 6 }}>{tf(type === 'suppliers' ? 'Start a document for {name}: it opens with the supplier filled in.' : 'Start a document for {name}: it opens with the customer filled in.', { name })}</div>
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {starts.map(s => <Btn key={s.testid} icon={s.icon} onClick={() => openDrawer(s.spec)} data-testid={s.testid}>{s.label}</Btn>)}
     </div>
