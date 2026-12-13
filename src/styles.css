@@ -3526,3 +3526,6 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 .os-split-open { align-self: end; }
 .item-tabs .seg-btn.on .tab-note { color: inherit; opacity: .85; }
 .item-tabs .seg-btn.on[data-invalid] { background: var(--neg, #b42318); color: #fff; box-shadow: none; }
+
+/* Edit menu in the side menu and on phones (13 Dec): an area's own page keeps its eye at the right edge, like every other row */
+.rmenu-foot.sb > .sb-subrow { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; }

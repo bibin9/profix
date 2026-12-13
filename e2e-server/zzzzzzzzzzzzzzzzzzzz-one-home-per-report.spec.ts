@@ -308,3 +308,34 @@ test('Edit menu keeps the Reports areas: an eye on each report and area, a hidde
   await page.getByTestId('rarea-finance').click()
   await expect(page.getByTestId('pnav-finance-ledger')).toBeVisible()
 })
+
+test('Phone, Edit menu: Reports keeps its areas in the slide-out menu, with an eye on each report, and a hidden report is gone after Done', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, 'layla')
+  await page.getByTestId('mtab-menu').click()
+  const sheet = page.locator('.mob-sheet')
+  // Reports and its Finance area open in place; after Done the side menu folds Reports again, so open both when closed
+  const openFinance = async () => {
+    if (await sheet.getByTestId('nav-reports').getAttribute('aria-expanded') !== 'true') await sheet.getByTestId('nav-reports').click()
+    if (await sheet.getByTestId('rarea-finance').getAttribute('aria-expanded') !== 'true') await sheet.getByTestId('rarea-finance').click()
+  }
+  await sheet.getByTestId('menu-edit').click()
+  await openFinance()
+  await sheet.getByTestId('eye-finance-ledger').click()
+  await expect(sheet.getByTestId('pnav-finance-ledger').locator('..')).toHaveClass(/menu-off/)
+  await expect(sheet.getByTestId('rarea-other')).toBeVisible()
+  await shot(page, 'oh-22-phone-edit-menu-reports-areas')
+  await sheet.getByTestId('menu-edit').click()
+  await openFinance()
+  await expect(sheet.getByTestId('rarea-other')).toHaveCount(0)
+  await expect(sheet.getByTestId('pnav-finance-statements')).toBeVisible()
+  await expect(sheet.getByTestId('pnav-finance-ledger')).toHaveCount(0)
+  // show it again
+  await sheet.getByTestId('menu-edit').click()
+  await openFinance()
+  await sheet.getByTestId('eye-finance-ledger').click()
+  await sheet.getByTestId('menu-edit').click()
+  await openFinance()
+  await expect(sheet.getByTestId('pnav-finance-ledger')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+})

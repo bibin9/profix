@@ -202,28 +202,37 @@ function ReportsMenu({ variant, go, views = [], onView, showHome, edit }: { vari
     // Edit menu (13 Dec, "reports segregation" while editing): the same areas, an eye on each screen
     if (!edit || !('page' in e.target)) return btn
     const [m, pg] = e.target.page, off = edit.pageHidden(m, pg)
-    return <div key={k} className={cx('tn-row', off && 'menu-off')}>{btn}<Eye_ hidden={off} label={r.label(e)} onClick={() => edit.togglePage(m, pg)} testid={`eye-${m}-${pg}`} /></div> }
+    return <div key={k} className={cx(tn ? 'tn-row' : 'sb-subrow', off && 'menu-off')}>{btn}<Eye_ hidden={off} label={r.label(e)} onClick={() => edit.togglePage(m, pg)} testid={`eye-${m}-${pg}`} /></div> }
   const eyeOf = (pg: string, label: string) => edit && <Eye_ hidden={edit.pageHidden('reports', pg)} label={label} onClick={() => edit.togglePage('reports', pg)} testid={`eye-reports-${pg}`} />
   const offR = (pg: string) => !!edit && edit.pageHidden('reports', pg)
+  // the side menu and phones: the same eye beside a Reports screen while editing
+  const withEye = (pg: string, label: string, b: React.ReactNode) => edit ? <div key={pg} className={cx(tn ? 'tn-row' : 'sb-subrow', offR(pg) && 'menu-off')}>{b}{eyeOf(pg, label)}</div> : b
   const foot = (a: ShownArea) => <div className={tn ? 'rmenu-foot' : 'rmenu-foot sb'} key={`${a.id}-foot`}>
     {r.more && <button type="button" role={role} className="rmenu-more" onClick={() => more(a)} data-testid={`rmore-${a.id}`}>{t('More in this area')} <ChevronRight size={14} aria-hidden /></button>}
-    {a.groups.map(g => <button key={g} type="button" role={role} className="rmenu-group" onClick={() => go({ module: 'reports', page: g })} data-testid={`rgroup-${g}`}>{t(r.pageLabel(g))}</button>)}</div>
+    {a.groups.map(g => withEye(g, r.pageLabel(g), <button key={g} type="button" role={role} className="rmenu-group" onClick={() => go({ module: 'reports', page: g })} data-testid={`rgroup-${g}`}>{t(r.pageLabel(g))}</button>))}</div>
   const startRow = r.start.length > 0 && <div className={cx('rmenu-start', !tn && 'sb')} role="group" aria-label={t('Start here')} data-testid="rmenu-start">
     <div className={tn ? 'rmenu-start-title' : 'sb-subhead'}>{t('Start here')}</div>
-    <div className="rmenu-start-row">{r.start.map(p => <button key={p} type="button" role={role} className={cx(tn ? 'rmenu-card' : 'sb-subitem', r.hereKey === `reports:${p}` && 'active')} onClick={() => go({ module: 'reports', page: p })} data-testid={`rstart-${p}`}>
-      {tn && <span className="rmenu-card-icon">{START_ICON[p]}</span>}<span className="rmenu-card-text"><b>{t(r.pageLabel(p))}</b>{tn && <small>{t(pageBlurb('reports', p))}</small>}</span></button>)}</div></div>
+    <div className="rmenu-start-row">{r.start.map(p => withEye(p, r.pageLabel(p), <button key={p} type="button" role={role} className={cx(tn ? 'rmenu-card' : 'sb-subitem', r.hereKey === `reports:${p}` && 'active')} onClick={() => go({ module: 'reports', page: p })} data-testid={`rstart-${p}`}>
+      {tn && <span className="rmenu-card-icon">{START_ICON[p]}</span>}<span className="rmenu-card-text"><b>{t(r.pageLabel(p))}</b>{tn && <small>{t(pageBlurb('reports', p))}</small>}</span></button>))}</div></div>
   const saved = views.length > 0 && onView && <>
     <div className={tn ? 'tn-aside-title' : 'sb-subhead'}><Bookmark size={12} aria-hidden /> {t('Saved views')}</div>
     {views.map(v => <button key={v.id} role={role} className={tn ? 'tn-aside-row' : 'sb-subitem'} onClick={() => onView(v.id)} data-testid={`view-${v.name}`}><span>{v.name}</span></button>)}</>
   if (variant === 'list') return <>{startRow}{r.areas.map(a => <Fragment key={a.id}><div className="tn-sub" data-testid={`rarea-${a.id}`}>{t(a.label)}</div>{a.entries.map(entry)}{foot(a)}</Fragment>)}</>
   if (variant === 'sb') return <div className="rmenu-sb">
-    {showHome && <button className={cx('sb-subitem', r.hereKey === 'reports:home' && 'active')} onClick={() => go({ module: 'reports', page: 'home' })}>{t('Home')}</button>}
+    {showHome && !edit && <button className={cx('sb-subitem', r.hereKey === 'reports:home' && 'active')} onClick={() => go({ module: 'reports', page: 'home' })}>{t('Home')}</button>}
     {startRow}
     {r.areas.map(a => { const o = open[a.id] ?? a.id === r.hereArea
+      const keys = areaKeys(a), aOff = !!edit && keys.length > 0 && keys.every(([m, pg]) => edit.pageHidden(m, pg))
       return <div key={a.id} className={cx('msub', o && 'open')}>
-        <button className={cx('sb-subitem', 'msub-head', a.id === r.hereArea && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [a.id]: !o }))} data-testid={`rarea-${a.id}`}>
+        <div className={cx(edit && 'sb-subrow', aOff && 'menu-off')}><button className={cx('sb-subitem', 'msub-head', a.id === r.hereArea && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [a.id]: !o }))} data-testid={`rarea-${a.id}`}>
           <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden /><span className="msub-label">{t(a.label)}</span></button>
+          {edit && keys.length > 0 && <Eye_ hidden={aOff} label={a.label} onClick={() => edit.setGroupHidden(keys, !aOff)} testid={`eye-rarea-${a.id}`} />}</div>
         {o && <div className="msub-list" aria-label={t(a.label)}>{a.entries.map(entry)}{foot(a)}</div>}</div> })}
+    {other.length > 0 && (() => { const o = !!open[OTHER]
+      return <div className={cx('msub', o && 'open')}>
+        <button className="sb-subitem msub-head" aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [OTHER]: !o }))} data-testid="rarea-other">
+          <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden /><span className="msub-label">{t('Other report screens')}</span></button>
+        {o && <div className="msub-list" aria-label={t('Other report screens')}>{other.map(p => withEye(p.id, p.label, <button key={p.id} className="sb-subitem msub-item" onClick={() => go({ module: 'reports', page: p.id })} data-testid={`pnav-reports-${p.id}`}>{t(p.label)}</button>))}</div>}</div> })()}
     {saved}</div>
   // the wide top menu, laid out like Masters and Transactions (13 Dec request: "Reports menu also segregate same like
   // Transactions and Master"): Start here at the top of the rail where those menus have All Masters and All Transactions, the
@@ -565,7 +574,7 @@ export function Sidebar({ mobile, onNavigate }: { mobile?: boolean; onNavigate?:
                     {open && !collapsed && (
                       <div className="sb-sub">
                         {id === 'masters' ? <MasterSubmenu variant="sb" here={here} onGo={r => { navigate(r); onNavigate?.() }} edit={editing ? me : undefined} /> : id === 'transactions' ? <TxSubmenu variant="sb" onGo={r => { navigate(r); onNavigate?.() }} edit={editing ? me : undefined} />
-                          : id === 'reports' && !editing ? <ReportsMenu variant="sb" go={r => { navigate(r); onNavigate?.() }} showHome={kids.some(p => p.id === 'home')} /> : (() => { const f = editing ? null : fold(id, kids, here, false); const list = f ? [...f.main, ...(f.shown ? f.more : [])] : kids; return <>{list.map((p, pi) => {
+                          : id === 'reports' ? <ReportsMenu variant="sb" go={r => { navigate(r); onNavigate?.() }} showHome={kids.some(p => p.id === 'home')} edit={editing ? me : undefined} /> : (() => { const f = editing ? null : fold(id, kids, here, false); const list = f ? [...f.main, ...(f.shown ? f.more : [])] : kids; return <>{list.map((p, pi) => {
                           const cur = here === p.id
                           const hd = reportHead(id, p.id, list[pi - 1]?.id)
                           const off = editing && me.pageHidden(id, p.id)
