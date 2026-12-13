@@ -1,0 +1,89 @@
+import type { CatAttr, CatNode, Data, Item } from './types'
+
+/* Item catalogue on the screens (BR-16 to BR-20): the category tree, the attributes an item is asked for, and the variant
+   combinations a product family is previewed with before anything is saved. */
+
+export const catNodes = (d: Data): CatNode[] => d.catalogue?.nodes ?? []
+export const catNode = (d: Data, id?: string | null) => (id ? catNodes(d).find(n => n.id === id) : undefined)
+export const catPath = (d: Data, id?: string | null) => catNode(d, id)?.path ?? ''
+/** Active nodes, in tree order (each parent followed by its children), for pickers. The current one is kept even when off. */
+export function treeOrder(nodes: CatNode[], keep?: string | null): CatNode[] {
+  const kids = (p: string | null) => nodes.filter(n => n.parentId === p).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
+  const out: CatNode[] = []
+  const walk = (p: string | null) => { for (const n of kids(p)) { if (n.active || n.id === keep || subtreeIds(nodes, n.id).includes(keep ?? '')) out.push(n); walk(n.id) } }
+  walk(null)
+  return out
+}
+export function subtreeIds(nodes: CatNode[], id: string): string[] {
+  const out = [id]
+  for (let i = 0; i < out.length; i++) out.push(...nodes.filter(n => n.parentId === out[i]).map(n => n.id))
+  return out
+}
+export function chainOf(nodes: CatNode[], id: string): CatNode[] {
+  const by = new Map(nodes.map(n => [n.id, n]))
+  const out: CatNode[] = []
+  let cur = by.get(id)
+  while (cur && out.length < 50) { out.unshift(cur); cur = cur.parentId ? by.get(cur.parentId) : undefined }
+  return out
+}
+/** The attributes asked for in a category: its own and its ancestors', the nearest one winning on a shared name. */
+export function effectiveAttrs(d: Data, id?: string | null): (CatAttr & { from: string })[] {
+  if (!id) return []
+  const all = catNodes(d), attrs = d.catalogue?.attributes ?? []
+  const out = new Map<string, CatAttr & { from: string }>()
+  for (const n of chainOf(all, id)) for (const a of attrs.filter(x => x.catId === n.id && x.active).sort((x, y) => x.sort - y.sort)) out.set(a.name.toLowerCase(), { ...a, from: n.name })
+  return [...out.values()]
+}
+/** The value an item has for an attribute (names match without regard to capitals). */
+export const specValue = (spec: Record<string, string> | undefined, name: string) => Object.entries(spec ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1] ?? ''
+/** Items whose category asks for a required value they do not have: shown on the category screen for review. */
+export function itemsToReview(d: Data, items: Item[] = d.items): { sku: string; name: string; missing: string[] }[] {
+  return items.filter(i => i.catId && !i.variantOf).map(i => ({ sku: i.sku, name: i.name, missing: effectiveAttrs(d, i.catId).filter(a => a.required && !specValue(i.spec, a.name)).map(a => a.name) })).filter(r => r.missing.length)
+}
+
+/** A short code from a value, as the variant screen makes them: initials of several words, else its first four letters or digits. */
+export function valueCode(value: string): string {
+  const words = value.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)
+  return (words.length > 1 ? words.map(w => /^\d/.test(w) ? w : w[0]).join('') : (words[0] ?? '')).slice(0, words.length > 1 ? 6 : 4)
+}
+export interface VariantAxis { name: string; values: string[] }
+export interface VariantRow { key: string; values: Record<string, string>; on: boolean; sku: string; name: string; barcode: string; uom: string; cost: string; price: string }
+/** Every combination of the chosen values, each a row of the preview (ticked, with a suggested code and name). Rows already
+ *  edited keep their edits. Nothing is saved until the preview is confirmed (BR-20: no uncontrolled combinations). */
+export function previewRows(axes: VariantAxis[], fam: { sku: string; name: string; uom: string; cost: string; price: string }, prev: VariantRow[] = []): VariantRow[] {
+  const use = axes.filter(a => a.name.trim() && a.values.length)
+  if (!use.length) return []
+  const combos = use.reduce<Record<string, string>[]>((acc, a) => acc.flatMap(c => a.values.map(v => ({ ...c, [a.name]: v }))), [{}])
+  return combos.map(values => {
+    const key = use.map(a => `${a.name}=${values[a.name]}`).join('|')
+    const old = prev.find(r => r.key === key)
+    if (old) return old
+    const vals = use.map(a => values[a.name]!)
+    return { key, values, on: true, sku: [fam.sku.trim().toUpperCase(), ...vals.map(valueCode)].filter(Boolean).join('-'), name: [fam.name.trim(), ...vals].filter(Boolean).join(' '), barcode: '', uom: fam.uom, cost: fam.cost, price: fam.price }
+  })
+}
+/** Problems on the preview before saving: missing codes or names, codes or barcodes used twice or already taken. */
+export function previewProblems(rows: VariantRow[], d: Data, familySku: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  const on = rows.filter(r => r.on)
+  const taken = new Set([...d.items, ...(d.inactiveItems ?? [])].map(i => i.sku.toUpperCase()))
+  const bars = new Set([...d.items, ...(d.inactiveItems ?? [])].flatMap(i => [i.barcode, ...(i.uoms ?? []).map(u => u.barcode ?? '')]).filter(Boolean))
+  for (const r of on) {
+    const s = r.sku.trim().toUpperCase()
+    if (!s) out[r.key] = 'Needs its SKU / Part Number'
+    else if (!/^[A-Z0-9][A-Z0-9._/-]*$/.test(s)) out[r.key] = 'Letters, digits, dot, dash or slash only'
+    else if (taken.has(s)) out[r.key] = `${s} already exists`
+    else if (s === familySku.trim().toUpperCase()) out[r.key] = 'Same as the family code'
+    else if (on.filter(x => x.sku.trim().toUpperCase() === s).length > 1) out[r.key] = `${s} is used twice`
+    else if (!r.name.trim()) out[r.key] = 'Needs a name'
+    else if (r.barcode.trim() && bars.has(r.barcode.trim())) out[r.key] = `Barcode ${r.barcode.trim()} already belongs to another item`
+    else if (r.barcode.trim() && on.filter(x => x.barcode.trim() === r.barcode.trim()).length > 1) out[r.key] = `Barcode ${r.barcode.trim()} is used twice`
+  }
+  return out
+}
+
+export interface FamilyState { axes: VariantAxis[]; edits: Record<string, Partial<VariantRow>> }
+/** The preview rows with the edits made on them (an edit stays with its combination while values are ticked and unticked). */
+export function familyRows(fam: { sku: string; name: string; uom: string; cost: string; price: string }, state: FamilyState): VariantRow[] {
+  return previewRows(state.axes, fam).map(r => ({ ...r, ...state.edits[r.key] }))
+}

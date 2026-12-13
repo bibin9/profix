@@ -28,7 +28,7 @@ const parseValues = (s: string) => s.split(',').map(x => x.trim()).filter(Boolea
 })
 
 export function ServerVariantsPage() {
-  const { idx, busy, serverAct, branchesAllowed } = useApp()
+  const { idx, busy, serverAct, branchesAllowed, openDrawer } = useApp()
   const whs = idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const [list, setList] = useState<{ rows: { sku: string; name: string; price: string; variants: number }[]; canCreate: boolean } | null>(null)
   const [sel, setSel] = useState('')
@@ -48,7 +48,10 @@ export function ServerVariantsPage() {
   return (
     <div>
       <PageHeader title="Item Variants" subtitle={<span className="muted">One template (say an LED slim panel) with attributes such as wattage and colour. Each combination is its own item with its own code, barcode, stock and price. The template itself is never stocked or sold.</span>}
-        actions={list?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setForm({ sku: '', name: '', cost: '', price: '', reorderLevel: '', a1: 'Wattage', v1: '', a2: 'Colour', v2: '' })} data-testid="var-new">New template</Btn> : undefined} />
+        actions={list?.canCreate && !form ? <span className="inline-form">
+          {/* item catalogue (BR-16, BR-20): a family with brand and category, made from a preview of the variants ticked */}
+          <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'item-new', family: true })} data-testid="var-new-family">New product family</Btn>
+          <Btn icon={<Plus size={16} />} onClick={() => setForm({ sku: '', name: '', cost: '', price: '', reorderLevel: '', a1: 'Wattage', v1: '', a2: 'Colour', v2: '' })} data-testid="var-new">New template</Btn></span> : undefined} />
       {form && <Section title="New item template" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
           <Field label="Template code" required><input value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value.toUpperCase() })} placeholder="e.g. LSP" data-testid="var-sku" /></Field>

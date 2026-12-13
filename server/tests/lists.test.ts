@@ -42,12 +42,12 @@ test('a value added from "+ New" can be used straight away; duplicates and roles
   assert.equal((await send('POST', '/api/lists/item_group', { name: 'Solar Panels', parent: 'Solar' }, WH)).statusCode, 200)
   assert.equal((await send('POST', '/api/lists/item_category', { name: 'Tools' }, SAL)).statusCode, 403)
   assert.equal((await send('POST', '/api/lists/item_category', { name: 'Tools' }, HR)).statusCode, 403)
-  const it = await send('POST', '/api/items', { name: 'Solar Panel 450W', uom: 'PCS', category: 'Solar', group: 'Solar Panels', salePrice: '520' }, WH)
+  const it = await send('POST', '/api/items', { brand: 'Generic', name: 'Solar Panel 450W', uom: 'PCS', category: 'Solar', group: 'Solar Panels', salePrice: '520' }, WH)
   assert.equal(it.statusCode, 200, it.body)
   // A value that is not on the list, or a group under another category, is refused.
-  const bad = await send('POST', '/api/items', { name: 'Drill', uom: 'PCS', category: 'Tools' }, WH)
+  const bad = await send('POST', '/api/items', { brand: 'Generic', name: 'Drill', uom: 'PCS', category: 'Tools' }, WH)
   assert.equal(bad.statusCode, 400); assert.match(bad.json().message, /not in item categories. Add it with \+ New first/)
-  assert.equal((await send('POST', '/api/items', { name: 'Odd', uom: 'PCS', category: 'Lighting', group: 'Solar Panels' }, WH)).statusCode, 400)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', name: 'Odd', uom: 'PCS', category: 'Lighting', group: 'Solar Panels' }, WH)).statusCode, 400)
   // Countries and currencies need their ISO code; finance adds a currency, sales adds a city.
   assert.equal((await send('POST', '/api/lists/currency', { name: 'Swiss Franc' }, FIN)).statusCode, 400)
   assert.equal((await send('POST', '/api/lists/currency', { code: 'chf', name: 'Swiss Franc' }, FIN)).json().code, 'CHF')
@@ -67,7 +67,7 @@ test('renaming keeps the code, so items keep their category; a deactivated value
   assert.equal(off.statusCode, 200)
   assert.ok(!(await get('/api/lists/item_category', WH)).json().rows.some((x: Row) => x.code === 'Solar'))
   assert.ok((await get('/api/lists/item_category?active=all', WH)).json().rows.some((x: Row) => x.code === 'Solar'))
-  assert.equal((await send('POST', '/api/items', { name: 'Solar Panel 550W', uom: 'PCS', category: 'Solar' }, WH)).statusCode, 400)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', name: 'Solar Panel 550W', uom: 'PCS', category: 'Solar' }, WH)).statusCode, 400)
   // The existing solar item can still be edited without changing its category.
   const item = (await get('/api/items?q=Solar Panel 450W', WH)).json().rows[0]
   const full = (await get(`/api/items/${item.sku}`, WH)).json()
@@ -78,15 +78,15 @@ test('renaming keeps the code, so items keep their category; a deactivated value
 // ---- Item code, old code, barcode -----------------------------------------
 
 test('item code is generated when left blank; the client\'s old code is kept, unique, searchable and scannable', async () => {
-  const a = await send('POST', '/api/items', { name: 'Cable Tie 300mm (100 pack)', uom: 'BOX', category: 'Accessories', oldCode: 'CT-300-OLD', barcode: '400099', salePrice: '12' }, WH)
+  const a = await send('POST', '/api/items', { brand: 'Generic', name: 'Cable Tie 300mm (100 pack)', uom: 'BOX', category: 'Accessories', oldCode: 'CT-300-OLD', barcode: '400099', salePrice: '12' }, WH)
   assert.equal(a.statusCode, 200, a.body)
   assert.match(a.json().sku, /^ITM-\d{5}$/)
   assert.equal(a.json().oldCode, 'CT-300-OLD')
-  const b = await send('POST', '/api/items', { name: 'Cable Tie 200mm (100 pack)', uom: 'BOX', category: 'Accessories', salePrice: '9' }, WH)
+  const b = await send('POST', '/api/items', { brand: 'Generic', name: 'Cable Tie 200mm (100 pack)', uom: 'BOX', category: 'Accessories', salePrice: '9' }, WH)
   assert.notEqual(b.json().sku, a.json().sku)
   // An item code typed by hand is still accepted.
-  assert.equal((await send('POST', '/api/items', { sku: 'CT-150', name: 'Cable Tie 150mm (100 pack)', uom: 'BOX', category: 'Accessories' }, WH)).json().sku, 'CT-150')
-  const dup = await send('POST', '/api/items', { name: 'Another tie', uom: 'BOX', oldCode: 'ct-300-old' }, WH)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'CT-150', name: 'Cable Tie 150mm (100 pack)', uom: 'BOX', category: 'Accessories' }, WH)).json().sku, 'CT-150')
+  const dup = await send('POST', '/api/items', { brand: 'Generic', name: 'Another tie', uom: 'BOX', oldCode: 'ct-300-old' }, WH)
   assert.equal(dup.statusCode, 409); assert.match(dup.json().message, /already used by ITM-/)
   // Search finds it by the old code; one lookup box finds it by item code, barcode or old code.
   assert.equal((await get('/api/items?q=CT-300', WH)).json().rows[0].sku, a.json().sku)

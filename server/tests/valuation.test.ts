@@ -21,7 +21,7 @@ async function company(id: string) {
   await createCompany(owner, { id, name: `${id} Trading`, owner: { name: 'Owner', email: `owner@${id}.example`, password: PW },
     branches: [{ code: 'DXB', name: 'Dubai', city: 'Dubai', warehouses: [{ code: 'DXB-MAIN', name: 'Dubai main' }] }] })
   const c = await login(app, `owner@${id}.example`, PW)
-  const r = await send('POST', '/api/items', { sku: 'CBL-25', name: 'Cable 2.5mm', uom: 'PCS' }, c)
+  const r = await send('POST', '/api/items', { brand: 'Generic', sku: 'CBL-25', name: 'Cable 2.5mm', uom: 'PCS' }, c)
   assert.equal(r.statusCode, 200, r.body)
   return c
 }

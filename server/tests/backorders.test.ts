@@ -144,7 +144,7 @@ test('a cancelled purchase order frees the line to be sourced again', async () =
 })
 
 test('a salesperson sees back orders in their own branches, read only; service items are never back-ordered', async () => {
-  assert.equal((await send('POST', '/api/items', { sku: 'SVC-INSTALL', name: 'Installation', uom: 'PCS', kind: 'service', salePrice: '50' }, OWN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'SVC-INSTALL', name: 'Installation', uom: 'PCS', kind: 'service', salePrice: '50' }, OWN)).statusCode, 200)
   const E = await order(SAL, 'c1', 'WH-DXB-MAIN', [{ sku: 'LED-12', qty: 100 }, { sku: 'SVC-INSTALL', qty: 2 }])
   assert.equal(n(E.lines.find(l => l.sku === 'SVC-INSTALL')!.backOrdered), 0)
   const r = (await rows(SAL)).filter(x => x.soId === E.id)

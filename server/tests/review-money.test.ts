@@ -20,7 +20,7 @@ const fils = (v: string | number) => Math.round(Number(v) * 100)
 
 /** A new item with opening stock in Abu Dhabi at an awkward unit cost. */
 async function itemAt(sku: string, qty: string, unitCost: string) {
-  const it = await send('POST', '/api/items', { sku, name: `Money check ${sku}`, uom: 'PCS', stdCost: unitCost, salePrice: '20' }, OWN)
+  const it = await send('POST', '/api/items', { brand: 'Generic', sku, name: `Money check ${sku}`, uom: 'PCS', stdCost: unitCost, salePrice: '20' }, OWN)
   assert.equal(it.statusCode, 200, it.body)
   const o = await send('POST', '/api/adjustments', { wh: 'WH-AUH-MUS', reason: 'opening', lines: [{ sku, qty, unitCost }] }, OWN)
   assert.equal(o.statusCode, 200, o.body)

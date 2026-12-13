@@ -46,7 +46,7 @@ test('an order over the credit limit stays on credit hold with the credit_limit 
 
 test('a service item is kept as a service on edit; an item with stock cannot change kind', async () => {
   const o = await login(app, 'layla@marwacoast.example')
-  const mk = await send('POST', '/api/items', { sku: 'SVC-FIT', name: 'Fitting labour', uom: 'PCS', kind: 'service', salePrice: '80' }, o)
+  const mk = await send('POST', '/api/items', { brand: 'Generic', sku: 'SVC-FIT', name: 'Fitting labour', uom: 'PCS', kind: 'service', salePrice: '80' }, o)
   assert.equal(mk.statusCode, 200, mk.body)
   const cur = (await get('/api/items/SVC-FIT', o)).json()
   assert.equal(cur.kind, 'service')

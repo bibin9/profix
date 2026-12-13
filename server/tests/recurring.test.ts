@@ -31,7 +31,7 @@ test('the schedule: month ends stay sensible, weeks are seven days', () => {
 })
 
 test('setup: a service item to bill an AMC with', async () => {
-  await ok(send('POST', '/api/items', { sku: 'AMC-SVC', name: 'Annual maintenance service', uom: 'PCS', kind: 'service', salePrice: '1000' }, OWN))
+  await ok(send('POST', '/api/items', { brand: 'Generic', sku: 'AMC-SVC', name: 'Annual maintenance service', uom: 'PCS', kind: 'service', salePrice: '1000' }, OWN))
 })
 
 let rent = ''

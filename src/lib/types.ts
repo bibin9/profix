@@ -44,7 +44,12 @@ export interface Item {
   oldCode?: string
   /** Batches carry manufacturing and expiry dates (server mode; batch tracking must be on). */
   hasExpiry?: boolean
+  /** Item catalogue (server mode, BR-17 to BR-19): its node in the category tree and its attribute values. */
+  catId?: string; spec?: Record<string, string>
 }
+/** A node of the item category tree and an attribute a category asks for (server mode). */
+export interface CatNode { id: string; name: string; parentId: string | null; listCode: string | null; active: boolean; sort: number; version: number; path: string; depth: number; items: number; liveItems: number }
+export interface CatAttr { id: string; catId: string; name: string; unit: string; kind: 'text' | 'number' | 'list'; options: string[]; required: boolean; filterable: boolean; sort: number; active: boolean; version: number }
 export type AccountType = 'Asset' | 'Liability' | 'Equity' | 'Income' | 'Expense'
 export interface Account { code: string; name: string; type: AccountType; bank?: boolean; system?: boolean
   /** The account group it sits under (Tally style). Blank: a default group from its code and type. */
@@ -309,6 +314,8 @@ export interface Data {
   version: number; seededOn: string; company: CompanyProfile
   /** Server only. */
   lists?: { defs: ListDef[]; values: ListValue[] }; bankAccounts?: BankAccountRec[]
+  /** Item category tree and its attributes (server mode). */
+  catalogue?: { nodes: CatNode[]; attributes: CatAttr[]; canEdit: boolean }
   /** Server only: the general ledger as posted on the server; the finance screens are built from it. */
   serverJournal?: import('./accounting').JournalEntry[]
   branches: Branch[]; warehouses: Warehouse[]; items: Item[]; accounts: Account[]

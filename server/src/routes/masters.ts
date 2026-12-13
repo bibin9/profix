@@ -17,6 +17,7 @@ import { BatchInZ } from '../batchz.js'
 import { groupType } from './coa.js'
 import { openingRefTaken, openingTakenMsg } from './opening.js'
 import { nextLedgerCodeIn } from '../ledgercode.js'
+import { fileItem, nodeFor } from '../catalogue.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
 const dec = (field: string, dp: number, max = '999999999999') =>
@@ -128,6 +129,8 @@ const ItemIn = z.object({
   shelfLifeDays: z.number().int().min(0).max(36500).optional(), serialTracked: z.boolean().optional(), serialPrefix: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/, 'Serial prefix: letters, digits and dashes').optional(),
   buyUom: z.string().trim().toUpperCase().max(10).nullish(), sellUom: z.string().trim().toUpperCase().max(10).nullish(), bin: z.string().trim().max(30).optional(),
   color: z.string().trim().max(60).optional(), finish: z.string().trim().max(60).optional(), size: z.string().trim().max(60).optional(),
+  // item catalogue (BR-17 to BR-19): its place in the category tree and its attribute values; left out = unchanged
+  catId: z.string().trim().max(40).nullish(), spec: z.record(z.string().trim().min(1).max(40), z.string().trim().max(200)).optional(),
   ...ExtrasIn,
 })
 type ItemInT = z.infer<typeof ItemIn>
@@ -221,7 +224,8 @@ function checkItem(it: ItemInT) {
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
   i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version,
   i.brand, i.division, i.department, i.item_type AS "itemType", i.part_number AS "partNumber", i.description, i.shelf_life_days AS "shelfLifeDays", i.serial_tracked AS "serialTracked",
-  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs, i.paper`
+  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs, i.paper,
+  i.cat_id AS "catId", i.spec, i.has_variants AS "hasVariants", i.variant_of AS "variantOf"`
 
 async function readItem(tx: Tx, companyId: string, s: string) {
   const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
@@ -418,7 +422,8 @@ export async function masterRoutes(app: FastifyInstance) {
       `SELECT ${ITEM_COLS}, COALESCE((SELECT json_agg(json_build_object('uom', u.uom, 'factor', u.factor, 'barcode', u.barcode, 'price', u.price) ORDER BY u.factor)
                 FROM item_unit u WHERE u.company_id=i.company_id AND u.sku=i.sku), '[]') AS units, count(*) OVER() AS total FROM item i
         WHERE company_id=$1 AND ${activeSql(q.active)}
-          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR i.barcode = $2 OR i.old_code ILIKE '%'||$2||'%' OR i.part_number ILIKE '%'||$2||'%')
+          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR i.barcode = $2 OR i.old_code ILIKE '%'||$2||'%' OR i.part_number ILIKE '%'||$2||'%'
+               OR i.brand ILIKE '%'||$2||'%' OR i.spec::text ILIKE '%'||$2||'%')
           AND ($3::text IS NULL OR i.category = $3)
         ORDER BY i.sku LIMIT $4 OFFSET $5`, [p.companyId, q.q ?? null, q.category ?? null, q.limit, q.offset])
     return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => x) }
@@ -477,6 +482,8 @@ export async function masterRoutes(app: FastifyInstance) {
       }
       const it = { ...body, sku: code }
       checkItem(it)
+      // BR-15: a new item needs its brand, picked from the Brands list; a service is exempt (BRD decision D4 default)
+      if (it.kind !== 'service' && !it.brand?.trim()) throw badRequest('Choose the brand. Every new item except a service needs one.')
       await itemLists(tx, p.companyId, it)
       await oldCodeFree(tx, p.companyId, it.oldCode)
       await batchRules(tx, p.companyId, it)
@@ -487,6 +494,8 @@ export async function masterRoutes(app: FastifyInstance) {
       await itemAttrs(tx, p.companyId, it.sku, it)
       await itemDetails(tx, p.companyId, it.sku, it)
       await masterExtras(tx, p.companyId, 'item', ['sku', it.sku], 'item', it)
+      if (it.catId !== undefined || it.spec) await fileItem(tx, p.companyId, it.sku, it.catId ?? null, it.spec, { isNew: true })
+      else { const n = await nodeFor(tx, p.companyId, it.category, it.group); if (n) await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, n]) }
       for (const u of it.units)
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
       await writeBarcodes(tx, p.companyId, it)
@@ -561,6 +570,13 @@ export async function masterRoutes(app: FastifyInstance) {
       await itemAttrs(tx, p.companyId, s, it)
       await itemDetails(tx, p.companyId, s, it)
       await masterExtras(tx, p.companyId, 'item', ['sku', s], 'item', it, before)
+      const was = before as { catId?: string | null; spec?: Record<string, string> | null }
+      if (it.catId !== undefined || it.spec) await fileItem(tx, p.companyId, s, it.catId === undefined ? was.catId ?? null : it.catId, it.spec, { isNew: false, before: was })
+      else if ((before as { category: string }).category !== it.category || (before as { group: string }).group !== it.group) {
+        // a screen that still sends only the stock category and group moves the item to the matching node
+        const n = await nodeFor(tx, p.companyId, it.category, it.group)
+        await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, s, n])
+      }
       await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
       for (const u of it.units)
         await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null, u.price ?? null])

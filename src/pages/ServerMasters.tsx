@@ -1,3 +1,4 @@
+import { CategoryTree } from './ItemCategories'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -73,11 +74,17 @@ export function StockClassesServer() {
   const items = idx.data.items
   return (
     <div>
-      <PageHeader title="Stock Categories & Groups" subtitle={<span className="muted">Each item sits in a stock category (such as Lighting) and a stock group under it (such as Indoor Lighting). Reports, price lists and stock screens filter and total by them. Add them here or with "+ New" on the item; renaming keeps every item on it.</span>} />
-      <div className="ms-two">
-        <ListMaster list="item_category" title="Stock categories" counts={c => items.filter(i => i.category === c).length} />
-        <ListMaster list="item_group" title="Stock groups" counts={c => items.filter(i => i.group === c).length} />
-      </div>
+      {/* item catalogue (BR-17, BR-18): the nested category tree replaces the two fixed levels on the item form. The first two
+          levels still stand for the stock category and group that reports total by, kept below as they were. */}
+      <PageHeader title="Item Categories" subtitle={<span className="muted">Items are filed in a tree of categories, as deep as you need (Stationery › Pen › Ball Pen), and each category can ask for its own attributes. The first two levels are also the stock category and stock group that reports, price lists and stock screens filter and total by.</span>} />
+      <CategoryTree />
+      <details className="more-details" data-testid="cls-legacy">
+        <summary>Stock categories and groups, as reports show them</summary>
+        <div className="ms-two">
+          <ListMaster list="item_category" title="Stock categories" counts={c => items.filter(i => i.category === c).length} />
+          <ListMaster list="item_group" title="Stock groups" counts={c => items.filter(i => i.group === c).length} />
+        </div>
+      </details>
     </div>
   )
 }

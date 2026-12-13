@@ -61,7 +61,7 @@ export function Drawers() {
 function one(d: DrawerSpec, k: string) {
   switch (d.kind) {
     case 'item': return <ItemDrawer key={k} sku={d.sku} />
-    case 'item-new': return <ItemForm key={k} pick={d.pick} typed={d.typed} />
+    case 'item-new': return <ItemForm key={k} pick={d.pick} typed={d.typed} family={d.family} />
     case 'item-edit': return <ItemForm key={k} sku={d.sku} />
     case 'transfer': return <TransferView key={k} id={d.id} />
     case 'transfer-new': return <TransferNew key={k} preset={d.preset} />

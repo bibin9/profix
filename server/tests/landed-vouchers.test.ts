@@ -96,7 +96,7 @@ test('the voucher lists with its charges and spread; the charges bill shows on p
 })
 
 test('by quantity, on goods no longer held: their whole share goes to cost of goods sold, not stock', async () => {
-  assert.equal((await send('POST', '/api/items', { sku: 'LCV-T1', name: 'Landed cost test lamp', uom: 'PCS', stdCost: '10' }, OWN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'LCV-T1', name: 'Landed cost test lamp', uom: 'PCS', stdCost: '10' }, OWN)).statusCode, 200)
   const o = (await send('POST', '/api/purchase-orders', { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku: 'LCV-T1', qty: 10, unitPrice: '10' }] }, FIN)).json().id
   await send('POST', `/api/purchase-orders/${o}/confirm`, {}, FIN)
   const g = (await send('POST', `/api/purchase-orders/${o}/receive`, {}, WH)).json().receipt.id

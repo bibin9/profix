@@ -112,7 +112,7 @@ export interface Route { module: ModuleId; page?: string }
  *  The request opens as a side panel over that screen, filled in with its warehouse and items. */
 export interface RfqPreset { wh: string; lines: { sku: string; qty: number }[]; soId?: string; soNo?: string; from: 'so' | 'low-stock' }
 export type DrawerSpec = { keep?: boolean; typed?: string } & (
-  | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string } | { kind: 'item-edit'; sku: string }
+  | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string; /** item catalogue: open on Item with variants */ family?: boolean } | { kind: 'item-edit'; sku: string }
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
   | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }
   | { kind: 'so'; id: string } | { kind: 'so-new'; fromQuote?: string; customerId?: string; amend?: string } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }

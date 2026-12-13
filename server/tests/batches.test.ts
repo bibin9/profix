@@ -17,7 +17,7 @@ const send = (method: 'POST' | 'PUT', url: string, payload: object, cookie: stri
 type Row = Record<string, string>
 const day = (n: number) => new Date(Date.now() + 4 * 3600000 + n * 86400000).toISOString().slice(0, 10) // Dubai date, n days from today
 const batches = async (sku: string, wh: string) => ((await get(`/api/stock/batches?sku=${sku}&wh=${wh}`, OWN)).json() as Row[]).map(b => [b.batchNo, Number(b.onHand)])
-const SEAL = { name: 'Silicone Sealant 300ml', uom: 'PCS', category: 'Accessories', salePrice: '18', batchTracked: true, hasExpiry: true }
+const SEAL = { brand: 'Generic', name: 'Silicone Sealant 300ml', uom: 'PCS', category: 'Accessories', salePrice: '18', batchTracked: true, hasExpiry: true }
 let sku = ''
 
 test('batch tracking is off until an administrator turns it on; then an item can be tracked by batch with expiry', async () => {

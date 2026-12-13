@@ -22,7 +22,7 @@ async function company(id: string, fifo = false) {
     branches: [{ code: 'DXB', name: 'Dubai', city: 'Dubai', warehouses: [{ code: 'DXB-MAIN', name: 'Dubai main' }] }] })
   const c = await login(app, `owner@${id}.example`, PW)
   if (fifo) assert.equal((await send('PUT', '/api/company/valuation', { method: 'fifo' }, c)).statusCode, 200)
-  const r = await send('POST', '/api/items', { sku: 'CBL-25', name: 'Cable 2.5mm', uom: 'PCS', salePrice: '20' }, c)
+  const r = await send('POST', '/api/items', { brand: 'Generic', sku: 'CBL-25', name: 'Cable 2.5mm', uom: 'PCS', salePrice: '20' }, c)
   assert.equal(r.statusCode, 200, r.body)
   return c
 }

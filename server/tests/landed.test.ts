@@ -76,7 +76,7 @@ test('one bill: the supplier is owed the goods price; freight and customs are ow
 })
 
 test('a charge on goods partly sold already: the sold share goes to cost of sales, the rest raises the average cost; spread by quantity', async () => {
-  assert.equal((await send('POST', '/api/items', { sku: 'SOL-450', name: 'Solar Panel 450W', uom: 'PCS', salePrice: '600' }, OWN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'SOL-450', name: 'Solar Panel 450W', uom: 'PCS', salePrice: '600' }, OWN)).statusCode, 200)
   const p2 = (await send('POST', '/api/purchase-orders', { supplierId: 's4', wh: 'WH-DXB-MAIN', lines: [{ sku: 'SOL-450', qty: 10, unitPrice: '400' }] }, FIN)).json().id
   await send('POST', `/api/purchase-orders/${p2}/confirm`, {}, FIN)
   assert.equal((await send('POST', `/api/purchase-orders/${p2}/receive`, {}, OWN)).statusCode, 200)

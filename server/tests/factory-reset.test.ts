@@ -99,7 +99,7 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   // the company works again from empty: new customer, item, opening and an invoice, with numbering from 1
   const c = await post('/api/customers', { name: 'After Reset LLC', city: 'Dubai' }, o)
   assert.equal(c.statusCode, 200, c.body)
-  const it = await post('/api/items', { sku: 'NEW-1', name: 'New item after reset', uom: 'PCS', salePrice: '50', stdCost: '30', opening: [{ wh: 'WH-DXB-MAIN', qty: 10, unitCost: '30' }] }, o)
+  const it = await post('/api/items', { brand: 'Generic', sku: 'NEW-1', name: 'New item after reset', uom: 'PCS', salePrice: '50', stdCost: '30', opening: [{ wh: 'WH-DXB-MAIN', qty: 10, unitCost: '30' }] }, o)
   assert.equal(it.statusCode, 200, it.body)
   const inv2 = await post('/api/sales-invoices', { customerId: c.json().id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'NEW-1', qty: 3 }] }, o)
   assert.equal(inv2.statusCode, 200, inv2.body)

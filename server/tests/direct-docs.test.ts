@@ -20,7 +20,7 @@ let supp = '', billId = ''
 
 test('a purchase bill with items and no PO: the bill receives the stock at its cost; a service line is a cost; no store, no bill', async () => {
   supp = (await ok(get('/api/suppliers?active=all&limit=200', OWN))).rows.find((s: { vatTreatment: string; currency: string; active: boolean }) => s.vatTreatment === 'standard' && s.currency === 'AED' && s.active).id
-  const svc = await ok(send('POST', '/api/items', { sku: 'SVC-FREIGHT', name: 'Freight service', uom: 'PCS', kind: 'service' }, OWN))
+  const svc = await ok(send('POST', '/api/items', { brand: 'Generic', sku: 'SVC-FREIGHT', name: 'Freight service', uom: 'PCS', kind: 'service' }, OWN))
   assert.ok(svc)
   const before = await onHand('LED-12', 'WH-DXB-MAIN')
   const body = { supplierId: supp, supplierInvoiceNo: 'DIRECT-1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 10, unitPrice: '7.50' }, { sku: 'SVC-FREIGHT', qty: 1, unitPrice: '40' }] }
