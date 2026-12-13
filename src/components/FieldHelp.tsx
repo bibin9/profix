@@ -51,8 +51,16 @@ export function FieldHelp({ label, text, hkey }: { label: string; text: string; 
       onMouseDown={e => e.preventDefault()}
       onClick={e => { e.preventDefault(); e.stopPropagation(); if (open && tip?.pinned) hideFieldHelp(); else show(true) }}
     ><CircleHelp size={13} aria-hidden /></span>
-    {createPortal(<span id={id} className="sr-only">{t(text)}</span>, document.body)}
+    {createPortal(<span id={id}>{t(text)}</span>, descBox())}
   </>
+}
+
+/* One hidden box holds every field's description: a screen reader still reads hidden text named by
+   aria-describedby, and no description can show or be picked up as loose text on the page. */
+function descBox() {
+  let box = document.getElementById('field-help-descriptions')
+  if (!box) { box = document.createElement('div'); box.id = 'field-help-descriptions'; box.hidden = true; document.body.appendChild(box) }
+  return box
 }
 
 /** A field name written by hand (a <span className="field-label"> outside <Field>), with its help. */

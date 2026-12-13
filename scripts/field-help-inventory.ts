@@ -110,7 +110,7 @@ const md = [
   ...OTHER.map(o => `| ${o.file} | ${esc(o.label)} | ${o.status} | ${esc(o.reason)} |`),
   ...Object.entries(NOT_A_FIELD).map(([k, v]) => `| (source scan) | ${k} | Not a field | ${esc(v)} |`),
   `| Reports and lists | ${colLabels.size - colCovered} column names | Approved exception (proposed) | Read-only output columns, explained by the screen help (? next to the page title) and its "Words on this screen". The ${colCovered} that share a name with a field already show its help. |`,
-  '| Arabic screens | column headings | Known limit | A heading shown in Arabic is not matched to the English registry, so it has no help; fields keep theirs (their help is looked up by the English name). |',
+  '| Arabic screens | help text, column headings | Known limit | The descriptions are written in English; in Arabic the ? shows the English words until Arabic is added (the text goes through t(), so an Arabic entry is picked up with no code change). A heading shown in Arabic is not matched to the registry, so it has no help; fields keep theirs, as they are looked up by their English name. |',
   '',
   '## Every field, by screen',
   '',

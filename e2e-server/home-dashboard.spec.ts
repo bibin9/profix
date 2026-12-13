@@ -165,6 +165,8 @@ test('selecting a category filters the compatible widgets, says where it cannot,
 
 test('Customize home: hide, move, resize, change chart and colour with the keyboard, save to the server, cancel, restore default', async ({ page }) => {
   await signIn(page, 'arjun')
+  // the widgets draw after the figures load: read the layout once they are there, not before (an empty list matched nothing)
+  await expect(page.locator('[data-testid="home-widgets"] > section').first()).toBeVisible()
   const before = await page.locator('[data-testid="home-widgets"] > section').evaluateAll(es => es.map(e => e.getAttribute('data-testid')))
   await page.getByTestId('home-customize').click()
   await expect(page.getByTestId('home-customize-panel')).toBeVisible()
