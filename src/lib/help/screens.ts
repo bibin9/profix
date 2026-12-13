@@ -1004,6 +1004,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Add the items and quantities, describe the damage, and click Write off.', see: 'Stock is down and the P&L shows the loss.' },
     ] },
   ], terms: ['Damage write-off'] },
+  'finance:payables-ageing': report('What the company owes each supplier on a date, by days past the due date (not due, due today, 1–30, 31–60, 61–90, over 90), with the bills behind each figure.', { extra: [{ do: 'Choose the as-of date, supplier, branch, currency or age. Click a supplier to list its bills, click a bill to open it. Print, save as PDF or export CSV.' }] }),
+  'finance:payables-due': report('Supplier bills due today and overdue on a date, grouped by supplier with subtotals, ready to print or save as PDF for a payment run.', { extra: [{ do: 'Choose Due and overdue, Overdue only or All open, the date, supplier and branch. Print or PDF, or export CSV.' }] }),
+  'finance:purchase-register': report('Every supplier bill in a period with its order and goods receipt, gross, line and bill discounts, net, VAT, total and payment status. Purchase returns are shown negative.', { extra: [{ do: 'Choose the dates and any supplier, branch, currency, item, status or invoice number. Switch to Detail by line for each item, unit, quantity and rate.' }] }),
+  'procurement:grn-register': report('Every goods receipt in a period with the supplier delivery note, the orders it received, the warehouse, quantities, value, batches and how much is billed.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, item, billing state, GRN or batch number. Switch to Detail by line for each order line, unit and batch.' }] }),
   'finance:monthly-ageing': report('Open customer or supplier balances split by the month each invoice or bill was raised, with the overdue part.', { extra: [{ do: 'Switch between Receivables and Payables. Choose 3, 6 or 12 months.' }], terms: ['Monthly ageing'] }),
   'finance:amortization': { purpose: 'Spread costs paid in advance (rent, insurance, licences) over the months they cover.', steps: [
     { title: 'Set up and post', clicks: [

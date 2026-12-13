@@ -157,7 +157,7 @@ export async function supplierRatings(tx: Tx, companyId: string, asOf: string, s
        SELECT o.* FROM purchase_order o
         WHERE o.company_id=$1 AND o.status NOT IN ('draft','cancelled') AND o.doc_date >= $2::date - 365),
      grn AS (
-       SELECT g.po_id, min(g.doc_date) AS first_in, max(g.doc_date) AS last_in FROM goods_receipt g
+       SELECT g.po_id, min(g.doc_date) AS first_in, max(g.doc_date) AS last_in FROM goods_receipt_order g
         WHERE g.company_id=$1 GROUP BY g.po_id),
      -- When the order was complete (or still is not), against when it was promised.
      due AS (
@@ -252,7 +252,7 @@ export async function supplierOptions(tx: Tx, companyId: string, asOf: string, s
             avg(g.first_in - o.doc_date) AS lead
        FROM purchase_order o JOIN purchase_order_line l ON l.company_id=o.company_id AND l.po_id=o.id
        JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id
-       LEFT JOIN (SELECT po_id, min(doc_date) AS first_in FROM goods_receipt WHERE company_id=$1 GROUP BY po_id) g ON g.po_id=o.id
+       LEFT JOIN (SELECT po_id, min(doc_date) AS first_in FROM goods_receipt_order WHERE company_id=$1 GROUP BY po_id) g ON g.po_id=o.id
       WHERE o.company_id=$1 AND l.sku=$3 AND o.status NOT IN ('draft','cancelled') AND o.doc_date >= $2::date - 730
       GROUP BY o.supplier_id, s.name`, [companyId, asOf, sku])).rows
   if (!rows.length) return []

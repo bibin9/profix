@@ -1,12 +1,13 @@
 import { t as tx, tf, tStatus } from '../lib/i18n'
 import { printSalesOrder } from '../lib/salesPrint'
+import { printPurchaseOrder } from '../lib/purchasePrint'
 import { returnable } from '../lib/buying'
 import { ProfileLink } from '../components/ProfileLink'
 import { ApplyAdvancePanel } from './Advance'
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, type SInvDetail } from '../lib/server'
+import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, poForPrintOnServer, type SInvDetail } from '../lib/server'
 import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { lazy, Suspense, useEffect, useState } from 'react'
 // four charts (12 Dec): the item's stock by branch loads with the chart library only when its panel opens
@@ -428,8 +429,14 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
-  const [lines, setLines] = useState<EditLine[]>(amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.uom ? { uom: l.uom } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
-  const net = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0)
+  const [lines, setLines] = useState<EditLine[]>(amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.uom ? { uom: l.uom } : {}), ...(l.discPct ? { disc: l.discPct } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
+  // BR-42 (server): a discount % on each line, then a discount on the whole order spread over the lines by net; VAT on what is left
+  const [docDisc, setDocDisc] = useState<string>(amendPo?.docDiscount ? String(amendPo.docDiscount) : '')
+  const orderDisc = server ? Math.max(0, Number(docDisc) || 0) : 0
+  const gross = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0)
+  const lineDisc = server ? lines.reduce((s, l) => s + round2(l.qty * (l.amount ?? 0) * (l.disc ?? 0) / 100), 0) : 0
+  const net = gross - lineDisc - orderDisc
+  const sendLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom && !l.mix ? { uom: l.uom } : {}) }))
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
@@ -439,13 +446,13 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const save = () => {
     setConfirming(false)
     if (server && amendPo) {
-      void serverAct(() => amendPOOnServer(amendPo.id, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })), fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }),
+      void serverAct(() => amendPOOnServer(amendPo.id, { supplierId, wh, expected, lines: sendLines(), docDiscount: orderDisc, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }),
         r => r.approvalNeeded ? `Purchase order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : r.status === 'open' ? `Purchase order ${r.docNo} changed and issued again.` : `Purchase order ${r.docNo} changed. It is still a draft: confirm it to issue it.`)
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
     if (server) {
-      void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })), fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.waiting ? `Purchase order ${r.docNo} saved as draft. ${r.waiting}` : r.status === 'open' ? `Purchase order ${r.docNo} issued.` : `Purchase order ${r.docNo} saved and waiting for approval.`)
+      void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: sendLines(), docDiscount: orderDisc, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.waiting ? `Purchase order ${r.docNo} saved as draft. ${r.waiting}` : r.status === 'open' ? `Purchase order ${r.docNo} issued.` : `Purchase order ${r.docNo} saved and waiting for approval.`)
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
@@ -462,8 +469,9 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />
       </div>
-      <LineEditor side="buy" fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></div> }} />
-      <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
+      <LineEditor side="buy" withDisc={server} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></div> }} />
+      {server && <div className="form-grid" data-testid="po-discounts"><Field label="Discount on the whole order (AED)" hint="Spread over the lines by their net, after any line discount. VAT is on what is left."><input type="number" min={0} step={0.01} value={docDisc} placeholder="0.00" onChange={e => setDocDisc(e.target.value)} data-testid="po-doc-discount" /></Field></div>}
+      <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
       {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
         actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">Issue purchase order anyway</Btn></>}>
@@ -486,8 +494,13 @@ export function POView({ id }: { id: string }) {
   // a draft on the server with no approval request behind it (awarded quote, back order): confirm it or cancel it here
   const isDraft = server && !po.cancelled && po.status === 'Awaiting approval' && !po.approvalId
   const q = (sku: string, rem: number) => rec[sku] ?? rem
-  const net = po.lines.reduce((s, l) => s + l.qty * l.cost, 0)
+  // BR-42 (server): with discounts the order's own net is used; without, the figures are as before
+  const anyDisc = !!po.docDiscount || po.lines.some(l => (l.lineDiscount ?? 0) + (l.docShare ?? 0) > 0)
+  const net = anyDisc && po.amounts ? po.amounts.net : po.lines.reduce((s, l) => s + l.qty * l.cost, 0)
   const overdue = canReceive && po.expected < today()
+  // BR-40: other open orders of this supplier for the same store and currency, which can come in on one receipt with this one
+  const combinable = server && canReceive && !po.cancelled ? idx.data.pos.filter(x => x.id !== po.id && !x.cancelled && x.supplierId === po.supplierId && x.wh === po.wh && (x.status === 'Open' || x.status === 'Partially Received')
+    && (x.fx?.currency ?? '') === (po.fx?.currency ?? '') && x.lines.some(l => l.qty > l.received)) : []
   // goods received and not all sent back yet: only then can more go back
   const canReturn = returnable(idx.data, po.id).some(r => r.left > 0)
   // on the server each goods receipt is shown as posted, with its own number and date (UAT retest R02)
@@ -527,7 +540,7 @@ export function POView({ id }: { id: string }) {
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
       </>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · {tf('deliver to {wh}', { wh: idx.whs.get(po.wh)?.name ?? '' })} · {tf('ordered {date}', { date: fmtDate(po.date) })} · {tf('expected {date}', { date: fmtDate(po.expected) })}</>}
-      footer={canReceive || canReturn || isDraft ? <Actions>{server && !po.cancelled && (isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Change order</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => confirmPOOnServer(po.id), r => `Purchase order ${r.docNo} confirmed and issued. Receive the goods when they arrive.`)}>Confirm and issue order</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant={next === 'receive' ? 'primary' : undefined} icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { const more = extra.filter(l => l.sku && l.qty > 0); void serverAct(() => more.length
+      footer={canReceive || canReturn || isDraft || !po.cancelled ? <Actions>{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}{combinable.length > 0 && can('procurement', 'post') && <Btn icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive-multi" onClick={() => openDrawer({ kind: 'grn-multi', poId: po.id })}>{tf('Receive with {n} other order(s)', { n: combinable.length })}</Btn>}{server && !po.cancelled && (isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Change order</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => confirmPOOnServer(po.id), r => `Purchase order ${r.docNo} confirmed and issued. Receive the goods when they arrive.`)}>Confirm and issue order</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant={next === 'receive' ? 'primary' : undefined} icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { const more = extra.filter(l => l.sku && l.qty > 0); void serverAct(() => more.length
           ? goodsReceiptOnServer({ poId: po.id, orderLines: po.lines.map((l, i) => ({ lineNo: i + 1, qty: q(l.sku, l.qty - l.received), batch: lots[l.sku] })), extra: more.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) })
           : receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received)), po.lines.map(l => lots[l.sku])), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).${more.length ? ` ${more.length} item(s) not on the order came in on the same receipt; the order itself is unchanged.` : ''}`).then(r => { if (r) { setRec({}); setExtra([]) } }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
         {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
@@ -537,13 +550,15 @@ export function POView({ id }: { id: string }) {
       {po.approvalId && <ApprovalBox approvalId={po.approvalId} />}
       <Section title="Lines" className="doc-lines">
         <table className="dt dt-stack" data-testid="po-lines">
-          <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Remaining')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Line value')}</th>{canReceive && <th className="num">{tx('Receive now')}</th>}</tr></thead>
+          <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Remaining')}</th><th className="num">{tx('Unit cost')}</th>{anyDisc && <th className="num">{tx('Discount')}</th>}<th className="num">{tx('Line value')}</th>{canReceive && <th className="num">{tx('Receive now')}</th>}</tr></thead>
           <tbody>{po.lines.map(l => {
             const rem = l.qty - l.received
             return (
               <tr key={l.sku}>
                 <td className="line-item"><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span>{compoundHint(idx.items.get(l.sku), l.qty) && <div className="muted small">{l.uom || l.mix ? '' : `= ${compoundHint(idx.items.get(l.sku), l.qty)}`}{factorOf(idx.items.get(l.sku), idx.items.get(l.sku)?.buyUom) > 1 ? ` · ${fmtAED(l.cost * factorOf(idx.items.get(l.sku), idx.items.get(l.sku)?.buyUom))} per ${idx.items.get(l.sku)?.buyUom}` : ''}</div>}</td>
-                <td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtQty(l.received)}</td><td className="num"><b>{fmtQty(rem)}</b></td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td>
+                <td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtQty(l.received)}</td><td className="num"><b>{fmtQty(rem)}</b></td><td className="num">{fmtAED(l.cost)}{anyDisc && l.netUnit !== undefined && l.netUnit !== l.cost && <div className="muted small" data-testid={`po-net-unit-${l.sku}`}>{tf('net {amt}', { amt: fmtAED(l.netUnit) })}</div>}</td>
+                {anyDisc && <td className="num" data-testid={`po-disc-${l.sku}`}>{(l.lineDiscount ?? 0) + (l.docShare ?? 0) > 0 ? <>{l.discPct ? `${l.discPct}% · ` : ''}−{fmtAED((l.lineDiscount ?? 0) + (l.docShare ?? 0))}</> : '-'}</td>}
+                <td className="num">{fmtAED(anyDisc && l.net !== undefined ? l.net : l.qty * l.cost)}</td>
                 {canReceive && <td className="num">{rem > 0 ? <QtyInput it={idx.items.get(l.sku)} max={rem} value={q(l.sku, rem)} label={`Receive quantity for ${l.sku}`} testid={`po-receive-${l.sku}`} onChange={n => setRec(r => ({ ...r, [l.sku]: n }))} /> : <span className="muted">{tx('Done')}</span>}
                   {server && rem > 0 && idx.items.get(l.sku)?.batchTracked && <div className="po-lot" data-testid={`po-lot-${l.sku}`}>
                     <input value={lots[l.sku]?.batch ?? ''} placeholder="Batch no." aria-label={`Batch for ${l.sku}`} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...x[l.sku], batch: e.target.value } }))} data-testid={`po-batch-${l.sku}`} />
@@ -553,7 +568,7 @@ export function POView({ id }: { id: string }) {
               </tr>)
           })}</tbody>
         </table>
-        <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
+        <div className="totals">{anyDisc && <>{po.docDiscount ? <span data-testid="po-view-order-disc">{tx('Order discount')} −{fmtAED(po.docDiscount)}</span> : null}</>}<span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(anyDisc && po.amounts ? po.amounts.vat : net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(anyDisc && po.amounts ? po.amounts.total : net * (1 + VAT_RATE))}</b></div>
         {canReceive && <p className="muted small">{tx('Receive the full remaining quantity or enter less for a partial delivery.')}</p>}
       </Section>
       {server && canReceive && can('procurement', 'post') && <Section title="Also delivered: items not on the order">

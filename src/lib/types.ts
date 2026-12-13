@@ -135,9 +135,16 @@ export interface Transfer {
 }
 
 export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Received'
+/** BR-42 (server mode): a purchase line's discount: the percentage typed, the line's own discount, its share of the order
+ *  discount, and the cost one stock unit comes in at after both. Absent when the line has no discount. */
+export interface POLineDiscount { discPct?: number; lineDiscount?: number; docShare?: number; netUnit?: number; net?: number }
 export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
-  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number } & LineUnit)[]
+  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number } & LineUnit & POLineDiscount)[]
+  /** Server mode, BR-42: a discount on the whole order (spread over the lines by net), and the order's own net, VAT and total */
+  docDiscount?: number; amounts?: { net: number; vat: number; total: number }
+  /** Server mode: the supplier's quotation reference and the order's notes, for the printed order */
+  supplierRef?: string; notes?: string
   proc?: import('./process').ProcState
   receipts: PostingEvent[]; note: string; approvalId?: string; createdBy?: string
   /** Server mode: the order was cancelled. Nothing more is coming on it, so it is never counted as on order. */
@@ -257,7 +264,11 @@ export interface RFQ {
 /** A goods receipt as posted. Lines with poLineNo come from the order; the others (lineNo) are its own and billed from here. */
 export interface GoodsReceiptDoc {
   id: string; no: string; date: string; poId?: string; supplierId: string; wh: string; branchId: string; deliveryNote: string
-  lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: number; cost: number; value: number; toBill: number; billed: number }[]
+  lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: number; cost: number; value: number; toBill: number; billed: number
+    /** BR-40: the order this line came in on (a receipt can take several orders of one supplier); BR-38: the unit counted in */
+    poId?: string; poNo?: string; uom?: string; uomFactor?: number }[]
+  /** BR-40: every order received on this receipt (more than one when several orders came in one delivery) */
+  orders?: { id: string; docNo: string }[]
 }
 
 export interface PurchaseReturn {

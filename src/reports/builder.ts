@@ -417,6 +417,9 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Financial Statements', what: 'Trial balance, profit and loss, balance sheet, cash flow, cost centres and budget on one page, as tabs.', target: { page: ['finance', 'financial-statements'] } },
     { name: 'Customer Balances', what: 'What each customer owes, with credit limit and overdue.', target: { page: ['finance', 'balances'] } },
     { name: 'Monthly Ageing', what: 'Outstanding split by the month it was billed.', target: { page: ['finance', 'monthly-ageing'] } },
+    { name: 'Payables Ageing', what: 'What is owed to each supplier on a date, by days past due, with the bills behind it.', target: { page: ['finance', 'payables-ageing'] } },
+    { name: 'Payables Due', what: 'Supplier bills due today and overdue, by supplier with subtotals, to print.', target: { page: ['finance', 'payables-due'] } },
+    { name: 'Purchase Register with Discounts and Returns', what: 'Each bill with its order and receipt, gross, discounts, net, VAT and status; returns negative.', target: { page: ['finance', 'purchase-register'] } },
     { name: 'General Ledger', what: 'Every posting by account and voucher.', target: { page: ['finance', 'ledger'] } },
     { name: 'Trial Balance', what: 'Debit and credit balance of each account.', target: { page: ['finance', 'trial-balance'] } },
     { name: 'Profit and Loss Statement', what: 'Income less expenses for a period.', target: { page: ['finance', 'pnl'] } },
@@ -473,6 +476,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
   { area: 'Buying', module: 'procurement', reports: [
     { name: 'Supplier Last Rates', what: 'Last price each supplier charged for each item.', target: { page: ['procurement', 'last-rates'] } },
     { name: 'Supplier Scorecards', what: 'On-time, quality and price per supplier.', target: { page: ['procurement', 'scorecards'] } },
+    { name: 'Goods Receipt Register', what: 'Each goods receipt with its orders, warehouse, quantities, batches and what is billed.', target: { page: ['procurement', 'grn-register'] } },
     { name: 'Purchase Analytics', what: 'Purchases by month.', target: P('purchase-bills', ['month', 'net', 'total'], { groupBy: 'month', chart: 'line' }) },
     { name: 'Supplier-wise Purchases', what: 'Ordered value per supplier.', target: P('po-items', ['supplier', 'amount', 'pendingAmount'], { groupBy: 'supplier', chart: 'bar' }) },
     { name: 'Purchase Order Analysis', what: 'Ordered, received and pending per order line.', target: P('po-items', ['po', 'date', 'supplier', 'sku', 'qty', 'received', 'pending', 'amount', 'status']) },

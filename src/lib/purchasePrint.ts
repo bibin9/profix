@@ -1,0 +1,67 @@
+// BR-36: the purchase order as the supplier receives it, on the same A4 letterhead as the sales documents. Printed
+// through the browser's print dialog, where "Save as PDF" gives the PDF. Sending it by email waits for a mail provider (D7).
+import { STYLE, header, esc, aed, dmy, printHtml } from './printDoc'
+import { factorOf } from './units'
+import type { Data, PurchaseOrder } from './types'
+import type { SPOPrint } from './server'
+import { VAT_RATE } from './engine'
+
+interface PLine { sku: string; name: string; description: string; qty: number; uom: string; stockUom: string; factor: number; price: number; gross: number; discPct: number | null; discount: number; net: number; rate: number; vat: number }
+
+/** The lines and totals: from the server's own order when there is one (its tax codes, discounts and rounding), else from the screen's order. */
+function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; docDiscount: number; net: number; vat: number; total: number } {
+  const item = (sku: string) => d.items.find(i => i.sku === sku)
+  if (s) {
+    const lines = s.lines.map(l => {
+      const it = item(l.sku), qty = Number(l.qty), price = Number(l.unitPrice), factor = Number(l.uomFactor) || 1
+      return { sku: l.sku, name: l.name, description: l.description, qty, uom: l.uom ?? it?.uom ?? '', stockUom: it?.uom ?? '', factor, price, gross: Math.round(qty * price * 100) / 100,
+        discPct: l.discountPct ? Number(l.discountPct) : null, discount: Number(l.lineDiscount), net: Number(l.net), rate: Number(l.vatRate), vat: Number(l.vat) }
+    })
+    return { lines, docDiscount: Number(s.docDiscount ?? 0), net: Number(s.subtotal), vat: Number(s.vat), total: Number(s.total) }
+  }
+  const lines = po.lines.map(l => {
+    const it = item(l.sku), gross = Math.round(l.qty * l.cost * 100) / 100, net = l.net ?? gross
+    return { sku: l.sku, name: it?.name ?? '', description: '', qty: l.qty, uom: l.uom ?? it?.uom ?? '', stockUom: it?.uom ?? '', factor: factorOf(it, l.uom), price: l.cost, gross,
+      discPct: l.discPct ?? null, discount: l.lineDiscount ?? 0, net, rate: VAT_RATE, vat: Math.round(net * VAT_RATE * 100) / 100 }
+  })
+  const net = po.amounts?.net ?? lines.reduce((t, l) => t + l.net, 0), vat = po.amounts?.vat ?? lines.reduce((t, l) => t + l.vat, 0)
+  return { lines, docDiscount: po.docDiscount ?? 0, net, vat, total: po.amounts?.total ?? net + vat }
+}
+
+export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): string {
+  const c = d.company, sup = d.suppliers.find(x => x.id === po.supplierId), wh = d.warehouses.find(w => w.id === po.wh), br = d.branches.find(b => b.id === wh?.branchId)
+  const { lines, docDiscount, net, vat, total } = linesOf(d, po, s)
+  const anyDisc = lines.some(l => l.discount > 0) || docDiscount > 0
+  const gross = lines.reduce((t, l) => t + l.gross, 0), lineDisc = lines.reduce((t, l) => t + l.discount, 0)
+  const fx = po.fx, cur = 'AED'
+  const qtyCell = (l: PLine) => l.factor !== 1 && l.uom !== l.stockUom
+    ? `${esc(+(l.qty / l.factor).toFixed(4))} ${esc(l.uom)}<br><span class="m">${esc(l.qty)} ${esc(l.stockUom)} · ${esc(l.factor)} ${esc(l.stockUom)} per ${esc(l.uom)}</span>`
+    : `${esc(l.qty)} ${esc(l.uom)}`
+  const rows = lines.map((l, i) => `<tr data-line="${esc(l.sku)}"><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(l.name)}</span>${l.description && l.description !== l.name ? `<br><span class="m">${esc(l.description)}</span>` : ''}</td>
+    <td class="n">${qtyCell(l)}</td><td class="n">${aed(l.price)}${l.factor !== 1 && l.uom !== l.stockUom ? `<br><span class="m">${aed(l.price * l.factor)} per ${esc(l.uom)}</span>` : ''}</td>
+    ${anyDisc ? `<td class="n">${l.discount > 0 ? `${l.discPct ? `${esc(l.discPct)}%<br>` : ''}−${aed(l.discount)}` : ''}</td>` : ''}
+    <td class="n">${aed(l.net)}</td><td class="n">${Math.round(l.rate * 10000) / 100}%</td><td class="n">${aed(l.vat)}</td><td class="n">${aed(l.net + l.vat)}</td></tr>`).join('')
+  const terms = sup?.creditDays ? `${sup.creditDays} days from the supplier's invoice` : 'As agreed'
+  const meta: [string, string][] = [['Number', po.no], ['Date', dmy(po.date)], ['Delivery by', dmy(po.expected)], ...(po.supplierRef || s?.supplierRef ? [['Your quotation', s?.supplierRef || po.supplierRef || ''] as [string, string]] : []),
+    ['Payment terms', terms], ['Currency', fx ? `${fx.currency} (1 ${fx.currency} = AED ${fx.rate})` : cur]]
+  const notes = s?.notes || po.notes
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Purchase Order ${esc(po.no)}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body data-doc="purchase-order">
+  ${header(d, ['Purchase Order', 'أمر شراء'])}
+  <div class="grid"><div class="box"><h3>Supplier <span class="ar" dir="rtl">المورد</span></h3><b>${esc(sup?.name)}</b>${sup?.code ? ` <span class="m">(${esc(sup.code)})</span>` : ''}<br>${esc(sup?.contact)}${sup?.phone ? ` · ${esc(sup.phone)}` : ''}${sup?.email ? `<br>${esc(sup.email)}` : ''}
+    ${sup?.address ? `<br>${esc(sup.address)}` : ''}${sup?.city ? `<br>${esc(sup.city)}` : ''}${sup?.trn ? `<br>TRN ${esc(sup.trn)}` : ''}</div>
+  <div class="box"><h3>Order <span class="ar" dir="rtl">الطلب</span></h3><table>${meta.map(([k, v]) => `<tr><td class="m" style="border:0;padding:1px 0">${esc(k)}</td><td style="border:0;padding:1px 0"><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
+  <div class="box" style="margin-bottom:12px"><h3>Deliver to <span class="ar" dir="rtl">التسليم إلى</span></h3><b>${esc(wh?.name)}</b>${br ? ` · ${esc(br.name)}` : ''}<br>${esc(c.legalName)}${c.address ? `, ${esc(c.address)}` : ''}</div>
+  <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Unit price (${cur})</th>${anyDisc ? '<th class="n">Line discount</th>' : ''}<th class="n">Net</th><th class="n">VAT rate</th><th class="n">VAT</th><th class="n">Total (${cur})</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="end"><div></div><table class="tot">
+    ${anyDisc ? `<tr><td>Gross</td><td class="n">${cur} ${aed(gross)}</td></tr>${lineDisc > 0 ? `<tr><td>Line discounts</td><td class="n" data-print="line-discount">−${cur} ${aed(lineDisc)}</td></tr>` : ''}${docDiscount > 0 ? `<tr><td>Order discount</td><td class="n" data-print="order-discount">−${cur} ${aed(docDiscount)}</td></tr>` : ''}` : ''}
+    <tr><td>Total excluding VAT</td><td class="n">${cur} ${aed(net)}</td></tr><tr><td>VAT</td><td class="n">${cur} ${aed(vat)}</td></tr><tr><td>Total including VAT</td><td class="n" data-print="total">${cur} ${aed(total)}</td></tr></table></div>
+  ${fx ? `<div class="fxp" style="text-align:right;margin-top:4px">Total in ${esc(fx.currency)}: <b>${esc(fx.currency)} ${aed(Math.round(total / fx.rate * 100) / 100)}</b></div>` : ''}
+  <div class="note">Please quote ${esc(po.no)} on your delivery note and invoice. Deliver to ${esc(wh?.name)} by ${dmy(po.expected)}. Goods are received against this order; anything over the ordered quantity is not accepted.${notes ? `<br>${esc(notes)}` : ''}</div>
+  ${c.printNotes?.trim() ? `<div class="note" data-print="notes">${esc(c.printNotes.trim()).replace(/\n/g, '<br>')}</div>` : ''}
+  <div class="sig"><div>Prepared by</div><div>${c.signature && /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/.test(c.signature) ? `<img class="sig-img" src="${esc(c.signature)}" alt="" data-print="signature"><br>` : ''}Authorised signatory</div></div>
+  <div class="foot">${esc(c.docFooter)} · Prepared in PROfix</div>
+  </body></html>`
+}
+
+/** Print the order, or save it as PDF from the print dialog. */
+export const printPurchaseOrder = (d: Data, po: PurchaseOrder, s?: SPOPrint) => printHtml(purchaseOrderHtml(d, po, s), 'purchase-order')

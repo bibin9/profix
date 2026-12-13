@@ -442,7 +442,7 @@ export async function procurementRoutes(app: FastifyInstance) {
         `SELECT o.id, o.supplier_id, s.name, to_char(o.expected_date,'YYYY-MM-DD') AS expected, to_char(o.doc_date,'YYYY-MM-DD') AS date FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id
           WHERE o.company_id=$1 AND o.status NOT IN ('draft','cancelled') AND o.doc_date BETWEEN $2 AND $3 AND ($4::text[] IS NULL OR o.branch_id = ANY($4))`, [p.companyId, from, to, br])).rows
       const poIds = pos.map(o => o.id)
-      const recs = (await tx.query<{ po_id: string; date: string }>(`SELECT po_id, to_char(doc_date,'YYYY-MM-DD') AS date FROM goods_receipt WHERE company_id=$1 AND po_id = ANY($2)`, [p.companyId, poIds])).rows
+      const recs = (await tx.query<{ po_id: string; date: string }>(`SELECT po_id, to_char(doc_date,'YYYY-MM-DD') AS date FROM goods_receipt_order WHERE company_id=$1 AND po_id = ANY($2)`, [p.companyId, poIds])).rows
       const lines = (await tx.query<{ po_id: string; qty: string; received: string; price: string; cost: string }>(
         `SELECT l.po_id, l.qty, l.received_qty AS received, l.unit_price AS price, coalesce(nullif(c.avg_cost,0), nullif(i.std_cost,0), l.unit_price) AS cost
            FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN item_cost c ON c.company_id=l.company_id AND c.sku=l.sku

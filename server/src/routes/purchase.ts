@@ -30,6 +30,41 @@ const decIn = (field: string, dp: number, positive: boolean) => z.union([z.strin
 })
 const bySku = <T extends { sku: string }>(a: T, b: T) => a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0
 const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+/** A discount percentage on a purchase line: 0 to 100, up to 4 decimals (BR-42). */
+const pctIn = z.union([z.string(), z.number()]).transform((v, ctx) => {
+  try { return parseDec(v, 'Discount %', { min: 0, max: 100, dp: 4 }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+})
+
+/**
+ * The unit a purchase line was entered in and how many stock units one of it holds (BR-38). The factor always comes
+ * from the item master on the server, never from the screen; a unit the item is not kept in is refused.
+ * No unit, or the stock unit itself: factor 1.
+ */
+export async function lineUnitOf(tx: Tx, companyId: string, sku: string, uom: string | null | undefined): Promise<{ uom: string | null; factor: Decimal }> {
+  const u = uom?.trim().toUpperCase()
+  if (!u) return { uom: null, factor: D(1) }
+  const it = (await tx.query<{ uom: string }>('SELECT uom FROM item WHERE company_id=$1 AND sku=$2', [companyId, sku])).rows[0]
+  if (!it) throw notFound(`Item ${sku}`)
+  if (u === it.uom) return { uom: u, factor: D(1) }
+  const all = (await tx.query<{ uom: string; factor: string }>('SELECT uom, factor FROM item_unit WHERE company_id=$1 AND sku=$2 ORDER BY factor', [companyId, sku])).rows
+  const f = all.find(x => x.uom === u)
+  if (!f || !D(f.factor).gt(0)) throw badRequest(`${sku} has no conversion for ${u}. Use ${[it.uom, ...all.map(x => x.uom)].join(', ')}, or add ${u} to the item's units first.`)
+  return { uom: u, factor: D(f.factor) }
+}
+/** A line discount as an amount: the percentage of the line's gross (rounded half up to fils), or the amount given. Not both. */
+function lineDiscountOf(sku: string, qty: Decimal, unitPrice: Decimal, pct: Decimal | undefined, amount: Decimal | undefined) {
+  if (pct && amount && pct.gt(0) && amount.gt(0)) throw badRequest(`${sku}: give the discount as a percentage or as an amount, not both.`)
+  const gross = r2(qty.mul(unitPrice))
+  const d = pct && pct.gt(0) ? r2(gross.mul(pct).div(100)) : amount ?? D(0)
+  if (d.gt(gross)) throw badRequest(`${sku}: the discount is more than the line amount.`)
+  return d
+}
+/** calcDocument with the user's own words when a discount is too large (400, not a server fault). */
+function calcPurchase(lines: Parameters<typeof calcDocument>[0], docDiscount: Decimal) {
+  try { return calcDocument(lines, docDiscount) } catch (e) {
+    throw badRequest((e as Error).message === 'Document discount cannot exceed the total' ? 'The discount on the whole document is more than the lines add up to.' : `${(e as Error).message}.`)
+  }
+}
 
 /** A supplier to buy from. `settle`: an inactive supplier may still be paid what we owe. */
 async function supplier(tx: Tx, companyId: string, id: string, settle = false) {
@@ -57,25 +92,30 @@ async function purchaseTax(tx: Tx, companyId: string, vatTreatment: string, give
   return taxCode(tx, companyId, code)
 }
 
-interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string; returned: string }
-interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; createdBy?: string | null; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
+interface POLine { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; received: string; billed: string; toReceive: string; toBill: string; returned: string
+  /** BR-42: the line's own discount, its share of the document discount, the percentage typed (if any) and the cost one stock unit comes in at */
+  discountPct: string | null; lineDiscount: string; docDiscount: string; netUnit: string
+  /** BR-38: the unit the buyer chose and how many stock units one of it holds */
+  uom: string | null; uomFactor: string }
+interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; createdBy?: string | null; docDiscount?: string; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 
 async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.supplier_id AS "supplierId", s.name AS "supplierName", o.wh, w.name AS "whName",
-            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate", o.created_by AS "createdBy"
+            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate", o.created_by AS "createdBy", o.doc_discount AS "docDiscount"
        FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
   if (!r.rows[0]) return null
   const l = await tx.query<POLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
-            l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned
+            l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned,
+            l.discount_pct AS "discountPct", l.line_discount AS "lineDiscount", l.doc_discount AS "docDiscount", l.net_unit AS "netUnit", l.uom, l.uom_factor AS "uomFactor"
        FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no`, [companyId, id])
   // each goods receipt as it was posted (its own number, date, store and quantities), not one cumulative line (UAT retest R02)
   const g = await tx.query<{ id: string; docNo: string; date: string; wh: string; deliveryNote: string; sku: string; qty: string }>(
     `SELECT g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty
        FROM goods_receipt g JOIN goods_receipt_line gl ON gl.company_id=g.company_id AND gl.receipt_id=g.id
-      WHERE g.company_id=$1 AND g.po_id=$2 ORDER BY g.doc_date, g.doc_no, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, id])
+      WHERE g.company_id=$1 AND COALESCE(gl.po_id, g.po_id)=$2 ORDER BY g.doc_date, g.doc_no, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, id])
   const grns: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] = []
   for (const x of g.rows) {
     let d = grns.find(y => y.id === x.id)
@@ -92,17 +132,18 @@ async function readPOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
   if (!ids.length) return out
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.supplier_id AS "supplierId", s.name AS "supplierName", o.wh, w.name AS "whName",
-            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate", o.created_by AS "createdBy"
+            o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate", o.created_by AS "createdBy", o.doc_discount AS "docDiscount"
        FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id = ANY($2)`, [companyId, ids])
   const l = await tx.query<POLine & { poId: string }>(
     `SELECT l.po_id AS "poId", l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
-            l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned
+            l.net, l.vat, l.received_qty AS received, l.billed_qty AS billed, l.qty - l.received_qty AS "toReceive", l.received_qty - l.billed_qty - l.return_unbilled_qty AS "toBill", l.returned_qty AS returned,
+            l.discount_pct AS "discountPct", l.line_discount AS "lineDiscount", l.doc_discount AS "docDiscount", l.net_unit AS "netUnit", l.uom, l.uom_factor AS "uomFactor"
        FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id = ANY($2) ORDER BY l.po_id, l.line_no`, [companyId, ids])
   const g = await tx.query<{ poId: string; id: string; docNo: string; date: string; wh: string; deliveryNote: string; sku: string; qty: string }>(
-    `SELECT g.po_id AS "poId", g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty
+    `SELECT COALESCE(gl.po_id, g.po_id) AS "poId", g.id, g.doc_no AS "docNo", g.doc_date AS date, g.wh, g.delivery_note AS "deliveryNote", gl.sku, gl.qty
        FROM goods_receipt g JOIN goods_receipt_line gl ON gl.company_id=g.company_id AND gl.receipt_id=g.id
-      WHERE g.company_id=$1 AND g.po_id = ANY($2) ORDER BY g.po_id, g.doc_date, g.doc_no, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, ids])
+      WHERE g.company_id=$1 AND COALESCE(gl.po_id, g.po_id) = ANY($2) ORDER BY 1, g.doc_date, g.doc_no, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, ids])
   const lines = new Map<string, POLine[]>()
   for (const { poId, ...x } of l.rows) { const a = lines.get(poId) ?? []; a.push(x as POLine); lines.set(poId, a) }
   const grns = new Map<string, { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[]>()
@@ -116,13 +157,17 @@ async function readPOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
   return out
 }
 
-export interface GRNLine { lineNo: number | null; poLineNo: number | null; sku: string; name: string; description: string; qty: string; unitCost: string; value: string; taxCode: string | null; billed: string; toBill: string }
-export interface GRNDoc { id: string; docNo: string; date: string; poId: string | null; poNo: string | null; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; deliveryNote: string; lines: GRNLine[] }
+export interface GRNLine { lineNo: number | null; poLineNo: number | null; sku: string; name: string; description: string; qty: string; unitCost: string; value: string; taxCode: string | null; billed: string; toBill: string
+  /** the order this line was received on (BR-40: a receipt can combine orders) and the unit it was counted in (BR-38) */
+  poId: string | null; poNo: string | null; uom: string | null; uomFactor: string }
+export interface GRNDoc { id: string; docNo: string; date: string; poId: string | null; poNo: string | null; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; deliveryNote: string; lines: GRNLine[]
+  /** every order the receipt brought goods in for, first the one it was raised on */
+  orders: { id: string; docNo: string }[] }
 
 /** Goods receipts as posted, with what is still to bill on each line that is not on an order. */
 export async function readGRNs(tx: Tx, companyId: string, ids: string[]): Promise<GRNDoc[]> {
   if (!ids.length) return []
-  const h = (await tx.query<Omit<GRNDoc, 'lines'>>(
+  const h = (await tx.query<Omit<GRNDoc, 'lines' | 'orders'>>(
     `SELECT g.id, g.doc_no AS "docNo", g.doc_date AS date, g.po_id AS "poId", o.doc_no AS "poNo", g.supplier_id AS "supplierId", s.name AS "supplierName", g.wh, w.name AS "whName",
             COALESCE(g.branch_id, o.branch_id, w.branch_id) AS "branchId", g.delivery_note AS "deliveryNote"
        FROM goods_receipt g JOIN party s ON s.company_id=g.company_id AND s.id=g.supplier_id JOIN warehouse w ON w.company_id=g.company_id AND w.id=g.wh
@@ -131,11 +176,18 @@ export async function readGRNs(tx: Tx, companyId: string, ids: string[]): Promis
   const l = (await tx.query<GRNLine & { receiptId: string }>(
     `SELECT gl.receipt_id AS "receiptId", gl.line_no AS "lineNo", gl.po_line_no AS "poLineNo", gl.sku, i.name, gl.description, gl.qty, gl.unit_cost AS "unitCost", gl.value,
             COALESCE(gl.tax_code, ol.tax_code) AS "taxCode",
-            COALESCE(CASE WHEN gl.po_line_no IS NULL THEN (SELECT sum(b.qty) FROM goods_receipt_billed b WHERE b.company_id=gl.company_id AND b.receipt_id=gl.receipt_id AND b.line_no=gl.line_no) END, 0) AS billed
+            COALESCE(CASE WHEN gl.po_line_no IS NULL THEN (SELECT sum(b.qty) FROM goods_receipt_billed b WHERE b.company_id=gl.company_id AND b.receipt_id=gl.receipt_id AND b.line_no=gl.line_no) END, 0) AS billed,
+            CASE WHEN gl.po_line_no IS NOT NULL THEN COALESCE(gl.po_id, g.po_id) END AS "poId", lo.doc_no AS "poNo", gl.uom, gl.uom_factor AS "uomFactor"
        FROM goods_receipt_line gl JOIN goods_receipt g ON g.company_id=gl.company_id AND g.id=gl.receipt_id JOIN item i ON i.company_id=gl.company_id AND i.sku=gl.sku
-       LEFT JOIN purchase_order_line ol ON ol.company_id=gl.company_id AND ol.po_id=g.po_id AND ol.line_no=gl.po_line_no
-      WHERE gl.company_id=$1 AND gl.receipt_id = ANY($2) ORDER BY gl.receipt_id, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, ids])).rows
-  return h.map(g => ({ ...g, lines: l.filter(x => x.receiptId === g.id).map(({ receiptId: _r, ...x }) => ({ ...x, toBill: x.poLineNo === null ? D(x.qty).minus(x.billed).toFixed(4) : '0' })) }))
+       LEFT JOIN purchase_order_line ol ON ol.company_id=gl.company_id AND ol.po_id=COALESCE(gl.po_id, g.po_id) AND ol.line_no=gl.po_line_no
+       LEFT JOIN purchase_order lo ON lo.company_id=gl.company_id AND lo.id=ol.po_id
+      WHERE gl.company_id=$1 AND gl.receipt_id = ANY($2) ORDER BY gl.receipt_id, lo.doc_no NULLS LAST, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, ids])).rows
+  return h.map(g => {
+    const lines = l.filter(x => x.receiptId === g.id).map(({ receiptId: _r, ...x }) => ({ ...x, toBill: x.poLineNo === null ? D(x.qty).minus(x.billed).toFixed(4) : '0' }))
+    const orders: { id: string; docNo: string }[] = g.poId ? [{ id: g.poId, docNo: g.poNo ?? '' }] : []
+    for (const x of lines) if (x.poId && !orders.some(o => o.id === x.poId)) orders.push({ id: x.poId, docNo: x.poNo ?? '' })
+    return { ...g, lines, orders }
+  })
 }
 export const readGRN = async (tx: Tx, companyId: string, id: string) => (await readGRNs(tx, companyId, [id]))[0] ?? null
 
@@ -164,7 +216,11 @@ function poActions(p: Principal, o: PODoc) {
 
 const POIn = z.object({
   supplierId: z.string().min(1), wh: z.string().min(1), date: docDate, expectedDate: dateStr.nullish(), supplierRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''),
-  lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), description: z.string().max(300).default(''), qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false), taxCode: z.string().trim().toUpperCase().optional() })).min(1).max(500),
+  lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), description: z.string().max(300).default(''), qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false), taxCode: z.string().trim().toUpperCase().optional(),
+    // BR-42: a discount on the line, as a percentage or an amount (not both); BR-38: the unit the quantity was entered in
+    discountPct: pctIn.optional(), discount: decIn('Discount', 2, false).optional(), uom: z.string().trim().max(20).nullish() })).min(1).max(500),
+  // BR-42: a discount on the whole order, in the order's money, spread over the lines by their net
+  docDiscount: decIn('Order discount', 2, false).optional(),
   fx: FxIn,
 })
 
@@ -177,21 +233,28 @@ async function writePOLines(tx: Tx, p: Principal, id: string, b: z.infer<typeof 
     const it = await stockItem(tx, p.companyId, l.sku)
     checkQty(l.qty, it.decimals, l.sku)
     const itemTax = (await tx.query<{ tax_code: string }>('SELECT tax_code FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku])).rows[0]!.tax_code
-    prepared.push({ ...l, tax: await purchaseTax(tx, p.companyId, vatTreatment, l.taxCode, itemTax) })
+    const unit = await lineUnitOf(tx, p.companyId, l.sku, l.uom)
+    const discount = lineDiscountOf(l.sku, l.qty, l.unitPrice, l.discountPct, l.discount)
+    prepared.push({ ...l, unit, discount, tax: await purchaseTax(tx, p.companyId, vatTreatment, l.taxCode, itemTax) })
   }
-  const calc = calcDocument(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, vatRate: l.tax.rate })))
+  // D9: line discount first, then the order discount spread by the net of each line; VAT on what is left
+  const docDiscount = b.docDiscount ?? D(0)
+  const calc = calcPurchase(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })), docDiscount)
   let n = 0
   let payableVat = D(0)
   for (const [i, l] of prepared.entries()) {
     const c = calc.lines[i]!
+    if (c.taxable.isNeg()) throw badRequest(`${l.sku}: the discounts are more than the line amount.`)
     await tx.query(
-      `INSERT INTO purchase_order_line (company_id, po_id, line_no, sku, description, qty, unit_price, tax_code, vat_rate, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [p.companyId, id, ++n, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, l.tax.rate.toFixed(5), c.taxable.toFixed(2), c.vat.toFixed(2)])
+      `INSERT INTO purchase_order_line (company_id, po_id, line_no, sku, description, qty, unit_price, tax_code, vat_rate, net, vat, discount_pct, line_discount, doc_discount, uom, uom_factor)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [p.companyId, id, ++n, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, l.tax.rate.toFixed(5), c.taxable.toFixed(2), c.vat.toFixed(2),
+        l.discountPct && l.discountPct.gt(0) ? l.discountPct.toFixed(4) : null, c.lineDiscount.toFixed(2), c.docDiscountShare.toFixed(2), l.unit.uom, l.unit.factor.toFixed(6)])
     if (l.tax.kind !== 'reverse') payableVat = payableVat.plus(c.vat)
   }
   // Reverse-charge VAT is accounted for by us, not paid to the supplier, so it is not in the order total.
-  await tx.query('UPDATE purchase_order SET subtotal=$3, vat=$4, total=$5 WHERE company_id=$1 AND id=$2',
-    [p.companyId, id, calc.taxable.toFixed(2), payableVat.toFixed(2), calc.taxable.plus(payableVat).toFixed(2)])
+  await tx.query('UPDATE purchase_order SET subtotal=$3, vat=$4, total=$5, doc_discount=$6 WHERE company_id=$1 AND id=$2',
+    [p.companyId, id, calc.taxable.toFixed(2), payableVat.toFixed(2), calc.taxable.plus(payableVat).toFixed(2), docDiscount.toFixed(2)])
 }
 
 interface ChargeIn { supplierId: string; supplierInvoiceNo: string; chargeType: string; description: string; amount: Decimal; taxCode?: string; dueDate?: string }
@@ -518,9 +581,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
       for (const l of rows) {
         const it = await stockItem(tx, p.companyId, l.sku)
         checkQty(l.take, it.decimals, l.sku)
-        const r = await stockIn(tx, doc, { sku: l.sku, wh: o.wh, qty: l.take, unitCost: D(l.unitPrice), kind: 'receipt', newStock: true, batches: l.batches })
-        await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-          [p.companyId, rid, l.lineNo, l.sku, l.take.toFixed(4), D(l.unitPrice).toFixed(4), r.value.toFixed(2)])
+        // the goods come in at the order's net cost: after its line and order discounts (BR-42; the order price when none)
+        const r = await stockIn(tx, doc, { sku: l.sku, wh: o.wh, qty: l.take, unitCost: D(l.netUnit), kind: 'receipt', newStock: true, batches: l.batches })
+        await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value, po_id, uom, uom_factor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+          [p.companyId, rid, l.lineNo, l.sku, l.take.toFixed(4), D(l.netUnit).toFixed(4), r.value.toFixed(2), id, l.uom, D(l.uomFactor).toFixed(6)])
         await tx.query('UPDATE purchase_order_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
         total = total.plus(r.value)
       }
@@ -549,23 +613,38 @@ export async function purchaseRoutes(app: FastifyInstance) {
     requirePerm(p, 'procurement', 'post')
     const b = z.object({
       poId: z.string().optional(), supplierId: z.string().optional(), wh: z.string().optional(), date: docDate, deliveryNote: z.string().max(60).default(''),
+      // BR-40: several open orders of one supplier received together; each order line names its order with poId
+      poIds: z.array(z.string().min(1)).max(50).optional(),
       lines: z.array(z.object({
-        lineNo: z.number().int().positive().optional(), sku: z.string().trim().optional(), qty: decIn('Quantity', 4, true),
+        poId: z.string().optional(), lineNo: z.number().int().positive().optional(), sku: z.string().trim().optional(), qty: decIn('Quantity', 4, true),
         unitCost: decIn('Cost', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(), description: z.string().max(300).default(''),
-        batches: z.array(BatchInZ).max(200).optional(),
+        batches: z.array(BatchInZ).max(200).optional(), uom: z.string().trim().max(20).nullish(),
       })).min(1).max(500),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      let o: PODoc | null = null, st = ''
-      if (b.poId) {
-        const o0 = await readPO(tx, p.companyId, b.poId)
+      // every order named, on the body or on a line; the first one named is the receipt's own order
+      const named = [...new Set([...(b.poId ? [b.poId] : []), ...(b.poIds ?? []), ...b.lines.flatMap(l => l.poId ? [l.poId] : [])])]
+      const orders = new Map<string, PODoc>()
+      // locked in a fixed order, so two receipts taking the same orders at once wait for each other instead of deadlocking
+      for (const id of [...named].sort()) {
+        const o0 = await readPO(tx, p.companyId, id)
         if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Purchase order')
-        st = (await tx.query(`SELECT status FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, b.poId])).rows[0].status as string
-        if (st !== 'open' && st !== 'partly_received') throw conflict(st === 'draft' ? 'Confirm the order before receiving goods.' : `A ${st.replace('_', ' ')} order cannot receive goods.`)
-        o = (await readPO(tx, p.companyId, b.poId))!
+        const st = (await tx.query(`SELECT status FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
+        if (st !== 'open' && st !== 'partly_received') throw conflict(st === 'draft' ? `Confirm ${o0.docNo} before receiving goods.` : `${o0.docNo} is ${st.replace('_', ' ')} and cannot receive goods.`)
+        orders.set(id, (await readPO(tx, p.companyId, id))!)
+      }
+      const o: PODoc | null = named.length ? orders.get(named[0]!)! : null
+      // D8: orders go on one receipt only from the same supplier, into the same branch and warehouse, in the same currency
+      for (const x of orders.values()) {
+        if (!o || x.id === o.id) continue
+        if (x.supplierId !== o.supplierId) throw badRequest(`${x.docNo} is from ${x.supplierName}, not ${o.supplierName}. One receipt takes orders of one supplier.`)
+        if (x.branchId !== o.branchId) throw badRequest(`${x.docNo} is for another branch than ${o.docNo}. Receive it on its own receipt.`)
+        if (x.wh !== o.wh) throw badRequest(`${x.docNo} is to be delivered to ${x.whName}, ${o.docNo} to ${o.whName}. Receive them on separate receipts.`)
+        if ((x.currency ?? null) !== (o.currency ?? null)) throw badRequest(`${x.docNo} is in ${x.currency ?? 'the base currency'} and ${o.docNo} in ${o.currency ?? 'the base currency'}. Receive them on separate receipts.`)
       }
       const supplierId = o?.supplierId ?? b.supplierId
       if (!supplierId) throw badRequest('Choose the supplier the goods came from.')
+      if (o && b.supplierId && b.supplierId !== o.supplierId) throw badRequest(`${o.docNo} is from ${o.supplierName}.`)
       const s = await supplier(tx, p.companyId, supplierId)
       const whId = o?.wh ?? b.wh
       if (!whId) throw badRequest('Choose the store the goods arrive in.')
@@ -574,22 +653,26 @@ export async function purchaseRoutes(app: FastifyInstance) {
       requireBranch(p, branchId)
       // Process Setup: where a purchase order is mandatory, goods are received against an order
       if (!o) await proc.requirePrior(tx, p, 'purchase', 'purchase_order', branchId, 'raise the purchase order first and receive against it', () => ({ amount: b.lines.reduce((t, l) => t + l.qty.mul(l.unitCost ?? 0).toNumber(), 0) }))
-      else proc.requireWhole(await proc.ruleOf(tx, p, 'purchase', 'partialReceipt', { docType: 'purchase_order', id: o.id }), 'receipt',
-        o.lines.map(l => ({ sku: l.sku, left: l.toReceive, qty: b.lines.find(x => x.lineNo === l.lineNo)?.qty.toFixed(4) ?? null })))
-      const seen = new Set<number>()
-      type Row = { poLine?: POLine; sku: string; qty: Decimal; cost: Decimal; stock: boolean; taxCode: string | null; description: string; batches?: z.infer<typeof BatchInZ>[] }
+      else for (const x of orders.values()) proc.requireWhole(await proc.ruleOf(tx, p, 'purchase', 'partialReceipt', { docType: 'purchase_order', id: x.id }), 'receipt',
+        x.lines.map(l => ({ sku: l.sku, left: l.toReceive, qty: b.lines.find(y => y.lineNo === l.lineNo && (y.poId ?? o.id) === x.id)?.qty.toFixed(4) ?? null })))
+      const seen = new Set<string>()
+      type Row = { po?: PODoc; poLine?: POLine; sku: string; qty: Decimal; cost: Decimal; stock: boolean; taxCode: string | null; description: string; batches?: z.infer<typeof BatchInZ>[]; unit: { uom: string | null; factor: Decimal } }
       const rows: Row[] = []
       for (const l of b.lines) {
         if (l.lineNo) {
           if (!o) throw badRequest('Order lines need the order.')
-          if (seen.has(l.lineNo)) throw badRequest(`Line ${l.lineNo} is listed twice.`)
-          seen.add(l.lineNo)
-          const pl = o.lines.find(x => x.lineNo === l.lineNo)
-          if (!pl) throw badRequest(`Line ${l.lineNo} is not on this order.`)
-          if (l.qty.gt(pl.toReceive)) throw conflict(`${pl.sku}: only ${D(pl.toReceive).toFixed()} is still due on this order; you entered ${l.qty.toFixed()}.`)
+          const x = orders.get(l.poId ?? o.id)!
+          const key = `${x.id}:${l.lineNo}`
+          if (seen.has(key)) throw badRequest(`${x.docNo} line ${l.lineNo} is listed twice.`)
+          seen.add(key)
+          const pl = x.lines.find(y => y.lineNo === l.lineNo)
+          if (!pl) throw badRequest(`Line ${l.lineNo} is not on ${x.docNo}.`)
+          if (l.qty.gt(pl.toReceive)) throw conflict(`${pl.sku}: only ${D(pl.toReceive).toFixed()} is still due on ${x.docNo}; you entered ${l.qty.toFixed()}.`)
           const it = await stockItem(tx, p.companyId, pl.sku)
           checkQty(l.qty, it.decimals, pl.sku)
-          rows.push({ poLine: pl, sku: pl.sku, qty: l.qty, cost: D(pl.unitPrice), stock: true, taxCode: pl.taxCode, description: pl.description || pl.name, batches: l.batches })
+          // the unit counted in: the one given, else the order's own (BR-38)
+          const unit = l.uom ? await lineUnitOf(tx, p.companyId, pl.sku, l.uom) : { uom: pl.uom, factor: D(pl.uomFactor) }
+          rows.push({ po: x, poLine: pl, sku: pl.sku, qty: l.qty, cost: D(pl.netUnit), stock: true, taxCode: pl.taxCode, description: pl.description || pl.name, batches: l.batches, unit })
         } else {
           if (!l.sku) throw badRequest('Each line needs an order line or an item.')
           const it = (await tx.query<{ name: string; tax_code: string; kind: string; active: boolean; decimals: number; has_variants: boolean; std_cost: string }>(
@@ -600,7 +683,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           checkQty(l.qty, it.decimals, l.sku)
           if (l.unitCost === undefined) throw badRequest(`${l.sku}: enter the cost.`)
           const tax = await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode, it.tax_code || 'SR')
-          rows.push({ sku: l.sku, qty: l.qty, cost: l.unitCost, stock: it.kind === 'stock', taxCode: tax.code, description: l.description || it.name, batches: l.batches })
+          rows.push({ sku: l.sku, qty: l.qty, cost: l.unitCost, stock: it.kind === 'stock', taxCode: tax.code, description: l.description || it.name, batches: l.batches, unit: await lineUnitOf(tx, p.companyId, l.sku, l.uom) })
         }
       }
       const rid = randomUUID()
@@ -612,7 +695,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       for (const l of rows) {
         let value: Decimal
         if (l.stock) {
-          const r = await stockIn(tx, doc, { sku: l.sku, wh: whId, qty: l.qty, unitCost: l.cost, kind: 'receipt', newStock: true, batches: l.batches })
+          const r = await stockIn(tx, { ...doc, ...(l.po ? { sourceId: l.po.id } : {}) }, { sku: l.sku, wh: whId, qty: l.qty, unitCost: l.cost, kind: 'receipt', newStock: true, batches: l.batches })
           value = r.value
           stockTotal = stockTotal.plus(value)
         } else {
@@ -620,28 +703,64 @@ export async function purchaseRoutes(app: FastifyInstance) {
           costTotal = costTotal.plus(value)
         }
         if (l.poLine) {
-          await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-            [p.companyId, rid, l.poLine.lineNo, l.sku, l.qty.toFixed(4), l.cost.toFixed(4), value.toFixed(2)])
-          await tx.query('UPDATE purchase_order_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, o!.id, l.poLine.lineNo, l.qty.toFixed(4)])
+          await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value, po_id, uom, uom_factor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+            [p.companyId, rid, l.poLine.lineNo, l.sku, l.qty.toFixed(4), l.cost.toFixed(4), value.toFixed(2), l.po!.id, l.unit.uom, l.unit.factor.toFixed(6)])
+          await tx.query('UPDATE purchase_order_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, l.po!.id, l.poLine.lineNo, l.qty.toFixed(4)])
         } else {
           own += 1
-          await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, line_no, sku, qty, unit_cost, value, tax_code, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-            [p.companyId, rid, own, l.sku, l.qty.toFixed(4), l.cost.toFixed(4), value.toFixed(2), l.taxCode, l.description])
+          await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, line_no, sku, qty, unit_cost, value, tax_code, description, uom, uom_factor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+            [p.companyId, rid, own, l.sku, l.qty.toFixed(4), l.cost.toFixed(4), value.toFixed(2), l.taxCode, l.description, l.unit.uom, l.unit.factor.toFixed(6)])
         }
       }
-      if (o && rows.some(l => l.poLine)) {
-        const left = (await tx.query(`SELECT COALESCE(sum(qty - received_qty),0) AS left FROM purchase_order_line WHERE company_id=$1 AND po_id=$2`, [p.companyId, o.id])).rows[0].left
-        await tx.query(`UPDATE purchase_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, o.id, D(left).isZero() ? 'received' : 'partly_received'])
+      // each order's own status, from what it has now received
+      for (const x of orders.values()) {
+        if (!rows.some(l => l.po?.id === x.id)) continue
+        const left = (await tx.query(`SELECT COALESCE(sum(qty - received_qty),0) AS left FROM purchase_order_line WHERE company_id=$1 AND po_id=$2`, [p.companyId, x.id])).rows[0].left
+        await tx.query(`UPDATE purchase_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, x.id, D(left).isZero() ? 'received' : 'partly_received'])
       }
       const total = stockTotal.plus(costTotal)
       const iccs = await itemCostCentres(tx, p.companyId, rows.filter(l => !l.stock).map(l => l.sku))
+      const onOrders = [...orders.values()].filter(x => rows.some(l => l.po?.id === x.id)).map(x => x.docNo)
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'goods_receipt', sourceId: rid,
-        narration: `Goods received ${docNo}${o ? ` against ${o.docNo}` : ''} from ${s.name}`,
+        narration: `Goods received ${docNo}${onOrders.length ? ` against ${onOrders.join(', ')}` : o ? ` against ${o.docNo}` : ''} from ${s.name}`,
         lines: [{ purpose: 'inventory', debit: stockTotal },
           ...rows.filter(l => !l.stock).map((l): PostLine => ({ purpose: 'cogs', debit: r2(l.qty.mul(l.cost)), narration: l.description, ccDefault: iccs.get(l.sku) ?? null })),
           { purpose: 'grni', credit: total, partyId: s.id }] })
-      await audit(tx, p, 'post', 'goods_receipt', rid, null, { docNo, poId: o?.id ?? null, lines: rows.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), onOrder: !!l.poLine })) }, req.ip)
+      await audit(tx, p, 'post', 'goods_receipt', rid, null, { docNo, poId: o?.id ?? null, ...(orders.size > 1 ? { orders: onOrders } : {}), lines: rows.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), onOrder: !!l.poLine, ...(l.po && orders.size > 1 ? { po: l.po.docNo } : {}) })) }, req.ip)
       return { ...(await readGRN(tx, p.companyId, rid))!, journal: j?.docNo ?? null }
+    })
+  })
+
+  /**
+   * BR-40 / BR-63: the open order lines of one supplier that can go on one receipt together, oldest order first, with
+   * ordered, received and remaining quantities. Only orders the user's branches can receive; cancelled, closed, fully
+   * received and draft orders are left out. With ?poId= the orders that can be combined with that one (D8: the same
+   * supplier, branch, warehouse and currency).
+   */
+  app.get('/goods-receipts/open-lines', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'view')
+    const q = z.object({ supplierId: z.string().optional(), poId: z.string().optional(), wh: z.string().optional() }).parse(req.query)
+    return withCompany(db, p.companyId, async tx => {
+      let base: { supplier_id: string; wh: string; branch_id: string; currency: string | null } | undefined
+      if (q.poId) {
+        base = (await tx.query('SELECT supplier_id, wh, branch_id, currency FROM purchase_order WHERE company_id=$1 AND id=$2', [p.companyId, q.poId])).rows[0]
+        if (!base || !canBranch(p, base.branch_id)) throw notFound('Purchase order')
+      }
+      const sid = base?.supplier_id ?? q.supplierId
+      if (!sid) throw badRequest('Choose the supplier.')
+      const rows = (await tx.query<{ poId: string; docNo: string; date: string; expected: string | null; status: string; wh: string; whName: string; branchId: string; currency: string | null
+        lineNo: number; sku: string; name: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean }>(
+        `SELECT o.id AS "poId", o.doc_no AS "docNo", to_char(o.doc_date,'YYYY-MM-DD') AS date, to_char(o.expected_date,'YYYY-MM-DD') AS expected, o.status, o.wh, w.name AS "whName",
+                o.branch_id AS "branchId", o.currency, l.line_no AS "lineNo", l.sku, i.name, l.qty, l.received_qty AS received, l.qty - l.received_qty AS "toReceive",
+                l.uom, l.uom_factor AS "uomFactor", l.net_unit AS "netUnit", COALESCE(i.batch_tracked, false) AS "batchTracked", COALESCE(i.has_expiry, false) AS "hasExpiry"
+           FROM purchase_order o JOIN purchase_order_line l ON l.company_id=o.company_id AND l.po_id=o.id
+           JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
+          WHERE o.company_id=$1 AND o.supplier_id=$2 AND o.status IN ('open','partly_received') AND l.qty > l.received_qty
+            AND ($3::text IS NULL OR o.wh=$3) AND ($4::text IS NULL OR o.branch_id=$4) AND ($5::boolean IS FALSE OR o.currency IS NOT DISTINCT FROM $6)
+          ORDER BY o.doc_date, o.doc_no, l.line_no`,
+        [p.companyId, sid, base?.wh ?? q.wh ?? null, base?.branch_id ?? null, !!base, base?.currency ?? null])).rows
+      return rows.filter(r => canBranch(p, r.branchId))
     })
   })
 
@@ -690,7 +809,12 @@ export async function purchaseRoutes(app: FastifyInstance) {
         receiptId: z.string().optional(), receiptLineNo: z.number().int().positive().optional(), batches: z.array(BatchInZ).max(200).optional(), account: z.string().optional(), description: z.string().max(300).default(''),
         qty: decIn('Quantity', 4, true).default(D(1)), unitPrice: decIn('Unit price', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(),
         costCentre: z.string().trim().max(40).nullish(),
+        // BR-42: the supplier's actual discount on the line (a percentage or an amount). Left out on an order line: the
+        // order's own discount is carried over for the quantity billed, once. BR-38: the unit billed in.
+        discountPct: pctIn.optional(), discount: decIn('Discount', 2, false).optional(), uom: z.string().trim().max(20).nullish(),
       })).min(1).max(500),
+      // BR-42: a discount on the whole bill, as the supplier's invoice gives it, spread over the lines by their net
+      docDiscount: decIn('Bill discount', 2, false).optional(),
       // the cost centre for the whole bill (a line's own wins; else the item's, the supplier's, then the branch's)
       costCentre: z.string().trim().max(40).nullish(),
       // Landed cost: other suppliers' charges for these goods, each owed to its own supplier and added to item cost.
@@ -728,7 +852,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (!branchId) throw badRequest('Choose the branch this bill belongs to.')
       if (grnBranch && branchId !== grnBranch) throw badRequest('The goods receipts and the order on this bill are in different branches.')
       requireBranch(p, branchId)
-      const prepared: { poLine?: POLine; receipt?: { id: string; line: GRNLine; stock: boolean }; item?: { sku: string; stock: boolean; batches?: z.infer<typeof BatchInZ>[] }; account?: string; description: string; qty: Decimal; unitPrice: Decimal; tax: { code: string; rate: Decimal; kind: string } }[] = []
+      const prepared: { poLine?: POLine; receipt?: { id: string; line: GRNLine; stock: boolean }; item?: { sku: string; stock: boolean; batches?: z.infer<typeof BatchInZ>[] }; account?: string; description: string; qty: Decimal; unitPrice: Decimal; tax: { code: string; rate: Decimal; kind: string }
+        discount: Decimal; discountPct: Decimal | null; unit: { uom: string | null; factor: Decimal } }[] = []
+      /** the discount the bill line gives: the one typed, or nothing */
+      const given = (l: typeof b.lines[number], sku: string, unitPrice: Decimal) => lineDiscountOf(sku, l.qty, unitPrice, l.discountPct, l.discount)
+      const pctOf = (l: typeof b.lines[number]) => l.discountPct && l.discountPct.gt(0) ? l.discountPct : null
       const seen = new Set<number>()
       const seenRec = new Set<string>()
       for (const l of b.lines) {
@@ -741,8 +869,10 @@ export async function purchaseRoutes(app: FastifyInstance) {
           if (!gl) throw badRequest(`Line ${l.receiptLineNo ?? '?'} of ${g.docNo} is not a line to bill on its own. Bill order lines with the order.`)
           if (l.qty.gt(gl.toBill)) throw conflict(`${gl.sku}: only ${D(gl.toBill).toFixed()} on ${g.docNo} is still to bill; the bill says ${l.qty.toFixed()}.`)
           const kind = (await tx.query<{ kind: string }>('SELECT kind FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, gl.sku])).rows[0]!.kind
-          prepared.push({ receipt: { id: g.id, line: gl, stock: kind === 'stock' }, description: l.description || gl.description || gl.name, qty: l.qty, unitPrice: l.unitPrice ?? D(gl.unitCost),
-            tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? gl.taxCode ?? undefined, gl.taxCode ?? 'SR') })
+          const up = l.unitPrice ?? D(gl.unitCost)
+          prepared.push({ receipt: { id: g.id, line: gl, stock: kind === 'stock' }, description: l.description || gl.description || gl.name, qty: l.qty, unitPrice: up,
+            tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? gl.taxCode ?? undefined, gl.taxCode ?? 'SR'),
+            discount: given(l, gl.sku, up), discountPct: pctOf(l), unit: l.uom ? await lineUnitOf(tx, p.companyId, gl.sku, l.uom) : { uom: gl.uom, factor: D(gl.uomFactor) } })
         } else if (l.poLineNo) {
           if (!po) throw badRequest('Order lines need the order.')
           if (seen.has(l.poLineNo)) throw badRequest(`Order line ${l.poLineNo} is listed twice.`)
@@ -750,7 +880,21 @@ export async function purchaseRoutes(app: FastifyInstance) {
           const pl = po.lines.find(x => x.lineNo === l.poLineNo)
           if (!pl) throw badRequest(`Line ${l.poLineNo} is not on order ${po.docNo}.`)
           if (l.qty.gt(pl.toBill)) throw conflict(`${pl.sku}: only ${D(pl.toBill).toFixed()} has been received and not yet billed; the bill says ${l.qty.toFixed()}.`)
-          prepared.push({ poLine: pl, description: l.description || pl.name, qty: l.qty, unitPrice: l.unitPrice ?? D(pl.unitPrice), tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? pl.taxCode, pl.taxCode) })
+          const up = l.unitPrice ?? D(pl.unitPrice)
+          // BR-42, no double discount: unless the bill gives its own, the order's discounts (its line discount and its
+          // share of the order discount) come over for the quantity billed. At the order price that is exactly the
+          // gap between the gross and the net the goods were received at, so the bill clears GRNI with no difference.
+          // A discount typed on the whole bill replaces the order's own: then only the order's line discounts come over.
+          const ownDoc = b.docDiscount !== undefined
+          const ordered = D(pl.lineDiscount).plus(ownDoc ? 0 : pl.docDiscount)
+          let discount: Decimal
+          if (l.discountPct !== undefined || l.discount !== undefined) discount = given(l, pl.sku, up)
+          else if (ordered.isZero()) discount = D(0)
+          else if (up.eq(pl.unitPrice) && !ownDoc) discount = Decimal.max(0, r2(l.qty.mul(up)).minus(r2(l.qty.mul(pl.netUnit))))
+          else discount = r2(r2(l.qty.mul(up)).mul(ordered).div(r2(D(pl.qty).mul(pl.unitPrice))))
+          prepared.push({ poLine: pl, description: l.description || pl.name, qty: l.qty, unitPrice: up, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? pl.taxCode, pl.taxCode),
+            discount, discountPct: l.discountPct !== undefined || l.discount !== undefined ? pctOf(l) : pl.discountPct && D(pl.discountPct).gt(0) && D(pl.docDiscount).isZero() ? D(pl.discountPct) : null,
+            unit: l.uom ? await lineUnitOf(tx, p.companyId, pl.sku, l.uom) : { uom: pl.uom, factor: D(pl.uomFactor) } })
         } else if (l.sku) {
           // an item bought straight on the bill, with no PO
           const tc = (await tx.query<{ name: string; tax_code: string; kind: string; active: boolean; decimals: number; has_variants: boolean }>(
@@ -761,17 +905,20 @@ export async function purchaseRoutes(app: FastifyInstance) {
           const it = { name: tc.name, decimals: tc.decimals }
           if (tc.kind === 'stock') checkQty(l.qty, it.decimals, l.sku)
           if (l.unitPrice === undefined) throw badRequest(`${l.sku}: enter the price.`)
-          prepared.push({ item: { sku: l.sku, stock: tc.kind === 'stock', batches: l.batches }, description: l.description || it.name, qty: l.qty, unitPrice: l.unitPrice, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode, tc.tax_code || 'SR') })
+          prepared.push({ item: { sku: l.sku, stock: tc.kind === 'stock', batches: l.batches }, description: l.description || it.name, qty: l.qty, unitPrice: l.unitPrice, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode, tc.tax_code || 'SR'),
+            discount: given(l, l.sku, l.unitPrice), discountPct: pctOf(l), unit: await lineUnitOf(tx, p.companyId, l.sku, l.uom) })
         } else {
           if (!l.account) throw badRequest('Each line needs an order line, an item or an account.')
           const a = (await tx.query<{ type: string; active: boolean; purpose: string | null; bank: boolean }>('SELECT type, active, purpose, bank FROM account WHERE company_id=$1 AND code=$2', [p.companyId, l.account])).rows[0]
           if (!a || !a.active) throw badRequest(`Account ${l.account} does not exist.`)
           if (a.purpose || a.bank || !['Expense', 'Asset'].includes(a.type)) throw badRequest(`Account ${l.account} cannot be used on a bill. Choose an expense or asset account.`)
           if (!l.unitPrice) throw badRequest('Each expense line needs an amount.')
-          prepared.push({ account: l.account, description: l.description, qty: l.qty, unitPrice: l.unitPrice, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode, 'SR') })
+          prepared.push({ account: l.account, description: l.description, qty: l.qty, unitPrice: l.unitPrice, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode, 'SR'),
+            discount: given(l, l.account, l.unitPrice), discountPct: pctOf(l), unit: { uom: null, factor: D(1) } })
         }
       }
-      const calc = calcDocument(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, vatRate: l.tax.rate })))
+      const billDiscount = b.docDiscount ?? D(0)
+      const calc = calcPurchase(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })), billDiscount)
       const rcVat = prepared.reduce((sum, l, i) => l.tax.kind === 'reverse' ? sum.plus(calc.lines[i]!.vat) : sum, D(0))
       const payable = calc.taxable.plus(calc.vat).minus(rcVat)
       const id = randomUUID()
@@ -780,9 +927,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const terms = b.dueDate ? null : await partyTerms(tx, p.companyId, s.id, b.date)
       const due = b.dueDate ?? terms?.due ?? addDays(b.date, s.credit_days)
       try {
-        await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, po_id, branch_id, subtotal, vat, total, notes, posted_by, terms_id)
-                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-          [p.companyId, id, docNo, b.date, due, s.id, b.supplierInvoiceNo, po?.id ?? null, branchId, calc.taxable.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2), b.notes, p.userId, terms?.termsId ?? null])
+        await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, po_id, branch_id, subtotal, vat, total, notes, posted_by, terms_id, doc_discount)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+          [p.companyId, id, docNo, b.date, due, s.id, b.supplierInvoiceNo, po?.id ?? null, branchId, calc.taxable.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2), b.notes, p.userId, terms?.termsId ?? null, billDiscount.toFixed(2)])
         // a bill for a purchase order is in the order's currency; a bill without one in the currency chosen on it
         await tagFx(tx, 'purchase_bill', p.companyId, id, po ? [po.currency ?? null, po.fxRate ?? null] : await fxCols(tx, p.companyId, b.fx))
       } catch (e) {
@@ -800,9 +947,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const own = b.lines[i]!.costCentre || b.costCentre
         const sku = l.poLine?.sku ?? l.receipt?.line.sku ?? l.item?.sku
         const cc: Pick<PostLine, 'costCentre' | 'ccDefault'> = own ? { costCentre: ccs.get(own)! } : { ccDefault: sku ? iccs.get(sku) ?? null : null }
-        await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, po_line_no, sku, account, description, qty, unit_price, tax_code, net, vat, receipt_id, receipt_line_no) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        if (c.taxable.isNeg()) throw badRequest(`${sku ?? l.account}: the discounts are more than the line amount.`)
+        await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, po_line_no, sku, account, description, qty, unit_price, tax_code, net, vat, receipt_id, receipt_line_no,
+                          discount_pct, line_discount, doc_discount, uom, uom_factor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
           [p.companyId, id, i + 1, l.poLine?.lineNo ?? null, sku ?? null, l.account ?? null, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, c.taxable.toFixed(2), c.vat.toFixed(2),
-            l.receipt?.id ?? null, l.receipt?.line.lineNo ?? null])
+            l.receipt?.id ?? null, l.receipt?.line.lineNo ?? null, l.discountPct?.toFixed(4) ?? null, c.lineDiscount.toFixed(2), c.docDiscountShare.toFixed(2), l.unit.uom, l.unit.factor.toFixed(6)])
         if (l.receipt) await tx.query('INSERT INTO goods_receipt_billed (company_id, receipt_id, line_no, bill_id, bill_line_no, qty) VALUES ($1,$2,$3,$4,$5,$6)',
           [p.companyId, l.receipt.id, l.receipt.line.lineNo, id, i + 1, l.qty.toFixed(4)])
         if (l.item?.stock) {
@@ -825,7 +974,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
           if (diff.lt(0)) jl.push({ purpose: 'cogs', credit: diff.neg(), narration: l.description, ...cc })
         } else if (l.poLine || l.receipt) {
           // Clear GRNI at the value the goods were received at; the rest is a price difference.
-          const rl = l.poLine ? { sku: l.poLine.sku, unitCost: l.poLine.unitPrice } : { sku: l.receipt!.line.sku, unitCost: l.receipt!.line.unitCost }
+          // the order line's goods were received at its net cost (after discounts: BR-42), so GRNI clears at that
+          const rl = l.poLine ? { sku: l.poLine.sku, unitCost: l.poLine.netUnit } : { sku: l.receipt!.line.sku, unitCost: l.receipt!.line.unitCost }
           const received = r2(l.qty.mul(rl.unitCost))
           jl.push({ purpose: 'grni', debit: received, partyId: s.id })
           const diff = c.taxable.minus(received)
@@ -870,7 +1020,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
             items: prepared.flatMap((l, i) => l.poLine ? [{ lineNo: i + 1, sku: l.poLine.sku, qty: l.qty, net: calc.lines[i]!.taxable }] : []) })
         : null
       if (landed) await tx.query('UPDATE purchase_bill SET allocate_by=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.allocateBy])
-      return { id, docNo, dueDate: due, subtotal: calc.taxable.toFixed(2), vat: calc.vat.toFixed(2), reverseChargeVat: rcVat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null,
+      return { id, docNo, dueDate: due, gross: calc.gross.toFixed(2), discount: calc.discount.toFixed(2), subtotal: calc.taxable.toFixed(2), vat: calc.vat.toFixed(2), reverseChargeVat: rcVat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null,
         ...(landed ? { charges: landed.charges, landedCost: landed.lines } : {}) }
     })
   })
@@ -909,7 +1059,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (!bill || !canBranch(p, bill.branchId)) throw notFound('Bill')
       return (await tx.query(
         `SELECT l.line_no AS "lineNo", l.sku, i.name AS "itemName", l.account, a.name AS "accountName", l.charge_type AS "chargeType", l.description,
-                l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.net, l.vat, g.doc_no AS "receiptNo"
+                l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.net, l.vat, g.doc_no AS "receiptNo",
+                l.discount_pct AS "discountPct", l.line_discount AS "lineDiscount", l.doc_discount AS "docDiscount", l.uom, l.uom_factor AS "uomFactor"
            FROM purchase_bill_line l
            LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
            LEFT JOIN account a ON a.company_id=l.company_id AND a.code=l.account
@@ -974,6 +1125,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
       `SELECT g.id, g.doc_no AS "docNo", to_char(g.doc_date,'YYYY-MM-DD') AS date, g.po_id AS "poId", o.doc_no AS "poNo", g.supplier_id AS "supplierId", g.wh, o.branch_id AS "branchId"
          FROM goods_receipt g JOIN purchase_order o ON o.company_id=g.company_id AND o.id=g.po_id
         WHERE g.company_id=$1 AND NOT EXISTS (SELECT 1 FROM landed_voucher v WHERE v.company_id=g.company_id AND v.receipt_id=g.id)
+          -- a receipt that combines several orders (BR-40) takes its landed charges on the bill instead
+          AND NOT EXISTS (SELECT 1 FROM goods_receipt_line gl WHERE gl.company_id=g.company_id AND gl.receipt_id=g.id AND gl.po_id IS DISTINCT FROM g.po_id AND gl.po_line_no IS NOT NULL)
         ORDER BY g.doc_date DESC, g.doc_no DESC`, [p.companyId])).rows.filter((r: { branchId: string }) => canBranch(p, r.branchId))
   })
 
@@ -1000,6 +1153,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
            FROM goods_receipt g JOIN purchase_order o ON o.company_id=g.company_id AND o.id=g.po_id WHERE g.company_id=$1 AND g.id=$2`, [p.companyId, b.receiptId])).rows[0]
       if (!g || !canBranch(p, g.branchId)) throw notFound('Goods receipt')
       if ((await tx.query('SELECT 1 FROM landed_voucher WHERE company_id=$1 AND receipt_id=$2', [p.companyId, g.id])).rowCount) throw conflict(`${g.docNo} already has landed costs.`)
+      if ((await tx.query('SELECT 1 FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 AND po_line_no IS NOT NULL AND po_id IS DISTINCT FROM $3', [p.companyId, g.id, g.poId])).rowCount)
+        throw conflict(`${g.docNo} combines several purchase orders. Add the freight, customs or other charges on the supplier bill instead (Other suppliers' charges).`)
       const s = await supplier(tx, p.companyId, b.supplierId)
       const lines = (await tx.query<{ poLineNo: number; sku: string; qty: string; unitCost: string; value: string }>(
         `SELECT po_line_no AS "poLineNo", sku, qty, unit_cost AS "unitCost", value FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 ORDER BY po_line_no`, [p.companyId, g.id])).rows

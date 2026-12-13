@@ -171,7 +171,9 @@ interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?:
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSO { approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
   deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
-interface SPO { approval?: ApprovalView; actions?: string[]; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; createdBy?: string | null; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string }[]
+interface SPO { approval?: ApprovalView; actions?: string[]; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; createdBy?: string | null; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string
+    discountPct?: string | null; lineDiscount?: string; docDiscount?: string; netUnit?: string; net?: string; uom?: string | null; uomFactor?: string }[]
+  subtotal?: string; vat?: string; total?: string; docDiscount?: string; supplierRef?: string; notes?: string
   grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 interface SPdc { id: string; no: string; direction: 'in' | 'out'; partyId: string; chequeNo: string; bankName: string | null; chequeDate: string; receivedOn: string; amount: string; bankAccount: string; branchId: string; status: string
   depositedOn: string | null; clearedOn: string | null; bouncedOn: string | null; cancelledOn: string | null; reason: string | null; allocations: { docId: string; amount: string }[]; history: { date: string; status: string; by: string | null; note: string | null }[] }
@@ -213,6 +215,17 @@ export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p
   // BRD BR-02/03/10: a company is the default, so only an individual says so
   ...Object.fromEntries(PARTY_PROFILE_KEYS.filter(k => p[k] && !(k === 'partyType' && p[k] === 'company')).map(k => [k, p[k]])) })
 
+/** BR-38/BR-42 (server): a purchase order line's unit and discount, only when it has one, so an order without either maps as before. */
+function poLineExtra(l: NonNullable<SPO['lines']>[number]) {
+  const disc = n(l.lineDiscount ?? 0) + n(l.docDiscount ?? 0)
+  return { ...(l.uom && n(l.uomFactor ?? 1) !== 1 ? { uom: l.uom } : {}),
+    ...(disc > 0 ? { ...(n(l.discountPct ?? 0) > 0 ? { discPct: n(l.discountPct) } : {}), lineDiscount: n(l.lineDiscount ?? 0), docShare: n(l.docDiscount ?? 0), netUnit: n(l.netUnit ?? l.unitPrice), net: n(l.net ?? 0) } : {}) }
+}
+/** The order's own amounts and references (server), for its panel and its printed copy. */
+function poExtra(p: SPO) {
+  return { ...(p.subtotal !== undefined ? { amounts: { net: n(p.subtotal), vat: n(p.vat ?? 0), total: n(p.total ?? 0) } } : {}), ...(n(p.docDiscount ?? 0) > 0 ? { docDiscount: n(p.docDiscount) } : {}),
+    ...(p.supplierRef ? { supplierRef: p.supplierRef } : {}), ...(p.notes ? { notes: p.notes } : {}) }
+}
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
   const ls = p.lines ?? [], out: { id: string; no: string; date: string; lines: { sku: string; qty: number }[]; wh: string; billed?: boolean }[] = []
@@ -449,7 +462,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // an order the server calls invoiced may still have goods to go out (invoice raised with goods to follow): it is not
   // Delivered until every stock line has left the warehouse (UAT check 11 Dec: SO-00006 Delivered, INV-00005 not delivered)
   for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, d.invoices.some(i => i.soId === so.id && i.deliverLater))
-  d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received) })), receipts: poReceipts(p), note: '', ...fxOf(p),
+  d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received), ...poLineExtra(l) })), receipts: poReceipts(p), note: '', ...fxOf(p), ...poExtra(p),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}),
     ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
   d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}), ...(b.landedFor ? { landedFor: b.landedFor } : {}), ...(b.source ? { source: b.source } : {}), ...(b.receiptNo ? { receiptNo: b.receiptNo } : {}) }))
@@ -1080,17 +1093,21 @@ export const fxRateOnServer = (currency: string, date: string, rate: number) => 
 export const revalueOnServer = (date: string) => api<{ journal: string | null; reversal: string | null; amount: string; documents: number }>('POST', '/fx/revalue', { date })
 
 /* ---------------- buying ---------------- */
-export async function purchaseOrderOnServer(p: { supplierId: string; wh: string; date: string; expected: string; lines: { sku: string; qty: number; cost: number }[]; fx?: DFx }) {
-  const po = await withFields(x => api<{ id: string; docNo: string }>('POST', '/purchase-orders', { supplierId: p.supplierId, wh: p.wh, date: p.date, expectedDate: p.expected, lines: p.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.cost) })), ...fxBody(p.fx), ...x }))
+/** BR-38/BR-42: a purchase line as sent: its discount % (if any) and the unit it was entered in (if not the stock unit). */
+export interface POLineIn { sku: string; qty: number; cost: number; disc?: number; uom?: string }
+const poLineBody = (l: POLineIn) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.cost), ...(l.disc && l.disc > 0 ? { discountPct: String(l.disc) } : {}), ...(l.uom ? { uom: l.uom } : {}) })
+const poDiscBody = (d?: number) => d && d > 0 ? { docDiscount: dec(d, 2) } : {}
+export async function purchaseOrderOnServer(p: { supplierId: string; wh: string; date: string; expected: string; lines: POLineIn[]; fx?: DFx; docDiscount?: number }) {
+  const po = await withFields(x => api<{ id: string; docNo: string }>('POST', '/purchase-orders', { supplierId: p.supplierId, wh: p.wh, date: p.date, expectedDate: p.expected, lines: p.lines.map(poLineBody), ...poDiscBody(p.docDiscount), ...fxBody(p.fx), ...x }))
   const g = await orApproval('purchase_order', po.id, () => api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${po.id}/confirm`, {}))
   if (g.waiting !== undefined) return { id: po.id, docNo: po.docNo, status: 'draft', waiting: g.waiting as string | undefined }
   return { ...g.done, waiting: undefined as string | undefined }
 }
 /** Change a purchase order (10 Dec): a draft is edited and stays a draft; an issued order with nothing received yet is
  *  changed and issued again. Lines changed, added or removed. */
-export async function amendPOOnServer(id: string, p: { supplierId: string; wh: string; expected: string; lines: { sku: string; qty: number; cost: number }[]; fx?: DFx }) {
+export async function amendPOOnServer(id: string, p: { supplierId: string; wh: string; expected: string; lines: POLineIn[]; fx?: DFx; docDiscount?: number }) {
   const cur = await api<{ version: number; status: string; date: string; supplierRef: string; notes: string }>('GET', `/purchase-orders/${id}`)
-  const body = { supplierId: p.supplierId, wh: p.wh, date: String(cur.date).slice(0, 10), expectedDate: p.expected, supplierRef: cur.supplierRef ?? '', notes: cur.notes ?? '', lines: p.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.cost) })), ...fxBody(p.fx), version: cur.version }
+  const body = { supplierId: p.supplierId, wh: p.wh, date: String(cur.date).slice(0, 10), expectedDate: p.expected, supplierRef: cur.supplierRef ?? '', notes: cur.notes ?? '', lines: p.lines.map(poLineBody), ...poDiscBody(p.docDiscount), ...fxBody(p.fx), version: cur.version }
   return withFields(x => api<{ id: string; docNo: string; status: string; approvalNeeded?: string }>(cur.status === 'draft' ? 'PUT' : 'POST', cur.status === 'draft' ? `/purchase-orders/${id}` : `/purchase-orders/${id}/amend`, { ...body, ...x }))
 }
 /** A draft purchase order (raised by a supplier-quote award or a back order) is confirmed, which issues it to the
@@ -1104,7 +1121,7 @@ export async function receivePOOnServer(poId: string, date: string, qtys: number
   return api<{ docNo: string }>('POST', `/purchase-orders/${poId}/receive`, { date, lines })
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
-export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'
+export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'; docDiscount?: number
   /** 10 Dec: the order's lines as changed on the bill (part quantities, another price, lines left out), and items not on the order, received into wh. */
   edit?: { lines: { poLineNo: number; qty: number; price: number }[]; extra: { sku: string; qty: number; price: number }[]; wh?: string } }) {
   const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
@@ -1115,7 +1132,7 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
   const charges = (p.charges ?? []).filter(c => c.supplierId && Number(c.amount) > 0).map(c => ({ supplierId: c.supplierId, supplierInvoiceNo: c.supplierRef.trim(), chargeType: c.chargeType,
     amount: dec(Number(c.amount), 2), ...(c.taxCode ? { taxCode: c.taxCode } : {}), ...(c.description?.trim() ? { description: c.description.trim() } : {}) }))
   return api<{ id: string; docNo: string; charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }>('POST', '/purchase-bills',
-    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
+    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...(p.docDiscount && p.docDiscount > 0 ? { docDiscount: dec(p.docDiscount, 2) } : {}), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
 }
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
@@ -1140,9 +1157,23 @@ const mapPReturn = (r: SPReturn): PurchaseReturn => ({ id: r.id, no: r.docNo, da
   ...(r.billId ? { billId: r.billId } : {}), applied: n(r.applied), mode: n(r.applied) > 0 || r.billId ? 'debit-note' : 'before-bill' })
 /* ---------------- start at any stage (9 Dec) ---------------- */
 export interface SGrn { id: string; docNo: string; date: string; poId: string | null; poNo: string | null; supplierId: string; wh: string; branchId: string; deliveryNote: string
-  lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: string; unitCost: string; value: string; taxCode: string | null; billed: string; toBill: string }[] }
+  lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: string; unitCost: string; value: string; taxCode: string | null; billed: string; toBill: string; poId?: string | null; poNo?: string | null; uom?: string | null; uomFactor?: string }[]
+  orders?: { id: string; docNo: string }[] }
 const mapGrn = (g: SGrn): GoodsReceiptDoc => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), ...(g.poId ? { poId: g.poId } : {}), supplierId: g.supplierId, wh: g.wh, branchId: g.branchId, deliveryNote: g.deliveryNote,
-  lines: g.lines.map(l => ({ lineNo: l.lineNo, poLineNo: l.poLineNo, sku: l.sku, description: l.description, qty: n(l.qty), cost: n(l.unitCost), value: n(l.value), toBill: n(l.toBill), billed: n(l.billed) })) })
+  lines: g.lines.map(l => ({ lineNo: l.lineNo, poLineNo: l.poLineNo, sku: l.sku, description: l.description, qty: n(l.qty), cost: n(l.unitCost), value: n(l.value), toBill: n(l.toBill), billed: n(l.billed),
+    ...(l.poId ? { poId: l.poId } : {}), ...(l.poNo ? { poNo: l.poNo } : {}), ...(l.uom && n(l.uomFactor ?? 1) !== 1 ? { uom: l.uom, uomFactor: n(l.uomFactor) } : {}) })),
+  ...(g.orders && g.orders.length > 1 ? { orders: g.orders } : {}) })
+/** BR-40: the open lines of a supplier's orders that can come in on one receipt (with ?poId, those that can go with that order). */
+export interface SOpenPOLine { poId: string; docNo: string; date: string; expected: string | null; status: string; wh: string; whName: string; branchId: string; currency: string | null
+  lineNo: number; sku: string; name: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean }
+export const openPOLinesOnServer = (q: { supplierId?: string; poId?: string }) =>
+  api<SOpenPOLine[]>('GET', `/goods-receipts/open-lines?${q.poId ? `poId=${encodeURIComponent(q.poId)}` : `supplierId=${encodeURIComponent(q.supplierId ?? '')}`}`)
+/** BR-40: one goods receipt for several open orders of one supplier (same branch, store and currency): each line names its order. */
+export const multiReceiptOnServer = (b: { deliveryNote: string; lines: { poId: string; lineNo: number; qty: number; batch?: { batch: string; mfg?: string; expiry?: string } }[] }) => {
+  const lines = b.lines.filter(l => l.qty > 0)
+  return api<SGrn & { journal: string | null }>('POST', '/goods-receipts', { poIds: [...new Set(lines.map(l => l.poId))], deliveryNote: b.deliveryNote,
+    lines: lines.map(l => ({ poId: l.poId, lineNo: l.lineNo, qty: dec(l.qty), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })) })
+}
 /** A goods receipt without an order (supplier, store, items at their cost), or on an order with items it did not have. */
 export const goodsReceiptOnServer = (b: { poId?: string; supplierId?: string; wh?: string; deliveryNote?: string; orderLines?: { lineNo: number; qty: number; batch?: { batch: string; mfg?: string; expiry?: string } }[]; extra: { sku: string; qty: number; cost: number }[] }) =>
   api<SGrn & { journal: string | null }>('POST', '/goods-receipts', { ...(b.poId ? { poId: b.poId } : { supplierId: b.supplierId, wh: b.wh }), deliveryNote: b.deliveryNote ?? '',
@@ -1620,3 +1651,34 @@ export async function tallyVouchersOnServer(from: string, to: string) {
   return { xml: await r.text(), name, count: Number(r.headers.get('x-vouchers') ?? 0), notReady: Number(r.headers.get('x-not-ready') ?? 0) }
 }
 export const renewDocOnServer = (id: string, b: { doc: 'Visa' | 'Emirates ID' | 'Passport'; expiry: string; number?: string }) => api<{ name: string; doc: string; expiry: string }>('POST', `/employees/${id}/renew`, b)
+
+/* ---------------- procurement and payables reports (BRD v1.2: BR-43 to BR-46) ---------------- */
+export type ApBucketId = 'not_due' | 'due_today' | 'd1_30' | 'd31_60' | 'd61_90' | 'over90'
+export interface SPayDoc { id: string; docNo: string; supplierInvoiceNo: string; date: string; dueDate: string; supplierId: string; supplierName: string; supplierCode: string; branchId: string; branchName: string
+  currency: string | null; fxRate: string | null; total: string; poNo: string | null; original: string; settled: string; outstanding: string; days: number; bucket: ApBucketId; status: 'not_due' | 'due_today' | 'overdue'
+  originalFx?: string; outstandingFx?: string; settlements: { date: string; kind: string; docNo: string; amount: string }[] }
+export interface SPayables { asOf: string; buckets: { id: ApBucketId; label: string }[]; docs: SPayDoc[]
+  suppliers: ({ supplierId: string; name: string; code: string; currencies: string[]; total: string; docs: number; oldestDays: number } & Record<ApBucketId, string>)[]
+  totals: { total: string } & Record<ApBucketId, string>; byCurrency: { currency: string; amount: string; base: string }[]; advances: { supplierId: string; name: string; amount: string }[]; advanceTotal: string
+  control: { documents: string; ledger: string; difference: string } | null; notes: string[] }
+export const payablesReportOnServer = (q: { asOf: string; supplierId?: string; branchId?: string; currency?: string; bucket?: string }) =>
+  api<SPayables>('GET', `/reports/payables?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString()}`)
+export interface SRegRow { kind: 'bill' | 'return'; id: string; docNo: string; date: string; dueDate: string; supplierRef: string; supplierId: string; supplierName: string; supplierTrn: string | null; branchId: string; branchName: string
+  currency: string | null; poNo: string | null; receiptNos: string[]; gross: string; lineDiscount: string; docDiscount: string; net: string; vat: string; total: string; outstanding: string; status: string; posting: string; reason?: string }
+export interface SRegLine { billId: string; docNo: string; date: string; supplierName: string; lineNo: number; sku: string | null; itemName: string | null; category: string | null; account: string | null; accountName: string | null; chargeType: string | null
+  description: string; qty: string; uom: string | null; uomFactor: string; stockUom: string | null; unitPrice: string; gross: string; discountPct: string | null; lineDiscount: string; docDiscount: string; net: string; vat: string; taxCode: string; receiptNo: string | null; poNo: string | null }
+export interface SPurchaseRegister { from: string; to: string; rows: SRegRow[]; lines: SRegLine[]; totals: Record<'gross' | 'lineDiscount' | 'docDiscount' | 'net' | 'vat' | 'total' | 'outstanding', string>; control: { bills: string; postedAp: string; difference: string } }
+export const purchaseRegisterOnServer = (q: Record<string, string | undefined>) =>
+  api<SPurchaseRegister>('GET', `/reports/purchase-register?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString()}`)
+export interface SGrnRegRow { id: string; docNo: string; date: string; supplierId: string; supplierName: string; deliveryNote: string; wh: string; whName: string; branchId: string; branchName: string; postedBy: string | null
+  orders: { id: string; docNo: string }[]; lines: number; qty: string; value: string; billedQty: string; unbilledQty: string; unbilledValue: string; billing: 'unbilled' | 'partly_billed' | 'billed'; multiOrder: boolean; returnedOnOrders: string; posting: string }
+export interface SGrnRegLine { receiptId: string; docNo: string; date: string; poId: string | null; poNo: string | null; poLineNo: number | null; lineNo: number | null; sku: string; name: string; stockUom: string; uom: string; uomFactor: string; uomQty: string
+  qty: string; unitCost: string; value: string; billed: string; unbilled: string; unbilledValue: string; batches: { batchNo: string; qty: string; expiry: string | null; mfg: string | null }[] }
+export interface SGrnRegister { from: string; to: string; rows: SGrnRegRow[]; lines: SGrnRegLine[]; totals: { qty: string; value: string; unbilledValue: string }; control: { registerQty: string; stockLedgerQty: string; difference: string } }
+export const grnRegisterOnServer = (q: Record<string, string | undefined>) =>
+  api<SGrnRegister>('GET', `/reports/grn-register?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString()}`)
+/** The order as the server holds it, for printing: supplier reference, notes and each line's description, tax and discounts. */
+export interface SPOPrint { id: string; docNo: string; date: string; expectedDate: string | null; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string
+  supplierRef: string; notes: string; currency: string | null; fxRate: string | null; docDiscount?: string
+  lines: { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; discountPct: string | null; lineDiscount: string; docDiscount: string; uom: string | null; uomFactor: string }[] }
+export const poForPrintOnServer = (id: string) => api<SPOPrint>('GET', `/purchase-orders/${encodeURIComponent(id)}`)
