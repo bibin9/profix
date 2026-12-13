@@ -48,7 +48,8 @@ export async function fxRoutes(app: FastifyInstance) {
     requirePerm(p, 'finance', 'post')
     const b = z.object({ date: dateStr, branchId: z.string().optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const done = await tx.query(`SELECT 1 FROM journal WHERE company_id=$1 AND source_type='fx_revaluation' AND journal_date=$2 LIMIT 1`, [p.companyId, b.date])
+      const done = await tx.query(`SELECT 1 FROM journal j WHERE j.company_id=$1 AND j.source_type='fx_revaluation' AND j.journal_date=$2
+                                         AND NOT EXISTS (SELECT 1 FROM fx_revaluation_cancel c WHERE c.company_id=j.company_id AND c.run_id=j.source_id) LIMIT 1`, [p.companyId, b.date])
       if (done.rowCount) throw conflict(`Foreign balances were already revalued on ${b.date}.`)
       const rateOn = async (c: string) => (await tx.query<{ rate: string }>(`SELECT rate FROM fx_rate WHERE company_id=$1 AND currency=$2 AND rate_date <= $3 ORDER BY rate_date DESC LIMIT 1`, [p.companyId, c, b.date])).rows[0]?.rate
       const docs = [

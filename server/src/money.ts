@@ -29,7 +29,9 @@ export type CalcLineOut = { key: string; gross: Decimal; lineDiscount: Decimal; 
  * document discount (spread by line amount; the last line takes the rounding remainder). VAT = taxable ×
  * rate, rounded per line. Document VAT = sum of line VAT. vatRate is a fraction (0.05).
  */
-export function calcDocument(lines: CalcLineIn[], docDiscount: Num = 0) {
+export function calcDocument(lines: CalcLineIn[], docDiscount: Num = 0, dp = 2) {
+  // dp (MC-001): the currency's decimal places for a document worked out in a foreign currency (3 for KWD, 0 for JPY)
+  const r2 = (v: Num) => D(v).toDecimalPlaces(dp, Decimal.ROUND_HALF_UP)
   const pre = lines.map(l => {
     const gross = r2(D(l.qty).mul(l.unitPrice))
     const ld = r2(l.lineDiscount ?? 0)

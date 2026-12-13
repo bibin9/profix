@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, Printer, Send, Unlock, Users, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
-  statementsOnServer, statementOnServer, monthlyAgeingOnServer, remindersOnServer, sendReminderOnServer, sendDueRemindersOnServer, liftStopOnServer,
+  statementsOnServer, statementOnServer, currencyStatementOnServer, type SCurStatement, monthlyAgeingOnServer, remindersOnServer, sendReminderOnServer, sendDueRemindersOnServer, liftStopOnServer,
   periodCloseOnServer, closeBooksOnServer, reopenBooksOnServer,
   type SStatementRow, type SStatement, type SMonthlyAgeing, type SDunningRow, type SReminderSent, type SPeriodClose,
 } from '../lib/server'
 import { REMINDER_GAP, REMINDER_LEVELS, REMINDER_CHANNELS, levelName, reminderText, type ReminderChannel, type ReminderLevel } from '../lib/reminders'
 import { printHtml } from '../lib/printDoc'
+import { currencyDp } from '../lib/currency'
 import { fiscalYear } from '../lib/tax'
 import type { Invoice } from '../lib/types'
 import { DataTable, type Row } from '../components/DataTable'
@@ -35,11 +36,24 @@ export function ServerStatementsPage() {
   const [list, setList] = useState<SStatementRow[]>([])
   const [s, setS] = useState<SStatement | null>(null)
   const [err, setErr] = useState('')
+  // MC-07: the same statement with each entry's currency, what is open in each currency and the consolidated balance
+  const [view, setView] = useState<'base' | 'currency'>('base')
+  const [curF, setCurF] = useState('')
+  const [cs, setCs] = useState<SCurStatement | null>(null)
   useEffect(() => { statementsOnServer(kind).then(r => { setList(r); setErr('') }, e => { setList([]); setErr((e as Error).message) }) }, [kind, idx.data])
   const parties = kind === 'customer' ? idx.data.customers : idx.data.suppliers
   const cur = pid || list[0]?.partyId || ''
   useEffect(() => { if (cur && from <= to) statementOnServer(kind, cur, from, to).then(setS, () => setS(null)); else setS(null) }, [kind, cur, from, to, idx.data])
   const st = s && s.party.id === cur ? s : null
+  useEffect(() => { if (cur && from <= to) currencyStatementOnServer(kind, cur, from, to, curF || undefined).then(setCs, () => setCs(null)); else setCs(null) }, [kind, cur, from, to, curF, idx.data])
+  const cst = cs && cs.party.id === cur ? cs : null
+  const foreign = !!cst && (cst.outstandingByCurrency.some(o => o.currency !== cst.base) || cst.entries.some(e => e.currency !== cst.base) || !!curF)
+  const printCur = () => { if (cst) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Statement ${esc(cst.party.name)}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:4px;text-align:left}td.n{text-align:right}</style></head><body>
+<p><b>${esc(idx.data.company.legalName ?? idx.data.company.name)}</b></p><h2>Statement of account by currency: ${esc(cst.party.name)}</h2><p>${fmtDate(from)} to ${fmtDate(to)}${curF ? ` · ${esc(curF)} only` : ''}</p>
+<table><thead><tr><th>Date</th><th>Document</th><th>Currency</th><th>Amount</th><th>Rate</th><th>Debit ${esc(cst.base)}</th><th>Credit ${esc(cst.base)}</th><th>Exchange diff.</th><th>Due</th><th>Overdue days</th><th>Balance ${esc(cst.base)}</th></tr></thead><tbody>
+${cst.entries.map(e => `<tr><td>${fmtDate(e.date)}</td><td>${esc(e.docNo)}</td><td>${esc(e.currency)}</td><td class="n">${e.foreignAmount ?? ''}</td><td class="n">${e.rate}</td><td class="n">${n(e.debit) ? fmtAED(n(e.debit)) : ''}</td><td class="n">${n(e.credit) ? fmtAED(n(e.credit)) : ''}</td><td class="n">${e.exchangeDifference ?? ''}</td><td>${e.dueDate ? fmtDate(e.dueDate) : ''}</td><td class="n">${e.overdueDays || ''}</td><td class="n">${fmtAED(n(e.balance))}</td></tr>`).join('')}</tbody></table>
+<h3>Open in each currency</h3><table><thead><tr><th>Currency</th><th>Open</th><th>Overdue</th><th>${esc(cst.base)} equivalent</th></tr></thead><tbody>${cst.outstandingByCurrency.map(o => `<tr><td>${o.currency}</td><td class="n">${o.amount}</td><td class="n">${o.overdue}</td><td class="n">${fmtAED(n(o.baseEquivalent))}</td></tr>`).join('')}</tbody></table>
+<p><b>Consolidated balance (${esc(cst.base)}): ${fmtAED(n(cst.consolidatedBase))}</b></p></body></html>`, 'statement') }
   const body = st ? [`Dear ${st.party.contact || 'Sir or Madam'},`, '', `Please find your statement of account from ${fmtDate(from)} to ${fmtDate(to)}.`, `Balance ${kind === 'customer' ? 'due' : 'owed to you'}: ${fmtAED(n(st.closing))}.`, '',
     ...st.lines.map(l => `${l.date}  ${l.doc}  ${l.memo}  ${n(l.debit) ? fmtAED(n(l.debit)) : ''}${n(l.credit) ? ` (${fmtAED(n(l.credit))})` : ''}`), '', `Accounts team, ${idx.data.company.name}`].join('\n') : ''
   const print = () => { if (st) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Statement ${esc(st.party.name)}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:5px;text-align:left}td.n{text-align:right}</style></head><body>
@@ -50,7 +64,7 @@ ${st.lines.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.doc)}</td><td>${
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything in the books with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
-        actions={st ? <><Btn icon={<Printer size={16} />} onClick={print} data-testid="soa-print">Print statement</Btn>
+        actions={st ? <><Btn icon={<Printer size={16} />} onClick={view === 'currency' ? printCur : print} data-testid="soa-print">Print statement</Btn>
           {kind === 'customer' && <a className={cx('btn btn-primary', (!st.party.email || !can('finance', 'export')) && 'btn-denied')} href={`mailto:${encodeURIComponent(st.party.email)}?subject=${encodeURIComponent(`Statement of account · ${idx.data.company.name}`)}&body=${encodeURIComponent(body)}`} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {st.party.contact || st.party.name}</a>}</> : undefined} />
       {err && <p className="banner warn small">{err}</p>}
       <div className="toolbar slim">
@@ -58,6 +72,8 @@ ${st.lines.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.doc)}</td><td>${
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><select value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
+        {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">All currencies</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
       </div>
       <div className="soa-layout">
         <Section title={`Open balances (${list.length})`} className="soa-list">
@@ -71,9 +87,13 @@ ${st.lines.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.doc)}</td><td>${
             <div className="soa-close"><small>Balance {fmtDate(to)}</small><b data-testid="soa-closing">{fmtAED(n(st.closing))}</b></div>
             {n(st.pdcHeld) > 0 && <div><small>Post-dated cheques</small><b>{fmtAED(n(st.pdcHeld))}</b></div>}
           </div>
+          {foreign && cst && <div className="aging-strip" data-testid="soa-by-currency">{cst.outstandingByCurrency.map(o => <div key={o.currency} className={cx(n(o.overdue) > 0 && 'late')}><small>Open in {o.currency}{n(o.overdue) > 0 ? ` · ${o.overdue} overdue` : ''}</small><b>{o.currency} {Number(o.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}</b><small className="muted">= {fmtAED(n(o.baseEquivalent))}</small></div>)}
+            <div className="soa-close"><small>Consolidated ({cst.base})</small><b data-testid="soa-consolidated">{fmtAED(n(cst.consolidatedBase))}</b>{n(cst.reconciliation.onAccount) !== 0 && <small className="muted">incl. {fmtAED(n(cst.reconciliation.onAccount))} on account</small>}</div></div>}
           <div className="aging-strip" data-testid="soa-aging">{([['Not due', st.aging.current], ['1–30 days', st.aging.d30], ['31–60', st.aging.d60], ['61–90', st.aging.d90], ['Over 90', st.aging.over]] as const).map(([k, v]) => <div key={k} className={cx(n(v) > 0 && k !== 'Not due' && 'late')}><small>{k}</small><b>{fmtAED(n(v))}</b></div>)}</div>
-          <div className="card table-card"><DataTable tools rows={[{ _id: 'open', date: from, doc: '', ref: '', memo: 'Opening balance', debit: null, credit: null, balance: n(st.opening) }, ...st.lines.map((l, i) => ({ _id: String(i), date: l.date, doc: l.doc, ref: l.ref, memo: l.memo, debit: n(l.debit) || null, credit: n(l.credit) || null, balance: n(l.balance) }))]}
-            cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Journal' }, { key: 'memo', label: 'Details' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }]} /></div>
+          {view === 'currency' && foreign && cst ? <div className="card table-card" data-testid="soa-currency-table"><DataTable tools rows={[{ _id: 'open', date: from, doc: '', currency: '', foreign: '', rate: '', memo: 'Opening balance', debit: null, credit: null, xd: '', due: '', late: null, balance: n(cst.opening) }, ...cst.entries.map((e, i) => ({ _id: String(i), date: e.date, doc: e.docNo, currency: e.currency, foreign: e.foreignAmount ?? '', rate: e.rate, memo: e.memo, debit: n(e.debit) || null, credit: n(e.credit) || null, xd: e.exchangeAdjustment ? 'Revaluation' : e.exchangeDifference ?? '', due: e.dueDate ?? '', late: e.overdueDays || null, balance: n(e.balance) }))]}
+            cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'currency', label: 'Currency' }, { key: 'foreign', label: 'Amount in currency', cls: 'num', render: r => r.foreign === '' ? <span className="muted">—</span> : Number(r.foreign).toLocaleString('en-US', { minimumFractionDigits: currencyDp(String(r.currency)), maximumFractionDigits: 3 }) }, { key: 'rate', label: 'Rate' }, { key: 'memo', label: 'Details' }, { key: 'debit', label: `Debit (${cst.base})`, type: 'aed', total: true }, { key: 'credit', label: `Credit (${cst.base})`, type: 'aed', total: true }, { key: 'xd', label: 'Exchange difference' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'late', label: 'Days overdue', type: 'num' }, { key: 'balance', label: `Balance (${cst.base})`, type: 'aed' }]} /></div>
+          : <div className="card table-card"><DataTable tools rows={[{ _id: 'open', date: from, doc: '', ref: '', memo: 'Opening balance', debit: null, credit: null, balance: n(st.opening) }, ...st.lines.map((l, i) => ({ _id: String(i), date: l.date, doc: l.doc, ref: l.ref, memo: l.memo, debit: n(l.debit) || null, credit: n(l.credit) || null, balance: n(l.balance) }))]}
+            cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Journal' }, { key: 'memo', label: 'Details' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }]} /></div>}
         </div> : <EmptyState title="Nothing open">Every account is settled.</EmptyState>}
       </div>
     </div>

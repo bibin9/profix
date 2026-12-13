@@ -27,7 +27,12 @@ export function fxTag(d: Data, party: Party | undefined, date: string): { fx?: {
   return rate ? { fx: { currency: c, rate } } : {}
 }
 export const fxAmount = (aed: number, fx?: { rate: number }) => (fx ? Math.round((aed / fx.rate) * 100) / 100 : aed)
-export const fmtFx = (amount: number, currency: string) => `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+/** Decimal places of a currency (ISO 4217): 3 for the dinars and the rial, 0 for the yen, else 2 (MC-02). */
+const DP: Record<string, number> = { KWD: 3, BHD: 3, OMR: 3, JOD: 3, TND: 3, LYD: 3, IQD: 3, JPY: 0, KRW: 0, VND: 0, CLP: 0, ISK: 0, UGX: 0 }
+export const currencyDp = (currency: string) => DP[currency] ?? 2
+export const fmtFx = (amount: number, currency: string) => { const dp = currencyDp(currency); return `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}` }
+/** How a rate reads, base per one unit of the currency: "1 EUR = 4.05 AED" (MC-04). */
+export const rateDirection = (currency: string, rate: number | string) => `1 ${currency} = ${Number(rate)} ${currencyCode()}`
 /** Currencies a company's books may be kept in, chosen when the company is created. */
 export const BASE_CURRENCIES: { code: string; name: string }[] = [
   { code: 'AED', name: 'UAE Dirham' }, { code: 'USD', name: 'US Dollar' }, { code: 'EUR', name: 'Euro' }, { code: 'GBP', name: 'Pound Sterling' },

@@ -11,6 +11,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, EmptyState, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
+import { CurrencyMasterSection, FxGainLossSection, RevaluationRunsSection } from './FxServer'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, today, cx, currencyCode } from '../lib/util'
 
 export function CurrenciesPage() {
@@ -32,7 +33,7 @@ export function CurrenciesPage() {
   const realised = d.payments.filter(p => p.fx).reduce((s, p) => s + p.fx!.diff, 0)
   return (
     <div>
-      <PageHeader title="Currencies & Exchange Rates" subtitle={<span className="muted">The books are kept in AED. Customers and suppliers can trade in their own currency; each document keeps the rate of its day.</span>} />
+      <PageHeader title="Currencies & Exchange Rates" subtitle={<span className="muted">The books are kept in {currencyCode()}. Customers and suppliers can trade in their own currency; each document keeps the rate of its day.</span>} />
       <div className="kpis kpis-4">
         <Kpi testid="fx-parties" label="Parties in other currencies" value={String(foreignParties)} sub={rows.filter(r => r.parties).map(r => r.code).join(', ') || 'None'} icon={<Globe2 size={18} />} />
         <Kpi testid="fx-open-total" label="Open foreign documents" value={fmtAEDShort(rows.reduce((s, r) => s + Number(r.open), 0))} sub="Invoices and bills not yet settled" tone="blue" icon={<RefreshCw size={18} />} />
@@ -40,18 +41,19 @@ export function CurrenciesPage() {
         <Kpi label="US dollar" value="3.6725" sub="Fixed peg since 1997" tone="navy" icon={<Globe2 size={18} />} />
       </div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => setCur(String(r._id))} highlight={r => r._id === cur}
-        cols={[{ key: 'code', label: 'Currency' }, { key: 'name', label: 'Name' }, { key: 'rate', label: 'AED per unit', type: 'num', render: r => <b>{Number(r.rate)}</b> },
+        cols={[{ key: 'code', label: 'Currency' }, { key: 'name', label: 'Name' }, { key: 'rate', label: `${currencyCode()} per unit`, type: 'num', render: r => <b>{Number(r.rate)}</b> },
           { key: 'change', label: '30 days', cls: 'num', render: r => r.pegged ? <span className="muted">{String(r.pegged)}</span> : <span className={cx(Number(r.change) > 0 ? 'pos' : Number(r.change) < 0 ? 'neg' : 'muted')}>{(Number(r.change) * 100).toFixed(2)}%</span> },
-          { key: 'parties', label: 'Used by' }, { key: 'open', label: 'Open (AED)', type: 'aed', total: true }]} /></div>
+          { key: 'parties', label: 'Used by' }, { key: 'open', label: `Open (${currencyCode()})`, type: 'aed', total: true }]} /></div>
+      {server && <CurrencyMasterSection />}
       <div className="two-col">
         <Section title={`${cur} rate history`}>
-          <DataTable tools rows={history} compact empty={<EmptyState title="No rates yet">Add the first rate.</EmptyState>} cols={[{ key: 'date', label: 'From', type: 'date' }, { key: 'rate', label: 'AED per unit', type: 'num', render: r => String(r.rate) }]} />
+          <DataTable tools rows={history} compact empty={<EmptyState title="No rates yet">Add the first rate.</EmptyState>} cols={[{ key: 'date', label: 'From', type: 'date' }, { key: 'rate', label: `${currencyCode()} per unit`, type: 'num', render: r => String(r.rate) }]} />
         </Section>
         {can('finance', 'post') && <Section title="Set a rate">
           <div className="form-grid">
             <Field label="Currency"><CurrencySelect value={cur} onChange={setCur} testid="fx-cur" /></Field>
             <Field label="From date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-            <Field label="AED per 1 unit" hint={`Today: ${rateOn(d, cur, t)}`}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRateIn(e.target.value)} data-testid="fx-new-rate" /></Field>
+            <Field label={`${currencyCode()} per 1 unit`} hint={Number(rate) > 0 ? `1 ${cur} = ${Number(rate)} ${currencyCode()}` : `Today: ${rateOn(d, cur, t)}`}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRateIn(e.target.value)} data-testid="fx-new-rate" /></Field>
           </div>
           <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => { const okMsg = `1 ${cur} = AED ${rate} from ${fmtDate(date)}.`
             if (server) { if (!(Number(rate) > 0)) return; void serverAct(() => fxRateOnServer(cur, date, Number(rate)), okMsg).then(x => { if (x) setRateIn('') }); return }
@@ -59,6 +61,7 @@ export function CurrenciesPage() {
           <p className="muted small">A version for sale can fetch daily rates from the Central Bank of the UAE.</p>
         </Section>}
       </div>
+      {server && can('finance', 'view') && <FxGainLossSection />}
       <DemoScope>As in ERPNext, a party has a billing currency and each invoice or bill keeps its own exchange rate; settling it at another rate books a realised gain or loss, and Exchange Revaluation restates open balances at month end.</DemoScope>
     </div>
   )
@@ -87,6 +90,7 @@ export function RevaluationPage() {
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={x => openDrawer({ kind: x._k === 'invoice' ? 'invoice' : 'bill', id: String(x._id) })} empty={<EmptyState title="Nothing open in other currencies" />}
         cols={[{ key: 'kind', label: 'Type' }, { key: 'no', label: 'Document' }, { key: 'party', label: 'Party' }, { key: 'foreign', label: 'Open amount' }, { key: 'docRate', label: 'Booked at', type: 'num', render: x => String(x.docRate) }, { key: 'now', label: 'Rate now', type: 'num', render: x => String(x.now) },
           { key: 'aed', label: 'In the books', type: 'aed', total: true }, { key: 'revalued', label: 'At rate now', type: 'aed', total: true }, { key: 'gain', label: 'Gain / (loss)', type: 'aed', total: true, render: x => <span className={Number(x.gain) < 0 ? 'neg' : 'pos'}>{fmtAED(Number(x.gain))}</span> }]} /></div>
+      {server && <RevaluationRunsSection />}
       {done.length > 0 && <Section title="Posted revaluations">{done.map(x => <div key={x.id} className="wh-row small"><span>{fmtDate(x.date)} · {x.amount >= 0 ? 'gain' : 'loss'} {fmtAED(Math.abs(x.amount))}</span><span><button className="link" onClick={() => openDrawer({ kind: 'journal', id: x.journalId })}>Journal</button> · <button className="link" onClick={() => openDrawer({ kind: 'journal', id: x.reversalId })}>Reversal</button></span></div>)}</Section>}
     </div>
   )

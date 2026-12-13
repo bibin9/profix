@@ -38,12 +38,14 @@ const COLS = `b.id, b.account, a.name AS "ledgerName", b.bank_name AS "bankName"
   b.bank_branch AS "bankBranch", b.currency, b.branch_id AS "branchId", b.cost_centre AS "costCentre", b.active, b.version,
   COALESCE((SELECT sum(l.debit - l.credit) FROM journal_line l WHERE l.company_id=b.company_id AND l.account=b.account), 0) AS balance,
   (SELECT base_currency FROM company WHERE id=b.company_id) AS "baseCurrency",
-  CASE WHEN b.currency <> (SELECT base_currency FROM company WHERE id=b.company_id) THEN
-    COALESCE((SELECT sum(r.fx_amount) FROM customer_receipt r WHERE r.company_id=b.company_id AND r.bank_account=b.account AND r.currency=b.currency), 0)
-    - COALESCE((SELECT sum(s.fx_amount) FROM supplier_payment s WHERE s.company_id=b.company_id AND s.bank_account=b.account AND s.currency=b.currency), 0)
+  (SELECT round(x, GREATEST(2, scale(trim_scale(x)))) FROM (SELECT CASE WHEN b.currency <> (SELECT base_currency FROM company WHERE id=b.company_id) THEN
+    COALESCE((SELECT sum(r.fx_amount) FROM customer_receipt r WHERE r.company_id=b.company_id AND r.bank_account=b.account AND r.currency=b.currency
+               AND NOT EXISTS (SELECT 1 FROM settlement_reversal v WHERE v.company_id=r.company_id AND v.kind='customer_receipt' AND v.source_id=r.id)), 0)
+    - COALESCE((SELECT sum(s.fx_amount) FROM supplier_payment s WHERE s.company_id=b.company_id AND s.bank_account=b.account AND s.currency=b.currency
+               AND NOT EXISTS (SELECT 1 FROM settlement_reversal v WHERE v.company_id=s.company_id AND v.kind='supplier_payment' AND v.source_id=s.id)), 0)
     + COALESCE((SELECT sum(round((l.debit - l.credit) / j.fx_rate, 2)) FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
                  WHERE l.company_id=b.company_id AND l.account=b.account AND j.currency=b.currency AND j.source_type NOT IN ('customer_receipt', 'supplier_payment')), 0)
-  END AS "balanceFx"`
+  END AS x) fxb) AS "balanceFx"`
 // balanceFx: for a bank kept in a foreign currency, its balance in that currency (receipts and payments in it at their own
 // amounts, and journals made in it, such as its opening balance); balance stays the base-currency value in the books
 
