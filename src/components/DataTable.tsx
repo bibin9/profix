@@ -20,6 +20,8 @@ export interface Col {
   card?: 'title' | 'status' | 'party' | 'amount'
   /** Long text (a name, a source) may take two lines instead of widening the table (UAT 11 Dec). */
   wrap?: boolean
+  /** A class on the column's cells, such as pic-col (item pictures, left off a printout). */
+  cls?: string
 }
 export type Sort = { key: string; dir: 'asc' | 'desc' } | null
 const isNum = (c: Col) => c.type === 'qty' || c.type === 'aed' || c.type === 'pct' || c.type === 'num'
@@ -151,7 +153,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const renderRow = (r: Row) => (
     <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', rowCards && openCards.has(r._id) && 'card-open')} onClick={onRowClick ? () => onRowClick(r) : undefined}
       tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter') onRowClick(r) } : undefined}>
-      {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap')}>{cell(c, r)}</td>)}
+      {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap', c.cls)}>{cell(c, r)}</td>)}
       {rowCards && <td className="card-more-cell"><button type="button" className="link small" aria-expanded={openCards.has(r._id)} data-testid="card-more"
         onClick={e => { e.stopPropagation(); toggleCard(r._id) }}>{openCards.has(r._id) ? t('Less') : t('More')}</button></td>}
       {rowActions && (() => {
@@ -181,7 +183,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
             {cols.map(c => {
               const active = effSort?.key === c.key
               return (
-                <th key={c.key} className={cx(isNum(c) && 'num', !c.noSort && 'sortable', c.sticky && 'sticky-r')} title={c.title}
+                <th key={c.key} className={cx(isNum(c) && 'num', !c.noSort && 'sortable', c.sticky && 'sticky-r', c.cls)} title={c.title}
                   aria-sort={active ? (effSort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
                   {!c.noSort ? (
                     <button className="th-btn" onClick={() => clickSort(c)}>

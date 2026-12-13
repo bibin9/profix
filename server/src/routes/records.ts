@@ -85,7 +85,7 @@ const party = (kind: 'customer' | 'supplier'): MasterSpec => ({
 })
 const MASTERS: Record<string, MasterSpec> = {
   item: { table: 'item', key: 'sku', what: 'item', nameSql: "sku || ' · ' || name", may: p => can(p, 'inventory', 'create'),
-    refCols: ['sku', 'variant_of'], own: ['item_unit', 'item_barcode'], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }, { table: 'item_cost', zero: 'qty = 0' }] },
+    refCols: ['sku', 'variant_of'], own: ['item_unit', 'item_barcode', 'item_picture'], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }, { table: 'item_cost', zero: 'qty = 0' }] },
   customer: party('customer'), supplier: party('supplier'),
   warehouse: { table: 'warehouse', key: 'id', what: 'warehouse', nameSql: 'name', may: p => can(p, 'branches', 'create'),
     refCols: ['wh', 'from_wh', 'to_wh', 'return_wh', 'last_wh'], own: [], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }] },

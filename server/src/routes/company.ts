@@ -38,11 +38,13 @@ const NewCompanyIn = z.object({
 })
 const slug = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^(\d)/, 'c-$1').slice(0, 28) || 'company'
 
-type Row = { id: string; name: string; legal_name: string | null; trn: string | null; address: string | null; phone: string | null; email: string | null; logo_url: string | null; print_bank?: string; print_notes?: string; signature_url?: string | null; doc_footer?: string; base_currency: string; country: string; group_id: string; version: number; valuation: 'average' | 'fifo'; valuation_from: Date | string | null; features?: unknown }
+type Row = { id: string; name: string; legal_name: string | null; trn: string | null; address: string | null; phone: string | null; email: string | null; logo_url: string | null; print_bank?: string; print_notes?: string; signature_url?: string | null; doc_footer?: string; base_currency: string; country: string; group_id: string; version: number; valuation: 'average' | 'fifo'; valuation_from: Date | string | null; features?: unknown; item_pictures_in_reports?: boolean }
 const out = (r: Row) => ({ id: r.id, name: r.name, legalName: r.legal_name ?? '', trn: r.trn ?? '', address: r.address ?? '', phone: r.phone ?? '', email: r.email ?? '',
   logoUrl: r.logo_url ?? '', baseCurrency: r.base_currency, country: r.country, groupId: r.group_id, version: r.version,
   valuation: r.valuation, valuationFrom: r.valuation_from ? ymd(r.valuation_from) : null, features: r.features ?? null,
-  printBank: r.print_bank ?? '', printNotes: r.print_notes ?? '', signatureUrl: r.signature_url ?? '', docFooter: r.doc_footer ?? '' })
+  printBank: r.print_bank ?? '', printNotes: r.print_notes ?? '', signatureUrl: r.signature_url ?? '', docFooter: r.doc_footer ?? '',
+  // BR-61: pictures in item lists and reports, switched by an administrator (off by default)
+  itemPicturesInReports: !!r.item_pictures_in_reports })
 const ymd = (v: Date | string) => (typeof v === 'string' ? v.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(v))
 
 export async function companyRoutes(app: FastifyInstance) {

@@ -5,7 +5,7 @@ import { LogoField } from '../components/LogoField'
 import { FactoryReset } from '../components/FactoryReset'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, ApiError } from '../lib/server'
+import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, itemPicturesInReportsOnServer, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx, currencyCode } from '../lib/util'
@@ -211,6 +211,7 @@ export function CompanySettings() {
           <LogoField value={f.signature} name={f.name} what="signature" onChange={v => setF({ ...f, signature: v || undefined })} testid="company-signature"
             help="An image of the authorised signature (and stamp, if you use one), printed above Authorised signatory. Keep it to the signature on a white or transparent background." />
         </Section>
+        {server && <ItemPicturesSetting />}
         <ThemePicker />
         <IndustryFeatures />
         <Section title="Modules in my menu">
@@ -357,6 +358,21 @@ function ServerBaseCurrency() {
   return <Field label="Base currency" hint={locked ? 'Locked: entries have been posted in it. Other currencies can still be used on documents and bank accounts.' : 'Every amount and report is kept in it. It locks after the first posting.'}>
     <select value={cur} disabled={locked} onChange={e => void serverAct(() => setBaseCurrencyOnServer(e.target.value), `The books are now kept in ${e.target.value}.`)} data-testid="company-base-currency">
       {opts.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
+}
+
+/** BR-61: item pictures in item lists and item reports, for the whole company. Off by default, so reports stay
+ *  compact; an administrator switches it, and switching it off keeps every picture stored. */
+function ItemPicturesSetting() {
+  const { data, serverAct, can } = useApp()
+  const on = !!data.company.itemPicturesInReports
+  const admin = can('settings', 'create')
+  return (
+    <Section title="Item pictures">
+      <label className="check"><input type="checkbox" checked={on} disabled={!admin} data-testid="company-item-pictures"
+        onChange={e => void serverAct(() => itemPicturesInReportsOnServer(e.target.checked), e.target.checked ? 'Item pictures now show in item lists and item reports.' : 'Item pictures are no longer shown in lists and reports. The pictures stay on the items.')} /> {t('Show item pictures in item lists and reports')}</label>
+      <p className="muted small">{t('A small picture beside each item on Items, stock and sales reports, for everyone in the company. Not printed and not exported. Pictures are added on the item itself (JPG, PNG or WebP).')}{!admin && ` ${t('Only an administrator can change this.')}`}</p>
+    </Section>
+  )
 }
 
 /** Server mode: the valuation method. Before any stock moves it changes straight away; after that only from

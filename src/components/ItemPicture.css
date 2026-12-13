@@ -1,0 +1,19 @@
+/* Item pictures (BRD v1.2, BR-59 to BR-61): fixed-size thumbnails that never change a row's height, a blank placeholder
+   for an item with none, the picture box on the item form, and the larger preview. Left off printouts. */
+.item-thumb { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); overflow: hidden; vertical-align: middle; cursor: zoom-in; }
+.item-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.item-thumb.none { cursor: default; border-style: dashed; background: transparent; opacity: .55; }
+.item-thumb:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 1px; }
+.dt td.pic-col, .dt th.pic-col { width: 44px; padding-top: 4px; padding-bottom: 4px; text-align: center; }
+.item-pic-aside { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.pic-field { display: flex; align-items: flex-start; gap: 14px; }
+.pic-box { width: 96px; height: 96px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); overflow: hidden; color: var(--muted); }
+.pic-box.none { border-style: dashed; }
+.pic-box-btn { all: unset; width: 100%; height: 100%; display: flex; cursor: zoom-in; }
+.pic-box img { width: 100%; height: 100%; object-fit: contain; }
+.pic-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pic-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pic-acts .btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pic-preview { display: flex; justify-content: center; }
+.pic-preview img { max-width: min(80vw, 760px); max-height: 70vh; object-fit: contain; border-radius: 6px; }
+@media print { .pic-col, .item-thumb { display: none !important; } }

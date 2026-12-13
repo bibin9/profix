@@ -25,7 +25,8 @@ import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '.
 import { itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
 import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
-import { createFamilyOnServer } from '../lib/server'
+import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer } from '../lib/server'
+import { PictureField, type PictureChange } from '../components/ItemPicture'
 import { familyRows, previewProblems, type FamilyState } from '../lib/catalogue'
 import { Btn, Actions } from './common'
 import { PartyStart } from './PartyStart'
@@ -61,6 +62,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   // item catalogue (BR-16, BR-20): a new item is a simple item or a product family with variants picked on a preview
   const [mode, setMode] = useState<'simple' | 'variants'>(startFamily ? 'variants' : 'simple')
   const [fam, setFam] = useState<FamilyState>({ axes: [], edits: {} })
+  // BR-59: the picture picked, replaced or removed on this form; sent once the item itself is saved
+  const [pic, setPic] = useState<PictureChange>({ kind: 'keep' })
   const family = server && !existing && mode === 'variants'
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
   const cats = [...new Set(idx.data.items.map(i => i.category))], groups = [...new Set(idx.data.items.map(i => i.group))]
@@ -70,6 +73,16 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || 0), 0)
   // the opening rate is typed for each location, never taken from the standard cost unseen (UAT 8 Dec)
   const osNoRate = osLines.filter(l => l.rate.trim() === '')
+  /** Send the picture change for a saved item. A failure is said, and the item stays saved. */
+  const applyPicture = async (code: string) => {
+    const c = pic
+    if (c.kind === 'keep') return
+    try {
+      if (c.kind === 'new') await itemPictureOnServer(code, { fileName: c.fileName, picture: c.picture, thumb: c.thumb })
+      else await removeItemPictureOnServer(code)
+      setPic({ kind: 'keep' })
+    } catch (e) { toast('err', `${code} ${tx('was saved, but its picture was not')}: ${(e as Error).message}`) }
+  }
   const save = () => {
     if (osNoRate.length) { toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
     if (server) {
@@ -82,7 +95,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
       void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined)
         // paper or board ticked (or unticked): its GSM and sheet size, with REAM and PLT packs, saved on the server too (full test, 9 Dec)
-        .then(async r => { if (f.paper || existing?.paper) await itemPaperOnServer(code, f.paper ?? null); return r }),
+        .then(async r => { if (f.paper || existing?.paper) await itemPaperOnServer(code, f.paper ?? null); return r })
+        // the picture, once the item is saved: a picture that cannot be saved never undoes the item (BR-59)
+        .then(async r => { await applyPicture(code); return r }),
         existing ? `Item updated.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}` : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}${pick ? '' : ' Enter the next item.'}`)
         .then(r => { if (!r) return; if (pick) { setPicked(pick, code); closeDrawer() } else if (existing) openDrawer({ kind: 'item', sku: code }, true); else next() })
       return
@@ -109,7 +124,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
     const varying = axes.map(a => a.name.toLowerCase())
     void serverAct(() => createFamilyOnServer({ ...famIn, brand: f.brand ?? '', catId: f.catId || null, spec: Object.fromEntries(Object.entries(f.spec ?? {}).filter(([k]) => !varying.includes(k.toLowerCase()))),
       attributes: axes.map(a => ({ name: a.name.trim(), values: a.values.map(value => ({ value })) })),
-      variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0) })) }),
+      variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0) })) })
+      // the family's picture: each variant shows it until it has its own (BR-59)
+      .then(async r => { await applyPicture(famIn.sku); return r }),
     r => `Family ${famIn.sku} created with ${r.made.length} variant${r.made.length === 1 ? '' : 's'}: ${r.made.join(', ')}.`)
       .then(r => { if (r) { setFam({ axes: [], edits: {} }); setMode('simple'); next() } })
   }
@@ -119,7 +136,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
     setF(x => ({ sku: '', name: '', barcode: '', uom: x.uom, cost: 0, price: 0, reorderLevel: x.kind ? 0 : 10, category: x.category, group: x.group, ...(x.kind ? { kind: x.kind } : {}), ...(x.costCentre ? { costCentre: x.costCentre } : {}),
       // the brand and category stay too (items are usually entered a brand and category at a time)
       ...(x.brand ? { brand: x.brand } : {}), ...(x.catId ? { catId: x.catId } : {}) }))
-    setOs([blankOs()]); setOsTotal(''); setSplit(null)
+    setOs([blankOs()]); setOsTotal(''); setSplit(null); setPic({ kind: 'keep' })
     setTimeout(() => (document.querySelector('.drawer:last-of-type [data-testid="item-sku"]') as HTMLInputElement | null)?.focus(), 0)
   }
   const [more, setMore] = useState(!!pick)
@@ -153,6 +170,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           <Field label="Category" required={family || !f.kind} hint={f.kind && !family ? tx('Optional for a service or non-stock item') : existing && !existing.catId && existing.category ? `Was ${[existing.category, existing.group].filter(Boolean).join(' › ')}` : undefined}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           {!existing && !pick && <ItemModeChoice mode={mode} onChange={setMode} />}
           <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
+          <div className="field field-wide" data-label="Picture"><span className="field-label">{tx('Picture')}</span><PictureField item={existing} change={pic} onChange={setPic} /></div>
           <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         </> : <>
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>

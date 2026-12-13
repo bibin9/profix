@@ -225,7 +225,9 @@ const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS 
   i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version,
   i.brand, i.division, i.department, i.item_type AS "itemType", i.part_number AS "partNumber", i.description, i.shelf_life_days AS "shelfLifeDays", i.serial_tracked AS "serialTracked",
   i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs, i.paper,
-  i.cat_id AS "catId", i.spec, i.has_variants AS "hasVariants", i.variant_of AS "variantOf"`
+  i.cat_id AS "catId", i.spec, i.has_variants AS "hasVariants", i.variant_of AS "variantOf",
+  (SELECT pp.id FROM item_picture pp WHERE pp.company_id=i.company_id AND pp.sku=i.sku AND pp.removed_at IS NULL) AS "pictureId",
+  (SELECT pp.id FROM item_picture pp WHERE pp.company_id=i.company_id AND pp.sku=i.variant_of AND pp.removed_at IS NULL) AS "familyPictureId"`
 
 async function readItem(tx: Tx, companyId: string, s: string) {
   const r = await tx.query(`SELECT ${ITEM_COLS} FROM item i WHERE company_id=$1 AND sku=$2`, [companyId, s])
