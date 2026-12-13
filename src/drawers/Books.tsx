@@ -14,6 +14,7 @@ import { fmtFx } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, missingFields } from '../components/ui'
 import { Btn, Postings, Actions, LineEditor, type EditLine } from './common'
+import { PriceHistoryButton } from '../components/PriceHistory'
 import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC, balances, journalFor } from '../lib/accounting'
 import { bankAfterPayment } from '../lib/docFacts'
 import { fmtAED, fmtDate, today, round2, currencyCode, fmtQty } from '../lib/util'
@@ -206,14 +207,14 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
             <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Received, not billed')}</th><th className="num">{tx('Bill now')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Amount')}</th><th /></tr></thead>
               <tbody>{poLines.map(l => <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.toBill}</td>
                 <td className="num"><input type="number" className="amt" min={0} max={l.toBill} step="any" value={bq[l.lineNo] ?? String(l.toBill)} onChange={e => setBq(x => ({ ...x, [l.lineNo]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`bill-po-qty-${l.sku}`} /></td>
-                <td className="num"><input type="number" className="amt" min={0} step="0.01" value={bp[l.lineNo] ?? String(l.price)} onChange={e => setBp(x => ({ ...x, [l.lineNo]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`bill-po-price-${l.sku}`} /></td>
+                <td className="num"><input type="number" className="amt" min={0} step="0.01" value={bp[l.lineNo] ?? String(l.price)} onChange={e => setBp(x => ({ ...x, [l.lineNo]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`bill-po-price-${l.sku}`} /><PriceHistoryButton sku={l.sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} /></td>
                 <td className="num">{fmtAED(round2(billQ(l) * billP(l) - carried(l)))}{carried(l) > 0 && <div className="muted small" data-testid={`bill-po-disc-${l.sku}`}>{tx('Order discount')} −{fmtAED(carried(l))}</div>}</td>
                 <td>{billQ(l) > 0 && <button className="icon-btn" onClick={() => setBq(x => ({ ...x, [l.lineNo]: '0' }))} aria-label={`Leave ${l.sku} off this bill`} data-testid={`bill-po-remove-${l.sku}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
             <div className="small muted">Change the quantity to bill part of what came, the price to the supplier's, or leave a line off (it stays to bill later). A price other than the order's is posted as a price difference.</div>
             {poLines.some(l => l.ordered) && <div className="small muted" data-testid="bill-po-disc-note">The order's discounts come over for the quantity billed, once, so the bill matches what was received.</div>}
             <div className="form-grid" style={{ marginTop: 8 }}><Field label="Discount on the whole bill (AED)" hint="Only if the supplier's invoice shows one. It replaces the order discount; line discounts still come over."><input type="number" min={0} step="0.01" value={billDisc} placeholder="0.00" onChange={e => setBillDisc(e.target.value)} data-testid="bill-doc-discount" /></Field></div>
             <div className="field-label" style={{ marginTop: 10 }}>Items on the supplier's invoice that are not on the order <span className="muted small">(received into the order's store with this bill)</span></div>
-            <LineEditor side="buy" lines={bextra} onChange={setBextra} amountLabel="Unit price" defaultAmount={it => it.cost} />
+            <LineEditor side="buy" lines={bextra} onChange={setBextra} amountLabel="Unit price" defaultAmount={it => it.cost} rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} />} />
           </div>}
           {server && (() => { const loose = (idx.data.grns ?? []).filter(g => (!supplierId || g.supplierId === supplierId) && g.lines.some(l => l.poLineNo === null && l.toBill > 0))
             return loose.length > 0 && <div className="field-wide small" data-testid="bill-grn-links">Goods received without an order are billed from their receipt: {loose.slice(0, 8).map((g, i) => <span key={g.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'grn', id: g.id })}>{g.no}</button></span>)}.</div> })()}

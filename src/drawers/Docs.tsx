@@ -19,7 +19,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, fxPick, pickRate, type FxPick } from './Fx'
 import { fmtFx } from '../lib/currency'
-import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check, Banknote } from 'lucide-react'
+import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check, Banknote, Package, Clock, Award } from 'lucide-react'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
 import { dueOnInvoices, overpaid } from '../lib/payDue'
@@ -52,6 +52,8 @@ import { SalesChain, PurchaseChain, TransferChain } from './Chain'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
+import { LineFlag, LineFlags, LineBlock, jumpToLine } from '../components/LineFlag'
+import { PriceHistoryButton } from '../components/PriceHistory'
 import { useBuyChecks } from '../lib/useBuyChecks'
 import { hasWarning, onOrderQty, openPOLines } from '../lib/onorder'
 import { itemAttention, transferable } from '../lib/itemChecks'
@@ -472,7 +474,14 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />
       </div>
-      <LineEditor side="buy" withDisc={server} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; return <div className="so-checks">{wh && <span>On hand here: <b>{st.onHand(sku, wh)}</b></span>}{supplierId && <span className="muted" data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span>}<SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></div> }} />
+      <LineEditor side="buy" withDisc={server} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
+        // BRD v1.2, BR-49: one compact row of flags per line; each flag's detail opens over the line on hover, focus or tap
+        return <LineFlags className="so-checks" testid={`line-flags-${sku}`}>
+          {wh && !it?.kind && <LineFlag icon={<Package size={12} aria-hidden />} label={<>{fmtQty(st.onHand(sku, wh))} {tx('here')}</>} testid={`onhand-${sku}`}><span>On hand here: <b>{st.onHand(sku, wh)}</b> {it?.uom}</span></LineFlag>}
+          {supplierId && <LineFlag icon={<Clock size={12} aria-hidden />} label={last ? <>{tx('Last')} {fmtAED(last.price)}</> : tx('First from them')} testid={`last-cost-flag-${sku}`}>
+            <span data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span></LineFlag>}
+          <SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></LineFlags> }}
+        rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={supplierId || undefined} />} />
       {server && <div className="form-grid" data-testid="po-discounts"><Field label="Discount on the whole order (AED)" hint="Spread over the lines by their net, after any line discount. VAT is on what is left."><input type="number" min={0} step={0.01} value={docDisc} placeholder="0.00" onChange={e => setDocDisc(e.target.value)} data-testid="po-doc-discount" /></Field></div>}
       <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
@@ -696,13 +705,20 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     const unitNet = (l?.amount ?? 0) * (1 - (l?.disc ?? 0) / 100) * factor
     const last = customerId ? lastSaleRate(d, customerId, sku) : undefined
     const short = wh && !it?.kind ? qty > st.avail(sku, wh) : false
-    return <div className="so-checks">
-      {wh && it?.kind && <span className="muted" data-testid={`nostock-${sku}`}>{it.kind === 'service' ? 'Service: not kept in stock' : 'Non-stock item: not counted in stock'}</span>}
-      {wh && !it?.kind && <span className={short ? 'neg' : ''}>Available: <b>{st.avail(sku, wh)}</b>{short ? (ctl.negativeStock === 'allow' && !server ? ' · will go negative on delivery' : ' · short for delivery') : ''}</span>}
-      {customerId && <span className="muted" data-testid={`last-rate-${sku}`}>{last ? <>Last sold to them: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not sold to them before'}</span>}
-      <PriceHistoryLink sku={sku} customerId={customerId} />
-      {it?.minPrice ? <span className={belowBottom(it, unitNet) && ctl.bottomPrice !== 'off' ? 'neg' : 'muted'} data-testid={`bottom-${sku}`}>Bottom price {fmtAED(it.minPrice)}{belowBottom(it, unitNet) && ctl.bottomPrice !== 'off' ? (ctl.bottomPrice === 'block' ? ' · below it: will be refused' : ' · below it') : ''}</span> : null}
-    </div>
+    // BRD v1.2, BR-49: the line's information as compact flags on one row. What blocks posting (short for delivery, below a
+    // bottom price that is refused) stays written on the line, and the reason beside Post can jump to it.
+    const blockBottom = !!it?.minPrice && belowBottom(it, unitNet) && ctl.bottomPrice === 'block'
+    const warnBottom = !!it?.minPrice && belowBottom(it, unitNet) && ctl.bottomPrice !== 'off' && !blockBottom
+    return <LineFlags className="so-checks" testid={`line-flags-${sku}`}>
+      {wh && it?.kind && <span className="lflag-note muted" data-testid={`nostock-${sku}`}>{it.kind === 'service' ? 'Service: not kept in stock' : 'Non-stock item: not counted in stock'}</span>}
+      {wh && !it?.kind && (short
+        ? <LineBlock testid={`avail-${sku}`}>Available: <b>{st.avail(sku, wh)}</b>{ctl.negativeStock === 'allow' && !server ? ' · will go negative on delivery' : ' · short for delivery'}</LineBlock>
+        : <LineFlag icon={<Package size={12} aria-hidden />} label={<>{fmtQty(st.avail(sku, wh))} {tx('available')}</>} testid={`avail-${sku}`}><span>Available: <b>{st.avail(sku, wh)}</b> {it?.uom} {tx('in')} {idx.whs.get(wh)?.name ?? wh}</span></LineFlag>)}
+      {customerId && <LineFlag icon={<Clock size={12} aria-hidden />} label={last ? <>{tx('Last')} {fmtAED(last.price)}</> : tx('First sale to them')} testid={`last-rate-flag-${sku}`}>
+        <span data-testid={`last-rate-${sku}`}>{last ? <>Last sold to them: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not sold to them before'}</span></LineFlag>}
+      {it?.minPrice ? (blockBottom ? <LineBlock testid={`bottom-${sku}`}>Bottom price {fmtAED(it.minPrice)} · below it: will be refused</LineBlock>
+        : <LineFlag tone={warnBottom ? 'warn' : 'info'} label={<>{tx('Bottom')} {fmtAED(it.minPrice)}</>} testid={`bottom-flag-${sku}`}><span className={warnBottom ? 'neg' : 'muted'} data-testid={`bottom-${sku}`}>Bottom price {fmtAED(it.minPrice)}{warnBottom ? ' · below it' : ''}</span></LineFlag>) : null}
+    </LineFlags>
   }
   const owes = customerId ? d.invoices.filter(i => i.customerId === customerId).reduce((s, i) => s + invoiceBalance(i), 0) : 0
   const nextDoc = (p: string) => `${p}-${String((d.counters[p] ?? 0) + 1).padStart(4, '0')}`
@@ -752,7 +768,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
       footer={<Actions>
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
-        {!missing.length && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy}</span>}
+        {!missing.length && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy} <button type="button" className="link small" onClick={() => jumpToLine(shortLines[0]!.sku)} data-testid="save-short-jump">{tx('Go to the line')}</button></span>}
         {!missing.length && !shortWhy && zeroAsking && zeroWarn && <span className="small warn-text save-missing foot-reason" role="alert" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
         <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? (zeroAsking ? 'Post anyway' : 'Post sales invoice') : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
         {!direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={() => save2(true)} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
@@ -812,7 +828,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-risk-reason" /></label>
             : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
-        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} />
+        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={customerId || undefined} />} />
         <div className="paper-foot">
           <div className="paper-notes small muted">
             {ctl.maxLineDiscount < 100 && <p>Line discounts up to {ctl.maxLineDiscount}% are allowed{ctl.bottomPrice !== 'off' ? `; prices below an item's bottom price are ${ctl.bottomPrice === 'block' ? 'refused' : 'flagged'}` : ''}. Set in Settings › Sales & Stock Controls.</p>}
@@ -1182,34 +1198,14 @@ function SupplierPick({ sku, current, onUse }: { sku: string; current: string; o
   const opts = supplierOptions(idx.data, sku)
   if (!opts.length) return null
   const best = opts[0]
-  return <span className="small" data-testid={`sup-pick-${sku}`}>
-    {best.supplierId === current ? <span className="pos">Best supplier for this item: rated {best.grade ?? 'not yet'}, last {fmtAED(best.lastPrice)}</span>
-      : <>Best: <b>{best.name}</b> ({best.grade ? `rated ${best.grade}, ` : ''}last {fmtAED(best.lastPrice)} on {fmtDate(best.lastDate)}) <button type="button" className="link small" onClick={() => onUse(best.supplierId)} data-testid={`sup-use-${sku}`}>{tx('Use them')}</button></>}
-    {opts.length > 1 && <span className="muted"> · {opts.slice(1, 3).map(o => `${o.name}${o.grade ? ` (${o.grade})` : ''} ${fmtAED(o.lastPrice)}`).join(' · ')}</span>}
-  </span>
-}
-
-/** The last prices of an item: to this customer, to everyone, and what it was bought at, in a popup from the order line. */
-function PriceHistoryLink({ sku, customerId }: { sku: string; customerId?: string }) {
-  const { idx } = useApp()
-  const [open, setOpen] = useState(false)
-  if (!open) return <button type="button" className="link small tap" onClick={() => setOpen(true)} data-testid={`price-hist-${sku}`}>{tx('Price history')}</button>
-  const d = idx.data
-  const sales = d.invoices.flatMap(inv => invoiceLines(d, inv).filter(l => l.sku === sku).map(l => ({ date: inv.date, doc: inv.no, customerId: inv.customerId, qty: l.qty, price: l.price }))).sort((a, b) => b.date.localeCompare(a.date) || b.doc.localeCompare(a.doc))
-  const mine = customerId ? sales.filter(x => x.customerId === customerId).slice(0, 8) : []
-  const all = sales.slice(0, 8)
-  const buys = d.pos.flatMap(po => po.lines.filter(l => l.sku === sku).map(l => ({ date: po.date, doc: po.no, supplierId: po.supplierId, qty: l.qty, price: l.cost }))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
-  const it = idx.items.get(sku)
-  const tbl = (rows: { date: string; doc: string; qty: number; price: number; who?: string }[], who?: string) => rows.length ? <table className="dt compact-table"><thead><tr><th>{tx('Date')}</th><th>{tx('Doc')}</th>{who && <th>{who}</th>}<th className="num">{tx('Qty')}</th><th className="num">{tx('Rate')}</th></tr></thead>
-    <tbody>{rows.map((r, i) => <tr key={i}><td>{fmtDate(r.date)}</td><td>{r.doc}</td>{who && <td>{r.who}</td>}<td className="num">{r.qty}</td><td className="num">{fmtAED(r.price)}</td></tr>)}</tbody></table> : <p className="small muted">None yet.</p>
-  return <Modal title={`Price history · ${sku}`} onClose={() => setOpen(false)} actions={<Btn onClick={() => setOpen(false)} data-testid="price-hist-close">Close</Btn>}>
-    <div data-testid="price-hist">
-      <p className="small">{it?.name} · list {fmtAED(it?.price ?? 0)} · standard cost {fmtAED(it?.cost ?? 0)}{it?.minPrice ? ` · bottom ${fmtAED(it.minPrice)}` : ''}</p>
-      {customerId && <><h4>{tx('To this customer')}</h4>{tbl(mine)}</>}
-      <h4>{tx('To all customers')}</h4>{tbl(all.map(r => ({ ...r, who: d.customers.find(c => c.id === r.customerId)?.name })), 'Customer')}
-      <h4>{tx('Bought at')}</h4>{tbl(buys.map(r => ({ ...r, who: d.suppliers.find(x => x.id === r.supplierId)?.name })), 'Supplier')}
-    </div>
-  </Modal>
+  // BR-49: a flag on the line; who is best, their rating and last price, and Use them, open over the line
+  return <LineFlag tone={best.supplierId === current ? 'good' : 'info'} icon={<Award size={12} aria-hidden />} label={best.supplierId === current ? tx('Best supplier') : <>{tx('Best')}: {best.name}</>} testid={`sup-flag-${sku}`}>
+    <span className="small" data-testid={`sup-pick-${sku}`}>
+      {best.supplierId === current ? <span className="pos">Best supplier for this item: rated {best.grade ?? 'not yet'}, last {fmtAED(best.lastPrice)}</span>
+        : <>Best: <b>{best.name}</b> ({best.grade ? `rated ${best.grade}, ` : ''}last {fmtAED(best.lastPrice)} on {fmtDate(best.lastDate)}) <button type="button" className="link small" onClick={() => onUse(best.supplierId)} data-testid={`sup-use-${sku}`}>{tx('Use them')}</button></>}
+      {opts.length > 1 && <span className="muted"> · {opts.slice(1, 3).map(o => `${o.name}${o.grade ? ` (${o.grade})` : ''} ${fmtAED(o.lastPrice)}`).join(' · ')}</span>}
+    </span>
+  </LineFlag>
 }
 
 /** On the server: the customer's payment against this invoice, from the invoice itself, into the bank or cash account

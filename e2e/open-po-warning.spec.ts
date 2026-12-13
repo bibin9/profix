@@ -36,6 +36,9 @@ test('demo: Finance meets the order the owner raised, and the stock other wareho
   await expect(warn).toContainText(firstNo)
   await expect(warn).toContainText('raised by Layla Haddad')
   await expect(fin.getByTestId('buy-warn-transfer-MCB-32')).toHaveCount(0) // Finance does not move stock
+  // BRD v1.2 BR-49: the open order is a compact flag on the line; its detail shows on hover or focus
+  await fin.getByTestId('buy-flag-po-MCB-32').hover()
+  await expect(warn).toBeVisible()
   await shot(fin, `766-demo-po-warning-finance-${info.project.name}`)
   await issue(fin)
   await expect(fin.getByTestId('buy-confirm-body')).toContainText(firstNo)
@@ -53,6 +56,9 @@ test('demo: the owner buying LED-12 for Sharjah sees Dubai Main\'s stock and can
   await as(page, 'u1')
   await newPO(page, 'WH-SHJ', 'LED-12', '30')
   await expect(page.getByTestId('buy-warn-stock-LED-12')).toContainText('Dubai Main')
+  // BRD v1.2 BR-49: stock elsewhere is a compact flag; a click pins its detail open with the transfer button
+  await page.getByTestId('buy-flag-stock-LED-12').click()
+  await expect(page.getByTestId('buy-warn-stock-LED-12')).toBeVisible()
   await shot(page, `768-demo-po-stock-elsewhere-${info.project.name}`)
   await page.getByTestId('buy-warn-transfer-LED-12').click()
   await expect(page.getByTestId('transfer-to')).toHaveValue('WH-SHJ')

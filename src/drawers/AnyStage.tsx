@@ -15,6 +15,7 @@ import { ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
+import { unbilledReceipts } from '../lib/accounting'
 
 /** The ledger entry a server document posted, read from the server. */
 export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: string; sourceIds?: string[]; empty?: string }) {
@@ -192,6 +193,8 @@ export function GRNView({ id }: { id: string }) {
   const po = g.poId ? idx.data.pos.find(p => p.id === g.poId) : undefined
   const billable = g.lines.filter(l => l.poLineNo === null && l.toBill > 0)
   const canBill = billable.length > 0 && can('finance', 'create')
+  // the order (or the first of several orders) on this receipt with goods received and not billed yet
+  const orderToBill = g.lines.some(l => l.poLineNo !== null) ? [...new Set([g.poId, ...(g.orders ?? []).map(o => o.id)].filter((x): x is string => !!x))].find(pid => unbilledReceipts(idx.data, pid).length > 0) : undefined
   const q = (n: number, left: number) => qty[n] !== undefined ? Number(qty[n]) || 0 : left
   const pr = (n: number, cost: number) => price[n] !== undefined ? Number(price[n]) || 0 : cost
   const billNet = round2(billable.reduce((s, l) => s + q(l.lineNo!, l.toBill) * pr(l.lineNo!, l.cost), 0))
@@ -201,7 +204,11 @@ export function GRNView({ id }: { id: string }) {
     <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no}</>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
       // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
       head={<PurchaseChain here="receipt" receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
-      footer={po ? <Actions><Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn></Actions> : undefined}>
+      // BRD v1.2, BR-55: from the goods receipt straight to its supplier bill, while any of its order goods are still to bill (the
+      // bill opens with the order's received, unbilled lines); gone once they are billed. Goods off an order bill below.
+      footer={po || orderToBill ? <Actions>
+        {orderToBill && <Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} onClick={() => openDrawer(g.orders && g.orders.length > 1 ? { kind: 'bill-new', supplierId: g.supplierId, keep: true } : { kind: 'bill-new', poId: orderToBill, keep: true })} data-testid="grn-bill-order">Record supplier bill</Btn>}
+        {po && <Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn>}</Actions> : undefined}>
       <KV items={[[g.orders ? 'Purchase orders' : 'Purchase order', g.orders ? <span data-testid="grn-orders">{g.orders.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: o.id })}>{o.docNo}</button></span>)}</span> : po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">
         <table className="dt" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th><th className="num">{tx('Billed')}</th></tr></thead>

@@ -36,7 +36,7 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 const MIX = '__mix__'
 /** Line entry with barcode/SKU scanning. Keyboard-style scanners type the code and press Enter. A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt, pick, pickRefused }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt, pick, pickRefused, rateTools }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
   /** Only these items can be added, from the picker or by scanning (a transfer takes stock items only: round 3). */
   pick?: (it: Item) => boolean
@@ -45,6 +45,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   /** Show a discount % column and the net line value (sales documents). */
   withDisc?: boolean
   info?: (sku: string, qty: number) => React.ReactNode
+  /** Small tools beside a line's rate, such as the price history icon (BRD v1.2, BR-52): never a second row. */
+  rateTools?: (sku: string) => React.ReactNode
   /** Stock to show beside each item in the Add item picker, e.g. what the chosen store has (UX review 11 Dec, problem 11). */
   stockAt?: (sku: string) => number | undefined
   /** buy: purchase documents start in the item's buying unit; sell: sales documents in its selling unit (at that unit's price). */
@@ -141,7 +143,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                     <option value={MIX}>{tr('Mixed units…')}</option></select> : <span className="muted">{it?.uom}</span>}
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}</span></td>
                 {amountLabel && <td className="num" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
-                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
                 {withDisc && <td className="num" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
                 {withDisc && <td className="num" data-label={`${tr('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}

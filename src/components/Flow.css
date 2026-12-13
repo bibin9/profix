@@ -1,0 +1,75 @@
+/* Continuous document workflow (BRD v1.2, BR-49, BR-52 to BR-54): compact line flags, the price history icon and quick view,
+   and the side panel over a document. Its own file, so the shared stylesheets stay untouched. */
+
+/* ---- line flags (BR-49): one row per line, the detail over the line ---- */
+.lflags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; line-height: 1.3; }
+.lflags.so-checks { flex-direction: row; }
+.lflag-wrap { position: relative; display: inline-flex; }
+.lflag { display: inline-flex; align-items: center; gap: 4px; max-width: 190px; border: 1px solid var(--line); background: var(--surface-2, #f6f7f9); color: var(--text-2);
+  border-radius: 999px; padding: 1px 8px; font: inherit; font-size: .78rem; line-height: 1.5; cursor: default; white-space: nowrap; }
+.lflag[aria-expanded] { cursor: pointer; }
+.lflag:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.lflag-label { overflow: hidden; text-overflow: ellipsis; }
+.lflag-warn { background: var(--amber-soft); color: var(--amber); border-color: #f5d48b; }
+.lflag-good { background: var(--green-soft); color: var(--green); border-color: #a7dcb5; }
+.lflag-note { font-size: .78rem; }
+.lflag-pop { position: fixed; z-index: 80; width: max-content; max-width: min(360px, calc(100vw - 16px)); white-space: normal; overflow-wrap: anywhere; background: var(--card); color: var(--text);
+  border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 27, 45, .18); padding: 8px 10px; font-size: .82rem; line-height: 1.45; }
+.lflag-pop.lflag-up { transform: translateY(-100%); }
+.lflag-pop .buy-warn { margin: 0; max-width: none; }
+.lblock { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 600; }
+.buy-flags { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+tr.line-jumped td { background: var(--amber-soft); transition: background .3s; }
+html.dark .lflag-warn, [data-theme="dark"] .lflag-warn { background: #3a2a14; color: #fde7c7; border-color: #6b4a1d; }
+
+/* ---- price history icon beside the rate (BR-52) ---- */
+.ph-wrap { position: relative; display: inline-flex; vertical-align: middle; margin-inline-start: 4px; }
+.icon-btn.ph-btn { width: auto; height: auto; min-width: 26px; min-height: 26px; padding: 2px 4px; gap: 2px; font-size: .8rem; color: var(--text-2); border-radius: 6px; display: inline-flex; align-items: center; }
+.icon-btn.ph-btn .ph-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.icon-btn.ph-btn:hover, .icon-btn.ph-btn.ph-on { color: var(--teal); background: var(--teal-soft); }
+.ph-quick { position: fixed; z-index: 80; width: 360px; max-width: calc(100vw - 16px); background: var(--card); color: var(--text); border: 1px solid var(--line-strong, var(--line));
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 27, 45, .18); padding: 8px 10px; font-size: .82rem; text-align: start; white-space: normal; }
+.ph-quick-head { margin-bottom: 4px; }
+.ph-quick-table { width: 100%; border-collapse: collapse; }
+.ph-quick-table td { padding: 2px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.ph-quick-table tr.ph-latest td { background: var(--teal-soft); }
+.ph-quick-foot { margin: 6px 0 0; }
+
+/* ---- side panel over a document (BR-53, BR-54) ---- */
+.side-panel { position: absolute; z-index: 40; inset-inline-end: 0; top: 0; bottom: 0; width: min(620px, 100%); display: flex; flex-direction: column; background: var(--bg);
+  border-inline-start: 1px solid var(--line); box-shadow: -12px 0 32px rgba(15, 27, 45, .22); outline: none; animation: slide .14s ease-out; }
+.side-panel-page { position: fixed; z-index: 70; }
+@media (prefers-reduced-motion: reduce) { .side-panel { animation: none; } }
+.side-panel-head { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; background: var(--card); border-bottom: 1px solid var(--line); }
+.side-panel-titles { flex: 1; min-width: 0; }
+.side-panel-titles h3 { margin: 0; font-size: 1.02rem; }
+.side-panel-body { flex: 1; overflow-y: auto; padding: 12px 14px 18px; }
+.ph-controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 10px; }
+.ph-date { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; }
+.ph-date input { padding: 4px 6px; }
+.ph-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.ph-stats > div { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; }
+.ph-stats span { font-size: .75rem; color: var(--text-2); }
+.ph-basis { margin: 4px 0 8px; }
+.ph-table-wrap { overflow-x: auto; }
+.ph-table td, .ph-table th { white-space: nowrap; }
+.ph-table td.ph-party { white-space: normal; min-width: 110px; }
+.ph-table tr.ph-mine td { background: var(--teal-soft); }
+.ph-this { margin-inline-start: 6px; font-size: .7rem; }
+
+/* linked documents (BR-54) */
+.ld-open { margin-inline-start: 8px; }
+.ld-stage { margin: 10px 0 4px; font-size: .78rem; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: .03em; }
+.ld-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); margin-bottom: 6px; }
+.ld-row.ld-here { border-color: var(--teal); box-shadow: inset 3px 0 0 var(--teal); }
+.ld-row .ld-sub { grid-column: 1 / -1; }
+.ld-pending { color: var(--amber); font-weight: 600; }
+.ld-none { color: var(--text-2); font-style: italic; }
+.ld-next { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+
+@media (max-width: 760px) {
+  .side-panel { width: 100%; }
+  .ph-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drawer .icon-btn.ph-btn { min-width: 44px; min-height: 44px; }
+  .lflag { min-height: 30px; }
+}

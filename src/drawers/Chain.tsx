@@ -9,16 +9,19 @@ import { invoiceStatus } from '../lib/selling'
 import { cx, fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { t, tf, tStatus } from '../lib/i18n'
 import type { Data, Transfer } from '../lib/types'
+import { LinkedDocsButton, salesGroups, purchaseGroups, type LinkedGroup } from './LinkedDocs'
 
 /**
  * The one stepper of a document's chain (UAT 11 Dec), in the panel's header strip: the same steps, names and order on every
  * document of the chain, the document on screen marked, each step with a document opening it. src/lib/chain.ts says which
  * step is done, which is next and what the line under each says.
  */
-export function ChainBox({ steps, testid, hint, hintTestid }: { steps: Step[]; testid: string; hint?: ReactNode; hintTestid?: string }) {
+export function ChainBox({ steps, testid, hint, hintTestid, linked }: { steps: Step[]; testid: string; hint?: ReactNode; hintTestid?: string
+  /** BRD v1.2, BR-54: the chain's documents, opened in a side panel over this one */
+  linked?: LinkedGroup[] }) {
   return <div className="chain-steps" data-testid={testid}>
     <DocStepper steps={steps} />
-    {hint && <p className="chain-hint small" data-testid={hintTestid}>{hint}</p>}
+    {(hint || linked) && <p className="chain-hint small" data-testid={hintTestid}>{hint}{linked && <LinkedDocsButton groups={linked} testid={`${testid}-linked`} />}</p>}
   </div>
 }
 
@@ -57,7 +60,7 @@ export interface InvoiceDelivery { deliveries: string[]; toDeliver: boolean; rec
 export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, hint, hintTestid, invoiceDelivery }: {
   here: 'enquiry' | 'quote' | 'so' | 'invoice'; enquiryId?: string; quoteId?: string; soId?: string; invoiceId?: string
   testid: string; hint?: ReactNode; hintTestid?: string; invoiceDelivery?: InvoiceDelivery }) {
-  const { idx, openDrawer, server } = useApp()
+  const { idx, openDrawer, server, can } = useApp()
   const d = idx.data
   const { inv, so, q, e } = saleOf(d, { enquiryId, quoteId, soId, invoiceId })
   const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
@@ -93,7 +96,8 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
     toStep(ci, { testid: 'journey-invoice', here: here === 'invoice', ...(inv1 && here !== 'invoice' ? { onClick: open({ kind: 'invoice', id: inv1.id }) } : {}) }),
     toStep(cp, { testid: 'journey-paid' }),
   ]
-  return <ChainBox steps={steps} testid={testid} hint={hint} hintTestid={hintTestid} />
+  const linked = salesGroups(d, { e, q, so, invs: invs.length ? invs : inv ? [inv] : [], here, hereId: here === 'invoice' ? inv?.id : undefined }, can)
+  return <ChainBox steps={steps} testid={testid} hint={hint} hintTestid={hintTestid} linked={linked} />
 }
 
 /** Order → Receipt → Bill → Payment, from a purchase order, a goods receipt or a bill. */
@@ -104,7 +108,7 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   receiptExtra?: ReactNode
   /** the purchase order panel's next step (round 3), the same one its primary button follows */
   next?: 'receive' | 'bill' }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, can } = useApp()
   const d = idx.data
   const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
   const bill = billId ? d.bills.find(b => b.id === billId) : undefined
@@ -136,7 +140,9 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
     toStep(cb, { testid: 'chain-bill', here: here === 'bill', ...(bill1 && here !== 'bill' ? { onClick: open({ kind: 'bill', id: bill1.id }) } : {}) }),
     toStep(cp, { testid: 'chain-payment' }),
   ]
-  return <ChainBox steps={steps} testid={testid} />
+  const recDates = new Map([...(po?.grns ?? po?.receipts ?? []), ...(d.grns ?? [])].map(r => [r.id, r.date] as [string, string]))
+  const linked = purchaseGroups(d, { po, recs: recs.map(r => ({ ...r, date: recDates.get(r.id) })), bills, here, hereId: here === 'bill' ? bill?.id : here === 'receipt' ? grn?.id : undefined }, can)
+  return <ChainBox steps={steps} testid={testid} linked={linked} />
 }
 
 /** Dispatched → In transit → Received. */

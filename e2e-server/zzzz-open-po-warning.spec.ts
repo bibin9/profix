@@ -52,6 +52,8 @@ test('Finance raises a second order for an item Layla already ordered: the warni
   await expect(warn).toContainText('Sharjah')
   // Finance may not move stock, so no transfer is offered to it
   await expect(page.getByTestId('buy-warn-transfer-MCB-32')).toHaveCount(0)
+  await page.getByTestId('buy-flag-po-MCB-32').hover()
+  await expect(warn).toBeVisible()
   await shot(page, '750-po-warning-finance-already-on-order')
   const n = await poCount(page)
   await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
@@ -77,6 +79,8 @@ test('Owner buying for Sharjah while another warehouse holds the item: stock els
   const stock = page.getByTestId(`buy-warn-stock-${best.sku}`)
   await expect(stock).toContainText('Available in other warehouses')
   await expect(stock).toContainText(String(best.whName).replace(/ Warehouse$/, ''))
+  // BRD v1.2 BR-49: stock elsewhere is a compact flag on the line; a click pins its detail with Transfer instead
+  await page.getByTestId(`buy-flag-stock-${best.sku}`).click()
   const t = page.getByTestId(`buy-warn-transfer-${best.sku}`)
   await expect(t).toBeVisible()
   await shot(page, '753-po-warning-stock-elsewhere-owner')
@@ -111,7 +115,7 @@ test('partly received order: only what is still to come is on order, on the warn
 
 test('a new item nobody holds or has ordered: no warning, and the order is issued without a question', async ({ page }) => {
   await signIn(page, 'layla')
-  await post(page, '/items', { sku: 'NEW-DIMMER', name: 'Rotary dimmer 400W', uom: 'PCS', salePrice: '30', reorderLevel: '5' })
+  await post(page, '/items', { brand: 'Generic', sku: 'NEW-DIMMER', name: 'Rotary dimmer 400W', uom: 'PCS', salePrice: '30', reorderLevel: '5' })
   await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
   const dr = await newPO(page, 'WH-DXB-MAIN', 'NEW-DIMMER', '12')
   await expect(page.getByTestId('buy-warn-NEW-DIMMER')).toHaveCount(0)
@@ -124,7 +128,7 @@ test('a new item nobody holds or has ordered: no warning, and the order is issue
 test('Low Stock report and alerts show what is on order for each low location', async ({ page }) => {
   await signIn(page, 'layla')
   // a new item stocked in Sharjah below its reorder level, with more on order
-  await post(page, '/items', { sku: 'LOW-FAN', name: 'Exhaust fan 6in', uom: 'PCS', salePrice: '45', reorderLevel: '50' })
+  await post(page, '/items', { brand: 'Generic', sku: 'LOW-FAN', name: 'Exhaust fan 6in', uom: 'PCS', salePrice: '45', reorderLevel: '50' })
   const got = await raisePO(page, 'WH-SHJ', 'LOW-FAN', 5)
   await post(page, `/purchase-orders/${got.id}/receive`, {})
   const o = await raisePO(page, 'WH-SHJ', 'LOW-FAN', 20)
@@ -136,7 +140,8 @@ test('Low Stock report and alerts show what is on order for each low location', 
   await cell.scrollIntoViewIfNeeded()
   await shot(page, '759-low-stock-on-order-column')
   await page.getByRole('button', { name: /Notifications|Alerts/ }).first().click()
-  await expect(page.getByText('LOW-FAN low at Sharjah Branch').first()).toBeVisible()
+  // the alert title names the item too now: "Exhaust fan 6in (LOW-FAN) low at Sharjah Branch"
+  await expect(page.getByText(/LOW-FAN\)? low at Sharjah Branch/).first()).toBeVisible()
   await expect(page.getByText('5 available, reorder level 50, 20 on order').first()).toBeVisible()
   await shot(page, '760-low-stock-alert-on-order')
 })
@@ -193,6 +198,8 @@ test('on a phone, the warning and the question fit the screen', async ({ page })
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')
   await newPO(page, 'WH-SHJ', 'MCB-32', '5')
+  // BRD v1.2 BR-49: the open order is a compact flag; a tap pins its detail
+  await page.getByTestId('buy-flag-po-MCB-32').click()
   await expect(page.getByTestId('buy-warn-po-MCB-32')).toBeVisible()
   await page.getByTestId('buy-warn-po-MCB-32').scrollIntoViewIfNeeded()
   await shot(page, '764-po-warning-phone')

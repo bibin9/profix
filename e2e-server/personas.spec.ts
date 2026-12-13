@@ -119,6 +119,9 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await page.keyboard.press('F5')
   await page.getByTestId('pay-supplier').selectOption({ label: 'Coralline Cable Industries FZE' })
   await page.getByTestId('pay-amount').fill('441')
+  // the overdraft guard (round two) asks before a payment takes the bank below zero: the persona pays anyway
+  const odOk = page.getByTestId('pay-overdraft-ok')
+  if (await odOk.isVisible({ timeout: 1500 }).catch(() => false)) await odOk.check()
   await shot(page, 'trader', 'part-payment')
   await page.getByTestId('pay-save').click()
   await expect(toast(page)).toContainText(/Supplier payment .+ recorded/)
@@ -293,6 +296,8 @@ test('UAE accounts manager: receives part of an invoice, pays the rest of a bill
     await page.keyboard.press('F5')
     await page.getByTestId('pay-supplier').selectOption({ label: 'Coralline Cable Industries FZE' })
     await page.getByTestId('pay-amount').fill(bill.outstanding)
+    const odOk = page.getByTestId('pay-overdraft-ok')
+    if (await odOk.isVisible({ timeout: 1500 }).catch(() => false)) await odOk.check()
     await page.getByTestId('pay-save').click()
     await expect(toast(page)).toContainText(/Supplier payment .+ recorded/)
     await closeAll(page)

@@ -51,6 +51,8 @@ export function LeadView({ id }: { id: string }) {
         {!closed && <Btn perm={['crm', 'create']} icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'lead-new', id: l.id })} data-testid="lead-edit">Edit</Btn>}
         {!closed && l.status !== 'Unqualified' && <Btn perm={['crm', 'create']} variant="ghost" icon={<Ban size={16} />} onClick={() => setUnq('')} data-testid="lead-unqualify">Not qualified</Btn>}
         {l.status === 'Unqualified' && <Btn perm={['crm', 'create']} icon={<RotateCcw size={16} />} onClick={() => status('Contacted')} data-testid="lead-reopen">Reopen</Btn>}
+        {/* BRD v1.2, BR-57: a converted lead goes on to its first quotation from here, until one is made for the customer */}
+        {closed && l.customerId && !d.quotations.some(q => q.customerId === l.customerId && (!l.convertedOn || q.date >= l.convertedOn)) && <Btn perm={['sales', 'create']} variant="primary" onClick={() => openDrawer({ kind: 'quote-new', customerId: l.customerId!, keep: true })} data-testid="lead-quote">Create quotation</Btn>}
         {l.customerId && <Btn onClick={() => openDrawer({ kind: 'party', type: 'customers', id: l.customerId! })}>Open customer</Btn>}
         {l.dealId && <Btn onClick={() => openDrawer({ kind: 'deal', id: l.dealId! })}>Open deal</Btn>}
       </Actions>}>
