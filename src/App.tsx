@@ -1,4 +1,5 @@
 import { HelpPage } from './components/Help'
+import { RecordPreviewHost } from './components/RecordPreview'
 import { AppProvider, askedForReports, useApp, type Route } from './lib/store'
 import { replaceScreen } from './lib/backTrail'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
@@ -157,6 +158,7 @@ function Main({ held }: { held?: boolean } = {}) {
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} />}
       <Drawers />
+      <RecordPreviewHost />
       <ProcessFieldAsk />
       <Toasts />
       <Tour />

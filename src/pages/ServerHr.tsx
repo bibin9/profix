@@ -200,7 +200,7 @@ export function ServerEmployeesPage() {
       <div className="card table-card" data-testid="emp-list"><DataTable tools rows={shown.map(e => ({ _id: e.id, no: e.empNo, name: e.name, designation: e.designation, department: e.department, branch: e.branchName, nationality: e.nationality, joinDate: e.joinDate,
           pay: n(e.monthlyPay), status: e.status === 'Left' ? 'Left' : e.onLeave ? 'On leave' : 'Active', docs: e.docs[0] ? docText(e.docs[0]) : '', urgent: !!e.docs[0] && e.docs[0].days < 15 }))}
         onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No employees here."
-        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name' }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
+        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name', render: r => <span data-rec={`employee:${r._id}`}>{String(r.name)}</span> }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
           { key: 'joinDate', label: 'Joined', type: 'date' }, { key: 'pay', label: 'Monthly pay', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
           { key: 'docs', label: 'Documents', render: r => r.docs ? <Badge tone={r.urgent ? 'red' : 'amber'}>{String(r.docs)}</Badge> : <span className="muted">OK</span> }]} /></div>
       <HrNote />

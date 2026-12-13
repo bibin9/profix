@@ -20,7 +20,7 @@ export function EmployeeSelect({ value, onChange, employees, none, testid, branc
   const ok = server && can('hr', 'create')
   const branch = branchId || (prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')
   return <>
-    <select value={value} aria-label={label} onChange={e => { if (e.target.value === NEW_EMPLOYEE) setAdding(true); else onChange(e.target.value) }} data-testid={testid}>
+    <select value={value} aria-label={label} onChange={e => { if (e.target.value === NEW_EMPLOYEE) setAdding(true); else onChange(e.target.value) }} data-testid={testid} data-rec-kind="employee">
       {none !== undefined && <option value="">{none}</option>}
       {employees.map(e => <option key={e.id} value={e.id}>{e.name}{e.detail ? ` · ${e.detail}` : ''}</option>)}
       {/* the one just added shows by name until the list reloads */}

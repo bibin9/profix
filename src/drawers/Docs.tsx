@@ -55,6 +55,7 @@ import { BuyWarning, BuyConfirmBody } from './BuyWarning'
 import { useBuyChecks } from '../lib/useBuyChecks'
 import { hasWarning, onOrderQty, openPOLines } from '../lib/onorder'
 import { itemAttention, transferable } from '../lib/itemChecks'
+import { RecordInfo } from '../components/RecordPreview'
 
 function useStock() {
   const { idx } = useApp()
@@ -78,7 +79,7 @@ export function PartyBlock({ title, id, type }: { title: string; id: string; typ
   if (!p) return null
   return (
     <AsideBlock title={title}>
-      <button className="link" onClick={() => openDrawer({ kind: 'party', type, id })}>{p.name}</button>
+      <span><button className="link" data-rec={`${type === 'customers' ? 'customer' : 'supplier'}:${id}`} onClick={() => openDrawer({ kind: 'party', type, id })}>{p.name}</button><RecordInfo kind={type === 'customers' ? 'customer' : 'supplier'} id={id} name={p.name} testid="party-block-preview" /></span>
       <AsideRow label="Contact">{p.contact}</AsideRow>
       <AsideRow label="Phone">{p.phone ? <Ltr testid="party-phone">{p.phone}</Ltr> : p.phone}</AsideRow>
       <AsideRow label="Credit terms"><span data-testid="party-credit-terms">{tf('{n} days', { n: p.creditDays })}</span></AsideRow>
