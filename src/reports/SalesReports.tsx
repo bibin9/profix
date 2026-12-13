@@ -1,6 +1,8 @@
 /* Sales Reports: every sales report on one screen, the way the old ERP lists them.
    Pick a report on the left, Detailed or Summary, dates and filters at the top. */
 import { useMemo, useState } from 'react'
+import { FieldLabel } from '../components/FieldHelp'
+import { filterHelp } from '../lib/help/fields'
 import { Printer, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { tCount } from '../lib/i18n'
@@ -41,7 +43,7 @@ export function SalesReportsPage() {
   const csv = () => { downloadText(`${file}.csv`, toCsv(table.cols, table.rows)); toast('ok', `Exported ${def.name} to CSV.`) }
   const exportBtn = usePageExport({ own: table.rows.length ? { excel: xlsx, csv } : {}, allow: can('reports', 'export'), onBar: useOnReportBar(), testid: 'sr-export' })
   const text = (k: keyof SalesFilters, label: string, field: string) => (
-    <label className="field"><span className="field-label">{label}</span>
+    <label className="field"><FieldLabel text={label} id={`report-filter:${k}`} help={filterHelp(label)} />
       <input list={`sr-${k}`} value={String(f[k] ?? '')} onChange={e => set({ [k]: e.target.value })} data-testid={`sr-${k}`} placeholder="All" />
       <datalist id={`sr-${k}`}>{opts(field).map(o => <option key={o} value={o} />)}</datalist></label>)
 
@@ -76,19 +78,19 @@ export function SalesReportsPage() {
               <label className="check"><input type="radio" name="sr-layout" checked={!!f.detail} onChange={() => set({ detail: true })} data-testid="sr-detailed" /> Detailed</label>
             </div>}
             {monthWise ? <>
-              <label className="field"><span className="field-label">From year</span>
+              <label className="field"><FieldLabel text="From year" />
                 <select value={f.fromYear ?? ''} onChange={e => set({ fromYear: Number(e.target.value) || undefined })} data-testid="sr-from-year"><option value="">Any</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
-              <label className="field"><span className="field-label">To year</span>
+              <label className="field"><FieldLabel text="To year" />
                 <select value={f.toYear ?? ''} onChange={e => set({ toYear: Number(e.target.value) || undefined })} data-testid="sr-to-year"><option value="">Any</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
               <div className="rb-months sr-months" aria-label="Months">{MONTHS.map((m, i) => {
                 const on = !f.months?.length || f.months.includes(i + 1)
                 return <label key={m} className="check"><input type="checkbox" checked={on} onChange={() => { const cur = f.months?.length ? f.months : MONTHS.map((_, j) => j + 1); const n = on ? cur.filter(x => x !== i + 1) : [...cur, i + 1].sort((a, b) => a - b); set({ months: n.length === 12 ? [] : n }) }} data-testid={`sr-month-${i + 1}`} /> {m}</label>
               })}</div>
             </> : <>
-              <label className="field"><span className="field-label">From</span><input type="date" value={f.from ?? ''} onChange={e => set({ from: e.target.value || undefined })} data-testid="sr-from" /></label>
-              <label className="field"><span className="field-label">To</span><input type="date" value={f.to ?? ''} onChange={e => set({ to: e.target.value || undefined })} data-testid="sr-to" /></label>
+              <label className="field"><FieldLabel text="From" /><input type="date" value={f.from ?? ''} onChange={e => set({ from: e.target.value || undefined })} data-testid="sr-from" /></label>
+              <label className="field"><FieldLabel text="To" /><input type="date" value={f.to ?? ''} onChange={e => set({ to: e.target.value || undefined })} data-testid="sr-to" /></label>
             </>}
-            {isSales && <label className="field"><span className="field-label">Transaction code</span>
+            {isSales && <label className="field"><FieldLabel text="Transaction code" />
               <select value={f.code ?? ''} onChange={e => set({ code: e.target.value as SalesFilters['code'] })} data-testid="sr-code"><option value="">All</option><option value="POS">POS (till)</option><option value="SI">SI (direct invoice)</option></select></label>}
             {isTargets ? text('salesman', 'Salesman', 'salesman') : <>{text('docNo', 'Doc no', isSales ? 'invoice' : 'no')}
             {text('customer', 'Customer name', 'customer')}</>}

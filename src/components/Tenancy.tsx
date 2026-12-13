@@ -1,6 +1,8 @@
 /* Multi-company (multi-tenant) screens: the company switcher, sign-up for a new company, the
    suspended / trial-ended screen, the Organization & Plan settings page and the platform Admin console. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { FieldHelp, FieldLabel } from './FieldHelp'
+import { FIELD_HELP } from '../lib/help/fields'
 import { CompanyLogo, LogoField } from './LogoField'
 import { ArrowLeft, ArrowRight, Building2, Check, ChevronDown, Copy, Download, ExternalLink, KeyRound, Layers, Lock, Palette, Plus, RotateCcw, Search, ShieldCheck, Sparkles, Trash2, Users, X } from 'lucide-react'
 import { bookMakers, useApp } from '../lib/store'
@@ -141,18 +143,18 @@ export function SignupWizard({ onClose, onCreated }: { onClose: () => void; onCr
         <ol className="signup-steps">{STEPS.map((s, i) => <li key={s} className={cx(i === step && 'on', i < step && 'done')}><span>{i < step ? <Check size={12} /> : i + 1}</span>{s}</li>)}</ol>
         <div className="signup-body">
           {step === 0 && <div className="signup-grid">
-            <label className="field"><span className="field-label">Company name</span>
+            <label className="field"><FieldLabel text="Company name" />
               <input autoFocus value={f.name} placeholder="e.g. Blue Dune Trading" data-testid="su-name" onChange={e => set({ name: e.target.value, ...(slugEdited ? {} : { slug: slugify(e.target.value) }) })} /></label>
-            <label className="field"><span className="field-label">Legal name (optional)</span>
+            <label className="field"><FieldLabel text="Legal name (optional)" />
               <input value={f.legalName} placeholder={f.name ? `${f.name} LLC` : 'As on the trade licence'} onChange={e => set({ legalName: e.target.value })} /></label>
-            <label className="field field-wide"><span className="field-label">Workspace address</span>
+            <label className="field field-wide"><FieldLabel text="Workspace address" />
               <span className="slug-in"><span className="muted">profix.app/?org=</span><input value={f.slug} data-testid="su-slug" onChange={e => { setSlugEdited(true); set({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }) }} /></span>
               <span className={cx('field-hint', slugErr && 'neg')}>{slugErr ?? (f.slug ? 'Available. Your team opens the company at this address.' : 'Filled in from the company name.')}</span></label>
-            <div className="field field-wide"><span className="field-label">What does the company do? Pick one or more</span>
+            <div className="field field-wide"><FieldLabel text="What does the company do? Pick one or more" />
               <div className="login-chips">{INDUSTRIES.map(i => { const on = f.industries.includes(i.id); return (
                 <button key={i.id} type="button" className={cx('chip-toggle', on && 'on')} aria-pressed={on} title={i.blurb} data-testid={`su-ind-${i.id}`}
                   onClick={() => set({ industries: on ? f.industries.filter(x => x !== i.id) : [...f.industries, i.id] as IndustryId[] })}>{on ? '✓ ' : ''}{i.name}</button>) })}</div></div>
-            <label className="field field-wide"><span className="field-label">Country: sets the currency, tax and payroll rules</span>
+            <label className="field field-wide"><FieldLabel text="Country: sets the currency, tax and payroll rules" />
               <select value={f.country} onChange={e => set({ country: e.target.value as CountryId })} data-testid="su-country">
                 {COUNTRY_PACKS.map(c => <option key={c.id} value={c.id}>{c.flag} {c.name} · {c.currency}</option>)}</select></label>
           </div>}
@@ -166,13 +168,13 @@ export function SignupWizard({ onClose, onCreated }: { onClose: () => void; onCr
             <p className="muted small">Prices are illustrative for the demo. Change plan any time in Settings › Organization & plan.</p>
           </>}
           {step === 2 && <div className="signup-grid">
-            <label className="field"><span className="field-label">Owner's name</span><input autoFocus value={f.owner.name} data-testid="su-owner" placeholder="Full name" onChange={e => set({ owner: { ...f.owner, name: e.target.value } })} /></label>
-            <label className="field"><span className="field-label">Owner's email</span><input type="email" value={f.owner.email} data-testid="su-email" placeholder="name@company.com" onChange={e => set({ owner: { ...f.owner, email: e.target.value } })} /></label>
-            <div className="field field-wide"><span className="field-label"><Palette size={13} /> Brand colour: used for the menu, buttons and printed documents</span>
+            <label className="field"><FieldLabel text="Owner's name" /><input autoFocus value={f.owner.name} data-testid="su-owner" placeholder="Full name" onChange={e => set({ owner: { ...f.owner, name: e.target.value } })} /></label>
+            <label className="field"><FieldLabel text="Owner's email" /><input type="email" value={f.owner.email} data-testid="su-email" placeholder="name@company.com" onChange={e => set({ owner: { ...f.owner, email: e.target.value } })} /></label>
+            <div className="field field-wide"><span className="field-label"><Palette size={13} /> Brand colour: used for the menu, buttons and printed documents<FieldHelp label="Brand colour" hkey="brand-colour" text={FIELD_HELP['brand-colour']} /></span>
               <div className="swatches">{SWATCHES.map(c => <button key={c} type="button" className={cx('swatch', f.brandColor === c && 'on')} style={{ background: c }} aria-label={`Colour ${c}`} aria-pressed={f.brandColor === c} onClick={() => set({ brandColor: c })} />)}</div></div>
-            <div className="field field-wide"><span className="field-label">Company logo (optional): you can add or change it later in Settings › Company Profile</span>
+            <div className="field field-wide"><FieldLabel text="Company logo (optional): you can add or change it later in Settings › Company Profile" />
               <LogoField value={f.logo} name={f.name} onChange={v => set({ logo: v || undefined })} testid="su-logo" /></div>
-            <div className="field field-wide"><span className="field-label">How do you want to start?</span>
+            <div className="field field-wide"><FieldLabel text="How do you want to start?" />
               <div className="start-cards">
                 <button type="button" className={cx('plan-card', f.start === 'sample' && 'on')} onClick={() => set({ start: 'sample' })} data-testid="su-start-sample"><b>With sample data</b><span className="small">Items, customers, suppliers and four months of transactions, renamed for your company. Good for trying things out.</span></button>
                 <button type="button" className={cx('plan-card', f.start === 'blank' && 'on')} onClick={() => set({ start: 'blank' })} data-testid="su-start-blank"><b>Empty books</b><span className="small">The standard chart of accounts, one branch and warehouse, and you as Owner. Add your own items and parties.</span></button>
@@ -400,7 +402,7 @@ export function AdminConsole() {
               ...(s.status === 'trial' && s.trialEnds ? [['Trial ends', fmtDate(s.trialEnds)] as [string, string]] : []),
               ...(s.stats ? [['Books', `${s.stats.accounts} accounts · ${s.stats.items} items · ${s.stats.customers} customers · ${s.stats.suppliers} suppliers · ${s.stats.documents.toLocaleString()} documents`] as [string, string]] : []),
             ]} />
-            <label className="field"><span className="field-label">Plan</span>
+            <label className="field"><FieldLabel text="Plan" />
               <select value={s.plan} onChange={e => setPlanOf(s, e.target.value as EditionId)} data-testid="admin-plan">{EDITIONS.map(e => <option key={e.id} value={e.id}>{e.name} · AED {PLAN_PRICE[e.id].toLocaleString()}/month</option>)}</select></label>
             <div className="admin-actions">
               {s.status === 'trial' && <Btn size="sm" onClick={() => { updateTenant(s.id, { trialEnds: new Date(Date.parse(s.trialEnds ?? new Date().toISOString()) + TRIAL_DAYS * 864e5).toISOString().slice(0, 10) }); done(`Trial extended by ${TRIAL_DAYS} days.`) }} data-testid="admin-extend">Extend trial {TRIAL_DAYS} days</Btn>}

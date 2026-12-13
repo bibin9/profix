@@ -1,0 +1,21 @@
+/** Arabic for the record preview cards and the details panel (13 Dec). Words the app already translates keep theirs. */
+export const PREVIEW_AR: Record<string, string> = {
+  'Item': 'صنف', 'Customer': 'عميل', 'Vendor': 'مورّد', 'Employee': 'موظف', 'Warehouse': 'مستودع', 'Stock at a subcontractor': 'مخزون لدى مقاول من الباطن',
+  'SKU': 'رمز الصنف', 'Category': 'الفئة', 'Unit': 'الوحدة', 'Selling price': 'سعر البيع', 'Available stock': 'المخزون المتاح', 'Stock': 'المخزون',
+  'Not kept in stock': 'لا يُحفظ في المخزون', 'Overview': 'نظرة عامة', 'Name': 'الاسم', 'Type': 'النوع', 'Brand': 'العلامة التجارية', 'Barcode': 'الباركود',
+  'Part number': 'رقم القطعة', 'HS code': 'رمز النظام المنسق', 'Country of origin': 'بلد المنشأ', 'Status': 'الحالة', 'Active': 'نشط', 'Inactive': 'غير نشط',
+  'Pricing': 'التسعير', 'Bottom price': 'أدنى سعر', 'Standard cost': 'التكلفة القياسية', 'Inventory': 'المخزون', 'Available': 'المتاح', 'Reorder level': 'حد إعادة الطلب',
+  'History': 'السجل', 'Company name': 'اسم الشركة', 'Primary contact': 'جهة الاتصال الرئيسية', 'Email': 'البريد الإلكتروني', 'Phone': 'الهاتف',
+  'Payment terms': 'شروط الدفع', 'Outstanding balance': 'الرصيد المستحق', 'Outstanding payable': 'المبلغ المستحق الدفع', 'Code': 'الرمز', 'TRN': 'الرقم الضريبي',
+  'Currency': 'العملة', 'Credit limit': 'حد الائتمان', 'No limit': 'بلا حد', 'Contacts': 'جهات الاتصال', 'Address': 'العنوان', 'PO box': 'صندوق البريد',
+  'Receivable': 'المستحق لنا', 'Payable': 'المستحق علينا', 'Overdue': 'متأخر', 'Bank details': 'التفاصيل البنكية', 'Bank': 'البنك', 'Account name': 'اسم الحساب',
+  'Account number': 'رقم الحساب', 'IBAN': 'رقم الآيبان', 'SWIFT / BIC': 'رمز السويفت', 'Employee ID': 'رقم الموظف', 'Department': 'القسم', 'Designation': 'المسمى الوظيفي',
+  'Work contact': 'بيانات التواصل في العمل', 'Branch': 'الفرع', 'Joined': 'تاريخ الانضمام', 'Work email': 'البريد الإلكتروني للعمل', 'Work phone': 'هاتف العمل',
+  'Items in stock': 'أصناف في المخزون', 'Your branch': 'فرعك', 'Other branch': 'فرع آخر', 'On stop': 'موقوف', 'Left': 'غادر', 'On leave': 'في إجازة',
+  'Stock item': 'صنف مخزني', 'Service': 'خدمة', 'Non-stock item': 'صنف غير مخزني', 'Not set': 'غير محدد', 'Preview': 'معاينة', 'View details': 'عرض التفاصيل',
+  'Close preview': 'إغلاق المعاينة', 'Close details': 'إغلاق التفاصيل', 'Description': 'الوصف', 'Sections': 'الأقسام', 'Open full record': 'فتح السجل الكامل',
+  'Close': 'إغلاق', 'Details': 'التفاصيل', 'Full description in details': 'الوصف الكامل في التفاصيل', 'Loading details…': 'جارٍ تحميل التفاصيل…',
+  'This record is no longer available.': 'لم يعد هذا السجل متاحاً.', 'You do not have access to this record.': 'ليست لديك صلاحية الوصول إلى هذا السجل.',
+  'The details could not be loaded.': 'تعذر تحميل التفاصيل.', 'Try again': 'حاول مرة أخرى', 'No stock at the locations you work in.': 'لا يوجد مخزون في المواقع التي تعمل بها.',
+  'No orders with this item yet.': 'لا توجد طلبات لهذا الصنف بعد.', 'No invoices yet.': 'لا توجد فواتير بعد.', 'No purchase orders yet.': 'لا توجد أوامر شراء بعد.',
+}

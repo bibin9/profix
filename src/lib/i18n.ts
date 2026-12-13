@@ -4,6 +4,7 @@ import { ACCOUNT_AR, COUNT_AR, MEMO_AR, SCREENS_AR } from './i18n-screens'
 import { PICTURES_AR } from './i18n-pictures'
 import { FLOW_AR } from './i18n-flow'
 import { BRD_AR } from './i18n-brd'
+import { PREVIEW_AR } from './i18n-preview'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -151,6 +152,7 @@ for (const [k, v] of Object.entries(SCREENS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PICTURES_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FLOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(BRD_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(PREVIEW_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

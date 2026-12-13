@@ -49,7 +49,7 @@ export function Employees() {
         <span className="chips-count">{rows.length} people</span><DensityToggle />
       </div>
       <div className="card table-card"><DataTable rows={rows} sort={sort} onSort={setSort} onRowClick={r => openDrawer({ kind: 'employee', id: r._id })} rowName={r => r.name}
-        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name' }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
+        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name', render: r => <span data-rec={`employee:${r._id}`}>{String(r.name)}</span> }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
           { key: 'joinDate', label: 'Joined', type: 'date' }, { key: 'pay', label: 'Monthly pay', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },
           { key: 'docs', label: 'Documents', render: r => r.docs ? <Badge tone="amber">{r.docs}</Badge> : <span className="muted">OK</span> }]} /></div>
       <HRNote />

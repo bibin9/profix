@@ -196,7 +196,7 @@ export function SelectSearch() {
   return createPortal(
     <>
       {phone && <div className="ss-backdrop" onMouseDown={() => close(false)} onTouchEnd={e => { e.preventDefault(); close(false) }} />}
-      <div ref={box} className={phone ? 'ss-pop ss-sheet' : 'ss-pop'} style={style} data-testid="select-search">
+      <div ref={box} className={phone ? 'ss-pop ss-sheet' : 'ss-pop'} style={style} data-testid="select-search" data-rec-kind={el.dataset.recKind || undefined}>
         {phone && label && <div className="ss-title">{label}</div>}
         <input ref={input} className="ss-input" type="search" value={q} placeholder={t('Type to search…')} autoComplete="off" spellCheck={false} aria-label={label || t('Search the list')}
           role="combobox" aria-expanded="true" aria-controls="ss-list" aria-autocomplete="list" aria-activedescendant={shown[act] ? id + shown[act].key : undefined}
@@ -207,7 +207,7 @@ export function SelectSearch() {
             const head = heads[i]
             return <div key={row.key}>
               {head && <div className="ss-group" role="presentation">{head}</div>}
-              <div id={id + row.key} role="option" aria-selected={row.selected} aria-disabled={row.disabled || undefined} data-active={i === act}
+              <div id={id + row.key} role="option" aria-selected={row.selected} aria-disabled={row.disabled || undefined} data-active={i === act} data-rec-value={row.pinned || !row.value ? undefined : row.value}
                 className={['ss-opt', row.selected && 'sel', row.disabled && 'off', row.pinned && 'act', i === act && 'hl', row.group && 'in'].filter(Boolean).join(' ')}
                 onMouseDown={e => e.preventDefault()} onMouseMove={() => { if (!row.disabled && i !== act) setActive(i) }} onClick={() => pick(row)}>
                 {row.label || ' '}

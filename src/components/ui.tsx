@@ -6,6 +6,8 @@ import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
 import { getLang, t, tStatus } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
+import { FieldHelp } from './FieldHelp'
+import { fieldHelp, helpKey } from '../lib/help/fields'
 import { footFold, footKeep } from '../lib/footFold'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
@@ -287,11 +289,15 @@ function saveFirst(actions: ReactNode): ReactNode {
   return <>{kids.filter(k => !isCancel(k))}{kids.filter(isCancel)}</>
 }
 
-export function Field({ label, children, hint, wide, required }: { label: string; children: ReactNode; hint?: ReactNode; wide?: boolean; required?: boolean }) {
+/** A labelled box. BR-51: the ? beside the name shows the field's help from the registry (lib/help/fields.ts), found
+ *  by its English name; helpId names the registry entry when the name alone is not enough, help gives the words
+ *  directly (fields the users define themselves), and help={false} leaves a field without it. */
+export function Field({ label, children, hint, wide, required, help, helpId }: { label: string; children: ReactNode; hint?: ReactNode; wide?: boolean; required?: boolean; help?: string | false; helpId?: string }) {
   // a date box shows the date as the browser's language writes it (12/01/2026 in US English): the day-first date is said under it (UX-019)
   const dp = isValidElement<{ type?: string; value?: unknown }>(children) && children.type === 'input' && children.props.type === 'date' && typeof children.props.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(children.props.value) ? children.props.value : ''
+  const fh = help === false ? null : help ? { key: helpId ?? helpKey(label), text: help } : fieldHelp(label, helpId)
   // the label is shown in the screen's language; data-label keeps the English name the error messages use (markInvalidFields)
-  return <label className={cx('field', wide && 'field-wide', required && 'field-required')} data-label={label}><span className="field-label">{t(label)}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
+  return <label className={cx('field', wide && 'field-wide', required && 'field-required')} data-label={label}><span className="field-label">{t(label)}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}{fh && <FieldHelp label={t(label)} text={fh.text} hkey={fh.key} />}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
 }
 /** The labels of required fields left blank, in form order: [label, value] pairs; a blank string, undefined or null counts as missing. */
 export function missingFields(pairs: [string, unknown][]): string[] {

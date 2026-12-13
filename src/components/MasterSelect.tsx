@@ -2,9 +2,13 @@ import { Children, useEffect, useRef, useState, type ReactNode, type SelectHTMLA
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
+import { RecordInfo } from './RecordPreview'
+import type { RecKind } from '../lib/preview/records'
 
 export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman'
 const NEW = '__new__'
+/** The kinds whose chosen record has a preview card (13 Dec). */
+const PREVIEW: Partial<Record<MasterKind, RecKind>> = { customer: 'customer', supplier: 'supplier', item: 'item', warehouse: 'warehouse' }
 const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; also?: [ModuleId, PermAction]; /** BRD BR-07: picked only, never created from a document; new ones are made in Masters. */ pickOnly?: boolean; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
   customer: { label: 'customer', perm: ['crm', 'create'], pickOnly: true, make: pick => ({ kind: 'party-new', type: 'customers', pick }), open: id => ({ kind: 'party', type: 'customers', id }) },
   supplier: { label: 'supplier', perm: ['crm', 'create'], pickOnly: true, make: pick => ({ kind: 'party-new', type: 'suppliers', pick }), open: id => ({ kind: 'party', type: 'suppliers', id }) },
@@ -43,7 +47,7 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   useEffect(() => { if (depth.current && drawers.length < depth.current) { depth.current = 0; refocus() } }, [drawers.length])
   return (
     <span className="ms-pick">
-      <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} onKeyDown={e => {
+      <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} data-rec-kind={PREVIEW[kind]} onKeyDown={e => {
         if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType), keep: true }) }
         rest.onKeyDown?.(e)
       }} onChange={e => {
@@ -55,6 +59,7 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
         {/* "+ New …" right under the blank "Choose …" line, so a long list never buries it (8 Dec) */}
         {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>+ New {k.label}…</option> : null)}
       </select>
+      {value && PREVIEW[kind] && value !== NEW && <RecordInfo kind={PREVIEW[kind]!} id={value} testid={testid ? `${testid}-preview` : undefined} />}
       {value && k.open && !noOpen && !plain && <button type="button" className="link small" onClick={e => { e.preventDefault(); openDrawer({ ...k.open!(value), keep: true }) }} title={`Open this ${k.label}'s record`} data-testid={testid ? `${testid}-open` : undefined}>Open</button>}
     </span>
   )

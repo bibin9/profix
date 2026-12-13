@@ -13,6 +13,7 @@ export const TALLY_KEYS: { key: string; label: string; spec?: DrawerSpec; perm?:
   { key: 'Esc', label: 'Back: close the open form' },
   { key: 'Alt+C', label: 'Create a new master from the dropdown you are in' },
   { key: 'Alt+P', label: 'Print the open document' },
+  { key: 'F1', label: 'Help for the field you are in (also Ctrl+/)' },
 ]
 
 const topDrawer = () => { const all = document.querySelectorAll<HTMLElement>('.drawer'); return all[all.length - 1] }

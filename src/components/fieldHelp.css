@@ -1,0 +1,18 @@
+/* BR-51 field help: a small ? after the field name, a bubble with the words, and a dotted underline on column
+   headings that have help. Kept small so forms stay as dense as before; the tap target is padded to 24px. */
+.fh { display: inline-flex; align-items: center; justify-content: center; vertical-align: -2px; margin-inline-start: 4px;
+  color: var(--muted); opacity: .7; cursor: help; position: relative; border-radius: 50%; }
+.fh::before { content: ''; position: absolute; inset: -6px; }
+.fh:hover, .fh.on { color: var(--teal, #0f766e); opacity: 1; }
+.field:focus-within .fh { opacity: 1; }
+/* tooltips are dark (13 Dec requirement): #0C1222 with #EEF2F8 text, in light and dark themes alike */
+.fh-pop { position: fixed; z-index: 1000; width: min(320px, calc(100vw - 16px)); background: #0C1222; color: #EEF2F8;
+  border: 1px solid #0C1222; border-radius: 10px; box-shadow: 0 12px 32px rgba(15, 27, 45, .18); padding: 9px 11px;
+  font-size: 13px; line-height: 1.45; font-weight: 400; text-align: start; white-space: normal; pointer-events: auto; }
+.fh-pop .fh-title { display: block; font-weight: 600; margin-bottom: 2px; }
+.fh-pop .fh-text { display: block; }
+.fh-pop .fh-keys { display: block; margin-top: 6px; font-size: 11.5px; color: #A9B4C6; }
+thead th[data-fh], .paper dt[data-fh], .paper .paper-lbl[data-fh] { text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; cursor: help; }
+thead th[data-fh].sortable { cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) { .fh-pop { animation: pop-in .12s ease-out; } }
+@media print { .fh, .fh-pop { display: none !important; } thead th[data-fh], .paper dt[data-fh], .paper .paper-lbl[data-fh] { text-decoration: none; } }

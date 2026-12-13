@@ -81,7 +81,7 @@ function Explorer() {
       <div className="form-grid">
         <Field label="Endpoint"><select value={ep} onChange={ev => { const i = Number(ev.target.value); setEp(i); if (ENDPOINTS[i].sample) setBody(ENDPOINTS[i].sample!); setRes(null) }} data-testid="api-endpoint">
           {ENDPOINTS.map((x, i) => <option key={i} value={i}>{x.method} {x.path}: {x.note}</option>)}</select></Field>
-        {e.path.includes('{') && <Field label={e.path.match(/\{([a-z]+)\}/)![1]}><input value={param} onChange={ev => setParam(ev.target.value)} data-testid="api-param" /></Field>}
+        {e.path.includes('{') && <Field label={e.path.match(/\{([a-z]+)\}/)![1]} helpId="api-path-value"><input value={param} onChange={ev => setParam(ev.target.value)} data-testid="api-param" /></Field>}
         <Field label="Authorization" hint={keys.length ? `Paste token key:secret. Keys here: ${keys.map(k => k.name).join(', ')}` : undefined}><input value={auth} onChange={ev => setAuth(ev.target.value)} placeholder="token qk_…:secret" data-testid="api-auth" /></Field>
       </div>
       {e.method === 'POST' && <Field label="Body (JSON)"><textarea rows={6} value={body} onChange={ev => setBody(ev.target.value)} className="api-body" data-testid="api-body" /></Field>}

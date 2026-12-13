@@ -237,7 +237,7 @@ export function ItemCell({ sku, name }: { sku: string; name?: string }) {
   const { idx, openDrawer } = useApp()
   const n = name ?? idx.items.get(sku)?.name
   return <span className="item-cell" data-testid={`item-cell-${sku}`}>
-    <button type="button" className="link item-cell-name" onClick={() => openDrawer({ kind: 'item', sku })}>{n || sku}</button>
+    <button type="button" className="link item-cell-name" data-rec={`item:${sku}`} onClick={() => openDrawer({ kind: 'item', sku })}>{n || sku}</button>
     {n && <span className="item-cell-code muted small">{sku}</span>}
   </span>
 }

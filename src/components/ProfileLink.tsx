@@ -16,10 +16,12 @@ export function ProfileLink({ type, id, children, compact }: { type: 'customers'
   const exists = type === 'items' ? idx.items.has(id) : (type === 'customers' ? idx.customers : idx.suppliers).has(id)
   if (!exists) return <>{name}</>
   const what = type === 'items' ? 'item' : type === 'customers' ? 'customer' : 'supplier'
-  if (compact) return <span className="profile-inline"><button type="button" className="profile-link profile-link-ico" data-testid={`profile-link-${type}`} title={`Open the ${what} profile`} aria-label={`Open the ${what} profile: ${typeof name === 'string' ? name : ''}`.trim()}
+  // the record's preview card (13 Dec) shows on pointing at the name
+  const rec = `${type === 'items' ? 'item' : type === 'customers' ? 'customer' : 'supplier'}:${id}`
+  if (compact) return <span className="profile-inline" data-rec={rec}><button type="button" className="profile-link profile-link-ico" data-testid={`profile-link-${type}`} title={`Open the ${what} profile`} aria-label={`Open the ${what} profile: ${typeof name === 'string' ? name : ''}`.trim()}
     onClick={e => { e.stopPropagation(); openDrawer({ kind: 'profile', of: { type, id } }) }} onKeyDown={e => e.stopPropagation()}><ArrowUpRight size={14} aria-hidden /></button>{name}</span>
   return (
-    <button type="button" className="link profile-link" data-testid={`profile-link-${type}`} title={`Open the ${type === 'items' ? 'item' : type === 'customers' ? 'customer' : 'supplier'} profile`}
+    <button type="button" className="link profile-link" data-rec={rec} data-testid={`profile-link-${type}`} title={`Open the ${type === 'items' ? 'item' : type === 'customers' ? 'customer' : 'supplier'} profile`}
       onClick={e => { e.stopPropagation(); openDrawer({ kind: 'profile', of: { type, id } }) }} onKeyDown={e => e.stopPropagation()}>{name}</button>
   )
 }

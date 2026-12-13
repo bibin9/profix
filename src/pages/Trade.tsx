@@ -1,4 +1,5 @@
 import { t, tStatus } from '../lib/i18n'
+import { FieldLabel } from '../components/FieldHelp'
 import { ls } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -93,7 +94,7 @@ export function SalesmenPage() {
         actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn>{mayEdit && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blankSalesman()); setSrvNew(SERVER); setWho('person') }} data-testid="sm-new">New salesman</Btn>}</>} />
       {f && <Section title={f.id ? `Edit ${f.name}` : 'New salesman'} className="card pad">
         <div className="form-grid">
-          {SERVER && srvNew && <div className="field" role="radiogroup" aria-label="Who"><span className="field-label">Who</span>
+          {SERVER && srvNew && <div className="field" role="radiogroup" aria-label="Who"><FieldLabel text="Who" />
             <label className="check-row"><input type="radio" name="sm-who" checked={who === 'person'} onChange={() => { setWho('person'); setF({ ...f, id: undefined, name: '', email: '' }) }} data-testid="sm-who-person" /> A new person (no login)</label>
             <label className="check-row"><input type="radio" name="sm-who" checked={who === 'user'} onChange={() => { setWho('user'); setF({ ...f, name: '' }) }} data-testid="sm-who-user" /> A user who signs in</label></div>}
           {SERVER && srvNew && who === 'user' ? <Field label="User" hint="Salesmen sign in as users; sales they make are credited to them"><select value={f.id ?? ''} onChange={e => { const u = d.users.find(x => x.id === e.target.value); setF({ ...f, id: u?.id, name: u?.name ?? '', email: u?.email ?? '' }) }} data-testid="sm-user"><option value="">Choose a user…</option>{freeUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}</select></Field>

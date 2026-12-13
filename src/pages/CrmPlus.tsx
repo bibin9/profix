@@ -50,7 +50,7 @@ export function ForecastPage() {
 
       {edit && <Section title={`Targets for ${monthLabel(month)}`} actions={<><Btn variant="primary" disabled={busy} icon={<Save size={14} />} onClick={saveAll} data-testid="fc-save">Save targets</Btn><Btn onClick={() => setEdit(null)}>Cancel</Btn></>}>
         <p className="small muted">The amount each salesperson should win this month, before VAT. Leave a box empty for someone with no target.</p>
-        <div className="form-grid" data-testid="fc-target-form">{owners.map(o => <Field key={o} label={o}><input inputMode="decimal" value={edit[o] ?? ''} onChange={e => setEdit({ ...edit, [o]: e.target.value })} data-testid={`fc-target-${o}`} /></Field>)}</div>
+        <div className="form-grid" data-testid="fc-target-form">{owners.map(o => <Field key={o} label={o} helpId="sales-target-person" help={`What ${o} should win this month, before VAT. The forecast compares their won deals with it. Leave empty for no target.`}><input inputMode="decimal" value={edit[o] ?? ''} onChange={e => setEdit({ ...edit, [o]: e.target.value })} data-testid={`fc-target-${o}`} /></Field>)}</div>
       </Section>}
 
       <Section title={`${monthLabel(month)} by salesperson`}>

@@ -1,0 +1,66 @@
+/** The user manual, part 4 (BR-51): a short description of every business field, shown by the ? beside the field's
+ *  name (src/components/FieldHelp.tsx). One registry for the whole app, keyed by a stable id made from the field's
+ *  English name (helpKey), so the same field reads the same on every screen. A field whose name changes keeps its
+ *  help by passing helpId to <Field>. Fields the users define themselves (category attributes, custom lists, custom
+ *  fields, quality checks) get their help from their own definition: attrHelp, listHelp.
+ *  Coverage is checked by tests/field-help.test.ts and listed in docs/field-help-inventory.md
+ *  (npx tsx scripts/field-help-inventory.ts). */
+import { FIELD_HELP_A_L } from './fieldsAtoL'
+import { FIELD_HELP_M_Z } from './fieldsMtoZ'
+
+/** The registry id of a field name: its words without a unit, currency or "(optional)" in brackets and without the
+ *  required star, in lower case joined by dashes. "Rate (AED)" → rate, "Credit limit (AED, 0 = none)" → credit-limit. */
+export function helpKey(label: string): string {
+  return label.replace(/\*/g, '').replace(/\([^)]*\)?/g, ' ').replace(/[^A-Za-z0-9%&]+/g, ' ').trim().toLowerCase()
+    .replace(/&/g, 'and').replace(/%/g, ' pct').trim().replace(/\s+/g, '-')
+}
+
+export const FIELD_HELP: Record<string, string> = { ...FIELD_HELP_A_L, ...FIELD_HELP_M_Z }
+
+/** The help of a field, by its name or by an explicit id; null when the registry has none. */
+export function fieldHelp(label: string, id?: string): { key: string; text: string } | null {
+  const key = id ?? helpKey(label)
+  const text = FIELD_HELP[key]
+  return text ? { key, text } : null
+}
+
+/** Help for an attribute an item category asks for (BR-16, BR-19): built from how the attribute is set up. */
+export function attrHelp(a: { name: string; unit?: string; kind: 'text' | 'number' | 'list'; options?: string[]; required?: boolean; filterable?: boolean; from?: string }): string {
+  const what = a.kind === 'list' ? `Pick one of the values set for this category${a.options?.length ? `: ${a.options.slice(0, 6).join(', ')}${a.options.length > 6 ? ' and more' : ''}` : ''}.`
+    : a.kind === 'number' ? `Type a number${a.unit ? ` in ${a.unit}` : ''}.` : 'Type the value as it should appear on documents and in searches.'
+  return [`The item's ${a.name.toLowerCase()}, a property its category asks for.`, what,
+    a.required ? 'Required: the item cannot be saved without it.' : 'Optional.',
+    a.filterable !== false ? 'Used to filter items in the item picker and to group reports.' : '',
+    a.from ? `Set on ${a.from} and shared by the items under it.` : ''].filter(Boolean).join(' ')
+}
+/** Help for a list the company set up itself under Settings › Lists (a custom reporting field on items or parties). */
+export function listHelp(label: string): string {
+  return `${label} is a list your company set up under Masters › Lists. Pick the value that applies. It is used to group and filter reports; it does not change prices, stock or the books.`
+}
+
+/** Help for a report filter box that matches words (Sales reports): what it narrows and how to clear it. */
+export function filterHelp(label: string): string {
+  return `Show only lines whose ${label.toLowerCase()} contains these words. Pick a suggestion or type part of it; leave blank for all.`
+}
+
+/** Words that the source scanner finds inside a label expression but that are not field names: a message shown
+ *  instead of the label, or a value. Listed in the inventory as exceptions, with the reason. */
+export const NOT_A_FIELD: Record<string, string> = {
+  'all-allocated-press-enter-or-use-this-split': 'A status message shown in place of the label once a split adds up.',
+  'type-the-total-and-press-enter-to-split-it-across-your-stores': 'An instruction shown in place of the label of the store-split box.',
+  'fill-in-the-required-fields': 'An error message, not a field.',
+  'saved': 'A confirmation message, not a field.',
+  'template-added': 'A confirmation message, not a field.',
+  'template-sent-to-meta-for-review-it-is-usually-approved-within-minutes': 'A confirmation message, not a field.',
+  'no-exchange-difference': 'A result message, not a field.',
+  'overdrawn-enter-it-as-minus': 'An instruction shown under the opening balance, not a field.',
+  'pasted': 'A count of pasted rows, not a field.',
+  'result': 'A heading over search results, not a field.',
+  'enter': 'A key name inside an instruction, not a field.',
+  'remove': 'A button name, not a field.',
+  'remove-opening-line': 'A button name, not a field.',
+  'split': 'A button name, not a field.',
+  'dear-1': 'A sample line of a WhatsApp template, not a field.',
+  'aed': 'A currency code shown beside an amount, not a field.',
+  'doc': 'A short column heading for the document number; the document has its own help.',
+}
