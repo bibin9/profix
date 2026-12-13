@@ -224,7 +224,9 @@ export interface Invoice {
   id: string; no: string; date: string; dueDate: string; customerId: string; branchId: string
   soId?: string; posShiftId?: string; net: number; vat: number; total: number; paid: number
   /** Lines invoiced (from the delivery). Older invoices take them from the sales order. */
-  lines?: ({ sku: string; qty: number; price: number } & LineDisc)[]; deliveryNo?: string
+  lines?: ({ sku: string; qty: number; price: number; /** D14: the order this line bills, on an invoice of several orders */ soId?: string } & LineDisc)[]; deliveryNo?: string
+  /** D14: the other sales orders this invoice bills (several orders of one customer on one invoice) */
+  soIds?: string[]
   /** Raised from the sales order before the goods leave (order → invoice → delivery note). deliveryNo is set once the delivery note goes out. */
   deliverLater?: boolean
   /** Server books: the delivery notes (id and number) that took this invoice's goods out. Their stock issue carries

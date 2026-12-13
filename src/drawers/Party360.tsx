@@ -7,7 +7,7 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { Section, StatusBadge } from '../components/ui'
 import { Btn } from './common'
 import { t as tx, tf, tfParts, tCount } from '../lib/i18n'
-import { awaitingDelivery, docValue, invoiceBalance, soToInvoice, VAT_RATE } from '../lib/engine'
+import { awaitingDelivery, docValue, invoiceBalance, soToInvoice, VAT_RATE, billsOrder } from '../lib/engine'
 import { billBalance, billStatus, unbilledReceipts } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
 import { quoteStatus } from './Quotes'
@@ -50,7 +50,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
       }
       for (const so of d.salesOrders.filter(x => x.customerId === id)) {
         const flow = server && so.serverFlow ? { deliver: so.serverFlow.actions.includes('deliver'), invoice: so.serverFlow.actions.includes('invoice') } : undefined
-        const f = { status: so.status, pendingDelivery: invs.some(i => i.soId === so.id && awaitingDelivery(i)), leftToInvoice: flow ? 0 : soToInvoice(d, so).reduce((s, l) => s + l.qty, 0), flow }
+        const f = { status: so.status, pendingDelivery: invs.some(i => billsOrder(i, so.id) && awaitingDelivery(i)), leftToInvoice: flow ? 0 : soToInvoice(d, so).reduce((s, l) => s + l.qty, 0), flow }
         if (!soOpen(f)) continue
         const next = soNext(f, { deliver: can('sales', 'post'), invoice: server ? can('sales', 'create') || can('finance', 'create') : can('sales', 'post') })
         docs.push({ key: rowKey('Sales order', so.no), kind: 'Sales order', no: so.no, date: so.date, amount: round2(so.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE)), status: so.status, next, open: { kind: 'so', id: so.id }, step: { kind: 'so', id: so.id } })

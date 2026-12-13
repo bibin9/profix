@@ -216,7 +216,9 @@ export function soShippedShare(so: SalesOrder): number | null {
 }
 export const soOutstanding = (so: SalesOrder) => so.lines.map(l => ({ sku: l.sku, qty: l.qty - deliveredQty(so, l.sku), price: l.price })).filter(l => l.qty > 0)
 /** Quantity of an order line already on a tax invoice, whether the goods have gone out yet or not. */
-export const invoicedQty = (d: Data, so: SalesOrder, sku: string) => d.invoices.filter(i => i.soId === so.id).reduce((s, i) => s + invoiceLines(d, i).filter(l => l.sku === sku).reduce((a, l) => a + l.qty, 0), 0)
+export const invoicedQty = (d: Data, so: SalesOrder, sku: string) => d.invoices.filter(i => billsOrder(i, so.id)).reduce((s, i) => s + invoiceLines(d, i).filter(l => l.sku === sku && (!('soId' in l) || !l.soId || l.soId === so.id)).reduce((a, l) => a + l.qty, 0), 0)
+/** D14: the invoice bills this order: its own, or one of several orders of the customer on it. */
+export const billsOrder = (i: Invoice, soId: string) => i.soId === soId || !!i.soIds?.includes(soId)
 /** What is left on an order to put on an invoice. */
 export const soToInvoice = (d: Data, so: SalesOrder) => so.lines.map(l => ({ sku: l.sku, qty: l.qty - invoicedQty(d, so, l.sku), price: l.price })).filter(l => l.qty > 0)
 /** Invoiced first, goods not gone out yet: the delivery note is still to come. */

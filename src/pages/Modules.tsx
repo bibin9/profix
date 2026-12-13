@@ -12,7 +12,7 @@ import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
 const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
 import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
-import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks } from 'lucide-react'
+import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
@@ -93,8 +93,8 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   /** Every record of the list, all tabs (round 3): which columns are empty is judged on these, so a column does not come and
    *  go as the tabs change (Quotations showed Owner and Enquiry on an empty Draft tab, not on All). Default: the rows shown. */
   colRows?: Row[]
-  /** BR-62, BR-66: tick boxes and a bar of bulk actions. Purchase orders and transfers offer Export selected only: the
-   *  database keeps their rows (grants.sql revokes DELETE), so a delete there is never offered in bulk. all: the ids of every record of the list (every tab), so a ticked
+  /** BR-62, BR-66: tick boxes and a bar of bulk actions. Purchase orders and transfers: only drafts are
+   *  deleted, through delete_draft_document (migration 105). all: the ids of every record of the list (every tab), so a ticked
    *  row stays ticked while another tab or search hides it; del: the record type that Delete selected deletes (server). */
   bulk?: { noun: [string, string]; all: ReadonlySet<string>; del?: string; delModule?: ModuleId }
 }) {
@@ -251,7 +251,7 @@ function Transfers() {
     transitValue: t.dispatch ? round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0)) : 0,
   }))
   return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
-    bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)) }}
+    bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)), del: 'transfer', delModule: 'inventory' }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
     cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
@@ -281,7 +281,7 @@ function PurchaseOrders() {
     <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small>{trend.some(v => v > 0) && <span className="sum-spark" title={t('Ordered, last 6 months')} data-testid="po-sum-spark"><Spark values={trend} /></span>}</div>
   </div>
   return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
-    bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)) }}
+    bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)), del: 'purchase_order', delModule: 'procurement' }}
     tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), 'Open', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
     cols={[{ key: 'no', label: 'PO', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier', card: 'party' }, { key: 'wh', label: 'Deliver to' },
@@ -428,8 +428,11 @@ function ShareBar({ v, testid, label }: { v: number | null; testid?: string; lab
 }
 
 function SalesOrders() {
-  const { idx, openDrawer, server } = useApp()
+  const { idx, openDrawer, server, can } = useApp()
   const scope = useWhScope()
+  const openBy = new Map<string, number>()
+  for (const s of idx.data.salesOrders) if (scope.has(s.wh) && (s.status === 'Confirmed' || s.status === 'Partly delivered')) openBy.set(s.customerId, (openBy.get(s.customerId) ?? 0) + 1)
+  const twoOpen = [...openBy.values()].some(n => n >= 2)
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || s.status === tab)).map(s => ({
     _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: s.status, delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
@@ -439,6 +442,9 @@ function SalesOrders() {
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'] }}
     actions={<>{server && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
+      {/* D14: shown only while a customer has two or more open orders here, the only time they can go together */}
+      {server && twoOpen && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'deliver' })} data-testid="so-multi-deliver">Deliver several orders</Btn>}
+      {server && twoOpen && (can('sales', 'create') || can('finance', 'create')) && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'invoice' })} data-testid="so-multi-invoice">Invoice several orders</Btn>}
       <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn></>}
     cols={[{ key: 'no', label: 'Order', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'shipped', label: 'Delivered so far', render: r => <ShareBar v={r.shipped as number | null} testid={`so-bar-${r.no}`} /> }, { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }

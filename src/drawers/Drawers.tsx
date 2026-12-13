@@ -17,6 +17,7 @@ import { ProfileView } from './Profile'
 import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { ReceiptNew, DocPick } from './Direct'
 import { GRNNew, GRNView, GRNMulti, DirectReturnNew, DNNew } from './AnyStage'
+import { SalesMulti } from './SalesMulti'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
@@ -79,6 +80,7 @@ function one(d: DrawerSpec, k: string) {
     case 'grn-multi': return <GRNMulti key={k} supplierId={d.supplierId} poId={d.poId} />
     case 'ret-direct': return <DirectReturnNew key={k} kind={d.for} partyId={d.partyId} />
     case 'dn-new': return <DNNew key={k} customerId={d.customerId} />
+    case 'so-multi': return <SalesMulti key={k} mode={d.mode} customerId={d.customerId} soId={d.soId} />
     case 'lead': return <LeadView key={k} id={d.id} />
     case 'lead-new': return <LeadForm key={k} id={d.id} />
     case 'activity-new': return <ActivityForm key={k} id={d.id} type={d.type} related={d.related} />

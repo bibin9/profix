@@ -47,4 +47,17 @@ export const SELECTION_AR: Record<string, string> = {
   'record': 'سجل', 'records': 'سجلات', 'order': 'أمر', 'orders': 'أوامر', 'transfer': 'تحويل', 'transfers': 'تحويلات',
   'receipt': 'إيصال', 'receipts': 'إيصالات', 'request': 'طلب', 'requests': 'طلبات', 'return': 'مرتجع', 'returns': 'مرتجعات',
   'enquiry': 'استفسار', 'enquiries': 'استفسارات', 'quotation': 'عرض سعر', 'quotations': 'عروض أسعار', 'invoice': 'فاتورة', 'invoices': 'فواتير',
+  // D14: several sales orders of one customer on one delivery note or invoice
+  'Deliver several orders': 'تسليم عدة أوامر', 'Invoice several orders': 'فوترة عدة أوامر',
+  'Deliver several orders together': 'تسليم عدة أوامر معاً', 'Invoice several orders together': 'فوترة عدة أوامر معاً',
+  'One delivery note for goods of several open orders of one customer: tick the orders, change any quantity, and post.': 'إشعار تسليم واحد لبضائع عدة أوامر مفتوحة لعميل واحد: حدد الأوامر، عدّل أي كمية، ثم رحّل.',
+  'One tax invoice for what was delivered on several orders of one customer: tick the orders, change any quantity, and post.': 'فاتورة ضريبية واحدة لما تم تسليمه من عدة أوامر لعميل واحد: حدد الأوامر، عدّل أي كمية، ثم رحّل.',
+  'Open orders of this customer': 'الأوامر المفتوحة لهذا العميل', 'Quantities to deliver': 'الكميات المراد تسليمها', 'Quantities to invoice': 'الكميات المراد فوترتها',
+  'Select every order that can go together': 'تحديد كل الأوامر التي يمكن جمعها معاً', 'Sales order': 'أمر البيع', 'Customer ref': 'مرجع العميل',
+  'Still to deliver': 'متبقٍ للتسليم', 'Ready to invoice': 'جاهز للفوترة', 'Deliver now': 'تسليم الآن', 'Invoice now': 'فوترة الآن',
+  'Deliver': 'تسليم', 'Invoice': 'فوترة', 'Not with': 'لا يُجمع مع', 'another branch': 'فرع آخر', 'goes out from': 'يخرج من', 'in {cur}': 'بعملة {cur}', 'the base currency': 'العملة الأساسية',
+  'Value at order prices': 'القيمة بأسعار الأمر', 'Invoice total with VAT': 'إجمالي الفاتورة مع الضريبة', 'Raise invoice': 'إصدار الفاتورة',
+  '{n} of {m} lines selected': '{n} من {m} بنود محددة',
+  'Delivery note {dn} posted for orders {nos}. Invoice them when you are ready.': 'تم ترحيل إشعار التسليم {dn} للأوامر {nos}. قم بفوترتها عندما تكون جاهزاً.',
+  'Tax invoice {inv} raised for orders {nos}.': 'تم إصدار الفاتورة الضريبية {inv} للأوامر {nos}.',
 }

@@ -132,6 +132,8 @@ const POSTED: Record<string, { table: string; label: string; module: ModuleId; u
 }
 
 const statusOf = (row: Record<string, unknown>) => String(row.status ?? '')
+/** Documents whose rows the application role may not delete directly: a draft goes through delete_draft_document (105). */
+const DRAFT_ONLY = new Set(['purchase_order', 'transfer'])
 const DOCS: Record<string, DocSpec> = {
   enquiry: { table: 'enquiry', label: 'Enquiry', module: 'sales', branchSql: `(SELECT branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.wh)`,
     draft: () => null, refs: [{ table: 'quotation', col: 'id', label: 'Quotation', kind: 'quote', where: `id = (SELECT quote_id FROM enquiry WHERE company_id=$1 AND id=$2)` }],
@@ -152,7 +154,9 @@ const DOCS: Record<string, DocSpec> = {
         : made.some(x => x.label === 'Sales invoice') || ['partly_invoiced', 'invoiced'].includes(statusOf(row)) ? 'It has been invoiced. Reverse the invoice with a credit note (sales return) instead.'
           : statusOf(row) === 'closed' ? 'It is closed. Nothing more is delivered or invoiced on it.'
             : 'It is confirmed: stock is held for it. Cancel the order first (nothing invoiced), then delete it.',
-    refs: [{ table: 'sales_invoice', col: 'so_id', label: 'Sales invoice', kind: 'invoice' }, { table: 'delivery_note', col: 'so_id', label: 'Delivery note' }, { table: 'pick_list_line', col: 'so_id', label: 'Pick list' }],
+    refs: [{ table: 'sales_invoice', col: 'so_id', label: 'Sales invoice', kind: 'invoice' }, { table: 'delivery_note', col: 'so_id', label: 'Delivery note' }, { table: 'pick_list_line', col: 'so_id', label: 'Pick list' },
+      // D14: lines of a delivery note or invoice that carries several orders
+      { table: 'delivery_note_line', col: 'so_id', label: 'Delivery note' }, { table: 'sales_invoice_line', col: 'so_id', label: 'Sales invoice', kind: 'invoice' }],
     remove: async (tx, p, row) => {
       await tx.query(`UPDATE deal SET so_id=NULL WHERE company_id=$1 AND so_id=$2`, [p.companyId, row.id])
       await tx.query(`UPDATE sales_order SET status='draft' WHERE company_id=$1 AND id=$2`, [p.companyId, row.id])
@@ -371,7 +375,13 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
     const name = `${d.label} ${row.doc_no}`
     return { ...base, name, allowed, deletable: allowed && !why && !b.length, reason: why ?? (b.length ? 'Documents were made from it.' : null), blockers: b,
       ...(r && typeof r !== 'string' ? { reasonKey: r.text, reasonVars: r.vars } : {}),
-      remove: async () => { await d.remove(tx, p, row); await tx.query(`DELETE FROM ${d.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id]) } }
+      remove: async () => {
+        await d.remove(tx, p, row)
+        // purchase orders and transfers: the application role has no DELETE on them; one owner-rights function deletes a
+        // draft of this company and refuses anything else (migration 105, decision of 13 Dec)
+        if (DRAFT_ONLY.has(d.table)) await tx.query('SELECT delete_draft_document($1, $2)', [d.table, id])
+        else await tx.query(`DELETE FROM ${d.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])
+      } }
   }
   // ---- documents posted to the books: never deleted, the entry that blocks is named
   const ps = POSTED[type]

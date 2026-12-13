@@ -43,7 +43,7 @@ import { audit, createPOWithApproval } from '../lib/approvals'
 import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today, currencyCode } from '../lib/util'
 import { tracking } from '../lib/stock'
 import { belowBottom, controlsOf, discountSummary, lastPurchaseRate, lastSaleRate, overdueInvoices, retagInvoice, salesmanForCustomer, salesmanName, salesmenOf } from '../lib/trade'
-import { customerExposure } from '../lib/engine'
+import { customerExposure, billsOrder } from '../lib/engine'
 import { countryName } from '../lib/trade'
 import { EInvoicePanel } from '../pages/EInvoicing'
 import { SOBackOrderPanel } from '../pages/BackOrders'
@@ -844,7 +844,7 @@ export function SOView({ id }: { id: string }) {
   if (!so) return <Drawer title="Sales order not found"><p>This order no longer exists.</p></Drawer>
   const dels = so.serverDeliveries ?? deliveriesOf(so)
   const shipped = (sku: string) => dels.reduce((s, x) => s + x.event.lines.filter(l => l.sku === sku).reduce((a, l) => a + l.qty, 0), 0)
-  const invs = uniqueById(idx.data.invoices.filter(i => i.soId === so.id || dels.some(x => x.invoiceId === i.id)))
+  const invs = uniqueById(idx.data.invoices.filter(i => billsOrder(i, so.id) || dels.some(x => x.invoiceId === i.id)))
   const bal = invs.reduce((s, i) => s + invoiceBalance(i), 0)
   const net = so.lines.reduce((s, l) => s + l.qty * l.price, 0)
   const out = so.serverDeliveries ? so.lines.map(l => ({ sku: l.sku, qty: l.qty - shipped(l.sku), price: l.price })).filter(l => l.qty > 0) : soOutstanding(so)
@@ -853,7 +853,7 @@ export function SOView({ id }: { id: string }) {
   const hold = so.status === 'On credit hold'
   // Process Setup: a draft the company holds for approval (not yet confirmed, nothing reserved)
   const procDraft = so.status === 'Draft' || so.status === 'Awaiting approval'
-  const allInvs = idx.data.invoices.filter(i => i.soId === so.id)
+  const allInvs = idx.data.invoices.filter(i => billsOrder(i, so.id))
   const toInv = soToInvoice(idx.data, so)
   const pendingDn = allInvs.filter(awaitingDelivery)
   const live = so.status === 'Confirmed' || so.status === 'Partly delivered'
@@ -1081,7 +1081,7 @@ export function InvoiceView({ id }: { id: string }) {
         <table className="dt"><tbody>{returns.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'srn', id: r.id })}><td className="link">{r.creditNoteNo}</td><td>{fmtDate(r.date)}</td><td>{r.reason}</td><td className="num">{fmtAED(r.total)}</td></tr>)}</tbody></table>
       </Section>}
       {detail && <DeliveryReceiptPanel inv={detail} open={drcOpen} setOpen={setDrcOpen} onSaved={putDetail} />}
-      {inv.soId && <p><button className="link" onClick={() => openDrawer({ kind: 'so', id: inv.soId! })}>{tx('Open source sales order')}</button></p>}
+      {inv.soId && <p><button className="link" onClick={() => openDrawer({ kind: 'so', id: inv.soId! })}>{tx('Open source sales order')}</button>{inv.soIds?.map(id => <span key={id}> · <button className="link" data-testid={`inv-also-so-${id}`} onClick={() => openDrawer({ kind: 'so', id })}>{idx.data.salesOrders.find(s => s.id === id)?.no ?? id}</button></span>)}</p>}
       <ForeignPanel kind="invoice" id={inv.id} />
       <ApplyAdvancePanel kind="invoice" id={inv.id} partyId={inv.customerId} bal={bal} />
       {canPay && payOpen && <div id={`inv-pay-${inv.id}`}><Section title="Record customer payment" actions={<Btn size="sm" variant="ghost" onClick={() => { setPayOpen(false); setAmt('') }} data-testid="inv-pay-cancel">Cancel</Btn>}>
