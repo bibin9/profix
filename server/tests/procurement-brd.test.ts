@@ -192,6 +192,14 @@ test('BR-45: the purchase register lists bills with gross, discounts, net, VAT a
   assert.equal((await get(`/api/reports/purchase-register?from=${TODAY}&to=${day(-1)}`, FIN)).statusCode, 400)
 })
 
+test('BR-45: a supplier opening balance in the period leaves the register check at zero (it is not a purchase)', async () => {
+  const ob = await ok(send('POST', '/api/suppliers/s2/opening-balance', { amount: '8000', date: day(-5), ref: 'OB-REG-CHECK', branchId: 'BR-DXB' }, OWN))
+  const rep = await ok(get(`/api/reports/purchase-register?from=${day(-120)}&to=${TODAY}`, FIN))
+  const row = rep.rows.find((r: Row) => r.id === ob.id)
+  assert.ok(row && row.opening, 'the opening bill is listed, marked as opening')
+  assert.equal(rep.control.difference, '0.00')
+})
+
 test('BR-46: the goods receipt register: orders received, billed and unbilled, and it agrees with the stock ledger', async () => {
   const rep = await ok(get(`/api/reports/grn-register?from=${day(-1)}&to=${TODAY}&detail=1`, WH))
   const multi = rep.rows.find((r: Row) => r.deliveryNote === 'DN-MULTI')
