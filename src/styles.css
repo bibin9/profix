@@ -3414,3 +3414,12 @@ section.card > textarea.punch-file { width: calc(100% - 32px); }
 /* Module menus like Masters (13 Dec, one home per report): List and + Create beside each entry screen */
 .tn-grid > .tn-row > .msub-acts { flex: none; display: flex; gap: 10px; align-items: center; padding-inline-end: 8px; align-self: center; }
 .tn-grid > .tn-row > .msub-acts .link { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+
+/* Every-module menus on a tablet (13 Dec: they are the default now): seven menus fit an 820-wide screen; the arrows
+   and the Edit menu words go (its pencil stays, with its title), the names stay */
+@media (max-width: 1024px) {
+  .topnav.tn-full { gap: 4px; padding: 0 10px; }
+  .topnav.tn-full .tn-btn { padding: 8px 6px; font-size: 13.5px; }
+  .topnav.tn-full .tn-btn > svg.lucide-chevron-down { display: none; }
+  .topnav.tn-full .tn-edit > span { display: none; }
+}

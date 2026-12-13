@@ -327,6 +327,9 @@ const reportMenu = <P extends { id: string }>(list: P[]) => {
  *  are listed only under Reports, so each screen is in one menu (13 Dec, the user's pick: "module menus own their screens"). */
 const MODULE_REPORTS = new Set(LIBRARY.flatMap(a => a.reports).flatMap(e => 'page' in e.target && e.target.page[0] !== 'reports' && e.target.page[1] !== 'home' ? [`${e.target.page[0]}:${e.target.page[1]}`] : [])
   .filter(k => !TRANSACTIONS.some(x => `${x.module}:${x.page}` === k)))
+/** In the every-module menus a module's report is listed under Reports only, so Reports is the tab that lights and the trail
+ *  names Reports, as in the four menus (13 Dec, one home per report). */
+const fullReport = (menu: string | undefined, mod: ModuleId, pid: string) => menu === 'full' && MODULE_REPORTS.has(`${mod}:${pid}`)
 const menuPages = <P extends { id: string }>(id: ModuleId, list: P[], byModule = false) => (id === 'masters' ? list.filter(p => !masterById(p.id)) : id === 'reports' ? reportMenu(list)
   : list.filter(p => !isMasterPage(id, p.id) && !insideOf(id, p.id) && !(byModule && id !== 'settings' && MODULE_REPORTS.has(`${id}:${p.id}`))))
 const pageRoute = (id: ModuleId, pid: string): Route => { const x = id === 'masters' && pid !== 'home' ? masterById(pid) : undefined; return x ? { module: x.module, page: x.page } : { module: id, page: pid } }
@@ -951,7 +954,7 @@ export function TopNav() {
           const label = t(single ? single.label : sec.label)
           // in the four-menu layout an entry screen of a module lights up Transactions, a master list Masters, anything else Reports
           // Home is not part of the Reports menu, so no menu lights up on Home (UX review 11 Dec, problem 5)
-          const active = !notFound && !(SERVER && route.module === 'reports' && (route.page ?? app.defaultPage('reports')) === 'home') && (mods.some(id => curIn(route, app.defaultPage, id) !== null) || (prefs.menu !== 'full' && !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && sec.id === (TRANSACTIONS.some(x => x.module === route.module && x.page === (route.page ?? app.defaultPage(route.module))) ? 'transactions' : masterOf(route.module, route.page ?? app.defaultPage(route.module)) ? 'masters' : 'insights')))
+          const active = !notFound && !(SERVER && route.module === 'reports' && (route.page ?? app.defaultPage('reports')) === 'home') && (fullReport(prefs.menu, route.module, route.page ?? app.defaultPage(route.module)) ? sec.id === 'insights' : mods.some(id => curIn(route, app.defaultPage, id) !== null) || (prefs.menu !== 'full' && !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && sec.id === (TRANSACTIONS.some(x => x.module === route.module && x.page === (route.page ?? app.defaultPage(route.module))) ? 'transactions' : masterOf(route.module, route.page ?? app.defaultPage(route.module)) ? 'masters' : 'insights')))
           const isOpen = open === sec.id
           return (
             <div key={sec.id} className="tn-group">
@@ -1090,7 +1093,8 @@ export function Breadcrumbs() {
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
       <PageBack />
       <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
-      {prefs.menu === 'full' ? sec && sec.modules.length > 1 && <><ChevronRight size={13} aria-hidden /><span>{t(sec.label)}</span></>
+      {prefs.menu === 'full' ? fullReport(prefs.menu, route.module, pid) ? <><ChevronRight size={13} aria-hidden /><button data-testid="crumb-reports" onClick={() => navigate({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined })}>{t('Reports')}</button></>
+        : sec && sec.modules.length > 1 && <><ChevronRight size={13} aria-hidden /><span>{t(sec.label)}</span></>
         // the four-menu layout has no "Operations" or "Finance & Relationships" menu: the trail names the menu the screen
         // is reached from, Transactions, and opens its area (usability audit 9 Dec)
         : tx ? <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'transactions', page: tx.group })}>{t('Transactions')}</button></>

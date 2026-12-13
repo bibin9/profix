@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { switchToFourMenus } from './menu-view'
 
 /*
  * Review problems 15 to 30 and the UAT check of 11 Dec. These checks cover what changed on screen; every older spec
@@ -57,6 +58,7 @@ test('26: Customers stage counters filter the list', async ({ page }) => {
 
 test('28: Purchase Bills trail names Purchase, as the menu does', async ({ page }) => {
   await signIn(page, 'arjun')
+  await switchToFourMenus(page) // a four-menu check; every-module menus are the default since 13 Dec
   await page.goto('/#/finance/bills')
   await expect(page.getByTestId('crumb-group')).toHaveText('Purchase')
   await shot(page, 'r28-crumb')

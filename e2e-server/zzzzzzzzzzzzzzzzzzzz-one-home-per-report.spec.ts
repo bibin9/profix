@@ -29,6 +29,7 @@ const onTab = async (page: Page, id: string) => {
 }
 /** Every-module menus on or off, from Edit menu (any role may switch its own menu). */
 async function setFull(page: Page, on: boolean) {
+  await expect(page.locator('nav.topnav')).toBeVisible()
   const isOn = await page.locator('nav.topnav.tn-full').count() > 0
   if (isOn === on) return
   await page.getByTestId('menu-edit').click()
@@ -75,6 +76,7 @@ test('Finance: the statements are only in Financial Statements, and each old add
   for (const b of await pane.locator('[data-testid^="pnav-"]').all()) await expect(b.locator('.tn-blurb')).not.toBeEmpty()
   await shot(page, 'oh-01-finance-reports-menu')
   await page.keyboard.press('Escape')
+  await setFull(page, false) // the Transactions areas are in the four menus
   await page.getByTestId('topnav-transactions').click()
   await page.getByTestId('tnav-finance').click()
   await expect(page.getByTestId('tnav-item-vat')).toBeVisible()
@@ -261,4 +263,17 @@ test('HR: HR & Payroll keeps the three columns with its one area in the rail, an
   await expect(page.getByTestId('pnav-create-hr-payroll')).toHaveCount(0)
   await expect(page.getByTestId('tn-aside')).toContainText('In this area')
   await shot(page, 'oh-19-hr-like-masters')
+})
+
+test('Every-module menus: a module report (Stock by Location) lights Reports and names it in the trail, where it is listed', async ({ page }) => {
+  await signIn(page, 'arjun')
+  await page.goto('/#/inventory/stock')
+  await expect(page.getByTestId('crumb-reports')).toBeVisible()
+  await expect(page.getByTestId('topnav-insights')).toHaveClass(/active/)
+  await expect(page.getByTestId('topnav-operations')).not.toHaveClass(/active/)
+  await shot(page, 'oh-20-stock-report-trail')
+  // an entry screen still names its own menu
+  await page.goto('/#/sales/invoices')
+  await expect(page.getByTestId('breadcrumbs')).toContainText('Operations')
+  await expect(page.getByTestId('topnav-operations')).toHaveClass(/active/)
 })

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { switchToFourMenus } from './menu-view'
 
 /*
  * Design review, 11 Dec ("make it same"): Home and the module screens share one look. Calm white cards, one solid
@@ -28,6 +29,7 @@ test('D1 and D2: Home has one solid headline card, the rest are calm white cards
 
 test('D3: in the four-menu layout a stock screen names Reports in its trail, matching the lit tab', async ({ page }) => {
   await signIn(page, 'arjun')
+  await switchToFourMenus(page) // a four-menu check; every-module menus are the default since 13 Dec
   await page.goto('/#/inventory/stock')
   await expect(page.getByTestId('breadcrumbs')).toContainText('Reports')
   await expect(page.getByTestId('breadcrumbs')).toContainText('Stock by Location')

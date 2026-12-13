@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { useFourMenus } from './menu-view'
+import { switchToFourMenus } from './menu-view'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -1526,7 +1526,7 @@ test('opening stock page and goods receipt with batches on the server: several i
 
 test('menus on the server: Transactions opens by area like Masters, each area listing its entry screens; Approvals sits in Transactions, no longer in Reports', async ({ page }) => {
   await signInMarwa(page, 'layla')
-  await useFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
+  await switchToFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
   await expect(page.getByTestId('tnav-home')).toBeVisible()
   await expect(page.getByTestId('tnav-approvals')).toBeVisible()

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { useFourMenus } from './menu-view'
+import { switchToFourMenus } from './menu-view'
 
 /* Menu restyle (9 Dec, after the user's Hostinger reference): Masters and Transactions open a wide panel with the areas in
    a rail and the open area's screens, each with its description, beside it; with no area open, what can be started (the
@@ -17,7 +17,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-submit').click()
   await expect(page.getByTestId('user-menu')).toBeVisible()
   // these checks were written for the four menus; every-module menus are the default since 13 Dec, so a computer switches first
-  if ((page.viewportSize()?.width ?? 1280) >= 1000) await useFourMenus(page)
+  if ((page.viewportSize()?.width ?? 1280) >= 1000) await switchToFourMenus(page)
 }
 const menu = (page: Page) => page.locator('.tn-menu')
 
@@ -124,6 +124,11 @@ test('phone: the menu is a full-width sheet with a close button; areas still ope
   const sheet = page.locator('.mob-sheet .sb-mobile')
   await expect(sheet).toBeVisible()
   expect((await sheet.boundingBox())!.width).toBeGreaterThan(380)
+  // the areas are in the four-menu Transactions; every-module menus are the default since 13 Dec, so switch in the sheet first
+  await sheet.getByTestId('menu-edit').click()
+  await expect(sheet.getByTestId('menu-mode')).toHaveText('Four menus only')
+  await sheet.getByTestId('menu-mode').click()
+  await sheet.getByTestId('menu-edit').click()
   await page.locator('.mob-sheet').getByTestId('nav-transactions').click()
   await page.locator('.mob-sheet').getByTestId('tnav-sales').click()
   await expect(page.locator('.mob-sheet').getByTestId('tnav-item-quotation')).toBeVisible()
