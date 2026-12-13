@@ -96,7 +96,7 @@ async function fill(inject: Inject, login: (e: string) => Promise<string>) {
   const OWN = await login('layla@marwacoast.example')
   const ids: Record<string, string[]> = { 'sales-invoices': [], 'purchase-orders': [], 'purchase-bills': [], 'sales-orders': [], 'transfers': [], 'customer-receipts': [], 'supplier-payments': [] }
   // an item sold in packs: units with their own barcodes (existing UOM conversions must survive)
-  await must(inject('POST', '/api/items', { sku: 'CMP-PACK', name: 'Compat test lamp', uom: 'PCS', stdCost: '4.25', salePrice: '9.50', units: [{ uom: 'BOX', factor: '6', barcode: '6290000000101' }, { uom: 'CTN', factor: '48', barcode: '6290000000102' }] }, OWN), 'item with packs')
+  await must(inject('POST', '/api/items', { sku: 'CMP-PACK', name: 'Compat test lamp', brand: 'Compat', uom: 'PCS', stdCost: '4.25', salePrice: '9.50', units: [{ uom: 'BOX', factor: '6', barcode: '6290000000101' }, { uom: 'CTN', factor: '48', barcode: '6290000000102' }] }, OWN), 'item with packs')
   // buying: order, confirm, part receipt, bill for what came, pay part
   const po = await must(inject('POST', '/api/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', supplierRef: 'CMP-Q1', lines: [{ sku: 'MCB-32', qty: 100, unitPrice: '17.50' }, { sku: 'CMP-PACK', qty: 96, unitPrice: '4.10' }] }, OWN), 'po')
   ids['purchase-orders']!.push(po.id)
