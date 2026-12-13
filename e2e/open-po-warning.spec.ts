@@ -1,4 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
+// BR-48/49: a line's flags keep one row; those that do not fit wait behind "+N", which lays them all out when tapped
+const openFlags = async (page: Page, sku: string, flag: string) => {
+  if (await page.getByTestId(flag).evaluate(e => getComputedStyle(e.closest('.lflag-wrap') ?? e).visibility !== 'hidden').catch(() => false)) return
+  const m = page.getByTestId(`line-flags-${sku}-more`); if (await m.isVisible().catch(() => false) && (await m.getAttribute('aria-expanded')) !== 'true') await m.click()
+}
 
 /* Demo mode: a second purchase order for an item already on order, or free in another warehouse, warns under the line
    and asks before it is issued. The owner raises the first one; Finance (Arjun) raises the second. */
@@ -37,6 +42,7 @@ test('demo: Finance meets the order the owner raised, and the stock other wareho
   await expect(warn).toContainText('raised by Layla Haddad')
   await expect(fin.getByTestId('buy-warn-transfer-MCB-32')).toHaveCount(0) // Finance does not move stock
   // BRD v1.2 BR-49: the open order is a compact flag on the line; its detail shows on hover or focus
+  await openFlags(fin, 'MCB-32', 'buy-flag-po-MCB-32')
   await fin.getByTestId('buy-flag-po-MCB-32').hover()
   await expect(warn).toBeVisible()
   await shot(fin, `766-demo-po-warning-finance-${info.project.name}`)
@@ -57,6 +63,7 @@ test('demo: the owner buying LED-12 for Sharjah sees Dubai Main\'s stock and can
   await newPO(page, 'WH-SHJ', 'LED-12', '30')
   await expect(page.getByTestId('buy-warn-stock-LED-12')).toContainText('Dubai Main')
   // BRD v1.2 BR-49: stock elsewhere is a compact flag; a click pins its detail open with the transfer button
+  await openFlags(page, 'LED-12', 'buy-flag-stock-LED-12')
   await page.getByTestId('buy-flag-stock-LED-12').click()
   await expect(page.getByTestId('buy-warn-stock-LED-12')).toBeVisible()
   await shot(page, `768-demo-po-stock-elsewhere-${info.project.name}`)

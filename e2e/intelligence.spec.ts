@@ -1,4 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
+// BR-48/49: a line's flags keep one row; those that do not fit wait behind "+N", which lays them all out when tapped
+const openFlags = async (page: Page, sku: string, flag: string) => {
+  if (await page.getByTestId(flag).evaluate(e => getComputedStyle(e.closest('.lflag-wrap') ?? e).visibility !== 'hidden').catch(() => false)) return
+  const m = page.getByTestId(`line-flags-${sku}-more`); if (await m.isVisible().catch(() => false) && (await m.getAttribute('aria-expanded')) !== 'true') await m.click()
+}
 
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
@@ -133,6 +138,7 @@ test('buying and selling help: best supplier on a PO line, price history on an o
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await expect(page.getByTestId('sup-pick-LED-12')).toContainText('Brightway')
   // BRD v1.2 BR-49: the best supplier is a compact flag on the line; a click pins its detail with Use this supplier
+  await openFlags(page, 'LED-12', 'sup-flag-LED-12')
   await page.getByTestId('sup-flag-LED-12').click()
   await expect(page.getByTestId('sup-pick-LED-12')).toBeVisible()
   await shot(page, `315-best-supplier-${info.project.name}`)

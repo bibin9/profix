@@ -14,7 +14,7 @@ export const FLOW_AR: Record<string, string> = {
   'Net rates per {uom} after line and document discounts, compared in {base} at each document\'s own exchange rate.': 'الأسعار الصافية لكل {uom} بعد خصومات السطر والمستند، مقارنة بـ {base} بسعر صرف كل مستند.',
   'Purchase orders show the rate ordered; supplier bills the rate invoiced.': 'تعرض أوامر الشراء السعر المطلوب، وفواتير الموردين السعر المفوتر.',
   'No earlier price for this {party} in these dates.': 'لا يوجد سعر سابق لهذا {party} في هذه التواريخ.', 'No earlier price in these dates.': 'لا يوجد سعر سابق في هذه التواريخ.',
-  'Gross rate': 'السعر الإجمالي', 'Net rate': 'السعر الصافي', 'less': 'ناقص', 'Purchase prices are not shown to your role.': 'أسعار الشراء لا تظهر لدورك.',
+  '{n} more on this line': '{n} إضافية على هذا السطر', 'Gross rate': 'السعر الإجمالي', 'Net rate': 'السعر الصافي', 'less': 'ناقص', 'Purchase prices are not shown to your role.': 'أسعار الشراء لا تظهر لدورك.',
   'Your role cannot see selling prices.': 'لا يمكن لدورك رؤية أسعار البيع.', 'Your role cannot see purchase prices.': 'لا يمكن لدورك رؤية أسعار الشراء.',
   "Your role sees only the current customer's prices.": 'يرى دورك أسعار العميل الحالي فقط.', 'Supplier bill': 'فاتورة المورد', 'customer': 'عميل', 'supplier': 'مورد',
   // linked documents (BR-54)

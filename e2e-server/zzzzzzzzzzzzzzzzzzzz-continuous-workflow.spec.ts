@@ -49,11 +49,11 @@ test('BR-49 and BR-52/53 (finance): a purchase order line is one row of flags; p
   await dr.getByRole('combobox').nth(1).selectOption('WH-SHJ') // Sharjah, where the warehouse user works
   await page.getByTestId('scan-input').fill(SKU); await page.getByTestId('scan-input').press('Enter')
   await page.getByTestId(`qty-${SKU}`).fill('7')
-  // one row: the old warning box under the line made it about 150px tall
+  // one row, as tall as every other document line (37px): the old warning box under the line made it about 150px tall
   const row = dr.locator('table.line-table tbody tr').first()
-  expect((await row.boundingBox())!.height).toBeLessThan(80)
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(38)
   await expect(page.getByTestId(`line-flags-${SKU}`)).toBeVisible()
-  await expect(page.getByTestId(`buy-flag-po-${SKU}`)).toBeVisible() // histPo still brings 40
+  await expect(page.getByTestId(`buy-flag-po-${SKU}`)).toBeVisible() // histPo still brings 40; warnings come first
   await expect(page.getByTestId(`buy-warn-po-${SKU}`)).toBeHidden()
   await shot(page, 'cw-01-po-line-one-row-of-flags')
   // hover a flag: its detail opens over the line, with the open order as a link
@@ -61,6 +61,15 @@ test('BR-49 and BR-52/53 (finance): a purchase order line is one row of flags; p
   await expect(page.getByTestId(`buy-warn-po-${SKU}`)).toBeVisible()
   await expect(page.getByTestId(`buy-warn-po-${SKU}`)).toContainText(histPo.docNo)
   await shot(page, 'cw-02-po-on-order-flag-detail-on-hover')
+  // flags that do not fit the row wait behind "+N": focusing it lays them all out over the line, nothing is lost
+  await page.mouse.move(0, 0)
+  const more = page.getByTestId(`line-flags-${SKU}-more`)
+  if (await more.isVisible()) {
+    await more.focus()
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByTestId(`last-cost-flag-${SKU}`)).toBeVisible()
+    await shot(page, 'cw-02b-po-more-flags-laid-out')
+  }
   // keyboard: focus shows the detail too, Esc closes it and leaves the document open
   await page.getByTestId(`last-cost-flag-${SKU}`).focus()
   await expect(page.getByTestId(`last-cost-${SKU}`)).toBeVisible()
@@ -199,7 +208,7 @@ test('BR-49/52/53 (sales): an invoice line as flags; history of this customer, t
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   await page.getByTestId('scan-input').fill(SKU); await page.getByTestId('scan-input').press('Enter')
   const dr = drawer(page)
-  expect((await dr.locator('table.line-table tbody tr').first().boundingBox())!.height).toBeLessThan(80)
+  expect((await dr.locator('table.line-table tbody tr').first().boundingBox())!.height).toBeLessThanOrEqual(38)
   await expect(page.getByTestId(`avail-${SKU}`)).toBeVisible()
   await expect(page.getByTestId(`last-rate-flag-${SKU}`)).toContainText('50.00')
   await shot(page, 'cw-13-invoice-line-flags')

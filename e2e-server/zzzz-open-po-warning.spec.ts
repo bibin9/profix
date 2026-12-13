@@ -1,4 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
+// BR-48/49: a line's flags keep one row; those that do not fit wait behind "+N", which lays them all out when tapped
+const openFlags = async (page: Page, sku: string, flag: string) => {
+  if (await page.getByTestId(flag).evaluate(e => getComputedStyle(e.closest('.lflag-wrap') ?? e).visibility !== 'hidden').catch(() => false)) return
+  const m = page.getByTestId(`line-flags-${sku}-more`); if (await m.isVisible().catch(() => false) && (await m.getAttribute('aria-expanded')) !== 'true') await m.click()
+}
 
 /* Raising a purchase order for an item already on order, or free in another warehouse or branch (8 Dec request).
    The New purchase order screen warns under the line, with the open orders (who raised them, what is still to come) and
@@ -52,6 +57,7 @@ test('Finance raises a second order for an item Layla already ordered: the warni
   await expect(warn).toContainText('Sharjah')
   // Finance may not move stock, so no transfer is offered to it
   await expect(page.getByTestId('buy-warn-transfer-MCB-32')).toHaveCount(0)
+  await openFlags(page, 'MCB-32', 'buy-flag-po-MCB-32')
   await page.getByTestId('buy-flag-po-MCB-32').hover()
   await expect(warn).toBeVisible()
   await shot(page, '750-po-warning-finance-already-on-order')
@@ -80,6 +86,7 @@ test('Owner buying for Sharjah while another warehouse holds the item: stock els
   await expect(stock).toContainText('Available in other warehouses')
   await expect(stock).toContainText(String(best.whName).replace(/ Warehouse$/, ''))
   // BRD v1.2 BR-49: stock elsewhere is a compact flag on the line; a click pins its detail with Transfer instead
+  await openFlags(page, best.sku, `buy-flag-stock-${best.sku}`)
   await page.getByTestId(`buy-flag-stock-${best.sku}`).click()
   const t = page.getByTestId(`buy-warn-transfer-${best.sku}`)
   await expect(t).toBeVisible()
@@ -199,6 +206,7 @@ test('on a phone, the warning and the question fit the screen', async ({ page })
   await signIn(page, 'layla')
   await newPO(page, 'WH-SHJ', 'MCB-32', '5')
   // BRD v1.2 BR-49: the open order is a compact flag; a tap pins its detail
+  await openFlags(page, 'MCB-32', 'buy-flag-po-MCB-32')
   await page.getByTestId('buy-flag-po-MCB-32').click()
   await expect(page.getByTestId('buy-warn-po-MCB-32')).toBeVisible()
   await page.getByTestId('buy-warn-po-MCB-32').scrollIntoViewIfNeeded()
