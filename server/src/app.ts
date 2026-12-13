@@ -297,7 +297,9 @@ function serveWeb(app: FastifyInstance, dir: string) {
     if (!found) file = path.join(root, 'index.html')
     const ext = path.extname(file)
     reply.header('content-type', TYPES[ext] ?? 'application/octet-stream')
-    reply.header('cache-control', ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable')
+    // only the hashed bundles under /assets/ may be kept for a year; a fixed name such as favicon.svg or
+    // apple-touch-icon.png changes content in place, so a browser re-checks it within the hour (old logo in the tab, 13 Dec)
+    reply.header('cache-control', ext === '.html' ? 'no-cache' : url.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600')
     reply.header('x-content-type-options', 'nosniff')
     return reply.send(await readFile(file))
   })
