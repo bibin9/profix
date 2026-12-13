@@ -972,6 +972,8 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
   return { name: p.name.trim(), contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn?.trim() || null, creditDays: p.creditDays,
     ...(p.creditLimit !== undefined ? { creditLimit: dec(p.creditLimit, 2) } : {}), ...(p.vatTreatment ? { vatTreatment: p.vatTreatment } : {}), ...(p.stage ? { stage: p.stage } : {}),
     category: p.category ?? '', customerType: p.customerType ?? '', slab: p.slab ?? '', ...(p.area !== undefined ? { area: p.area } : {}),
+    // the billing currency picked on the form (round 3, 13 Dec: it was not sent, so a new party always got the base currency)
+    ...(p.currency ? { currency: p.currency } : {}),
     ...(p.costCentre !== undefined ? { costCentre: p.costCentre } : {}), ...(p.fields ? { attrs: p.fields } : {}),
     // the customer's own salesman (UAT review F07): blank clears it
     ...('salesmanId' in p ? { salesmanId: p.salesmanId || null } : {}),

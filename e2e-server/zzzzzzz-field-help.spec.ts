@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { partyTab } from './party-helpers'
 
 /*
  * BR-51 field help on the server build: the ? beside a field's name explains it by mouse, keyboard (F1, Esc) and
@@ -110,6 +111,7 @@ test('owner: item form, a category attribute gets help from its own set-up; cust
   await page.getByRole('button', { name: 'New customer' }).click()
   const cd = page.locator('.drawer').last()
   await expect(cd.getByTestId('field-help').first()).toBeVisible()
+  await partyTab(cd, 'finance') // round 3 (13 Dec): credit terms and limit are on the Finance tab
   const credit = cd.locator('label.field', { hasText: 'Credit limit' }).getByTestId('field-help')
   await credit.scrollIntoViewIfNeeded()
   await credit.hover()

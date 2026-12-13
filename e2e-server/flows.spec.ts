@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { completeTax, partyTab } from './party-helpers'
 import { switchToFourMenus } from './menu-view'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
@@ -74,7 +75,9 @@ test('masters on the server: new item with opening stock split across stores, cu
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Al Majaz Electrical Works/ }).first().click()
   await page.locator('.drawer').last().getByRole('button', { name: 'Edit details' }).click()
-  await page.locator('.drawer').last().locator('.field', { hasText: 'Phone' }).locator('input').fill('+971 6 555 9999')
+  await page.locator('.drawer').last().getByTestId('party-phone').fill('+971 6 555 9999')
+  // round 3 (13 Dec): a customer saved before is completed with what its VAT status needs when it is next saved
+  await completeTax(page.locator('.drawer').last())
   await page.locator('.drawer').last().getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('.toast').last()).toContainText('Saved')
   const c = await apiGet<{ phone: string; city: string }>(page, '/customers/c4')
@@ -1041,6 +1044,7 @@ test('sales reports on the server: the manager sets up a salesman with an area a
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Corniche Facilities Management/ }).first().click()
   await page.locator('.drawer').last().getByRole('button', { name: 'Edit details' }).click()
+  await partyTab(page.locator('.drawer').last(), 'more') // round 3: reporting fields are on the More tab
   await page.getByTestId('party-category').fill('Facilities management')
   // BRD BR-06: customer type is picked from its master; a new one is added with "+ New" without leaving the customer
   await page.getByTestId('party-customerType').selectOption('__new__')
@@ -1048,6 +1052,7 @@ test('sales reports on the server: the manager sets up a salesman with an area a
   await page.getByTestId('party-customerType-new-save').click()
   await expect(page.getByTestId('party-customerType')).toHaveValue('Key account')
   await page.getByTestId('party-slab').fill('A')
+  await completeTax(page.locator('.drawer').last())
   await page.locator('.drawer').last().getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('.toast').last()).toContainText('Saved')
   expect((await apiGet<{ category: string; slab: string }>(page, '/customers/c3')).category).toBe('Facilities management')
@@ -1438,9 +1443,11 @@ test('customer and supplier on the server: address and opening balance from the 
   await dr.getByTestId('party-phone').fill('+971 4 555 0101')
   await dr.getByTestId('party-trn').fill('100234567800003')
   await dr.getByTestId('party-address').fill('Office 1204, Bay Square 3')
+  await dr.getByTestId('party-state').selectOption('Dubai') // round 3: the emirate is picked from the seven
+  await partyTab(dr, 'address')
   await dr.getByTestId('party-address2').fill('Business Bay')
-  await dr.getByTestId('party-state').fill('Dubai')
   await dr.getByTestId('party-pobox').fill('123456')
+  await partyTab(dr, 'finance')
   await dr.getByTestId('party-ob-amount').fill('12500')
   await dr.getByTestId('party-ob-date').fill('2026-01-01')
   await dr.getByTestId('party-ob-branch').selectOption({ label: 'Dubai' })
@@ -1456,6 +1463,7 @@ test('customer and supplier on the server: address and opening balance from the 
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Gulf Fitout LLC/ }).first().click()
   await page.locator('.drawer').last().getByRole('button', { name: 'Edit details' }).click()
+  await partyTab(page.locator('.drawer').last(), 'finance')
   await expect(page.locator('.drawer').last().getByTestId('party-ob-amount')).toHaveCount(0)
   await expect(page.locator('.drawer').last().getByText('Opening balance already posted')).toBeVisible()
   await closeAll(page)
@@ -1468,11 +1476,14 @@ test('customer and supplier on the server: address and opening balance from the 
   await d2.getByTestId('party-country').selectOption('CN')
   // a required field left blank: the save names it and nothing is created
   await d2.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: City / emirate.')
+  // round 3: a supplier outside the UAE also needs address line 1; the city is now called City
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: City, Address line 1.')
+  await d2.getByTestId('party-address').fill('Bao An District 88')
   // Shenzhen is added from the dropdown once; a later run picks it
   if (await d2.getByTestId('party-city').locator('option[value="Shenzhen"]').count()) await d2.getByTestId('party-city').selectOption('Shenzhen')
   else { await d2.getByTestId('party-city').selectOption('__new__'); await page.getByTestId('party-city-new-name').fill('Shenzhen'); await page.getByTestId('party-city-new-save').click() }
   await expect(d2.getByTestId('party-city')).toHaveValue('Shenzhen')
+  await partyTab(d2, 'finance')
   await d2.getByTestId('party-ob-amount').fill('8000')
   await d2.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText(/Opening balance posted \(OB-BILL-/)
@@ -1669,7 +1680,8 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByTestId('party-city-new-name').fill('Guangzhou')
   await page.getByTestId('party-city-new-save').click()
   await expect(d2.getByTestId('party-city')).toHaveValue('Guangzhou')
-  await page.locator('[data-testid="party-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
+  await d2.getByTestId('party-address').fill('Tianhe Road 5') // round 3: a supplier outside the UAE needs address line 1
+  await partyTab(d2, 'more') // round 3: the cost centre is on the More tab
   await d2.getByTestId('party-cc').selectOption('PRJ')
   await shot(page, 'srv-80-supplier-city-cost-centre')
   await d2.getByRole('button', { name: 'Save', exact: true }).click()

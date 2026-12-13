@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { completeTax, partyTab } from './party-helpers'
 import { switchToFourMenus } from './menu-view'
 
 /* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
@@ -221,8 +222,10 @@ test('F07: the salesman set on the customer is saved, and a new invoice for that
   await page.getByRole('row', { name: new RegExp(name) }).first().click()
   await page.locator('.drawer').last().getByRole('button', { name: 'Edit details' }).click()
   const ed = page.locator('.drawer').last()
+  await partyTab(ed, 'more') // round 3 (13 Dec): the salesman is on the More tab
   await ed.getByTestId('party-salesman').selectOption(sm.id)
   await shot(page, 'uat-f07-customer-salesman')
+  await completeTax(ed) // round 3: a customer saved before is completed with what its VAT status needs
   await ed.getByRole('button', { name: /^Save/ }).click()
   await expect(page.locator('.toast').last()).not.toHaveClass(/err/)
   await expect.poll(async () => (await apiGet<{ salesmanId?: string }>(page, `/customers/${c.id}`)).salesmanId).toBe(sm.id)

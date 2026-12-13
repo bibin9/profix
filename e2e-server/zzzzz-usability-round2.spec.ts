@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { partyTab } from './party-helpers'
 
 /* Usability audit, round 2 (9 Dec, server build): every form asks before throwing typing away; a failed save marks the
    fields it names; a session that ends keeps the open work; a row opens its document; phone lists read as cards; three
@@ -33,7 +34,8 @@ test('UX-003 and UX-004: a typed form asks before closing; a failed save outline
   const name = drawer(page).getByTestId('party-name')
   await expect(name).toHaveAttribute('aria-invalid', 'true')
   await expect(name).toBeFocused()
-  await expect(drawer(page).locator('.field-invalid')).toHaveCount(2) // company name and phone; the city starts filled in
+  // company name, phone, and (round 3, 13 Dec) TRN and address line 1 of a VAT-registered company; city and emirate start filled in
+  await expect(drawer(page).locator('.field-invalid')).toHaveCount(4)
   await shot(page, 'ub-01-required-fields-marked')
   // typing takes the mark away
   await name.fill('Round Two Trading')
@@ -145,18 +147,19 @@ test('UX-015 and UX-014 (owner\'s choice 9 Dec): the role dashboard is part of H
   // BRD BR-04: the customer form is in the client's order, Customer information, Address, Finance, E-Invoice / Tax Fields
   await page.goto('/#/masters/customers')
   await page.getByRole('button', { name: /New customer/ }).click()
+  // round 3 (13 Dec, owner's approved list): the sections sit in the item form's tabs; who, where and VAT on Basic, then
+  // Tax & e-invoice and Finance
   const heads = await drawer(page).locator('[data-testid^="cust-sec-"]').evaluateAll(es => es.map(e => e.getAttribute('data-testid')))
-  expect(heads).toEqual(['cust-sec-info', 'cust-sec-address', 'cust-sec-finance', 'cust-sec-tax'])
+  expect(heads).toEqual(['cust-sec-info', 'cust-sec-address', 'cust-sec-vat', 'cust-sec-tax', 'cust-sec-finance'])
   await shot(page, 'ub-10-new-customer-sections')
   await page.keyboard.press('Escape')
-  // a supplier keeps its optional details folded under More details
+  // a supplier has the same tabs: the optional details wait on the other tabs (was: folded under More details)
   await page.goto('/#/masters/suppliers')
   await page.getByRole('button', { name: /New supplier/ }).click()
-  const more = drawer(page).getByTestId('party-more')
-  expect(await more.evaluate(e => (e as HTMLDetailsElement).open)).toBe(false)
-  await expect(drawer(page).getByTestId('party-address')).toBeHidden()
-  await drawer(page).getByTestId('party-more-toggle').click()
-  await expect(drawer(page).getByTestId('party-address')).toBeVisible()
+  await expect(drawer(page).getByTestId('party-form-tab-basic')).toHaveAttribute('aria-selected', 'true')
+  await expect(drawer(page).getByTestId('party-address2')).toBeHidden()
+  await partyTab(drawer(page), 'address')
+  await expect(drawer(page).getByTestId('party-address2')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()

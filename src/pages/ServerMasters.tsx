@@ -119,6 +119,18 @@ export function CustomerTypesPage() {
   )
 }
 
+/** Masters › Titles (round 3, 13 Dec): the titles picked for an individual customer or supplier and their contact person. */
+export function TitlesPage() {
+  const { idx } = useApp()
+  const parties = [...idx.data.customers, ...idx.data.suppliers]
+  return (
+    <div>
+      <PageHeader title="Titles" subtitle={<span className="muted">Mr, Mrs, Ms and the rest, picked for an individual customer or supplier and for a contact person. Add new ones here or with "+ New" on the form. Renaming keeps every record on it.</span>} />
+      <ListMaster list="title" counts={c => parties.filter(p => p.title === c || p.contactTitle === c).length} />
+    </div>
+  )
+}
+
 /** Masters › Countries & Cities. */
 export function PlacesPage() {
   const { idx } = useApp()

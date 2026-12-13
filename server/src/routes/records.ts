@@ -105,7 +105,7 @@ const MASTERS: Record<string, MasterSpec> = {
 /** List values (categories, brands, item groups, cost centres, areas and the company's own lists): where each list is used. */
 const LIST_COLS: Record<string, string[]> = {
   category: ['category'], brand: ['brand'], item_group: ['item_group', 'group'], cost_centre: ['cost_centre'], area: ['area'], division: ['division'], department: ['department'],
-  item_type: ['item_type'], customer_category: ['category'], supplier_category: ['category'], customer_type: ['customer_type'], slab: ['slab'], city: ['city'], landed_charge: ['charge_type'],
+  item_type: ['item_type'], customer_category: ['category'], supplier_category: ['category'], customer_type: ['customer_type'], title: ['title', 'contact_title'], slab: ['slab'], city: ['city'], landed_charge: ['charge_type'],
 }
 
 /** Transactions: the table, the module and branch that guard them, the states in which nothing is posted, and what was made from them. */

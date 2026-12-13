@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { completeTax, partyTab } from './party-helpers'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -161,9 +162,11 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await dr.getByTestId('party-name').fill(`Harbour Lights Trading ${n}`)
   await expect(dr.getByTestId('party-twin')).toHaveCount(0)
   await dr.getByTestId('party-phone').fill('+971 4 555 0199')
-  // BRD BR-05: bank details are no longer on the customer form (suppliers keep them, below)
-  await expect(dr.getByTestId('party-bank-name')).toHaveCount(0)
-  await shot(page, 'uat-08-customer-no-bank-details')
+  // round 3 (13 Dec, owner's approved list): the customer has bank details again, on the Finance tab, for refunds
+  await partyTab(dr, 'finance')
+  await expect(dr.getByTestId('party-bank-name')).toBeVisible()
+  await shot(page, 'uat-08-customer-bank-details-on-finance-tab')
+  await completeTax(dr)
   await dr.getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New customer created: Harbour Lights Trading ${n}. Enter the next customer.`)
   await expect(dr.locator('h2')).toHaveText('New customer')
@@ -196,7 +199,8 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   const ds = page.locator('.drawer').last()
   await ds.getByTestId('party-name').fill(`Dune Cables FZE ${n}`)
   await ds.getByTestId('party-phone').fill('+971 6 555 0142')
-  await ds.getByTestId('party-more').evaluate(e => { (e as HTMLDetailsElement).open = true }) // bank details are under More details
+  await completeTax(ds)
+  await partyTab(ds, 'finance') // round 3 (13 Dec): bank details are on the Finance tab
   // BRD BR-09: the supplier keeps its bank details
   await ds.getByTestId('party-bank-name').fill('Emirates NBD')
   await ds.getByTestId('party-bank-acno').fill('1012345678901')
@@ -209,6 +213,8 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   // a wrong IBAN is refused with a plain message, and the message goes once it is corrected
   await ds.getByTestId('party-name').fill(`Dune Cables Two ${n}`)
   await ds.getByTestId('party-phone').fill('+971 6 555 0143')
+  await completeTax(ds)
+  await partyTab(ds, 'finance')
   await ds.getByTestId('party-iban').fill('12345')
   await ds.getByTestId('party-save').click()
   await expect(page.locator('.toast-err')).toContainText('IBAN')

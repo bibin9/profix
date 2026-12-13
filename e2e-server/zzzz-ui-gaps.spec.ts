@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { completeTax, partyTab } from './party-helpers'
 
 /* UI gap audit (8 Dec, server build). Every master dropdown a role may add to has "+ New …"; it opens a popup over the
    same document, the typed text stays, the new record is picked, the page does not reload, and the cursor goes back
@@ -97,7 +98,8 @@ test('owner: customer form offers "+ New price list" and the item form "+ New co
   const name = page.locator('.drawer').last().locator('input').first()
   await name.fill('Gap Audit Trading')
   await markPage(page)
-  // BRD BR-04: the price list is in the customer's Finance section, always in view
+  // BRD BR-04: the price list is in the customer's Finance section (round 3, 13 Dec: the Finance tab)
+  await partyTab(page.locator('.drawer').last(), 'finance')
   const pl = page.getByTestId('party-price-list')
   await pl.selectOption('__new__')
   await expect(modal(page)).toContainText('New price list')

@@ -13,6 +13,8 @@ const SERVER_MASTERS: MasterDef[] = [
   { id: 'item-lists', group: 'inventory', label: 'Brands, Divisions & Item Types', module: 'inventory', page: 'item-lists', blurb: 'Brands, divisions, departments and item types items are reported by.', count: d => (d.lists?.values ?? []).filter(v => ['brand', 'division', 'department', 'item_type'].includes(v.list) && v.active).length },
   // BRD BR-06: customer type is a master, picked on the customer
   { id: 'customer-types', group: 'crm', label: 'Customer Types', module: 'crm', page: 'customer-types', blurb: 'Trade, Project, Retail, Export…: how customers are classed and reported.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'customer_type' && v.active).length },
+  // round 3 (13 Dec): Mr, Mrs, Ms… picked for an individual customer or supplier and for a contact person
+  { id: 'titles', group: 'crm', label: 'Titles', module: 'crm', page: 'titles', blurb: 'Mr, Mrs, Ms, Miss, Dr, Eng: picked for an individual customer or supplier and their contact person.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'title' && v.active).length },
   { id: 'places', group: 'crm', label: 'Countries & Cities', module: 'crm', page: 'places', blurb: 'Countries and the cities under them, picked on customers and suppliers.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'city' && v.active).length },
   { id: 'own-lists', group: 'general', label: 'Your Own Lists', module: 'settings', page: 'lists', blurb: 'Lists you make yourself, such as Warranty or Region, shown as fields on items, customers or suppliers.', count: d => (d.lists?.defs ?? []).filter(l => l.custom && l.active).length },
 ]
