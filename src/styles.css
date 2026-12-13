@@ -3410,3 +3410,65 @@ section.card > textarea.punch-file { width: calc(100% - 32px); }
 @media (max-width: 560px) {
   main.content select[data-testid="var-template"] { max-width: 100%; min-width: 0; }
 }
+
+/* BR-48 visual clean-up, second pass (13 Dec), from the PO and sales order screenshots on UAT:
+   - a line in a pack unit (PLT = 40 REAM) was 54px: "per PLT" sat on a second line under the price; it now follows the price
+   - on a laptop the last column (Remove) ran past the card edge: the item name gives way first, shortened with "…"
+     (its full name is on hover), and if a line is still wider than the card it scrolls inside the card, never cut
+   - the scan box, Add item and Find items took three rows above the lines: on a wide screen they share one row */
+@media (min-width: 761px) {
+  .lines:has(> table.line-table) { overflow-x: auto; }
+  .line-table td.num:has(> input.amt) { white-space: nowrap; }
+  .line-table td.num > .uom-eq { display: inline; margin-inline-start: 4px; font-size: 11.5px; }
+  .line-table td.num .qty-in > .uom-eq { font-size: 11.5px; }
+}
+@media (min-width: 1200px) {
+  .line-table td.lc-item { max-width: 0; width: 26%; min-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line-table .qty-in input { width: 70px; }
+  .line-table input.amt { width: 84px; }
+  .line-table input.disc { width: 56px; }
+  .line-table .qty-in > .uom-sel { max-width: 150px; }
+  .line-table .qty-in input { width: 64px; }
+  .lines > .scan-row { flex-wrap: nowrap; align-items: stretch; }
+  .lines > .scan-row > .scan { flex: 1 1 46%; min-width: 0; }
+  .lines > .scan-row > .ms-pick { flex: 1 1 40%; min-width: 0; }
+  .lines > .scan-row > .ms-pick select { width: 100%; }
+  .lines > .scan-row > .ip-open { flex: 0 0 auto; }
+}
+/* tablet (761–1199 wide): the item name wrapped onto 2–4 lines, so a line was 48–88px; it now keeps one line with "…"
+   (full name on hover), and Add item shares a row with Find items under the scan box */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .line-table td.lc-item { max-width: 0; width: 24%; min-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lines > .scan-row > .scan { flex-basis: 100%; }
+  .lines > .scan-row > .ms-pick { flex: 1 1 0; min-width: 0; }
+  .lines > .scan-row > .ms-pick select { width: 100%; }
+}
+@media (min-width: 761px) and (max-width: 1199px) {
+  /* the whole line, stock flags and Remove included, stays inside the card on an 820-wide tablet: "per PLT" keeps its
+     place under the price there, and the unit box is narrower */
+  .line-table td.num > .uom-eq { display: block; margin-inline-start: 0; }
+  .line-table .qty-in > .uom-sel { max-width: 96px; }
+  .line-table .qty-in input, .line-table input.amt { width: 64px; }
+  .line-table input.disc { width: 48px; }
+}
+@media (min-width: 761px) and (max-width: 1199px) {
+  /* "= 4000 SHT" beside a pack unit: on a tablet it is read from the unit box's hover and by screen readers, not printed */
+  .line-table .qty-in:has(> .uom-sel) > .uom-eq { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 960px) and (max-width: 1199px) { .line-table td.num > .uom-eq { display: inline; margin-inline-start: 4px; } }
+@media (min-width: 761px) and (max-width: 1199px) { .line-table input.amt { width: 78px; } .line-table .qty-in input { width: 58px; } .line-table input.disc { width: 46px; } }
+
+/* Menus (13 Dec, UAT screenshot of Masters): each entry took 75–92px with wide gaps, so nine masters filled the screen.
+   Tighter entries and rail rows, a smaller description; every name, description, List / Create link and eye stays. */
+@media (min-width: 761px) {
+  .tn-menu .tn-grid .tn-page, .tn-menu .tn-grid .msub-item { padding: 6px 10px; gap: 1px; }
+  .tn-grid { gap: 0 12px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .tn-item-name { font-size: 14px; }
+  .tn-blurb { font-size: 12px; line-height: 1.3; }
+  .tn-grid > .tn-row > .menu-eye { margin-top: 6px; }
+  .tn-rail { padding: 8px; }
+  .tn-rail .tn-page, .tn-menu .tn-rail .msub-head { padding: 6px 10px; }
+  .tn-pane { padding: 12px 16px 14px; }
+  .tn-pane-head { margin-bottom: 6px; padding-bottom: 8px; }
+  .tn-mega { min-height: 0; }
+}

@@ -82,11 +82,20 @@ export function LineFlags({ children, className, testid }: { children: ReactNode
     if (!t || t.classList.contains('lflags-track-open')) return
     const edge = t.getBoundingClientRect().right + 0.5
     let n = 0, warn = false
-    t.querySelectorAll<HTMLElement>('.lflag-wrap, .lblock').forEach(el => {
+    const all = [...t.querySelectorAll<HTMLElement>('.lflag-wrap, .lblock')]
+    // the most important flag (blocking text first, then a warning: the same order the row shows them in) always stays on
+    // the row, shortened with "…" if the cell is narrow. A lone "+1" hid a "short for delivery" line (BR-49, 13 Dec).
+    const rank = (el: HTMLElement) => (el.classList.contains('lblock') ? 0 : el.querySelector('.lflag-warn') ? 1 : 2)
+    const lead = all.reduce<HTMLElement | undefined>((b, el) => (!b || rank(el) < rank(b) ? el : b), undefined)
+    all.forEach(el => {
       el.classList.remove('lflag-clipped')
+      el.classList.toggle('lflag-lead', el === lead)
+      if (el === lead) return
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.right > edge) { n++; el.classList.add('lflag-clipped'); if (el.querySelector('.lflag-warn') || el.classList.contains('lblock')) warn = true }
     })
+    // a shortened lead keeps its whole text on hover
+    if (lead) { const txt = lead.querySelector<HTMLElement>('.lflag-label') ?? lead; if (txt.scrollWidth > txt.clientWidth + 1) lead.title = (lead.innerText || '').trim(); else lead.removeAttribute('title') }
     setMore(m => (m.n === n && m.warn === warn ? m : { n, warn }))
   }, [])
   useLayoutEffect(() => {

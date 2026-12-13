@@ -125,7 +125,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
             const hint = l.mix ? (l.qty ? `= ${l.qty} ${it?.uom}` : '') : f > 1 ? `= ${l.qty} ${it?.uom}` : compoundHint(it, l.qty) ? `= ${compoundHint(it, l.qty)}` : ''
             return (
               <tr key={l.sku}>
-                <td className="lc-item"><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
                 <td className="num" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
                     ? <input className="qty-mix" value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
@@ -133,7 +133,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                       onBlur={() => setDraft(({ [l.sku]: _, ...rest }) => rest)} />
                     : <input type="number" min={0} step={whole || f > 1 ? 1 : 'any'} value={l.qty ? Math.round(l.qty / f * 10000) / 10000 : ''} aria-label={`Quantity for ${l.sku}`} data-testid={`qty-${l.sku}`}
                       onChange={e => { const n = Math.max(0, Number(e.target.value)); setLine(i, { qty: (whole || f > 1 ? Math.floor(n) : Math.round(n * 1000) / 1000) * f }) }} />}
-                  {it?.uoms?.length ? <select className="uom-sel" value={l.mix ? MIX : l.uom ?? it.uom} aria-label={`Unit for ${l.sku}`} data-testid={`uom-${l.sku}`} onChange={e => {
+                  {it?.uoms?.length ? <select className="uom-sel" title={hint || undefined} value={l.mix ? MIX : l.uom ?? it.uom} aria-label={`Unit for ${l.sku}`} data-testid={`uom-${l.sku}`} onChange={e => {
                     const v = e.target.value
                     if (v === MIX) { setLine(i, { mix: true, uom: it.uom }); return }
                     const nf = factorOf(it, v)

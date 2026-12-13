@@ -104,3 +104,10 @@ html.dark .lflag-warn, [data-theme="dark"] .lflag-warn { background: #3a2a14; co
   .line-table td.lc-info:has(> .lflags) { max-width: 0; min-width: 150px; width: 32%; }
 }
 @media (min-width: 761px) and (max-width: 1199px) { .line-table td.lc-info:has(> .lflags) { min-width: 84px; width: 24%; } }
+/* BR-49 (13 Dec): the lead flag of a line (blocking text, else the first warning) never hides behind "+N": it stays on the
+   row and shortens with "…" when the cell is narrow; its full text is on hover and in the flag's own detail. */
+.lflags-track > .lflag-lead, .lflags-track .buy-flags > .lflag-lead { flex: 0 0 auto; max-width: 100%; min-width: 0; }
+.lflag-wrap.lflag-lead .lflag { max-width: 100%; min-width: 0; }
+.lflag-wrap.lflag-lead .lflag-label, .lblock.lflag-lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lblock.lflag-lead { display: block; }
+.lblock.lflag-lead > svg { display: inline; vertical-align: -1px; }
