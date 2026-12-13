@@ -150,15 +150,17 @@ const AREA_ICON: Record<string, React.ReactNode> = {
 }
 const START_ICON: Record<string, React.ReactNode> = { mis: <Gauge size={18} aria-hidden />, profitability: <Percent size={18} aria-hidden />, 'my-dashboards': <LayoutGrid size={18} aria-hidden /> }
 /** The Reports menu's areas as this user sees them: only what they may open (the same rules as the Report Library). */
-function useReportAreas() {
+function useReportAreas(edit?: boolean) {
   const app = useApp()
   const co = app.data.company
-  const rep = app.pagesOf('reports')
+  // Edit menu lists hidden screens too, greyed with their eye shut, so they can be shown again
+  const pagesOf = (m: ModuleId) => edit ? app.allPagesOf(m) : app.pagesOf(m)
+  const rep = pagesOf('reports')
   const has = (p: string) => rep.some(x => x.id === p)
   const ok = (m: ModuleId) => app.available(m) && app.can(m, 'view')
   const financeOk = ok('finance')
   const may: ReportMenuAccess = {
-    page: (m, p) => m === 'reports' ? has(p) : ok(m) && !editionHidesPage(co, m, p) && !serverLacksPage(m, p) && app.pagesOf(m).some(x => x.id === p),
+    page: (m, p) => m === 'reports' ? has(p) : ok(m) && !editionHidesPage(co, m, p) && !serverLacksPage(m, p) && pagesOf(m).some(x => x.id === p),
     mis: id => has('profitability') && (ok('sales') || financeOk) && (!misView(id)?.finance || financeOk),
     group: has,
   }
@@ -168,7 +170,7 @@ function useReportAreas() {
   const blurb = (e: ReportMenuEntry) => 'mis' in e.target ? misView(e.target.mis)?.what ?? '' : pageBlurb(e.target.page[0], e.target.page[1])
   const pageLabel = (p: string) => rep.find(x => x.id === p)?.label ?? p
   const rp = app.route.page ?? app.defaultPage(app.route.module)
-  return { areas, start: START_HERE.filter(has), label, blurb, pageLabel, more: has('report-hub'), hereArea: areaOf(app.route.module, rp), hereKey: `${app.route.module}:${rp}` }
+  return { areas, rep, start: START_HERE.filter(has), label, blurb, pageLabel, more: has('report-hub'), hereArea: areaOf(app.route.module, rp), hereKey: `${app.route.module}:${rp}` }
 }
 /**
  * The Reports menu (UAT review 11 Dec, "Reports menu"): one Start here row of three pinned dashboards, then seven areas
@@ -178,11 +180,16 @@ function useReportAreas() {
  * tn: the wide top menu (areas in a rail, the open one on the right); sb: the side menu and phones (areas open in place);
  * list: the All menus layout (every area under its heading).
  */
-function ReportsMenu({ variant, go, views = [], onView, showHome }: { variant: 'tn' | 'sb' | 'list'; go: (r: Route) => void; views?: { id: string; name: string }[]; onView?: (id: string) => void; showHome?: boolean }) {
-  const r = useReportAreas()
+function ReportsMenu({ variant, go, views = [], onView, showHome, edit }: { variant: 'tn' | 'sb' | 'list'; go: (r: Route) => void; views?: { id: string; name: string }[]; onView?: (id: string) => void; showHome?: boolean; edit?: MenuEdit }) {
+  const r = useReportAreas(!!edit)
   const [sel, setSel] = useState<string | null>(null)
   const [open, setOpen] = useState<Record<string, boolean>>({})
-  const cur = r.areas.find(a => a.id === (sel ?? r.hereArea)) ?? r.areas[0]
+  // Edit menu only: the Reports screens that sit in no area (Home, Approvals, Help…) under one more area, so each keeps its eye
+  const OTHER = 'other'
+  const inAreas = new Set([...r.start, ...r.areas.flatMap(a => [...a.groups, ...a.entries.flatMap(e => 'page' in e.target && e.target.page[0] === 'reports' ? [e.target.page[1]] : [])])])
+  const other = edit ? r.rep.filter(p => !inAreas.has(p.id)) : []
+  const areaKeys = (a: ShownArea): [ModuleId, string][] => [...a.entries.flatMap(e => 'page' in e.target ? [e.target.page] : []), ...a.groups.map(g => ['reports', g] as [ModuleId, string])]
+  const cur = sel === OTHER && other.length ? undefined : r.areas.find(a => a.id === (sel ?? r.hereArea)) ?? r.areas[0]
   // a view of Profitability & Margins opens that screen at the view, as the Report Library does
   const run = (e: ReportMenuEntry) => { if ('mis' in e.target) { go({ module: 'reports', page: 'profitability' }); openMisView(e.target.mis) } else go({ module: e.target.page[0], page: e.target.page[1] }) }
   const more = (a: ShownArea) => { setLibraryTab(a.cat); go({ module: 'reports', page: 'report-hub' }) }
@@ -190,8 +197,14 @@ function ReportsMenu({ variant, go, views = [], onView, showHome }: { variant: '
   const item = tn ? 'tn-page' : 'sb-subitem', role = tn ? 'menuitem' : undefined
   const entry = (e: ReportMenuEntry) => { const k = entryKey(e.target), here = r.hereKey === k, b = tn ? r.blurb(e) : ''
     const tid = 'mis' in e.target ? `pnav-mis-${e.target.mis}` : `pnav-${e.target.page[0]}-${e.target.page[1]}`
-    return <button key={k} role={role} className={cx(item, 'msub-item', here && 'active')} aria-current={here ? 'page' : undefined} onClick={() => run(e)} data-testid={tid}>
-      {tn ? <><span className="tn-item-name">{t(r.label(e))}{'page' in e.target && AI_PAGES.has(k) && <AiBadge />}</span>{b && <small className="tn-blurb" aria-hidden>{t(b)}</small>}</> : <>{t(r.label(e))}{'page' in e.target && AI_PAGES.has(k) && <AiBadge />}</>}</button> }
+    const btn = <button key={k} role={role} className={cx(item, 'msub-item', here && 'active')} aria-current={here ? 'page' : undefined} onClick={() => run(e)} data-testid={tid}>
+      {tn ? <><span className="tn-item-name">{t(r.label(e))}{'page' in e.target && AI_PAGES.has(k) && <AiBadge />}</span>{b && <small className="tn-blurb" aria-hidden>{t(b)}</small>}</> : <>{t(r.label(e))}{'page' in e.target && AI_PAGES.has(k) && <AiBadge />}</>}</button>
+    // Edit menu (13 Dec, "reports segregation" while editing): the same areas, an eye on each screen
+    if (!edit || !('page' in e.target)) return btn
+    const [m, pg] = e.target.page, off = edit.pageHidden(m, pg)
+    return <div key={k} className={cx('tn-row', off && 'menu-off')}>{btn}<Eye_ hidden={off} label={r.label(e)} onClick={() => edit.togglePage(m, pg)} testid={`eye-${m}-${pg}`} /></div> }
+  const eyeOf = (pg: string, label: string) => edit && <Eye_ hidden={edit.pageHidden('reports', pg)} label={label} onClick={() => edit.togglePage('reports', pg)} testid={`eye-reports-${pg}`} />
+  const offR = (pg: string) => !!edit && edit.pageHidden('reports', pg)
   const foot = (a: ShownArea) => <div className={tn ? 'rmenu-foot' : 'rmenu-foot sb'} key={`${a.id}-foot`}>
     {r.more && <button type="button" role={role} className="rmenu-more" onClick={() => more(a)} data-testid={`rmore-${a.id}`}>{t('More in this area')} <ChevronRight size={14} aria-hidden /></button>}
     {a.groups.map(g => <button key={g} type="button" role={role} className="rmenu-group" onClick={() => go({ module: 'reports', page: g })} data-testid={`rgroup-${g}`}>{t(r.pageLabel(g))}</button>)}</div>
@@ -220,11 +233,15 @@ function ReportsMenu({ variant, go, views = [], onView, showHome }: { variant: '
   return <div className="tn-mega rmenu">
     <div className="tn-rail">
       {r.start.length > 0 && <div role="group" aria-label={t('Start here')} data-testid="rmenu-start">
-        {r.start.map(p => <div key={p} className="tn-row"><button type="button" role={role} className={cx('tn-page', 'rmenu-railstart', r.hereKey === `reports:${p}` && 'active')} onClick={() => go({ module: 'reports', page: p })} data-testid={`rstart-${p}`}>
-          {START_ICON[p]}<span className="msub-label">{t(r.pageLabel(p))}</span></button></div>)}</div>}
+        {r.start.map(p => <div key={p} className={cx('tn-row', offR(p) && 'menu-off')}><button type="button" role={role} className={cx('tn-page', 'rmenu-railstart', r.hereKey === `reports:${p}` && 'active')} onClick={() => go({ module: 'reports', page: p })} data-testid={`rstart-${p}`}>
+          {START_ICON[p]}<span className="msub-label">{t(r.pageLabel(p))}</span></button>{eyeOf(p, r.pageLabel(p))}</div>)}</div>}
       {r.start.length > 0 && r.areas.length > 0 && <div className="tn-rail-sep" aria-hidden />}
-      {r.areas.map(a => <div key={a.id} className={cx('msub', cur?.id === a.id && 'open')}><button type="button" className="tn-page msub-head" aria-expanded={cur?.id === a.id} onClick={() => setSel(a.id)} data-testid={`rarea-${a.id}`}>
-        <ChevronRight size={13} className={cx('msub-chev', cur?.id === a.id && 'open')} aria-hidden />{AREA_ICON[a.id]}<span className="msub-label">{t(a.label)}</span><b className="tn-rail-n">{a.entries.length + a.groups.length}</b></button></div>)}
+      {r.areas.map(a => { const keys = areaKeys(a), aOff = !!edit && keys.length > 0 && keys.every(([m, pg]) => edit.pageHidden(m, pg))
+        return <div key={a.id} className={cx('msub', cur?.id === a.id && 'open', edit && 'tn-row', aOff && 'menu-off')}><button type="button" className="tn-page msub-head" aria-expanded={cur?.id === a.id} onClick={() => setSel(a.id)} data-testid={`rarea-${a.id}`}>
+        <ChevronRight size={13} className={cx('msub-chev', cur?.id === a.id && 'open')} aria-hidden />{AREA_ICON[a.id]}<span className="msub-label">{t(a.label)}</span><b className="tn-rail-n">{a.entries.length + a.groups.length}</b></button>
+        {edit && keys.length > 0 && <Eye_ hidden={aOff} label={a.label} onClick={() => edit.setGroupHidden(keys, !aOff)} testid={`eye-rarea-${a.id}`} />}</div> })}
+      {other.length > 0 && <div className={cx('msub', cur?.id === OTHER && 'open')}><button type="button" className="tn-page msub-head" aria-expanded={cur?.id === OTHER} onClick={() => setSel(OTHER)} data-testid="rarea-other">
+        <ChevronRight size={13} className={cx('msub-chev', cur?.id === OTHER && 'open')} aria-hidden /><LayoutGrid size={15} aria-hidden /><span className="msub-label">{t('Other report screens')}</span><b className="tn-rail-n">{other.length}</b></button></div>}
     </div>
     <div className="tn-pane">
       {cur && <div data-testid={`rpane-${cur.id}`}>
@@ -232,10 +249,16 @@ function ReportsMenu({ variant, go, views = [], onView, showHome }: { variant: '
           {r.more && <div className="tn-all-row"><button type="button" role={role} className="tn-page msub-item tn-all rmenu-more" onClick={() => more(cur)} data-testid={`rmore-${cur.id}`}>{t('More in this area')}<ChevronRight size={14} aria-hidden /></button></div>}</div>
         <div className="msub-list tn-grid" role="group" aria-label={t(cur.label)}>{cur.entries.map(entry)}</div>
       </div>}
+      {!cur && sel === OTHER && <div data-testid="rpane-other">
+        <div className="tn-pane-head"><span className="tn-pane-title"><LayoutGrid size={15} aria-hidden />{t('Other report screens')}</span></div>
+        <div className="msub-list tn-grid" role="group" aria-label={t('Other report screens')}>{other.map(p => <div key={p.id} className={cx('tn-row', offR(p.id) && 'menu-off')}>
+          <button type="button" role={role} className="tn-page msub-item" onClick={() => go({ module: 'reports', page: p.id })} data-testid={`pnav-reports-${p.id}`}><span className="tn-item-name">{t(p.label)}</span>{pageBlurb('reports', p.id) && <small className="tn-blurb" aria-hidden>{t(pageBlurb('reports', p.id))}</small>}</button>{eyeOf(p.id, p.label)}</div>)}</div>
+      </div>}
     </div>
     {(inArea || saved) && <aside className="tn-aside" data-testid="tn-aside">
       {inArea && <><div className="tn-aside-title">{t('In this area')}</div>
-        {cur.groups.map(g => <button key={g} type="button" role={role} className="tn-aside-row rmenu-group" onClick={() => go({ module: 'reports', page: g })} data-testid={`rgroup-${g}`}><span>{t(r.pageLabel(g))}</span><ChevronRight size={14} aria-hidden /></button>)}</>}
+        {cur.groups.map(g => { const row = <button key={g} type="button" role={role} className="tn-aside-row rmenu-group" onClick={() => go({ module: 'reports', page: g })} data-testid={`rgroup-${g}`}><span>{t(r.pageLabel(g))}</span><ChevronRight size={14} aria-hidden /></button>
+          return edit ? <div key={g} className={cx('tn-row', offR(g) && 'menu-off')}>{row}{eyeOf(g, r.pageLabel(g))}</div> : row })}</>}
       {saved}
     </aside>}
   </div>
@@ -978,7 +1001,7 @@ export function TopNav() {
                     const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1)
                     items[n]!.focus()
                   }}>
-                  {!(mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions' || (!me.editing && (mods[0] === 'reports' || mods[0] === 'settings'))))
+                  {!(mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions' || mods[0] === 'reports' || (!me.editing && mods[0] === 'settings')))
                     ? <div className="tn-col"><ModulesPanel mods={mods} me={me} go={go} onView={v => { setOpen(null); openSavedView(app, v) }} onDone={() => setOpen(null)} /></div>
                     : mods.map(id => {
                     const m = moduleById(id)
@@ -990,12 +1013,12 @@ export function TopNav() {
                         {!modOff && id === 'masters' && <MasterSubmenu variant="tn" here={curIn(route, app.defaultPage, id)} onGo={go} edit={me.editing ? me : undefined} onDone={() => setOpen(null)} />}
                         {!modOff && id === 'transactions' && <TxSubmenu variant="tn" onGo={go} edit={me.editing ? me : undefined} onDone={() => setOpen(null)} />}
                         {!modOff && mods.length === 1 && !me.editing && id === 'settings' && <PagePanel id={id} pages={menuPages(id, me.pages(id))} here={curIn(route, app.defaultPage, id)} go={go} />}
-                        {!modOff && mods.length === 1 && !me.editing && id === 'reports' && <ReportsMenu variant="tn" go={go} views={views} onView={v => { setOpen(null); openSavedView(app, v) }} />}
-                        {!modOff && !(id === 'masters' || id === 'transactions') && !(mods.length === 1 && !me.editing && (id === 'reports' || id === 'settings')) && (() => { const all = menuPages(id, me.pages(id), prefs.menu === 'full'); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
+                        {!modOff && mods.length === 1 && id === 'reports' && <ReportsMenu variant="tn" go={go} views={views} onView={v => { setOpen(null); openSavedView(app, v) }} edit={me.editing ? me : undefined} />}
+                        {!modOff && !(id === 'masters' || id === 'transactions') && !(mods.length === 1 && (id === 'reports' || (!me.editing && id === 'settings'))) && (() => { const all = menuPages(id, me.pages(id), prefs.menu === 'full'); const here = curIn(route, app.defaultPage, id); const f = me.editing ? null : fold(id, all, here, true); return <>{(f ? [...f.main, ...(f.shown ? f.more : [])] : all).map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                           <button role="menuitem" className={cx('tn-page', here === p.id && 'active')} onClick={() => go(pageRoute(id, p.id))}>{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</button>
                           {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}</div></Fragment> })}
                           {f && f.more.length > 0 && <div className="tn-row"><button className="tn-page menu-more" onClick={f.toggle} aria-expanded={f.shown} data-testid={`more-${id}`}>{f.shown ? t('Fewer') : `${t('More')} (${f.more.length})`}</button></div>}</> })()}
-                        {id === 'reports' && views.length > 0 && !(mods.length === 1 && !me.editing) && <>
+                        {id === 'reports' && views.length > 0 && mods.length !== 1 && <>
                           <div className="tn-sub"><Bookmark size={12} /> Saved views</div>
                           {views.map(v => <button key={v.id} role="menuitem" className="tn-page" onClick={() => { setOpen(null); openSavedView(app, v.id) }} data-testid={`view-${v.name}`}>{v.name}</button>)}
                         </>}
