@@ -1,4 +1,5 @@
 import { ss } from '../lib/tenants'
+import { insideOf } from '../lib/oneHome'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Report builder: pick a data source, columns, filters, group by and a chart, then save it.
 // The idea follows ERPNext's "Report Builder" (any list can become a report); no ERPNext code is used.
@@ -421,6 +422,9 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Payables Due', what: 'Supplier bills due today and overdue, by supplier with subtotals, to print.', target: { page: ['finance', 'payables-due'] } },
     { name: 'Purchase Register with Discounts and Returns', what: 'Each bill with its order and receipt, gross, discounts, net, VAT and status; returns negative.', target: { page: ['finance', 'purchase-register'] } },
     { name: 'General Ledger', what: 'Every posting by account and voucher.', target: { page: ['finance', 'ledger'] } },
+    // 13 Dec, one home per report: these statements are tabs of Financial Statements (lib/oneHome.ts). Each keeps its id and
+    // address, which opens Financial Statements at its tab; the library and "All finance reports" fold them into its card
+    // ("Also listed as …"), so each is listed once and a search for its name still finds it
     { name: 'Trial Balance', what: 'Debit and credit balance of each account.', target: { page: ['finance', 'trial-balance'] } },
     { name: 'Profit and Loss Statement', what: 'Income less expenses for a period.', target: { page: ['finance', 'pnl'] } },
     { name: 'Balance Sheet', what: 'Assets, liabilities and equity on a date.', target: { page: ['finance', 'balance-sheet'] } },
@@ -538,7 +542,20 @@ const AREA_GROUP: Record<string, string> = { Dashboards: 'dashboards', Accounts:
 const CRM_REPORTS = new Set(['CRM Reports', 'Sales Forecast vs Target', 'Lost Opportunity', 'Opportunity Summary by Source', 'Sales Pipeline Analytics'])
 export const reportGroupOf = (area: string, e: LibEntry) => (CRM_REPORTS.has(e.name) ? 'crm' : AREA_GROUP[area] ?? 'dashboards')
 /** Every report in a group, in library order, with the area it comes from. */
-export const reportsInGroup = (g: string) => LIBRARY.flatMap(a => a.reports.filter(e => reportGroupOf(a.area, e) === g).map(e => ({ ...e, area: a.area, module: a.module })))
+/** The screen a library target really opens: a statement opens Financial Statements (at its tab), so it counts as that screen. */
+export const homeKey = (t: LibTarget) => { if (!('page' in t)) return JSON.stringify(t); const h = insideOf(t.page[0], t.page[1]); return h ? `${h.module}/${h.page}` : t.page.join('/') }
+/** An area's reports, each screen once: an entry that opens the same screen as an earlier one (the statements, which are all
+ *  tabs of Financial Statements) is folded into it, and its name is kept in `also` so the page's search still finds it (13 Dec). */
+export const reportsInGroup = (g: string) => {
+  const out: (LibEntry & { area: string; module: ModuleId; also?: string[] })[] = []
+  for (const a of LIBRARY) for (const e of a.reports) {
+    if (reportGroupOf(a.area, e) !== g) continue
+    const kept = 'page' in e.target ? out.find(x => 'page' in x.target && homeKey(x.target) === homeKey(e.target)) : undefined
+    if (kept) { kept.also = [...(kept.also ?? []), e.name]; continue }
+    out.push({ ...e, area: a.area, module: a.module })
+  }
+  return out
+}
 /** The group each Reports screen is listed under, for the menu. */
 export const REPORT_PAGE_GROUP: Record<string, string> = Object.fromEntries(LIBRARY.flatMap(a => a.reports.flatMap(e => 'page' in e.target && e.target.page[0] === 'reports' ? [[e.target.page[1], reportGroupOf(a.area, e)]] : [])))
 

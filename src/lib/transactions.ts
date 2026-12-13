@@ -78,7 +78,8 @@ export const TRANSACTIONS: TxDef[] = [
   { id: 'period-close', label: 'Period Close', group: 'finance', module: 'finance', page: 'period-close', blurb: 'Lock a month once its books are final.', start: { label: 'Close a month', perm: ['finance', 'post'] } },
   // menu review 9 Dec: finance work screens that were in no default menu (only under Reports › More or All menus)
   { id: 'bank', label: 'Bank & Cash', group: 'finance', module: 'finance', page: 'bank', blurb: 'Bank balances, and matching the bank statement to the books.', start: { label: 'Reconcile the bank', perm: ['finance', 'post'] } },
-  { id: 'statements', label: 'Statements of Account', group: 'finance', module: 'finance', page: 'statements', blurb: 'A customer\'s or supplier\'s statement, to print or send.', start: { label: 'Send a statement', perm: ['finance', 'view'] } },
+  // Statements of Account was also here (9 Dec); since the Reports menu lists it under Finance and VAT (11 Dec), it is listed
+  // only there, so it is in one menu (13 Dec, one home per report)
   { id: 'vat', label: 'VAT Return (VAT 201)', group: 'finance', module: 'finance', page: 'vat', blurb: 'All VAT 201 boxes for the period: file, pay and lock.', start: { label: 'Prepare the VAT return', perm: ['finance', 'post'] } },
   { id: 'einvoicing', label: 'E-Invoicing', group: 'finance', module: 'finance', page: 'einvoicing', blurb: 'PINT AE e-invoices: readiness, customers\' TRN and ASP setup.', start: { label: 'Set up e-invoicing', perm: ['finance', 'post'] } },
   { id: 'corporate-tax', label: 'Corporate Tax', group: 'finance', module: 'finance', page: 'corporate-tax', blurb: 'Taxable income and the 9% corporate tax estimate.', start: { label: 'Work out corporate tax', perm: ['finance', 'post'] } },

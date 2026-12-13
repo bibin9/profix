@@ -36,7 +36,9 @@ export const REPORT_AREAS: ReportArea[] = [
   { id: 'stock', label: 'Stock', cat: 'inventory', blurb: 'Stock on hand and its value, movements, ageing and shortages.',
     entries: [pg('reports', 'stock-valuation'), pg('reports', 'low-stock'), pg('reports', 'ledger'), pg('reports', 'stock-aging'), pg('reports', 'in-transit')], groups: ['inventory'] },
   { id: 'finance', label: 'Finance and VAT', cat: 'finance', blurb: 'Financial statements, receivables, ledgers and VAT.',
-    entries: [pg('finance', 'financial-statements'), pg('reports', 'receivables-aging'), pg('finance', 'vat'), pg('finance', 'ledger'), pg('finance', 'statements')], groups: ['finance'] },
+    entries: [pg('finance', 'financial-statements'), pg('reports', 'receivables-aging'), pg('finance', 'ledger'), pg('finance', 'statements')], groups: ['finance'] },
+  // VAT Return was also listed here; it is where the return is filed, paid and locked, so it is listed once, under
+  // Transactions › Finance (13 Dec, one home per report). The Report Library still finds it.
   { id: 'hr', label: 'HR and Projects', cat: 'hr', blurb: 'People and payroll, projects and production.',
     entries: [pg('hr', 'home', 'HR dashboard'), pg('hr', 'gratuity', 'End of Service Gratuity'), pg('projects', 'list', 'Project Summary'), mis('projects'), pg('manufacturing', 'plan', 'Production Planning Report')], groups: ['hr', 'production'] },
 ]

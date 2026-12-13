@@ -8,7 +8,8 @@ import { test, expect, type Page } from '@playwright/test'
  * data: the Users & Roles check cancels its change. Screenshots go to SHOTS_DIR when set, one per scenario.
  */
 const SHOTS = process.env.SHOTS_DIR
-const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }) }
+// a full-page shot resizes the window for a moment, which closes an open menu, so a shot of an open menu takes the window only
+const shot = async (page: Page, name: string, fullPage = true) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage }) }
 const PW = 'Profix-e2e-2026'
 const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies()
@@ -43,7 +44,7 @@ test('Reports menu: seven areas, each with its most-used reports and More in thi
     expect(n).toBeLessThanOrEqual(5)
     await expect(page.getByTestId(`rmore-${id}`)).toBeVisible()
   }
-  await shot(page, 't10-01-reports-menu-areas')
+  await shot(page, 't10-01-reports-menu-areas', false)
   // More in this area opens that area's Library tab, with the same name
   await page.getByTestId('rarea-purchasing').click()
   await page.getByTestId('rmore-purchasing').click()
@@ -117,11 +118,11 @@ test('Masters and Transactions list each area once; Item is started from Masters
   await expect(menu(page).locator('[data-testid$="-card"]')).toHaveCount(0)
   await expect(page.getByTestId('tn-idle')).toContainText('Start new')
   await expect(page.getByTestId('taside-qc-item')).toHaveCount(0)
-  await shot(page, 't10-06-transactions-menu')
+  await shot(page, 't10-06-transactions-menu', false)
   await page.keyboard.press('Escape')
   await page.getByTestId('topnav-masters').click()
   await expect(page.getByTestId('mnew-item')).toBeVisible()
-  await shot(page, 't10-07-masters-start-new')
+  await shot(page, 't10-07-masters-start-new', false)
   await page.getByTestId('mnew-item').click()
   await expect(menu(page)).toHaveCount(0)
   await expect(page.locator('.drawer').last()).toBeVisible()

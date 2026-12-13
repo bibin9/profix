@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hubDistinct, hubEntries, type HubEntry } from '../src/reports/mis/catalog'
+import { homeKey } from '../src/reports/builder'
 
-const key = (e: HubEntry) => JSON.stringify(e.target)
+/** What an entry opens. A statement that is a tab of Financial Statements opens that page (13 Dec, one home per report). */
+const key = (e: HubEntry) => 'mis' in e.target ? JSON.stringify(e.target) : homeKey(e.target)
 
 test('the Report Library lists each report once (retest review 11 Dec)', () => {
   const shown = hubDistinct(hubEntries())
@@ -25,7 +27,15 @@ test('a second name for the same report is named on the kept card and found by s
   assert.match(vat.keywords ?? '', /FTA Audit File/)
   assert.ok(!shown.some(e => e.id === 'lib-accounts-fta-audit-file'))
   // the same report listed under two areas stays in its first area only
-  assert.equal(shown.filter(e => e.name === 'Profit and Loss Statement').length, 1)
+  assert.equal(shown.filter(e => e.name === 'Cash Sales Collection').length, 1)
+  // the statements are tabs of Financial Statements (13 Dec, one home per report): one card, which names them and finds them
+  const fs = shown.filter(e => e.name === 'Financial Statements')
+  assert.equal(fs.length, 1)
+  assert.deepEqual(fs[0].also, ['Trial Balance', 'Profit and Loss Statement', 'Balance Sheet', 'Cash Flow', 'Budget Variance Report', 'Profit and Loss by Cost Centre'])
+  for (const n of ['Trial Balance', 'Profit and Loss Statement', 'Balance Sheet', 'Cash Flow', 'Budget Variance Report', 'Profit and Loss by Cost Centre']) {
+    assert.ok(!shown.some(e => e.name === n), `${n} is not a card of its own`)
+    assert.match(fs[0].keywords ?? '', new RegExp(n))
+  }
 })
 
 test('folding does not change the entries it was given', () => {

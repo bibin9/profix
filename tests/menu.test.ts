@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { insideOf } from '../src/lib/oneHome'
 import assert from 'node:assert/strict'
 import { MODULES, SIMPLE_SECTIONS, defaultPrefs, menuSections } from '../src/lib/store'
 import { TRANSACTIONS } from '../src/lib/transactions'
@@ -18,7 +19,9 @@ test('the four menus reach every screen of every module', () => {
     ...MASTERS.map(x => `${x.module}:${x.page}`),
     ...LIBRARY.flatMap(a => a.reports).flatMap(r => 'page' in r.target ? [`${r.target.page[0]}:${r.target.page[1]}`] : []),
   ])
-  const missing = MODULES.filter(m => !inMenu.has(m.id)).flatMap(m => m.pages.map(p => `${m.id}:${p.id}`)).filter(k => !reach.has(k))
+  // a statement that is a tab of Financial Statements is reached through it (13 Dec, one home per report)
+  const viaHome = (k: string) => { const [m, p] = k.split(':'); const h = insideOf(m, p); return !!h && reach.has(`${h.module}:${h.page}`) }
+  const missing = MODULES.filter(m => !inMenu.has(m.id)).flatMap(m => m.pages.map(p => `${m.id}:${p.id}`)).filter(k => !reach.has(k) && !viaHome(k))
   assert.deepEqual(missing, [])
   // and every link points at a real screen
   const real = new Set(MODULES.flatMap(m => m.pages.map(p => `${m.id}:${p.id}`)))

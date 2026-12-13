@@ -1,7 +1,7 @@
 /* The report library: every report in eight business categories, with what it answers.
    Existing reports keep their own screens and addresses; this only lists them. */
 import type { ModuleId } from '../../lib/types'
-import { LIBRARY, type LibEntry, type LibTarget } from '../builder'
+import { LIBRARY, homeKey, type LibEntry, type LibTarget } from '../builder'
 import { ss, ls } from '../../lib/tenants'
 
 /* Seven areas (UAT review 11 Dec, "Reports menu"), named the same in the Reports menu and in these tabs. The ids stay as
@@ -128,7 +128,8 @@ export function hubDistinct(list: HubEntry[]): HubEntry[] {
   const out: HubEntry[] = []
   for (const e of list) {
     if ('later' in e.target) { out.push(e); continue }
-    const k = JSON.stringify(e.target)
+    // a statement that is a tab of Financial Statements counts as that screen (13 Dec, one home per report)
+    const k = 'mis' in e.target ? JSON.stringify(e.target) : homeKey(e.target)
     const kept = first.get(k)
     if (!kept) { const copy = { ...e }; first.set(k, copy); out.push(copy); continue }
     if (e.name !== kept.name && !kept.also?.includes(e.name)) { kept.also = [...(kept.also ?? []), e.name]; kept.keywords = `${kept.keywords ?? ''} ${e.name}`.trim() }
