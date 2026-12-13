@@ -395,11 +395,11 @@ test('Owner of the trading company: sees the day on the home screen, adds a sale
   // the home screen counts today's invoices as sales (a direct invoice has no sales order on the server);
   // since 8 Dec the owner lands on Home, and Company Insights is one click from it
   await expect(page.getByTestId('home-kpi-sales')).not.toContainText('AED -')
-  await expect(page.getByTestId('home-kpi-sales')).not.toContainText('0 deliveries')
+  await expect(page.getByTestId('home-kpi-sales')).not.toContainText(/(^|[^0-9])0 deliveries/)
   await shot(page, 'owner', 'home')
   await page.getByTestId('home-more-insights').click()
   await expect(page.getByTestId('ins-sales')).not.toContainText('AED -')
-  await expect(page.getByTestId('ins-sales')).not.toContainText('0 deliveries')
+  await expect(page.getByTestId('ins-sales')).not.toContainText(/(^|[^0-9])0 deliveries/)
   await shot(page, 'owner', 'insights')
   // a new salesman for Abu Dhabi
   await page.goto('/#/settings/users')
