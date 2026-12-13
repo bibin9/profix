@@ -9,7 +9,7 @@ import {
   PackageSearch, ReceiptText, Table2, Truck, Wallet,
 } from 'lucide-react'
 import { useApp, defaultFilters, type Route } from '../../lib/store'
-import { t as tr, isRtl } from '../../lib/i18n'
+import { t as tr, isRtl, getLang } from '../../lib/i18n'
 import { chartAnim } from '../../lib/motion'
 import { currencyCode, cx, daysBetween, fmtAED, fmtAEDShort, fmtQty } from '../../lib/util'
 import { balances, billBalance, journalFor } from '../../lib/accounting'
@@ -157,7 +157,8 @@ const misPeriod = (r: Range, sel: Selection | null) => {
 /* Sales and gross profit by month: the dominant chart. */
 function TrendW(p: WP) {
   const [table, setTable] = useState(p.cfg.viz === 'table')
-  const { data, applied } = useMemo(() => salesTrend(p.scope, p.range, p.sel), [p.scope, p.range, p.sel])
+  const lang = getLang() // month names follow the reader's language, so they are worked out again when it changes
+  const { data, applied } = useMemo(() => salesTrend(p.scope, p.range, p.sel), [p.scope, p.range, p.sel, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const any = data.some(d => Math.abs(d.net) > 0.004)
   const cc = currencyCode()
   const tip = ({ active, payload }: TipProps) => {
@@ -385,7 +386,8 @@ function InventoryW(p: WP) {
 function FlowW(p: WP) {
   const goReport = useGoReport()
   const [table, setTable] = useState(p.cfg.viz === 'table')
-  const r = useMemo(() => stockFlow(p.scope, 6, p.sel), [p.scope, p.sel])
+  const lang = getLang() // month names in the reader's language
+  const r = useMemo(() => stockFlow(p.scope, 6, p.sel), [p.scope, p.sel, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const any = r.data.some(d => d.received || d.issued || d.transfersIn || d.transfersOut)
   const selMonth = p.sel?.dim === 'month' ? p.sel.value : null
   const go = () => goReport('ledger', { branch: p.scope.branch, warehouse: p.scope.warehouse, from: `${r.data[0]?.month ?? p.scope.today.slice(0, 7)}-01`, to: p.scope.today })

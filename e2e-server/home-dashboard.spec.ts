@@ -62,7 +62,8 @@ test('Owner: a colourful header, labelled cards, a dominant trend and the old bo
   await expect(page.getByTestId('home-kpi-sales')).toContainText('Period · Last 30 days')
   await expect(page.getByTestId('home-kpi-ar')).toContainText('Balance today')
   await expect(page.getByTestId('home-kpi-sales')).toContainText('gross profit')
-  // widgets the owner may see; the role dashboard is still part of Home
+  // widgets the owner may see; the role dashboard is still part of Home (the charts load after the page)
+  await expect(page.getByTestId('home-widgets')).toBeVisible({ timeout: 20_000 })
   for (const w of ['hw-trend', 'hw-attention', 'hw-category', 'hw-branch', 'hw-ar-age', 'hw-customers', 'hw-products', 'hw-inventory', 'hw-stock-flow', 'home-dash']) await expect(page.getByTestId(w)).toBeVisible()
   // pie charts where a whole splits into parts: sales by category, money owed by age, stock value by category
   for (const w of ['hw-category', 'hw-ar-age', 'hw-inventory']) await expect(page.getByTestId(`${w}-donut`)).toBeVisible()
@@ -165,6 +166,7 @@ test('selecting a category filters the compatible widgets, says where it cannot,
 
 test('Customize home: hide, move, resize, change chart and colour with the keyboard, save to the server, cancel, restore default', async ({ page }) => {
   await signIn(page, 'arjun')
+  await expect(page.getByTestId('home-widgets')).toBeVisible({ timeout: 20_000 }) // the charts load after the page: read them once they are there
   const before = await page.locator('[data-testid="home-widgets"] > section').evaluateAll(es => es.map(e => e.getAttribute('data-testid')))
   await page.getByTestId('home-customize').click()
   await expect(page.getByTestId('home-customize-panel')).toBeVisible()

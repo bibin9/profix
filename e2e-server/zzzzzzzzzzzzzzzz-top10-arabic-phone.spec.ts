@@ -22,6 +22,11 @@ const toArabic = async (page: Page) => {
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
 }
 const toEnglish = async (page: Page) => {
+  // an open panel covers the top bar: close it first (Discard if it asks)
+  for (let i = 0; i < 4 && await page.locator('aside.drawer').count(); i++) {
+    const disc = page.getByRole('button', { name: /^(Discard|تجاهل)$/ })
+    if (await disc.isVisible().catch(() => false)) await disc.click(); else await page.keyboard.press('Escape')
+  }
   if ((await page.locator('html').getAttribute('dir')) === 'rtl') await page.getByTestId('lang-toggle').click()
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
 }

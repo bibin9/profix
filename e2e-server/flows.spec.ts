@@ -184,6 +184,8 @@ test('buying on the server, three roles: owner orders, the Sharjah storekeeper r
   await page.getByTestId('pay-supplier').selectOption({ label: 'Coralline Cable Industries FZE' })
   await page.getByTestId('pay-amount').fill(bill.outstanding)
   await shot(page, 'srv-08-supplier-payment-finance-role')
+  // the bank may go overdrawn on this payment: the screen then asks for a tick first (pay-overdraft-ok)
+  { const od = page.getByTestId('pay-overdraft-ok'); if (await od.isVisible().catch(() => false)) await od.check() }
   await page.getByTestId('pay-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Supplier payment .+ recorded/)
   const paid = (await apiGet<{ id: string; outstanding: string }[]>(page, '/purchase-bills')).find(b => b.id === bill.id)!
@@ -345,8 +347,9 @@ test('stock transfer on the server: owner sends Dubai to Sharjah; only the Sharj
   await signIn(page, 'layla')
   await page.goto('/#/inventory/transfers')
   await page.getByTestId('new-transfer').click()
-  await page.getByTestId('transfer-from').selectOption('WH-SHJ')
+  // the form remembers the last route (Dubai Main to Sharjah) and a store is never offered as both ends: set To first
   await page.getByTestId('transfer-to').selectOption('WH-DXB-AQZ')
+  await page.getByTestId('transfer-from').selectOption('WH-SHJ')
   await page.getByPlaceholder(/Scan or type/).fill('LED-12')
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await page.getByTestId('qty-LED-12').fill('2')
@@ -1392,7 +1395,7 @@ test('item master on the server: part number and description; batch tracking swi
   await closeAll(page)
   await page.goto('/#/inventory/items')
   await page.getByRole('row', { name: /GLUE-50/ }).first().click()
-  await page.locator('.drawer').last().getByRole('button', { name: 'Edit item' }).click()
+  await page.locator('.drawer').last().getByRole('contentinfo').getByRole('button', { name: 'Edit item' }).click()
   const d3 = page.locator('.drawer').last()
   await expect(d3.getByTestId('item-os')).toBeVisible() // never stocked: opening stock can still go in here
   await d3.getByTestId('item-part').fill('UHU-50')
@@ -1409,7 +1412,7 @@ test('item master on the server: part number and description; batch tracking swi
   await closeAll(page)
   await page.goto('/#/inventory/items')
   await page.getByRole('row', { name: /GLUE-50/ }).first().click()
-  await page.locator('.drawer').last().getByRole('button', { name: 'Edit item' }).click()
+  await page.locator('.drawer').last().getByRole('contentinfo').getByRole('button', { name: 'Edit item' }).click()
   await expect(page.locator('.drawer').last().getByTestId('item-os')).toHaveCount(0)
   await expect(page.locator('.drawer').last().getByTestId('item-os-done')).toBeVisible()
   await shot(page, 'srv-67-item-stocked-no-opening')
@@ -1470,7 +1473,7 @@ test('customer and supplier on the server: address and opening balance from the 
   // old code on an item, found by search
   await page.goto('/#/inventory/items')
   await page.getByRole('row', { name: /LED-06/ }).first().click()
-  await page.locator('.drawer').last().getByRole('button', { name: 'Edit item' }).click()
+  await page.locator('.drawer').last().getByRole('contentinfo').getByRole('button', { name: 'Edit item' }).click()
   await page.locator('.drawer').last().getByTestId('item-old-code').fill('TALLY-0006')
   await page.locator('.drawer').last().getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('.toast').last()).toContainText('Item updated.')

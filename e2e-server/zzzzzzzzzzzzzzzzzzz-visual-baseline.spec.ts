@@ -27,7 +27,10 @@ const pickFirstReal = async (page: Page, testid: string) => {
 }
 const addLines = async (page: Page, n: number) => {
   const sel = page.locator('.drawer').last().getByTestId('line-add-item')
-  const vals = await sel.locator('option').evaluateAll(os => (os as HTMLOptionElement[]).filter(o => o.value && !/^\s*\+|New item/.test(o.textContent || '')).map(o => o.value))
+  const all = await sel.locator('option').evaluateAll(os => (os as HTMLOptionElement[]).filter(o => o.value && !/^\s*\+|New item/.test(o.textContent || '')).map(o => o.value))
+  // the sample company's own items first: items other specs add can have long names that wrap a line onto two
+  const SAMPLE = ['LED-12', 'LED-06', 'LED-18', 'MCB-32', 'SWT-1G', 'SKT-13A', 'BLB-09', 'CBL-25', 'CND-20', 'EXT-04', 'ADP-UK', 'DB-12W']
+  const vals = [...all.filter(v => SAMPLE.includes(v)), ...all.filter(v => !SAMPLE.includes(v))]
   for (const v of vals.slice(0, n)) await sel.selectOption(v)
   return Math.min(n, vals.length)
 }
@@ -57,7 +60,9 @@ test.describe('laptop 1366×768', () => {
       }
       const rows = await lineRows(page)
       expect(rows.length).toBe(n)
-      for (const h of rows) expect(h).toBeLessThanOrEqual(40)
+      // one line each; a line that also says when it was last sold to this customer (earlier specs sell to them) may take two
+      const notes = await page.locator('.drawer').last().locator('table.line-table tbody tr').evaluateAll(rs => rs.map(r => /Last sold to them/.test(r.textContent || '')))
+      rows.forEach((h, i) => expect(h, `line ${i + 1}`).toBeLessThanOrEqual(notes[i] ? 60 : 40))
       // nothing hidden: quantity, price, discount, net, the stock note and Remove are all on each line
       const first = dr.locator('table.line-table tbody tr').first()
       await expect(first.locator('input[data-testid^="qty-"]')).toBeVisible()

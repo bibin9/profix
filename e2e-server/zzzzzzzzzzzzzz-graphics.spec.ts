@@ -53,7 +53,7 @@ test('sales orders: a delivered-so-far bar on every row, full when delivered', a
   const rows = page.locator('.dt tbody tr')
   test.skip(!(await rows.count()) || (await rows.first().locator('.empty-cell').count()) > 0, 'no sales orders in this branch')
   await expect(rows.first().locator('.share-bar, .muted')).toBeVisible()
-  await page.getByRole('tab', { name: 'Delivered' }).click()
+  await page.getByRole('tab', { name: 'Delivered', exact: true }).click() // not "Part delivered"
   // UAT 11 Dec: every row read 0%, a Delivered order included; each delivered order must read 100%
   const bars = page.locator('.dt tbody tr .share-bar')
   for (let i = 0; i < await bars.count(); i++) await expect(bars.nth(i)).toContainText('100%')
@@ -70,7 +70,7 @@ test('invoices: a paid-so-far bar; a paid invoice reads 100%', async ({ page }) 
   expect(await wrap.evaluate(el => { const s = el.closest('.dt-scroll, .table-wrap') ?? el.parentElement!; return s.scrollWidth - s.clientWidth })).toBeLessThanOrEqual(1)
   const firstBar = page.locator('.dt tbody tr .status-share .share-bar').first()
   if (await firstBar.count()) await expect(firstBar).toHaveAttribute('title', /Paid so far/)
-  await page.getByRole('tab', { name: 'Paid' }).click()
+  await page.getByRole('tab', { name: 'Paid', exact: true }).click()
   const bar = page.locator('.dt tbody tr .share-bar').first()
   if (await bar.count()) await expect(bar).toContainText('100%')
   await page.getByRole('tab', { name: 'Unpaid' }).click()
@@ -104,6 +104,7 @@ test('empty lists show a drawing and the first step, only where the list is empt
   await signIn(page, 'layla')
   for (const [path, testid] of [['/#/sales/enquiries', 'enq-first'], ['/#/sales/quotations', 'quote-first'], ['/#/finance/receipts', 'rcpt-first']] as const) {
     await page.goto(path)
+    await expect(page.locator('.dt tbody tr').first()).toBeVisible() // the list has loaded, empty or not
     const rows = page.locator('.dt tbody tr:not(:has(.empty-cell))')
     if (await rows.count()) await expect(page.getByTestId(testid)).toHaveCount(0)
     else { await expect(page.locator('.empty svg').first()).toBeVisible(); await shot(page, `g-empty-${testid}`) }

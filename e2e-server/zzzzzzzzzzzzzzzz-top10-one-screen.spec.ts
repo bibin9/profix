@@ -42,6 +42,13 @@ async function invoicedOrder(page: Page) {
 }
 const openOrder = async (page: Page, docNo: string) => {
   await page.goto('/#/sales/orders')
+  // a user with more than one branch (Sales: Abu Dhabi and Dubai) starts on one of them: show the order's branch
+  const br = page.getByRole('combobox', { name: 'Branch' })
+  await expect(page.locator('.dt tbody tr').first()).toBeVisible() // the list has loaded
+  if (!(await page.getByRole('row', { name: new RegExp(docNo) }).first().isVisible().catch(() => false)) && await br.count()) {
+    await br.selectOption({ label: 'Dubai' }).catch(() => {})
+    await expect(br).toHaveValue(/./)
+  }
   await page.getByRole('row', { name: new RegExp(docNo) }).first().getByText(docNo, { exact: true }).click()
   await expect(top(page)).toContainText(docNo)
 }
@@ -64,6 +71,7 @@ test('1. New bill, Pay supplier and New receipt open as side panels; the full pa
   }
   // and on the Tally keys
   await page.goto('/#/finance')
+  await expect(page.getByRole('heading', { name: 'Finance home' })).toBeVisible() // the page is up before the key is pressed
   await page.keyboard.press('F9')
   await expect(page.locator('.drawer.drawer-full')).toBeVisible()
   await expect(page.getByTestId('bill-save')).toBeVisible()
@@ -141,6 +149,8 @@ test('3 and 5. An expense bill from another branch (Sharjah): lines shown; Pay s
   await expect(page.getByTestId('pay-excess')).toHaveCount(0)
   await page.getByTestId('pay-ref').fill(`CHQ ${TAG}`)
   await shot(page, 't10-5-supplier-part-payment')
+  // the bank may go overdrawn on this payment: the screen then asks for a tick first (pay-overdraft-ok)
+  { const od = page.getByTestId('pay-overdraft-ok'); if (await od.isVisible().catch(() => false)) await od.check() }
   await page.getByTestId('pay-save').click()
   await expect(toast(page)).toContainText('Supplier payment')
   const pays = await apiGet<{ reference: string; amount: string }[]>(page, '/supplier-payments')

@@ -210,9 +210,11 @@ export async function procReportRoutes(app: FastifyInstance) {
       const totals = { gross: sum('gross'), lineDiscount: sum('lineDiscount'), docDiscount: sum('docDiscount'), net: sum('net'), vat: sum('vat'), total: sum('total'), outstanding: sum('outstanding') }
       // the bills' own Accounts Payable postings (credit), against the register's bill totals
       const billIds = rows.filter(r => r.kind === 'bill').map(r => r.id)
-      const posted = billIds.length ? D((await tx.query<{ ap: string }>(
+      // opening balances are not purchases: they are left out of both sides of the check, as they are of billTotal below
+      const boughtIds = rows.filter(r => r.kind === 'bill' && !r.opening).map(r => r.id)
+      const posted = boughtIds.length ? D((await tx.query<{ ap: string }>(
         `SELECT COALESCE(sum(l.credit - l.debit),0) AS ap FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
-          WHERE j.company_id=$1 AND j.source_type='purchase_bill' AND j.source_id = ANY($2) AND a.purpose='ap'`, [p.companyId, billIds])).rows[0]!.ap) : D(0)
+          WHERE j.company_id=$1 AND j.source_type='purchase_bill' AND j.source_id = ANY($2) AND a.purpose='ap'`, [p.companyId, boughtIds])).rows[0]!.ap) : D(0)
       const billTotal = rows.filter(r => r.kind === 'bill' && !r.opening).reduce((t, r) => t.plus(r.total), D(0))
       let lines: object[] = []
       if (q.detail === '1' && billIds.length) {

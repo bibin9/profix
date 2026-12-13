@@ -26,7 +26,7 @@ let po1: Row, po2: Row, po3: Row, poDxb: Row
 
 test('setup (owner): an item bought in boxes of 10', async ({ page }) => {
   await signIn(page, 'layla')
-  const r = await page.request.post('/api/items', { data: { sku: SKU, name: 'Cable tie pack 200mm', uom: 'PCS', category: 'Accessories', stdCost: '20', salePrice: '35', units: [{ uom: 'BOX', factor: '10' }], buyUom: 'BOX' } })
+  const r = await page.request.post('/api/items', { data: { sku: SKU, name: 'Cable tie pack 200mm', uom: 'PCS', brand: 'Philips', category: 'Accessories', stdCost: '20', salePrice: '35', units: [{ uom: 'BOX', factor: '10' }], buyUom: 'BOX' } })
   expect([200, 201, 409]).toContain(r.status())
 })
 
@@ -177,7 +177,15 @@ const day = (n: number) => new Date(Date.now() + 4 * 3600000 + n * 86400000).toI
 test('finance: payables ageing with drill-down to the bills, and the due and overdue printout', async ({ page }) => {
   await signIn(page, 'arjun')
   // an old bill, 95 days overdue, part paid: 525 owed of 1,050 less 300 paid
-  const old = await post(page, '/purchase-bills', { supplierId: 's4', supplierInvoiceNo: 'LB-OLD-77', branchId: 'BR-SHJ', date: day(-100), dueDate: day(-95), lines: [{ account: '6200', description: 'Shop fit-out repairs', unitPrice: '1000' }] })
+  // an earlier spec may have filed a VAT return for that quarter: then the bill goes a quarter further back, still over 90 days
+  let old: Row | undefined
+  for (let back = 0; back < 4 && !old; back++) {
+    const r = await page.request.post('/api/purchase-bills', { data: { supplierId: 's4', supplierInvoiceNo: 'LB-OLD-77', branchId: 'BR-SHJ', date: day(-100 - 92 * back), dueDate: day(-95 - 92 * back), lines: [{ account: '6200', description: 'Shop fit-out repairs', unitPrice: '1000' }] } })
+    if (r.status() === 409 && /VAT return .* is filed/.test(await r.text())) continue
+    expect(r.status(), await r.text()).toBe(200)
+    old = await r.json() as Row
+  }
+  if (!old) throw new Error('every quarter tried has a filed VAT return')
   await post(page, '/supplier-payments', { supplierId: 's4', bankAccount: '1110', amount: '300', date: day(-20), allocations: [{ billId: old.id, amount: '300' }] })
   await page.goto('/#/finance/payables-ageing')
   await expect(page.getByTestId('pa-table')).toContainText('Northgate Switchgear Trading LLC')

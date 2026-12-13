@@ -49,7 +49,7 @@ let so1: Row, so2: Row, so3: Row
 test('owner: an order Sharjah cannot cover asks suppliers for quotes from the order, in a side panel, and stays on the order', async ({ page }) => {
   await signIn(page, 'layla')
   for (const [sku, name] of [[A, 'Quote test panel light'], [B, 'Quote test driver'], [C, 'Quote test downlight']] as const) {
-    await post(page, '/items', { sku, name, uom: 'PCS', category: 'Lighting', salePrice: '40', reorderLevel: '10' })
+    await post(page, '/items', { sku, name, uom: 'PCS', brand: 'Philips', category: 'Lighting', salePrice: '40', reorderLevel: '10' })
   }
   // Sharjah holds 6 of A and none of B; a service-free order of 10 A and 3 B leaves 4 A and 3 B short
   await post(page, '/adjustments', { wh: 'WH-SHJ', reason: 'found', lines: [{ sku: A, qty: 6, unitCost: 20 }, { sku: C, qty: 2, unitCost: 15 }] })

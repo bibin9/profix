@@ -35,7 +35,7 @@ test('Report library: categories, keyboard, search, favourites, recents and feat
   await expect(page.getByTestId('hub-panel')).toContainText('Item (SKU) gross profit')
   await expect(page.getByTestId('hub-panel')).toContainText('EBITDA and EBIT')
   await expect(page.getByTestId('hub-panel')).toContainText('Needs setup')
-  await expect(page.getByTestId('hub-panel')).not.toContainText(/\bNew\b/)
+  await expect(page.getByTestId('hub-panel')).not.toContainText(/\bNew\b(?! and returning)/) // no "New" badge; the report "New and returning customers" is a name
   await shot(page, 'mis-02-library-profitability')
   // search matches anywhere in the name or purpose
   await page.getByTestId('hub-search').fill('overdue')

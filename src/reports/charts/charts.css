@@ -49,3 +49,7 @@ html.dark .fc-tool[aria-pressed='true'] { background: #E6ECF6; color: #111B32; b
   .fc-tools { width: 100%; }
   .fc-tools select { flex: 1 1 140px; max-width: none; }
 }
+/* a long item name in the item picker must not widen the card past a phone screen (combined regression 13 Dec) */
+@media (max-width: 560px) {
+  .fc-tools select { min-width: 0; }
+}

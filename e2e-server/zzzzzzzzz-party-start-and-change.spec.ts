@@ -221,6 +221,8 @@ test('finance: pay a supplier with no open bill in advance, and receive from a c
   await drawer(page).getByTestId('pay-amount').fill('750')
   await drawer(page).getByTestId('pay-as-advance').check()
   await shot(page, 'ps-13-supplier-advance-no-bill')
+  // the bank may go overdrawn on this payment: the screen then asks for a tick first (pay-overdraft-ok)
+  { const od = page.getByTestId('pay-overdraft-ok'); if (await od.isVisible().catch(() => false)) await od.check() }
   await page.getByTestId('pay-save').click()
   await expect(toast(page)).toContainText(/Supplier payment PAY-\S+ recorded/)
   await profileOf(page, 'customers', new RegExp(`Advance Customer ${tag}`))

@@ -192,6 +192,14 @@ test('BR-45: the purchase register lists bills with gross, discounts, net, VAT a
   assert.equal((await get(`/api/reports/purchase-register?from=${TODAY}&to=${day(-1)}`, FIN)).statusCode, 400)
 })
 
+test('BR-45: a supplier opening balance in the period leaves the register check at zero (it is not a purchase)', async () => {
+  const ob = await ok(send('POST', '/api/suppliers/s2/opening-balance', { amount: '8000', date: day(-5), ref: 'OB-REG-CHECK', branchId: 'BR-DXB' }, OWN))
+  const rep = await ok(get(`/api/reports/purchase-register?from=${day(-120)}&to=${TODAY}`, FIN))
+  const row = rep.rows.find((r: Row) => r.id === ob.id)
+  assert.ok(row && row.opening, 'the opening bill is listed, marked as opening')
+  assert.equal(rep.control.difference, '0.00')
+})
+
 test('BR-46: the goods receipt register: orders received, billed and unbilled, and it agrees with the stock ledger', async () => {
   const rep = await ok(get(`/api/reports/grn-register?from=${day(-1)}&to=${TODAY}&detail=1`, WH))
   const multi = rep.rows.find((r: Row) => r.deliveryNote === 'DN-MULTI')
@@ -229,7 +237,7 @@ test('BR-39: 40 of 100 then the other 60 closes the order; one more is refused',
 
 test('BR-37/BR-41 with BR-40: a batch item is ordered without a batch; the multi-order receipt needs batches that add up, split over two batches', async () => {
   assert.equal((await send('PUT', '/api/settings/batches', { batchTracking: true, expiryAlertDays: 30 }, OWN)).statusCode, 200)
-  const it = await ok(send('POST', '/api/items', { sku: 'BRD-GLUE', name: 'Contact adhesive 1L', uom: 'PCS', category: 'Accessories', salePrice: '30', batchTracked: true, hasExpiry: true }, OWN))
+  const it = await ok(send('POST', '/api/items', { sku: 'BRD-GLUE', name: 'Contact adhesive 1L', uom: 'PCS', brand: 'Philips', category: 'Accessories', salePrice: '30', batchTracked: true, hasExpiry: true }, OWN))
   assert.equal(it.batchTracked, true)
   const a = await ok(send('POST', '/api/purchase-orders', { supplierId: 's4', wh: 'WH-SHJ', lines: [{ sku: 'BRD-GLUE', qty: 10, unitPrice: '12' }] }, FIN)) // no batch asked on the order
   const b = await ok(send('POST', '/api/purchase-orders', { supplierId: 's4', wh: 'WH-SHJ', lines: [{ sku: 'BRD-GLUE', qty: 6, unitPrice: '12' }] }, FIN))

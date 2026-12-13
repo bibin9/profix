@@ -123,6 +123,8 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   const odOk = page.getByTestId('pay-overdraft-ok')
   if (await odOk.isVisible({ timeout: 1500 }).catch(() => false)) await odOk.check()
   await shot(page, 'trader', 'part-payment')
+  // the bank may go overdrawn on this payment: the screen then asks for a tick first (pay-overdraft-ok)
+  { const od = page.getByTestId('pay-overdraft-ok'); if (await od.isVisible().catch(() => false)) await od.check() }
   await page.getByTestId('pay-save').click()
   await expect(toast(page)).toContainText(/Supplier payment .+ recorded/)
   const paidBill = (await apiGet<{ id: string; outstanding: string }[]>(page, '/purchase-bills')).find(b => b.id === bill.id)!

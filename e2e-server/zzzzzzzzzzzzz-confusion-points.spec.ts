@@ -37,7 +37,7 @@ test('invoice: one Receive payment button, and the form opens only after it is p
 test('invoices list: status tabs, and net and total columns say which is which', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.goto('/#/sales/invoices')
-  for (const tab of ['All', 'Unpaid', 'Overdue', 'Paid']) await expect(page.getByRole('tab', { name: tab })).toBeVisible()
+  for (const tab of ['All', 'Unpaid', 'Overdue', 'Paid']) await expect(page.getByRole('tab', { name: tab, exact: true })).toBeVisible()
   await expect(page.locator('.dt thead')).toContainText('Net (before VAT)')
   await expect(page.locator('.dt thead')).toContainText('Total incl. VAT')
   await shot(page, 'c-invoices-list')
@@ -120,6 +120,7 @@ test('customer receipts list the invoices they settled, and each number opens th
 test('items: on-hand columns come right after the name and unit', async ({ page }) => {
   await signIn(page, 'yousuf')
   await page.goto('/#/inventory/items')
+  await expect(page.locator('.dt thead th', { hasText: 'On hand (scope)' })).toBeVisible() // the list loads from the server first
   const heads = (await page.locator('.dt thead th').allInnerTexts()).map(s => s.trim()).filter(Boolean)
   const name = heads.indexOf('Item name'), here = heads.findIndex(h => h.startsWith('On hand (scope)'))
   expect(here).toBeGreaterThan(name)
