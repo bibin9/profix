@@ -19,6 +19,8 @@ export interface Item {
   sku: string; name: string; barcode: string; uom: Uom
   /** Server: the cost centre its postings default to, and the company's own list fields ({ u_warranty: '1 year' }). */
   costCentre?: string; fields?: Record<string, string>
+  /** Server: the role may not see stock cost (BRD BR-33), so cost is 0 here and reports leave it blank. */
+  costHidden?: boolean
   category: string; group: string; cost: number; price: number; reorderLevel: number
   /** Lot tracking with shelf life (days, 0 = no expiry), unit serial numbers, and buying/selling units other than the stock unit. */
   batchTracked?: boolean; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string

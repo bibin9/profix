@@ -266,8 +266,8 @@ export const SOURCES: Source[] = [
     id: 'items', label: 'Items and prices', module: 'inventory', doc: 'Item',
     fields: [F('sku', 'SKU'), F('name', 'Item'), F('barcode', 'Barcode'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('cost', 'Standard cost', 'aed'), F('brand', 'Brand'), F('price', 'Selling price', 'aed'), F('markup', 'Margin %', 'pct'), F('reorder', 'Reorder level', 'qty'), F('onHand', 'On hand, all', 'qty')],
     defaults: ['sku', 'name', 'category', 'cost', 'price', 'markup', 'onHand'],
-    rows: idx => idx.data.items.map(i => ({ _id: i.sku, _open: { kind: 'item', sku: i.sku }, sku: i.sku, name: i.name, barcode: i.barcode, category: i.category, brand: i.brand ?? '', group: i.group, uom: i.uom, cost: i.cost, price: i.price,
-      markup: i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + (idx.balance.get(key(i.sku, w.id)) ?? 0), 0) })),
+    rows: idx => idx.data.items.map(i => ({ _id: i.sku, _open: { kind: 'item', sku: i.sku }, sku: i.sku, name: i.name, barcode: i.barcode, category: i.category, brand: i.brand ?? '', group: i.group, uom: i.uom, cost: i.costHidden ? null : i.cost, price: i.price,
+      markup: i.costHidden ? null : i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + (idx.balance.get(key(i.sku, w.id)) ?? 0), 0) })),
   },
   {
     id: 'material-requests', label: 'Material request items', module: 'procurement', doc: 'Material Request Item', dateField: 'date',
