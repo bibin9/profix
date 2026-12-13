@@ -94,7 +94,9 @@ test('owner and warehouse: the PO shows created, confirmed and goods received; t
   await openRow(page, '/#/finance/bills', bill.docNo)
   await showHistory(page)
   await expect(hist(page).locator('[data-action="post"]').first()).toContainText('Arjun Menon (Finance Manager)')
-  await expect(hist(page)).toContainText(`purchase order ${po.docNo}`)
+  // the order's steps sit in their own group under the bill's ("Steps on the purchase order PO-…"), not mixed in
+  await expect(page.locator('.drawer').last().getByTestId('history-apart-purchase_order')).toContainText(po.docNo)
+  await expect(page.locator('.drawer').last().getByTestId('history-apart-rows').locator('[data-action="receive"]')).toHaveCount(1)
   await shot(page, '604-history-bill-finance')
   await signOut(page)
   // back as the storekeeper: the PO's history leaves out the bill (no finance rights)

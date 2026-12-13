@@ -111,7 +111,7 @@ test('partly received order: only what is still to come is on order, on the warn
 
 test('a new item nobody holds or has ordered: no warning, and the order is issued without a question', async ({ page }) => {
   await signIn(page, 'layla')
-  await post(page, '/items', { sku: 'NEW-DIMMER', name: 'Rotary dimmer 400W', uom: 'PCS', salePrice: '30', reorderLevel: '5' })
+  await post(page, '/items', { sku: 'NEW-DIMMER', name: 'Rotary dimmer 400W', uom: 'PCS', brand: 'Philips', salePrice: '30', reorderLevel: '5' })
   await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
   const dr = await newPO(page, 'WH-DXB-MAIN', 'NEW-DIMMER', '12')
   await expect(page.getByTestId('buy-warn-NEW-DIMMER')).toHaveCount(0)
@@ -124,7 +124,7 @@ test('a new item nobody holds or has ordered: no warning, and the order is issue
 test('Low Stock report and alerts show what is on order for each low location', async ({ page }) => {
   await signIn(page, 'layla')
   // a new item stocked in Sharjah below its reorder level, with more on order
-  await post(page, '/items', { sku: 'LOW-FAN', name: 'Exhaust fan 6in', uom: 'PCS', salePrice: '45', reorderLevel: '50' })
+  await post(page, '/items', { sku: 'LOW-FAN', name: 'Exhaust fan 6in', uom: 'PCS', brand: 'Philips', salePrice: '45', reorderLevel: '50' })
   const got = await raisePO(page, 'WH-SHJ', 'LOW-FAN', 5)
   await post(page, `/purchase-orders/${got.id}/receive`, {})
   const o = await raisePO(page, 'WH-SHJ', 'LOW-FAN', 20)
@@ -136,7 +136,7 @@ test('Low Stock report and alerts show what is on order for each low location', 
   await cell.scrollIntoViewIfNeeded()
   await shot(page, '759-low-stock-on-order-column')
   await page.getByRole('button', { name: /Notifications|Alerts/ }).first().click()
-  await expect(page.getByText('LOW-FAN low at Sharjah Branch').first()).toBeVisible()
+  await expect(page.getByText(/LOW-FAN\)? low at Sharjah Branch/).first()).toBeVisible() // the alert now names the item: "Exhaust fan 6in (LOW-FAN) low at …"
   await expect(page.getByText('5 available, reorder level 50, 20 on order').first()).toBeVisible()
   await shot(page, '760-low-stock-alert-on-order')
 })

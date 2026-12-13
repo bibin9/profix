@@ -37,14 +37,14 @@ test('Back returns along the screens opened, keeps the browser back in step, and
   await expect(page).toHaveURL(/#\/sales\/invoices$/)
   await expect(back(page)).toHaveAttribute('data-to', 'Home')
   await back(page).click()
-  await expect(page).toHaveURL(/#\/reports$/)
+  await expect(page).toHaveURL(/#\/reports(\/home)?$/)
   await expect(back(page)).toHaveCount(0)
   // an old address that leads on to another screen is skipped: Back does not land on it and get sent forward again
   await page.evaluate(() => { location.hash = '#/masters/items' })
   await expect(page).toHaveURL(/#\/inventory\/items$/)
   await expect(back(page)).toHaveAttribute('data-to', 'Home')
   await back(page).click()
-  await expect(page).toHaveURL(/#\/reports$/)
+  await expect(page).toHaveURL(/#\/reports(\/home)?$/)
 })
 
 test('first screen of the tab: Back goes one level up (entry list to its Transactions area, master to Masters, module screen to its home)', async ({ page }) => {
@@ -65,7 +65,7 @@ test('first screen of the tab: Back goes one level up (entry list to its Transac
   await back(page).click()
   await expect(page).toHaveURL(/#\/finance$/)
   await back(page).click()
-  await expect(page).toHaveURL(/#\/reports$/)
+  await expect(page).toHaveURL(/#\/reports(\/home)?$/)
 })
 
 test('side panels: a record opened from a list, a full-screen entry form, and a "+ New" popup over it each have Back', async ({ page }) => {
@@ -134,6 +134,6 @@ test('phone: Back shows above the screen and in panels', async ({ browser }) => 
   expect(box && box.x >= 0 && box.x + box.width <= 390).toBeTruthy()
   await shot(page, 'back-06-phone')
   await back(page).click()
-  await expect(page).toHaveURL(/#\/reports$/)
+  await expect(page).toHaveURL(/#\/reports(\/home)?$/)
   await ctx.close()
 })

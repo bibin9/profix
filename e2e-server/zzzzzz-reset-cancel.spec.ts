@@ -160,10 +160,11 @@ test('saved documents and "+ New" master popups do not get Reset or Cancel', asy
   await page.goto('/#/sales/invoices')
   // the popup over a new invoice has its own Save only; the invoice underneath keeps its Reset and Cancel
   await page.locator('main').getByRole('button', { name: 'New invoice', exact: true }).first().click()
-  await page.getByTestId('so-customer').selectOption('__new__')
+  // BR-07: customers are picked, not created, on documents; the new item popup is the full-form popup to check
+  await page.getByTestId('line-add-item').selectOption('__new__')
   await expect(page.locator('aside.drawer')).toHaveCount(2)
   await expect(top(page).getByTestId('form-reset')).toHaveCount(0)
-  await shot(page, 'rc-91-new-customer-popup-none')
+  await shot(page, 'rc-91-new-item-popup-none')
   await page.keyboard.press('Escape')
   await expect(page.locator('aside.drawer')).toHaveCount(1)
   await expect(top(page).getByTestId('form-reset')).toBeVisible()

@@ -59,8 +59,11 @@ test('records stay in their own company', async ({ page }) => {
   await page.getByTestId('login-owner').click()
   await expect(page.getByTestId('org-switcher')).toContainText('Gulf Build Contracting')
   await page.goto('/?org=gulf-build#/settings/users')
-  await expect(page.getByLabel('User name').first()).toHaveValue('Omar Farouk')
-  await expect(page.getByLabel('Email').first()).toHaveValue('omar@gulfbuild.example')
+  // Users & Roles is a list now (edit opens each user): the first row is this company's owner
+  const first = page.getByRole('row', { name: /Omar Farouk/ }).first()
+  await expect(first).toContainText('Omar Farouk')
+  await expect(first).toContainText('omar@gulfbuild.example')
+  await expect(page.locator('main')).not.toContainText('marwacoast.example')
   await page.goto('/?org=gulf-build#/settings/organization')
   await expect(page.getByTestId('org-page')).not.toContainText('Renamed')
 })

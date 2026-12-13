@@ -30,7 +30,7 @@ const openBackOrders = async (page: Page) => {
 test('back orders: held and back-ordered on confirm, sourced by the right role from a popup, filled by what arrives for each order', async ({ page }) => {
   const sku = `BO-${Date.now() % 100000}`
   await signIn(page, 'layla')
-  await post(page, '/items', { sku, name: 'Back-order test panel', uom: 'PCS', category: 'Lighting', salePrice: '40' })
+  await post(page, '/items', { sku, name: 'Back-order test panel', uom: 'PCS', brand: 'Philips', category: 'Lighting', salePrice: '40' })
   await post(page, '/adjustments', { wh: 'WH-SHJ', reason: 'found', lines: [{ sku, qty: 6, unitCost: 20 }] })
   await post(page, '/adjustments', { wh: 'WH-DXB-MAIN', reason: 'found', lines: [{ sku, qty: 30, unitCost: 20 }] })
   const A = await order(page, 'c4', 'WH-SHJ', sku, 10)

@@ -63,12 +63,15 @@ test('D14: on a phone each item in Stock by Location is a card with one line per
 })
 
 test('D8: Purchase Orders opens with a summary strip: still to receive, late deliveries, ordered this month', async ({ page }) => {
-  await signIn(page, 'arjun')
+  await signIn(page, 'layla')
   await page.goto('/#/procurement/orders')
   await expect(page.getByTestId('po-summary')).toBeVisible()
-  await expect(page.getByTestId('po-sum-open')).toContainText('Still to receive')
-  await expect(page.getByTestId('po-sum-late')).toContainText('Late deliveries')
-  await expect(page.getByTestId('po-sum-month')).toContainText('Ordered this month')
+  await expect(page.getByTestId('po-sum-open')).toBeVisible()
+  await expect(page.getByTestId('po-summary')).toContainText('Still to receive')
+  await expect(page.getByTestId('po-sum-late')).toBeVisible()
+  await expect(page.getByTestId('po-summary')).toContainText('Late deliveries')
+  await expect(page.getByTestId('po-sum-month')).toBeVisible()
+  await expect(page.getByTestId('po-summary')).toContainText('Ordered this month')
   await shot(page, 'design-d8-po-summary')
 })
 

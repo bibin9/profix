@@ -25,8 +25,8 @@ const zero = `AZ-${Date.now() % 100000}`
 
 test('UAT-001: Stock by Location shows available (on hand less reserved) in cells, totals and the export, for Owner and the Sharjah storekeeper', async ({ page }) => {
   await signIn(page, 'layla')
-  await post(page, '/items', { sku, name: 'Available test panel', uom: 'PCS', category: 'Lighting', salePrice: '40' })
-  await post(page, '/items', { sku: zero, name: 'Never stocked test item', uom: 'PCS', category: 'Lighting', salePrice: '10' })
+  await post(page, '/items', { sku, name: 'Available test panel', uom: 'PCS', brand: 'Philips', category: 'Lighting', salePrice: '40' })
+  await post(page, '/items', { sku: zero, name: 'Never stocked test item', uom: 'PCS', brand: 'Philips', category: 'Lighting', salePrice: '10' })
   await post(page, '/adjustments', { wh: 'WH-DXB-MAIN', reason: 'found', lines: [{ sku, qty: 10, unitCost: 20 }] })
   await post(page, '/adjustments', { wh: 'WH-SHJ', reason: 'found', lines: [{ sku, qty: 6, unitCost: 20 }] })
   // a confirmed order for 3 at Dubai Main holds 3 of the 10 there
@@ -35,7 +35,9 @@ test('UAT-001: Stock by Location shows available (on hand less reserved) in cell
   expect(Number(c.lines[0].reserved)).toBe(3)
   await page.goto('/#/inventory/stock')
   await expect(page.getByRole('heading', { name: 'Stock by Location', level: 1 })).toBeVisible()
-  await expect(page.locator('.page-header')).toContainText('on hand less what is reserved')
+  // the explanation moved behind the header's (i) "About this screen" button
+  await page.getByTestId('page-info').click()
+  await expect(page.getByTestId('page-info-text')).toContainText('on hand less what is reserved')
   await expect(page.getByTestId(`stock-cell-${sku}-WH-DXB-MAIN`)).toContainText(/^7\s*10 on hand$/)
   await expect(page.getByTestId(`stock-cell-${sku}-WH-DXB-MAIN`)).toHaveAttribute('title', 'On hand 10, reserved 3, available 7')
   await expect(page.getByTestId(`stock-cell-${sku}-WH-SHJ`)).toHaveText('6') // nothing reserved: no note

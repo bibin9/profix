@@ -48,7 +48,7 @@ test('stock count: the Sharjah storekeeper counts his store; only the difference
 test('serial numbers: each unit is numbered on receipt, sold to a customer on delivery, and found by serial or customer', async ({ page }) => {
   await signIn(page, 'layla')
   const sku = `UPS-E${Date.now() % 10000}`
-  await post(page, '/items', { sku, name: 'UPS 3kVA online', uom: 'PCS', category: 'Accessories', salePrice: '2400', serialTracked: true, serialPrefix: 'UPSE' })
+  await post(page, '/items', { sku, name: 'UPS 3kVA online', uom: 'PCS', brand: 'Philips', category: 'Accessories', salePrice: '2400', serialTracked: true, serialPrefix: 'UPSE' })
   const po = await post(page, '/purchase-orders', { supplierId: 's4', wh: 'WH-DXB-MAIN', lines: [{ sku, qty: 3, unitPrice: '1500' }] })
   await post(page, `/purchase-orders/${po.id}/confirm`, {})
   await post(page, `/purchase-orders/${po.id}/receive`, {})
