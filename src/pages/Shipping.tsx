@@ -52,7 +52,7 @@ export function PackagesPage() {
         <div data-testid="pkg-queue"><DataTable tools cols={[
           { key: 'del', label: 'Delivery' }, { key: 'date', label: 'Delivered on', type: 'date' }, { key: 'so', label: 'Sales order', render: r => <button className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: String(r.soId) }) }}>{String(r.so)}</button> },
           { key: 'customer', label: 'Customer' }, { key: 'lines', label: 'Items', type: 'num' }, { key: 'qty', label: 'Units', type: 'num' },
-          { key: 'act', label: '', render: r => canPost ? <Btn size="sm" variant="primary" icon={<Box size={14} />} onClick={e => { e.stopPropagation(); setPackFor(String(r._id)); setSel(null) }} data-testid={`pkg-pack-${r.del}`}>Pack</Btn> : null },
+          { key: 'act', label: '', noSort: true, render: r => canPost ? <Btn size="sm" variant="primary" icon={<Box size={14} />} onClick={e => { e.stopPropagation(); setPackFor(String(r._id)); setSel(null) }} data-testid={`pkg-pack-${r.del}`}>Pack</Btn> : null },
         ]} rows={queue.map(x => ({ _id: x.del.id, del: x.del.no, date: x.del.date, so: x.so.no, soId: x.so.id, customer: cust(x.so.customerId), lines: x.del.lines.length, qty: x.del.lines.reduce((s, l) => s + l.qty, 0) }))}
           empty="Nothing to pack. Every posted delivery has a package." rowName={r => String(r.del)} /></div>
       </Section>

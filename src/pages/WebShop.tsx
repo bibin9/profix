@@ -60,7 +60,7 @@ export function WebShopPage() {
       <Section title="Web orders" actions={admin && <label className="small check-row"><input type="checkbox" checked={s.autoImport} onChange={e => act(dd => { dd.webShop!.autoImport = e.target.checked }, e.target.checked ? 'New orders will come in as sales orders by themselves.' : 'New orders will wait for you to bring them in.')} data-testid="woo-auto" /> Bring new orders in automatically</label>}>
         <DataTable compact cols={[{ key: 'id', label: 'Order' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'city', label: 'City' }, { key: 'lines', label: 'Items' }, { key: 'pay', label: 'Payment' }, { key: 'total', label: 'Total', type: 'aed', total: true },
           { key: 'status', label: 'Status', render: r => r.so ? <button className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: String(r.soId) }) }}>{String(r.so)}</button> : <Badge tone={r.status === 'skipped' ? 'neutral' : 'amber'}>{String(r.status)}</Badge> },
-          { key: 'act', label: '', render: r => r.status === 'processing' && admin ? <span className="inline-form" onClick={e => e.stopPropagation()}>
+          { key: 'act', label: '', noSort: true, render: r => r.status === 'processing' && admin ? <span className="inline-form" onClick={e => e.stopPropagation()}>
             <Btn size="sm" variant="primary" onClick={() => act(dd => importOrder(dd, Number(r._id), user.id), `Web order #${r._id} is now a sales order.`)} data-testid={`woo-import-${r._id}`}>Create sales order</Btn>
             <Btn size="sm" variant="ghost" onClick={() => act(dd => skipOrder(dd, Number(r._id), 'Duplicate or test order'), 'Order skipped.')}>Skip</Btn></span> : null }]}
           rows={s.orders.map(o => ({ _id: String(o.id), id: `#${o.id}`, date: o.date, cust: o.customer.name, city: o.customer.city, lines: o.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), pay: o.payment === 'card' ? 'Card (paid)' : 'Cash on delivery', total: orderTotal(o), status: o.status, so: o.soNo ?? '', soId: o.soId ?? '' }))}
@@ -71,7 +71,7 @@ export function WebShopPage() {
       <Section title="Products on the shop">
         <DataTable compact cols={[{ key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wooId', label: 'Shop ID' }, { key: 'shopPrice', label: 'Shop price', type: 'aed' }, { key: 'price', label: 'PROfix price', type: 'aed' },
           { key: 'shopStock', label: 'Shop stock', type: 'qty' }, { key: 'stock', label: 'Free stock', type: 'qty' }, { key: 'state', label: '', render: r => r.changed ? <Badge tone="amber">Push needed</Badge> : <Badge tone="green">In step</Badge> },
-          { key: 'act', label: '', render: r => admin ? <span onClick={e => e.stopPropagation()}><Btn size="sm" variant="ghost" onClick={() => act(dd => unpublish(dd, String(r._id)), 'Taken off the shop (kept as a draft).')}>Unpublish</Btn></span> : null }]}
+          { key: 'act', label: '', noSort: true, render: r => admin ? <span onClick={e => e.stopPropagation()}><Btn size="sm" variant="ghost" onClick={() => act(dd => unpublish(dd, String(r._id)), 'Taken off the shop (kept as a draft).')}>Unpublish</Btn></span> : null }]}
           rows={rows.map(r => ({ _id: r.sku, ...r }))} onRowClick={r => openDrawer({ kind: 'item', sku: String(r._id) })}
           empty="Nothing published yet. Pick items below." />
       </Section>
