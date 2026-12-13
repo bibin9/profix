@@ -5,6 +5,7 @@ import { requirePerm, canBranch, badRequest, type Principal } from '../access.js
 import { D, Decimal } from '../money.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { foreignOpenOf } from '../fx.js'
 
 /*
  * Procurement and payables reports (BRD v1.2: BR-43 payables ageing, BR-44 open payables printout, BR-45 purchase
@@ -26,7 +27,7 @@ export const AP_BUCKETS = [
 export type ApBucket = typeof AP_BUCKETS[number]['id']
 export const bucketOf = (days: number): ApBucket => days < 0 ? 'not_due' : days === 0 ? 'due_today' : days <= 30 ? 'd1_30' : days <= 60 ? 'd31_60' : days <= 90 ? 'd61_90' : 'over90'
 
-interface Settlement { billId: string; date: string; kind: string; docNo: string; amount: string }
+interface Settlement { billId: string; date: string; kind: string; docNo: string; amount: string; reversedOn?: string | null }
 
 /**
  * Open supplier bills as they stood at the end of `asOf`: bills dated on or before it, less what settled them on or
@@ -35,9 +36,9 @@ interface Settlement { billId: string; date: string; kind: string; docNo: string
  */
 export async function openPayables(tx: Tx, p: Principal, f: { asOf: string; supplierId?: string; branchId?: string; currency?: string }) {
   const bills = (await tx.query<{ id: string; docNo: string; supplierInvoiceNo: string; date: string; dueDate: string; supplierId: string; supplierName: string; supplierCode: string
-    branchId: string; branchName: string; currency: string | null; fxRate: string | null; total: string; paid: string; opening: boolean; poNo: string | null; landedFor: string | null }>(
+    branchId: string; branchName: string; currency: string | null; fxRate: string | null; fxTotal: string | null; total: string; paid: string; opening: boolean; poNo: string | null; landedFor: string | null }>(
     `SELECT b.id, b.doc_no AS "docNo", b.supplier_invoice_no AS "supplierInvoiceNo", to_char(b.doc_date,'YYYY-MM-DD') AS date, to_char(b.due_date,'YYYY-MM-DD') AS "dueDate",
-            b.supplier_id AS "supplierId", s.name AS "supplierName", s.code AS "supplierCode", b.branch_id AS "branchId", br.name AS "branchName", b.currency, b.fx_rate AS "fxRate",
+            b.supplier_id AS "supplierId", s.name AS "supplierName", s.code AS "supplierCode", b.branch_id AS "branchId", br.name AS "branchName", b.currency, b.fx_rate AS "fxRate", b.fx_total AS "fxTotal",
             b.total, b.paid, b.opening, o.doc_no AS "poNo", b.landed_for AS "landedFor"
        FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id JOIN branch br ON br.company_id=b.company_id AND br.id=b.branch_id
        LEFT JOIN purchase_order o ON o.company_id=b.company_id AND o.id=b.po_id
@@ -58,20 +59,29 @@ export async function openPayables(tx: Tx, p: Principal, f: { asOf: string; supp
      UNION ALL
      SELECT r.bill_id, to_char(r.doc_date,'YYYY-MM-DD'), 'Debit note', r.debit_note_no, r.applied FROM purchase_return r WHERE r.company_id=$1 AND r.applied > 0 AND r.bill_id = ANY($2)
      ORDER BY 2, 4`, [p.companyId, ids])).rows : []
+  // MC-06: payments reversed, and when (a payment reversed on or before the date never settled anything)
+  const reversedOn = new Map((await tx.query<{ doc_no: string; d: string }>(
+    `SELECT sp.doc_no, to_char(r.doc_date,'YYYY-MM-DD') AS d FROM settlement_reversal r JOIN supplier_payment sp ON sp.company_id=r.company_id AND sp.id=r.source_id
+      WHERE r.company_id=$1 AND r.kind='supplier_payment'`, [p.companyId])).rows.map(r => [r.doc_no, r.d]))
+  for (const x of st) if (x.kind === 'Payment' && reversedOn.has(x.docNo)) x.reversedOn = reversedOn.get(x.docNo)
   const docs = bills.map(b => {
-    const mine = st.filter(s => s.billId === b.id)
-    const known = mine.reduce((t, s) => t.plus(s.amount), D(0))
+    // MC-06: a payment reversed on or before the date never settled the bill; one reversed after it still did then
+    const all = st.filter(s => s.billId === b.id)
+    const mine = all.filter(s => !s.reversedOn || s.reversedOn > f.asOf)
+    const reversedAfter = all.filter(s => s.reversedOn && s.reversedOn > f.asOf && s.date <= f.asOf).reduce((t, s) => t.plus(s.amount), D(0))
+    const known = mine.filter(s => !s.reversedOn).reduce((t, s) => t.plus(s.amount), D(0))
     const other = Decimal.max(0, D(b.paid).minus(known))
-    const after = mine.filter(s => s.date > f.asOf).reduce((t, s) => t.plus(s.amount), D(0))
-    const settled = Decimal.min(D(b.total), Decimal.max(0, D(b.paid).minus(after)))
+    const after = mine.filter(s => s.date > f.asOf && !s.reversedOn).reduce((t, s) => t.plus(s.amount), D(0))
+    const settled = Decimal.min(D(b.total), Decimal.max(0, D(b.paid).minus(after).plus(reversedAfter)))
     const outstanding = D(b.total).minus(settled)
     const days = daysBetween(b.dueDate, f.asOf)
     const fx = b.currency && b.fxRate && D(b.fxRate).gt(0) ? D(b.fxRate) : null
     return {
       ...b, original: f2(D(b.total)), settled: f2(settled), outstanding: f2(outstanding), days, bucket: bucketOf(days),
       status: days < 0 ? 'not_due' : days === 0 ? 'due_today' : 'overdue',
-      ...(fx ? { originalFx: f2(D(b.total).div(fx)), outstandingFx: f2(outstanding.div(fx)) } : {}),
-      settlements: [...mine.filter(s => s.date <= f.asOf).map(({ billId: _b, ...s }) => ({ ...s, amount: f2(D(s.amount)) })),
+      // MC-03: the bill's own-currency amounts, from its own-currency total when kept
+      ...(fx ? { originalFx: f2(b.fxTotal ? D(b.fxTotal) : D(b.total).div(fx)), outstandingFx: f2(foreignOpenOf(outstanding, fx, { total: D(b.total), fxTotal: b.fxTotal ? D(b.fxTotal) : null })) } : {}),
+      settlements: [...mine.filter(s => s.date <= f.asOf).map(({ billId: _b, reversedOn: _r, ...s }) => ({ ...s, amount: f2(D(s.amount)) })),
         ...(other.gt(0) ? [{ date: '', kind: 'Other settlement', docNo: '', amount: f2(other) }] : [])],
     }
   }).filter(d => D(d.outstanding).gt(0.005))

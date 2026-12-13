@@ -5,7 +5,7 @@ import { hashPassword, passwordProblem } from './password.js'
 import { audit } from './audit.js'
 import { DEFAULT_UOMS, DEFAULT_TAX_CODES, DEFAULT_ACCOUNTS } from './defaults.js'
 import { DEFAULT_LIST_VALUES, ensureListValue } from './lists.js'
-import { currencyName } from './fx.js'
+import { currencyName, ensureCurrencyDetail } from './fx.js'
 
 export interface NewCompany {
   id: string; name: string; trn?: string; groupId?: string
@@ -49,6 +49,8 @@ async function seedCompany(tx: Tx, c: NewCompany, ownerId: string) {
   for (const [list, code, name, parent] of DEFAULT_LIST_VALUES) await ensureListValue(tx, c.id, list, code, name, parent)
   // the base currency is always in the Currencies list, even one the defaults do not carry
   await ensureListValue(tx, c.id, 'currency', base, currencyName(base))
+  // MC-02: symbol and decimal places for each currency the company starts with
+  for (const code of new Set([base, ...DEFAULT_LIST_VALUES.filter(v => v[0] === 'currency').map(v => v[1])])) await ensureCurrencyDetail(tx, c.id, code)
   for (const b of c.branches ?? []) {
     const bid = `BR-${b.code}`
     await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [c.id, bid, b.code, b.name, b.city])

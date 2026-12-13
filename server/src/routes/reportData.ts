@@ -38,7 +38,7 @@ export async function reportDataRoutes(app: FastifyInstance) {
     if (!can(p, 'finance', 'view') && !can(p, 'sales', 'view')) throw forbidden('Your role cannot see receipts.')
     const q = range.extend({ customerId: z.string().optional() }).parse(req.query)
     return (await cq(db, p.companyId,
-      `SELECT r.id, r.doc_no AS "docNo", r.doc_date AS date, r.customer_id AS "customerId", r.bank_account AS "bankAccount", r.amount, r.advance, r.reference, r.branch_id AS "branchId", r.currency, r.fx_rate AS "fxRate", r.fx_amount AS "fxAmount", r.fx_diff AS "fxDiff",
+      `SELECT r.id, r.doc_no AS "docNo", r.doc_date AS date, r.customer_id AS "customerId", r.bank_account AS "bankAccount", r.amount, r.advance, r.reference, r.branch_id AS "branchId", r.currency, r.fx_rate AS "fxRate", round(r.fx_amount, GREATEST(2, scale(trim_scale(r.fx_amount)))) AS "fxAmount", r.fx_diff AS "fxDiff",
               COALESCE((SELECT json_agg(json_build_object('invoiceId', a.invoice_id, 'amount', a.amount)) FROM customer_receipt_allocation a
                          WHERE a.company_id=r.company_id AND a.receipt_id=r.id), '[]'::json) AS allocations
          FROM customer_receipt r
@@ -52,7 +52,7 @@ export async function reportDataRoutes(app: FastifyInstance) {
     requirePerm(p, 'finance', 'view')
     const q = range.extend({ supplierId: z.string().optional() }).parse(req.query)
     return (await cq(db, p.companyId,
-      `SELECT s.id, s.doc_no AS "docNo", s.doc_date AS date, s.supplier_id AS "supplierId", s.bank_account AS "bankAccount", s.amount, s.advance, s.reference, s.branch_id AS "branchId", s.currency, s.fx_rate AS "fxRate", s.fx_amount AS "fxAmount", s.fx_diff AS "fxDiff",
+      `SELECT s.id, s.doc_no AS "docNo", s.doc_date AS date, s.supplier_id AS "supplierId", s.bank_account AS "bankAccount", s.amount, s.advance, s.reference, s.branch_id AS "branchId", s.currency, s.fx_rate AS "fxRate", round(s.fx_amount, GREATEST(2, scale(trim_scale(s.fx_amount)))) AS "fxAmount", s.fx_diff AS "fxDiff",
               COALESCE((SELECT json_agg(json_build_object('billId', a.bill_id, 'amount', a.amount)) FROM supplier_payment_allocation a
                          WHERE a.company_id=s.company_id AND a.payment_id=s.id), '[]'::json) AS allocations
          FROM supplier_payment s

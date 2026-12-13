@@ -1,3 +1,4 @@
+import { ensureCurrencyDetail } from '../fx.js'
 import { nodeFor, seedTree } from '../catalogue.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
@@ -92,6 +93,7 @@ export async function listRoutes(app: FastifyInstance) {
       const dup = await tx.query('SELECT 1 FROM list_value WHERE company_id=$1 AND list=$2 AND (lower(code)=lower($3) OR lower(name)=lower($4))', [p.companyId, name, code, b.name])
       if (dup.rowCount) throw conflict(`${b.name} is already in ${def.label.toLowerCase()}.`)
       await tx.query('INSERT INTO list_value (company_id, list, code, name, parent, sort) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, name, code, b.name, parent, b.sort])
+      if (name === 'currency') await ensureCurrencyDetail(tx, p.companyId, code) // MC-02: its symbol and decimals in the currency master
       // item catalogue: a stock category or group added here also joins the category tree (BR-17)
       if (name === 'item_category') { await seedTree(tx, p.companyId); await nodeFor(tx, p.companyId, code, '') }
       if (name === 'item_group' && parent) { await seedTree(tx, p.companyId); await nodeFor(tx, p.companyId, parent, code) }

@@ -139,11 +139,17 @@ test('payables are aged by due date; the books balance', async () => {
   assert.equal(-(await bal('2100')), Math.round(open * 100) / 100)
 })
 
-test('a sales user cannot raise orders; a supplier in a foreign currency is held back for now', async () => {
+test('a sales user cannot raise orders; a supplier in a foreign currency gets orders in it (MC-03), with its rate', async () => {
   assert.equal((await send('POST', '/api/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitPrice: 1 }] }, SAL)).statusCode, 403)
   const usd = (await send('POST', '/api/suppliers', { name: 'Dollar Supplier', currency: 'USD', country: 'US', vatTreatment: 'overseas' }, FIN)).json()
+  // MC-001 replaced the old hold-back: with no USD rate set yet, the order asks for one
   const r = await send('POST', '/api/purchase-orders', { supplierId: usd.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitPrice: 1 }] }, OWN)
-  assert.equal(r.statusCode, 400); assert.match(r.json().message, /USD/)
+  assert.equal(r.statusCode, 409); assert.match(r.json().message, /USD/)
+  // the rate given on the order: the order is in the supplier's currency; the base currency chosen instead: a plain order
+  const inUsd = (await send('POST', '/api/purchase-orders', { supplierId: usd.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitPrice: 1 }], fx: { currency: 'USD', rate: '3.6725' } }, OWN)).json()
+  assert.equal(inUsd.currency, 'USD')
+  const inAed = (await send('POST', '/api/purchase-orders', { supplierId: usd.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitPrice: 1 }], fx: { currency: 'AED', rate: '1' } }, OWN)).json()
+  assert.equal(inAed.currency, null)
   // Services are billed through accounts, not ordered as stock.
   assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'SVC-X', name: 'Service', uom: 'PCS', kind: 'service' }, OWN)).statusCode, 200)
   assert.equal((await send('POST', '/api/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'SVC-X', qty: 1, unitPrice: 1 }] }, OWN)).statusCode, 400)
