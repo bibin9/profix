@@ -168,7 +168,7 @@ interface SEnquiry { id: string; docNo: string; date: string; customerId: string
 interface SDeal { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
-interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[]; deliveries?: { id: string; docNo: string }[] }
+interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; fxTotal?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSO { approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
   deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 interface SPO { approval?: ApprovalView; actions?: string[]; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; createdBy?: string | null; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string
@@ -179,7 +179,7 @@ interface SPdc { id: string; no: string; direction: 'in' | 'out'; partyId: strin
   depositedOn: string | null; clearedOn: string | null; bouncedOn: string | null; cancelledOn: string | null; reason: string | null; allocations: { docId: string; amount: string }[]; history: { date: string; status: string; by: string | null; note: string | null }[] }
 interface SFiledVat { id: string; no: string; period: string; label: string; from: string; to: string; filedOn: string; by: string | null; outVat: string; inVat: string; payable: string; journalId: string | null; paidOn: string | null; paymentJournalId: string | null }
 interface SBankRec { account: string; statementDate: string; statementBalance: string; version: number; cleared: string[] }
-interface SBill { source?: Bill['source'] | null; receiptNo?: string | null; landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
+interface SBill { source?: Bill['source'] | null; receiptNo?: string | null; landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; fxTotal?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
 const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
@@ -784,7 +784,7 @@ export interface SQuote { approval?: ApprovalView; wh?: string | null; currency?
 // on the server a quotation is issued as soon as it is saved: it waits for the customer ('Sent') until converted or lost
 const Q_STATUS: Record<string, QuoteStatus> = { draft: 'Sent', accepted: 'Accepted', lost: 'Declined' }
 /** A document's currency as the screens keep it: nothing for AED. */
-const fxOf = (x: { currency?: string | null; fxRate?: string | null }) => (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate) } } : {})
+const fxOf = (x: { currency?: string | null; fxRate?: string | null; fxTotal?: string | null }) => (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), ...(x.fxTotal != null ? { total: n(x.fxTotal) } : {}) } } : {})
 const payFx = (x: { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null }) =>
   (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), amount: n(x.fxAmount), diff: n(x.fxDiff) } } : {})
 function mapQuote(q: SQuote, wh: string): Quotation {
@@ -1094,6 +1094,44 @@ export const receiptOnServer = (p: { customerId: string; date: string; bankAccou
 export const settleForeignOnServer = (p: { kind: 'invoice' | 'bill'; docId: string; amount: number; rate: number; bankAccount: string; date: string; reference?: string }) =>
   api<{ id: string; docNo: string; diff: string }>('POST', p.kind === 'invoice' ? '/customer-receipts/foreign' : '/supplier-payments/foreign',
     { [p.kind === 'invoice' ? 'invoiceId' : 'billId']: p.docId, amount: dec(p.amount, 2), rate: String(p.rate), bankAccount: p.bankAccount, date: p.date, reference: p.reference ?? '' })
+/* ---------------- multi-currency accounting (MC-001) ---------------- */
+export interface SCurrency { code: string; name: string; symbol: string; decimals: number; active: boolean; base: boolean; version: number; rate: number | null; rateDate: string | null; direction: string | null; history: { date: string; rate: number; setBy: string }[] }
+/** The currency master: every currency with its symbol, decimals, status, latest rate and history (MC-02). */
+export const currenciesOnServer = () => api<{ base: string; currencies: SCurrency[] }>('GET', '/currencies')
+export const currencyPutOnServer = (code: string, b: { name?: string; symbol?: string; decimals?: number; active?: boolean }) => api<{ code: string; ok: boolean }>('PUT', `/currencies/${code}`, b)
+/** The rate to fill on a document on its date, with its direction ("1 EUR = 4 AED"). */
+export const fxRateOnDateOnServer = (currency: string, date: string) => api<{ currency: string; base: string; isBase: boolean; rate: number | null; rateDate: string | null; direction: string | null }>('GET', `/fx-rates/on?currency=${encodeURIComponent(currency)}&date=${date}`)
+export interface SFxPlanLine { docId: string; docNo: string; date: string; dueDate: string; docRate: string; settlementRate: string; foreignOpen: string; amount: string; baseOpen: string; baseCleared: string; baseAtRate: string; diff: string; result: 'gain' | 'loss' | 'none'; full: boolean }
+export interface SFxPlan { kind: 'customer' | 'supplier'; partyId: string; partyName: string; currency: string; base: string; date: string; rate: string; direction: string; lines: SFxPlanLine[]
+  totals: { foreign: string; baseCleared: string; baseAtRate: string; diff: string; result: 'gain' | 'loss' | 'none' }; id?: string; docNo?: string; journal?: string | null }
+export interface FxSettleIn { kind: 'customer' | 'supplier'; partyId: string; currency: string; rate: number; date: string; bankAccount: string; reference?: string; allocations: { docId: string; amount: string }[] }
+const fxSettleBody = (b: FxSettleIn) => ({ ...b, rate: String(b.rate), reference: b.reference ?? '' })
+/** What a foreign receipt or payment over several documents would post: rates, base amounts and the exchange difference, before posting (MC-05). */
+export const fxSettlePreviewOnServer = (b: FxSettleIn) => api<SFxPlan>('POST', '/fx-settlements/preview', fxSettleBody(b))
+/** Post it: one receipt or payment over the documents, the difference booked as realised gain or loss (MC-06). */
+export const fxSettleOnServer = (b: FxSettleIn) => api<SFxPlan>('POST', '/fx-settlements', fxSettleBody(b))
+/** Reverse a receipt or payment: the mirror journal with its exchange difference, and what it settled put back (MC-06). */
+export const reverseSettlementOnServer = (kind: 'receipt' | 'supplier', id: string, reason: string) =>
+  api<{ id: string; docNo: string; reversed: string; journal: string | null; exchangeReversed: string }>('POST', `/settlements/${kind === 'receipt' ? 'customer-receipts' : 'supplier-payments'}/${id}/reverse`, { reason })
+export interface SReversal { kind: string; sourceId: string; docNo: string; date: string; reason: string }
+export const reversalsOnServer = () => api<SReversal[]>('GET', '/settlements/reversals')
+export interface SCurEntry { date: string; docNo: string; journal: string; sourceType: string; memo: string; currency: string; foreignAmount: string | null; rate: string; docRate: string | null; baseAmount: string; debit: string; credit: string
+  exchangeDifference: string | null; exchangeAdjustment: boolean; dueDate: string | null; overdueDays: number; balance: string }
+export interface SCurStatement { party: { id: string; name: string; currency: string; creditDays: number }; base: string; from: string; to: string; currency: string | null; opening: string; entries: SCurEntry[]; closing: string
+  outstandingByCurrency: { currency: string; amount: string; overdue: string; baseEquivalent: string; documents: number }[]; consolidatedBase: string
+  reconciliation: { openDocuments: string; ledger: string; onAccount: string }; exchange: { realised: string } }
+/** A statement with each entry's currency, what is open in each currency and the consolidated base balance (MC-07). */
+export const currencyStatementOnServer = (kind: 'customer' | 'supplier', partyId: string, from: string, to: string, currency?: string) =>
+  api<SCurStatement>('GET', `/statements/${partyId}/currency?kind=${kind}&from=${from}&to=${to}${currency ? `&currency=${currency}` : ''}`)
+export interface SFxGainRow { date: string; journal: string; sourceType: string; kind: 'realised' | 'unrealised'; account: string; memo: string; gain: string; result: string; party: string; currency: string | null; foreign: string | null; rate: string | null
+  documents: { docNo: string; docRate: string; foreign: string; diff: string }[] }
+/** Realised and unrealised exchange results with their documents (MC-08). */
+export const fxGainLossOnServer = (from: string, to: string, currency?: string) =>
+  api<{ from: string; to: string; base: string; rows: SFxGainRow[]; realised: string; unrealised: string; net: string; byCurrency: { currency: string; realised: string }[] }>('GET', `/reports/fx-gain-loss?from=${from}&to=${to}${currency ? `&currency=${currency}` : ''}`)
+export interface SRevalRun { runId: string; date: string; journals: string; reversals: string | null; amount: string; result: string; cancelled: { reason: string; at: string; by: string } | null; actions: string[] }
+/** Revaluation runs, and cancelling one with a reason (MC-09). */
+export const revaluationsOnServer = () => api<SRevalRun[]>('GET', '/fx/revaluations')
+export const cancelRevaluationOnServer = (runId: string, reason: string) => api<{ runId: string; cancelled: boolean; journals: string[] }>('POST', `/fx/revaluations/${runId}/cancel`, { reason })
 /* ---------------- point of sale ---------------- */
 export const posTerminalOnServer = (name: string, wh: string) => api<{ id: string }>('POST', '/pos/terminals', { name, wh })
 export const posOpenShiftOnServer = (terminalId: string, float: number) => api<{ id: string; no: string }>('POST', '/pos/shifts', { terminalId, float: String(float) })

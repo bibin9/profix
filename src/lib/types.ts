@@ -243,7 +243,7 @@ export interface Invoice {
   /** Created by a recurring profile; customer advance set off against it. */
   recurringId?: string; advanceApplied?: number
   /** Foreign-currency invoice: currency and the AED rate on the invoice date (amounts stay in AED). */
-  fx?: { currency: string; rate: number }
+  fx?: DocFx
   /** Invoice raised from a project (hours or a contract stage) or a chargeable service call, not from a delivery. */
   projectId?: string; serviceId?: string; interco?: string; serviceLines?: { description: string; qty: number; price: number }[]
 }
@@ -450,7 +450,7 @@ export interface Bill {
   recurringId?: string
   /** Server: another supplier's charge (freight, customs, clearing) for the goods on this bill id, added to their cost. */
   landedFor?: string
-  fx?: { currency: string; rate: number }
+  fx?: DocFx
   /** Server: what the bill pays for, from its lines. 'goods' are items bought straight on the bill (they come into stock),
    *  'expense' is account lines only, 'mixed' is both; 'receipt' bills a goods receipt (receiptNo), 'order' a purchase order. */
   source?: 'order' | 'receipt' | 'goods' | 'expense' | 'mixed'; receiptNo?: string
@@ -480,7 +480,9 @@ export interface ManualJournal { id: string; no: string; date: string; memo: str
   /** Entered in a foreign currency: currency, rate, and each line's amount in that currency (lines hold the AED). */
   fx?: DocFx & { lines: { debit: number; credit: number }[] } }
 /** A document's currency when it is not AED: the currency and how many AED one unit was worth. */
-export interface DocFx { currency: string; rate: number }
+export interface DocFx { currency: string; rate: number
+  /** The document's total in its own currency as the server keeps it (exact; not total ÷ rate). */
+  total?: number }
 /** Budget for one expense or income account for a fiscal year, for the whole company or one branch (cost centre). */
 /* ---------- projects, timesheets, shifts and service (ERPNext Projects, HR Shift and Support ideas) ---------- */
 export type ProjectStatus = 'Open' | 'On hold' | 'Completed' | 'Cancelled'
