@@ -1,4 +1,5 @@
 import { t as tx } from '../lib/i18n'
+import { ItemOptions } from '../components/LazyOptions'
 import { useState } from 'react'
 import { ProfileLink } from '../components/ProfileLink'
 import { MasterSelect } from '../components/MasterSelect'
@@ -159,7 +160,7 @@ export function ServiceNew() {
         <Field label="Priority"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as ServicePriority })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
         <Field label="Problem" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder="What the customer reports" data-testid="svc-issue" /></Field>
         <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>
-        <Field label="Item (if no serial)"><MasterSelect kind="item" newOnServer value={f.sku} onChange={v => setF({ ...f, sku: v })}><option value="">—</option>{idx.data.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</MasterSelect></Field>
+        <Field label="Item (if no serial)"><MasterSelect kind="item" newOnServer value={f.sku} onChange={v => setF({ ...f, sku: v })}><option value="">—</option><ItemOptions items={idx.data.items} value={f.sku} /></MasterSelect></Field>
       </div>
     </Drawer>
   )

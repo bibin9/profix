@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { ItemOptions } from '../components/LazyOptions'
 import { MasterSelect } from '../components/MasterSelect'
 import { portalAccessOnServer, invitePortalOnServer, revokePortalOnServer, type SPortalAccess } from '../lib/server'
 import { Globe, UserPlus, Lock, CreditCard, FileText, Package, LifeBuoy, MessageSquarePlus, Download, X } from 'lucide-react'
@@ -141,7 +142,7 @@ function PortalPreview({ customerId }: { customerId: string }) {
         {tab === 'support' && <>
           <div className="form-grid" data-testid="portal-ticket">
             <Field label="What is wrong?" wide><input value={tk.issue} onChange={e => setTk({ ...tk, issue: e.target.value })} placeholder="e.g. Floodlight flickers after rain" data-testid="pt-issue" /></Field>
-            <Field label="Product (optional)"><select value={tk.sku} onChange={e => setTk({ ...tk, sku: e.target.value })}><option value="">—</option>{d.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></Field>
+            <Field label="Product (optional)"><select value={tk.sku} onChange={e => setTk({ ...tk, sku: e.target.value })}><option value="">—</option><ItemOptions items={d.items} value={tk.sku} /></select></Field>
             <Field label="Serial number (optional)"><input value={tk.serial} onChange={e => setTk({ ...tk, serial: e.target.value })} /></Field>
             <Field label="Urgent"><label className="check"><input type="checkbox" checked={tk.urgent} onChange={e => setTk({ ...tk, urgent: e.target.checked })} /> Site is affected</label></Field>
           </div>

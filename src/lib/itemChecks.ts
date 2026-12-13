@@ -12,7 +12,16 @@ export interface ItemChecks {
   oddCategory: { sku: string; category: string; looksLike: string }[]
 }
 const allCaps = (s: string) => /[A-Z]{3,}/.test(s) && s === s.toUpperCase() && /[A-Z]/.test(s) && s.replace(/[^A-Za-z]/g, '').length >= 6
+/** The checks for one list of items, worked out once: every item panel asks for them (stream J, BR-69). */
+const checked = new WeakMap<readonly ItemLike[], { n: number; c: ItemChecks }>()
 export function itemChecks(items: ItemLike[]): ItemChecks {
+  const held = checked.get(items)
+  if (held && held.n === items.length) return held.c
+  const c = checksOf(items)
+  checked.set(items, { n: items.length, c })
+  return c
+}
+function checksOf(items: ItemLike[]): ItemChecks {
   const live = items.filter(i => !i.inactive)
   const noPrice = live.filter(i => !i.kind && !(Number(i.price) > 0)).map(i => i.sku)
   const byKey = new Map<string, Set<string>>()
@@ -24,24 +33,40 @@ export function itemChecks(items: ItemLike[]): ItemChecks {
 const STOP = new Set(['and', 'with', 'for', 'the', 'pcs', 'set', 'pack', 'box', 'new', 'per', 'roll', 'size', 'type', 'mm', 'cm'])
 const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2 && /[a-z]/.test(w) && !STOP.has(w)))
 function oddCategory(items: ItemLike[]): ItemChecks['oddCategory'] {
-  const rows = items.filter(i => (i.category ?? '').trim()).map(i => ({ i, cat: i.category!.trim(), w: words(i.name) }))
+  // Stream J (BR-69): the same answer as comparing every item with every other one, worked out from an index of which
+  // items each word appears in. With 50,000 items the pairwise comparison took over a minute on the item list and on
+  // every item panel; the index takes a fraction of a second.
+  const rows = items.filter(i => (i.category ?? '').trim()).map(i => { const cat = i.category!.trim(); return { i, cat, key: cat.toLowerCase(), w: words(i.name) } })
+  /** word → the rows whose name has it (in list order) */
+  const where = new Map<string, number[]>()
+  /** category (lower case) → word → how many of its rows have that word */
+  const perCat = new Map<string, Map<string, number>>()
+  /** category (lower case) → its first row, which names it */
+  const firstOf = new Map<string, number>()
+  rows.forEach((r, k) => {
+    if (!firstOf.has(r.key)) firstOf.set(r.key, k)
+    const pc = perCat.get(r.key) ?? new Map<string, number>(); perCat.set(r.key, pc)
+    for (const w of r.w) { const l = where.get(w); if (l) l.push(k); else where.set(w, [k]); pc.set(w, (pc.get(w) ?? 0) + 1) }
+  })
   const out: ItemChecks['oddCategory'] = []
-  for (const r of rows) {
-    if (!r.w.size) continue
-    // per category: how many of its items share a word with this name, and which words
-    const hits = new Map<string, { n: number; w: Set<string> }>()
-    for (const o of rows) {
-      if (o === r) continue
-      const shared = [...o.w].filter(w => r.w.has(w))
-      if (!shared.length) continue
-      const h = hits.get(o.cat.toLowerCase()) ?? { n: 0, w: new Set<string>() }
-      h.n++; shared.forEach(w => h.w.add(w)); hits.set(o.cat.toLowerCase(), h)
+  rows.forEach((r, k) => {
+    if (!r.w.size) return
+    // another item in its own category shares a word with it: nothing to point at
+    const own = perCat.get(r.key)!
+    for (const w of r.w) if ((own.get(w) ?? 0) >= 2) return
+    // the other categories: how many of their items share a word with this name, and which words; the first item met
+    // in list order sets the order of categories with the same count, as before
+    const hits = new Map<string, { n: Set<number>; w: Set<string>; first: number }>()
+    for (const w of r.w) for (const o of where.get(w) ?? []) {
+      if (o === k) continue
+      const c = rows[o].key
+      const h = hits.get(c) ?? { n: new Set<number>(), w: new Set<string>(), first: o }
+      h.n.add(o); h.w.add(w); if (o < h.first) h.first = o; hits.set(c, h)
     }
-    if (hits.get(r.cat.toLowerCase())) continue
     // two or more items there, and two or more different words in common: one shared word (like "way") is not enough
-    const best = [...hits].filter(([, h]) => h.n >= 2 && h.w.size >= 2).sort((a, b) => b[1].n - a[1].n)[0]
-    if (best) out.push({ sku: r.i.sku, category: r.cat, looksLike: rows.find(o => o.cat.toLowerCase() === best[0])!.cat })
-  }
+    const best = [...hits].filter(([, h]) => h.n.size >= 2 && h.w.size >= 2).sort((a, b) => b[1].n.size - a[1].n.size || a[1].first - b[1].first)[0]
+    if (best) out.push({ sku: r.i.sku, category: r.cat, looksLike: rows[firstOf.get(best[0])!].cat })
+  })
   return out
 }
 /** What one item needs looked at, for its own panel. */

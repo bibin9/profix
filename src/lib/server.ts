@@ -48,14 +48,22 @@ export const loadStats = { asked: 0, done: 0, timings: [] as { path: string; ms:
 /** Changes on their way to the server, by what they send: a second press of Save while the first is still on its way
  *  waits for the first one's answer instead of sending the change again (financial review 9 Dec). */
 const inFlight = new Map<string, Promise<unknown>>()
+/** Save keys of changes sent whose answer was lost, by what they send. */
+const unanswered = new Map<string, string>()
 const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`)
 export function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   if (method === 'GET') return send<T>(method, path, body)
   const sig = `${method} ${path} ${body === undefined ? '' : JSON.stringify(body)}`
   const running = inFlight.get(sig)
   if (running) return running as Promise<T>
-  // one save key per change, kept for its retry: the server posts it once however often it arrives
-  const p = send<T>(method, path, body, newKey()).finally(() => inFlight.delete(sig))
+  // one save key per change, kept for its retry: the server posts it once however often it arrives. A change whose answer
+  // never came back (connection lost) keeps its key, so pressing Save again once the connection is back cannot post it
+  // twice: the server answers with the first save if it got there (stream J draft protection)
+  const key = unanswered.get(sig) ?? newKey()
+  const p = send<T>(method, path, body, key).then(v => { unanswered.delete(sig); return v }, e => {
+    if (e instanceof ApiError && e.code !== 'in_progress') unanswered.delete(sig); else unanswered.set(sig, key)
+    throw e
+  }).finally(() => inFlight.delete(sig))
   inFlight.set(sig, p)
   return p
 }
@@ -274,9 +282,62 @@ export const groupSummaryOnServer = () => api<{ month: string; companies: SGroup
  * ledger and every stock move came down again after each save, 4.3 MB compressed for a year of a mid-size trader).
  * The server sends the count of all of them too: when the count does not match (anything missed or out of scope), the
  * full list is read again, so the screens always hold exactly what a full read would give, in the same order. */
-const books: { key: string; gl?: { rows: SGl[]; asOf: string }; moves?: SMove[] } = { key: '' }
+const books: { key: string; gl?: { rows: SGl[]; asOf: string }; moves?: SMove[]; items?: HeldItems } = { key: '' }
 /** Forget what was read (sign-out); a different company, user, role or branch access starts afresh by itself. */
-export function forgetBooks() { books.key = ''; books.gl = undefined; books.moves = undefined }
+export function forgetBooks() { books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined }
+/** The item list as read (stream J, BR-35 and BR-69), in the server's order, with the screens' items made from it; those
+ *  are kept as they are while no item changed, so a save does not rebuild 50,000 items. */
+interface HeldItems { bySku: Map<string, SItem>; asOf: string; mapped?: { items: Item[]; inactive: Item[] } }
+type ItemsPage = { total: number; asOf: string; rows: SItem[]; next: string | null; bounds?: string[] }
+const itemsUrl = (after: string, changedSince?: string, bounds?: boolean) =>
+  `/items/bulk?limit=5000&after=${encodeURIComponent(after)}${changedSince ? `&changedSince=${encodeURIComponent(changedSince)}` : ''}${bounds ? '&bounds=1' : ''}`
+async function itemPages(changedSince?: string): Promise<{ total: number; asOf: string; rows: SItem[] }> {
+  // the first page says where every other page starts, and those are asked for all at once
+  const first = await api<ItemsPage>('GET', itemsUrl('', changedSince, !changedSince))
+  const rows: SItem[] = [...first.rows]
+  if (first.next && first.bounds?.length) {
+    const starts = first.bounds
+    const rest = await Promise.all(starts.map(b => api<ItemsPage>('GET', itemsUrl(b))))
+    for (const r of rest) rows.push(...r.rows)
+    // an item added while the pages were read: read them one after another instead
+    if (new Set(rows.map(x => x.sku)).size === rows.length && !rest.some(r => r.next && !starts.includes(r.next))) return { total: first.total, asOf: String(first.asOf), rows }
+    rows.length = 0; rows.push(...first.rows)
+  }
+  let after = first.next
+  for (let k = 0; after && k < 1000; k++) {
+    const r = await api<ItemsPage>('GET', itemsUrl(after, changedSince))
+    rows.push(...r.rows)
+    after = r.next
+  }
+  return { total: first.total, asOf: String(first.asOf), rows }
+}
+/** Every item, active or not. After the first read only the items changed since (ten minutes back, for a save still being
+ *  written when the last read ran) are read again. A new item, or a count that does not add up, reads the whole list
+ *  again, so the list keeps the server's order. A server without the bulk read gives the list the old way. */
+async function readItems(): Promise<HeldItems> {
+  const held = books.items
+  if (held) {
+    const since = new Date(Date.parse(held.asOf) - 10 * 60_000).toISOString()
+    const r = await itemPages(since)
+    if (r.rows.every(x => held.bySku.has(x.sku)) && held.bySku.size === r.total) {
+      const changed = r.rows.filter(x => JSON.stringify(held.bySku.get(x.sku)) !== JSON.stringify(x))
+      const bySku = changed.length ? new Map(held.bySku) : held.bySku
+      for (const x of changed) bySku.set(x.sku, x)
+      books.items = { bySku, asOf: r.asOf, ...(changed.length ? {} : { mapped: held.mapped }) }
+      return books.items
+    }
+  }
+  try {
+    const r = await itemPages()
+    books.items = { bySku: new Map(r.rows.map(x => [x.sku, x])), asOf: r.asOf }
+    return books.items
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 404)) throw e
+    // without the bulk read nothing is kept between reads
+    books.items = undefined
+    return { bySku: new Map((await all<SItem>('/items?active=all')).map(x => [x.sku, x])), asOf: '' }
+  }
+}
 const glOrder = (a: SGl, b: SGl) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.docNo < b.docNo ? 1 : a.docNo > b.docNo ? -1 : 0)
 const moveOrder = (a: SMove, b: SMove) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(a.id) - Number(b.id))
 type GlRead = { rows: SGl[]; total: number; asOf: string }
@@ -353,7 +414,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
-    safe(all<SItem>('/items?active=all'), []),
+    safe(readItems(), null),
     safe(all<SParty>('/customers?active=all'), []),
     safe(all<SParty>('/suppliers?active=all'), []),
     safe(api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null }[]>('GET', '/accounts'), []),
@@ -382,11 +443,14 @@ export async function loadServerData(me: Me): Promise<Data> {
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
   d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId })))
-  d.items = items.filter(i => i.active).map(mapItem)
+  // the screens' items, made again only when an item changed since the last read
+  const held = items?.mapped ?? (items ? { items: [...items.bySku.values()].filter(i => i.active).map(mapItem), inactive: [...items.bySku.values()].filter(i => !i.active).map(i => ({ ...mapItem(i), inactive: true as const })) } : { items: [], inactive: [] })
+  if (items) items.mapped = held
+  d.items = held.items
   d.customers = customers.filter(c => c.active).map(mapParty)
   d.suppliers = suppliers.filter(c => c.active).map(mapParty)
   // inactive ones: out of lists and new documents, but still named on old documents and reports
-  d.inactiveItems = items.filter(i => !i.active).map(i => ({ ...mapItem(i), inactive: true as const }))
+  d.inactiveItems = held.inactive
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}) }))

@@ -1,4 +1,5 @@
 import { ss } from '../lib/tenants'
+import { ItemOptions } from '../components/LazyOptions'
 import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Calculator, Send, CheckCircle2, Copy, Trophy, XCircle, Printer, Trash2, Package } from 'lucide-react'
@@ -169,7 +170,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
             <input value={ln.description} onChange={x => setLn({ ...ln, description: x.target.value })} placeholder="BOQ item description" aria-label="Description" data-testid="estl-desc" />
             <select value={ln.unit} onChange={x => setLn({ ...ln, unit: x.target.value })} aria-label="Unit">{UNITS.map(u => <option key={u}>{u}</option>)}</select>
             <input type="number" value={ln.qty} onChange={x => setLn({ ...ln, qty: x.target.value })} placeholder="Qty" aria-label="Quantity" data-testid="estl-qty" />
-            <MasterSelect kind="item" value={ln.sku} onChange={v => setLn({ ...ln, sku: v, matRate: '' })} aria-label="Stock item" testid="estl-sku"><option value="">Material not stocked</option>{d.items.map(i => <option key={i.sku} value={i.sku}>{i.sku}</option>)}</MasterSelect>
+            <MasterSelect kind="item" value={ln.sku} onChange={v => setLn({ ...ln, sku: v, matRate: '' })} aria-label="Stock item" testid="estl-sku"><option value="">Material not stocked</option><ItemOptions items={d.items} value={ln.sku} format="sku" /></MasterSelect>
             <input type="number" value={ln.matRate} onChange={x => setLn({ ...ln, matRate: x.target.value })} placeholder={item ? `Cost ${item.cost}` : 'Material / unit'} aria-label="Material cost per unit" data-testid="estl-mat" />
             <input type="number" value={ln.wastage} onChange={x => setLn({ ...ln, wastage: x.target.value })} placeholder="Waste %" aria-label="Wastage percent" />
             <input type="number" value={ln.labourHrs} onChange={x => setLn({ ...ln, labourHrs: x.target.value })} placeholder="Hrs / unit" aria-label="Labour hours per unit" data-testid="estl-hrs" />

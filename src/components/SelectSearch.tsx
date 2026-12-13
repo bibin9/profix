@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { t } from '../lib/i18n'
+import { t, tf } from '../lib/i18n'
+import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
 
 /**
  * Type-to-search for every dropdown in the app.
@@ -11,7 +12,7 @@ import { t } from '../lib/i18n'
  * select's value and fires the same change event the native list fires, so every form reacts exactly as before.
  * A select with the data-nosearch attribute, a multi-select or a list box (size > 1) keeps the browser's own list.
  */
-type Row = { key: string; value: string; label: string; disabled: boolean; group?: string; pinned: boolean; selected: boolean }
+type Row = { key: string; value: string; label: string; disabled: boolean; group?: string; pinned: boolean; selected: boolean; /** label and group, lower case, for search */ hay: string }
 
 const PHONE = '(max-width: 700px), (pointer: coarse)'
 const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
@@ -21,42 +22,52 @@ const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
 const isAction = (o: HTMLOptionElement) => o.value === '__new__' || /^\+\s/.test(o.text.trim())
 
 function readRows(el: HTMLSelectElement): Row[] {
-  return Array.from(el.options).filter(o => !o.hidden).map((o, i) => ({
-    key: `${i}`, value: o.value, label: o.label, disabled: o.disabled,
-    group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : undefined,
-    pinned: isAction(o), selected: o.selected,
-  }))
+  // a long list (LazyOptions) keeps only its chosen option in the page: its whole list goes where its marker is
+  const long = lazyListOf(el)
+  const out: Omit<Row, 'hay'>[] = []
+  Array.from(el.options).forEach((o, i) => {
+    if (long && o.value === LAZY_MARK) { long.forEach((x, k) => out.push({ key: `L${k}`, value: x.value, label: x.label, disabled: false, pinned: false, selected: x.value === el.value })); return }
+    if (o.hidden || (long && o.hasAttribute('data-lazy-cur'))) return
+    out.push({ key: `${i}`, value: o.value, label: o.label, disabled: o.disabled,
+      group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : undefined,
+      pinned: isAction(o), selected: o.selected })
+  })
+  return out.map(r => ({ ...r, hay: norm(`${r.label} ${r.group ?? ''}`) }))
 }
 /** The field's own name, for the phone sheet's heading and for screen readers. */
 function nameOf(el: HTMLSelectElement) {
   const dt = el.closest('dd')?.previousElementSibling
   return (el.getAttribute('aria-label') || el.closest('label')?.querySelector('.field-label')?.textContent || (dt?.tagName === 'DT' ? dt.textContent : '') || '').replace(/\s*\*$/, '').trim()
 }
-const order = (rows: Row[], q: string) => [...rows.filter(r => r.pinned), ...rows.filter(r => !r.pinned && matches(r.label, q, r.group))]
+const order = (rows: Row[], q: string) => { const words = norm(q).split(/\s+/).filter(Boolean); return [...rows.filter(r => r.pinned), ...rows.filter(r => !r.pinned && matches(r.hay, words))] }
 const norm = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
 /** Every word typed must appear somewhere in the row (or its group), in any order: "led 12" finds "LED-12 Panel 12W". */
-function matches(label: string, q: string, group?: string) {
-  const words = norm(q).split(/\s+/).filter(Boolean)
-  if (!words.length) return true
-  const hay = norm(`${label} ${group ?? ''}`)
-  return words.every(w => hay.includes(w))
+function matches(hay: string, words: string[]) {
+  return !words.length || words.every(w => hay.includes(w))
 }
+/** Stream J (BR-50, BR-69): a list of thousands (50,000 items) shows its first rows that match, with a line saying how many
+ *  more there are; typing narrows it. Drawing every row took over a second to open and slowed each key typed. */
+const SHOW_AT_MOST = 300
 
 /** Sets the select's value the way a person picking from the list would, so React and any listener see a normal change. */
 function choose(el: HTMLSelectElement, value: string, typed = '') {
   if (typed) el.dataset.typed = typed; else delete el.dataset.typed
   if (el.value === value) return
+  // a long list's option that is not in the page: put it in for the change, React then draws the chosen one itself
+  const temp = !Array.from(el.options).some(o => o.value === value) ? new Option(lazyListOf(el)?.find(x => x.value === value)?.label ?? value, value) : null
+  if (temp) el.add(temp)
   const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
   if (setter) setter.call(el, value); else el.value = value
   el.dispatchEvent(new Event('input', { bubbles: true }))
   el.dispatchEvent(new Event('change', { bubbles: true }))
+  if (temp) queueMicrotask(() => { if (temp.isConnected) temp.remove() })
 }
 
 export function SelectSearch() {
   const [el, setEl] = useState<HTMLSelectElement | null>(null)
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
-  const [, tick] = useState(0)
+  const [ticks, tick] = useState(0)
   const [phone, setPhone] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -64,11 +75,11 @@ export function SelectSearch() {
 
   const cur = useRef<HTMLSelectElement | null>(null)
   useLayoutEffect(() => { cur.current = el }, [el])
-  const open = useCallback((s: HTMLSelectElement) => {
+  const open = useCallback((s: HTMLSelectElement, typed = '') => {
     if (cur.current === s) { setEl(null); return } // a second click on the same field closes its list, as before
     setPhone(window.matchMedia(PHONE).matches)
-    setQ('')
-    const rows = order(readRows(s), '')
+    setQ(typed)
+    const rows = order(readRows(s), typed)
     const sel = rows.findIndex(r => r.selected && !r.pinned)
     setActive(sel >= 0 ? sel : Math.max(0, rows.findIndex(r => !r.pinned && !r.disabled)))
     setEl(s)
@@ -106,6 +117,8 @@ export function SelectSearch() {
       if (!searchable(e.target) || e.ctrlKey || e.metaKey) return
       const k = e.key
       if ((k === ' ' && !e.altKey) || k === 'F4' || (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp'))) { e.preventDefault(); open(e.target) }
+      // a long list (LazyOptions) is not all in the page, so a letter typed on it opens the search with that letter
+      else if (k.length === 1 && !e.altKey && lazyListOf(e.target)) { e.preventDefault(); open(e.target, k) }
     }
     document.addEventListener('mousedown', onMouseDown, true)
     document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
@@ -144,9 +157,13 @@ export function SelectSearch() {
   // the search box takes the typing straight away; on a phone a short list opens without the keyboard covering it
   useEffect(() => { if (el && (!phone || el.options.length > 8)) input.current?.focus({ preventScroll: true }) }, [el, phone])
 
-  const rows = el ? readRows(el) : []
+  // the list's rows are read once when it opens, and again when the page changes under it (ticks), not on every key
+  const rows = useMemo(() => (el && ticks >= 0 ? readRows(el) : []), [el, ticks])
   // "+ New …" rows first, so they are never buried under a long list; then the rows that match
-  const shown = order(rows, q)
+  const matched = useMemo(() => order(rows, q), [rows, q])
+  const pinnedCount = matched.filter(r => r.pinned).length
+  const shown = matched.length - pinnedCount > SHOW_AT_MOST ? matched.slice(0, pinnedCount + SHOW_AT_MOST) : matched
+  const more = matched.length - shown.length
   const pickable = shown.map((r, i) => (r.disabled ? -1 : i)).filter(i => i >= 0)
   const act = Math.min(active, shown.length - 1)
 
@@ -215,6 +232,7 @@ export function SelectSearch() {
             </div>
           })}
           {!shown.some(x => !x.pinned) && <div className="ss-none" data-testid="select-search-none">{t('No match for')} “{q}”</div>}
+          {more > 0 && <div className="ss-none" data-testid="select-search-more">{tf('{n} more. Type to narrow the list.', { n: more.toLocaleString('en-US') })}</div>}
         </div>
       </div>
     </>, host)

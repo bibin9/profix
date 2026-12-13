@@ -1,4 +1,5 @@
 import { t as tx, tf, tAccount, tMemo } from '../lib/i18n'
+import { ItemOptions } from '../components/LazyOptions'
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
@@ -190,7 +191,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           <div className="field-wide">
             <table className="dt jv-table" data-testid="bill-items"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price (before VAT)')}</th><th className="num">{tx('Amount')}</th><th /></tr></thead>
               <tbody>{glines.map((l, i) => <tr key={i}>
-                <td><MasterSelect kind="item" newOnServer value={l.sku} onChange={v => gset(i, 'sku', v)} aria-label={`Item line ${i + 1}`} testid={`bill-item-${i}`}><option value="">Choose…</option>{idx.data.items.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</MasterSelect></td>
+                <td><MasterSelect kind="item" newOnServer value={l.sku} onChange={v => gset(i, 'sku', v)} aria-label={`Item line ${i + 1}`} testid={`bill-item-${i}`}><option value="">Choose…</option><ItemOptions items={idx.data.items} value={l.sku} /></MasterSelect></td>
                 <td className="num"><input type="number" min={0} step="any" className="amt" value={l.qty} onChange={e => gset(i, 'qty', e.target.value)} aria-label={`Quantity line ${i + 1}`} data-testid={`bill-qty-${i}`} /></td>
                 <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.price} onChange={e => gset(i, 'price', e.target.value)} aria-label={`Price line ${i + 1}`} data-testid={`bill-price-${i}`} /></td>
                 <td className="num">{fmtAED(round2(Number(l.qty || 0) * Number(l.price || 0)))}</td>

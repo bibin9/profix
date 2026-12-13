@@ -82,7 +82,7 @@ export const AR: Record<string, string> = {
   // ledger date ranges and dimensions (UAT retest 8 Dec, R03)
   'All dates': 'كل التواريخ', Today: 'اليوم', 'This week': 'هذا الأسبوع', 'This quarter': 'هذا الربع', 'This year': 'هذه السنة', 'Date range': 'نطاق التاريخ', 'Cost centre': 'مركز التكلفة',
   // type-to-search in every dropdown
-  'Type to search…': 'اكتب للبحث…', 'No match for': 'لا توجد نتيجة لـ', 'Search the list': 'ابحث في القائمة',
+  'Type to search…': 'اكتب للبحث…', 'No match for': 'لا توجد نتيجة لـ', '{n} more. Type to narrow the list.': '{n} أخرى. اكتب لتضييق القائمة.', 'Search the list': 'ابحث في القائمة',
   'No postings to this account in the period.': 'لا توجد قيود على هذا الحساب في هذه الفترة.', 'No records match these filters.': 'لا توجد سجلات تطابق عوامل التصفية.',
 }
 

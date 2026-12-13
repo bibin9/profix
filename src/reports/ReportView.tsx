@@ -1,4 +1,5 @@
 import { DensityToggle } from '../components/TableBits'
+import { ItemOptions } from '../components/LazyOptions'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { chartAnim } from '../lib/motion'
@@ -158,7 +159,7 @@ export function ReportView({ id }: { id: string }) {
         {def.filters.includes('group') && <label className="tf"><span>Stock group</span><select value={f.group} onChange={e => setF({ group: e.target.value })}>
           <option value="all">All groups</option>{groups.map(c => <option key={c}>{c}</option>)}</select></label>}
         {def.filters.includes('sku') && <label className="tf"><span>SKU</span><select value={f.sku} onChange={e => setF({ sku: e.target.value })}>
-          <option value="all">All SKUs</option>{idx.data.items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></label>}
+          <option value="all">All SKUs</option><ItemOptions items={idx.data.items} value={f.sku} /></select></label>}
         {def.filters.includes('customer') && <label className="tf"><span>Customer</span><select value={f.customer} onChange={e => setF({ customer: e.target.value })}>
           <option value="all">All customers</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         <div className="toolbar-spacer" />
