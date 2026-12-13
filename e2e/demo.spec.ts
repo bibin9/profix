@@ -364,7 +364,8 @@ test('switch between left and top menu; top menu groups are configurable', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   await page.getByTestId('topnav-operations').click()
   await shot(page, `21-top-menu-open-${info.project.name}`)
-  await page.getByRole('menuitem', { name: 'Transfers' }).click()
+  // exact: Transfers now has List and + Create beside it, named "Transfers: List" and "Transfers: Create" (13 Dec, menus like Masters)
+  await page.getByRole('menuitem', { name: 'Transfers', exact: true }).click()
   await expect(page).toHaveURL(/inventory\/transfers/)
   // configure: move CRM into Operations and rename the group, then reload
   await page.goto('/#/settings/navigation')
@@ -374,7 +375,7 @@ test('switch between left and top menu; top menu groups are configurable', async
   await expect(page.locator('nav.topnav')).toBeVisible()
   await page.getByTestId('topnav-operations').click()
   await expect(page.getByTestId('topnav-operations')).toContainText('Trade')
-  await expect(page.getByRole('menuitem', { name: 'Sales Pipeline' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Sales Pipeline', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('/#/reports/low-stock')
   await shot(page, `22-top-menu-report-${info.project.name}`)
@@ -385,7 +386,8 @@ test('switch between left and top menu; top menu groups are configurable', async
   await page.getByTestId('restore-defaults').click()
   await page.getByTestId('confirm-restore').click()
   await expect(page.locator('nav.topnav')).toBeVisible()
-  await expect(page.getByTestId('topnav-operations')).toHaveCount(0)
+  // the default is every module menu since 13 Dec: Operations is back under its own name
+  await expect(page.getByTestId('topnav-operations')).toHaveText(/^Operations/)
   await expect(page.getByTestId('topnav-transactions')).toBeVisible()
 })
 
@@ -854,9 +856,8 @@ test('saved menus from an older version gain the People group', async ({ page })
   await page.goto('/')
   await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); p.v = 2; p.sections = p.sections.filter((s: { modules: string[] }) => !s.modules.includes('hr')); localStorage.setItem('qanat.prefs', JSON.stringify(p)) })
   await page.reload()
-  // older saved menus start on the four-menu layout; switching every module on shows the new People group
+  // older saved menus open on every module menu, the default since 13 Dec, so the new People group shows straight away
   await expect(page.locator('nav.topnav .tn-btn', { hasText: 'Transactions' })).toBeVisible()
-  await expect(page.locator('nav.topnav .tn-btn', { hasText: 'HR & Payroll' })).toHaveCount(0)
   await fullMenu(page)
   await expect(page.locator('nav.topnav .tn-btn', { hasText: 'HR & Payroll' })).toBeVisible()
   await menu(page, 'HR & Payroll', 'Payroll')
@@ -2319,7 +2320,7 @@ test('masters: one menu for master data; add a customer and an item from inside 
   await expect(page.getByTestId('breadcrumbs')).toContainText('Masters')
   await page.getByTestId('topnav-money').click()
   await expect(page.getByRole('menuitem', { name: 'Customers', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('menuitem', { name: 'Sales Pipeline' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Sales Pipeline', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   // a sales order: pick the warehouse, then the customer (BRD BR-07: customers are set up in Masters, so the order offers no "+ New customer")
   await page.goto('/#/sales/orders')
@@ -2423,6 +2424,9 @@ test('units: bulbs bought by the carton and sold by the box, mixed units on a li
 })
 
 test('four menus by default: Masters, Transactions, Reports and Settings reach every screen; module menus can be switched back on', async ({ page }, info) => {
+  // every module menu is the default since 13 Dec; the four menus are still a choice under Settings › Navigation
+  await page.goto('/#/settings/navigation')
+  await page.getByTestId('menu-simple').click()
   await page.goto('/')
   const btns = page.locator('nav.topnav .tn-btn')
   await expect(page.locator('nav.topnav [data-testid^="topnav-"]')).toHaveText(['Masters', 'Transactions', 'Reports', 'Settings'].map(x => new RegExp(x)))

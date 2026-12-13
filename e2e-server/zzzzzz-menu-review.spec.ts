@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { switchToFourMenus } from './menu-view'
 
 /* Menu review (9 Dec, server build): a menu click does the same in Edit menu as outside it, the Transactions menu lists
    only screens the role may open, and every master card offers "+ New" where the role may add one. Display settings it
@@ -53,6 +54,7 @@ test('Edit menu: Masters and Transactions groups open in place, as outside Edit 
 
 test('Transactions menu lists only screens the role may open: no Finance or HR for the storekeeper, no Sales for HR', async ({ page }) => {
   await signIn(page, 'yousuf')
+  await switchToFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
   await expect(page.getByTestId('tnav-inventory')).toBeVisible()
   await expect(page.getByTestId('tnav-finance')).toHaveCount(0)
@@ -96,12 +98,15 @@ test('master cards: "+ New" on every list the role may add to, and it opens that
   await shot(page, 'mr-05-sales-new-price-list')
 })
 
-test('finance screens that were in no default menu are under Transactions › Finance, and a long menu scrolls to its last entry', async ({ page }) => {
+test('finance screens that were in no default menu are under Transactions › Finance (Statements of Account under Reports), and a long menu scrolls to its last entry', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await signIn(page, 'arjun')
+  await switchToFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
   await page.getByTestId('tnav-finance').click()
-  for (const x of ['bank', 'statements', 'vat', 'einvoicing', 'corporate-tax']) await expect(page.getByTestId(`tnav-item-${x}`)).toHaveCount(1)
+  for (const x of ['bank', 'vat', 'einvoicing', 'corporate-tax']) await expect(page.getByTestId(`tnav-item-${x}`)).toHaveCount(1)
+  // Statements of Account is listed once, under Reports › Finance and VAT (13 Dec, one home per report)
+  await expect(page.getByTestId('tnav-item-statements')).toHaveCount(0)
   const last = page.getByTestId('tnav-item-corporate-tax')
   await last.scrollIntoViewIfNeeded()
   expect(await last.evaluate(e => e.getBoundingClientRect().bottom <= innerHeight)).toBe(true)
@@ -109,6 +114,11 @@ test('finance screens that were in no default menu are under Transactions › Fi
   await page.getByTestId('tnav-item-einvoicing').click()
   await expect(page).toHaveURL(/#\/finance\/einvoicing/)
   await expect(page.getByRole('heading', { name: 'E-Invoicing' }).first()).toBeVisible()
+  await page.getByTestId('topnav-insights').click()
+  await page.getByTestId('rarea-finance').click()
+  await expect(page.getByTestId('rpane-finance').getByTestId('pnav-finance-statements')).toHaveCount(1)
+  await expect(page.getByTestId('rpane-finance').getByTestId('pnav-finance-vat')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   // the storekeeper still has no Finance area
   await signIn(page, 'yousuf')
   await page.getByTestId('topnav-transactions').click()

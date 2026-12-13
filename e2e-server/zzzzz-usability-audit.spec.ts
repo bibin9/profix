@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { switchToFourMenus } from './menu-view'
 
 /* Usability audit (9 Dec, server build). A draft purchase order (from a supplier-quote award or a back order) can be
    confirmed or cancelled from its own screen, and the buttons go once the step is done; the real product does not call
@@ -83,6 +84,8 @@ test('the server build reads as the product: no "demo scope" or "illustrative" w
   await expect(page.locator('main')).not.toContainText('or it is switched off')
   await shot(page, 'ua-06-switched-off-module')
   // the transactions search hint fits its box (UX-023)
+  // the trail below names the four-menu Transactions (every-module menus, the default since 13 Dec, name the module's own menu)
+  await switchToFourMenus(page)
   await page.goto('/#/transactions')
   await expect(page.getByTestId('tx-search')).toHaveAttribute('placeholder', 'Find a transaction')
   await page.goto('/#/sales/invoices')

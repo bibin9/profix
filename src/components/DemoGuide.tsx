@@ -99,7 +99,7 @@ export function DemoGuide({ collapsed, nav }: { collapsed: boolean; nav?: boolea
       { label: 'Pay a supplier; payables go down', done: grew('supplierPay'), go: R('finance', 'supplier-payments') },
       { label: 'Tick the bank statement in Bank & Cash', done: seen('finance', 'bank'), go: R('finance', 'bank') },
       { label: 'VAT return laid out like the FTA VAT 201', done: seen('finance', 'vat'), go: R('finance', 'vat') },
-      { label: 'Profit & Loss and Balance Sheet from the same postings', done: seen('finance', 'pnl') && seen('finance', 'balance-sheet'), go: R('finance', 'pnl') },
+      { label: 'Profit & Loss and Balance Sheet from the same postings', done: seen('finance', 'financial-statements') || (seen('finance', 'pnl') && seen('finance', 'balance-sheet')), go: R('finance', 'pnl') },
     ] },
     { id: 'tax', title: 'UAE tax', minutes: 4, steps: [
       { label: 'Take a post-dated cheque from a customer', done: grew('pdcs'), go: R('finance', 'cheques') },

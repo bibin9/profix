@@ -687,6 +687,8 @@ export const MORE_AR: Record<string, string> = {
   'It applies straight away.': 'يسري التغيير فوراً.',
   'Pick an area on the left to see its lists.': 'اختر مجالاً من اليسار لعرض قوائمه.',
   'Pick an area on the left to see its screens.': 'اختر مجالاً من اليسار لعرض شاشاته.',
+  "Each module's screens are in its own menu.": 'شاشات كل وحدة في قائمتها الخاصة.',
+  'Trial balance, P&L, balance sheet, cash flow, cost centres and budget, as tabs.': 'ميزان المراجعة والأرباح والخسائر والميزانية العمومية والتدفق النقدي ومراكز التكلفة والموازنة، في تبويبات.',
   'In this area': 'في هذا المجال',
   // Reports menu and Report Library: seven areas, Start here, subjects (UAT review 11 Dec)
   'Start here': 'ابدأ من هنا', 'More in this area': 'المزيد في هذا القسم', 'Needs setup': 'يحتاج إلى إعداد', 'Salesman by month': 'المندوب حسب الشهر',

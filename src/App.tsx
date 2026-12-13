@@ -47,13 +47,14 @@ import { TransactionsHub, ControlsPage } from './pages/Trade'
 import { DataImportPage } from './pages/DataImport'
 import { masterById } from './lib/masters'
 import { routeAlias } from './lib/routeAlias'
+import { FS_TAB_KEY, insideOf } from './lib/oneHome'
 import { NavigationSettings, DemoSettings, CompanySettings, DangerZonePage } from './pages/Settings'
 import { UsersRoles } from './pages/Users'
 import { cx } from './lib/util'
 import { AdminConsole, BlockedCompany, OrganizationPage, TenantRoot, useAdminRoute, useTenant } from './components/Tenancy'
 import { ServerCompaniesPage } from './components/ServerCompanies'
 import { SERVER, loadStats } from './lib/server'
-import { accessBlock, ss } from './lib/tenants'
+import { accessBlock, ls, ss } from './lib/tenants'
 import { companyHidesModule, companyHidesPage, editionHidesPage, editionName, industryLabel, serverLacksPage } from './lib/industry'
 import { WhatsAppPage } from './pages/WhatsApp'
 import './reports/rx/rx.css'
@@ -110,6 +111,20 @@ function Main({ held }: { held?: boolean } = {}) {
   // opens that screen at its own address instead of "Page not found" (retest review 11 Dec)
   const alias = routeAlias(route.module, route.page)
   useEffect(() => { if (alias) redirect(alias) }, [alias, redirect])
+  // a statement that is a tab of Financial Statements (13 Dec, one home per report): its old address opens that page at
+  // its tab, when the company and role have both; otherwise the old screen shows as before (e.g. "Not in this edition")
+  const inside = insideOf(route.module, route.page)
+  const insideTo = inside && allPagesOf(inside.module).some(p => p.id === inside.page) && allPagesOf(route.module).some(p => p.id === route.page) ? inside : undefined
+  // the move waits for the browser's own step to the old address to be recorded first (a link inside the app changes the
+  // address and this screen in one go), so Back from the statement returns to the screen the link was on, not further up
+  useEffect(() => {
+    if (!insideTo) return
+    let done = false
+    const go = () => { if (done) return; done = true; window.removeEventListener('hashchange', go); clearTimeout(timer); try { ls.set(FS_TAB_KEY, insideTo.tab) } catch { /* ignore */ } redirect({ module: insideTo.module, page: insideTo.page }) }
+    const timer = setTimeout(go, 60)
+    window.addEventListener('hashchange', go)
+    return () => { done = true; window.removeEventListener('hashchange', go); clearTimeout(timer) }
+  }, [insideTo, redirect])
   // the server's Dashboard is part of Home now: an old link or bookmark goes there, and the trail says Home (UX-015)
   useEffect(() => { if (SERVER && route.module === 'reports' && route.page === 'overview') redirect({ module: 'reports', page: 'home' }) }, [route, redirect])
   // a shared #/reports link opens Reports, the Report Library, after sign-in too; Home has its own address (UX review 11 Dec, problem 5)
@@ -121,7 +136,7 @@ function Main({ held }: { held?: boolean } = {}) {
   let page: React.ReactNode
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
-  if (alias) page = null
+  if (alias || insideTo) page = null
   else if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
   else if (route.page && serverLacksPage(route.module, route.page)) page = SERVER ? <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState> : <EmptyState art="lock" title="Only with the server">This screen is part of the server version, so it is left out of the offline demo.</EmptyState>
   else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>

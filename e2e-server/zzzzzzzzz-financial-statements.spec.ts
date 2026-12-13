@@ -2,7 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 
 /* Financial Statements on one page (10 Dec request, as in SuperFix): one menu entry with Trial Balance, Profit & Loss,
    Balance Sheet, Cash Flow, P&L by Cost Centre and Budget vs Actual as tabs under the title. The dates picked on one tab
-   carry over, the branch follows the top bar, the address names the tab, and the separate screens are unchanged.
+   carry over, the branch follows the top bar, and the address names the tab. Since 13 Dec the statements are listed
+   only here, and their old addresses open this page at their tab.
    Shown to Owner, Finance and a branch manager; Sales, Warehouse and HR neither see it nor can open it. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
@@ -97,13 +98,15 @@ test('a line on a statement tab opens its ledger, and the separate statement scr
   await page.locator('.fs-page .table-card tbody tr').filter({ hasText: 'Inventory' }).first().click()
   await expect(page).toHaveURL(/#\/finance\/ledger/)
   await expect(page.getByTestId('gl-account')).toHaveValue('1300')
-  // the old screens: same content, no tabs
-  for (const [r, id] of [['trial-balance', 'tb-check'], ['pnl', 'pnl'], ['balance-sheet', 'bs-check'], ['cash-flow', 'cf-table']]) {
+  // the old addresses (13 Dec, one home per report): each opens Financial Statements at its own tab, with the same content
+  for (const [r, id] of [['trial-balance', 'tb-check'], ['pnl', 'pnl'], ['balance-sheet', 'bs-check'], ['cash-flow', 'cf-table'], ['cost-centres', null], ['budgets', null]] as const) {
     await page.goto(`/#/finance/${r}`)
-    await expect(page.getByTestId(id)).toBeVisible()
-    await expect(page.getByTestId('fs-tabs')).toHaveCount(0)
+    await expect(page).toHaveURL(/#\/finance\/financial-statements/)
+    await onTab(page, r)
+    if (id) await expect(page.getByTestId(id)).toBeVisible()
+    await expect(page.getByTestId('fs-tabs')).toBeVisible()
   }
-  await shot(page, 'fs-08-old-cash-flow-screen-no-tabs')
+  await shot(page, 'fs-08-old-budgets-address-opens-its-tab')
   // Report library lists it with the statements
   await page.goto('/#/reports/report-hub')
   await expect(page.locator('main')).toContainText('Financial Statements')

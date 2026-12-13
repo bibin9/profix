@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { switchToFourMenus } from './menu-view'
 
 /* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
 const startNew = async (page: Page, name: string) => {
@@ -574,6 +575,7 @@ test('UX review 11 Dec, problem 14: one date style for periods, sentence case in
   await expect(page.getByTestId('home-dates')).toHaveText(/^\d{2} [A-Z][a-z]{2}( \d{4})? – \d{2} [A-Z][a-z]{2} \d{4}$/)
   await shot(page, 'ux14-home-period')
   // Start new in the Transactions menu: "New sales order", not "New Sales Order"
+  await switchToFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
   await page.getByTestId('tnav-purchase').click()
   await expect(page.getByTestId('taside-new-purchase-order')).toHaveText('New purchase order')

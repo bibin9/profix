@@ -390,7 +390,7 @@ export function ReportGroupPage({ group }: { group: string }) {
   const pageOk = (m: ModuleId, p: string) => ok(m) || m === 'reports' ? allPagesOf(m).some(x => x.id === p) : false
   const s = q.trim().toLowerCase()
   const list = reportsInGroup(group).filter(e => ok(e.module) && !('later' in e.target) && !('page' in e.target && !pageOk(e.target.page[0], e.target.page[1])))
-    .filter(e => !s || `${e.name} ${e.erp ?? ''} ${e.what}`.toLowerCase().includes(s))
+    .filter(e => !s || `${e.name} ${e.erp ?? ''} ${e.what} ${(e.also ?? []).join(' ')}`.toLowerCase().includes(s))
   const folded = !s && !all && list.length > MAIN_REPORTS + 1
   const shown = folded ? list.slice(0, MAIN_REPORTS) : list
   const open = (e: LibEntry) => { const t = e.target; if ('page' in t) navigate({ module: t.page[0], page: t.page[1] }); else if ('preset' in t) builderLink({ ...t.preset, name: e.name }) }

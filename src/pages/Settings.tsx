@@ -38,9 +38,9 @@ export function NavigationSettings() {
       <div className="settings-grid">
         <Section title="What the menu shows" className="span-2">
           <div className="layout-pick" role="radiogroup" aria-label="What the menu shows">
-            {([['simple', 'Four menus (default)', 'Masters, Transactions, Reports and Settings. Together they open every screen.'], ['full', 'Every module', 'Adds Inventory, Sales, Finance, HR and the other module menus, in the groups below.']] as const).map(([v, l, d]) => (
-              <label key={v} className={`layout-opt ${(prefs.menu ?? 'simple') === v ? 'on' : ''}`} data-testid={`menu-${v}`}>
-                <input type="radio" name="menuMode" checked={(prefs.menu ?? 'simple') === v} onChange={() => setPrefs(p => ({ ...p, menu: v }))} />
+            {([['simple', 'Four menus', 'Masters, Transactions, Reports and Settings. Together they open every screen.'], ['full', 'Every module (default)', 'Adds Inventory, Sales, Finance, HR and the other module menus, in the groups below.']] as const).map(([v, l, d]) => (
+              <label key={v} className={`layout-opt ${(prefs.menu ?? 'full') === v ? 'on' : ''}`} data-testid={`menu-${v}`}>
+                <input type="radio" name="menuMode" checked={(prefs.menu ?? 'full') === v} onChange={() => setPrefs(p => ({ ...p, menu: v }))} />
                 <span><b>{l}</b><span className="muted small">{d}</span></span>
               </label>
             ))}

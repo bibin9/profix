@@ -2,15 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../lib/store'
 import { ls } from '../lib/tenants'
 import { t } from '../lib/i18n'
+import { FS_PAGE, FS_TAB_KEY } from '../lib/oneHome'
 import { FinancialStatementsCtx, STATEMENT_TABS, type FsDates } from '../components/statementTabs'
 import { ProfitLoss, BalanceSheetPage, TrialBalancePage } from './Finance'
 import { CashFlowPage, CostCentresPage, BudgetsPage } from './Control'
 
 /** Financial Statements on one page (10 Dec request, as in SuperFix): one menu entry, the statements as tabs.
- *  Each tab is the existing statement screen, unchanged; the separate menu entries stay as they were. */
+ *  Each tab is the existing statement screen, unchanged. Since 13 Dec the statements are listed only here (lib/oneHome.ts);
+ *  their old addresses open this page at their tab. */
 type TabId = typeof STATEMENT_TABS[number]['id']
-const KEY = 'qanat.fsTab'
-const PAGE = 'financial-statements'
+const KEY = FS_TAB_KEY
+const PAGE = FS_PAGE
 
 /** The tab named in the link (#/finance/financial-statements/pnl), else the one last used on this device, else the first. */
 function tabFromHash(): string | undefined { return location.hash.replace(/^#\/?/, '').split('/')[2] || undefined }
