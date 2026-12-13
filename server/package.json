@@ -11,7 +11,8 @@
     "release": "tsx src/migrate.ts && if [ \"$SEED_SAMPLE\" = 1 ] || [ \"$SEED_SAMPLE\" = true ]; then tsx src/seed.ts; fi && tsx src/admin-sync.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "compat": "tsx compat/upgrade-check.ts"
   },
   "dependencies": {
     "@fastify/compress": "^8.3.1",

@@ -9,7 +9,7 @@ import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
 import { baseCurrency } from '../fx.js'
 import { checkListValue, ensureListValue, customDef, type Entity } from '../lists.js'
-import { requireBranch, canBranch } from '../access.js'
+import { requireBranch, canBranch, seesStockCost } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { postJournal } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
@@ -164,9 +164,10 @@ const PartyIn = z.object({
   category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(),
   salesmanId: z.string().trim().max(60).nullish(),
   // bank details (UAT 8 Dec): left out = unchanged
-  bankName: z.string().trim().max(120).optional(), bankAccountName: z.string().trim().max(200).optional(), bankAccountNo: z.string().trim().max(40).optional(),
-  iban: z.string().trim().toUpperCase().transform(v => v.replace(/\s+/g, '')).refine(v => v === '' || /^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(v), 'An IBAN is two letters, two digits and up to 30 letters or digits, such as AE07 0331 2345 6789 0123 456.').optional(),
-  swift: z.string().trim().toUpperCase().refine(v => v === '' || /^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(v), 'A SWIFT code has 8 or 11 letters and digits, such as EBILAEAD.').optional(),
+  // bank details: null (as read back by someone who may not see them, BRD BR-33) means not given, so what is stored stays
+  bankName: z.string().trim().max(120).nullish().transform(v => v ?? undefined), bankAccountName: z.string().trim().max(200).nullish().transform(v => v ?? undefined), bankAccountNo: z.string().trim().max(40).nullish().transform(v => v ?? undefined),
+  iban: z.string().trim().toUpperCase().transform(v => v.replace(/\s+/g, '')).refine(v => v === '' || /^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(v), 'An IBAN is two letters, two digits and up to 30 letters or digits, such as AE07 0331 2345 6789 0123 456.').nullish().transform(v => v ?? undefined),
+  swift: z.string().trim().toUpperCase().refine(v => v === '' || /^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(v), 'A SWIFT code has 8 or 11 letters and digits, such as EBILAEAD.').nullish().transform(v => v ?? undefined),
   // BRD BR-02/03/10 profile and E-Invoice / Tax Fields: left out = unchanged
   ...PartyProfileIn,
   ...ExtrasIn,
@@ -242,6 +243,16 @@ async function partyBank(tx: Tx, companyId: string, id: string, b: { bankName?: 
   await tx.query(`UPDATE party SET bank_name=COALESCE($3, bank_name), bank_account_name=COALESCE($4, bank_account_name), bank_account_no=COALESCE($5, bank_account_no),
                     iban=COALESCE($6, iban), swift=COALESCE($7, swift) WHERE company_id=$1 AND id=$2`,
     [companyId, id, b.bankName ?? null, b.bankAccountName ?? null, b.bankAccountNo ?? null, b.iban ?? null, b.swift ?? null])
+}
+
+/** A party's bank details only for those who see finance: they pay suppliers and refund customers. Others still enter them
+ *  on a new or changed party (a field they leave out keeps what is stored), but do not read them back (BRD BR-33). */
+const BANK_KEYS = ['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const
+function maskBank<T extends Record<string, unknown> | undefined>(p: Principal, row: T): T {
+  if (!row || can(p, 'finance', 'view')) return row
+  const out: Record<string, unknown> = { ...row }
+  for (const k of BANK_KEYS) if (k in out) out[k] = null
+  return out as T
 }
 
 /** Save the profile and tax fields given; the rest keep what is stored. An individual needs a first name; a Designated Zone party needs its Free Zone Number. */
@@ -428,7 +439,9 @@ export async function masterRoutes(app: FastifyInstance) {
                OR i.brand ILIKE '%'||$2||'%' OR i.spec::text ILIKE '%'||$2||'%')
           AND ($3::text IS NULL OR i.category = $3)
         ORDER BY i.sku LIMIT $4 OFFSET $5`, [p.companyId, q.q ?? null, q.category ?? null, q.limit, q.offset])
-    return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => x) }
+    // standard cost only for those who may see stock cost; Sales sees prices and stock, not cost (BRD BR-33)
+    const cost = seesStockCost(p)
+    return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => cost ? x : { ...x, stdCost: null }) }
   })
 
   /** The whole item list for the screens, in sku order, a page at a time by the last sku read (stream J, BR-35 and BR-69).
@@ -471,7 +484,7 @@ export async function masterRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'view')
     const it = await withCompany(db, p.companyId, tx => readItem(tx, p.companyId, (req.params as { sku: string }).sku.toUpperCase()))
     if (!it) throw notFound('Item')
-    return it
+    return seesStockCost(p) ? it : { ...it, stdCost: null }
   })
 
   /** Scanner lookup: a barcode gives the item and the unit it was scanned in (a carton barcode gives CTN). */
@@ -683,7 +696,7 @@ export async function masterRoutes(app: FastifyInstance) {
           WHERE company_id=$1 AND kind=$2 AND ${activeSql(q.active)}
             AND ($3::text IS NULL OR name ILIKE '%'||$3||'%' OR code ILIKE '%'||$3||'%' OR phone LIKE '%'||$3||'%' OR trn = $3)
           ORDER BY name LIMIT $4 OFFSET $5`, [p.companyId, kind, q.q ?? null, q.limit, q.offset])
-      return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => x) }
+      return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => maskBank(p, x)) }
     })
 
     app.get(`${path}/:id`, async req => {
@@ -691,7 +704,7 @@ export async function masterRoutes(app: FastifyInstance) {
       partyPerm(p, kind, 'view')
       const r = await cq(db, p.companyId, `SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, (req.params as { id: string }).id])
       if (!r.rows[0]) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
-      return r.rows[0]
+      return maskBank(p, r.rows[0])
     })
 
     app.post(path, async req => {
@@ -716,7 +729,7 @@ export async function masterRoutes(app: FastifyInstance) {
         await partyProfile(tx, p.companyId, id, b)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
         await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
-        return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+        return maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0])
       })
     })
 
@@ -752,7 +765,7 @@ export async function masterRoutes(app: FastifyInstance) {
           await tx.query(`UPDATE party c SET ${SHARED.map(f => `${f}=s.${f}`).join(', ')}, version=c.version+1
                             FROM party s WHERE s.company_id=$1 AND s.id=$2 AND c.company_id=$1 AND c.id=s.counterpart_id`, [p.companyId, id])
         await audit(tx, p, 'update', kind, id, before, b, req.ip)
-        return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+        return maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0])
       })
     })
 
@@ -791,7 +804,7 @@ export async function masterRoutes(app: FastifyInstance) {
         await tx.query('UPDATE party SET counterpart_id=$3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, cid, id])
         await audit(tx, p, 'link', kind, id, null, { counterpartId: cid }, req.ip)
         const rows = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id = ANY($2)`, [p.companyId, [id, cid]])).rows
-        return { [kind]: rows.find(r => r.id === id), [other]: rows.find(r => r.id === cid) }
+        return { [kind]: maskBank(p, rows.find(r => r.id === id)), [other]: maskBank(p, rows.find(r => r.id === cid)) }
       })
     })
     /** Undo the link, while nothing has been set off between the two. Both records stay. */
@@ -807,7 +820,7 @@ export async function masterRoutes(app: FastifyInstance) {
           throw conflict('Balances have been set off between these two, so the link stays for the record.')
         await tx.query('UPDATE party SET counterpart_id=NULL, version=version+1 WHERE company_id=$1 AND id = ANY($2)', [p.companyId, [id, me0.counterpart_id]])
         await audit(tx, p, 'unlink', kind, id, { counterpartId: me0.counterpart_id }, null, req.ip)
-        return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+        return maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0])
       })
     })
   }

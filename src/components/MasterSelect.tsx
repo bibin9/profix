@@ -45,6 +45,9 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   const refocus = () => setTimeout(() => selRef.current?.focus(), 0)
   useEffect(() => { if (got) { setToken(null); onChange(got) } }, [got, onChange])
   useEffect(() => { if (depth.current && drawers.length < depth.current) { depth.current = 0; refocus() } }, [drawers.length])
+  // a list with no field label around it (Bill to on a sales document) still says what it picks to a screen reader (BRD BR-32)
+  // (customers and suppliers: the party a document is for; branch and warehouse lists sit in labelled fields)
+  useEffect(() => { const el = selRef.current; if (el && (kind === 'customer' || kind === 'supplier') && !el.getAttribute('aria-label') && !el.closest('label')) el.setAttribute('aria-label', k.label.charAt(0).toUpperCase() + k.label.slice(1)) }, [kind, k.label])
   return (
     <span className="ms-pick">
       <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} data-rec-kind={PREVIEW[kind]} onKeyDown={e => {

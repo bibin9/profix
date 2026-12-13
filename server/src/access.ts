@@ -35,6 +35,10 @@ export const notFound = (what = 'Record') => new HttpError(404, `${what} not fou
 export const badRequest = (msg: string) => new HttpError(400, msg, 'bad_request')
 export const conflict = (msg: string) => new HttpError(409, msg, 'conflict')
 
+/** Who may see what stock cost (standard cost, average cost, stock value): finance viewers, and those who may export
+ *  inventory (they adjust and value stock). The same rule as the stock screens (security review B18, BRD BR-33). */
+export const seesStockCost = (p: Principal) => can(p, 'finance', 'view') || can(p, 'inventory', 'export')
+
 export function requirePerm(p: Principal, m: ModuleId, a: PermAction) {
   if (!can(p, m, a)) throw forbidden(`Your role cannot ${a} in ${m}.`)
 }
