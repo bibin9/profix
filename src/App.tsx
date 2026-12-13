@@ -19,6 +19,8 @@ const ReportBuilder = lazy(() => import('./reports/Builder').then(m => ({ defaul
 const ReportGroupPage = lazy(() => import('./reports/Builder').then(m => ({ default: m.ReportGroupPage })))
 import { isReportGroup } from './lib/transactions'
 import { SalesReportsPage } from './reports/SalesReports'
+import { ServerCatalogueReportsPage } from './pages/ServerCatalogueReports'
+import { ServerOnlyNote } from './pages/ServerProcReports'
 import { MisBoundary, MisLoading } from './reports/mis/shell'
 // the MIS report screens load on first use, with their charts, so the first screen stays light
 const ReportHub = lazy(() => import('./reports/mis/ReportHub'))
@@ -127,9 +129,9 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
   else if (route.module === 'reports') {
     const rp = route.page ?? defaultPage('reports')
-    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'report-hub', 'mis', 'profitability', 'my-dashboards'].includes(rp))
+    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'category-brand', 'report-hub', 'mis', 'profitability', 'my-dashboards'].includes(rp))
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
-      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage />
+      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : rp === 'category-brand' ? (SERVER ? <ServerCatalogueReportsPage /> : <ServerOnlyNote what="Category & Brand Reports" />)
       : rp === 'my-dashboards' ? <MisBoundary><Suspense fallback={<MisLoading />}><MyDashboards /></Suspense></MisBoundary>
       : rp === 'report-hub' || rp === 'library' ? <MisBoundary><Suspense fallback={<MisLoading />}><ReportHub /></Suspense></MisBoundary> : rp === 'mis' ? <MisBoundary><Suspense fallback={<MisLoading />}><ExecutiveMis /></Suspense></MisBoundary> : rp === 'profitability' ? <MisBoundary><Suspense fallback={<MisLoading />}><ProfitabilityPage /></Suspense></MisBoundary>
       : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />

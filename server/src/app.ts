@@ -75,6 +75,7 @@ import { recordRoutes } from './routes/records.js'
 import { processRoutes } from './routes/process.js'
 import { registerSaveOnce } from './once.js'
 import { procReportRoutes } from './routes/procreports.js'
+import { catReportRoutes } from './routes/catreports.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -263,6 +264,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(bankingRoutes, { prefix: '/api' })
   await app.register(factoryResetRoutes, { prefix: '/api' })
   await app.register(procReportRoutes, { prefix: '/api' })
+  await app.register(catReportRoutes, { prefix: '/api' })
   await app.register(recordRoutes, { prefix: '/api' })
   await app.register(processRoutes, { prefix: '/api' })
   if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)

@@ -452,6 +452,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
   ] },
   { area: 'Selling', module: 'sales', reports: [
     { name: 'Sales Reports', erp: 'Vertics Sale Reports', what: 'Every sales report on one screen: all types, cash, card and credit (POS and direct), customer, salesman, item, brand, category, month wise and trend. Detailed or Summary.', target: { page: ['reports', 'sales-reports'] } },
+    { name: 'Category & Brand Reports', what: 'Sales, profitability, stock availability, variant valuation, family summary, fast and slow movers and customer purchases by category, brand, family or attribute, with drill-down to the item and its documents.', target: { page: ['reports', 'category-brand'] } },
     { name: 'Sales Performance', what: 'Targets and achievement, salesman leaderboard, revenue by region and area with the top salesman in each, what each customer type buys, and new, returning and slipping customers.', target: { page: ['reports', 'sales-performance'] } },
     { name: 'Salesman Reports', what: 'Sales, margin and collections by salesman.', target: { page: ['sales', 'salesman-reports'] } },
     { name: 'Cash Sales Collection', what: 'Cash sales and how many days their money took to come in: collected on time, collected late, or still unpaid, by salesman.', target: { page: ['sales', 'cash-collection'] } },
@@ -488,6 +489,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
   ] },
   { area: 'Stock', module: 'inventory', reports: [
     { name: 'Stock by Location', what: 'Available (on hand less reserved) per item and warehouse, with reorder levels.', target: { page: ['inventory', 'stock'] } },
+    { name: 'Stock by Category, Brand and Family', what: 'Stock availability and variant valuation by category, brand, product family or attribute, with fast and slow movers.', target: { page: ['reports', 'category-brand'] } },
     { name: 'Stock Balance', what: 'On hand, reserved and value per item and warehouse.', target: P('stock-balance', ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'avg', 'value']) },
     { name: 'Warehouse-wise Stock Value', erp: 'Warehouse wise Stock Value', what: 'Stock value per warehouse.', target: P('stock-balance', ['warehouse', 'qty', 'value'], { groupBy: 'warehouse', chart: 'pie' }) },
     { name: 'Stock Value by Category', erp: 'Item Group-wise Stock Value', what: 'Stock value per category.', target: P('stock-balance', ['category', 'value'], { groupBy: 'category', chart: 'bar' }) },
