@@ -46,10 +46,10 @@ test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening 
   await page.goto('/#/masters')
   await page.getByTestId('topnav-masters').click()
   const menu = page.locator('.tn-menu')
-  for (const g of ['Accounts', 'Inventory', 'HR & Payroll', 'CRM']) await expect(menu.getByRole('menuitem', { name: g, exact: true })).toBeVisible()
+  for (const g of ['Accounts', 'Inventory', 'HR & Payroll', 'CRM']) await expect(menu.getByRole('menuitem', { name: new RegExp(`^${g}( \\d+)?$`) })).toBeVisible() // a group shows its count ("Accounts 7")
   await expect(menu.getByRole('menuitem', { name: 'Customers', exact: true })).toHaveCount(0)
   // a group opens in place, in the menu, without leaving the page
-  await menu.getByRole('menuitem', { name: 'Inventory', exact: true }).click()
+  await menu.getByRole('menuitem', { name: /^Inventory( \d+)?$/ }).click()
   await expect(menu.getByRole('menuitem', { name: 'Items', exact: true })).toBeVisible()
   await expect(page.getByTestId('masters-home')).toBeVisible()
   await menu.getByRole('menuitem', { name: 'Items', exact: true }).click()

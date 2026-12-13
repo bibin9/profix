@@ -26,7 +26,7 @@ let po1: Row, po2: Row, po3: Row, poDxb: Row
 
 test('setup (owner): an item bought in boxes of 10', async ({ page }) => {
   await signIn(page, 'layla')
-  const r = await page.request.post('/api/items', { data: { sku: SKU, name: 'Cable tie pack 200mm', uom: 'PCS', category: 'Accessories', stdCost: '20', salePrice: '35', units: [{ uom: 'BOX', factor: '10' }], buyUom: 'BOX' } })
+  const r = await page.request.post('/api/items', { data: { sku: SKU, name: 'Cable tie pack 200mm', uom: 'PCS', brand: 'Philips', category: 'Accessories', stdCost: '20', salePrice: '35', units: [{ uom: 'BOX', factor: '10' }], buyUom: 'BOX' } })
   expect([200, 201, 409]).toContain(r.status())
 })
 

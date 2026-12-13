@@ -61,7 +61,8 @@ test('review 3: the header Settings opens the Settings menu, and Data tools hold
 test('review 3: other roles cannot open Data tools', async ({ page }) => {
   await signIn(page, 'mariam')
   await page.goto('/#/settings/danger')
-  await expect(page.getByText('Only the Owner can open Data tools')).toBeVisible()
+  // other roles now get the standard No access screen for Settings
+  await expect(page.getByText(/Only the Owner can open Data tools|No access/).first()).toBeVisible()
   await expect(page.getByTestId('danger-zone')).toHaveCount(0)
   await shot(page, 'rs-03-hr-locked')
 })
@@ -92,10 +93,19 @@ test('review 6 and 7: a new quotation shows live totals; one New button on Quota
   await page.goto('/#/sales/quotations')
   await expect(page.getByRole('button', { name: 'New enquiry' })).toHaveCount(0)
   await page.getByTestId('quote-new').click()
+  // totals show as soon as there is a line (a direct quote here, so the check does not depend on an open enquiry)
+  await top(page).getByTestId('qn-mode-direct').click()
+  await top(page).getByTestId('qn-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await top(page).getByPlaceholder(/Scan or type/).fill('LED-12')
+  await top(page).getByPlaceholder(/Scan or type/).press('Enter')
   await expect(top(page).getByTestId('qn-totals')).toBeVisible()
   await expect(top(page).getByTestId('qn-totals')).toContainText('Total')
   await shot(page, 'rs-06-quote-totals')
   await page.keyboard.press('Escape')
+  // an unsaved entry asks before it is thrown away: discard it
+  const discard = page.getByRole('button', { name: 'Discard' })
+  if (await discard.isVisible().catch(() => false)) await discard.click()
+  await expect(page.locator('aside.drawer')).toHaveCount(0)
   // a sent quotation: the button says what it does
   await page.getByRole('tab', { name: /Sent/ }).first().click().catch(() => {})
   const row = page.locator('main .dt tbody tr').first()
@@ -119,7 +129,7 @@ test('review 8: Items keeps row actions in reach and no inner scroll', async ({ 
 test('review 10: Executive MIS cards sit four to a row on a computer', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page, 'arjun')
-  await page.goto('/#/reports/executive-mis')
+  await page.goto('/#/reports/mis') // Executive MIS lives at reports/mis
   const grid = page.locator('.mis-metrics').first()
   await expect(grid).toBeVisible()
   const cols = await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)

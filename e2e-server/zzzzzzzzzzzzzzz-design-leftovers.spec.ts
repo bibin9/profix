@@ -97,6 +97,7 @@ test('users & roles: initials in a circle beside every user, owner only', async 
   await signIn(page, 'layla')
   await page.goto('/#/settings/users')
   const avatars = page.locator('[data-testid^="avatar-"]')
+  await expect(avatars.first()).toBeVisible() // the users list loads from the server first
   expect(await avatars.count()).toBeGreaterThan(0)
   for (let i = 0; i < await avatars.count(); i++) expect((await avatars.nth(i).innerText()).trim()).toMatch(/^\S{1,2}$/)
   await shot(page, 'd-user-avatars')

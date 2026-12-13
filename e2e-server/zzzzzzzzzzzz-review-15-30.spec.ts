@@ -40,8 +40,9 @@ test('23: the user menu closes with Escape and has one Sign out', async ({ page 
 })
 
 test('25: Users & Roles changes wait for Save', async ({ page }) => {
-  await signIn(page, 'arjun')
-  await page.goto('/#/admin/users')
+  // Users & Roles is under Settings, which only the Owner opens now (Finance has no Settings rights)
+  await signIn(page, 'layla')
+  await page.goto('/#/settings/users')
   await expect(page.getByTestId('user-reset-open')).toBeVisible()
   await shot(page, 'r25-users')
 })

@@ -120,6 +120,8 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await page.getByTestId('pay-supplier').selectOption({ label: 'Coralline Cable Industries FZE' })
   await page.getByTestId('pay-amount').fill('441')
   await shot(page, 'trader', 'part-payment')
+  // the bank may go overdrawn on this payment: the screen then asks for a tick first (pay-overdraft-ok)
+  { const od = page.getByTestId('pay-overdraft-ok'); if (await od.isVisible().catch(() => false)) await od.check() }
   await page.getByTestId('pay-save').click()
   await expect(toast(page)).toContainText(/Supplier payment .+ recorded/)
   const paidBill = (await apiGet<{ id: string; outstanding: string }[]>(page, '/purchase-bills')).find(b => b.id === bill.id)!
@@ -293,6 +295,8 @@ test('UAE accounts manager: receives part of an invoice, pays the rest of a bill
     await page.keyboard.press('F5')
     await page.getByTestId('pay-supplier').selectOption({ label: 'Coralline Cable Industries FZE' })
     await page.getByTestId('pay-amount').fill(bill.outstanding)
+    // the bank may go overdrawn on this payment: the screen then asks for a tick first (pay-overdraft-ok)
+    { const od = page.getByTestId('pay-overdraft-ok'); if (await od.isVisible().catch(() => false)) await od.check() }
     await page.getByTestId('pay-save').click()
     await expect(toast(page)).toContainText(/Supplier payment .+ recorded/)
     await closeAll(page)
