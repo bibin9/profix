@@ -1,0 +1,171 @@
+import type { Tx } from './db.js'
+import type { Principal } from './access.js'
+import { nodes, pathOf, subtree } from './catalogue.js'
+
+/* Universal item search (BRD v1.2, BR-22 to BR-25 and BR-64), on the server so it copes with any number of items.
+   Every word typed must appear somewhere in the item's search text (migration 094), in any order and any case.
+   Exact code and barcode matches come first. Only final, active items that the transaction may take are found:
+   never a product family (its variants are), never a switched-off item, and on a stock-only document never a
+   service or non-stock item. Filters (brand, category, attributes) are worked out from what matched. */
+
+export type SearchCtx = 'sell' | 'buy' | 'stock'
+export interface SearchIn {
+  q?: string; ctx: SearchCtx
+  brands?: string[]; cat?: string | null
+  /** attribute name → the values chosen (any of them) */
+  attrs?: Record<string, string[]>
+  /** the document's store: stock shown is what that store has, else every store the user works in */
+  wh?: string | null
+  limit: number; offset: number
+}
+export interface FacetValue { value: string; label?: string; count: number }
+export interface Facet { key: string; label: string; values: FacetValue[] }
+
+/** Lower case, single spaces, at most 8 words. */
+export const words = (q: string | undefined) => (q ?? '').toLowerCase().normalize('NFKC').split(/\s+/).filter(Boolean).slice(0, 8)
+const likeSafe = (s: string) => s.replace(/[\\%_]/g, m => '\\' + m)
+const compact = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '')
+
+/** The attributes an item is filtered by: its own attribute values, and its colour and size where it has no such attribute. */
+const ATTRS = `(jsonb_strip_nulls(jsonb_build_object('Colour', NULLIF(i.color, ''), 'Size', NULLIF(i.size, ''))) || COALESCE(i.spec, '{}'::jsonb))`
+
+class Sql {
+  params: unknown[] = []
+  p(v: unknown) { this.params.push(v); return `$${this.params.length}` }
+}
+
+/** The conditions every search applies, with every filter but `except` (a filter's own list leaves itself out). */
+function where(s: Sql, companyId: string, inp: SearchIn, catIds: string[] | null, except?: string) {
+  const out: string[] = [`i.company_id = ${s.p(companyId)}`, 'i.active', 'NOT i.has_variants']
+  if (inp.ctx === 'stock') out.push(`i.kind = 'stock'`)
+  for (const w of words(inp.q)) {
+    const c = compact(w)
+    const one = `i.search_doc LIKE ${s.p('%' + likeSafe(w) + '%')}`
+    out.push(c && c !== w ? `(${one} OR i.search_doc LIKE ${s.p('%' + likeSafe(c) + '%')})` : one)
+  }
+  if (inp.brands?.length && except !== 'brand') out.push(`lower(i.brand) = ANY(${s.p(inp.brands.map(b => b.toLowerCase()))}::text[])`)
+  if (catIds && except !== 'cat') out.push(`i.cat_id = ANY(${s.p(catIds)}::text[])`)
+  for (const [k, vs] of Object.entries(inp.attrs ?? {}))
+    if (vs.length && except !== `a:${k}`) out.push(`lower(${ATTRS} ->> ${s.p(k)}::text) = ANY(${s.p(vs.map(v => v.toLowerCase()))}::text[])`)
+  return out.join(' AND ')
+}
+
+export async function searchItems(tx: Tx, p: Principal, inp: SearchIn) {
+  const all = await nodes(tx, p.companyId)
+  const catIds = inp.cat ? subtree(all, inp.cat) : null
+  const branches = p.branches === 'all' ? null : p.branches
+  const full = words(inp.q).join(' ')
+
+  // results, best first
+  const s = new Sql()
+  const cond = where(s, p.companyId, inp, catIds)
+  const q = s.p(full)
+  const wh = s.p(inp.wh ?? null), br = s.p(branches)
+  const lim = s.p(inp.limit), off = s.p(inp.offset)
+  const rows = (await tx.query(
+    `SELECT i.sku, i.name, i.brand, i.uom, i.kind, i.cat_id AS "catId", ${ATTRS} AS attrs, i.barcode, i.part_number AS "partNumber", i.old_code AS "oldCode",
+            i.sale_price AS "salePrice", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.variant_of AS "variantOf",
+            COALESCE((SELECT json_agg(json_build_object('uom', u.uom, 'factor', u.factor, 'price', u.price) ORDER BY u.factor)
+                        FROM item_unit u WHERE u.company_id = i.company_id AND u.sku = i.sku), '[]') AS units,
+            CASE WHEN i.kind <> 'stock' THEN NULL ELSE
+              (SELECT COALESCE(sum(b.on_hand - b.reserved), 0) FROM stock_balance b JOIN warehouse x ON x.company_id = b.company_id AND x.id = b.wh
+                WHERE b.company_id = i.company_id AND b.sku = i.sku AND (${wh}::text IS NULL OR b.wh = ${wh}) AND (${br}::text[] IS NULL OR x.branch_id = ANY(${br})))
+            END AS available,
+            (SELECT b.uom FROM item_barcode b WHERE b.company_id = i.company_id AND b.sku = i.sku AND lower(b.barcode) = ${q} LIMIT 1) AS "scannedUom",
+            CASE WHEN ${q} = '' THEN 3
+                 WHEN lower(i.sku) = ${q} OR lower(COALESCE(i.barcode, '')) = ${q} OR lower(i.part_number) = ${q} OR lower(COALESCE(i.old_code, '')) = ${q}
+                   OR EXISTS (SELECT 1 FROM item_barcode b WHERE b.company_id = i.company_id AND b.sku = i.sku AND lower(b.barcode) = ${q}) THEN 0
+                 WHEN lower(i.sku) LIKE ${q} || '%' OR lower(i.name) LIKE ${q} || '%' THEN 1
+                 WHEN lower(i.name) LIKE '%' || ${q} || '%' THEN 2
+                 ELSE 3 END AS rank,
+            count(*) OVER () AS total
+       FROM item i WHERE ${cond}
+      ORDER BY rank, lower(i.name), i.sku LIMIT ${lim} OFFSET ${off}`, s.params)).rows
+
+  const total = Number(rows[0]?.total ?? 0) || (inp.offset > 0 ? await countOnly(tx, p.companyId, inp, catIds) : 0)
+  const items = rows.map(({ total: _t, rank, catId, available, units, ...r }) => ({
+    ...r, catId, catPath: catId ? pathOf(all, catId) : '', exact: rank === 0,
+    available: available == null ? null : Number(available),
+    salePrice: Number(r.salePrice),
+    units: (units as { uom: string; factor: string | number; price: string | number | null }[]).map(u => ({ uom: u.uom, factor: Number(u.factor), price: u.price == null ? null : Number(u.price) })),
+  }))
+
+  // filters, each counted over what matches the words and every other filter
+  const facets: Facet[] = []
+  const brandQ = new Sql(); const bw = where(brandQ, p.companyId, inp, catIds, 'brand')
+  const brands = (await tx.query<{ v: string; n: number }>(`SELECT min(i.brand) AS v, count(*)::int AS n FROM item i WHERE ${bw} AND i.brand <> '' GROUP BY lower(i.brand) ORDER BY n DESC, v LIMIT 40`, brandQ.params)).rows
+  if (brands.length > 1 || inp.brands?.length) facets.push({ key: 'brand', label: 'Brand', values: brands.map(b => ({ value: b.v, count: b.n })) })
+
+  const catQ = new Sql(); const cw = where(catQ, p.companyId, inp, catIds, 'cat')
+  const cats = (await tx.query<{ v: string; n: number }>(`SELECT i.cat_id AS v, count(*)::int AS n FROM item i WHERE ${cw} AND i.cat_id IS NOT NULL GROUP BY i.cat_id ORDER BY n DESC LIMIT 40`, catQ.params)).rows
+  if (cats.length > 1 || inp.cat) {
+    const vals = cats.map(c => ({ value: c.v, label: pathOf(all, c.v), count: c.n }))
+    if (inp.cat && !vals.some(v => v.value === inp.cat)) vals.unshift({ value: inp.cat, label: pathOf(all, inp.cat), count: 0 })
+    facets.push({ key: 'cat', label: 'Category', values: vals })
+  }
+
+  // attributes: one count for the attributes not filtered on, and one per attribute that is (leaving its own filter out)
+  const hidden = new Set((await tx.query<{ name: string }>(
+    `SELECT lower(name) AS name FROM item_cat_attr WHERE company_id = $1 GROUP BY lower(name) HAVING bool_and(NOT filterable)`, [p.companyId])).rows.map(r => r.name))
+  const attrRows = async (except?: string) => {
+    const a = new Sql(); const aw = where(a, p.companyId, inp, catIds, except)
+    return (await tx.query<{ k: string; v: string; n: number }>(
+      `SELECT e.k, min(e.v) AS v, count(*)::int AS n FROM item i, jsonb_each_text(${ATTRS}) AS e(k, v)
+        WHERE ${aw} AND e.v <> '' GROUP BY e.k, lower(e.v) ORDER BY e.k, n DESC LIMIT 400`, a.params)).rows
+  }
+  const chosen = Object.entries(inp.attrs ?? {}).filter(([, v]) => v.length).map(([k]) => k)
+  const byKey = new Map<string, FacetValue[]>()
+  for (const r of await attrRows()) if (!chosen.includes(r.k)) byKey.set(r.k, [...(byKey.get(r.k) ?? []), { value: r.v, count: r.n }])
+  for (const k of chosen) byKey.set(k, (await attrRows(`a:${k}`)).filter(r => r.k === k).map(r => ({ value: r.v, count: r.n })))
+  const attrFacets = [...byKey.entries()]
+    .filter(([k, vs]) => !hidden.has(k.toLowerCase()) && (vs.length > 1 || chosen.includes(k)))
+    .map(([k, vs]) => ({ key: `a:${k}`, label: k, values: vs.slice(0, 30) }))
+    .sort((a, b) => b.values.reduce((t, v) => t + v.count, 0) - a.values.reduce((t, v) => t + v.count, 0))
+    .slice(0, 12)
+  facets.push(...attrFacets)
+
+  return { total, items, facets }
+}
+
+async function countOnly(tx: Tx, companyId: string, inp: SearchIn, catIds: string[] | null) {
+  const s = new Sql(); const w = where(s, companyId, inp, catIds)
+  return (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM item i WHERE ${w}`, s.params)).rows[0]?.n ?? 0
+}
+
+/** Rows pasted from a spreadsheet (code, quantity, unit): each matched to one item, or said why not. */
+export interface PasteRow { code: string; qty?: number; uom?: string }
+export type MatchStatus = 'matched' | 'notFound' | 'notAllowed' | 'several' | 'badUnit'
+export async function matchRows(tx: Tx, p: Principal, ctx: SearchCtx, rows: PasteRow[]) {
+  const out: { row: number; code: string; qty: number; uom: string | null; status: MatchStatus; sku?: string; name?: string; reason?: string; candidates?: { sku: string; name: string }[] }[] = []
+  for (const [n, r] of rows.entries()) {
+    const code = r.code.trim(), qty = r.qty && r.qty > 0 ? r.qty : 1
+    const base = { row: n + 1, code, qty, uom: r.uom?.trim().toUpperCase() || null }
+    if (!code) { out.push({ ...base, status: 'notFound', reason: 'No code or name on this row' }); continue }
+    // a code first: item code, any barcode (a pack barcode gives that pack), SKU / Part Number, old code, then the exact name
+    const hit = (await tx.query<{ sku: string; name: string; active: boolean; has_variants: boolean; kind: string; uom: string | null }>(
+      `SELECT * FROM (
+         SELECT i.sku, i.name, i.active, i.has_variants, i.kind, NULL::text AS uom, 1 AS r FROM item i WHERE i.company_id = $1 AND lower(i.sku) = lower($2)
+         UNION ALL SELECT i.sku, i.name, i.active, i.has_variants, i.kind, b.uom, 2 FROM item_barcode b JOIN item i ON i.company_id = b.company_id AND i.sku = b.sku WHERE b.company_id = $1 AND b.barcode = $2
+         UNION ALL SELECT i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 3 FROM item i WHERE i.company_id = $1 AND i.part_number <> '' AND lower(i.part_number) = lower($2)
+         UNION ALL SELECT i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 4 FROM item i WHERE i.company_id = $1 AND lower(i.old_code) = lower($2)
+         UNION ALL SELECT i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 5 FROM item i WHERE i.company_id = $1 AND lower(i.name) = lower($2)
+       ) x ORDER BY r, sku LIMIT 3`, [p.companyId, code])).rows
+    let pick = hit[0]
+    if (!pick) {
+      // no code matched: search the words; one result is taken, several are offered
+      const res = await searchItems(tx, p, { q: code, ctx, limit: 5, offset: 0 })
+      if (res.items.length === 1) pick = { sku: res.items[0]!.sku, name: res.items[0]!.name, active: true, has_variants: false, kind: res.items[0]!.kind, uom: null }
+      else if (res.items.length > 1) { out.push({ ...base, status: 'several', reason: `${res.total} items match`, candidates: res.items.map(i => ({ sku: i.sku, name: i.name })) }); continue }
+      else { out.push({ ...base, status: 'notFound', reason: 'No item has this code or these words' }); continue }
+    }
+    const why = !pick.active ? 'This item is switched off' : pick.has_variants ? 'This is a product family: pick one of its variants' : ctx === 'stock' && pick.kind !== 'stock' ? 'A service or non-stock item cannot be moved between stores' : ''
+    if (why) { out.push({ ...base, sku: pick.sku, name: pick.name, status: 'notAllowed', reason: why }); continue }
+    const uom = base.uom ?? pick.uom
+    if (uom) {
+      const ok = (await tx.query(`SELECT 1 FROM item WHERE company_id = $1 AND sku = $2 AND uom = $3 UNION ALL SELECT 1 FROM item_unit WHERE company_id = $1 AND sku = $2 AND uom = $3`, [p.companyId, pick.sku, uom])).rowCount
+      if (!ok) { out.push({ ...base, sku: pick.sku, name: pick.name, status: 'badUnit', reason: `${pick.sku} is not kept in ${uom}` }); continue }
+    }
+    out.push({ ...base, uom, sku: pick.sku, name: pick.name, status: 'matched' })
+  }
+  return out
+}
