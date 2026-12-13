@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
 import { setup, login } from './helpers.js'
+import { today } from '../src/stock.js'
 
 /*
  * BRD v1.2 stream B (procurement): BR-38 units on purchase lines, BR-42 line and document discounts (D9: line discount
@@ -31,7 +32,8 @@ const bal = async (code: string) => {
   return r ? Math.round((Number(r.debit) - Number(r.credit)) * 100) / 100 : 0
 }
 const r2 = (n: number) => Math.round(n * 100) / 100
-const day = (offset: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10) }
+// days from the business day in Dubai, as the server dates documents (UTC is still the day before from 20:00 to midnight)
+const day = (offset: number) => { const d = new Date(`${today()}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10) }
 const TODAY = day(0)
 
 let po1: Row

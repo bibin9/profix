@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import { setup, login } from './helpers.js'
+import { today } from '../src/stock.js'
 
 /* Category and brand reports (BRD v1.2, BR-30 and BR-31): filters by category (with its subcategories), brand, family,
    attribute, branch and warehouse; sales, profit, stock, variant valuation, family summary, fast and slow movers and
@@ -21,7 +22,7 @@ const ok = async (r: Promise<R>) => { const x = await r; assert.equal(x.statusCo
 const get = (url: string, cookie: string) => ok(req('GET', url, cookie))
 const N = (v: unknown) => Number(v ?? 0)
 const sum = (xs: any[], k: string) => Math.round(xs.reduce((t, x) => t + N(x[k]), 0) * 100) / 100
-const T = new Date().toISOString().slice(0, 10)
+const T = today() // the business day in Dubai, as the server dates documents (UTC differs from 20:00 to midnight)
 const Y = T.slice(0, 4) + '-01-01'
 
 let STAT = '', PEN = '', BALL = '', PAPER = '', UNIT2 = '', INV1 = ''
