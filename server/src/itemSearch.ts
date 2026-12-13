@@ -137,19 +137,28 @@ export interface PasteRow { code: string; qty?: number; uom?: string }
 export type MatchStatus = 'matched' | 'notFound' | 'notAllowed' | 'several' | 'badUnit'
 export async function matchRows(tx: Tx, p: Principal, ctx: SearchCtx, rows: PasteRow[]) {
   const out: { row: number; code: string; qty: number; uom: string | null; status: MatchStatus; sku?: string; name?: string; reason?: string; candidates?: { sku: string; name: string }[] }[] = []
+  // every row's code looked up in one query (stream J: one query per row read all 50,000 items each time under the
+  // company's row security, about 6 s for 200 rows); the order of preference is kept per row in `r`
+  const found = new Map<number, { sku: string; name: string; active: boolean; has_variants: boolean; kind: string; uom: string | null }[]>()
+  const codes = rows.map(r => r.code.trim())
+  if (codes.some(Boolean)) {
+    const all = (await tx.query<{ n: number; sku: string; name: string; active: boolean; has_variants: boolean; kind: string; uom: string | null; r: number }>(
+      `WITH c AS (SELECT u.code, lower(u.code) AS lc, u.n::int AS n FROM unnest($2::text[]) WITH ORDINALITY u(code, n) WHERE u.code <> '')
+       SELECT * FROM (
+         SELECT c.n, i.sku, i.name, i.active, i.has_variants, i.kind, NULL::text AS uom, 1 AS r FROM c JOIN item i ON i.company_id = $1 AND lower(i.sku) = c.lc
+         UNION ALL SELECT c.n, i.sku, i.name, i.active, i.has_variants, i.kind, b.uom, 2 FROM c JOIN item_barcode b ON b.company_id = $1 AND b.barcode = c.code JOIN item i ON i.company_id = b.company_id AND i.sku = b.sku
+         UNION ALL SELECT c.n, i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 3 FROM c JOIN item i ON i.company_id = $1 AND i.part_number <> '' AND lower(i.part_number) = c.lc
+         UNION ALL SELECT c.n, i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 4 FROM c JOIN item i ON i.company_id = $1 AND lower(i.old_code) = c.lc
+         UNION ALL SELECT c.n, i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 5 FROM c JOIN item i ON i.company_id = $1 AND lower(i.name) = c.lc
+       ) x ORDER BY n, r, sku`, [p.companyId, codes])).rows
+    for (const h of all) { const l = found.get(h.n) ?? []; if (l.length < 3) { const { n: _n, r: _r, ...rest } = h; l.push(rest) } found.set(h.n, l) }
+  }
   for (const [n, r] of rows.entries()) {
     const code = r.code.trim(), qty = r.qty && r.qty > 0 ? r.qty : 1
     const base = { row: n + 1, code, qty, uom: r.uom?.trim().toUpperCase() || null }
     if (!code) { out.push({ ...base, status: 'notFound', reason: 'No code or name on this row' }); continue }
     // a code first: item code, any barcode (a pack barcode gives that pack), SKU / Part Number, old code, then the exact name
-    const hit = (await tx.query<{ sku: string; name: string; active: boolean; has_variants: boolean; kind: string; uom: string | null }>(
-      `SELECT * FROM (
-         SELECT i.sku, i.name, i.active, i.has_variants, i.kind, NULL::text AS uom, 1 AS r FROM item i WHERE i.company_id = $1 AND lower(i.sku) = lower($2)
-         UNION ALL SELECT i.sku, i.name, i.active, i.has_variants, i.kind, b.uom, 2 FROM item_barcode b JOIN item i ON i.company_id = b.company_id AND i.sku = b.sku WHERE b.company_id = $1 AND b.barcode = $2
-         UNION ALL SELECT i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 3 FROM item i WHERE i.company_id = $1 AND i.part_number <> '' AND lower(i.part_number) = lower($2)
-         UNION ALL SELECT i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 4 FROM item i WHERE i.company_id = $1 AND lower(i.old_code) = lower($2)
-         UNION ALL SELECT i.sku, i.name, i.active, i.has_variants, i.kind, NULL, 5 FROM item i WHERE i.company_id = $1 AND lower(i.name) = lower($2)
-       ) x ORDER BY r, sku LIMIT 3`, [p.companyId, code])).rows
+    const hit = found.get(n + 1) ?? []
     let pick = hit[0]
     if (!pick) {
       // no code matched: search the words; one result is taken, several are offered

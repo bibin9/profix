@@ -12,11 +12,13 @@ import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
 const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
 import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
-import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText } from 'lucide-react'
+import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText, Search } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
 import { t, tCount, tf, tStatus } from '../lib/i18n'
+import { Pager } from '../components/Pager'
+import { LAZY_FROM } from '../lib/lazyList'
 import { updateItem } from '../lib/engine'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
@@ -213,20 +215,32 @@ function StockByLocation() {
   const stocked = new Set(idx.sorted.map(m => key(m.sku, m.wh)))
   const [packs, setPacks] = useState(false)
   const q = (i: Item, n: number) => (packs && i.uoms?.length ? compound(i, n) : fmtQty(n))
+  // stream J (BR-35, BR-69): a catalogue of thousands (50,000 items took 12 s to draw here) shows a page at a time, with a
+  // box to find items by code or name; up to LAZY_FROM items show all at once, as before
+  const [find, setFind] = useState('')
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(100)
+  const long = idx.data.items.length >= LAZY_FROM
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = long && words.length ? idx.data.items.filter(i => { const h = `${i.sku} ${i.name}`.toLowerCase(); return words.every(w => h.includes(w)) }) : idx.data.items
+  const pages = long && size ? Math.max(1, Math.ceil(found.length / size)) : 1
+  const at = Math.min(page, pages - 1)
+  const shownItems = long && size ? found.slice(at * size, at * size + size) : found
   return (
     <div>
       <PageHeader title="Stock by Location" subtitle={<ScopeBadge />} info={t('Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Cells with a warning sign are below reorder level.')}
         actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> Show in cartons and boxes</label>} />
       {!whs.length ? <EmptyState title="No warehouses in this branch">Add one under Branches.</EmptyState> : (
-        <div className="card table-card stock-matrix"><div className="table-wrap" tabIndex={0} role="region" aria-label="Stock by location"><table className="dt matrix">
+        <div className="card table-card stock-matrix">{long && <div className="dt-tools"><label className="list-search"><Search size={15} aria-hidden /><input value={find} onChange={e => { setFind(e.target.value); setPage(0) }} placeholder={t('Filter this list…')} aria-label="Filter Stock by location" data-testid="stock-find" /></label></div>}
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Stock by location"><table className="dt matrix">
           <thead><tr><th>SKU</th><th>Item</th>{whs.map(w => <th key={w.id} className="num">{w.name.replace(' Warehouse', '')}</th>)}<th className="num">Total</th></tr></thead>
-          <tbody>{idx.data.items.map(i => {
+          <tbody>{shownItems.map(i => {
             const vals = whs.map(w => ({ w, q: idx.balance.get(key(i.sku, w.id)) ?? 0, a: (idx.balance.get(key(i.sku, w.id)) ?? 0) - (idx.reserved.get(key(i.sku, w.id)) ?? 0) }))
             return <tr key={i.sku} className="clickable" onClick={() => openDrawer({ kind: 'item', sku: i.sku })}><td className="sbl-sku"><b>{i.sku}</b></td><td className="sbl-name">{i.name}</td>
               {vals.map(v => <td key={v.w.id} className={cx('num sbl-wh', !stocked.has(key(i.sku, v.w.id)) && 'sbl-none', stocked.has(key(i.sku, v.w.id)) && v.a < i.reorderLevel && 'cell-low')} data-wh={v.w.name.replace(' Warehouse', '')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && v.q !== v.a ? `On hand ${fmtQty(v.q)}, reserved ${fmtQty(v.q - v.a)}, available ${fmtQty(v.a)}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{q(i, v.q)} on hand</div>}</> : <span className="muted">—</span>}</td>)}
               {(() => { const onHand = vals.reduce((s, v) => s + v.q, 0), avail = vals.reduce((s, v) => s + v.a, 0)
                 return <td className="num sbl-total" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{q(i, onHand)} on hand</div>}</td> })()}</tr>
-          })}</tbody></table></div></div>
+          })}</tbody></table></div>{long && <Pager total={found.length} size={size} page={at} setSize={n => { setSize(n); setPage(0) }} setPage={setPage} label="Stock by location" />}</div>
       )}
     </div>
   )

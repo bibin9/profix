@@ -12,6 +12,7 @@ import { industryDefaults } from './industry'
 import { buildBooks, currentTenantId, ls, pack, ss, syncTenantFromData, tenantById, tk, unpack, type BookMakers } from './tenants'
 import { addDays, today, uid } from './util'
 import { keepForRoute, routeKey } from './drawerRoute'
+import { hasUnsaved, LEAVE_STOPPED } from './unsavedDrafts'
 import { MASTERS, MASTER_GROUPS } from './masters'
 import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGroupLabel } from './transactions'
@@ -264,15 +265,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const drawerOn = useRef(new WeakMap<DrawerSpec, string>())
   const landingRef = useRef(prefs.landing)
   useEffect(() => { landingRef.current = prefs.landing }, [prefs.landing])
+  const drawersNow = useRef(drawers)
+  useEffect(() => { drawersNow.current = drawers }, [drawers])
   useEffect(() => {
-    const on = () => {
+    const on = (e: HashChangeEvent) => {
       const r = parseHash(prefs.landing), k = routeKey(r)
+      // a panel with unsaved typing would close: stay on its screen and ask first (stream J draft protection)
+      if (hasUnsaved() && keepForRoute(drawersNow.current, d => drawerOn.current.get(d), k) !== drawersNow.current) {
+        history.pushState(history.state, '', new URL(e.oldURL).hash || '#/')
+        window.dispatchEvent(new Event(LEAVE_STOPPED))
+        return
+      }
       setRoute(r)
       setDrawers(ds => keepForRoute(ds, d => drawerOn.current.get(d), k))
     }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [prefs.landing])
+  // a reload or closing the tab with unsaved typing: the browser asks "Leave site?" first
+  useEffect(() => {
+    const h = (e: BeforeUnloadEvent) => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [])
   useEffect(() => {
     // keep several open tabs in step so a stale tab cannot post the same document twice
     const on = (e: StorageEvent) => {

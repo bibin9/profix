@@ -9,6 +9,7 @@ import { DrawerReset } from './drawerReset'
 import { FieldHelp } from './FieldHelp'
 import { fieldHelp, helpKey } from '../lib/help/fields'
 import { footFold, footKeep } from '../lib/footFold'
+import { holdUnsaved, LEAVE_STOPPED } from '../lib/unsavedDrafts'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
 import { LIST_SOURCE, openListAsReport } from '../reports/builder'
@@ -147,6 +148,13 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const closeDrawer = useCallback(() => { if (unsaved) setAsk('top'); else closeTop() }, [unsaved, closeTop])
   const closeAllDrawers = useCallback(() => { if (unsaved) setAsk('all'); else closeAll() }, [unsaved, closeAll])
   const discard = () => { const a = ask; setAsk(null); setTyped(0); if (a === 'all') closeAll(); else closeTop() }
+  // stream J: while unsaved, Back, the address bar and a reload ask first (lib/unsavedDrafts)
+  useEffect(() => unsaved ? holdUnsaved() : undefined, [unsaved])
+  useEffect(() => {
+    if (!top0) return
+    const h = () => setAsk('all')
+    window.addEventListener(LEAVE_STOPPED, h); return () => window.removeEventListener(LEAVE_STOPPED, h)
+  }, [top0])
   const top = useContext(DrawerTop)
   const fullCtx = useContext(DrawerFull)
   full = full || fullCtx

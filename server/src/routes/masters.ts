@@ -431,6 +431,41 @@ export async function masterRoutes(app: FastifyInstance) {
     return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => x) }
   })
 
+  /** The whole item list for the screens, in sku order, a page at a time by the last sku read (stream J, BR-35 and BR-69).
+   *  With changedSince, only the items changed since then (migration 116), so the screens re-read what changed after a
+   *  save instead of the whole catalogue. total is the company's number of items, so the screens can tell when their copy
+   *  is complete. Empty values (blank text, no value, false, {} and []) are left out of each row to keep 50,000 items
+   *  small; the screens read a missing value as empty. */
+  app.get('/items/bulk', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'view')
+    const q = z.object({ after: z.string().max(200).default(''), limit: z.coerce.number().int().min(1).max(5000).default(2000),
+      changedSince: z.string().datetime({ offset: true }).optional(), bounds: z.enum(['1']).optional() }).parse(req.query)
+    return withCompany(db, p.companyId, async tx => {
+      const head = (await tx.query<{ total: string; asOf: Date }>('SELECT (SELECT count(*) FROM item WHERE company_id=$1) AS total, now() AS "asOf"', [p.companyId])).rows[0]!
+      // bounds: the last sku of every full page from here on, so the screens can ask for the other pages all at once
+      const bounds = q.bounds ? (await tx.query<{ sku: string }>(
+        `SELECT sku FROM (SELECT sku, row_number() OVER (ORDER BY sku) AS n FROM item WHERE company_id=$1 AND sku > $2) x WHERE n % $3 = 0 ORDER BY sku`,
+        [p.companyId, q.after, q.limit])).rows.map(x => x.sku) : undefined
+      const r = await tx.query(
+        `SELECT ${ITEM_COLS}, COALESCE((SELECT json_agg(json_build_object('uom', u.uom, 'factor', u.factor, 'barcode', u.barcode, 'price', u.price) ORDER BY u.factor)
+                  FROM item_unit u WHERE u.company_id=i.company_id AND u.sku=i.sku), '[]') AS units FROM item i
+          WHERE i.company_id=$1 AND i.sku > $2 AND ($3::timestamptz IS NULL OR i.changed_at >= $3)
+          ORDER BY i.sku LIMIT $4`, [p.companyId, q.after, q.changedSince ?? null, q.limit])
+      const KEEP = new Set(['sku', 'name', 'uom', 'category', 'group', 'kind', 'stdCost', 'salePrice', 'minPrice', 'reorderLevel', 'active'])
+      const rows = r.rows.map((x: Record<string, unknown>) => {
+        const o: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(x)) {
+          if (!KEEP.has(k) && (v == null || v === '' || v === false || (Array.isArray(v) && !v.length) || (typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date) && !Object.keys(v).length))) continue
+          o[k] = v
+        }
+        return o
+      })
+      const last = r.rows.length === q.limit ? (r.rows[r.rows.length - 1] as { sku: string }).sku : null
+      return { total: Number(head.total), asOf: head.asOf, rows, next: last, ...(bounds ? { bounds } : {}) }
+    })
+  })
+
   app.get('/items/:sku', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')

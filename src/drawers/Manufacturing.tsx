@@ -1,4 +1,5 @@
 import { t as tx } from '../lib/i18n'
+import { ItemOptions } from '../components/LazyOptions'
 import { useState } from 'react'
 import { ProfileLink } from '../components/ProfileLink'
 import { MasterSelect } from '../components/MasterSelect'
@@ -46,7 +47,7 @@ export function BOMNew() {
     <Drawer wide title="New bill of materials" subtitle="What goes into an item you make, and the work it takes."
       footer={<Actions><Btn perm={['manufacturing', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="bom-save">Save BOM</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Item made"><MasterSelect kind="item" value={sku} onChange={v => setSku(v)} testid="bom-sku">{items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</MasterSelect></Field>
+        <Field label="Item made"><MasterSelect kind="item" value={sku} onChange={v => setSku(v)} testid="bom-sku"><ItemOptions items={items} value={sku} /></MasterSelect></Field>
         <Field label="Quantity this makes"><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} /></Field>
       </div>
       <Section title="Components">

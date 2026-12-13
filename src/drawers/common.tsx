@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
+import { LazyOptions } from '../components/LazyOptions'
 import { ScanLine, Trash2, Plus, MoreHorizontal, ListPlus, ListChecks } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
-import { t as tr, tf as tfsel, tAccount, tMemo } from '../lib/i18n'
+import { getLang, t as tr, tf as tfsel, tAccount, tMemo } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { journalFor, postingsOf } from '../lib/accounting'
 import { footRoom } from '../lib/docFacts'
@@ -36,6 +37,15 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 }
 
 const MIX = '__mix__'
+/** The Add item list of a document's lines (stream J, BR-50 and BR-69): every item, with what the chosen store has.
+ *  Drawn again only when the items, that stock or the language change, so typing in a 200-line document stays quick. */
+const AddItemSelect = memo(function AddItemSelect({ choices, avail, onPick }: { items: Item[]; choices: Item[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string) => void } }) {
+  return (
+    <MasterSelect kind="item" value="" aria-label={tr('Add item')} onChange={v => onPick.current(v)} testid="line-add-item">
+      <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}` } })} />
+    </MasterSelect>
+  )
+}, (a, b) => a.items === b.items && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick)
 /** Line entry with barcode/SKU scanning. Keyboard-style scanners type the code and press Enter. A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt, pick, pickRefused, rateTools }: {
@@ -118,15 +128,20 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
     onChange(kept)
     toast('ok', tfsel(removed.length === 1 ? '{n} line removed. Totals updated.' : '{n} lines removed. Totals updated.', { n: removed.length }))
   }
+  // Stream J (BR-50, BR-69): the Add item list holds every item (50,000 in the large-data test). It is built again only when
+  // the items, their stock in the chosen store or the language change (AddItemSelect below), not on every key typed in a line.
+  const choices = pick ? idx.data.items.filter(pick) : idx.data.items
+  const avail = stockAt ? choices.map(i => (i.kind ? undefined : stockAt(i.sku))) : undefined
+  const scanBox = useRef<HTMLInputElement>(null)
+  const onAddPick = useRef((v: string) => { const it = idx.items.get(v); if (it) add(it) })
+  useLayoutEffect(() => { onAddPick.current = (v: string) => { const it = idx.items.get(v); if (it) add(it) } })
   return (
     <div className="lines">
       <div className="scan-row">
         <label className="scan"><ScanLine size={16} aria-hidden />
-          <input value={code} onChange={e => setCode(e.target.value)} placeholder={tr('Scan or type barcode / SKU, then Enter')} aria-label={tr('Scan or type barcode or SKU')}
+          <input ref={scanBox} value={code} onChange={e => setCode(e.target.value)} placeholder={tr('Scan or type barcode / SKU, then Enter')} aria-label={tr('Scan or type barcode or SKU')}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } else if (e.key === 'F2') { e.preventDefault(); setFinding(true) } }} data-testid="scan-input" /></label>
-        <MasterSelect kind="item" value="" aria-label={tr('Add item')} onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
-          <option value="">{tr('Add item…')}</option>{(pick ? idx.data.items.filter(pick) : idx.data.items).map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}</option> })}
-        </MasterSelect>
+        <AddItemSelect items={idx.data.items} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} />
         {lines.length > 1 && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) setTicked(new Set()); setSelMode(m => !m) }} title={tr('Tick several lines to remove them together')} data-testid="lines-select">{selMode ? 'Done selecting' : 'Select lines'}</Btn>}
         <Btn className="ip-open" icon={<ListPlus size={16} />} onClick={() => setFinding(true)} title={tr('Search, filter and pick many items at once (F2 in the scan box)')} data-testid="line-find-items">Find items</Btn>
       </div>
@@ -148,7 +163,17 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
         <p>{tr('These lines come off this draft. The quantities, discounts and totals are worked out again. Nothing is saved until you save the document.')}</p>
         <ul className="small" data-testid="lines-remove-list">{lines.filter(l => ticked.has(l.sku)).map(l => <li key={l.sku}><b>{l.sku}</b> {idx.items.get(l.sku)?.name} · {fmtQty(l.qty)} {idx.items.get(l.sku)?.uom}</li>)}</ul>
       </Modal>}
-      <table className="dt line-table line-cards">
+      {/* BR-50 (stream J): Enter in a line's box goes to the same box on the next line (Shift+Enter: the line above); on the
+          last line it goes back to the scan box for the next item. Tab still moves along the line. */}
+      <table className="dt line-table line-cards" onKeyDown={e => {
+        if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || !(e.target instanceof HTMLInputElement)) return
+        const td = e.target.closest('td'), row = e.target.closest('tr')
+        if (!td || !row) return
+        e.preventDefault()
+        const col = Array.from(row.children).indexOf(td)
+        const to = (e.shiftKey ? row.previousElementSibling : row.nextElementSibling)?.children[col]?.querySelector('input')
+        if (to) { to.focus(); to.select() } else if (!e.shiftKey) scanBox.current?.focus()
+      }}>
         <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
           {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : 5) + (multi ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}

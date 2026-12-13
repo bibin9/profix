@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ItemOptions } from '../components/LazyOptions'
 import { Calculator, Layers, Plus, Scale, FileStack, Boxes } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { paperSampleOnServer } from '../lib/server'
@@ -40,7 +41,7 @@ export function PaperPage() {
 
       <Section title={<span><Calculator size={16} aria-hidden /> Converter</span>}>
         <div className="form-grid" data-testid="paper-calc">
-          <Field label="Paper"><select value={sku} onChange={e => pick(e.target.value)} data-testid="pc-item"><option value="">Custom size and weight</option>{items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></Field>
+          <Field label="Paper"><select value={sku} onChange={e => pick(e.target.value)} data-testid="pc-item"><option value="">Custom size and weight</option><ItemOptions items={items} value={sku} /></select></Field>
           {!it && <>
             <Field label="GSM"><input type="number" min={20} value={custom.gsm || ''} onChange={setC('gsm')} data-testid="pc-gsm" /></Field>
             <Field label="Standard size"><select value={SHEET_SIZES.find(z => z.w === custom.widthCm && z.l === custom.lengthCm)?.name ?? ''} onChange={e => { const z = SHEET_SIZES.find(x => x.name === e.target.value); if (z) setCustom(c => ({ ...c, widthCm: z.w, lengthCm: z.l })) }}><option value="">Custom</option>{SHEET_SIZES.map(z => <option key={z.name}>{z.name}</option>)}</select></Field>

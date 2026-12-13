@@ -4,6 +4,7 @@
  * branch, split into what is fine and what is below reorder level. Used on the Items page and in the item's panel; loaded
  * with the chart library only when shown. */
 import { useMemo, useState } from 'react'
+import { ItemOptions } from '../../components/LazyOptions'
 import { AlertTriangle } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../../lib/store'
@@ -52,7 +53,7 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
   const tools = <>
     {picker && <select value={chosen} onChange={e => setChosen(e.target.value)} aria-label={tr('Item')} data-testid="stock-chart-item">
       <option value="all">{tr('All items')}</option>
-      {items.map(i => <option key={i.sku} value={i.sku}>{i.sku} · {clip(i.name, 34)}</option>)}
+      <ItemOptions items={items} value={chosen} format={{ clip: 34 }} />
     </select>}
     {!sku && seeValue && <select value={measure} onChange={e => setMeasure(e.target.value as 'value' | 'items')} aria-label={tr('Show')} data-testid="stock-chart-measure">
       <option value="value">{tr('Value at cost')}</option><option value="items">{tr('Number of items')}</option>

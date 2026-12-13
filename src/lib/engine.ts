@@ -568,9 +568,11 @@ export interface LowStockRow { sku: string; wh: string; onHand: number; reserved
 /** Low stock: per warehouse that has stocked the SKU, available (on hand − reserved) below the item's reorder level. */
 export function lowStock(idx: Index, whIds: Set<string>): LowStockRow[] {
   const stocked = new Set<string>()
-  for (const m of idx.sorted) stocked.add(key(m.sku, m.wh))
+  // stream J (BR-69): an item that never moved in any store is passed over at once, not once per store
+  const moved = new Set<string>()
+  for (const m of idx.sorted) { stocked.add(key(m.sku, m.wh)); moved.add(m.sku) }
   const rows: LowStockRow[] = []
-  for (const it of idx.data.items) for (const w of idx.data.warehouses) {
+  for (const it of idx.data.items) if (moved.has(it.sku)) for (const w of idx.data.warehouses) {
     if (w.subcontractor || !whIds.has(w.id) || !stocked.has(key(it.sku, w.id))) continue
     const onHand = idx.balance.get(key(it.sku, w.id)) ?? 0
     const reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0
