@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, forbidden, notFound, conflict, type Principal, type ModuleId } from '../access.js'
+import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
 
 /*
@@ -132,6 +132,8 @@ const POSTED: Record<string, { table: string; label: string; module: ModuleId; u
 }
 
 const statusOf = (row: Record<string, unknown>) => String(row.status ?? '')
+/** Documents whose rows the application role may not delete directly: a draft goes through delete_draft_document (105). */
+const DRAFT_ONLY = new Set(['purchase_order', 'transfer'])
 const DOCS: Record<string, DocSpec> = {
   enquiry: { table: 'enquiry', label: 'Enquiry', module: 'sales', branchSql: `(SELECT branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.wh)`,
     draft: () => null, refs: [{ table: 'quotation', col: 'id', label: 'Quotation', kind: 'quote', where: `id = (SELECT quote_id FROM enquiry WHERE company_id=$1 AND id=$2)` }],
@@ -152,7 +154,9 @@ const DOCS: Record<string, DocSpec> = {
         : made.some(x => x.label === 'Sales invoice') || ['partly_invoiced', 'invoiced'].includes(statusOf(row)) ? 'It has been invoiced. Reverse the invoice with a credit note (sales return) instead.'
           : statusOf(row) === 'closed' ? 'It is closed. Nothing more is delivered or invoiced on it.'
             : 'It is confirmed: stock is held for it. Cancel the order first (nothing invoiced), then delete it.',
-    refs: [{ table: 'sales_invoice', col: 'so_id', label: 'Sales invoice', kind: 'invoice' }, { table: 'delivery_note', col: 'so_id', label: 'Delivery note' }, { table: 'pick_list_line', col: 'so_id', label: 'Pick list' }],
+    refs: [{ table: 'sales_invoice', col: 'so_id', label: 'Sales invoice', kind: 'invoice' }, { table: 'delivery_note', col: 'so_id', label: 'Delivery note' }, { table: 'pick_list_line', col: 'so_id', label: 'Pick list' },
+      // D14: lines of a delivery note or invoice that carries several orders
+      { table: 'delivery_note_line', col: 'so_id', label: 'Delivery note' }, { table: 'sales_invoice_line', col: 'so_id', label: 'Sales invoice', kind: 'invoice' }],
     remove: async (tx, p, row) => {
       await tx.query(`UPDATE deal SET so_id=NULL WHERE company_id=$1 AND so_id=$2`, [p.companyId, row.id])
       await tx.query(`UPDATE sales_order SET status='draft' WHERE company_id=$1 AND id=$2`, [p.companyId, row.id])
@@ -371,7 +375,13 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
     const name = `${d.label} ${row.doc_no}`
     return { ...base, name, allowed, deletable: allowed && !why && !b.length, reason: why ?? (b.length ? 'Documents were made from it.' : null), blockers: b,
       ...(r && typeof r !== 'string' ? { reasonKey: r.text, reasonVars: r.vars } : {}),
-      remove: async () => { await d.remove(tx, p, row); await tx.query(`DELETE FROM ${d.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id]) } }
+      remove: async () => {
+        await d.remove(tx, p, row)
+        // purchase orders and transfers: the application role has no DELETE on them; one owner-rights function deletes a
+        // draft of this company and refuses anything else (migration 105, decision of 13 Dec)
+        if (DRAFT_ONLY.has(d.table)) await tx.query('SELECT delete_draft_document($1, $2)', [d.table, id])
+        else await tx.query(`DELETE FROM ${d.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])
+      } }
   }
   // ---- documents posted to the books: never deleted, the entry that blocks is named
   const ps = POSTED[type]
@@ -400,19 +410,47 @@ export async function recordRoutes(app: FastifyInstance) {
     const { type, id } = req.params as { type: string; id: string }
     return withCompany(db, p.companyId, async tx => { const { remove: _r, ...c } = await checkDelete(tx, p, type, id); void _r; return c })
   })
+  /** The single delete, inside the caller's transaction: checked again, then removed and noted in the audit trail. */
+  const deleteOne = async (tx: Tx, p: Principal, type: string, id: string, ip: string, via?: string) => {
+    const c = await checkDelete(tx, p, type, id)
+    if (!c.allowed) throw forbidden(`Your role cannot delete this ${type.replace(/_/g, ' ')}.`)
+    if (!c.deletable || !c.remove) {
+      const list = c.blockers.slice(0, 5).map(b => `${b.label} ${b.no}`).join(', ')
+      throw conflict(`${c.name} cannot be deleted. ${c.reason ?? ''}${list ? ` Blocked by: ${list}.` : ''}`.trim())
+    }
+    await c.remove()
+    await audit(tx, p, 'delete', type, id, { name: c.name, ...(via ? { via } : {}) }, null, ip)
+    return c.name
+  }
   app.delete('/records/:type/:id', async req => {
     const p = me(req)
     const { type, id } = req.params as { type: string; id: string }
-    return withCompany(db, p.companyId, async tx => {
-      const c = await checkDelete(tx, p, type, id)
-      if (!c.allowed) throw forbidden(`Your role cannot delete this ${type.replace(/_/g, ' ')}.`)
-      if (!c.deletable || !c.remove) {
-        const list = c.blockers.slice(0, 5).map(b => `${b.label} ${b.no}`).join(', ')
-        throw conflict(`${c.name} cannot be deleted. ${c.reason ?? ''}${list ? ` Blocked by: ${list}.` : ''}`.trim())
+    return withCompany(db, p.companyId, async tx => ({ ok: true, deleted: await deleteOne(tx, p, type, id, req.ip) }))
+  })
+  /*
+   * Delete selected (BRD v1.2: BR-65, BR-66). Several records of one type: each is checked and deleted on its own, in its
+   * own transaction, exactly as the single Delete does (role, branch, state, what uses it), so one that is refused never
+   * stops or undoes the others. The answer names every id with its outcome. Not atomic by design: the screen shows the
+   * outcome of each record. An id given twice is done once; an id of another company is not found (row security).
+   */
+  app.post('/records/:type/bulk-delete', async req => {
+    const p = me(req)
+    const { type } = req.params as { type: string }
+    const body = (req.body ?? {}) as { ids?: unknown }
+    if (!Array.isArray(body.ids) || !body.ids.length || body.ids.some(x => typeof x !== 'string' || !x.trim())) throw badRequest('Give the ids of the records to delete.')
+    const ids = [...new Set(body.ids as string[])]
+    if (ids.length > 200) throw badRequest('Delete at most 200 records at a time.')
+    const results: { id: string; ok: boolean; name?: string; error?: string }[] = []
+    for (const id of ids) {
+      try {
+        const name = await withCompany(db, p.companyId, tx => deleteOne(tx, p, type, id, req.ip, 'bulk'))
+        results.push({ id, ok: true, name })
+      } catch (e) {
+        // a refusal says why (state, role, what uses it); anything else is not shown raw
+        if (!(e instanceof HttpError)) req.log.error(e)
+        results.push({ id, ok: false, error: e instanceof HttpError ? e.message : 'It could not be deleted just now. Try again.' })
       }
-      await c.remove()
-      await audit(tx, p, 'delete', type, id, { name: c.name }, null, req.ip)
-      return { ok: true, deleted: c.name }
-    })
+    }
+    return { results, deleted: results.filter(r => r.ok).length, refused: results.filter(r => !r.ok).length }
   })
 }

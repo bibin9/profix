@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
-import { ScanLine, Trash2, Plus, MoreHorizontal, ListPlus } from 'lucide-react'
+import { ScanLine, Trash2, Plus, MoreHorizontal, ListPlus, ListChecks } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
-import { t as tr, tAccount, tMemo } from '../lib/i18n'
+import { t as tr, tf as tfsel, tAccount, tMemo } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { journalFor, postingsOf } from '../lib/accounting'
 import { footRoom } from '../lib/docFacts'
-import { Btn } from '../components/ui'
+import { Btn, Modal } from '../components/ui'
+import { SelCheck } from '../components/Selection'
+import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/selection'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import type { Item } from '../lib/types'
@@ -100,6 +102,22 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
     add(hit.it, hit.uom === hit.it.uom ? undefined : hit.uom); setCode('')
   }
   const setLine = (i: number, patch: Partial<EditLine>) => onChange(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  /* BR-65: tick several lines and remove them in one go, after a confirmation; Undo puts them back while the draft is open.
+   * Only lines on screen can be ticked (a line is one item); a line removed some other way drops out of the ticks. */
+  const [tickedRaw, setTicked] = useState<ReadonlySet<string>>(() => new Set())
+  const skus = lines.map(l => l.sku)
+  const ticked = new Set([...tickedRaw].filter(s => skus.includes(s)))
+  const [asking, setAsking] = useState(false)
+  const [undo, setUndo] = useState<{ removed: { at: number; line: EditLine }[] } | null>(null)
+  // the tick boxes show once Select lines is pressed (with two lines or more), so the lines look as before until then
+  const [selMode, setSelMode] = useState(false)
+  const multi = lines.length > 1 && selMode
+  const removeTicked = () => {
+    const { kept, removed } = removeLines(lines, l => ticked.has(l.sku))
+    setAsking(false); setTicked(new Set()); setUndo({ removed })
+    onChange(kept)
+    toast('ok', tfsel(removed.length === 1 ? '{n} line removed. Totals updated.' : '{n} lines removed. Totals updated.', { n: removed.length }))
+  }
   return (
     <div className="lines">
       <div className="scan-row">
@@ -109,22 +127,39 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
         <MasterSelect kind="item" value="" aria-label={tr('Add item')} onChange={v => { const it = idx.items.get(v); if (it) add(it) }} testid="line-add-item">
           <option value="">{tr('Add item…')}</option>{(pick ? idx.data.items.filter(pick) : idx.data.items).map(i => { const n = i.kind ? undefined : stockAt?.(i.sku); return <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}</option> })}
         </MasterSelect>
+        {lines.length > 1 && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) setTicked(new Set()); setSelMode(m => !m) }} title={tr('Tick several lines to remove them together')} data-testid="lines-select">{selMode ? 'Done selecting' : 'Select lines'}</Btn>}
         <Btn className="ip-open" icon={<ListPlus size={16} />} onClick={() => setFinding(true)} title={tr('Search, filter and pick many items at once (F2 in the scan box)')} data-testid="line-find-items">Find items</Btn>
       </div>
       {finding && <ItemPicker ctx={side} kept={kept.current} onKeep={keep} onClose={() => setFinding(false)} onAdd={addMany} onDoc={onDoc} stockAt={stockAt}
         allow={sku => { const it = idx.items.get(sku); if (!it) return tr('This item is not in your item list yet: reload the page.'); return pick && !pick(it) ? (pickRefused?.(it) ?? `${it.sku} ${tr('cannot be added here.')}`) : null }}
         rateOf={amountLabel ? (sku, u) => { const it = idx.items.get(sku); if (!it) return undefined; const a = amountIn(it, u, defaultAmount?.(it)); return a == null ? undefined : money(a * factorOf(it, u)) } : undefined} />}
+      {multi && ticked.size > 0 && <div className="sel-bar sel-bar-lines" role="region" aria-label={tr('Selected lines')} data-testid="lines-sel-bar">
+        <b data-testid="lines-sel-count">{tfsel(ticked.size === 1 ? '{n} line selected' : '{n} lines selected', { n: ticked.size })}</b>
+        <span className="sel-bar-acts"><Btn size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => setAsking(true)} data-testid="lines-remove-selected">Remove selected</Btn></span>
+        <button type="button" className="link small" onClick={() => setTicked(new Set())} data-testid="lines-sel-clear">{tr('Clear selection')}</button>
+      </div>}
+      {undo && !ticked.size && <div className="sel-bar sel-undo" role="status" data-testid="lines-undo-bar">
+        <span>{tfsel(undo.removed.length === 1 ? '{n} line removed from this draft.' : '{n} lines removed from this draft.', { n: undo.removed.length })}</span>
+        <button type="button" className="link small" onClick={() => { onChange(restoreLines(lines, undo.removed, l => l.sku)); setUndo(null) }} data-testid="lines-undo">{tr('Undo')}</button>
+        <button type="button" className="link small muted" onClick={() => setUndo(null)} aria-label={tr('Close')} data-testid="lines-undo-close">×</button>
+      </div>}
+      {asking && <Modal title={tfsel(ticked.size === 1 ? 'Remove {n} line?' : 'Remove {n} lines?', { n: ticked.size })} onClose={() => setAsking(false)}
+        actions={<><Btn variant="primary" onClick={() => setAsking(false)} data-testid="lines-remove-keep" autoFocus>Keep them</Btn><Btn variant="danger" onClick={removeTicked} data-testid="lines-remove-yes">Remove</Btn></>}>
+        <p>{tr('These lines come off this draft. The quantities, discounts and totals are worked out again. Nothing is saved until you save the document.')}</p>
+        <ul className="small" data-testid="lines-remove-list">{lines.filter(l => ticked.has(l.sku)).map(l => <li key={l.sku}><b>{l.sku}</b> {idx.items.get(l.sku)?.name} · {fmtQty(l.qty)} {idx.items.get(l.sku)?.uom}</li>)}</ul>
+      </Modal>}
       <table className="dt line-table line-cards">
-        <thead><tr><th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
+        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={withDisc ? 7 : 5} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : 5) + (multi ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)
             const whole = !it || unitDef(idx.data, it.uom)?.whole !== false
             const hint = l.mix ? (l.qty ? `= ${l.qty} ${it?.uom}` : '') : f > 1 ? `= ${l.qty} ${it?.uom}` : compoundHint(it, l.qty) ? `= ${compoundHint(it, l.qty)}` : ''
             return (
-              <tr key={l.sku}>
+              <tr key={l.sku} className={ticked.has(l.sku) ? 'row-sel' : undefined}>
+                {multi && <td className="sel-cell"><SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} /></td>}
                 <td className="lc-item" title={it ? `${l.sku} · ${it.name}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
                 <td className="num" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it

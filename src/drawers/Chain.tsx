@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { DocStepper, type Step } from '../components/ui'
 import { salesChain, purchaseChain, transferChain, type ChainStep, type SalesFacts } from '../lib/chain'
-import { deliveriesOf, invoiceBalance, quoteExpired, soToInvoice } from '../lib/engine'
+import { deliveriesOf, invoiceBalance, quoteExpired, soToInvoice, billsOrder } from '../lib/engine'
 import { billBalance, unbilledReceipts } from '../lib/accounting'
 import { poUnitsLeft, uniqueById } from '../lib/docFacts'
 import { invoiceStatus } from '../lib/selling'
@@ -65,7 +65,7 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
   const { inv, so, q, e } = saleOf(d, { enquiryId, quoteId, soId, invoiceId })
   const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
   const dels = so ? so.serverDeliveries ?? deliveriesOf(so) : []
-  const invs = uniqueById(so ? d.invoices.filter(i => i.soId === so.id || i.id === so.invoiceId || dels.some(x => x.invoiceId === i.id)) : inv ? [inv] : [])
+  const invs = uniqueById(so ? d.invoices.filter(i => billsOrder(i, so.id) || i.id === so.invoiceId || dels.some(x => x.invoiceId === i.id)) : inv ? [inv] : [])
   const flow = server ? so?.serverFlow : undefined
   const quoteStatus = q ? (quoteExpired(q) ? 'Expired' : q.status) : ''
   const orderFacts = so ? { no: so.no, held: so.status === 'On credit hold', draft: so.status === 'Draft' || so.status === 'Awaiting approval' ? so.status : undefined, cancelled: so.status === 'Cancelled' } : undefined

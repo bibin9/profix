@@ -7,6 +7,7 @@ import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
 import { cx, csvEscape, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { useApp } from '../lib/store'
 import { ProfileLink } from './ProfileLink'
+import { SelCheck, type Selection } from './Selection'
 
 export type Row = Record<string, any> & { _id: string }
 export interface Col {
@@ -73,7 +74,7 @@ export function toCsv(cols: Col[], rows: Row[]): string {
 }
 
 export interface RowAction { label: string; icon: ReactNode; onClick: (r: Row) => void; show?: (r: Row) => boolean }
-export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools }: {
+export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools, select, selectable }: {
   cols: Col[]; rows: Row[]; sort?: Sort; onSort?: (s: Sort) => void; groupBy?: string
   onRowClick?: (r: Row) => void; empty?: ReactNode; highlight?: (r: Row) => boolean; caption?: string; compact?: boolean
   rowActions?: RowAction[]; rowName?: (r: Row) => string
@@ -81,6 +82,10 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   totalsOf?: Row[]
   /** A search box (and a date range when a column is a date) above the table, for lists without their own. */
   tools?: boolean
+  /** BR-62, BR-66: a tick box on each row and a header box for the rows shown (the page). Left out, the table is as before. */
+  select?: Selection
+  /** Rows that cannot be ticked (none: every row can). */
+  selectable?: (r: Row) => boolean
 }) {
   // every table sorts by its headers (8 Dec request): by the page's own sort when it keeps one, else here
   const [ownSort, setOwnSort] = useState<Sort>(null)
@@ -151,8 +156,9 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     else setSort(null)
   }
   const renderRow = (r: Row) => (
-    <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', rowCards && openCards.has(r._id) && 'card-open')} onClick={onRowClick ? () => onRowClick(r) : undefined}
+    <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', rowCards && openCards.has(r._id) && 'card-open', select?.has(r._id) && 'row-sel')} onClick={onRowClick ? () => onRowClick(r) : undefined}
       tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter') onRowClick(r) } : undefined}>
+      {select && <td className="sel-cell" onClick={e => e.stopPropagation()}>{(!selectable || selectable(r)) && <SelCheck state={select.has(r._id)} onChange={() => select.toggle(r._id)} label={`${t('Select')} ${rowName ? rowName(r) : String(r.no ?? r.name ?? r._id)}`} testid={`sel-${r._id}`} />}</td>}
       {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap', c.cls)}>{cell(c, r)}</td>)}
       {rowCards && <td className="card-more-cell"><button type="button" className="link small" aria-expanded={openCards.has(r._id)} data-testid="card-more"
         onClick={e => { e.stopPropagation(); toggleCard(r._id) }}>{openCards.has(r._id) ? t('Less') : t('More')}</button></td>}
@@ -180,6 +186,8 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr>
+            {select && (() => { const ids = (groups ? sorted : shownRows).filter(r => !selectable || selectable(r)).map(r => r._id)
+              return <th className="sel-cell"><SelCheck state={select.pageState(ids)} disabled={!ids.length} onChange={() => select.togglePage(ids)} label={t(paged ? 'Select every row on this page' : 'Select every row shown')} testid="sel-page" /></th> })()}
             {cols.map(c => {
               const active = effSort?.key === c.key
               return (
@@ -198,10 +206,11 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
           </tr>
         </thead>
         <tbody>
-          {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0) + (rowCards ? 1 : 0)} className="empty-cell"><div className="empty-cell-in">{empty === 'Loading…' ? <span className="skel-rows" aria-busy="true"><span className="skel" /><span className="skel" /><span className="skel" /><span className="muted small">{t('Loading…')}</span></span> : typeof empty === 'string' ? t(empty) : empty ?? t('No records match these filters.')}</div></td></tr>}
+          {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0) + (rowCards ? 1 : 0) + (select ? 1 : 0)} className="empty-cell"><div className="empty-cell-in">{empty === 'Loading…' ? <span className="skel-rows" aria-busy="true"><span className="skel" /><span className="skel" /><span className="skel" /><span className="muted small">{t('Loading…')}</span></span> : typeof empty === 'string' ? t(empty) : empty ?? t('No records match these filters.')}</div></td></tr>}
           {groups ? groups.map(([g, rs]) => (
             <Fragment key={g}>
               <tr className="group-row">
+                {select && <td className="sel-cell" />}
                 {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{i === 0 ? <><b>{g}</b> <span className="muted">({rs.length})</span></> : c.total ? <b>{totalOf(c, rs)}</b> : null}</td>)}
                 {rowActions && <td className="acts-cell" />}
               </tr>
@@ -212,6 +221,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
         {hasTotals && sorted.length > 0 && (
           <tfoot>
             <tr>
+              {select && <td className="sel-cell" />}
               {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? tTotalRows((totalsOf ?? sorted).length) : null}</td>)}
               {rowCards && <td className="card-more-cell" />}
               {rowActions && <td className="acts-cell" />}

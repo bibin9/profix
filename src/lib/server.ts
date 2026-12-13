@@ -162,7 +162,7 @@ interface SBranch { id: string; code: string; name: string; city: string; active
 interface SCostAdj { id: string; date: string; sku: string; amount: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean }
-interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string }[]; deliveries?: { id: string; docNo: string }[] }
+interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; soId?: string | null }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
 interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string }[] }
 interface SDeal { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
@@ -444,7 +444,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   if (rdata) {
     d.invoices = rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i), ...(i.termsId ? { termsId: i.termsId } : {}), ...issued(i.deliveries),
-      lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l) })) }))
+      ...soIdsOf(i.soId, i.lines), lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...(l.soId ? { soId: l.soId } : {}) })) }))
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
     const [sms, tgts] = await Promise.all([early.salesmen, early.targets])
     d.salesmen = sms.filter(u => u.profile || u.sold || u.roleId === 'sales').map(u => ({ id: u.id, code: u.code || u.email.split('@')[0].toUpperCase(), name: u.name, phone: u.phone, email: u.email, area: u.area,
@@ -1054,6 +1054,21 @@ export const invoiceSOEditedOnServer = (id: string, date: string, lines: { lineN
 /** The delivery note from a confirmed order, before its invoice (9 Dec): all that is left, or the given order lines, in part. */
 export const deliverSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[]) =>
   api<{ delivery: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/deliver`, { date, ...(lines?.length ? { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) } : {}) })
+/** D14: an invoice that bills several orders names the others too (its lines say which order each one bills). */
+const soIdsOf = (head: string | null, lines: { soId?: string | null }[]) => { const o = [...new Set(lines.map(l => l.soId).filter((x): x is string => !!x && x !== head))]; return o.length ? { soIds: o } : {} }
+/** D14: what is open, line by line, on a customer's confirmed orders: to deliver, or delivered and not yet invoiced (and services). */
+export interface SOpenSOLine { soId: string; docNo: string; date: string; customerId: string; customerName: string; branchId: string; wh: string; whName: string; currency: string | null; fxRate: string | null
+  customerRef: string; status: string; lineNo: number; sku: string; name: string; kind: string; qty: string; delivered: string; invoiced: string; left: string; unitPrice: string; net: string; vat: string }
+export const openSOLinesOnServer = (q: { customerId: string; for: 'deliver' | 'invoice' }) =>
+  api<SOpenSOLine[]>('GET', `/sales-orders/open-lines?customerId=${encodeURIComponent(q.customerId)}&for=${q.for}`)
+type MultiSO = { soId: string; lines: { lineNo: number; qty: number }[] }[]
+const multiBody = (orders: MultiSO) => orders.map(o => ({ soId: o.soId, lines: o.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) }))
+/** D14: one delivery note for several confirmed orders of one customer. */
+export const deliverManyOnServer = (b: { date: string; vehicle?: string; orders: MultiSO }) =>
+  api<{ id: string; docNo: string; journal: string | null; orders: { id: string; docNo: string }[] }>('POST', '/sales-orders/deliver-many', { date: b.date, vehicle: b.vehicle ?? '', orders: multiBody(b.orders) })
+/** D14: one tax invoice for several confirmed orders of one customer. */
+export const invoiceManyOnServer = (b: { date: string; orders: MultiSO }) =>
+  api<{ id: string; docNo: string; total: string }>('POST', '/sales-orders/invoice-many', { date: b.date, orders: multiBody(b.orders) })
 /** A delivery note without a sales order (10 Dec): the goods go out now; an order is kept behind it to invoice them later. */
 export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; lines: { sku: string; qty: number; price?: number }[] }) =>
   api<{ id: string; docNo: string; soId: string; soNo: string; journal: string | null }>('POST', '/delivery-notes', { customerId: b.customerId, wh: b.wh, date: b.date, vehicle: b.vehicle ?? '', customerRef: b.customerRef ?? '',
