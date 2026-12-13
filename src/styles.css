@@ -3515,3 +3515,13 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
   .topnav.tn-full .tn-btn > svg.lucide-chevron-down { display: none; }
   .topnav.tn-full .tn-edit > span { display: none; }
 }
+/* item form in tabs (13 Dec): one row of tabs above the form; a tab with a field to fix is marked red */
+.item-tabs { display: flex; flex-wrap: wrap; margin: 0 0 14px; position: sticky; top: 0; z-index: 2; }
+.item-tabs .seg-btn { padding: 7px 14px; }
+.item-tabs .tab-note { color: var(--muted, #667085); font-weight: 400; }
+.item-tabs .seg-btn[data-invalid] { color: var(--neg, #b42318); box-shadow: inset 0 -2px 0 var(--neg, #b42318); }
+.item-tabs .seg-btn[data-invalid]::after { content: " !"; font-weight: 700; }
+[data-tab-pane][hidden] { display: none !important; }
+.item-tabs-hint { margin-top: 14px; }
+.os-split-open { align-self: end; }
+.item-tabs .seg-btn.on .tab-note { color: inherit; opacity: .85; }

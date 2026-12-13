@@ -34,6 +34,8 @@ const itemRow = (page: Page, sku: string) => page.locator('tbody tr').filter({ h
 const editItem = async (page: Page, sku: string) => {
   await openItem(page, sku)
   await page.locator('.drawer').last().getByRole('button', { name: 'Edit item' }).click()
+  // the picture is on the More tab of the item form (13 Dec)
+  await page.locator('.drawer').last().getByTestId('item-form-tab-more').click()
   await expect(page.locator('.drawer').last().getByTestId('item-picture')).toBeVisible()
   return page.locator('.drawer').last()
 }
@@ -151,6 +153,7 @@ test('Owner: a new item saved with its picture in one go; a picture never blocks
   await dr.getByTestId('item-kind').selectOption('service').catch(async () => { await dr.locator('select', { has: page.locator('option[value="service"]') }).first().selectOption('service') })
   await dr.getByTestId('item-sku').fill(`SVC-PIC-${n}`)
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Installation service ${n}`)
+  await dr.getByTestId('item-form-tab-more').click()
   await dr.getByTestId('item-picture-file').setInputFiles(fx('pen-family.png'))
   await expect(dr.getByTestId('item-picture-status')).toContainText('New picture')
   await shot(page, 'pic-11-new-item-with-picture')

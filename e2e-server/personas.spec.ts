@@ -49,9 +49,10 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('LED Floodlight 30W IP66')
   // round 3: a new item starts with no stock category chosen
   await dr.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
-  // the maker's code is a search alias now, under More details (BRD v1.2 BR-12)
-  await dr.getByTestId('item-more-toggle').click()
+  // the maker's code is a search alias, on the More tab (BRD v1.2 BR-12; tabs 13 Dec)
+  await dr.getByTestId('item-form-tab-more').click()
   await dr.getByTestId('item-part').fill('FL-30-IP66')
+  await dr.getByTestId('item-form-tab-basic').click()
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('42')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('69')
   await shot(page, 'trader', 'new-stock-item')

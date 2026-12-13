@@ -349,8 +349,17 @@ function markInvalidFields(text: string) {
     const later = () => setTimeout(() => { const v = f.querySelector<HTMLInputElement | HTMLSelectElement>('input, select'); if (!v || v.value) clear() }, 400)
     f.addEventListener('input', clear); f.addEventListener('change', clear); f.addEventListener('click', later)
   })
+  // a form in tabs (the item form): each tab holding a field to fix is marked, and the first one is opened
+  const tabOf = (f: HTMLElement) => { const p = f.closest<HTMLElement>('[data-tab-pane]'); return p ? root.querySelector<HTMLElement>(`[data-tab-for="${p.dataset.tabPane}"]`) : null }
+  hits.forEach(f => { const b = tabOf(f); if (!b) return; b.dataset.invalid = 'true'
+    const unmark = () => { if (!f.closest('[data-tab-pane]')?.querySelector('.field-invalid')) delete b.dataset.invalid }
+    f.addEventListener('input', () => setTimeout(unmark, 0), { once: true }); f.addEventListener('change', () => setTimeout(unmark, 0), { once: true }) })
+  const firstTab = hits[0] ? tabOf(hits[0]) : null
+  const switching = !!firstTab && firstTab.getAttribute('aria-selected') !== 'true'
+  if (switching) firstTab!.click()
   const first = hits[0]?.querySelector<HTMLElement>('input, select, textarea, [role="combobox"], button')
-  if (first) { first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true }) }
+  if (first && switching) setTimeout(() => { first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true }) }, 50)
+  else if (first) { first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true }) }
 }
 
 export function Toasts() {

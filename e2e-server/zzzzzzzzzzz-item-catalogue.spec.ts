@@ -89,13 +89,15 @@ test('Owner: new simple item: Brand first and required, one SKU / Part Number, t
   expect(labels[0]).toContain('Brand')
   expect(labels[1]).toContain('SKU / Part Number')
   for (const gone of ['Stock group', 'Stock category', 'Cost centre', 'Part number']) expect(labels.join('|')).not.toContain(gone)
-  await dr.getByTestId('item-more-toggle').click()
+  // the optional fields are on the More tab of the item form (13 Dec)
+  await dr.getByTestId('item-form-tab-more').click()
   await expect(dr.getByTestId('item-itemType')).toHaveCount(0)
   await expect(dr.getByTestId('item-finish')).toHaveCount(0)
   await expect(dr.getByTestId('item-brand')).toHaveCount(1)
-  // the maker's code and old code are kept as search aliases, under More details
+  // the maker's code and old code are kept as search aliases, on the More tab
   await expect(dr.getByTestId('item-part')).toBeVisible()
   await expect(dr.getByTestId('item-old-code')).toBeVisible()
+  await dr.getByTestId('item-form-tab-basic').click()
   await expect(dr.getByTestId('item-mode')).toBeVisible()
   await shot(page, 'cat-03-new-item-form')
   // nothing filled in: each required field is marked

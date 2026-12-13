@@ -113,7 +113,8 @@ test('owner: customer form offers "+ New price list" and the item form "+ New co
   await page.keyboard.press('Escape')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: /New item/ }).first().click()
-  await page.locator('[data-testid="item-more"]').last().evaluate(e => { (e as HTMLDetailsElement).open = true }) // optional fields are folded under More details
+  await page.locator('.drawer').last().getByTestId('item-form-tab-more').click() // optional fields are on the More tab (13 Dec)
+  // was: optional fields folded under More details
   const origin = page.getByTestId('item-origin')
   await expect(origin.locator('option', { hasText: 'Vietnam (VN)' })).toHaveCount(1) // the built-in countries stay
   const countries = new Set((await apiGet<{ list: string; code: string }[]>(page, '/list-values')).filter(v => v.list === 'country').map(v => v.code))

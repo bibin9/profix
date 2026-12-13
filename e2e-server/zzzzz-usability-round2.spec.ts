@@ -160,5 +160,7 @@ test('UX-015 and UX-014 (owner\'s choice 9 Dec): the role dashboard is part of H
   await page.keyboard.press('Escape')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
-  expect(await drawer(page).getByTestId('item-more').evaluate(e => (e as HTMLDetailsElement).open)).toBe(false)
+  // the item form is in tabs now (13 Dec): a new item opens on Basic, the optional fields wait on the More tab
+  await expect(drawer(page).getByTestId('item-form-tab-basic')).toHaveAttribute('aria-selected', 'true')
+  await expect(drawer(page).getByTestId('item-more')).toBeHidden()
 })

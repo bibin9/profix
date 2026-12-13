@@ -65,7 +65,8 @@ test('items as the Owner: Save keeps a blank form, a 0 is replaced by typing, th
   await cost.click()
   await page.keyboard.type('7')
   await expect(cost).toHaveValue('7')
-  // opening stock: 30 in all, 10 at Dubai Main and 20 at Sharjah, split from the total
+  // opening stock: 30 in all, 10 at Dubai Main and 20 at Sharjah, split from the total (on its own tab since 13 Dec)
+  await dr.getByTestId('item-form-tab-opening').click()
   await dr.getByTestId('item-os-total').fill('30')
   await dr.getByTestId('item-os-total').press('Enter')
   // the popup starts with the whole total at the default store; move it to the two stores that hold it
@@ -129,6 +130,7 @@ test('opening stock on an item as the Sharjah storekeeper: only Sharjah stores a
   await dr.getByTestId('item-sku').fill(`UAS-${n}`)
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill(`UAT Sharjah Cable ${n}`)
   await dr.getByTestId('item-cat').selectOption({ label: 'Accessories' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
+  await dr.getByTestId('item-form-tab-opening').click()
   const stores = await dr.getByTestId('item-os-wh-0').locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value).filter(v => v && v !== '__new__'))
   expect(stores.length).toBeGreaterThan(0)
   expect(stores.every(v => v.startsWith('WH-SHJ'))).toBe(true)
