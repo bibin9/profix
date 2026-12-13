@@ -58,6 +58,7 @@ export const NOT_A_FIELD: Record<string, string> = {
   'result': 'A heading over search results, not a field.',
   'enter': 'A key name inside an instruction, not a field.',
   'remove': 'A button name, not a field.',
+  'split-across-stores': 'A button beside the opening stock quantity that opens the store split, not a field.',
   'remove-opening-line': 'A button name, not a field.',
   'split': 'A button name, not a field.',
   'dear-1': 'A sample line of a WhatsApp template, not a field.',
