@@ -21,7 +21,7 @@ export function CustomFieldsSection({ doctype, id, perm }: { doctype: CFDoctype;
       {missing.length > 0 && !edit && <p className="small warn-text">Required but empty: {missing.map(f => f.label).join(', ')}</p>}
       {edit ? <>
         <div className="form-grid" data-testid="cf-form">
-          {fields.map(f => <Field key={f.id} label={`${f.label}${f.required ? ' *' : ''}`} hint={f.hint}>
+          {fields.map(f => <Field key={f.id} label={`${f.label}${f.required ? ' *' : ''}`} hint={f.hint} helpId={`custom:${f.id}`} help={`${f.hint ? `${f.hint}. ` : ''}A field your company added under Settings › Custom Fields${f.required ? '; it must be filled' : ''}. It is kept with this record and can be used in reports.`}>
             {f.type === 'select' ? <select value={String(v[f.id] ?? '')} onChange={e => set(f.id, e.target.value)} data-testid={`cf-${f.label}`}><option value="">—</option>{f.options?.map(o => <option key={o}>{o}</option>)}</select>
               : f.type === 'check' ? <input type="checkbox" checked={!!v[f.id]} onChange={e => set(f.id, e.target.checked)} data-testid={`cf-${f.label}`} />
               : <input type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} value={String(v[f.id] ?? '')} onChange={e => set(f.id, e.target.value)} data-testid={`cf-${f.label}`} />}

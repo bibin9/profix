@@ -1,4 +1,5 @@
 import { DensityToggle } from '../components/TableBits'
+import { FieldLabel } from '../components/FieldHelp'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { chartAnim } from '../lib/motion'
@@ -252,7 +253,7 @@ function SaveViewModal({ initial, onClose, onSave, existing }: { initial: string
   return (
     <Modal title="Save this view" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!name.trim()} onClick={() => onSave(name.trim())}>{clash ? 'Update view' : 'Save view'}</Btn></>}>
       <p className="muted">Saves the current filters, branch, warehouse, columns, sorting and grouping.</p>
-      <label className="field"><span className="field-label">View name</span>
+      <label className="field"><FieldLabel text="View name" />
         <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sharjah Operations" onKeyDown={e => { if (e.key === 'Enter' && name.trim()) onSave(name.trim()) }} /></label>
       {clash && <p className="field-hint">A view with this name exists and will be updated.</p>}
     </Modal>

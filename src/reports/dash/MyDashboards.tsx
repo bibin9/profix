@@ -3,6 +3,7 @@
    new dashboard and for deleting one. Widgets can be moved, resized and recoloured; everything works by keyboard.
    Figures come from dash/engine.ts; nothing is invented, and a widget the role may not see says so. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { FieldLabel } from '../../components/FieldHelp'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowDown, ArrowUp, BarChart3, Check, CircleDot, ExternalLink, Filter, Hash, LayoutDashboard, List, Lock, MousePointerClick, Pencil, PieChart as PieIcon, Plus, Table2, Trash2, TrendingUp, X } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -300,32 +301,32 @@ function WidgetPanel({ w, isNew, set, onSave, onClose, ok, ctx, cache }: { w: Wi
       <div className="drawer dash-panel" role="dialog" aria-modal="true" aria-label={t(isNew ? 'Add widget' : 'Change widget')} ref={box} data-testid="dash-panel">
         <div className="dash-panel-head"><h2>{t(isNew ? 'Add widget' : 'Change widget')}</h2><button type="button" className="btn btn-ghost" onClick={onClose} aria-label={t('Close')}><X size={18} aria-hidden /></button></div>
         <div className="dash-panel-body">
-          <label className="field"><span className="field-label">{t('What to show')}</span>
+          <label className="field"><FieldLabel text="What to show" id="dashboard-what-to-show" />
             <select value={w.measure} onChange={e => upd({ measure: e.target.value as Widget['measure'] })} data-testid="dp-measure">
               {MEASURES.filter(ok).map(x => <option key={x.id} value={x.id}>{t(x.label)}</option>)}</select>
             <span className="field-hint">{t(m.what)}</span></label>
-          <fieldset className="dp-viz"><legend className="field-label">{t('Shown as')}</legend>
+          <fieldset className="dp-viz"><FieldLabel text="Shown as" id="dashboard-shown-as" as="legend" />
             {VIZ.filter(v => vizFor(m).includes(v.id)).map(v => { const Ic = VIZ_ICON[v.id]; return (
               <label key={v.id} className={cx('dp-choice', w.viz === v.id && 'on')} title={t(v.what)}><input type="radio" name="dp-viz" checked={w.viz === v.id} onChange={() => upd({ viz: v.id, size: v.id === 'kpi' ? 's' : w.size === 's' ? 'm' : w.size })} data-testid={`dp-viz-${v.id}`} /><Ic size={15} aria-hidden /> {t(v.label)}</label>) })}
           </fieldset>
-          {dims.length > 1 && <label className="field"><span className="field-label">{t('Break down by')}</span>
+          {dims.length > 1 && <label className="field"><FieldLabel text="Break down by" id="dashboard-break-down-by" />
             <select value={w.dim} onChange={e => upd({ dim: e.target.value as Widget['dim'] })} data-testid="dp-dim">{dims.map(d => <option key={d} value={d}>{t(DIMS.find(x => x.id === d)!.label)}</option>)}</select></label>}
-          {m.flow ? <label className="field"><span className="field-label">{t('Period')}</span>
+          {m.flow ? <label className="field"><FieldLabel text="Period" id="dashboard-period" />
             <select value={w.period} onChange={e => upd({ period: e.target.value as Widget['period'] })} data-testid="dp-period">{PERIODS.map(p => <option key={p.id} value={p.id}>{t(p.label)}</option>)}</select>
             <span className="field-hint">{per.from} – {per.to}{w.viz === 'kpi' ? ` · ${t('compared with the period before')}` : ''}</span></label>
             : <p className="field-hint">{t('A balance: shown as it stands today.')}</p>}
-          {(w.viz === 'bar' || w.viz === 'table') && <label className="field"><span className="field-label">{t('How many')}</span>
+          {(w.viz === 'bar' || w.viz === 'table') && <label className="field"><FieldLabel text="How many" id="dashboard-how-many" />
             <select value={w.top} onChange={e => upd({ top: Number(e.target.value) })} data-testid="dp-top">{[5, 8, 10, 15, 20].map(n => <option key={n} value={n}>{n}</option>)}</select></label>}
-          <fieldset className="dp-sizes"><legend className="field-label">{t('Size')}</legend>
+          <fieldset className="dp-sizes"><FieldLabel text="Size" id="dashboard-size" as="legend" />
             {(['s', 'm', 'l'] as SizeId[]).map(s => <label key={s} className={cx('dp-choice', w.size === s && 'on')}><input type="radio" name="dp-size" checked={w.size === s} onChange={() => upd({ size: s })} data-testid={`dp-size-${s}`} /> {t(s === 's' ? 'Small' : s === 'm' ? 'Medium' : 'Full width')}</label>)}
           </fieldset>
-          <fieldset className="dp-themes"><legend className="field-label">{t('Colour')}</legend>
+          <fieldset className="dp-themes"><FieldLabel text="Colour" id="dashboard-colour" as="legend" />
             {WIDGET_THEMES.map(x => { const c = widgetTheme(x.id, m.tone); return (
               <label key={x.id} className={cx('dp-swatch', w.theme === x.id && 'on')} title={t(x.name)}><input type="radio" name="dp-theme" checked={w.theme === x.id} onChange={() => upd({ theme: x.id })} data-testid={`dp-theme-${x.id}`} />
                 <span className="sw" style={{ background: `linear-gradient(135deg, ${c.solid}, ${c.solid2})` }} aria-hidden />{t(x.name)}</label>) })}
             <span className="field-hint">{t('Metric colour keeps the same colour as the reports: sales blue, gross profit teal, cost violet.')}</span>
           </fieldset>
-          <label className="field"><span className="field-label">{t('Title (optional)')}</span><input value={w.title ?? ''} maxLength={60} placeholder={t(defaultTitle(w))} onChange={e => set({ ...w, title: e.target.value })} data-testid="dp-title" /></label>
+          <label className="field"><FieldLabel text="Title (optional)" id="dashboard-title" /><input value={w.title ?? ''} maxLength={60} placeholder={t(defaultTitle(w))} onChange={e => set({ ...w, title: e.target.value })} data-testid="dp-title" /></label>
           <div className="dp-preview"><span className="field-label">{t('Preview')}</span>
             <div className="dash-grid preview"><WidgetCard w={{ ...w, size: 'l' }} m={m} allowed ctx={ctx} cache={cache} preview /></div></div>
         </div>
@@ -341,8 +342,8 @@ function NewBoard({ templates, onCreate, onClose, count }: { templates: typeof T
   const [name, setName] = useState(`${t('Dashboard')} ${count + 1}`)
   return (
     <Modal title={t('New dashboard')} onClose={onClose} actions={<><Btn variant="primary" disabled={!name.trim()} onClick={() => onCreate(name.trim(), tpl)} data-testid="dn-create">Create</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
-      <label className="field"><span className="field-label">{t('Name')}</span><input value={name} maxLength={60} onChange={e => setName(e.target.value)} data-testid="dn-name" /></label>
-      <fieldset className="dn-tpls"><legend className="field-label">{t('Start from')}</legend>
+      <label className="field"><FieldLabel text="Name" id="dashboard-name" /><input value={name} maxLength={60} onChange={e => setName(e.target.value)} data-testid="dn-name" /></label>
+      <fieldset className="dn-tpls"><FieldLabel text="Start from" id="dashboard-start-from" as="legend" />
         {templates.map(x => <label key={x.id} className={cx('dn-tpl', tpl === x.id && 'on')}><input type="radio" name="dn-tpl" checked={tpl === x.id} onChange={() => setTpl(x.id)} data-testid={`dn-tpl-${x.id}`} /><span><b>{t(x.name)}</b><span className="small muted">{t(x.what)}</span></span></label>)}
         <label className={cx('dn-tpl', tpl === 'blank' && 'on')}><input type="radio" name="dn-tpl" checked={tpl === 'blank'} onChange={() => setTpl('blank')} data-testid="dn-tpl-blank" /><span><b><LayoutDashboard size={14} aria-hidden /> {t('Blank dashboard')}</b><span className="small muted">{t('Add your own widgets one by one.')}</span></span></label>
       </fieldset>

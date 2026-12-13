@@ -22,6 +22,7 @@ export const GETTING_STARTED: GuideSection[] = [
       'Bell icon: notifications, such as approvals waiting for you or documents about to expire.',
       'Your initials (top right): switch user, change the menu layout, switch light or dark mode, take the product tour or Sign out.',
       'The ? button next to the page title: help for the screen you are on, with step-by-step instructions.',
+      'The small ? after a field\'s name: what the field is for and what to type. Point at it, tap it on a phone, or press F1 while the cursor is in the field. Column headings with a dotted underline explain themselves the same way.',
     ] },
     { h: 'Lists and side panels', p: 'Most screens show a list. Click any row to open that record in a side panel on the right. The panel shows the details, the history and the buttons for the next step. Close it with the X or by pressing Esc.' },
     { h: 'On a phone', p: 'Use the bar at the bottom: Home, Stock, Scan, Transfers and Menu. Menu opens the full list of screens. Sign out is at the bottom of that menu.' },

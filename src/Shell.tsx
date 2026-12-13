@@ -1,4 +1,6 @@
 import { TallyKeys } from './components/TallyKeys'
+import { FieldHelp } from './components/FieldHelp'
+import { FIELD_HELP } from './lib/help/fields'
 import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
@@ -785,7 +787,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
               : <b className="ctx-fixed" data-testid="branch-none">{t('No branch yet')}</b>}</div>
           : myBranches.length === 1
             ? <div className="ctx-sel"><span>{t('Branch')}</span><b className="ctx-fixed" data-testid="branch-fixed">{myBranches[0]!.name}</b></div>
-            : <label className="ctx-sel"><span>{t('Branch')}</span>
+            : <label className="ctx-sel"><span>{t('Branch')}<FieldHelp label={t('Branch')} hkey="scope-branch" text={FIELD_HELP['scope-branch']} /></span>
               <select value={prefs.branch} onChange={e => setPrefs(p => ({ ...p, branch: e.target.value, warehouse: 'all' }))} data-testid="branch-select">
                 {branchesAllowed === 'all' && <option value="all">{t('All branches')}</option>}{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select></label>}

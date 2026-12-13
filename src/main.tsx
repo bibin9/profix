@@ -16,8 +16,10 @@ import '@fontsource/ibm-plex-sans/700.css'
 import '@fontsource/ibm-plex-sans/300-italic.css'
 import '@fontsource/ibm-plex-sans/600-italic.css'
 import './styles.css'
+import './components/fieldHelp.css'
 import App from './App'
 import { SelectSearch } from './components/SelectSearch'
+import { FieldHelpHost } from './components/FieldHelp'
 import { installNumberInputs } from './lib/numberInputs'
 import { installStaleBuildReload } from './lib/staleBuild'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
@@ -25,4 +27,4 @@ import { AppErrorBoundary } from './components/AppErrorBoundary'
 installNumberInputs()
 installStaleBuildReload()
 
-createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><SelectSearch /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><SelectSearch /><FieldHelpHost /></StrictMode>)

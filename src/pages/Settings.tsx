@@ -1,4 +1,5 @@
 import { t, tf } from '../lib/i18n'
+import { FieldLabel } from '../components/FieldHelp'
 import { profileChanges } from '../lib/profileForm'
 import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
@@ -103,10 +104,10 @@ export function NavigationSettings() {
           ))}
         </Section>
         <Section title="Defaults">
-          <label className="field"><span className="field-label">Default branch</span>
+          <label className="field"><FieldLabel text="Default branch" />
             <select value={prefs.defaultBranch} onChange={e => setPrefs(p => ({ ...p, defaultBranch: e.target.value }))} data-testid="default-branch"><option value="all">All branches</option>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
             <span className="field-hint">Used when a new browser session starts.</span></label>
-          <label className="field"><span className="field-label">Landing page</span>
+          <label className="field"><FieldLabel text="Landing page" />
             <select value={prefs.landing} onChange={e => setPrefs(p => ({ ...p, landing: e.target.value as ModuleId }))} data-testid="landing-page">{MODULES.filter(m => !prefs.hidden.includes(m.id)).map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
             <span className="field-hint">Opens when you launch the app.</span></label>
           <label className="check"><input type="checkbox" checked={prefs.demoGuide} onChange={e => setPrefs(p => ({ ...p, demoGuide: e.target.checked }))} /> Show the demo checklist</label>

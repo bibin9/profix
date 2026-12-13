@@ -71,8 +71,8 @@ function DemoQualityPage() {
           <p className="small muted">{tpl.name} · lot {lot}, check a sample of <b data-testid="qc-sample">{sampleSize(lot)}</b></p>
           <div className="form-grid">
             {tpl.params.map(p => p.kind === 'check'
-              ? <Field key={p.name} label={p.name}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> Passed</label></Field>
-              : <Field key={p.name} label={p.name} hint={[p.min !== undefined && `min ${p.min}`, p.max !== undefined && `max ${p.max}`, p.unit].filter(Boolean).join(' · ')}><input value={String(vals[p.name] ?? '')} onChange={e => setVals({ ...vals, [p.name]: e.target.value })} inputMode="decimal" data-testid={`qc-p-${p.name}`} /></Field>)}
+              ? <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A check from the inspection template. Tick it only if the sample passes ${p.name.toLowerCase()}.`}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> Passed</label></Field>
+              : <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A measurement from the inspection template. Type what you measured on the sample${p.unit ? ` in ${p.unit}` : ''}${p.min !== undefined || p.max !== undefined ? `; it passes between ${p.min ?? 'any'} and ${p.max ?? 'any'}` : ''}.`} hint={[p.min !== undefined && `min ${p.min}`, p.max !== undefined && `max ${p.max}`, p.unit].filter(Boolean).join(' · ')}><input value={String(vals[p.name] ?? '')} onChange={e => setVals({ ...vals, [p.name]: e.target.value })} inputMode="decimal" data-testid={`qc-p-${p.name}`} /></Field>)}
             <Field label="Rejected units"><input value={rej} onChange={e => setRej(e.target.value)} inputMode="numeric" data-testid="qc-rejected" /></Field>
             <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder="What you found" data-testid="qc-note" /></Field>
           </div>
@@ -211,8 +211,8 @@ function ServerQualityPage() {
           <p className="small muted">{tpl.name} · lot {lot}, check a sample of <b data-testid="qc-sample">{sampleSize(lot)}</b></p>
           <div className="form-grid">
             {tpl.params.map(p => p.kind === 'check'
-              ? <Field key={p.name} label={p.name}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> Passed</label></Field>
-              : <Field key={p.name} label={p.name} hint={[p.min !== undefined && `min ${p.min}`, p.max !== undefined && `max ${p.max}`, p.unit].filter(Boolean).join(' · ')}><input value={String(vals[p.name] ?? '')} onChange={e => setVals({ ...vals, [p.name]: e.target.value })} inputMode="decimal" data-testid={`qc-p-${p.name}`} /></Field>)}
+              ? <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A check from the inspection template. Tick it only if the sample passes ${p.name.toLowerCase()}.`}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> Passed</label></Field>
+              : <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A measurement from the inspection template. Type what you measured on the sample${p.unit ? ` in ${p.unit}` : ''}${p.min !== undefined || p.max !== undefined ? `; it passes between ${p.min ?? 'any'} and ${p.max ?? 'any'}` : ''}.`} hint={[p.min !== undefined && `min ${p.min}`, p.max !== undefined && `max ${p.max}`, p.unit].filter(Boolean).join(' · ')}><input value={String(vals[p.name] ?? '')} onChange={e => setVals({ ...vals, [p.name]: e.target.value })} inputMode="decimal" data-testid={`qc-p-${p.name}`} /></Field>)}
             <Field label="Rejected units"><input value={rej} onChange={e => setRej(e.target.value)} inputMode="numeric" data-testid="qc-rejected" /></Field>
             <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder="What you found" data-testid="qc-note" /></Field>
           </div>

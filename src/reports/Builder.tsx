@@ -1,4 +1,5 @@
 import { isRtl } from '../lib/i18n'
+import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -144,17 +145,17 @@ export function ReportBuilder() {
 
       <div className="rb">
         <aside className="rb-side card" aria-label="Report settings">
-          <label className="field"><span className="field-label">Report on</span>
+          <label className="field"><FieldLabel text="Report on" />
             <select value={spec.source} onChange={e => setSource(e.target.value)} data-testid="rb-source">
               {sources.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select></label>
-          {saved.length > 0 && <label className="field"><span className="field-label">Open a saved report</span>
+          {saved.length > 0 && <label className="field"><FieldLabel text="Open a saved report" />
             <select value={spec.id} onChange={e => { const r = saved.find(x => x.id === e.target.value); if (r) setSpec(() => r) }} data-testid="rb-open">
               <option value="">Choose…</option>{saved.filter(r => sources.some(s => s.id === r.source)).map(r => <option key={r.id} value={r.id}>{r.name}{r.visibility === 'private' ? ' (only me)' : ''}</option>)}
             </select></label>}
           {src.dateField && <div className="rb-dates">
-            <label className="field"><span className="field-label">From</span><input type="date" value={spec.from ?? ''} onChange={e => setSpec(s => ({ ...s, from: e.target.value || undefined }))} data-testid="rb-from" /></label>
-            <label className="field"><span className="field-label">To</span><input type="date" value={spec.to ?? ''} onChange={e => setSpec(s => ({ ...s, to: e.target.value || undefined }))} data-testid="rb-to" /></label>
+            <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} onChange={e => setSpec(s => ({ ...s, from: e.target.value || undefined }))} data-testid="rb-from" /></label>
+            <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} onChange={e => setSpec(s => ({ ...s, to: e.target.value || undefined }))} data-testid="rb-to" /></label>
           </div>}
           <div className="rb-block">
             <div className="rb-head"><b>Fields</b><span className="small muted">Drag, or tick for a column</span></div>
@@ -221,13 +222,13 @@ export function ReportBuilder() {
             {src.dateField && numCols.length > 0 && <details className="rb-zone rb-mw" open={!!spec.pivot} data-testid="rb-monthwise">
               <summary className="rb-zone-head"><CalendarRange size={14} aria-hidden /><label className="check" onClick={e => e.stopPropagation()}><input type="checkbox" checked={!!spec.pivot} onChange={e => setPivot(e.target.checked ? {} : null)} data-testid="rb-pivot" /> <b>Month wise</b></label><span className="small muted">one column per month</span></summary>
               {spec.pivot && <div className="rb-mw-body">
-                <label className="field"><span className="field-label">Rows</span>
+                <label className="field"><FieldLabel text="Rows" />
                   <select value={spec.pivot.by} onChange={e => setPivot({ by: e.target.value })} data-testid="rb-pivot-by"><option value="">All records</option>{groupable.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
-                <label className="field"><span className="field-label">Value</span>
+                <label className="field"><FieldLabel text="Value" />
                   <select value={spec.pivot.measure} onChange={e => setPivot({ measure: e.target.value })} data-testid="rb-pivot-measure">{numCols.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
-                <label className="field"><span className="field-label">From year</span>
+                <label className="field"><FieldLabel text="From year" />
                   <select value={spec.pivot.fromYear ?? ''} onChange={e => setPivot({ fromYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-from"><option value="">Any</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-                <label className="field"><span className="field-label">To year</span>
+                <label className="field"><FieldLabel text="To year" />
                   <select value={spec.pivot.toYear ?? ''} onChange={e => setPivot({ toYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-to"><option value="">Any</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
                 <div className="rb-months" aria-label="Months">{MONTHS.map((m, i) => {
                   const on = !spec.pivot!.months?.length || spec.pivot!.months.includes(i + 1)
@@ -299,9 +300,9 @@ function SaveModal({ initial, existing, visibility, onClose, onSave }: { initial
       {existing && <Btn disabled={!name.trim()} onClick={() => onSave(name.trim(), true, vis)}>Save as new</Btn>}
       <Btn variant="primary" disabled={!name.trim()} onClick={() => onSave(name.trim(), false, vis)} data-testid="rb-save-confirm">{existing ? 'Update' : 'Save'}</Btn></>}>
       <p className="muted">Saves the source, columns, rows, values and how they are totalled, filters, dates, sort, layout, month-wise settings and chart.</p>
-      <label className="field"><span className="field-label">Report name</span>
+      <label className="field"><FieldLabel text="Report name" />
         <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Overdue invoices by customer" data-testid="rb-name" onKeyDown={e => { if (e.key === 'Enter' && name.trim()) onSave(name.trim(), false, vis) }} /></label>
-      <fieldset className="rb-vis"><legend className="field-label">Who can open it</legend>
+      <fieldset className="rb-vis"><FieldLabel text="Who can open it" as="legend" />
         <label className="check"><input type="radio" name="rb-vis" checked={vis === 'global'} onChange={() => setVis('global')} data-testid="rb-vis-global" /> <span><b>Everyone in the company</b><span className="small muted"> · listed under All reports for every user</span></span></label>
         <label className="check"><input type="radio" name="rb-vis" checked={vis === 'private'} onChange={() => setVis('private')} data-testid="rb-vis-private" /> <span><b>Only me</b><span className="small muted"> · only in your login</span></span></label>
       </fieldset>

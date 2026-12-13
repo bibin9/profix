@@ -1,4 +1,5 @@
 import { CategoryTree } from './ItemCategories'
+import { FieldLabel } from '../components/FieldHelp'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -54,14 +55,14 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
         <div className="form-grid flat">
           {def.enterCode && <Field label="Code" required><input autoFocus value={nw.code} onChange={e => setNw({ ...nw, code: e.target.value.toUpperCase() })} data-testid={`lm-${list}-code`} /></Field>}
           <Field label="Name" required><input autoFocus={!def.enterCode} value={nw.name} onChange={e => setNw({ ...nw, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') add() }} data-testid={`lm-${list}-name`} /></Field>
-          {parentDef && <Field label={parentDef.label.replace(/ies$/, 'y').replace(/s$/, '')}><ListSelect list={parentDef.list} value={nw.parent} onChange={v => setNw({ ...nw, parent: v })} blank="Choose…" testid={`lm-${list}-parent`} /></Field>}
+          {parentDef && <Field label={parentDef.label.replace(/ies$/, 'y').replace(/s$/, '')} helpId={`list-parent:${parentDef.list}`} help={`The ${parentDef.label.replace(/ies$/, 'y').replace(/s$/, '').toLowerCase()} this value belongs under. Reports can group by it.`}><ListSelect list={parentDef.list} value={nw.parent} onChange={v => setNw({ ...nw, parent: v })} blank="Choose…" testid={`lm-${list}-parent`} /></Field>}
         </div>
       </Modal>}
       {edit && <Modal title={`Rename ${edit.v.name}`} onClose={() => setEdit(null)} actions={<><Btn onClick={() => setEdit(null)}>Cancel</Btn>
         <Btn variant="primary" disabled={!edit.name.trim()} onClick={() => void serverAct(() => listValueUpdateOnServer(list, edit.v, { name: edit.name, parent: parentDef ? edit.parent : null }), 'Saved. Records that use it show the new name.').then(r => { if (r) setEdit(null) })} data-testid={`lm-${list}-rename-save`}>Save</Btn></>}>
         <div className="form-grid flat">
           <Field label="Name" required hint={`Code ${edit.v.code} stays, so every record that uses it follows`}><input autoFocus value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} data-testid={`lm-${list}-rename`} /></Field>
-          {parentDef && <Field label={parentDef.label.replace(/ies$/, 'y').replace(/s$/, '')}><ListSelect list={parentDef.list} value={edit.parent} onChange={v => setEdit({ ...edit, parent: v })} blank={false} /></Field>}
+          {parentDef && <Field label={parentDef.label.replace(/ies$/, 'y').replace(/s$/, '')} helpId={`list-parent:${parentDef.list}`} help={`The ${parentDef.label.replace(/ies$/, 'y').replace(/s$/, '').toLowerCase()} this value belongs under. Reports can group by it.`}><ListSelect list={parentDef.list} value={edit.parent} onChange={v => setEdit({ ...edit, parent: v })} blank={false} /></Field>}
         </div>
       </Modal>}
     </Section>
@@ -188,7 +189,7 @@ export function OwnListsPage() {
       {nw && <Modal title="New list" onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn><Btn variant="primary" disabled={!nw.label.trim()} onClick={add} data-testid="ol-save">Make the list</Btn></>}>
         <div className="form-grid flat">
           <Field label="Name of the list" required hint="For example Warranty, Season, Sales region"><input autoFocus value={nw.label} onChange={e => setNw({ ...nw, label: e.target.value })} data-testid="ol-label" /></Field>
-          <div className="field"><span className="field-label">Show it on</span>{ON.map(([k, lbl]) => <label key={k} className="check-row"><input type="checkbox" checked={nw.appliesTo.includes(k)} onChange={e => setNw({ ...nw, appliesTo: e.target.checked ? [...nw.appliesTo, k] : nw.appliesTo.filter(x => x !== k) })} data-testid={`ol-on-${k}`} /> {lbl}</label>)}</div>
+          <div className="field"><FieldLabel text="Show it on" />{ON.map(([k, lbl]) => <label key={k} className="check-row"><input type="checkbox" checked={nw.appliesTo.includes(k)} onChange={e => setNw({ ...nw, appliesTo: e.target.checked ? [...nw.appliesTo, k] : nw.appliesTo.filter(x => x !== k) })} data-testid={`ol-on-${k}`} /> {lbl}</label>)}</div>
         </div>
       </Modal>}
     </div>

@@ -1,5 +1,6 @@
 /* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
 import { useState } from 'react'
+import { FieldLabel } from './FieldHelp'
 import { MessageCircle, Send } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { LIBRARY } from '../reports/builder'
@@ -59,10 +60,10 @@ export function ReportShare() {
       {wa && <Modal title={`Send "${wa.r.title}" on WhatsApp`} onClose={() => setWa(null)} actions={<>
         <Btn onClick={() => setWa(null)}>Cancel</Btn>
         <Btn variant="primary" icon={<Send size={15} />} onClick={send} data-testid="wa-send">Open WhatsApp</Btn></>}>
-        <label className="field"><span className="field-label">To (mobile with country code, or leave blank to choose in WhatsApp)</span>
+        <label className="field"><FieldLabel text="To (mobile with country code, or leave blank to choose in WhatsApp)" />
           <input list="wa-phones" value={wa.phone} onChange={e => setWa({ ...wa, phone: e.target.value })} placeholder="+971 50 123 4567" data-testid="wa-phone" />
           <datalist id="wa-phones">{phones.map(([p, n]) => <option key={p} value={p}>{n}</option>)}</datalist></label>
-        <label className="field"><span className="field-label">Message</span>
+        <label className="field"><FieldLabel text="Message" />
           <textarea rows={10} value={wa.text} onChange={e => setWa({ ...wa, text: e.target.value })} data-testid="wa-text" /></label>
         <label className="check"><input type="checkbox" checked={wa.attach} onChange={e => setWa({ ...wa, attach: e.target.checked })} data-testid="wa-attach" /> Attach the report as an Excel file</label>
         <p className="small muted">On a phone or tablet the file goes straight into the chat. On a computer WhatsApp opens with the message and the file is downloaded for you to attach. For a PDF, click Export, then PDF, and choose Save as PDF.</p>

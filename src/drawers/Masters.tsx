@@ -1,4 +1,6 @@
 import { tStatus, t as tx, tf } from '../lib/i18n'
+import { listHelp } from '../lib/help/fields'
+import { FieldLabel } from '../components/FieldHelp'
 import { customerRating } from '../lib/ratings'
 import { Attachments } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
@@ -170,7 +172,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           <Field label="Category" required={family || !f.kind} hint={f.kind && !family ? tx('Optional for a service or non-stock item') : existing && !existing.catId && existing.category ? `Was ${[existing.category, existing.group].filter(Boolean).join(' › ')}` : undefined}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           {!existing && !pick && <ItemModeChoice mode={mode} onChange={setMode} />}
           <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
-          <div className="field field-wide" data-label="Picture"><span className="field-label">{tx('Picture')}</span><PictureField item={existing} change={pic} onChange={setPic} /></div>
+          <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
           <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         </> : <>
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
@@ -213,7 +215,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         {server && ([['division', 'Division', 'division'], ['department', 'Department', 'department']] as const).map(([k, label, list]) =>
           <Field key={k} label={label}><ListSelect list={list} value={f[k] ?? ''} onChange={v => setF(x => ({ ...x, [k]: v || undefined }))} testid={`item-${k}`} /></Field>)}
         {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes('item')).map(l =>
-          <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`item-f-${l.list}`} /></Field>)}
+          <Field key={l.list} label={l.label} helpId={`list:${l.list}`} help={listHelp(l.label)}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`item-f-${l.list}`} /></Field>)}
         {([['brand', 'Brand'], ['division', 'Division'], ['department', 'Department'], ['itemType', 'Item type'], ['color', 'Colour'], ['finish', 'Finish'], ['size', 'Size']] as const).filter(([k]) => !server || ['color', 'size'].includes(k)).map(([k, label]) => {
           const opts = [...new Set(idx.data.items.map(i => i[k]).filter(Boolean))] as string[]
           return <Field key={k} label={label}><input list={`item-${k}-list`} value={f[k] ?? ''} onChange={e => setF(x => ({ ...x, [k]: e.target.value.trim() ? e.target.value : undefined }))} data-testid={`item-${k}`} /><datalist id={`item-${k}-list`}>{opts.map(o => <option key={o} value={o} />)}</datalist></Field>
@@ -452,7 +454,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       {(idx.data.commissionPlans ?? []).length > 0 && <Field label="Salesperson"><select value={f.salesRep ?? ''} onChange={e => setF(x => ({ ...x, salesRep: e.target.value || undefined }))} data-testid="party-sales-rep"><option value="">None</option>{(idx.data.commissionPlans ?? []).map(p => <option key={p.empId} value={p.empId}>{idx.data.employees.find(e => e.id === p.empId)?.name}</option>)}</select></Field>}
       <Field label="Salesman" hint="Tagged on their orders and invoices"><MasterSelect kind="salesman" noOpen value={f.salesmanId ?? ''} onChange={v => setF(x => ({ ...x, salesmanId: v || undefined }))} testid="party-salesman"><option value="">From the salesperson, or none</option>{salesmenOf(idx.data).filter(m => m.active || m.id === f.salesmanId).map(m => <option key={m.id} value={m.id}>{m.name}{m.area ? ` · ${m.area}` : ''}</option>)}</MasterSelect></Field>
       {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes('customer')).map(l =>
-        <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
+        <Field key={l.list} label={l.label} helpId={`list:${l.list}`} help={listHelp(l.label)}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
     </div>
     {twinNote}
     {dupeNote}
@@ -530,7 +532,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       <div className="form-grid">
         {server && <Field label="Cost centre" hint="Where this party's sales or purchases are reported"><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="party-cc" /></Field>}
         {server && (idx.data.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes('supplier')).map(l =>
-          <Field key={l.list} label={l.label}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
+          <Field key={l.list} label={l.label} helpId={`list:${l.list}`} help={listHelp(l.label)}><ListSelect list={l.list} value={f.fields?.[l.list] ?? ''} onChange={v => setF(x => ({ ...x, fields: { ...(x.fields ?? {}), [l.list]: v } }))} testid={`party-f-${l.list}`} /></Field>)}
       </div>
       <h3 className="form-sub">Address</h3>
       <div className="form-grid">
@@ -868,7 +870,7 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
     {linkOpen && <Modal title={`Also a ${otherLabel}`} onClose={() => setLinkOpen(false)} actions={<>
       <Btn onClick={() => setLinkOpen(false)}>Cancel</Btn>
       <Btn variant="primary" data-testid="cp-link-save" onClick={() => { if (server) { const nm = d[otherType].find(x => x.id === linkTo)?.name; void serverAct(() => linkPartyOnServer(type, id, linkTo || undefined), () => linkTo ? `Linked to the ${otherLabel} ${nm}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`).then(r => { if (r) setLinkOpen(false) }); return } let o = ''; if (act(dd => { o = linkCounterpart(dd, type, id, user.id, linkTo || undefined).name }, () => linkTo ? `Linked to the ${otherLabel} ${o}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`)) setLinkOpen(false) }}>Link</Btn></>}>
-      <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`}><select value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
+      <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`} helpId="linked-party-record"><select value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
         <option value="">Create a new {otherLabel} with the same details</option>
         {d[otherType].filter(x => !x.counterpartId).map(x => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</select></Field>
     </Modal>}

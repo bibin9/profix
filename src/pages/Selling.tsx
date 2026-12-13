@@ -1,4 +1,5 @@
 import { DeleteRecord } from '../components/DeleteRecord'
+import { FieldLabel } from '../components/FieldHelp'
 import { useState } from 'react'
 import { Plus, Tag } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -72,9 +73,9 @@ export function NewList({ onClose, onCreated, typed }: { onClose: () => void; on
   }
   return (
     <Modal title="New price list" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" icon={<Tag size={16} />} data-testid="pl-create" disabled={busy} onClick={create}>Create</Btn></>}>
-      <label className="field field-required"><span className="field-label">Name<span className="field-req" aria-hidden="true" title="Required"> *</span></span><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. VIP customers" data-testid="pl-name" /></label>
-      <label className="field"><span className="field-label">Start from</span><select value={base} onChange={e => setBase(e.target.value)}><option value="">Standard selling</option>{(idx.data.priceLists ?? []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
-      <label className="field"><span className="field-label">Adjust every price by (%)</span><input type="number" step={0.5} value={pct} onChange={e => setPct(e.target.value)} data-testid="pl-pct" /></label>
+      <label className="field field-required"><FieldLabel text="Name" required /><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. VIP customers" data-testid="pl-name" /></label>
+      <label className="field"><FieldLabel text="Start from" /><select value={base} onChange={e => setBase(e.target.value)}><option value="">Standard selling</option>{(idx.data.priceLists ?? []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+      <label className="field"><FieldLabel text="Adjust every price by (%)" /><input type="number" step={0.5} value={pct} onChange={e => setPct(e.target.value)} data-testid="pl-pct" /></label>
       <p className="small muted">For example −8 for 8% under. You can change single prices afterwards.</p>
     </Modal>
   )
