@@ -146,7 +146,9 @@ test('Owner: profitability, stock availability, variant valuation, family summar
   await expect(table(page).locator('tbody tr').filter({ hasText: 'Double A' })).toHaveCount(1)
   await shot(page, 'cbr-15-customer-purchases-by-brand')
   const dl = page.waitForEvent('download')
-  await page.getByTestId('cr-csv').click()
+  // one Export button: the report's CSV is in the Export menu with Excel, PDF and HTML
+  await page.getByTestId('share-export').click()
+  await page.getByTestId('share-export-csv').click()
   expect((await dl).suggestedFilename()).toMatch(/^Customer-purchase-analysis-.*\.csv$/)
   await expect(page.getByTestId('cr-print')).toBeEnabled()
 })

@@ -4,11 +4,12 @@
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
 import { useEffect, useState } from 'react'
-import { BarChart3, Boxes, ChevronRight, Download, Layers, Printer, TrendingUp, Users } from 'lucide-react'
+import { BarChart3, Boxes, ChevronRight, Layers, Printer, TrendingUp, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { catalogueItemOnServer, catalogueOptionsOnServer, catalogueReportOnServer, type CatDimension, type CatReportId, type SCatGroup, type SCatItem, type SCatItemDocs, type SCatOptions, type SCatReport, type SCatUnits } from '../lib/server'
 import { printHtml, STYLE, header, esc, aed } from '../lib/printDoc'
 import { DataTable, type Col, type Row } from '../components/DataTable'
+import { useOnReportBar, usePageExport } from '../lib/exportActions'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Badge, Btn, EmptyState, PageHeader, Section } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -61,6 +62,7 @@ const defaultBy = (r: CatReportId): CatDimension => (r === 'valuation' || r === 
 
 export function ServerCatalogueReportsPage() {
   const { idx, openDrawer, can, toast } = useApp()
+  const onBar = useOnReportBar()
   const [fs, setF] = useState<Filters>(START)
   const [group, setGroup] = useState<SCatGroup | null>(null)
   const [sku, setSku] = useState<SCatItem | null>(null)
@@ -146,6 +148,8 @@ export function ServerCatalogueReportsPage() {
       ${r ? `<p class="note">${esc(r.notes.join(' '))}</p>` : ''}<div class="foot">${esc(idx.data.company.docFooter)} · Prepared in PROfix · printed ${fmtDate(today())}</div></body></html>`, 'report')
   }
   const exportOk = can('reports', 'export')
+  // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
+  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: exportOk && tbl.rows.length > 0, onBar, testid: 'cr-export' })
 
   const o = opts.data
   const whs = (o?.warehouses ?? []).filter(w => !f.branchId || w.branchId === f.branchId)
@@ -155,7 +159,7 @@ export function ServerCatalogueReportsPage() {
     <div className="report cat-reports" data-testid="cat-reports">
       <PageHeader title="Category & Brand Reports" subtitle={<span className="muted">Sales, profit and stock by category, brand, product family or attribute. Click a group to see its items, and an item to see the documents behind it.</span>}
         actions={<>
-          {exportOk && <Btn icon={<Download size={16} />} onClick={exportCsv} disabled={!tbl.rows.length} data-testid="cr-csv">Export CSV</Btn>}
+          {exportBtn}
           <Btn icon={<Printer size={16} />} onClick={print} disabled={!tbl.rows.length} data-testid="cr-print">Print or PDF</Btn>
         </>} />
       {opts.err && <EmptyState art="lock" title="Not for your role">{opts.err}</EmptyState>}
