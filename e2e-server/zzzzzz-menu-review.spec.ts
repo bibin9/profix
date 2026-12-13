@@ -114,3 +114,48 @@ test('finance screens that were in no default menu are under Transactions › Fi
   await page.getByTestId('topnav-transactions').click()
   await expect(page.getByTestId('tnav-finance')).toHaveCount(0)
 })
+
+test('BR-01 (owner, 13 Dec): List and Create stay beside each master while the menu is edited; the eye still hides one; Create only where the role may add', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.getByTestId('menu-edit').click()
+  await page.getByTestId('topnav-masters').click()
+  await page.getByTestId('mnav-finance').click()
+  for (const m of ['customers', 'suppliers', 'accounts', 'bank-rules']) {
+    await expect(page.getByTestId(`mnav-list-${m}`)).toBeVisible()
+    await expect(page.getByTestId(`mnav-create-${m}`)).toBeVisible()
+    await expect(page.getByTestId(`eye-masters-${m}`)).toBeVisible()
+  }
+  await shot(page, 'mr-05-edit-menu-list-create')
+  // the eye still hides a master, List and Create go with it once editing is done; then it comes back
+  await page.getByTestId('eye-masters-bank-rules').click()
+  await page.getByTestId('topnav-masters').click()
+  await page.getByTestId('menu-edit').click()
+  await page.getByTestId('topnav-masters').click()
+  await page.getByTestId('mnav-finance').click()
+  await expect(page.getByTestId('mnav-list-bank-rules')).toHaveCount(0)
+  await expect(page.getByTestId('mnav-create-customers')).toBeVisible()
+  await page.getByTestId('topnav-masters').click()
+  await page.getByTestId('menu-edit').click()
+  await page.getByTestId('topnav-masters').click()
+  await page.getByTestId('mnav-finance').click()
+  await page.getByTestId('eye-masters-bank-rules').click()
+  // Create in Edit menu opens the master's New form, as outside it
+  await page.getByTestId('mnav-create-customers').click()
+  await expect(page.locator('aside.drawer').last()).toContainText('New customer')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('menu-edit').click()
+  await expect(page.getByTestId('menu-edit')).toHaveText(/^Edit menu$/)
+  // Sales may list customers but not add accounts
+  await signIn(page, 'aisha')
+  await page.getByTestId('menu-edit').click()
+  await page.getByTestId('topnav-masters').click()
+  const fin = page.getByTestId('mnav-finance')
+  if (await fin.count()) {
+    await fin.click()
+    await expect(page.getByTestId('mnav-list-customers')).toBeVisible()
+    await expect(page.getByTestId('mnav-create-accounts')).toHaveCount(0)
+    await shot(page, 'mr-06-edit-menu-sales')
+  }
+  await page.getByTestId('topnav-masters').click()
+  await page.getByTestId('menu-edit').click()
+})
