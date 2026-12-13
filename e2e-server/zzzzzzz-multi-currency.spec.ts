@@ -6,6 +6,12 @@ import { test, expect, type Page } from '@playwright/test'
    master and the exchange gain and loss report, and cancels a revaluation run. Sales and the storekeeper are checked
    for what they must not see or do. */
 const PW = 'Profix-e2e-2026'
+/** Opens a document from its list. After a long run the list holds more than one page, so filter it to the number first. */
+async function openRow(page: Page, docNo: string) {
+  const q = page.getByTestId('dt-search').first()
+  if (await q.isVisible({ timeout: 3000 }).catch(() => false)) await q.fill(docNo)
+  await page.getByRole('row', { name: new RegExp(docNo) }).first().click()
+}
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }) }
 const signIn = async (page: Page, who: string) => {
@@ -42,7 +48,7 @@ test('MC-05/MC-06 Finance receives EUR over two invoices in one receipt at 4.10 
   await signIn(page, 'arjun')
   const fx0 = await tb(page, '4300'), ar0 = await tb(page, '1200')
   await page.goto('/#/sales/invoices')
-  await page.getByRole('row', { name: new RegExp(inv1.docNo) }).click()
+  await openRow(page, inv1.docNo)
   await expect(page.getByTestId('fx-box')).toContainText('EUR 1,000.00')
   await expect(page.getByTestId('fx-open')).toHaveText('EUR 1,000.00')
   await expect(page.getByTestId('fx-direction')).toContainText('1 EUR = 4 AED')
@@ -75,7 +81,7 @@ test('MC-05/MC-06 supplier side: two GBP bills priced in GBP at 4.60, paid toget
   await signIn(page, 'arjun')
   const fx0 = await tb(page, '4300')
   await page.goto('/#/finance/bills')
-  await page.getByRole('row', { name: new RegExp(b1.docNo) }).click()
+  await openRow(page, b1.docNo)
   await expect(page.getByTestId('fx-open')).toHaveText('GBP 300.00')
   await page.getByTestId('fx-rate').fill('4.70')
   await page.getByTestId(`fx-more-${b2.docNo}`).check()
@@ -95,7 +101,7 @@ test('MC-05 part receipt then MC-06 reversal with a reason: the invoice opens ag
   await signIn(page, 'arjun')
   const fx0 = await tb(page, '4300')
   await page.goto('/#/sales/invoices')
-  await page.getByRole('row', { name: new RegExp(inv3.docNo) }).click()
+  await openRow(page, inv3.docNo)
   await page.getByTestId('fx-amount').fill('80')
   await page.getByTestId('fx-rate').fill('4.20')
   await expect(page.getByTestId('fx-preview')).toContainText('gain of AED 16.00')
@@ -193,7 +199,7 @@ test('roles: Owner sees every multi-currency action; Sales sees an EUR invoice b
   await signIn(page, 'aisha')
   await page.goto('/#/sales/invoices')
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
-  await page.getByRole('row', { name: new RegExp(inv3.docNo) }).click()
+  await openRow(page, inv3.docNo)
   await expect(page.getByTestId('fx-box')).toContainText('EUR 200.00')
   await expect(page.getByTestId('fx-settle')).toHaveCount(0) // sales may not receive money: the step is not offered
   await expect(page.getByTestId('fx-more')).toHaveCount(0)
