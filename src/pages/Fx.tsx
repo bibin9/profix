@@ -53,7 +53,7 @@ export function CurrenciesPage() {
           <div className="form-grid">
             <Field label="Currency"><CurrencySelect value={cur} onChange={setCur} testid="fx-cur" /></Field>
             <Field label="From date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-            <Field label={`${currencyCode()} per 1 unit`} hint={Number(rate) > 0 ? `1 ${cur} = ${Number(rate)} ${currencyCode()}` : `Today: ${rateOn(d, cur, t)}`}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRateIn(e.target.value)} data-testid="fx-new-rate" /></Field>
+            <Field label={`${currencyCode()} per 1 unit`} helpId="aed-per-1-unit" hint={Number(rate) > 0 ? `1 ${cur} = ${Number(rate)} ${currencyCode()}` : `Today: ${rateOn(d, cur, t)}`}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRateIn(e.target.value)} data-testid="fx-new-rate" /></Field>
           </div>
           <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => { const okMsg = `1 ${cur} = AED ${rate} from ${fmtDate(date)}.`
             if (server) { if (!(Number(rate) > 0)) return; void serverAct(() => fxRateOnServer(cur, date, Number(rate)), okMsg).then(x => { if (x) setRateIn('') }); return }

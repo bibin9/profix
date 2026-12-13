@@ -79,7 +79,7 @@ export function ForeignPanel({ kind, id }: { kind: 'bill' | 'invoice'; id: strin
             {server && !rv && !p.advance && can('finance', 'post') && <> · <button className="link" onClick={() => { setReversing(p); setReason('') }} data-testid={`fx-reverse-${p.no}`}>Reverse</button></>}</span></div> })}
       {bal > 0.005 && <>
         <div className="form-grid">
-          <Field label={`Amount (${fx.currency})`}><input type="number" min={0} step={dp ? 1 / 10 ** dp : 1} value={amount} placeholder={fBal.toFixed(dp)} onChange={e => setAmount(e.target.value)} data-testid="fx-amount" /></Field>
+          <Field label={`Amount (${fx.currency})`} helpId="amount"><input type="number" min={0} step={dp ? 1 / 10 ** dp : 1} value={amount} placeholder={fBal.toFixed(dp)} onChange={e => setAmount(e.target.value)} data-testid="fx-amount" /></Field>
           <Field label="Rate on the day" hint={r > 0 ? rateDirection(fx.currency, r) : undefined}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRate(e.target.value)} data-testid="fx-rate" /></Field>
           <Field label={kind === 'bill' ? 'Pay from' : 'Received into'}><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)}>{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>
         </div>
