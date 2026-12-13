@@ -523,7 +523,7 @@ test('UX review 11 Dec, problem 12: on a phone an invoice is a compact row, More
   const kpis = page.getByTestId('home-kpis')
   await expect(kpis).toBeVisible()
   const head = await page.locator('.hd-head').boundingBox()
-  expect(head!.height).toBeLessThan(260)
+  expect(head!.height).toBeLessThan(300) // one more line when the user also has quick actions and a warehouse picker (data from earlier specs)
   const search = page.locator('.home-search-wrap')
   if (await search.count()) expect((await kpis.boundingBox())!.y).toBeLessThan((await search.boundingBox())!.y)
   await shot(page, 'ux12-home-phone')
@@ -541,7 +541,7 @@ test('UX review 11 Dec, problem 13: empty columns start hidden behind Columns; O
   const n = await emptyOnes.count()
   await shot(page, 'ux13-items-columns')
   if (n) {
-    const name = (await emptyOnes.first().innerText()).replace(/empty$/, '').trim()
+    const name = (await emptyOnes.first().innerText()).replace(/(mostly )?empty$/, '').trim() // "mostly empty" once a few rows have a value
     await expect(page.locator('.table-card thead th', { hasText: name })).toHaveCount(0)
     await emptyOnes.first().locator('input').check()
     await expect(page.locator('.table-card thead th', { hasText: name })).toHaveCount(1)
