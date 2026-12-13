@@ -138,6 +138,10 @@ test('Owner: profitability, stock availability, variant valuation, family summar
   await expect(rowOf(page, 'Office Ball Pen (CB-BP)')).toBeVisible()
   await shot(page, 'cbr-13-family-summary')
   await page.getByTestId('cr-movers').check()
+  // fast and slow are shares of the sales in view: look at the stationery catalogue alone, so other specs' sales
+  // in the same company (a long run) do not change which of its items are fast
+  await pick(page, 'cr-category', 'Stationery')
+  await expect(page.getByTestId('cr-count')).not.toContainText('Reading')
   await expect(rowOf(page, 'CB-BP-BK')).toContainText('Not moving')
   await expect(rowOf(page, 'CB-A4')).toContainText('Fast')
   await shot(page, 'cbr-14-fast-and-slow-movers')
