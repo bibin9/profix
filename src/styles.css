@@ -2003,6 +2003,11 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 @media print { .sales-perf .sp-bar, .sales-perf .sp-copy { display: none !important; } .sp-tgrid input { border: 0; } }
 
 /* WhatsApp: send popup, message bubble and log */
+/* 13 Dec: the document's PDF goes with the message */
+.wa-attach-pdf { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.wa-attach-pdf p { flex-basis: 100%; margin: 0; }
+.wa-attach-pdf b, .wa-link-pdf b { overflow-wrap: anywhere; }
+.wa-link-pdf { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .modal.wa-modal { width: min(620px, 94vw); margin-top: 7vh; max-height: 86vh; overflow: auto; }
 .wa-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wa-modal-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; }

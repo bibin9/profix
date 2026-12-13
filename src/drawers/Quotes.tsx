@@ -10,6 +10,7 @@ import { useApp } from '../lib/store'
 import { convertQuoteOnServer, lostQuoteOnServer, quotationOnServer, enquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
+import { printedHtml } from '../lib/printDoc'
 import { priceFor } from '../lib/engine'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow } from '../components/ui'
@@ -233,7 +234,7 @@ export function QuoteView({ id }: { id: string }) {
           ? void serverAct(() => lostQuoteOnServer(q.id, note.trim() || 'Customer declined'), `${q.no} marked as declined.`)
           : act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}
         {st === 'Sent' && <Btn variant="ghost" icon={<Send size={15} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print / PDF</Btn>}
-        {st === 'Sent' && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, round2(net * (1 + VAT_RATE)))} />}
+        {st === 'Sent' && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, round2(net * (1 + VAT_RATE)))} pdf={() => printedHtml(() => printQuote(idx.data, q))} />}
         {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>{tf('Open {no}', { no: so.no })}</Btn>}
         {st !== 'Sent' && <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print quotation</Btn>}
         {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> {tf('Expired on {date}. Record a new enquiry to quote again.', { date: fmtDate(q.validUntil) })}</span>}

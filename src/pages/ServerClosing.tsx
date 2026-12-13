@@ -7,7 +7,8 @@ import {
   type SStatementRow, type SStatement, type SMonthlyAgeing, type SDunningRow, type SReminderSent, type SPeriodClose,
 } from '../lib/server'
 import { REMINDER_GAP, REMINDER_LEVELS, REMINDER_CHANNELS, levelName, reminderText, type ReminderChannel, type ReminderLevel } from '../lib/reminders'
-import { printHtml } from '../lib/printDoc'
+import { printHtml, printedHtml } from '../lib/printDoc'
+import { WhatsAppLinkWithPdf } from '../components/WhatsApp'
 import { fiscalYear } from '../lib/tax'
 import type { Invoice } from '../lib/types'
 import { DataTable, type Row } from '../components/DataTable'
@@ -157,7 +158,7 @@ export function ServerRemindersPage() {
           </div>
           <div className="inline-form">
             {channel === 'Email' ? <a className="btn" href={letter.mailto} data-testid="rem-open-email"><Mail size={16} /> Open email draft</a>
-              : channel === 'WhatsApp' ? <a className="btn" href={letter.whatsapp} target="_blank" rel="noopener noreferrer" data-testid="rem-open-wa">Open in WhatsApp</a>
+              : channel === 'WhatsApp' ? <WhatsAppLinkWithPdf key={`${sel.customerId}-${sel.next}`} href={letter.whatsapp} pdf={() => printedHtml(printLetter)} name={`Reminder-${sel.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${t}.pdf`} testid="rem-open-wa">Open in WhatsApp</WhatsAppLinkWithPdf>
               : <Btn icon={<Printer size={16} />} onClick={printLetter} data-testid="rem-print">Print letter</Btn>}
             <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={record} data-testid="rem-send">Record as sent</Btn>
             <span className="small muted">Send it first, then record it, so the next step and the history are right.</span>

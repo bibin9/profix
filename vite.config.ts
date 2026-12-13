@@ -10,6 +10,7 @@ const proxy = process.env.VITE_SERVER === '1' ? { '/api': { target: api, changeO
 const vendor = [
   { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
   { name: 'vendor-charts', test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|@reduxjs|react-redux|redux|redux-thunk|reselect|immer|es-toolkit|decimal\.js-light|eventemitter3|use-sync-external-store|tiny-invariant|internmap|clsx)[\\/]/ },
-  { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist)/ },
+  // html2canvas-pro (the WhatsApp PDF, 13 Dec) loads only when a WhatsApp popup opens, like pdfjs-dist
+  { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist|html2canvas-pro)/ },
 ]
 export default defineConfig({ plugins: [react()], base: './', build: { chunkSizeWarningLimit: 1200, rolldownOptions: { output: { codeSplitting: { groups: vendor } } } }, server: { proxy }, preview: { proxy } })

@@ -119,7 +119,17 @@ export function statementHtml(d: Data, kind: 'customer' | 'supplier', partyId: s
   <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · amounts in UAE dirhams</div></body></html>`
 }
 
+/** While set, printHtml hands the page over instead of printing it: the same page becomes the PDF sent on WhatsApp. */
+let capture: ((html: string) => void) | null = null
+/** The page a Print button would print, without printing it. */
+export function printedHtml(print: () => void): string {
+  let out = ''
+  capture = h => { out = h }
+  try { print() } finally { capture = null }
+  return out
+}
 export function printHtml(html: string, kind: string) {
+  if (capture) { capture(html); return }
   const f = document.createElement('iframe')
   f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
   f.setAttribute('data-testid', 'print-frame'); f.setAttribute('data-doc', kind)
