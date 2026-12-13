@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { useFourMenus } from './menu-view'
 
 /* Usability audit, round 4 (9 Dec, server build): a calmer top bar (menu layout and light/dark mode move into the
    account menu; language, notifications, recent, Quick Actions and Quick Create stay) and plain menu names with the
@@ -59,6 +60,7 @@ test('UX-009: menus and page titles say the plain name first, with the short for
   }
   await shot(page, 'r4-03-pdc-plain-title')
   // the Transactions menu: every name stays inside the menu, long plain names wrap
+  await useFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
   if (await page.getByTestId('tnav-finance').getAttribute('aria-expanded') !== 'true') await page.getByTestId('tnav-finance').click()
   await expect(page.getByTestId('tnav-finance')).toHaveAttribute('aria-expanded', 'true')

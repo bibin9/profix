@@ -78,20 +78,23 @@ export const QUICK_ACTIONS = [
 
 export function defaultPrefs(): Prefs {
   return {
+    // every-module menus in the order the user asked for (13 Dec): Masters, Transactions, Operations, Finance &
+    // Relationships, HR & Payroll, Reports, Settings, so the four main menus keep their order with the module menus between
     sections: [
-      { id: 'insights', label: 'Insights', modules: ['reports'] },
+      { id: 'masters', label: 'Masters', modules: ['masters'] },
+      { id: 'transactions', label: 'Transactions', modules: ['transactions'] },
       { id: 'operations', label: 'Operations', modules: ['inventory', 'procurement', 'sales', 'projects', 'manufacturing'] },
       { id: 'money', label: 'Finance & Relationships', modules: ['finance', 'crm'] },
       { id: 'people', label: 'People', modules: ['hr'] },
-      { id: 'masters', label: 'Masters', modules: ['masters'] },
-      { id: 'transactions', label: 'Transactions', modules: ['transactions'] },
+      { id: 'insights', label: 'Insights', modules: ['reports'] },
       { id: 'setup', label: 'Setup', modules: ['branches', 'settings'] },
     ],
     hidden: [], pinned: [], quickCreate: ['transfer', 'po', 'enquiry', 'so', 'invoice', 'bill', 'item'],
-    defaultBranch: 'all', landing: 'reports', sidebarCollapsed: false, presentation: false, branch: 'all', warehouse: 'all', demoGuide: true, navLayout: 'top', currentUser: 'u1', v: 5, menu: 'simple',
+    defaultBranch: 'all', landing: 'reports', sidebarCollapsed: false, presentation: false, branch: 'all', warehouse: 'all', demoGuide: true, navLayout: 'top', currentUser: 'u1', v: 6, menu: 'full',
   }
 }
-/** The simple menu: four entries that together reach every screen (see tests/menu.test.ts). */
+/** The four menus: four entries that together reach every screen (see tests/menu.test.ts). Since 13 Dec the every-module
+ *  menus are the default and these four are the choice in Edit menu and Settings › Navigation. */
 export const SIMPLE_SECTIONS: NavSection[] = [
   { id: 'masters', label: 'Masters', modules: ['masters'] },
   { id: 'transactions', label: 'Transactions', modules: ['transactions'] },
@@ -232,7 +235,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if ((saved.v ?? 1) < 5 && Array.isArray(saved.pinned)) p.pinned = saved.pinned.filter(id => id !== 'report:low-stock' && id !== 'inventory:transfers')
     // v5: Sales Invoice and Purchase Bill join Quick Create (8 Dec request), after Sales Order, for everyone once
     if ((saved.v ?? 1) < 5 && Array.isArray(saved.quickCreate)) { const q = saved.quickCreate.filter(x => x !== 'invoice' && x !== 'bill'); const at = q.includes('so') ? q.indexOf('so') + 1 : q.length; p.quickCreate = [...q.slice(0, at), 'invoice' as const, 'bill' as const, ...q.slice(at)] }
-    p.v = 5
+    // v6 (13 Dec): menus still in the old default order (Reports first, Masters and Transactions near the end) move to the
+    // new order once; a user who arranged their own groups keeps their order
+    const OLD_ORDER = ['insights', 'operations', 'money', 'people', 'masters', 'transactions', 'setup']
+    if ((saved.v ?? 1) < 6 && p.sections.map(x => x.id).join() === OLD_ORDER.join()) { const want = defaultPrefs().sections.map(x => x.id); p.sections = want.map(id => p.sections.find(x => x.id === id)!) }
+    // v6 (13 Dec request): the every-module menus are the default; everyone moves to them once and can go back to the four
+    // menus in Edit menu or Settings › Navigation (a choice made after this is kept)
+    if ((saved.v ?? 1) < 6) p.menu = 'full'
+    p.v = 6
     // A new browser session starts on the user's default branch; reloads keep the active one.
     try {
       if (!ss.get('qanat.session')) { p.branch = p.defaultBranch; p.warehouse = 'all'; ss.set('qanat.session', '1') }

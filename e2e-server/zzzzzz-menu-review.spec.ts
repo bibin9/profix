@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { useFourMenus } from './menu-view'
 
 /* Menu review (9 Dec, server build): a menu click does the same in Edit menu as outside it, the Transactions menu lists
    only screens the role may open, and every master card offers "+ New" where the role may add one. Display settings it
@@ -53,6 +54,7 @@ test('Edit menu: Masters and Transactions groups open in place, as outside Edit 
 
 test('Transactions menu lists only screens the role may open: no Finance or HR for the storekeeper, no Sales for HR', async ({ page }) => {
   await signIn(page, 'yousuf')
+  await useFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
   await expect(page.getByTestId('tnav-inventory')).toBeVisible()
   await expect(page.getByTestId('tnav-finance')).toHaveCount(0)
@@ -99,6 +101,7 @@ test('master cards: "+ New" on every list the role may add to, and it opens that
 test('finance screens that were in no default menu are under Transactions › Finance (Statements of Account under Reports), and a long menu scrolls to its last entry', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await signIn(page, 'arjun')
+  await useFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
   await page.getByTestId('tnav-finance').click()
   for (const x of ['bank', 'vat', 'einvoicing', 'corporate-tax']) await expect(page.getByTestId(`tnav-item-${x}`)).toHaveCount(1)

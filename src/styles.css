@@ -3410,3 +3410,7 @@ section.card > textarea.punch-file { width: calc(100% - 32px); }
 @media (max-width: 560px) {
   main.content select[data-testid="var-template"] { max-width: 100%; min-width: 0; }
 }
+
+/* Module menus like Masters (13 Dec, one home per report): List and + Create beside each entry screen */
+.tn-grid > .tn-row > .msub-acts { flex: none; display: flex; gap: 10px; align-items: center; padding-inline-end: 8px; align-self: center; }
+.tn-grid > .tn-row > .msub-acts .link { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }

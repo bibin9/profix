@@ -244,19 +244,20 @@ function ReportsMenu({ variant, go, views = [], onView, showHome }: { variant: '
  * name still opens its home). Rarely used screens stay folded under More, the eyes of Edit menu stay on every module and
  * screen, and every test id is the same as in the old list.
  */
-function ModulesPanel({ mods, me, go, onView }: { mods: ModuleId[]; me: MenuEdit; go: (r: Route) => void; onView: (id: string) => void }) {
+function ModulesPanel({ mods, me, go, onView, onDone }: { mods: ModuleId[]; me: MenuEdit; go: (r: Route) => void; onView: (id: string) => void; onDone?: () => void }) {
   const app = useApp()
   const { route, views } = app
   const fold = useFold()
-  const [sel, setSel] = useState<string>('all')
+  // a menu of one module (HR & Payroll) keeps the rail too, with that module in it, so it has the same three columns as Masters
+  const [sel, setSel] = useState<string>(mods.length > 1 ? 'all' : mods[0])
   const shown = sel === 'all' ? mods : mods.filter(m => m === sel)
   const railBtn = (key: string, label: string, testid: string, icon: React.ReactNode, n: number) =>
     <div key={key} className={cx('msub', sel === key && 'open')}><button type="button" className="tn-railbtn msub-head" aria-expanded={sel === key} onClick={() => setSel(key)} data-testid={testid}>
       {icon}<span className="msub-label">{t(label)}</span><b className="tn-rail-n">{n}</b><ChevronRight size={13} className="msub-chev" aria-hidden /></button></div>
   const pagesOf = (id: ModuleId) => menuPages(id, me.pages(id), app.prefs.menu === 'full')
   return <div className="tn-mega">
-    {mods.length > 1 && <div className="tn-rail">
-      {railBtn('all', 'All', 'pnav-all', <LayoutGrid size={15} aria-hidden />, mods.reduce((n, m) => n + pagesOf(m).length, 0))}
+    {(mods.length > 1 || !me.editing) && <div className="tn-rail">
+      {mods.length > 1 && railBtn('all', 'All', 'pnav-all', <LayoutGrid size={15} aria-hidden />, mods.reduce((n, m) => n + pagesOf(m).length, 0))}
       {mods.map(id => railBtn(id, moduleById(id).label, `pnav-mod-${id}`, MODULE_ICON[id], pagesOf(id).length))}
     </div>}
     <div className="tn-pane">
@@ -278,7 +279,8 @@ function ModulesPanel({ mods, me, go, onView }: { mods: ModuleId[]; me: MenuEdit
               return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                 <button role="menuitem" className={cx('tn-page', 'msub-item', here === p.id && 'active')} aria-current={here === p.id ? 'page' : undefined} onClick={() => go(pageRoute(id, p.id))}>
                   <span className="tn-item-name">{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</span>{blurb && <small className="tn-blurb" aria-hidden>{t(blurb)}</small>}</button>
-                {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}</div></Fragment> })}
+                {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}
+                {!me.editing && <PageActs id={id} pid={p.id} label={p.label} go={go} onDone={onDone} />}</div></Fragment> })}
             {f && f.more.length > 0 && <div className="tn-row tn-more-row"><button className="tn-page menu-more" onClick={f.toggle} aria-expanded={f.shown} data-testid={`more-${id}`}>{f.shown ? t('Fewer') : `${t('More')} (${f.more.length})`}</button></div>}
             {id === 'reports' && views.length > 0 && <>
               <div className="tn-sub"><Bookmark size={12} /> Saved views</div>
@@ -288,7 +290,25 @@ function ModulesPanel({ mods, me, go, onView }: { mods: ModuleId[]; me: MenuEdit
         </div>
       })}
     </div>
+    {/* "In this area" on the right, as in Masters (13 Dec, the user's picture): the area's documents with how many there are */
+    !me.editing && (() => { const list = TRANSACTIONS.filter(x => shown.includes(x.module) && x.count && pagesOf(x.module).some(p => p.id === x.page))
+      .filter((x, i, a) => a.findIndex(y => y.module === x.module && y.page === x.page) === i)
+      .map(x => ({ x, n: x.count!(app.data) })).sort((a, b) => b.n - a.n).slice(0, 6)
+      return list.length > 0 && <aside className="tn-aside" data-testid="tn-aside"><div className="tn-aside-title">{t(sel === 'all' && mods.length > 1 ? 'Your biggest lists' : 'In this area')}</div>
+        {list.map(({ x, n }) => <button key={x.id} type="button" className="tn-aside-row" onClick={() => go({ module: x.module, page: x.page })} data-testid={`paside-${x.id}`}><span>{t(x.label)}</span><b>{n.toLocaleString()}</b></button>)}</aside> })()}
   </div>
+}
+/** List and + Create beside an entry screen of a module menu, as beside each master (13 Dec, "every menu like Masters").
+ *  Create shows only to a role that may add one, with the same rule as the screen's own New button. */
+function PageActs({ id, pid, label, go, onDone }: { id: ModuleId; pid: string; label: string; go: (r: Route) => void; onDone?: () => void }) {
+  const app = useApp()
+  const x = TRANSACTIONS.find(y => y.module === id && y.page === pid)
+  if (!x) return null
+  const mk = x.create && app.can(x.create.perm[0], x.create.perm[1]) ? x.create : null
+  return <span className="msub-acts">
+    <button type="button" role="menuitem" className="link small" onClick={() => go({ module: id, page: pid })} data-testid={`pnav-list-${id}-${pid}`} aria-label={`${t(label)}: ${t('List')}`}>{t('List')}</button>
+    {mk && <button type="button" role="menuitem" className="link small" onClick={() => { onDone?.(); app.openDrawer(mk.spec) }} data-testid={`pnav-create-${id}-${pid}`} aria-label={`${t(label)}: ${t('Create')}`}><Plus size={12} aria-hidden /> {t('Create')}</button>}
+  </span>
 }
 /** The Reports menu: the main reports first, then More with each area's reports (as in Transactions) and the report tools. */
 const REPORT_MAIN = ['insights', 'sales-reports', 'sales-performance', 'sales-margin', 'stock-valuation', 'receivables-aging', 'low-stock']
@@ -952,7 +972,7 @@ export function TopNav() {
                     items[n]!.focus()
                   }}>
                   {!(mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions' || (!me.editing && (mods[0] === 'reports' || mods[0] === 'settings'))))
-                    ? <div className="tn-col"><ModulesPanel mods={mods} me={me} go={go} onView={v => { setOpen(null); openSavedView(app, v) }} /></div>
+                    ? <div className="tn-col"><ModulesPanel mods={mods} me={me} go={go} onView={v => { setOpen(null); openSavedView(app, v) }} onDone={() => setOpen(null)} /></div>
                     : mods.map(id => {
                     const m = moduleById(id)
                     const modOff = me.editing && me.modHidden(id)

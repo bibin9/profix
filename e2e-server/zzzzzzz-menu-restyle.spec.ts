@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { useFourMenus } from './menu-view'
 
 /* Menu restyle (9 Dec, after the user's Hostinger reference): Masters and Transactions open a wide panel with the areas in
    a rail and the open area's screens, each with its description, beside it; with no area open, what can be started (the
@@ -15,6 +16,8 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
   await expect(page.getByTestId('user-menu')).toBeVisible()
+  // these checks were written for the four menus; every-module menus are the default since 13 Dec, so a computer switches first
+  if ((page.viewportSize()?.width ?? 1280) >= 1000) await useFourMenus(page)
 }
 const menu = (page: Page) => page.locator('.tn-menu')
 

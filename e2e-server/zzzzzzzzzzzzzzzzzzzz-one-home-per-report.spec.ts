@@ -203,3 +203,62 @@ test('Phone, every-module menus: the slide-out Transactions has no areas, and Fi
   await page.goto('/#/reports/home')
   await setFull(page, false)
 })
+
+test('Owner, every-module menus: the bar reads Masters, Transactions, Operations, Finance & Relationships, HR & Payroll, Reports, Settings', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/reports/home')
+  await setFull(page, true)
+  const ids = await page.locator('nav.topnav .tn-items > .tn-group > button.tn-btn').evaluateAll(b => b.map(x => x.getAttribute('data-testid')))
+  expect(ids).toEqual(['topnav-masters', 'topnav-transactions', 'topnav-operations', 'topnav-money', 'topnav-people', 'topnav-insights', 'topnav-setup'])
+  await shot(page, 'oh-15-every-module-order')
+  await setFull(page, false)
+  const four = await page.locator('nav.topnav .tn-items > .tn-group > button.tn-btn').evaluateAll(b => b.map(x => x.getAttribute('data-testid')))
+  expect(four).toEqual(['topnav-masters', 'topnav-transactions', 'topnav-insights', 'topnav-setup'])
+})
+
+test('Reports menu laid out like Masters and Transactions: Start here atop the rail, areas with counts, In this area on the right', async ({ page }) => {
+  await signIn(page, 'arjun')
+  await page.getByTestId('topnav-insights').click()
+  const rail = menu(page).locator('.tn-rail')
+  for (const p of ['mis', 'profitability', 'my-dashboards']) await expect(rail.getByTestId(`rstart-${p}`)).toBeVisible()
+  await expect(rail.getByTestId('rarea-finance').locator('.tn-rail-n')).toHaveText(/\d+/)
+  await page.getByTestId('rarea-finance').click()
+  await expect(page.getByTestId('rpane-finance').locator('.tn-pane-head')).toContainText('Finance and VAT')
+  await expect(page.getByTestId('rmore-finance')).toBeVisible()
+  await expect(page.getByTestId('tn-aside').getByTestId('rgroup-finance')).toContainText('All finance reports')
+  await shot(page, 'oh-16-reports-menu-finance')
+  await page.getByTestId('tn-aside').getByTestId('rgroup-finance').click()
+  await expect(page).toHaveURL(/#\/reports\/finance$/)
+})
+
+
+test('Module menus laid out like Masters: List and + Create beside each document, In this area with counts, Create only for a role that may add one', async ({ page }) => {
+  // Sales may raise invoices: Operations › Sales has List and + Create beside Invoices, and Create opens the form with the menu closed
+  await signIn(page, 'aisha')
+  await page.getByTestId('topnav-operations').click()
+  await page.getByTestId('pnav-mod-sales').click()
+  await expect(page.getByTestId('pnav-list-sales-invoices')).toBeVisible()
+  await expect(page.getByTestId('tn-aside')).toContainText('In this area')
+  await expect(page.getByTestId('paside-delivery-invoice')).toContainText(/\d+/)
+  await shot(page, 'oh-17-operations-sales-like-masters')
+  await page.getByTestId('pnav-create-sales-invoices').click()
+  await expect(page.locator('.tn-menu')).toHaveCount(0)
+  await expect(page.locator('.drawer').last()).toBeVisible()
+  await shot(page, 'oh-18-create-invoice-from-menu')
+  await page.keyboard.press('Escape')
+  // List opens the list itself
+  await page.getByTestId('topnav-operations').click()
+  await page.getByTestId('pnav-mod-sales').click()
+  await page.getByTestId('pnav-list-sales-quotations').click()
+  await expect(page).toHaveURL(/#\/sales\/quotations/)
+})
+
+test('HR: HR & Payroll keeps the three columns with its one area in the rail, and a screen with nothing to create has List only', async ({ page }) => {
+  await signIn(page, 'mariam')
+  await page.getByTestId('topnav-people').click()
+  await expect(menu(page).locator('.tn-rail').getByTestId('pnav-mod-hr')).toBeVisible()
+  await expect(page.getByTestId('pnav-list-hr-payroll')).toBeVisible()
+  await expect(page.getByTestId('pnav-create-hr-payroll')).toHaveCount(0)
+  await expect(page.getByTestId('tn-aside')).toContainText('In this area')
+  await shot(page, 'oh-19-hr-like-masters')
+})
