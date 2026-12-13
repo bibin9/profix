@@ -3417,7 +3417,6 @@ section.card > textarea.punch-file { width: calc(100% - 32px); }
      (its full name is on hover), and if a line is still wider than the card it scrolls inside the card, never cut
    - the scan box, Add item and Find items took three rows above the lines: on a wide screen they share one row */
 @media (min-width: 761px) {
-  .lines:has(> table.line-table) { overflow-x: auto; }
   .line-table td.num:has(> input.amt) { white-space: nowrap; }
   .line-table td.num > .uom-eq { display: inline; margin-inline-start: 4px; font-size: 11.5px; }
   .line-table td.num .qty-in > .uom-eq { font-size: 11.5px; }
@@ -3471,4 +3470,19 @@ section.card > textarea.punch-file { width: calc(100% - 32px); }
   .tn-pane { padding: 12px 16px 14px; }
   .tn-pane-head { margin-bottom: 6px; padding-bottom: 8px; }
   .tn-mega { min-height: 0; }
+}
+/* a tick box beside a section's buttons ("Show inactive" on Item Categories and others) is a plain inline tick, not a
+   bordered 60px box, and the buttons beside it keep their own height (BR-67, 13 Dec) */
+.card-actions .check-row.inline, .card-head .check-row.inline { display: inline-flex; margin: 0; padding: 0; border: 0; background: none; grid-template-columns: none; align-items: center; }
+.card-actions .inline-form, .card-head .inline-form { align-items: center; }
+/* PROfix Assist, tablet: the 13-week cash-flow chart ran 15px past its card (its side margins came on top of 100% width) */
+section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
+/* a picked chip (Custom Fields document type, and other chip toggles) reached only 4.0:1: its words use the darker teal */
+.chip-toggle.on { color: var(--teal-2); }
+/* BR-48 sticky header on long documents (13 Dec): a line grid must not be its own scroll box, or its header scrolls away
+   with the first lines (measured on a 100-line invoice and a 200-line PO). The lines now fit the card at 761 wide and up,
+   so the earlier tablet side-scroll is no longer needed; the header stays under the panel's top while the lines scroll. */
+@media (min-width: 761px) {
+  .lines:has(> table.line-table) { overflow-x: visible; }
+  .line-table thead th { position: sticky; top: -16px; z-index: 3; }
 }
