@@ -3525,3 +3525,4 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 .item-tabs-hint { margin-top: 14px; }
 .os-split-open { align-self: end; }
 .item-tabs .seg-btn.on .tab-note { color: inherit; opacity: .85; }
+.item-tabs .seg-btn.on[data-invalid] { background: var(--neg, #b42318); color: #fff; box-shadow: none; }
