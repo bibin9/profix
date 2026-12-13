@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, forbidden, notFound, conflict, type Principal, type ModuleId } from '../access.js'
+import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
 
 /*
@@ -400,19 +400,47 @@ export async function recordRoutes(app: FastifyInstance) {
     const { type, id } = req.params as { type: string; id: string }
     return withCompany(db, p.companyId, async tx => { const { remove: _r, ...c } = await checkDelete(tx, p, type, id); void _r; return c })
   })
+  /** The single delete, inside the caller's transaction: checked again, then removed and noted in the audit trail. */
+  const deleteOne = async (tx: Tx, p: Principal, type: string, id: string, ip: string, via?: string) => {
+    const c = await checkDelete(tx, p, type, id)
+    if (!c.allowed) throw forbidden(`Your role cannot delete this ${type.replace(/_/g, ' ')}.`)
+    if (!c.deletable || !c.remove) {
+      const list = c.blockers.slice(0, 5).map(b => `${b.label} ${b.no}`).join(', ')
+      throw conflict(`${c.name} cannot be deleted. ${c.reason ?? ''}${list ? ` Blocked by: ${list}.` : ''}`.trim())
+    }
+    await c.remove()
+    await audit(tx, p, 'delete', type, id, { name: c.name, ...(via ? { via } : {}) }, null, ip)
+    return c.name
+  }
   app.delete('/records/:type/:id', async req => {
     const p = me(req)
     const { type, id } = req.params as { type: string; id: string }
-    return withCompany(db, p.companyId, async tx => {
-      const c = await checkDelete(tx, p, type, id)
-      if (!c.allowed) throw forbidden(`Your role cannot delete this ${type.replace(/_/g, ' ')}.`)
-      if (!c.deletable || !c.remove) {
-        const list = c.blockers.slice(0, 5).map(b => `${b.label} ${b.no}`).join(', ')
-        throw conflict(`${c.name} cannot be deleted. ${c.reason ?? ''}${list ? ` Blocked by: ${list}.` : ''}`.trim())
+    return withCompany(db, p.companyId, async tx => ({ ok: true, deleted: await deleteOne(tx, p, type, id, req.ip) }))
+  })
+  /*
+   * Delete selected (BRD v1.2: BR-65, BR-66). Several records of one type: each is checked and deleted on its own, in its
+   * own transaction, exactly as the single Delete does (role, branch, state, what uses it), so one that is refused never
+   * stops or undoes the others. The answer names every id with its outcome. Not atomic by design: the screen shows the
+   * outcome of each record. An id given twice is done once; an id of another company is not found (row security).
+   */
+  app.post('/records/:type/bulk-delete', async req => {
+    const p = me(req)
+    const { type } = req.params as { type: string }
+    const body = (req.body ?? {}) as { ids?: unknown }
+    if (!Array.isArray(body.ids) || !body.ids.length || body.ids.some(x => typeof x !== 'string' || !x.trim())) throw badRequest('Give the ids of the records to delete.')
+    const ids = [...new Set(body.ids as string[])]
+    if (ids.length > 200) throw badRequest('Delete at most 200 records at a time.')
+    const results: { id: string; ok: boolean; name?: string; error?: string }[] = []
+    for (const id of ids) {
+      try {
+        const name = await withCompany(db, p.companyId, tx => deleteOne(tx, p, type, id, req.ip, 'bulk'))
+        results.push({ id, ok: true, name })
+      } catch (e) {
+        // a refusal says why (state, role, what uses it); anything else is not shown raw
+        if (!(e instanceof HttpError)) req.log.error(e)
+        results.push({ id, ok: false, error: e instanceof HttpError ? e.message : 'It could not be deleted just now. Try again.' })
       }
-      await c.remove()
-      await audit(tx, p, 'delete', type, id, { name: c.name }, null, req.ip)
-      return { ok: true, deleted: c.name }
-    })
+    }
+    return { results, deleted: results.filter(r => r.ok).length, refused: results.filter(r => !r.ok).length }
   })
 }

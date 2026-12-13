@@ -12,7 +12,7 @@ import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
 const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
 import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
-import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal } from 'lucide-react'
+import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
@@ -63,6 +63,7 @@ import { Employees, Documents, AttendancePage, LeavePage, PayrollPage, Gratuity 
 import { ServerEmployeesPage, ServerDocumentsPage, ServerAttendancePage, ServerLeavePage, ServerPayrollPage, ServerGratuityPage } from './ServerHr'
 import { DataTable, type Col, type Row, type RowAction } from '../components/DataTable'
 import { useGridControls } from '../components/GridControls'
+import { ListBulkActions, SelectBar, useSelection } from '../components/Selection'
 import { ProfileLink } from '../components/ProfileLink'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
 import type { ArtName } from '../components/Art'
@@ -76,7 +77,7 @@ import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
 import { ALL_TAB, QUOTE_START_TAB, offerShowAll, useStartTab } from '../lib/startTab'
 
-function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows }: {
+function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows, bulk }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
   tabs?: { value: string; set: (v: string) => void; options: string[] }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
   /** A note between the tools and the table, e.g. the item data checks. */
@@ -92,9 +93,24 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   /** Every record of the list, all tabs (round 3): which columns are empty is judged on these, so a column does not come and
    *  go as the tabs change (Quotations showed Owner and Enquiry on an empty Draft tab, not on All). Default: the rows shown. */
   colRows?: Row[]
+  /** BR-62, BR-66: tick boxes and a bar of bulk actions. Purchase orders and transfers offer Export selected only: the
+   *  database keeps their rows (grants.sql revokes DELETE), so a delete there is never offered in bulk. all: the ids of every record of the list (every tab), so a ticked
+   *  row stays ticked while another tab or search hides it; del: the record type that Delete selected deletes (server). */
+  bulk?: { noun: [string, string]; all: ReadonlySet<string>; del?: string; delModule?: ModuleId }
 }) {
   const g = useGridControls(rows, cols, { title, search })
   const lc = useListColumns(g.id, cols, colRows ?? rows)
+  const { can, server } = useApp()
+  const sel = useSelection(bulk ? id => bulk.all.has(id) : undefined)
+  const acting = bulk ? g.filtered.filter(r => sel.has(r._id)) : []
+  // only where there is an action the role may take: Export selected (reports export), or Delete selected on the server
+  // Delete selected shows only to a role that may delete these documents (the server checks each record again)
+  const delType = bulk?.del && server && (!bulk.delModule || can(bulk.delModule, 'create')) ? bulk.del : null
+  const bulkAllowed = !!bulk && (can('reports', 'export') || !!delType)
+  // the tick boxes show once Select is pressed, so the list looks and opens as before until then; Done hides them and
+  // clears the selection
+  const [selMode, setSelMode] = useState(false)
+  const bulkOn = bulkAllowed && selMode
   // phones (UAT 11 Dec): the status tabs, date range, density and columns fold behind one Filters button, so the first
   // records show sooner; search and the count stay, and every filter is one tap away
   const phone = useMedia('(max-width: 760px)')
@@ -116,11 +132,15 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
         {(g.q.trim() || g.preset !== 'All dates') && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates') }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
         <span className="chips-count" data-testid="list-count">{tCount(g.count, 'record', 'records')}</span>
+        {bulkAllowed && <Btn size="sm" icon={<ListChecks size={15} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick several rows to export or delete them together')} data-testid="list-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}
         <DensityToggle />
         {lc.chooser}
       </div>
       {notice}
-      <div className={cx('card table-card', flow && 'list-flow')}><DataTable cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState>
+      {bulkOn && bulk && <SelectBar sel={sel} shown={g.pageRows} matching={g.filtered} noun={bulk.noun}>
+        <ListBulkActions sel={sel} rows={acting} cols={lc.visibleCols} title={title} exportOk={can('reports', 'export')} del={delType ? { type: delType, nameOf: r => String(r.no ?? r.name ?? r._id) } : null} />
+      </SelectBar>}
+      <div className={cx('card table-card', flow && 'list-flow')}><DataTable select={bulkOn ? sel : undefined} cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState>
         : empty ?? (tabEmpty && tabs ? <EmptyState art="search" title={tf('Nothing under {tab}', { tab: tStatus(tabs.value) })} action={<Btn onClick={() => tabs.set(ALL_TAB)} data-testid="list-show-all">Show all</Btn>}>{t('Pick another tab, or show every record.')}</EmptyState> : undefined)}
         rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
     </div>
@@ -231,6 +251,7 @@ function Transfers() {
     transitValue: t.dispatch ? round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0)) : 0,
   }))
   return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
+    bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)) }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
     cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
@@ -260,6 +281,7 @@ function PurchaseOrders() {
     <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small>{trend.some(v => v > 0) && <span className="sum-spark" title={t('Ordered, last 6 months')} data-testid="po-sum-spark"><Spark values={trend} /></span>}</div>
   </div>
   return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
+    bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)) }}
     tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), 'Open', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
     cols={[{ key: 'no', label: 'PO', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier', card: 'party' }, { key: 'wh', label: 'Deliver to' },
@@ -280,6 +302,7 @@ function GoodsReceipts() {
       lines: g.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), _lines: named(g.lines), value: g.lines.reduce((s, l) => s + l.value, 0) })))
     .sort((a, b) => b.date.localeCompare(a.date))
   return <ListPage title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._po ? { kind: 'po', id: r._po } : { kind: 'grn', id: r._id })}
+    bulk={{ noun: ['receipt', 'receipts'], all: new Set(rows.map(x => x._id)) }}
     // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
     cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
@@ -306,6 +329,7 @@ function DemoMaterialRequests() {
     _id: m.id, no: m.no, date: m.date, needed: m.neededBy, wh: idx.whs.get(m.wh)?.name, purpose: m.purpose, by: userName(idx.data, m.requestedBy),
     lines: m.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), status: m.status }))
   return <ListPage title="Material Requests" sub="Branches and sites ask for items. Once approved, fill them from a warehouse with spare stock or request supplier quotes." rows={rows} onRow={r => openDrawer({ kind: 'mr', id: r._id })}
+    bulk={{ noun: ['request', 'requests'], all: new Set(idx.data.materialRequests.map(x => x.id)), del: 'material_request', delModule: 'procurement' }}
     tabs={{ value: tab, set: setTab, options: [...MR_TABS] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'mr-new' })} data-testid="mr-new">New material request</Btn>}
     cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lines', label: 'Items' }, { key: 'by', label: 'Requested by' },
@@ -323,6 +347,7 @@ function DemoSupplierQuotes() {
       best: c.best ? `${idx.suppliers.get(c.best)?.name}` : '', bestTotal: c.suppliers.find(s => s.supplierId === c.best)?.total ?? 0, awarded: r.award ? idx.suppliers.get(r.award.supplierId)?.name : '', status: r.status }
   })
   return <ListPage title="Supplier Quotes (RFQ)" sub="Requests for quotation sent to several suppliers, with their prices compared side by side." rows={rows} onRow={r => openDrawer({ kind: 'rfq', id: r._id })}
+    bulk={{ noun: ['request', 'requests'], all: new Set(idx.data.rfqs.map(x => x.id)), del: 'rfq', delModule: 'procurement' }}
     tabs={{ value: tab, set: setTab, options: [...RFQ_TABS] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'rfq-new' })} data-testid="rfq-new">New request for quotation</Btn>}
     cols={[{ key: 'no', label: 'RFQ' }, { key: 'date', label: 'Sent', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'wh', label: 'Deliver to' }, { key: 'items', label: 'Items', type: 'num' },
@@ -336,6 +361,7 @@ function PurchaseReturns() {
     _id: r.id, no: r.no, dn: r.debitNoteNo, date: r.date, po: idx.data.pos.find(p => p.id === r.poId)?.no, supplier: idx.suppliers.get(r.supplierId)?.name, reason: r.reason,
     lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), total: r.total, treatment: r.mode === 'debit-note' ? 'Set off against bill' : r.billId ? 'Deducted on bill' : 'Off next bill' }))
   return <ListPage title="Purchase Returns" sub="Goods sent back to suppliers, each with a debit note. Start one with New purchase return, or from the purchase order." rows={rows} onRow={r => openDrawer({ kind: 'prn', id: r._id })}
+    bulk={{ noun: ['return', 'returns'], all: new Set(idx.data.purchaseReturns.map(x => x.id)) }}
     actions={<>{server && <Btn perm={['procurement', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'ret-direct', for: 'prn' })} data-testid="prn-direct">Return without a PO</Btn>}
       <Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'prn' })} data-testid="prn-new">New purchase return</Btn></>}
     cols={[{ key: 'no', label: 'Return' }, { key: 'dn', label: 'Debit note' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'lines', label: 'Items' }, { key: 'reason', label: 'Reason' },
@@ -358,6 +384,7 @@ function Enquiries() {
     qty: e.lines.reduce((t, l) => t + l.qty, 0),
     quote: idx.data.quotations.find(q => q.id === e.quoteId)?.no ?? '' }))
   return <ListPage title="Enquiries" sub="Customer requests by phone, email, WhatsApp or walk-in. Prepare a quotation from any open enquiry." rows={rows} onRow={r => openDrawer({ kind: 'enquiry', id: r._id })}
+    bulk={{ noun: ['enquiry', 'enquiries'], all: new Set(idx.data.enquiries.map(x => x.id)), del: 'enquiry', delModule: 'sales' }}
     tabs={{ value: tab, set: setTab, options: [...ENQ_TABS] }}
     firstUse={{ none: !idx.data.enquiries.some(e => scope.has(e.wh)), art: 'enquiry', title: 'No enquiries yet', text: 'When a customer asks for a price by phone, email, WhatsApp or in person, record it here and turn it into a quotation.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-first">Record the first enquiry</Btn> }}
@@ -383,6 +410,7 @@ function Quotations() {
   const decided = all.filter(q => q.status !== 'Sent')
   const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
   return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${tf('Win rate {pct}% of decided quotes.', { pct: Math.round(winRate * 100) })}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
+    bulk={{ noun: ['quotation', 'quotations'], all: new Set(idx.data.quotations.map(x => x.id)), del: 'quotation', delModule: 'sales' }}
     tabs={{ value: tab, set: setTab, options: [...QT_TABS] }}
     firstUse={{ none: !all.length, art: 'quote', title: 'No quotations yet', text: 'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}
@@ -408,6 +436,7 @@ function SalesOrders() {
     shipped: soShippedShare(s),
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
+    bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'] }}
     actions={<>{server && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
       <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn></>}
@@ -426,6 +455,7 @@ function Invoices() {
   const rows: Row[] = [...idx.data.invoices].reverse().filter(i => (prefs.branch === 'all' || i.branchId === prefs.branch) && (INV_TABS[tab] ?? INV_TABS.All)(invoiceStatus(i))).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, net: i.net, total: i.total, balance: invoiceBalance(i), paidShare: i.total > 0 ? Math.max(0, Math.min(1, (i.total - invoiceBalance(i)) / i.total)) : null,
     status: invoiceStatus(i) }))
   return <ListPage title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
+    bulk={{ noun: ['invoice', 'invoices'], all: new Set(idx.data.invoices.map(x => x.id)) }}
     tabs={{ value: tab, set: setTab, options: Object.keys(INV_TABS) }}
     actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}
     cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <span className="status-share"><StatusBadge status={r.status} /><ShareBar v={r.paidShare as number | null} label="Paid so far" testid={`inv-bar-${r.no}`} /></span> }]} />

@@ -3402,3 +3402,15 @@ html.dark :where(input:not([type=checkbox], [type=radio], [type=range], [type=co
   .col-chooser[open] { flex-basis: 100%; }
   .col-chooser-pop { position: static; margin-top: 6px; min-width: 0; max-width: 100%; box-shadow: none; }
 }
+
+/* Multi-select and bulk actions (BRD v1.2: BR-62, BR-65, BR-66): a narrow tick-box column, a tint on ticked rows, and
+   the bar that counts them and holds the actions. Left off the printout. */
+.dt th.sel-cell, .dt td.sel-cell { width: 34px; padding-inline-end: 4px; text-align: center; }
+.sel-check { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--teal); vertical-align: middle; }
+.dt tr.row-sel td { background: var(--teal-soft); }
+.sel-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--teal-line); border-radius: 8px; background: var(--teal-hover); }
+.sel-bar-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+.sel-bar.sel-undo { border-style: dashed; }
+.sel-results li.danger { color: var(--red, #b42318); }
+@media print { .sel-cell, .sel-bar { display: none !important; } }
+@media (max-width: 760px) { .sel-bar-acts { margin-inline-start: 0; } }
