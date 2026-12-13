@@ -162,3 +162,35 @@ function matchLocal(src: LocalSource, ctx: PickCtx, r: { code: string; qty?: num
   if (u && u !== it.uom && !it.uoms?.some(x => x.uom === u)) return { ...base, sku: it.sku, name: it.name, status: 'badUnit', reason: `${it.sku} is not kept in ${u}` }
   return { ...base, uom: u, sku: it.sku, name: it.name, status: 'matched' }
 }
+
+// ---- who each item was bought from, and the prices paid -------------------------------------------------------------
+
+/** One supplier of an item: the last price paid (net, per stock unit, base currency), when and on which document, the
+ *  lowest price paid and how many times. Purchase prices are cost: purchasing and finance only. */
+export interface SupplierPrice {
+  supplierId: string; supplierName: string
+  lastDate: string; lastDocNo: string; lastDocType: 'purchase_order' | 'purchase_bill'
+  lastPrice: string; lastPriceDoc: string | null; currency: string
+  lowestPrice: string; times: number
+}
+export interface BuySource { pos: { no: string; date: string; supplierId: string; cancelled?: true; status?: string; lines: { sku: string; qty: number; cost: number; netUnit?: number }[] }[]; suppliers: { id: string; name: string }[] }
+
+export async function supplierPrices(server: boolean, local: BuySource, skus: string[]): Promise<Record<string, SupplierPrice[]>> {
+  if (!skus.length) return {}
+  if (server) return (await api<{ items: Record<string, SupplierPrice[]> }>('GET', `/item-search/suppliers?skus=${encodeURIComponent(skus.join(','))}`)).items
+  // the demo: its purchase orders
+  const out: Record<string, SupplierPrice[]> = {}
+  const want = new Set(skus)
+  const seen = new Map<string, SupplierPrice>()
+  const pos = [...local.pos].filter(p => !p.cancelled).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.no.localeCompare(a.no)))
+  for (const po of pos) for (const l of po.lines) {
+    if (!want.has(l.sku) || l.qty <= 0) continue
+    const price = l.netUnit ?? l.cost, key = `${l.sku}|${po.supplierId}`
+    const cur = seen.get(key)
+    if (cur) { cur.times++; if (price < Number(cur.lowestPrice)) cur.lowestPrice = price.toFixed(4); continue }
+    const row: SupplierPrice = { supplierId: po.supplierId, supplierName: local.suppliers.find(s => s.id === po.supplierId)?.name ?? po.supplierId, lastDate: po.date, lastDocNo: po.no,
+      lastDocType: 'purchase_order', lastPrice: price.toFixed(4), lastPriceDoc: null, currency: '', lowestPrice: price.toFixed(4), times: 1 }
+    seen.set(key, row); (out[l.sku] ??= []).push(row)
+  }
+  return out
+}

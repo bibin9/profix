@@ -169,3 +169,53 @@ export async function matchRows(tx: Tx, p: Principal, ctx: SearchCtx, rows: Past
   }
   return out
 }
+
+/* Who an item was bought from, and at what price (Find items, 13 Dec request): for each item on the picker's page, every
+   supplier it was bought from with the last price paid, the date and document, the lowest price paid and how often.
+   Purchase prices are cost: only those who may see purchasing or finance read them (the same rule as the price history),
+   and a user limited to some branches sees only those branches' documents.
+   Sources: supplier bills (not opening balances, not charge lines), and purchase orders issued but not billed yet, so a
+   bill raised from an order is not counted twice. Rates are per the item's stock unit, net of discounts, in the base
+   currency (and in the document's own currency beside it). */
+export interface SupplierPrice {
+  supplierId: string; supplierName: string
+  lastDate: string; lastDocNo: string; lastDocType: 'purchase_order' | 'purchase_bill'
+  /** net per stock unit, base currency */
+  lastPrice: string
+  /** the same in the document's currency, when it was not the base currency */
+  lastPriceDoc: string | null; currency: string
+  lowestPrice: string; times: number
+}
+export async function supplierPrices(tx: Tx, p: Principal, skus: string[]): Promise<Record<string, SupplierPrice[]>> {
+  if (!skus.length) return {}
+  const base = (await tx.query<{ base: string }>('SELECT base_currency AS base FROM company WHERE id=$1', [p.companyId])).rows[0]?.base ?? 'AED'
+  const rows = (await tx.query<{ sku: string; sid: string; sname: string; date: string; doc_no: string; kind: 'purchase_order' | 'purchase_bill'; unit: string; fx: string | null; currency: string; rn: string; lowest: string; times: string }>(`
+    WITH lines AS (
+      SELECT l.sku, b.supplier_id AS sid, b.doc_date AS date, b.doc_no, 'purchase_bill' AS kind, l.net / l.qty AS unit, b.fx_rate AS fx, COALESCE(b.currency, $4) AS currency, b.posted_at AS at
+        FROM purchase_bill_line l JOIN purchase_bill b ON b.company_id = l.company_id AND b.id = l.bill_id
+       WHERE l.company_id = $1 AND l.sku = ANY($2::text[]) AND l.qty > 0 AND l.charge_type IS NULL AND NOT b.opening
+         AND ($3::text[] IS NULL OR b.branch_id = ANY($3))
+      UNION ALL
+      SELECT l.sku, o.supplier_id, o.doc_date, o.doc_no, 'purchase_order', l.net / l.qty, o.fx_rate, COALESCE(o.currency, $4), o.created_at
+        FROM purchase_order_line l JOIN purchase_order o ON o.company_id = l.company_id AND o.id = l.po_id
+       WHERE l.company_id = $1 AND l.sku = ANY($2::text[]) AND l.qty > 0 AND l.billed_qty = 0 AND o.status NOT IN ('draft', 'cancelled')
+         AND ($3::text[] IS NULL OR o.branch_id = ANY($3))
+    ), ranked AS (
+      SELECT x.*, row_number() OVER (PARTITION BY sku, sid ORDER BY date DESC, at DESC, doc_no DESC) AS rn,
+             min(unit) OVER (PARTITION BY sku, sid) AS lowest, count(*) OVER (PARTITION BY sku, sid) AS times
+        FROM lines x)
+    SELECT r.sku, r.sid, pt.name AS sname, r.at, r.date::text AS date, r.doc_no, r.kind, r.unit::text AS unit, r.fx::text AS fx, r.currency, r.rn::text, r.lowest::text, r.times::text
+      FROM ranked r JOIN party pt ON pt.company_id = $1 AND pt.id = r.sid
+     WHERE r.rn = 1 ORDER BY r.sku, r.date DESC, r.at DESC, pt.name`,
+    [p.companyId, skus, p.branches === 'all' ? null : p.branches, base])).rows
+  const out: Record<string, SupplierPrice[]> = {}
+  for (const r of rows) {
+    const fx = r.fx ? Number(r.fx) : 1
+    ;(out[r.sku] ??= []).push({
+      supplierId: r.sid, supplierName: r.sname, lastDate: r.date, lastDocNo: r.doc_no, lastDocType: r.kind,
+      lastPrice: Number(r.unit).toFixed(4), lastPriceDoc: r.currency !== base && fx > 0 ? (Number(r.unit) / fx).toFixed(4) : null, currency: r.currency,
+      lowestPrice: Number(r.lowest).toFixed(4), times: Number(r.times),
+    })
+  }
+  return out
+}

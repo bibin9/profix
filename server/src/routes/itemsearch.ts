@@ -3,10 +3,12 @@ import { z } from 'zod'
 import { withCompany } from '../db.js'
 import { badRequest, can, forbidden, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { matchRows, searchItems } from '../itemSearch.js'
+import { matchRows, searchItems, supplierPrices } from '../itemSearch.js'
 
 /* The item picker on every document (BRD v1.2, BR-22 to BR-25, BR-64): search, filters, and pasted rows, on the server. */
 
+/** Purchase prices are cost: purchasing and finance only (the same rule as the price history). */
+export const seesPurchasePrices = (p: Principal) => can(p, 'procurement', 'view') || can(p, 'finance', 'view')
 const canPick = (p: Principal) => can(p, 'inventory', 'view') || can(p, 'sales', 'view') || can(p, 'procurement', 'view')
 const Ctx = z.enum(['sell', 'buy', 'stock']).default('sell')
 
@@ -46,5 +48,15 @@ export async function itemSearchRoutes(app: FastifyInstance) {
     if (!canPick(p)) throw forbidden()
     const b = MatchIn.parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => ({ rows: await matchRows(tx, p, b.ctx, b.rows) }))
+  })
+
+  /** Who each item was bought from and the prices paid (?skus=A,B,… up to 100: one call for the picker's page). */
+  app.get('/item-search/suppliers', async req => {
+    const p = me(req)
+    if (!seesPurchasePrices(p)) throw forbidden('Your role cannot see purchase prices.')
+    const raw = z.object({ skus: z.string().max(8000) }).parse(req.query ?? {}).skus
+    const skus = [...new Set(raw.split(',').map(s => s.trim().toUpperCase()).filter(Boolean))]
+    if (skus.length > 100) throw badRequest('Ask for at most 100 items at a time.')
+    return withCompany(db, p.companyId, async tx => ({ items: await supplierPrices(tx, p, skus) }))
   })
 }

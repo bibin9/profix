@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom'
 import { Search, X, ClipboardPaste, ShoppingBasket, ChevronLeft, ChevronRight, Trash2, Check } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
-import { fmtQty } from '../lib/util'
-import { matchRows, parsePaste, searchItems, unrelated, type Facet, type MatchRow, type PickCtx, type PickItem, type PickResult } from '../lib/itemSearch'
+import { fmtAED, fmtDate, fmtQty } from '../lib/util'
+import { fmtFx } from '../lib/currency'
+import { matchRows, parsePaste, searchItems, supplierPrices, unrelated, type Facet, type SupplierPrice, type MatchRow, type PickCtx, type PickItem, type PickResult } from '../lib/itemSearch'
 import './ItemPicker.css'
 
 /* The universal item picker (BRD v1.2, BR-22 to BR-25 and BR-64): one side panel over any document, so the user never
@@ -40,7 +41,11 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   /** the basket as it was when the picker was last closed without adding, and where to keep it on close */
   kept?: Basket[]; onKeep?: (b: Basket[]) => void
 }) {
-  const { server, idx, toast } = useApp()
+  const { server, idx, toast, can } = useApp()
+  // who each item was bought from and at what price: purchase prices are cost, so purchasing and finance only
+  const seesBuying = can('procurement', 'view') || can('finance', 'view')
+  const [sup, setSup] = useState<Record<string, SupplierPrice[]>>({})
+  const [supOpen, setSupOpen] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [brands, setBrands] = useState<string[]>([])
   const [cat, setCat] = useState<string | null>(null)
@@ -130,6 +135,16 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   }, [server, local, q, ctx, brands, cat, attrs, wh, offset])
   useEffect(() => { const h = setTimeout(run, q ? 180 : 0); return () => clearTimeout(h) }, [run, q])
   useEffect(() => { searchRef.current?.focus() }, [])
+  // one request for the page on screen, only for items not asked about yet
+  useEffect(() => {
+    if (!seesBuying || !res) return
+    const want = res.items.map(i => i.sku).filter(k => !(k in sup))
+    if (!want.length) return
+    let live = true
+    supplierPrices(server, idx.data, want).then(r => { if (live) setSup(m => ({ ...m, ...Object.fromEntries(want.map(k => [k, r[k] ?? []])) })) }).catch(() => { /* the picker works without them */ })
+    return () => { live = false }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [res, seesBuying, server])
 
   const addAll = () => {
     const ok = basket.filter(b => b.qty > 0)
@@ -254,6 +269,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                     {b.units.length > 1 ? <select value={b.uom} data-nosearch onChange={e => setB(it.sku, { uom: e.target.value })} aria-label={`${t('Unit for')} ${it.sku}`} data-testid={`ip-uom-${it.sku}`}>
                       {b.units.map(x => <option key={x.uom} value={x.uom}>{x.factor === 1 ? x.uom : `${x.uom} (${x.factor} ${it.uom})`}</option>)}</select> : <span className="muted small">{b.uom}</span>}
                   </div> : <div className="ip-qty" />}
+                  {seesBuying && <Suppliers rows={sup[it.sku]} uom={it.uom} open={supOpen === it.sku} onToggle={() => setSupOpen(o => (o === it.sku ? null : it.sku))} sku={it.sku} buying={ctx === 'buy'} />}
                 </div>
               })}
             </div>
@@ -350,5 +366,28 @@ function PasteRows({ ctx, local, server, allow, onTake }: {
           {r.status === 'several' && <select data-nosearch defaultValue="" onChange={e => choose(r.row, e.target.value)} aria-label={`${t('Choose the item for row')} ${r.row}`} data-testid={`ip-pr-choose-${r.row}`}>
             <option value="">{t('Choose the item…')}</option>{r.candidates?.map(c => <option key={c.sku} value={c.sku}>{c.sku} · {c.name}</option>)}</select>}</td>
       </tr>)}</tbody></table>}
+  </div>
+}
+
+/** Who an item was bought from: the latest supplier and price on one line, every supplier on opening it. The lowest last
+ *  price is marked. Prices are net per stock unit in the base currency, with the document's own currency beside it. */
+function Suppliers({ rows, uom, open, onToggle, sku, buying }: { rows: SupplierPrice[] | undefined; uom: string; open: boolean; onToggle: () => void; sku: string; buying: boolean }) {
+  if (!rows) return <div className="ip-sup muted small" data-testid={`ip-sup-${sku}`}>{t('Checking suppliers…')}</div>
+  if (!rows.length) return buying ? <div className="ip-sup muted small" data-testid={`ip-sup-${sku}`}>{t('Not bought before')}</div> : null
+  const best = Math.min(...rows.map(r => Number(r.lastPrice)))
+  const price = (r: SupplierPrice) => <>{fmtAED(Number(r.lastPrice))} / {uom}{r.lastPriceDoc && <span className="muted"> ({fmtFx(Number(r.lastPriceDoc), r.currency)})</span>}</>
+  const doc = (r: SupplierPrice) => `${fmtDate(r.lastDate)} · ${r.lastDocNo}`
+  const top = rows[0]!
+  return <div className="ip-sup small" data-testid={`ip-sup-${sku}`}>
+    <div className="ip-sup-line">
+      <span className="muted">{t('Last bought from')}</span> <b>{top.supplierName}</b> <span>{price(top)}</span> <span className="muted">{doc(top)}</span>
+      {rows.length > 1 && <button type="button" className="link small" onClick={onToggle} onKeyDown={e => e.stopPropagation()} aria-expanded={open} data-testid={`ip-sup-more-${sku}`}>{open ? t('Hide suppliers') : `${t('All')} ${rows.length} ${t('suppliers')}`}</button>}
+    </div>
+    {open && <table className="dt compact-table ip-sup-table" data-testid={`ip-sup-table-${sku}`}>
+      <thead><tr><th>{t('Supplier')}</th><th className="num">{t('Last price')}</th><th>{t('Last bought')}</th><th className="num">{t('Lowest paid')}</th></tr></thead>
+      <tbody>{[...rows].sort((a, b) => Number(a.lastPrice) - Number(b.lastPrice)).map(r => <tr key={r.supplierId} className={Number(r.lastPrice) === best ? 'ip-sup-best' : undefined}>
+        <td>{r.supplierName}{Number(r.lastPrice) === best && <span className="ip-badge ip-badge-best">{t('Lowest')}</span>}</td>
+        <td className="num">{price(r)}</td><td>{doc(r)}</td><td className="num">{fmtAED(Number(r.lowestPrice))}<div className="muted small" data-testid="ip-sup-times">{r.times === 1 ? t('bought once') : `${t('bought')} ${r.times} ${t('times')}`}</div></td></tr>)}</tbody>
+    </table>}
   </div>
 }
