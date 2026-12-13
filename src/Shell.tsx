@@ -71,7 +71,7 @@ function MegaGroups({ variant, top, groups, aside, idle }: { variant: 'sb' | 'tn
 const PAGE_BLURB: Record<string, string> = {
   'reports:report-hub': 'Every report in one place, by area, with search.', 'reports:my-dashboards': 'Your own dashboards: pick widgets, colours and layout.', 'reports:mis': 'Sales, margin, profit, cash and stock for the period.',
   'reports:profitability': 'Margin by item, customer, salesman and branch.', 'reports:insights': 'What changed and what needs you, in charts.',
-  'reports:sales-reports': 'Pick a sales report: summary or detailed, filtered.', 'reports:sales-performance': 'Salesmen against target, month by month.',
+  'reports:sales-reports': 'Pick a sales report: summary or detailed, filtered.', 'reports:category-brand': 'Sales, profit and stock by category, brand, family or attribute.', 'reports:sales-performance': 'Salesmen against target, month by month.',
   'reports:sales-margin': 'Revenue, cost and gross margin by invoice line.', 'reports:stock-valuation': 'Quantity and value on hand at each location.',
   'finance:financial-statements': 'Trial balance, P&L, balance sheet and cash flow on one page.',
   'reports:receivables-aging': 'What customers owe, by how overdue it is.', 'reports:library': 'The full list of reports.', 'reports:low-stock': 'Locations below the reorder level.',

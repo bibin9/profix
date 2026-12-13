@@ -1706,6 +1706,28 @@ export interface SGrnRegLine { receiptId: string; docNo: string; date: string; p
 export interface SGrnRegister { from: string; to: string; rows: SGrnRegRow[]; lines: SGrnRegLine[]; totals: { qty: string; value: string; unbilledValue: string }; control: { registerQty: string; stockLedgerQty: string; difference: string } }
 export const grnRegisterOnServer = (q: Record<string, string | undefined>) =>
   api<SGrnRegister>('GET', `/reports/grn-register?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString()}`)
+
+/* Category and brand reports (BRD v1.2, BR-30 and BR-31): the filters on offer, one report grouped by one dimension, and the
+   documents and stock behind one item. Read from the server's posted documents; figures a role may not see are left out. */
+export type CatReportId = 'sales' | 'profit' | 'stock' | 'valuation' | 'families' | 'movers' | 'customers'
+export type CatDimension = 'category' | 'subcategory' | 'brand' | 'family' | 'attribute' | 'item'
+export interface SCatOptions { categories: { id: string; path: string; depth: number; active: boolean }[]; maxDepth: number; brands: string[]; families: { sku: string; name: string; variants: number }[]
+  attributes: { name: string; values: string[] }[]; branches: { id: string; name: string }[]; warehouses: { id: string; name: string; branchId: string }[]; may: { sales: boolean; stock: boolean; cost: boolean } }
+export interface SCatUnits { uom: string; qty: string }
+export interface SCatGroup { key: string; label: string; customerId?: string; customer?: string; items: number; qty?: string | null; uom?: string | null; units?: SCatUnits[]; net?: string; share?: number | null; invoices?: number; customers?: number; lastDate?: string
+  cost?: string; profit?: string; pending?: string; marginPct?: number | null; onHand?: string | null; stockUom?: string | null; stockUnits?: SCatUnits[]; belowReorder?: number; inStock?: number; value?: string; fast?: number; slow?: number; notMoving?: number }
+export interface SCatItem { sku: string; name: string; uom: string; kind: string; active: boolean; catId: string | null; category: string; brand: string; family: string; familyName: string; values: Record<string, string>; pictureId: string | null; familyPictureId: string | null
+  group: string; groupLabel: string; customerId?: string; customer?: string; qty?: string; net?: string; invoices?: number; customers?: number; lastDate?: string; cost?: string; profit?: string; pending?: string; marginPct?: number | null
+  onHand?: string; reserved?: string; available?: string; reorderLevel?: string; belowReorder?: boolean; avgCost?: string; value?: string; movement?: 'fast' | 'slow' | 'not_moving'; perMonth?: string; coverMonths?: number | null; lastSold?: string; daysSinceSale?: number }
+export interface SCatReport { report: CatReportId; by: CatDimension; level: number; attr: string | null; from: string; to: string; months: number; may: { sales: boolean; stock: boolean; cost: boolean }
+  groups: SCatGroup[]; items: SCatItem[]; totals: SCatGroup; notes: string[] }
+export interface SCatItemDocs { item: { sku: string; name: string; uom: string }; from: string; to: string; may: { sales: boolean; stock: boolean; cost: boolean }
+  docs: { kind: 'invoice' | 'credit_note'; id: string; docNo: string; date: string; customerId: string; customer: string; branch: string; qty: string; net: string; cost?: string }[]
+  stock: { wh: string; whName: string; branch: string; onHand: string; reserved: string; available: string; value?: string }[] }
+const catQs = (q: Record<string, string | number | undefined>) => new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString()
+export const catalogueOptionsOnServer = () => api<SCatOptions>('GET', '/reports/catalogue/options')
+export const catalogueReportOnServer = (q: Record<string, string | number | undefined>) => api<SCatReport>('GET', `/reports/catalogue?${catQs(q)}`)
+export const catalogueItemOnServer = (q: Record<string, string | number | undefined>) => api<SCatItemDocs>('GET', `/reports/catalogue/item?${catQs(q)}`)
 /** The order as the server holds it, for printing: supplier reference, notes and each line's description, tax and discounts. */
 export interface SPOPrint { id: string; docNo: string; date: string; expectedDate: string | null; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string
   supplierRef: string; notes: string; currency: string | null; fxRate: string | null; docDiscount?: string
