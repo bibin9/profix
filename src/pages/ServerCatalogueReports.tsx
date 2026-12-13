@@ -29,6 +29,8 @@ const REPORTS: ReportDef[] = [
   { id: 'customers', name: 'Customer purchase analysis', what: 'What each customer bought, by category, brand, family or attribute.', needs: 'sales', dated: true, by: true },
 ]
 const BY_LABEL: Record<CatDimension, string> = { category: 'Category', subcategory: 'Subcategory (full path)', brand: 'Brand', family: 'Product family', attribute: 'Attribute', item: 'Item' }
+const ALL_LABEL: Record<CatDimension, string> = { category: 'All categories', subcategory: 'All subcategories', brand: 'All brands', family: 'All families', attribute: 'All values', item: 'All items' }
+const plural = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`
 const MOVE: Record<string, { label: string; tone: 'green' | 'amber' | 'red' }> = { fast: { label: 'Fast', tone: 'green' }, slow: { label: 'Slow', tone: 'amber' }, not_moving: { label: 'Not moving', tone: 'red' } }
 
 /** Quantities by unit, as one figure when there is one unit and side by side when there are several: never added across units. */
@@ -202,17 +204,17 @@ export function ServerCatalogueReportsPage() {
           </div>
 
           {t && <div className="kpis kpis-4" data-testid="cr-kpis">
-            {sales && <Kpi label="Net sales" value={fmtAEDShort(n(t.net))} sub={`${t.invoices ?? 0} documents · ${t.customers ?? 0} customers`} icon={<BarChart3 size={18} />} testid="cr-kpi-net" />}
-            {sales && <Kpi label="Quantity sold" value={t.units?.length === 1 ? `${fmtQty(n(t.units[0]!.qty))} ${t.units[0]!.uom}` : t.units?.length ? `${t.units.length} units` : '0'} sub={t.units && t.units.length > 1 ? unitsText(t.units) : 'Added only within one unit'} tone="blue" icon={<Boxes size={18} />} testid="cr-kpi-qty" />}
+            {sales && <Kpi label="Net sales" value={fmtAEDShort(n(t.net))} sub={`${plural(t.invoices ?? 0, 'document')} · ${plural(t.customers ?? 0, 'customer')}`} icon={<BarChart3 size={18} />} testid="cr-kpi-net" />}
+            {sales && <Kpi label="Quantity sold" value={t.units?.length === 1 ? `${fmtQty(n(t.units[0]!.qty))} ${t.units[0]!.uom}` : t.units?.length ? unitsText(t.units) : '0'} sub={t.units && t.units.length > 1 ? 'Each unit kept apart, never added together' : 'Added only within one unit'} tone="blue" icon={<Boxes size={18} />} testid="cr-kpi-qty" />}
             {sales && cost && f.report !== 'customers' && <Kpi label="Gross profit" value={fmtAEDShort(n(t.profit))} sub={t.marginPct != null ? `Margin ${(t.marginPct * 100).toFixed(1)}%` : 'No delivered sales'} tone="green" icon={<TrendingUp size={18} />} testid="cr-kpi-profit" />}
-            {stock && <Kpi label="On hand" value={t.stockUnits?.length === 1 ? `${fmtQty(n(t.stockUnits[0]!.qty))} ${t.stockUnits[0]!.uom}` : t.stockUnits?.length ? `${t.stockUnits.length} units` : '0'} sub={t.stockUnits && t.stockUnits.length > 1 ? unitsText(t.stockUnits) : `${t.inStock ?? 0} items in stock`} tone="navy" icon={<Layers size={18} />} testid="cr-kpi-stock" />}
+            {stock && <Kpi label="On hand" value={t.stockUnits?.length === 1 ? `${fmtQty(n(t.stockUnits[0]!.qty))} ${t.stockUnits[0]!.uom}` : t.stockUnits?.length ? unitsText(t.stockUnits) : '0'} sub={`${plural(t.inStock ?? 0, 'item')} in stock${t.stockUnits && t.stockUnits.length > 1 ? ', units kept apart' : ''}`} tone="navy" icon={<Layers size={18} />} testid="cr-kpi-stock" />}
             {stock && cost && <Kpi label="Stock value" value={fmtAEDShort(n(t.value))} sub="At average cost" tone="teal" icon={<Layers size={18} />} testid="cr-kpi-value" />}
             {f.report === 'movers' && <Kpi label="Fast · slow · not moving" value={`${t.fast ?? 0} · ${t.slow ?? 0} · ${t.notMoving ?? 0}`} sub={`Fast movers make up ${f.fast}% of sales`} tone="amber" icon={<TrendingUp size={18} />} testid="cr-kpi-moves" />}
             {f.report === 'customers' && <Kpi label="Customers" value={String(t.customers ?? 0)} sub={`${r!.groups.length} customer and group rows`} tone="blue" icon={<Users size={18} />} testid="cr-kpi-customers" />}
           </div>}
 
           <nav className="chips cr-trail" aria-label="Drill-down" data-testid="cr-trail">
-            <button type="button" className={cx('chip', level === 'groups' && 'on')} onClick={() => { setGroup(null); setSku(null) }} data-testid="cr-trail-all">{flat ? 'All items' : `All ${f.report === 'customers' ? 'customers' : BY_LABEL[grouping].toLowerCase().replace(/ \(.*\)$/, '') + (grouping === 'family' ? ' groups' : 's').replace(/ys$/, 'ies')}`}</button>
+            <button type="button" className={cx('chip', level === 'groups' && 'on')} onClick={() => { setGroup(null); setSku(null) }} data-testid="cr-trail-all">{flat ? 'All items' : (f.report === 'customers' ? 'All customers' : ALL_LABEL[grouping])}</button>
             {group && <><ChevronRight size={14} aria-hidden /><button type="button" className={cx('chip', level === 'items' && 'on')} onClick={() => setSku(null)} data-testid="cr-trail-group">{group.customer ? `${group.customer} · ` : ''}{group.label}</button></>}
             {sku && <><ChevronRight size={14} aria-hidden /><span className="chip on" data-testid="cr-trail-item">{sku.name} ({sku.sku})</span></>}
             <span className="chips-count" data-testid="cr-count">{rep.busy ? 'Reading…' : level === 'groups' ? `${groupRows.length} ${groupRows.length === 1 ? 'group' : 'groups'} · ${t?.items ?? 0} items` : level === 'items' ? `${itemRows.length} items` : ''}</span>
@@ -237,7 +239,7 @@ export function ServerCatalogueReportsPage() {
                   { key: 'qty', label: 'Quantity', type: 'qty', total: true }, { key: 'net', label: 'Net', type: 'aed', total: true }, ...(docs.data.may.cost ? [{ key: 'cost', label: 'Cost of goods', type: 'aed', total: true } as Col] : [])]} /></div>
             </Section>}
             {docs.data?.may.stock && <Section title="Stock today">
-              <div className="card table-card" data-testid="cr-stock"><DataTable rows={stockRows} empty={<EmptyState title="No stock">None on hand in your warehouses.</EmptyState>}
+              <div className="card table-card" data-testid="cr-item-stock"><DataTable rows={stockRows} empty={<EmptyState title="No stock">None on hand in your warehouses.</EmptyState>}
                 cols={[{ key: 'whName', label: 'Warehouse', sticky: true }, { key: 'branch', label: 'Branch' }, { key: 'onHand', label: 'On hand', type: 'qty', total: true }, { key: 'reserved', label: 'Reserved', type: 'qty', total: true }, { key: 'available', label: 'Available', type: 'qty', total: true },
                   ...(docs.data.may.cost ? [{ key: 'value', label: 'Value', type: 'aed', total: true } as Col] : [])]} /></div>
             </Section>}
