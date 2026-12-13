@@ -466,8 +466,11 @@ export async function masterRoutes(app: FastifyInstance) {
           WHERE i.company_id=$1 AND i.sku > $2 AND ($3::timestamptz IS NULL OR i.changed_at >= $3)
           ORDER BY i.sku LIMIT $4`, [p.companyId, q.after, q.changedSince ?? null, q.limit])
       const KEEP = new Set(['sku', 'name', 'uom', 'category', 'group', 'kind', 'stdCost', 'salePrice', 'minPrice', 'reorderLevel', 'active'])
+      // standard cost only for those who may see stock cost, as on /items and /items/:sku (BRD BR-33)
+      const cost = seesStockCost(p)
       const rows = r.rows.map((x: Record<string, unknown>) => {
         const o: Record<string, unknown> = {}
+        if (!cost) x = { ...x, stdCost: null }
         for (const [k, v] of Object.entries(x)) {
           if (!KEEP.has(k) && (v == null || v === '' || v === false || (Array.isArray(v) && !v.length) || (typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date) && !Object.keys(v).length))) continue
           o[k] = v

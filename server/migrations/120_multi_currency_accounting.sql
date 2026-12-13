@@ -156,5 +156,7 @@ CREATE OR REPLACE FUNCTION factory_reset_kept() RETURNS text[] LANGUAGE sql IMMU
 $$;
 
 -- 8. Receipts and payments keep the foreign amount to the currency's own decimals (three for KWD, BHD, OMR).
-ALTER TABLE customer_receipt ALTER COLUMN fx_amount TYPE numeric(18,4);
-ALTER TABLE supplier_payment ALTER COLUMN fx_amount TYPE numeric(18,4);
+-- compat: widening only (numeric(18,2) to numeric(18,4)): every stored amount keeps its exact value, no view or index
+-- depends on these columns, and the receipt and payment screens and reports read them as text, so old rows read the same.
+ALTER TABLE customer_receipt ALTER COLUMN fx_amount TYPE numeric(18,4); -- compat: widening, values unchanged
+ALTER TABLE supplier_payment ALTER COLUMN fx_amount TYPE numeric(18,4); -- compat: widening, values unchanged
