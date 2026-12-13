@@ -60,7 +60,9 @@ test.describe('laptop 1366×768', () => {
       }
       const rows = await lineRows(page)
       expect(rows.length).toBe(n)
-      for (const h of rows) expect(h).toBeLessThanOrEqual(40)
+      // one line each; a line that also says when it was last sold to this customer (earlier specs sell to them) may take two
+      const notes = await page.locator('.drawer').last().locator('table.line-table tbody tr').evaluateAll(rs => rs.map(r => /Last sold to them/.test(r.textContent || '')))
+      rows.forEach((h, i) => expect(h, `line ${i + 1}`).toBeLessThanOrEqual(notes[i] ? 60 : 40))
       // nothing hidden: quantity, price, discount, net, the stock note and Remove are all on each line
       const first = dr.locator('table.line-table tbody tr').first()
       await expect(first.locator('input[data-testid^="qty-"]')).toBeVisible()
