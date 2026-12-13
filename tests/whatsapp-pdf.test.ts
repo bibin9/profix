@@ -1,0 +1,54 @@
+// 13 Dec: the WhatsApp share sends the document's PDF together with the message, not only the text.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { seedData } from '../src/lib/seed'
+import { draftForInvoice, sendWhatsApp } from '../src/lib/whatsapp'
+import { imagesPdf, pageBreaks } from '../src/lib/docPdf'
+import { docHtml, printDocument, printedHtml } from '../src/lib/printDoc'
+
+test('the PDF file is valid: header, one page per picture, cross-reference offsets point at each object, end marker', () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+  const pdf = imagesPdf([{ jpeg, w: 10, h: 20, drawW: 500, drawH: 700 }, { jpeg, w: 10, h: 5, drawW: 500, drawH: 100 }], 'INV-1 (copy)')
+  const text = new TextDecoder('latin1').decode(pdf)
+  assert.ok(text.startsWith('%PDF-1.4\n'))
+  assert.ok(text.trimEnd().endsWith('%%EOF'))
+  assert.match(text, /\/Type \/Pages \/Kids \[4 0 R 7 0 R\] \/Count 2/)
+  assert.match(text, /\/Title \(INV-1 \\\(copy\\\)\)/)
+  const start = Number(text.match(/startxref\n(\d+)/)![1])
+  assert.ok(text.slice(start).startsWith('xref\n0 10\n'))
+  const rows = text.slice(start).split('\n').slice(3, 12)
+  rows.forEach((r, i) => assert.ok(text.slice(Number(r.slice(0, 10))).startsWith(`${i + 1} 0 obj`), `object ${i + 1} at its offset`))
+  // the picture's length matches its bytes
+  assert.match(text, /\/Filter \/DCTDecode \/Length 4 >>/)
+})
+
+test('pages end under a row, never through a line of text; a page with no break point is cut at the page height', () => {
+  assert.deepEqual(pageBreaks([100, 400, 990, 1010, 1500, 2100], 2100, 1000), [990, 1500])
+  assert.deepEqual(pageBreaks([], 2500, 1000), [1000, 2000])
+  assert.deepEqual(pageBreaks([300], 800, 1000), [])
+})
+
+test('manual WhatsApp with the PDF: the message records the PDF and the history says so; without it, no attachment as before', () => {
+  const d = seedData()
+  d.whatsapp = { ...d.whatsapp!, mode: 'manual' }
+  const inv = d.invoices.find(i => !i.opening && !i.posShiftId)!
+  const draft = draftForInvoice(d, inv.id)
+  const m = sendWhatsApp(d, { draft, to: '+971 50 123 4567', text: 'Hello', pdf: true }, 'u1')
+  assert.equal(m.attachment, `${inv.no}.pdf`)
+  assert.equal(m.status, 'Opened in WhatsApp')
+  assert.match(m.events[0].note ?? '', new RegExp(`${inv.no}\\.pdf`))
+  assert.ok(d.audit.some(a => a.docNo === inv.no && /Sent on WhatsApp/.test(a.action) && a.detail?.includes(`${inv.no}.pdf`)))
+  const plain = sendWhatsApp(d, { draft, to: '+971 50 123 4567', text: 'Hello' }, 'u1')
+  assert.equal(plain.attachment, undefined)
+})
+
+test('the PDF is made from the same page as Print: the invoice page carries its number, the customer and the totals', () => {
+  const d = seedData()
+  const inv = d.invoices.find(i => !i.opening && !i.posShiftId)!
+  const html = docHtml(d, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: [{ sku: d.items[0].sku, qty: 2, price: 10 }], meta: [] })
+  assert.match(html, new RegExp(inv.no))
+  assert.match(html, /Total including VAT/)
+  // what the Print button prints, caught without printing (no print frame in the page)
+  const spec = { kind: 'tax-invoice' as const, no: inv.no, date: inv.date, customerId: inv.customerId, lines: [{ sku: d.items[0].sku, qty: 2, price: 10 }], meta: [] }
+  assert.equal(printedHtml(() => printDocument(d, spec)), docHtml(d, spec))
+})

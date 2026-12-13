@@ -229,7 +229,9 @@ export function clickToChat(to: string, text: string, openWith: WaOpenWith = 'ap
 function log(d: Data, method: WaLog['method'], path: string, status: number, request: unknown, response: unknown, now = Date.now()) {
   d.waLog = [...(d.waLog ?? []), { id: uid('wal'), at: new Date(now).toISOString(), method, path, status, request, response }].slice(-200)
 }
-export interface SendInput { draft: WaDraft; to: string; templateId?: string; text?: string; optIn?: boolean }
+export interface SendInput { draft: WaDraft; to: string; templateId?: string; text?: string; optIn?: boolean
+  /** Manual sending: the document's PDF went with the message (shared from a phone, or downloaded to attach on a computer). */
+  pdf?: boolean }
 
 /** Send one message. Manual: logs it as opened in WhatsApp (the user presses Send there). Cloud API: sends an approved template now. */
 export function sendWhatsApp(d: Data, x: SendInput, by: string, now = Date.now()): WaMessage {
@@ -277,7 +279,8 @@ export function sendWhatsApp(d: Data, x: SendInput, by: string, now = Date.now()
   } else {
     if (s?.signature && !text.includes(s.signature)) text = `${text}\n\n${s.signature}`
     m.text = text
-    m.events.push({ at, status: 'Opened in WhatsApp', note: s?.openWith === 'web' ? 'WhatsApp Web' : 'WhatsApp app' })
+    if (x.pdf && draft.attachment) m.attachment = draft.attachment
+    m.events.push({ at, status: 'Opened in WhatsApp', note: `${s?.openWith === 'web' ? 'WhatsApp Web' : 'WhatsApp app'}${m.attachment ? ` · ${m.attachment}` : ''}` })
   }
   d.waMessages = [...(d.waMessages ?? []), m]
   if (draft.customerId && to !== contactOf(d, draft.customerId).number && !d.waContacts?.[draft.customerId]) d.waContacts = { ...(d.waContacts ?? {}), [draft.customerId]: { number: to, optIn: false } }
