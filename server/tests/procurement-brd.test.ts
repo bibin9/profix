@@ -229,7 +229,7 @@ test('BR-39: 40 of 100 then the other 60 closes the order; one more is refused',
 
 test('BR-37/BR-41 with BR-40: a batch item is ordered without a batch; the multi-order receipt needs batches that add up, split over two batches', async () => {
   assert.equal((await send('PUT', '/api/settings/batches', { batchTracking: true, expiryAlertDays: 30 }, OWN)).statusCode, 200)
-  const it = await ok(send('POST', '/api/items', { sku: 'BRD-GLUE', name: 'Contact adhesive 1L', uom: 'PCS', category: 'Accessories', salePrice: '30', batchTracked: true, hasExpiry: true }, OWN))
+  const it = await ok(send('POST', '/api/items', { sku: 'BRD-GLUE', name: 'Contact adhesive 1L', uom: 'PCS', brand: 'Philips', category: 'Accessories', salePrice: '30', batchTracked: true, hasExpiry: true }, OWN))
   assert.equal(it.batchTracked, true)
   const a = await ok(send('POST', '/api/purchase-orders', { supplierId: 's4', wh: 'WH-SHJ', lines: [{ sku: 'BRD-GLUE', qty: 10, unitPrice: '12' }] }, FIN)) // no batch asked on the order
   const b = await ok(send('POST', '/api/purchase-orders', { supplierId: 's4', wh: 'WH-SHJ', lines: [{ sku: 'BRD-GLUE', qty: 6, unitPrice: '12' }] }, FIN))
