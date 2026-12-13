@@ -3402,3 +3402,11 @@ html.dark :where(input:not([type=checkbox], [type=radio], [type=range], [type=co
   .col-chooser[open] { flex-basis: 100%; }
   .col-chooser-pop { position: static; margin-top: 6px; min-width: 0; max-width: 100%; box-shadow: none; }
 }
+/* Statements of Account: the open-balance rows run edge to edge inside their card, so the amount is not cut off on a phone (combined regression 13 Dec) */
+section.card.soa-list > button.soa-pick { margin-inline: 0; }
+/* a card's own textarea keeps the card's side margins inside the screen (Time & Attendance punch file) */
+section.card > textarea.punch-file { width: calc(100% - 32px); }
+/* phones: a dropdown with a long option (an item or template name) stays within its row instead of widening the page */
+@media (max-width: 560px) {
+  main.content select[data-testid="var-template"] { max-width: 100%; min-width: 0; }
+}
