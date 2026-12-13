@@ -250,7 +250,7 @@ test('F07: the salesman set on the customer is saved, and a new invoice for that
 test('F09: paying a supplier more than the bill asks for the advance, and the payment shows what is unallocated', async ({ page }) => {
   await signIn(page, 'layla')
   const ref = `QA-F09-${Date.now() % 100000}`
-  const b = await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Date().toISOString().slice(0, 10), notes: 'QA TEST overpayment', lines: [{ account: '6200', description: 'QA TEST freight', qty: '1', unitPrice: '44.00' }] } })
+  const b = await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()), notes: 'QA TEST overpayment', lines: [{ account: '6200', description: 'QA TEST freight', qty: '1', unitPrice: '44.00' }] } })
   expect(b.status()).toBe(200)
   const bill = await b.json() as { id: string; total: string }
   const tot = Number(bill.total), ex = (100 - tot).toFixed(2)
@@ -816,7 +816,7 @@ test('8 Dec request: global search on the home page and in the top bar finds mas
   await signIn(page, 'layla')
   // a bill and an invoice to find (documents the old in-browser search did not cover)
   const ref = `QA-SRCH-${Date.now() % 100000}`
-  const b = await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Date().toISOString().slice(0, 10), notes: 'QA TEST search', lines: [{ account: '6200', description: 'QA TEST freight', qty: '1', unitPrice: '50.00' }] } })
+  const b = await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()), notes: 'QA TEST search', lines: [{ account: '6200', description: 'QA TEST freight', qty: '1', unitPrice: '50.00' }] } })
   expect(b.status()).toBe(200)
   const bill = await b.json() as { id: string; docNo: string }
   const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c4', wh: 'WH-SHJ', deliver: true, lines: [{ sku: 'LED-12', qty: '1', unitPrice: '38' }] } })).json() as { id: string; docNo: string }
@@ -947,7 +947,7 @@ test('8 Dec request: customer, supplier and item names link to their profile pag
   await signIn(page, 'layla')
   const inv = await (await page.request.post('/api/sales-invoices', { data: { customerId: 'c2', wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku: 'LED-12', qty: '1', unitPrice: '38' }] } })).json() as { id: string; docNo: string }
   const ref = `QA-LINK-${Date.now() % 100000}`
-  expect((await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Date().toISOString().slice(0, 10), lines: [{ account: '6200', description: 'QA TEST', qty: '1', unitPrice: '20.00' }] } })).status()).toBe(200)
+  expect((await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()), lines: [{ account: '6200', description: 'QA TEST', qty: '1', unitPrice: '20.00' }] } })).status()).toBe(200)
   await page.reload()
   await expect(page.getByTestId('user-menu')).toBeVisible()
   const profile = page.getByTestId('profile')

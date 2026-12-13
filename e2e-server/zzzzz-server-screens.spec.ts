@@ -840,7 +840,7 @@ test.describe('bank rules and statement lines on the server', () => {
     // a statement with the DEWA bill, money in quoting an invoice, and a bank charge
     const inv2 = await apiPost<{ id: string; docNo: string; total: string }>(page, '/sales-invoices', { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '1', unitPrice: '137' }] })
     const total = Number(inv2.total)
-    const T = new Date().toISOString().slice(0, 10), cents = (Number.parseInt(u, 36) % 90 + 10) / 100
+    const T = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()), cents = (Number.parseInt(u, 36) % 90 + 10) / 100
     const csv = `Date,Description,Amount\n${T},${word} BILL PAYMENT 2004561237,-${(1050 + cents).toFixed(2)}\n${T},TRF FROM CUSTOMER ${inv2.docNo},${total.toFixed(2)}\n${T},BANK CHARGES ${u},-${(26 + cents).toFixed(2)}\n`
     await page.goto('/#/finance/bank')
     await page.getByTestId('bank-import').setInputFiles({ name: `statement-${u}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) })

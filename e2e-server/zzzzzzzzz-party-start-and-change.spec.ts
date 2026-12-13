@@ -168,7 +168,7 @@ test('sales: a new sales order copies a quotation, every line editable; then the
 
 test('purchase: change an issued order before goods arrive; bill it in part at the supplier price, a line left off and an item added', async ({ page }) => {
   await signIn(page, 'layla')
-  const po = await api<{ id: string; docNo: string }>(page, 'POST', '/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', date: new Date().toISOString().slice(0, 10), lines: [{ sku: 'CBL-25', qty: '10', unitPrice: '20' }] })
+  const po = await api<{ id: string; docNo: string }>(page, 'POST', '/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()), lines: [{ sku: 'CBL-25', qty: '10', unitPrice: '20' }] })
   await api(page, 'POST', `/purchase-orders/${po.id}/confirm`)
   await fresh(page, '/#/procurement/orders')
   await page.getByRole('cell', { name: po.docNo, exact: true }).click()
@@ -185,7 +185,7 @@ test('purchase: change an issued order before goods arrive; bill it in part at t
   expect(after.status).toBe('open')
   expect(after.lines.map(l => [l.sku, Number(l.qty)])).toEqual([['CBL-25', 10], ['CBL-40', 5]])
   // goods arrive: Change order is gone (no longer the valid next step)
-  await api(page, 'POST', `/purchase-orders/${po.id}/receive`, { date: new Date().toISOString().slice(0, 10) })
+  await api(page, 'POST', `/purchase-orders/${po.id}/receive`, { date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()) })
   await fresh(page, '/#/procurement/orders')
   await page.getByRole('cell', { name: po.docNo, exact: true }).click()
   await expect(drawer(page).getByTestId('po-amend')).toHaveCount(0)

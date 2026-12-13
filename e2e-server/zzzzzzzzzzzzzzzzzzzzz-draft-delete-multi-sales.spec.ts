@@ -21,7 +21,8 @@ type Row = Record<string, any>
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
 const post = async (page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<Row> }
 const toast = (page: Page) => page.locator('.toast').last()
-const today = () => new Date().toISOString().slice(0, 10)
+// the business day in Dubai, as the server dates documents (UTC is still the day before from 20:00 to midnight)
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
 
 let p1: Row, p2: Row, pIssued: Row, pRecv: Row, pSingle: Row
 test('draft purchase orders (finance): single Delete on a draft; Delete selected removes drafts and keeps issued and received orders', async ({ page }) => {

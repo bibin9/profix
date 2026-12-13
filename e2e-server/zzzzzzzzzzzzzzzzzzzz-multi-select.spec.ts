@@ -91,7 +91,7 @@ test('setup (finance, owner receives): three draft orders, one issued order and 
   issued = await mk('SWT-1G', 4); await post(page, `/purchase-orders/${issued.id}/confirm`, {})
   posted = await mk('SWT-1G', 5); await post(page, `/purchase-orders/${posted.id}/confirm`, {})
   await signIn(page, 'layla')
-  await post(page, `/purchase-orders/${posted.id}/receive`, { date: new Date().toISOString().slice(0, 10), lines: [{ lineNo: 1, qty: '5' }] })
+  await post(page, `/purchase-orders/${posted.id}/receive`, { date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()), lines: [{ lineNo: 1, qty: '5' }] })
 })
 
 test('lists (finance): tick rows, the header box, export only the ticked rows', async ({ page }) => {

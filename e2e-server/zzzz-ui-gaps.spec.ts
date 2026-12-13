@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import { completeTax, partyTab } from './party-helpers'
+import { partyTab } from './party-helpers'
 
 /* UI gap audit (8 Dec, server build). Every master dropdown a role may add to has "+ New …"; it opens a popup over the
    same document, the typed text stays, the new record is picked, the page does not reload, and the cursor goes back
