@@ -172,3 +172,25 @@ test('50,000 items: a typical search answers well within 3 seconds', async () =>
     assert.ok(ms < 3000, `“${q}” took ${ms} ms`)
   }
 })
+
+test('who each item was bought from and the prices paid: purchasing and finance only, never sales', async () => {
+  // a bill straight from Coralline (s1) at 6, then a cheaper one at 5; an order from s3 not billed yet at 5.50; a draft order is left out
+  await ok(req('POST', '/api/purchase-bills', OWN, { supplierId: 's1', supplierInvoiceNo: 'SP-1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'HP-85A', qty: 2, unitPrice: '200' }] }))
+  await ok(req('POST', '/api/purchase-bills', OWN, { supplierId: 's1', supplierInvoiceNo: 'SP-2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'HP-85A', qty: 3, unitPrice: '190' }] }))
+  const po = await ok(req('POST', '/api/purchase-orders', OWN, { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'HP-85A', qty: 4, unitPrice: '185.5' }] }))
+  await ok(req('POST', `/api/purchase-orders/${po.id}/confirm`, OWN, {}))
+  await ok(req('POST', '/api/purchase-orders', OWN, { supplierId: 's2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'HP-85A', qty: 1, unitPrice: '1' }] }))
+  const r = await ok(req('GET', '/api/item-search/suppliers?skus=HP-85A,DELI-ST10', OWN))
+  const hp = r.items['HP-85A']
+  assert.equal(hp.length, 2, 'the draft order is not a purchase')
+  const s1 = hp.find((x: any) => x.supplierId === 's1'), s3 = hp.find((x: any) => x.supplierId === 's3')
+  assert.equal(Number(s1.lastPrice), 190); assert.equal(Number(s1.lowestPrice), 190); assert.equal(s1.times, 2); assert.equal(s1.lastDocType, 'purchase_bill')
+  assert.equal(Number(s3.lastPrice), 185.5); assert.equal(s3.lastDocType, 'purchase_order'); assert.match(s3.lastDocNo, /^PO-/)
+  assert.equal(r.items['DELI-ST10'], undefined, 'never bought: no suppliers')
+  // the warehouse (purchasing view) reads them for its own branch only; sales and HR are refused
+  const wh = await ok(req('GET', '/api/item-search/suppliers?skus=HP-85A', WH))
+  assert.deepEqual(wh.items, {}, 'the Sharjah storekeeper does not see Dubai purchases')
+  assert.equal((await req('GET', '/api/item-search/suppliers?skus=HP-85A', SAL)).statusCode, 403)
+  assert.equal((await req('GET', '/api/item-search/suppliers?skus=HP-85A', HR)).statusCode, 403)
+  assert.equal((await req('GET', `/api/item-search/suppliers?skus=${Array.from({ length: 101 }, (_, i) => `X${i}`).join(',')}`, OWN)).statusCode, 400)
+})

@@ -255,6 +255,52 @@ test('Quotation: the same picker on a direct quote; Esc closes the picker, never
   await shot(page, 'ip-15-quotation-lines')
 })
 
+test('Find items shows who each item was bought from and the prices paid; sales staff never see purchase prices', async ({ page }) => {
+  await signIn(page, 'layla')
+  const r = page.request
+  // the stapler: bought on two bills from Coralline (12 then 11.50), and ordered from another supplier at 10.75, not billed yet
+  await post(r, '/purchase-bills', { supplierId: 's1', supplierInvoiceNo: `SP${n}-1`, wh: 'WH-DXB-MAIN', lines: [{ sku: `DELI${n}`, qty: 10, unitPrice: '12' }] })
+  await post(r, '/purchase-bills', { supplierId: 's1', supplierInvoiceNo: `SP${n}-2`, wh: 'WH-DXB-MAIN', lines: [{ sku: `DELI${n}`, qty: 10, unitPrice: '11.5' }] })
+  const po = await post(r, '/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: `DELI${n}`, qty: 20, unitPrice: '10.75' }] })
+  await post(r, `/purchase-orders/${po.id}/confirm`, {})
+  const nameOf = async (id: string) => ((await (await r.get(`/api/suppliers/${id}`)).json()) as { name: string }).name
+  const s1 = await nameOf('s1'), s3 = await nameOf('s3')
+
+  await page.goto('/#/procurement/orders')
+  await page.getByRole('button', { name: /New purchase order/ }).first().click()
+  await page.getByTestId('line-find-items').click()
+  await search(page, 'deli stapler')
+  const box = picker(page).getByTestId(`ip-sup-DELI${n}`)
+  await expect(box).toContainText(`Last bought from ${s3}`)
+  await expect(box).toContainText('10.75 / PCS')
+  await picker(page).getByTestId(`ip-sup-more-DELI${n}`).click()
+  const tbl = picker(page).getByTestId(`ip-sup-table-DELI${n}`)
+  // three suppliers: the order raised in the purchasing scenario above, the two bills from s1 and the order from s3; cheapest first
+  await expect(tbl.locator('tbody tr')).toHaveCount(3)
+  await expect(tbl.locator('tbody tr').first()).toContainText('Lowest')
+  const row = (name: string) => tbl.locator('tbody tr', { hasText: name })
+  await expect(row(s1)).toContainText('11.50')
+  await expect(row(s1).locator('td').last()).toContainText('11.50')
+  await expect(row(s1).getByTestId('ip-sup-times')).toHaveText('bought 2 times')
+  await expect(row(s3)).toContainText('10.75')
+  await shot(page, 'ip-17-po-suppliers-and-prices')
+  // an item never bought says so on a purchase
+  await search(page, `HP ${n}`)
+  await expect(picker(page).getByTestId(`ip-sup-HP${n}-85A`)).toContainText('Not bought before')
+
+  // sales: the same search on an invoice shows no supplier or purchase price, and the server refuses them
+  await page.context().clearCookies()
+  await signIn(page, 'aisha')
+  await page.goto('/#/sales/invoices')
+  await page.getByTestId('inv-new').click()
+  await page.getByTestId('line-find-items').click()
+  await search(page, 'deli stapler')
+  await expect(picker(page).getByTestId(`ip-row-DELI${n}`)).toBeVisible()
+  await expect(picker(page).getByTestId(`ip-sup-DELI${n}`)).toHaveCount(0)
+  expect((await page.request.get(`/api/item-search/suppliers?skus=DELI${n}`)).status()).toBe(403)
+  await shot(page, 'ip-18-sales-no-purchase-prices')
+})
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
   test('the picker fills the phone screen, filters above the results, and adds to the order', async ({ page }) => {

@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { matchRows, parsePaste, searchLocal, unrelated, type PickQuery } from '../src/lib/itemSearch'
+import { matchRows, parsePaste, searchLocal, supplierPrices, unrelated, type PickQuery } from '../src/lib/itemSearch'
 import type { Item } from '../src/lib/types'
 
 const it = (sku: string, name: string, extra: Partial<Item> = {}): Item => ({ sku, name, barcode: '', uom: 'PCS', category: 'Stationery', group: 'Pen', cost: 1, price: 2, reorderLevel: 0, ...extra } as Item)
@@ -73,4 +73,16 @@ test('every document with a line editor gets Find items, and no document screen 
   // the old ways in stay: the scan box and the Add item list
   assert.match(common, /data-testid="scan-input"/)
   assert.match(common, /testid="line-add-item"/)
+})
+
+test('the demo lists who each item was bought from: last price, lowest and times, cancelled orders left out', async () => {
+  const local = { suppliers: [{ id: 's1', name: 'Alpha' }, { id: 's2', name: 'Beta' }], pos: [
+    { no: 'PO-1', date: '2026-11-01', supplierId: 's1', lines: [{ sku: 'A', qty: 5, cost: 10 }] },
+    { no: 'PO-2', date: '2026-12-01', supplierId: 's1', lines: [{ sku: 'A', qty: 5, cost: 12, netUnit: 11 }] },
+    { no: 'PO-3', date: '2026-12-05', supplierId: 's2', lines: [{ sku: 'A', qty: 1, cost: 9 }] },
+    { no: 'PO-4', date: '2026-12-09', supplierId: 's2', cancelled: true as const, lines: [{ sku: 'A', qty: 1, cost: 1 }] },
+  ] }
+  const r = await supplierPrices(false, local, ['A', 'B'])
+  assert.deepEqual(r.A!.map(x => [x.supplierName, Number(x.lastPrice), Number(x.lowestPrice), x.times, x.lastDocNo]), [['Beta', 9, 9, 1, 'PO-3'], ['Alpha', 11, 10, 2, 'PO-2']])
+  assert.equal(r.B, undefined)
 })
