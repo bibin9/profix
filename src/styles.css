@@ -3523,6 +3523,10 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 .item-tabs .seg-btn[data-invalid]::after { content: " !"; font-weight: 700; }
 [data-tab-pane][hidden] { display: none !important; }
 .item-tabs-hint { margin-top: 14px; }
+/* customer and supplier form, round 3 (13 Dec): UAE-only tax fields of a party outside the UAE are greyed (still optional to fill) */
+.party-uae-only { display: contents; }
+.party-uae-only .field { opacity: .55; }
+.party-uae-only .field:focus-within { opacity: 1; }
 .os-split-open { align-self: end; }
 .item-tabs .seg-btn.on .tab-note { color: inherit; opacity: .85; }
 .item-tabs .seg-btn.on[data-invalid] { background: var(--neg, #b42318); color: #fff; box-shadow: none; }

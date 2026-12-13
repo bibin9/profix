@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { completeTax } from './party-helpers'
 
 /* The screens that only saved in the demo, now on the server (9 Dec). One block per screen, every role that sees it.
    Runs after the other server tests; it makes its own records. */
@@ -890,6 +891,7 @@ test.describe('new records from the screens built today', () => {
     await expect(popup(page)).toContainText('New customer')
     await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Palm Lighting ${u}`)
     await popup(page).getByTestId('party-phone').fill('+971 4 555 0199')
+    await completeTax(popup(page)) // round 3 (13 Dec): the popup also asks what the VAT status needs
     await shot(page, 'gap-crm-01-contact-new-customer-popup')
     await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.locator('.toast').last()).toContainText('New customer created')
@@ -907,6 +909,7 @@ test.describe('new records from the screens built today', () => {
     await expect(popup(page)).toContainText('New customer')
     await popup(page).locator('.field', { hasText: 'Company name' }).locator('input').fill(`Marina Towers ${u}`)
     await popup(page).getByTestId('party-phone').fill('+971 4 555 0198')
+    await completeTax(popup(page))
     await popup(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.locator('.toast').last()).toContainText('New customer created')
     await expect(page.getByTestId('act-rel').locator('option:checked')).toHaveText(`Marina Towers ${u}`)

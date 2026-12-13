@@ -47,6 +47,8 @@ async function seedCompany(tx: Tx, c: NewCompany, ownerId: string) {
   for (const a of DEFAULT_ACCOUNTS.filter(x => x.purpose === 'bank'))
     await tx.query('INSERT INTO bank_account (company_id, id, account, bank_name, account_name, currency) VALUES ($1,$2,$3,$4,$4,$5)', [c.id, `BA-${a.code}`, a.code, a.name, base])
   for (const [list, code, name, parent] of DEFAULT_LIST_VALUES) await ensureListValue(tx, c.id, list, code, name, parent)
+  // titles in their usual order, Mr first (round 3, 13 Dec)
+  await tx.query(`UPDATE list_value SET sort=array_position(ARRAY['Mr','Mrs','Ms','Miss','Dr','Eng'], code) WHERE company_id=$1 AND list='title' AND sort=0`, [c.id])
   // the base currency is always in the Currencies list, even one the defaults do not carry
   await ensureListValue(tx, c.id, 'currency', base, currencyName(base))
   // MC-02: symbol and decimal places for each currency the company starts with

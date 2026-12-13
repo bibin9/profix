@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { completeTax, partyTab } from './party-helpers'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -205,6 +206,8 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await full.locator('.field', { hasText: 'Company name' }).locator('input').fill(cust)
   await full.getByTestId('party-phone').fill('+971 50 555 0199')
   await full.locator('.field', { hasText: 'Contact person' }).locator('input').fill('Sana Iqbal')
+  await completeTax(full) // round 3 (13 Dec): a UAE company that is VAT registered gives its TRN and address
+  await partyTab(full, 'finance') // round 3: credit terms and limit are on the Finance tab
   await full.locator('.field', { hasText: 'Credit terms' }).locator('input').fill('30')
   await page.getByTestId('party-credit-limit').fill('1000')
   await shot(page, 'salesman', 'new-customer-popup')

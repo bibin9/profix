@@ -21,6 +21,8 @@ export const LISTS = {
   item_type: { label: 'Item types', modules: ['inventory'], code: 'name', parent: null },
   // BRD BR-06: customer type is a master of its own (filled once from the types already typed on customers)
   customer_type: { label: 'Customer types', modules: ['crm', 'sales'], code: 'name', parent: null },
+  // customer and supplier master round 3 (13 Dec): Mr, Mrs, Ms… for an individual and a contact person
+  title: { label: 'Titles', modules: ['crm', 'sales', 'procurement'], code: 'name', parent: null },
 } as const satisfies Record<string, { label: string; modules: ModuleId[]; code: 'name' | RegExp; parent: string | null }>
 export type ListName = keyof typeof LISTS
 export const LIST_NAMES = Object.keys(LISTS) as ListName[]
@@ -56,6 +58,7 @@ export const DEFAULT_LIST_VALUES: [ListName, string, string, string?][] = [
     ['QAR', 'Qatari Riyal'], ['KWD', 'Kuwaiti Dinar'], ['BHD', 'Bahraini Dinar'], ['INR', 'Indian Rupee'], ['CNY', 'Chinese Yuan'], ['JPY', 'Japanese Yen']] as const)
     .map(([c, n]) => ['currency', c, n] as [ListName, string, string]),
   ['cost_centre', 'HO', 'Head Office'],
+  ...(['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Eng'] as const).map(t => ['title', t, t] as [ListName, string, string]),
   ...(['Freight', 'Customs duty', 'Clearing and forwarding', 'Transport', 'Insurance', 'Handling'] as const).map(c => ['landed_charge', c, c] as [ListName, string, string]),
 ]
 

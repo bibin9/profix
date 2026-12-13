@@ -102,8 +102,16 @@ export interface Party {
   /** BRD BR-10: E-Invoice / Tax Fields (all text, so leading zeros stay). TRN is `trn`. */
   tin?: string; peppolId?: string; partyZone?: '' | 'designated_zone' | 'not_applicable'; freeZoneNo?: string; dlnIssuer?: string; dln?: string
   dinIssuer?: string; din?: string; agencyId?: string; legalAgencyId?: string; tradeLicenceNo?: string; agencyName?: string
+  /** Round 3 (13 Dec): the title of an individual and of the contact person (Titles list: Mr, Mrs, Ms…). */
+  title?: string; contactTitle?: string
+  /** Round 3: VAT status, which decides the required tax and address fields and the VAT treatment. Blank: not set yet (worked out on the form). */
+  vatStatus?: '' | VatStatus
+  /** Round 3: an individual's Emirates ID or passport number, and a party's tax number in its own country (outside the UAE). */
+  idNo?: string; foreignTaxNo?: string
 }
-export const PARTY_PROFILE_KEYS = ['partyType', 'firstName', 'lastName', 'legalName', 'phoneCode', 'tin', 'peppolId', 'partyZone', 'freeZoneNo', 'dlnIssuer', 'dln', 'dinIssuer', 'din', 'agencyId', 'legalAgencyId', 'tradeLicenceNo', 'agencyName'] as const
+export type VatStatus = 'registered' | 'unregistered' | 'designated_zone' | 'outside'
+export const PARTY_PROFILE_KEYS = ['partyType', 'firstName', 'lastName', 'legalName', 'phoneCode', 'tin', 'peppolId', 'partyZone', 'freeZoneNo', 'dlnIssuer', 'dln', 'dinIssuer', 'din', 'agencyId', 'legalAgencyId', 'tradeLicenceNo', 'agencyName',
+  'title', 'contactTitle', 'vatStatus', 'idNo', 'foreignTaxNo'] as const
 
 export type MovementKind = 'OPENING' | 'RECEIPT' | 'ISSUE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'RETURN_OUT' | 'RETURN_IN' | 'ADJUST_IN' | 'ADJUST_OUT'
 export type DocType = 'OPEN' | 'PO' | 'TRF' | 'SO' | 'PRN' | 'SRN' | 'STE' | 'WO' | 'SCO'

@@ -143,10 +143,14 @@ const PartyProfileIn = {
   tin: idText(40), peppolId: idText(80), partyZone: z.enum(['', 'designated_zone', 'not_applicable']).optional(), freeZoneNo: idText(40),
   dlnIssuer: idText(120), dln: idText(40), dinIssuer: idText(120), din: idText(40), agencyId: idText(40), legalAgencyId: idText(40),
   tradeLicenceNo: idText(40), agencyName: idText(200),
+  // round 3 (13 Dec): titles, VAT status, Emirates ID or passport, a foreign party's tax number
+  title: idText(20), contactTitle: idText(20), vatStatus: z.enum(['', 'registered', 'unregistered', 'designated_zone', 'outside']).optional(),
+  idNo: idText(40), foreignTaxNo: idText(40),
 }
 const PROFILE_COLS: [keyof typeof PartyProfileIn, string][] = [['partyType', 'party_type'], ['firstName', 'first_name'], ['lastName', 'last_name'], ['legalName', 'legal_name'],
   ['phoneCode', 'phone_code'], ['tin', 'tin'], ['peppolId', 'peppol_id'], ['partyZone', 'party_zone'], ['freeZoneNo', 'free_zone_no'], ['dlnIssuer', 'dln_issuer'], ['dln', 'dln'],
-  ['dinIssuer', 'din_issuer'], ['din', 'din'], ['agencyId', 'agency_id'], ['legalAgencyId', 'legal_agency_id'], ['tradeLicenceNo', 'trade_licence_no'], ['agencyName', 'agency_name']]
+  ['dinIssuer', 'din_issuer'], ['din', 'din'], ['agencyId', 'agency_id'], ['legalAgencyId', 'legal_agency_id'], ['tradeLicenceNo', 'trade_licence_no'], ['agencyName', 'agency_name'],
+  ['title', 'title'], ['contactTitle', 'contact_title'], ['vatStatus', 'vat_status'], ['idNo', 'id_no'], ['foreignTaxNo', 'foreign_tax_no']]
 
 const PartyIn = z.object({
   code: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/).optional(),
@@ -256,7 +260,7 @@ function maskBank<T extends Record<string, unknown> | undefined>(p: Principal, r
 }
 
 /** Save the profile and tax fields given; the rest keep what is stored. An individual needs a first name; a Designated Zone party needs its Free Zone Number. */
-async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Record<keyof typeof PartyProfileIn, string>>) {
+async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Record<keyof typeof PartyProfileIn, string>>, kind: 'customer' | 'supplier') {
   const given = PROFILE_COLS.filter(([k]) => b[k] !== undefined)
   if (given.length)
     await tx.query(`UPDATE party SET ${given.map(([, c], i) => `${c}=$${i + 3}`).join(', ')} WHERE company_id=$1 AND id=$2`, [companyId, id, ...given.map(([k]) => b[k])])
@@ -265,6 +269,46 @@ async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Re
   if (!r) return
   if (r.party_type === 'individual' && !r.first_name) throw badRequest('Enter the first name of this individual.')
   if (r.party_zone === 'designated_zone' && !r.free_zone_no) throw badRequest('Enter the Free Zone Number: it is needed for a Designated Zone party.')
+  // round 3 (13 Dec): the form sends the VAT status, and it decides what must be filled in. Saves that leave it out
+  // (imports, the linked record on the other side, older screens) are checked as before.
+  if (b.vatStatus) await vatStatusRules(tx, companyId, id, kind)
+  if (b.title !== undefined) await titleOnList(tx, companyId, b.title, b.contactTitle)
+}
+
+/** The fields a VAT status needs, read back after the save so a field left out of the request counts as stored. */
+async function vatStatusRules(tx: Tx, companyId: string, id: string, kind: 'customer' | 'supplier') {
+  const r = (await tx.query<{ vat_status: string; party_type: string; country: string; trn: string | null; address: string; state: string; city: string; trade_licence_no: string; free_zone_no: string; title: string }>(
+    'SELECT vat_status, party_type, country, trn, address, state, city, trade_licence_no, free_zone_no, title FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
+  if (!r) return
+  const s = r.vat_status
+  const miss: string[] = []
+  if (r.party_type === 'individual' && !r.title) miss.push('Title')
+  if (s === 'outside' && r.country === 'AE') throw badRequest(`Choose the ${kind}'s country: "Outside UAE" needs a country other than the UAE.`)
+  if (s !== 'outside' && r.country !== 'AE') throw badRequest(`A ${kind} in another country is "Outside UAE" for VAT.`)
+  if (s === 'registered' || s === 'designated_zone') {
+    if (!r.trn) miss.push('TRN')
+    else if (!/^1\d{14}$/.test(r.trn)) throw badRequest('A UAE TRN is 15 digits starting with 1.')
+    if (!r.address.trim()) miss.push('Address line 1')
+    if (!r.state.trim()) miss.push('Emirate')
+  }
+  if (s === 'designated_zone' && !r.free_zone_no) miss.push('Free Zone Number')
+  if (s === 'unregistered') {
+    if (r.trn) throw badRequest(`A ${kind} not registered for VAT has no TRN. Clear the TRN, or choose "UAE, VAT registered".`)
+    if (r.party_type !== 'individual' && !r.trade_licence_no) miss.push('Trade licence number')
+  }
+  if (s === 'outside' && !r.address.trim()) miss.push('Address line 1')
+  if (!r.city.trim()) miss.push('City')
+  if (miss.length) throw badRequest(`Fill in the required fields: ${miss.join(', ')}.`)
+}
+/** A title picked on the form must be on the Titles list (any title is fine for a record saved before the list). */
+async function titleOnList(tx: Tx, companyId: string, ...titles: (string | undefined)[]) {
+  for (const t of titles) if (t) await checkListValue(tx, companyId, 'title', t)
+}
+/** The VAT treatment follows the VAT status the form sends: zero-rated for a customer outside the UAE, reverse charge
+ *  for a supplier outside it, standard otherwise. Without a VAT status the treatment is as sent (imports, older screens). */
+function vatFromStatus<T extends { vatStatus?: string; vatTreatment: 'standard' | 'zero' | 'overseas' }>(kind: 'customer' | 'supplier', b: T): T {
+  if (!b.vatStatus) return b
+  return { ...b, vatTreatment: b.vatStatus === 'outside' ? (kind === 'customer' ? 'zero' : 'overseas') : 'standard' }
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
@@ -273,6 +317,7 @@ const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, addres
   party_type AS "partyType", first_name AS "firstName", last_name AS "lastName", legal_name AS "legalName", phone_code AS "phoneCode",
   tin, peppol_id AS "peppolId", party_zone AS "partyZone", free_zone_no AS "freeZoneNo", dln_issuer AS "dlnIssuer", dln, din_issuer AS "dinIssuer", din,
   agency_id AS "agencyId", legal_agency_id AS "legalAgencyId", trade_licence_no AS "tradeLicenceNo", agency_name AS "agencyName",
+  title, contact_title AS "contactTitle", vat_status AS "vatStatus", id_no AS "idNo", foreign_tax_no AS "foreignTaxNo",
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
@@ -713,7 +758,7 @@ export async function masterRoutes(app: FastifyInstance) {
     app.post(path, async req => {
       const p = me(req)
       partyPerm(p, kind, 'create')
-      const b = PartyIn.parse(req.body)
+      const b = vatFromStatus(kind, PartyIn.parse(req.body))
       if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
       if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
       const id = randomUUID()
@@ -729,7 +774,7 @@ export async function masterRoutes(app: FastifyInstance) {
             b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         await partyBank(tx, p.companyId, id, b)
-        await partyProfile(tx, p.companyId, id, b)
+        await partyProfile(tx, p.companyId, id, b, kind)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
         await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
         return maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0])
@@ -740,7 +785,7 @@ export async function masterRoutes(app: FastifyInstance) {
       const p = me(req)
       partyPerm(p, kind, 'create')
       const id = (req.params as { id: string }).id
-      const b = PartyIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body)
+      const b = vatFromStatus(kind, PartyIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body))
       if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
       if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
       return withCompany(db, p.companyId, async tx => {
@@ -761,7 +806,7 @@ export async function masterRoutes(app: FastifyInstance) {
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         await partyBank(tx, p.companyId, id, b)
-        await partyProfile(tx, p.companyId, id, b)
+        await partyProfile(tx, p.companyId, id, b, kind)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
         // The same company on the other side gets the same name, contacts and address.
         if (before.counterpartId)
