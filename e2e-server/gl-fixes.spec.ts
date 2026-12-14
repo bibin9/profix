@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* GL verification fixes on the server build: advances applied from the invoice and the bill, purchase returns with a
    debit note, statements that follow the branch in the top bar, and journal screens with source, branch and cost centre. */
@@ -18,6 +19,9 @@ const closeAll = async (page: Page) => { for (let k = 0; k < 5 && await page.loc
 const todayDxb = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
 const apiPost = async <T,>(page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
+
+// a branch picked here is kept for the user (14 Dec); later tests start on the user's default again
+test.afterEach(() => forgetBranches())
 
 test('customer advance: finance applies it from the invoice; the invoice is settled and the buttons go; sales sees no apply button', async ({ page }) => {
   await signIn(page, 'layla')

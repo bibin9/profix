@@ -81,7 +81,8 @@ test('masters on the server: new item with opening stock split across stores, cu
   await page.locator('.drawer').last().getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('.toast').last()).toContainText('Saved')
   const c = await apiGet<{ phone: string; city: string }>(page, '/customers/c4')
-  expect(c.phone).toBe('+971 6 555 9999'); expect(c.city).toBe('Sharjah')
+  // the calling code is kept on its own since the party phone change (the number without it): +971 and 6 555 9999
+  expect(c.phone).toBe('6 555 9999'); expect(c.phoneCode).toBe('+971'); expect(c.city).toBe('Sharjah')
 })
 
 test.beforeEach(async ({ page }) => { page.on('pageerror', e => console.log('PAGEERROR', e.message, e.stack?.split('\n').slice(0, 4).join(' | '))) })
@@ -1579,7 +1580,7 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByTestId('lm-item_category-new').click()
   await page.getByTestId('lm-item_category-name').fill('Solar')
   await page.getByTestId('lm-item_category-save').click()
-  await expect(page.locator('.toast').last()).toContainText('Solar added to stock categories.')
+  await expect(page.locator('.toast').last()).toContainText('Stock category Solar created.')
   await page.getByTestId('lm-item_group-new').click()
   await page.getByTestId('lm-item_group-name').fill('Solar Panels')
   await page.getByTestId('lm-item_group-parent').selectOption('Solar')

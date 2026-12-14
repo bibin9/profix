@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* Cash sales that take time to be paid: the salesperson marks a sale Cash on the invoice, and Sales › Cash Sales
    Collection shows how many days each cash sale's money took to come in, by salesman, for each role.
@@ -28,6 +29,9 @@ const latest = async (page: Page, not = '') => {
   const top = (await apiGet<Row[]>(page, '/sales-invoices')).find(i => i.docNo === docNo)!
   return apiGet<Row>(page, `/sales-invoices/${top.id}`)
 }
+
+// a branch picked here is kept for the user (14 Dec); later tests start on the user's default again
+test.afterEach(() => forgetBranches())
 
 test('sales: Aisha marks a counter sale as Cash on the new invoice; it is due today and shows as a cash sale. The default stays Credit', async ({ page }) => {
   await signIn(page, 'aisha')

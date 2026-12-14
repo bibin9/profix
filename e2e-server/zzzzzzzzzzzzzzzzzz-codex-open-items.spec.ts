@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* Codex UAT audit (9 Dec), the items still open on 14 Dec, and two item master defects confirmed by the user:
    1. The branch picker remembered the last branch per browser: the next person to sign in on the same browser started in
@@ -36,6 +37,9 @@ const openReport = async (page: Page, name: string) => {
   await page.getByTestId('hub-search').fill(name)
   await page.getByTestId('hub-panel').locator('.hub-open', { hasText: name }).first().click()
 }
+
+// a branch picked here is kept for the user (14 Dec); later tests start on the user's default again
+test.afterEach(() => forgetBranches())
 
 test.describe.configure({ mode: 'serial' })
 
