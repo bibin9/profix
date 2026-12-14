@@ -339,3 +339,24 @@ test('Phone, Edit menu: Reports keeps its areas in the slide-out menu, with an e
   await expect(sheet.getByTestId('pnav-finance-ledger')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })
+
+for (const [who, sees] of [['layla', true], ['arjun', true], ['aisha', true], ['yousuf', true], ['mariam', false]] as const) {
+  test(`${who}: Category & Brand Reports is under Reports › Stock${sees ? '' : ' only for roles that may see sales, stock or finance'}`, async ({ page }) => {
+    await signIn(page, who)
+    await page.getByTestId('topnav-insights').click()
+    const stock = page.getByTestId('rarea-stock')
+    if (!sees) { if (await stock.count()) { await stock.click(); await expect(page.getByTestId('pnav-reports-category-brand')).toHaveCount(0) } return }
+    await stock.click()
+    await expect(page.getByTestId('rpane-stock').getByTestId('pnav-reports-category-brand')).toBeVisible()
+    await shot(page, `oh-23-${who}-stock-category-brand`)
+    await page.getByTestId('pnav-reports-category-brand').click()
+    await expect(page).toHaveURL(/#\/reports\/category-brand/)
+    // it is in one area only
+    await page.getByTestId('topnav-insights').click()
+    for (const a of await menu(page).locator('[data-testid^="rarea-"]').all()) {
+      const id = (await a.getAttribute('data-testid'))!.slice(6)
+      await a.click()
+      await expect(menu(page).getByTestId('pnav-reports-category-brand')).toHaveCount(id === 'stock' ? 1 : 0)
+    }
+  })
+}
