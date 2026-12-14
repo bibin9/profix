@@ -4,6 +4,7 @@
  * 3. the sales order's primary footer step is the stepper's next step (invoice delivered goods before delivering the rest);
  * 4. Home's "transfers still in transit" counts every transfer with quantity on the way, a partly received one too, oldest first;
  * 5. the purchase order form takes stock items only, as the server does, and says why before the save. */
+import { transitDetail } from '../src/reports/home/attentionText'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -118,7 +119,10 @@ test('4: Home uses it and no longer drops transfers dispatched today; the oldest
   const home = read('src/reports/home/HomeDash.tsx')
   assert.doesNotMatch(home, /r\.days >= 1/)
   assert.match(home, /const docs = transitAttention\(/)
-  assert.match(home, /docs\[0\]\.row\.days > 0 \? `\$\{docs\[0\]\.row\.days\} \$\{tr\('days'\)\}` : tr\('dispatched today'\)/)
+  // combined with round 9 (a): the wording now comes from the shared Arabic-aware builder
+  assert.match(home, /detail: transitDetail\(docs\[0\]\.row\.transfer, docs\[0\]\.row\.days\)/)
+  assert.equal(transitDetail('TR-0001', 0), 'Oldest: TR-0001, dispatched today.')
+  assert.equal(transitDetail('TR-0001', 3), 'Oldest: TR-0001, 3 days.')
   assert.match(home, /partly \? ` · \$\{tr\('partly received'\)\}` : ''/)
   setLang('ar')
   try { for (const s of ['dispatched today', 'partly received']) assert.notEqual(t(s), s, s) } finally { setLang('en') }
