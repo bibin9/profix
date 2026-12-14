@@ -21,9 +21,10 @@ import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { Pager } from '../components/Pager'
 import { LAZY_FROM } from '../lib/lazyList'
 import { updateItem } from '../lib/engine'
+import { transferValue } from '../lib/moneyfigures'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
-import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare } from '../lib/engine'
+import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare, type Index } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { billBalance } from '../lib/accounting'
 import { quoteStatus } from '../drawers/Quotes'
@@ -73,7 +74,7 @@ import type { ArtName } from '../components/Art'
 import { daysBetween, fmtAED, fmtQty, today, cx, round2, lastMonths } from '../lib/util'
 import { Spark } from '../components/Kpi'
 import { byUnit, fmtByUnit } from '../lib/metrics'
-import type { Item, ModuleId } from '../lib/types'
+import type { Item, ModuleId, Transfer } from '../lib/types'
 import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
@@ -265,7 +266,7 @@ function Transfers() {
     qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],
-    transitValue: t.dispatch ? round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0)) : 0,
+    transitValue: transitValueOf(t, idx),
   }))
   return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)), del: 'transfer', delModule: 'inventory' }}
@@ -704,4 +705,14 @@ export function ModulePage({ route }: { route: Route }) {
     case 'branches/locations': return <Locations />
     default: return <NotFoundPage />
   }
+}
+
+/** Round 10: what a dispatched transfer still has in transit, at the cost it left the sender with (as Stock in transit, 1350,
+ *  carries it), not at today's average cost. Nothing left to receive is 0; with no posted value it falls back to today's cost. */
+export function transitValueOf(t: Transfer, idx: Index): number {
+  if (!t.dispatch) return 0
+  const open = t.lines.reduce((s, l) => s + Math.max(0, l.qty - l.received), 0)
+  if (open <= 0) return 0
+  const v = transferValue(t, idx.data.movements)
+  return v && v.sent > 0 ? round2(v.sent - v.received) : round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0))
 }

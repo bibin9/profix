@@ -14,7 +14,8 @@ import { change, inventory, monthly, pipeline, receivables, salesBetween, fmtByU
 import { payablesFromBills, journalFor, profitAndLoss, cashPosition } from '../lib/accounting'
 import { docAlerts, monthOf } from '../lib/hr'
 import { reportById } from './defs'
-import { bySegment } from '../lib/salesperf'
+import { facts as profitFacts } from './home/data'
+import { filterLines, groupBy as pgroup, total as ptotal } from './mis/profit'
 import { Greeting, useGoReport, SalesFunnel, PeriodSelect } from './RoleDash'
 import { cx, round2 } from '../lib/util'
 
@@ -67,11 +68,18 @@ export function Insights() {
   const dM = m.cur.pct - m.prev.pct
   if (m.cur.revenue && Math.abs(dM) >= 0.005) (dM > 0 ? highlights : risks).push({ id: 'margin', go: () => goReport('sales-margin', salesRange),
     text: <>Gross margin {dM > 0 ? 'improved' : 'slipped'} by <b>{Math.abs(dM * 100).toFixed(1)} points</b> to {pct(m.cur.pct)}.</> })
-  const bt = useMemo(() => bySegment(idx, from, t, 'category', branch).filter(r => r.key !== 'Not set')[0], [idx, from, t, branch])
+  // round 10: the business-type and category highlights count the same sales lines as Home and Profitability (credit notes
+  // taken off, each line rounded first), so 90.8% and 4,514.68 read the same on every screen
+  const pl = useMemo(() => filterLines(profitFacts(idx), { from, to: t, branch }), [idx, from, t, branch])
+  const bt = useMemo(() => {
+    const top = pgroup(pl, l => l.businessType).filter(r => r.key !== 'Not set')[0], all = ptotal(pl).net
+    return top && { key: top.key, net: top.net, share: all ? top.net / all : 0, customers: new Set(pl.filter(l => l.businessType === top.key && l.kind === 'sale').map(l => l.customerId)).size }
+  }, [pl])
+  const topCat = useMemo(() => pgroup(pl, l => l.category).filter(r => r.costedNet).sort((a, b) => b.gp - a.gp)[0], [pl])
   if (bt && has('reports', 'sales-performance')) highlights.push({ id: 'business-type', go: () => navigate({ module: 'reports', page: 'sales-performance' }),
     text: <><b>{bt.key}</b> customers bought the most: {fmtAED(bt.net)}, {pct(bt.share)} of sales from {bt.customers} customer{bt.customers === 1 ? '' : 's'}.</> })
-  if (m.cats[0]) highlights.push({ id: 'cat', go: () => goReport('sales-margin', salesRange),
-    text: <><b>{m.cats[0][0]}</b> earned the most gross profit: {fmtAED(m.cats[0][1].margin)} at {pct(m.cats[0][1].revenue ? m.cats[0][1].margin / m.cats[0][1].revenue : 0)} margin.</> })
+  if (topCat) highlights.push({ id: 'cat', go: () => goReport('sales-margin', salesRange),
+    text: <><b>{topCat.key}</b> earned the most gross profit: {fmtAED(topCat.gp)} at {pct(topCat.costedNet ? topCat.gp / topCat.costedNet : 0)} margin.</> })
   const best = [...m.branches].filter(b => b.sales > 0).sort((a, b) => b.sales - a.sales)[0]
   if (best && m.branches.length > 1) highlights.push({ id: 'branch', go: () => { setPrefs(p => ({ ...p, branch: best.id, warehouse: 'all' })); goReport('sales-margin', salesRange) },
     text: <><b>{best.name}</b> is the top branch with {fmtAEDShort(best.sales)} in sales ({pctAbs(best.sales / (m.cur.revenue || 1))} of the total).</> })
