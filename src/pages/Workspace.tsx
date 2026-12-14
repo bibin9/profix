@@ -13,7 +13,7 @@ import { useApp, moduleById, type DrawerSpec } from '../lib/store'
 import type { ModuleId } from '../lib/types'
 import { PageHeader } from '../components/ui'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, monthLabel, round2, today } from '../lib/util'
-import { chartAnim } from '../lib/motion'
+import { useChartMotion } from '../lib/motion'
 import { invoiceBalance, key, lowStock, stockAsOf, avgCostAsOf, type Index } from '../lib/engine'
 import { billBalance, cashPosition, journalFor, vatPeriods, vatSummary } from '../lib/accounting'
 import { pdcMaturity } from '../lib/tax'
@@ -226,6 +226,8 @@ export function Workspace({ module: m }: { module: ModuleId }) {
     return Math.max(56, Math.min(120, Math.ceil(12 + longest * 7)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws])
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useChartMotion(ws.chart.data)
   return (
     <div className="ws-page" data-testid={`ws-${m}`}>
       <PageHeader title={`${moduleById(m).label} home`} subtitle={<span className="muted">{ws.blurb}</span>} />
@@ -252,7 +254,7 @@ export function Workspace({ module: m }: { module: ModuleId }) {
             <BarChart data={ws.chart.data} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" /><XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmt} width={yW} tick={{ fontSize: 12 }} />
               <Tooltip formatter={v => ws.chart.aed ? fmtAED(Number(v)) : String(v)} cursor={{ fill: '#f0f4f8' }} />
-              <Bar dataKey="value" fill="var(--teal, #0f766e)" radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={chartAnim()} />
+              <Bar dataKey="value" fill="var(--teal, #0f766e)" radius={[4, 4, 0, 0]} maxBarSize={48} {...anim} />
             </BarChart>
           </ResponsiveContainer>
         </section>

@@ -9,7 +9,7 @@ import type { Agg, ModuleId } from '../lib/types'
 import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
 import { Btn, EmptyState, Modal, PageHeader, Section } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtQty, today, uid, cx } from '../lib/util'
-import { chartAnim } from '../lib/motion'
+import { useChartMotion } from '../lib/motion'
 import { ReportViz } from './rx/ReportViz'
 import { BUILDER_KEY as KEY, LIBRARY, MONTHS, reportsInGroup, SOURCES, builderLink, isNumeric, runSpec, sourceById, type BuilderSpec, type Cond, type LibEntry, type Op } from './builder'
 import { outTable, tableXlsx } from './outTable'
@@ -45,6 +45,8 @@ export function ReportBuilder() {
   const src = sourceById(spec.source)
   const out = useMemo(() => (src ? runSpec(idx, spec) : null), [idx, spec, src])
   const onBar = useOnReportBar()
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useChartMotion(out)
   if (!src || !out) return <EmptyState art="lock" title="No data you can report on">Your role cannot view any of the report sources.</EmptyState>
   const fmap = new Map(src.fields.map(f => [f.key, f]))
   const mine = (r: BuilderSpec) => r.visibility !== 'private' || r.createdBy === user.id
@@ -254,17 +256,17 @@ export function ReportBuilder() {
               <ResponsiveContainer width="100%" height={220}>
                 {spec.chart === 'pie' ? (
                   <PieChart><Tooltip formatter={v => fmtV(Number(v))} />
-                    <Pie data={chartData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={90} isAnimationActive={chartAnim()} onClick={(d: { name?: string }) => drill(String(d.name))} label={(p: { name?: string }) => String(p.name ?? '').slice(0, 18)}>
+                    <Pie data={chartData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={90} {...anim} onClick={(d: { name?: string }) => drill(String(d.name))} label={(p: { name?: string }) => String(p.name ?? '').slice(0, 18)}>
                       {chartData.map((d, i) => <Cell key={d.name} fill={PIE[i % PIE.length]} cursor="pointer" />)}
                     </Pie></PieChart>
                 ) : spec.chart === 'line' ? (
                   <LineChart data={chartData} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}><CartesianGrid vertical={false} stroke="#e6eaf0" />
                     <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} />
-                    <Line dataKey="value" stroke="#0f766e" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={chartAnim()} /></LineChart>
+                    <Line dataKey="value" stroke="#0f766e" strokeWidth={2.5} dot={{ r: 3 }} {...anim} /></LineChart>
                 ) : (
                   <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}><CartesianGrid vertical={false} stroke="#e6eaf0" />
                     <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} interval={0} tickFormatter={(v: string) => v.length > 14 ? v.slice(0, 13) + '…' : v} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} cursor={{ fill: '#f0f4f8' }} />
-                    <Bar dataKey="value" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={56} cursor="pointer" isAnimationActive={chartAnim()} onClick={(d: { name?: string }) => drill(String(d.name))} /></BarChart>
+                    <Bar dataKey="value" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={56} cursor="pointer" {...anim} onClick={(d: { name?: string }) => drill(String(d.name))} /></BarChart>
                 )}
               </ResponsiveContainer>
             </div>
