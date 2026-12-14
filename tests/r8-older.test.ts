@@ -10,6 +10,7 @@ import { setLang, t, tCount, tTotalRows } from '../src/lib/i18n'
 import { OLDER_AR, OLDER_COUNT_AR } from '../src/lib/i18n-older'
 import { QUOTE_ACTION_TABS, QUOTE_TAB_KEY, actionTab, rememberedTab } from '../src/lib/startTab'
 import { zeroPriceLines } from '../src/lib/docFacts'
+import { sectionIndex } from '../src/lib/sectionIndex'
 import { closesMenu, menuBarStep, menuItemStep } from '../src/lib/menuKeys'
 import { TRANSACTIONS } from '../src/lib/transactions'
 
@@ -215,4 +216,26 @@ test('4: the Sales invoices subtitle reads in Arabic, in the demo and the server
   const server = demo.replace(/ \(demo scope\)/g, '')
   setLang('ar')
   try { for (const k of [demo, server]) { assert.notEqual(t(k), k); assert.ok(!/[a-z]{3}/.test(t(k).replace(/VAT|New invoice/g, '')), t(k)) } } finally { setLang('en') }
+})
+
+// ---------- 5. Company Profile ----------
+test('5: Company Profile has a small index of its sections', () => {
+  assert.deepEqual(sectionIndex(['Company details', ' Company  logo ', '', null, 'Company details', 'Danger zone']).map(e => [e.label, e.at]),
+    [['Company details', 0], ['Company logo', 1], ['Danger zone', 5]])
+  assert.deepEqual(sectionIndex([]), [])
+  const st = src('src/pages/Settings.tsx')
+  assert.match(st, /<SectionIndex testid="company-index" \/>\s*\n\s*<div className="settings-grid">/)
+  assert.match(src('src/components/SectionIndex.tsx'), /scrollIntoView/)
+})
+
+test('5: bank details and the demo VAT line read as examples; saved data and fields stay', () => {
+  const st = src('src/pages/Settings.tsx')
+  // the fields and what they save are unchanged
+  for (const k of ["s('printBank')", "s('printNotes')", 'data-testid="company-print-bank"', 'data-testid="company-vat-note"']) assert.ok(st.includes(k), k)
+  assert.match(st, /!f\.printBank\?\.trim\(\) && <p[^>]*data-testid="company-bank-example"/)
+  assert.ok(!st.includes('% for illustration.'))
+  assert.match(st, /tf\('Example only: this demo shows amounts in \{cc\} and VAT at \{pct\}%\. It is not a setting\./)
+  assert.match(src('src/r8-older.css'), /\.ph-hint\.ph-hint::placeholder \{ opacity: \.55; \}/)
+  setLang('ar')
+  try { for (const k of ['On this page', 'The grey lines in the box are only an example. Type your own bank details.', 'Example only: this demo shows amounts in {cc} and VAT at {pct}%. It is not a setting. VAT returns, corporate tax and post-dated cheques are under Finance.']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
 })

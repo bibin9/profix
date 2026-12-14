@@ -14,6 +14,10 @@ export const OLDER_AR: Record<string, string> = {
   'Post with a price of 0?': 'هل تريد الترحيل بسعر 0؟',
   'Check the price': 'راجع السعر',
   'Free items are allowed. Check the price if this is a mistake.': 'الأصناف المجانية مسموحة. راجع السعر إن كان هذا خطأً.',
+  // 5. Company Profile
+  'On this page': 'في هذه الصفحة',
+  'Example only: this demo shows amounts in {cc} and VAT at {pct}%. It is not a setting. VAT returns, corporate tax and post-dated cheques are under Finance.': 'مثال فقط: يعرض هذا العرض التجريبي المبالغ بعملة {cc} وضريبة القيمة المضافة بنسبة {pct}%. هذا ليس إعداداً. إقرارات الضريبة وضريبة الشركات والشيكات الآجلة في قسم المالية.',
+  'The grey lines in the box are only an example. Type your own bank details.': 'الأسطر الرمادية في المربع مثال فقط. اكتب بيانات بنكك.',
 }
 
 /** Arabic count forms (one, two, 3 to 10, 11 and up) for the nouns the list counts use (round 8: "1 records"). */

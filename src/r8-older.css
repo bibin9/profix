@@ -33,3 +33,17 @@
   .dt-rowcards .dt tbody td.acts-cell, .dt-rowcards .dt tbody td.acts-cell.has-key { flex: 0 0 auto; width: auto; flex-wrap: nowrap; white-space: nowrap; margin-inline-start: auto; }
   .dt-cardable .dt tbody td.acts-cell.has-key { width: auto; padding: 4px 0 0 !important; justify-content: flex-end; background: transparent !important; box-shadow: none !important; }
 }
+
+/* 5. Company Profile: the section index, the bank example and the demo VAT line read as hints */
+.section-index { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.section-index:empty { display: none; }
+.section-index-label { margin-inline-end: 2px; }
+.section-index-link { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 3px 11px; font: inherit; font-size: .86em; cursor: pointer; }
+.section-index-link:hover, .section-index-link:focus-visible { border-color: var(--teal); color: var(--teal); }
+.settings .card-head h3:focus { outline: none; }
+.settings .card-head h3:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.ph-hint.ph-hint::placeholder { opacity: .55; }
+.bank-example-note { margin: -4px 0 0; grid-column: 1 / -1; }
+.hint-note { display: flex; gap: 6px; align-items: flex-start; font-style: italic; }
+.hint-note-mark { flex: 0 0 auto; margin-top: 2px; }
+@media (max-width: 600px) { .section-index { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .section-index-link { white-space: nowrap; } }
