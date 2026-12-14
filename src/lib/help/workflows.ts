@@ -228,6 +228,58 @@ export const WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Counting while goods are being received or delivered. Count when the warehouse is quiet.'] },
+  { id: 'combine-selling', area: 'Selling', title: 'Combine a customer\'s pending documents: several quotations, orders or delivery notes on one document', who: 'Sales, Warehouse, Finance (each for their own step)', industries: STOCK,
+    intro: 'When a customer has two or more documents waiting for the same next step, put them on one new document: several quotations into one sales order, several orders on one delivery note, several orders or delivery notes on one tax invoice, and one receipt for several invoices. Each order keeps its own delivered and invoiced quantities. Only documents of one branch, one store and one currency go together; the others are shown greyed with the reason. The note only appears when two or more are pending and your role may make the document.',
+    steps: [
+      { title: 'Several quotations into one sales order (Sales, Owner)', screen: 'sales:orders', clicks: [
+        { do: 'Open the customer (Masters › Accounts › Customers, click the name, then Profile) and click Sales order, or click New sales order and choose the customer.', see: 'A blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
+        { do: 'Click One order from quotations. Check Ship from, tick the quotations (the header box ticks all) and type the customer\'s order number in Customer reference.', see: 'Order net adds up the ticked quotations.' },
+        { do: 'Click Make sales order.', see: 'The order opens with the lines of every ticked quotation; each quotation shows Accepted and links to it.' },
+        { do: 'If the new order shows On credit hold although the customer is within their limit, ask the Owner or Finance Manager to type a reason and click Release credit hold.', see: 'The order becomes Confirmed and stock is reserved.' },
+      ] },
+      { title: 'Several orders on one delivery note (Warehouse, Sales, Owner)', screen: 'sales:orders', clicks: [
+        { do: 'On Sales Orders click New delivery note and choose the customer (or click Deliver several orders).', see: 'The note says how many orders have goods still to deliver.' },
+        { do: 'Click Deliver pending orders together. Tick the orders going on this truck and type the vehicle number if you want it printed.' },
+        { do: 'In Deliver now, lower any quantity that is not going today. The rest stays open on its order.' },
+        { do: 'Click Deliver goods, then Print the delivery note for the driver.', see: 'One delivery note; each order shows Partly delivered or Delivered.' },
+      ] },
+      { title: 'Several orders or delivery notes on one tax invoice (Sales, Finance, Owner)', screen: 'sales:invoices', clicks: [
+        { do: 'Click New invoice and choose the customer (Finance: Sales Orders › Invoice several orders).', see: 'The note says how many orders are waiting to be invoiced.' },
+        { do: 'Click Invoice pending orders together.', see: 'Each order shows its delivery note numbers and what is ready to invoice.' },
+        { do: 'Tick the orders, check Invoice now (lower it to invoice part) and click Raise invoice.', see: 'One tax invoice with VAT for all ticked orders.' },
+      ] },
+      { title: 'Bill and deliver in one step: goods not yet sent (Sales, Owner; not Finance)', screen: 'sales:invoices', clicks: [
+        { do: 'In the same panel tick Also deliver goods not yet sent.', see: 'Orders with goods still in the warehouse are listed; the lines show "+2 not yet sent".' },
+        { do: 'Tick the orders and click Raise invoice.', see: 'The invoice and its delivery note are made together. Record the delivery receipt on the invoice once the customer signs.' },
+      ] },
+      { title: 'One receipt for several invoices (Finance, Owner)', screen: 'finance:receipts', clicks: [
+        { do: 'Click New receipt and choose the customer.', see: 'Their open invoices are listed and the amount fills in with what they owe.' },
+        { do: 'Tick the invoices the money is for (none ticked: oldest first), choose Received into and type the transfer or cheque number.' },
+        { do: 'Click Record receipt.', see: 'The receipt lists each invoice under Allocated to.' },
+      ] },
+    ],
+    mistakes: ['Expecting the note with only one pending order: it shows only when two or more are pending.', 'Ticking an order of another branch first: untick everything and start again; the first tick decides the branch, store and currency.', 'Looking for an undelivered order in the invoice panel as Finance: Finance invoices only what was delivered.'] },
+  { id: 'combine-buying', area: 'Buying', title: 'Combine a supplier\'s pending documents: several purchase orders on one goods receipt or one bill', who: 'Warehouse for goods receipts, Finance for bills and payments', industries: STOCK,
+    intro: 'When a supplier delivers or bills several of your purchase orders at once, receive them on one goods receipt and record their invoice as one bill. Each order keeps its own received and billed quantities, and the order discounts come over once. One payment can settle several bills.',
+    steps: [
+      { title: 'Several purchase orders on one goods receipt (Warehouse, Owner)', screen: 'procurement:receipts', clicks: [
+        { do: 'Click New goods receipt, then Receive several orders together (or Receive without a purchase order and choose the supplier).', see: 'The note says how many open orders are waiting for goods.' },
+        { do: 'Click Receive pending orders together and tick the orders on the truck.' },
+        { do: 'Count the goods and type what really arrived. What did not come stays open on its order.' },
+        { do: 'Click Receive goods.', see: 'One goods receipt lists every order it covers and the order line of each item.' },
+      ] },
+      { title: 'Several orders or goods receipts on one bill (Finance, Owner)', screen: 'finance:bills', clicks: [
+        { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name, then Profile) and click Bill, or start a new bill and choose its order.', see: 'The note says how many orders have goods received and not billed.' },
+        { do: 'Click Bill received orders together and tick the orders on the supplier\'s invoice. Orders of another branch or currency are greyed with the reason.' },
+        { do: 'Lower Bill now if they billed part; change Unit price if they charged a different price. Type the Supplier invoice no.', see: 'The net after order discounts should match the supplier\'s invoice before VAT.' },
+        { do: 'Click Save bill.', see: 'One bill; each order shows it in its progress bar and linked documents.' },
+      ] },
+      { title: 'One payment for several bills (Finance, Owner)', screen: 'finance:supplier-payments', clicks: [
+        { do: 'Click Pay supplier and choose the supplier.', see: 'Their open bills are listed, oldest due first, and the amount fills in with the total open.' },
+        { do: 'Choose Pay from, type the cheque or transfer number and click Record payment.', see: 'The oldest bills are settled first; the payment lists them under Allocated to.' },
+      ] },
+    ],
+    mistakes: ['Saving the bill without the supplier\'s invoice number: Save bill stays grey until it is typed.', 'Typing the price after discount: type the supplier\'s unit price; the order discount is applied for you.'] },
   { id: 'pick-pack', area: 'Stock', title: 'Pick and deliver several orders in one go', who: 'Warehouse', industries: ['trading', 'retail', 'manufacturing'], minEdition: 'business',
     intro: 'Instead of walking the warehouse once per order, put the day\'s orders on one pick list, collect everything in shelf order, then deliver them together.',
     steps: [
