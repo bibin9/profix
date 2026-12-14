@@ -1,4 +1,4 @@
-import { t as tr, tf } from '../lib/i18n'
+import { t as tr, tCount, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { Plus, Users, Wallet, IdCard, CalendarDays, Check, X, Play, AlertTriangle, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -46,7 +46,7 @@ export function Employees() {
       <div className="toolbar slim">
         <label className="list-search"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find by name, number or role…" aria-label="Filter employees" /></label>
         <div className="seg" role="tablist">{depts.map(d => <button key={d} role="tab" aria-selected={dept === d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>{d}</button>)}</div>
-        <span className="chips-count">{rows.length} people</span><DensityToggle />
+        <span className="chips-count">{tCount(rows.length, 'person', 'people')}</span><DensityToggle />
       </div>
       <div className="card table-card"><DataTable rows={rows} sort={sort} onSort={setSort} onRowClick={r => openDrawer({ kind: 'employee', id: r._id })} rowName={r => r.name}
         cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name', render: r => <span data-rec={`employee:${r._id}`}>{String(r.name)}</span> }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
@@ -66,7 +66,7 @@ export function Documents() {
   return (
     <div>
       <PageHeader title="Visas & Documents" subtitle={<span className="muted">Residence visas, Emirates IDs and passports that expire soon. Start renewals at least 30 days ahead.</span>} />
-      <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(n => <button key={n} role="tab" aria-selected={within === n} className={within === n ? 'on' : ''} onClick={() => setWithin(n)}>Within {n} days</button>)}</div><span className="chips-count">{rows.length} documents</span></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(n => <button key={n} role="tab" aria-selected={within === n} className={within === n ? 'on' : ''} onClick={() => setWithin(n)}>Within {n} days</button>)}</div><span className="chips-count">{tCount(rows.length, 'document', 'documents')}</span></div>
       <div className="doc-alerts" data-testid="doc-alerts">
         {rows.slice(0, 4).map(r => (
           <button key={r._id} className={cx('doc-alert', r.days < 0 ? 'expired' : r.days < 15 ? 'urgent' : 'soon')} onClick={() => openDrawer({ kind: 'employee', id: r.emp })}>
@@ -101,7 +101,7 @@ export function AttendancePage() {
     <div>
       <PageHeader title="Attendance" subtitle={<span className="muted">Monthly summary per employee. Unpaid absences and overtime flow into payroll. Double-click a number to change it.</span>} />
       <div className="toolbar slim"><label className="tf"><span>Month</span><select value={month} onChange={e => setMonth(e.target.value)} data-testid="att-month">{months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}</select></label>
-        {locked && <Badge tone="green">Payroll approved: locked</Badge>}<span className="chips-count">{rows.length} employees</span><DensityToggle /></div>
+        {locked && <Badge tone="green">Payroll approved: locked</Badge>}<span className="chips-count">{tCount(rows.length, 'employee', 'employees')}</span><DensityToggle /></div>
       <div className="card table-card"><DataTable rows={rows}
         cols={[{ key: 'name', label: 'Employee' }, { key: 'department', label: 'Department' }, { key: 'workDays', label: 'Working days', type: 'num' }, { key: 'present', label: 'Present', type: 'num', total: true },
           { key: 'leave', label: 'On leave', type: 'num', total: true },
@@ -124,7 +124,7 @@ export function LeavePage() {
     <div>
       <PageHeader title="Leave" subtitle={<span className="muted">Requests, approvals and annual leave balances (30 days a year). Unpaid leave is deducted in payroll.</span>}
         actions={<Btn perm={['hr', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'leave-new' })} data-testid="leave-new">New leave request</Btn>} />
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}{o === 'Requested' ? ` (${idx.data.leaves.filter(l => l.status === 'Requested').length})` : ''}</button>)}</div><span className="chips-count">{rows.length} requests</span></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o}{o === 'Requested' ? ` (${idx.data.leaves.filter(l => l.status === 'Requested').length})` : ''}</button>)}</div><span className="chips-count">{tCount(rows.length, 'request', 'requests')}</span></div>
       <div className="card table-card"><DataTable rows={rows}
         cols={[{ key: 'no', label: 'Request' }, { key: 'name', label: 'Employee' }, { key: 'type', label: 'Type' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'days', label: 'Working days', type: 'num' },
           { key: 'balance', label: 'Annual balance', type: 'num' }, { key: 'note', label: 'Note' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },

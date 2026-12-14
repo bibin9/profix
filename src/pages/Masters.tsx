@@ -1,3 +1,4 @@
+import { tCount } from '../lib/i18n'
 import { useState } from 'react'
 import { ArrowRight, FileUp, Plus, Search } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -74,7 +75,7 @@ export function MastersHome({ group }: { group?: string }) {
       <PageHeader title={one ? `${one.label} masters` : 'All Masters'} subtitle={<span className="muted">Master data is the lists every document picks from: items, customers, suppliers, employees, accounts and warehouses. Set them up here once, grouped as Accounts, Inventory, HR &amp; Payroll and CRM. You can also add a new one straight from a document: pick "+ New …" at the bottom of its list. Moving from Tally or spreadsheets? Import them in bulk.</span>}
         actions={can('settings', 'view') ? <button className="btn btn-default" onClick={() => openImport(navigate, 'items')} data-testid="ms-import"><FileUp size={16} /> Import from Excel or Tally</button> : undefined} />
       <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a master: customer, item, account…" aria-label="Find a master" data-testid="ms-search" /></label>
-        <span className="chips-count">{groups.reduce((n, g) => n + list.filter(m => m.group === g.id).length, 0)} lists</span></div>
+        <span className="chips-count">{tCount(groups.reduce((n, g) => n + list.filter(m => m.group === g.id).length, 0), 'list', 'lists')}</span></div>
       {groups.map(g => { const mine = list.filter(m => m.group === g.id); if (!mine.length) return null; return (
         <Section key={g.id} title={g.label}>
           <div className="ms-grid tx-grid" data-testid={`ms-group-${g.id}`}>

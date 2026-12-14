@@ -1,6 +1,6 @@
 import { HelpPage } from './components/Help'
 import { RecordPreviewHost } from './components/RecordPreview'
-import { AppProvider, askedForReports, useApp, type Route } from './lib/store'
+import { AppProvider, MODULES, askedForReports, useApp, type Route } from './lib/store'
 import { replaceScreen } from './lib/backTrail'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia, GlobalSearch } from './Shell'
@@ -47,6 +47,8 @@ import { TransactionsHub, ControlsPage } from './pages/Trade'
 import { DataImportPage } from './pages/DataImport'
 import { masterById } from './lib/masters'
 import { routeAlias } from './lib/routeAlias'
+import { isWrongAddress } from './lib/notFound'
+import { NotFoundPage } from './components/NotFound'
 import { FS_TAB_KEY, insideOf } from './lib/oneHome'
 import { NavigationSettings, DemoSettings, CompanySettings, DangerZonePage } from './pages/Settings'
 import { UsersRoles } from './pages/Users'
@@ -60,6 +62,8 @@ import { WhatsAppPage } from './pages/WhatsApp'
 import './reports/rx/rx.css'
 // the shared design system comes last, so its colours, cards and spacing hold on every page (UX review 11 Dec, D1 to D16)
 import './design.css'
+// round 8 (older screens): Page not found, menus, Company Profile index, Users & Roles summary and phone fixes
+import './r8-older.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
@@ -136,7 +140,11 @@ function Main({ held }: { held?: boolean } = {}) {
   let page: React.ReactNode
   // the home page has its own big search box, so the top bar's box steps aside there: one search on screen (8 Dec)
   let homeSearch = false
+  // round 8: an address that is no screen at all (#/item) says Page not found and offers the screens it likely meant, instead of
+  // opening the landing page with no word of why; an empty address and #/home still open the landing page
+  const wrongAddress = isWrongAddress(location.hash, m => MODULES.some(x => x.id === m), m => !!routeAlias(m))
   if (alias || insideTo) page = null
+  else if (wrongAddress) page = <NotFoundPage />
   else if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
   else if (route.page && serverLacksPage(route.module, route.page)) page = SERVER ? <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState> : <EmptyState art="lock" title="Only with the server">This screen is part of the server version, so it is left out of the offline demo.</EmptyState>
   else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>

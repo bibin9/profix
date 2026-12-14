@@ -11,7 +11,8 @@ import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx, currencyCode } from '../lib/util'
 import { BASE_CURRENCIES } from '../lib/currency'
-import { ArrowDown, ArrowUp, RotateCcw, Pin, Eye, EyeOff, Lock } from 'lucide-react'
+import { ArrowDown, ArrowUp, RotateCcw, Pin, Eye, EyeOff, Lock, Info } from 'lucide-react'
+import { SectionIndex } from '../components/SectionIndex'
 import { updateCompany } from '../lib/engine'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, defaultPrefs, moduleById } from '../lib/store'
 import { isReportGroup } from '../lib/transactions'
@@ -180,6 +181,8 @@ export function CompanySettings() {
     <div className="settings">
       <PageHeader title="Company Profile" subtitle={<span className="muted">Your company details appear on the menu, printed reports and documents.</span>}
         actions={<Btn variant="primary" data-testid="company-save" onClick={saveProfile}>Save profile</Btn>} />
+      {/* round 8: a small index of the page's sections, to jump to one without scrolling the whole page */}
+      <SectionIndex testid="company-index" />
       <div className="settings-grid">
         <Section title="Company details" className="span-2">
           <div className="form-grid flat">
@@ -196,8 +199,9 @@ export function CompanySettings() {
             <Field label="Document footer" wide><input value={f.docFooter} onChange={s('docFooter')} /></Field>
           </div>
           {/* the server is the real product: its line states the VAT rate the books use, with no demo wording (UX review 11 Dec) */}
-          <p className="muted small" data-testid="company-vat-note">{server ? tf('Currency is {cc} and the VAT rate is {pct}%. VAT returns, corporate tax and post-dated cheques are under Finance.', { cc: currencyCode(), pct: Math.round(data.company.vatRate * 100) })
-            : <>Currency is {currencyCode()} and VAT is shown at {Math.round(data.company.vatRate * 100)}% for illustration. VAT returns, corporate tax and post-dated cheques are under Finance.</>}</p>
+          {/* round 8: the demo line reads as an example (a hint with its mark), not as a setting to change */}
+          <p className={cx('muted small', !server && 'hint-note')} data-testid="company-vat-note">{server ? tf('Currency is {cc} and the VAT rate is {pct}%. VAT returns, corporate tax and post-dated cheques are under Finance.', { cc: currencyCode(), pct: Math.round(data.company.vatRate * 100) })
+            : <><Info size={14} aria-hidden className="hint-note-mark" /> {tf('Example only: this demo shows amounts in {cc} and VAT at {pct}%. It is not a setting. VAT returns, corporate tax and post-dated cheques are under Finance.', { cc: currencyCode(), pct: Math.round(data.company.vatRate * 100) })}</>}</p>
         </Section>
         <Section title="Company logo">
           <LogoField value={f.logo} name={f.name} onChange={v => setF({ ...f, logo: v || undefined })} testid="company-logo" />
@@ -206,7 +210,8 @@ export function CompanySettings() {
         <Section title="On printed documents" className="span-2">
           <p className="muted small">Shown on printed tax invoices, proformas, quotations and sales orders. Save the profile to keep them.</p>
           <div className="form-grid flat">
-            <Field label="Bank details" wide hint="Bank, account name, account number, IBAN and SWIFT, as customers should pay"><textarea rows={4} value={f.printBank ?? ''} onChange={s('printBank')} placeholder={t(BANK_HINT)} className="ph-hint" data-testid="company-print-bank" /></Field>
+            <Field label="Bank details" wide hint="Bank, account name, account number, IBAN and SWIFT, as customers should pay"><textarea rows={4} value={f.printBank ?? ''} onChange={s('printBank')} placeholder={t(BANK_HINT)} className="ph-hint" aria-describedby="company-bank-example" data-testid="company-print-bank" /></Field>
+            {!f.printBank?.trim() && <p className="small muted bank-example-note" id="company-bank-example" data-testid="company-bank-example">{t('The grey lines in the box are only an example. Type your own bank details.')}</p>}
             <Field label="Notes and terms" wide hint="Printed above the signatures on every document, e.g. payment terms or warranty"><textarea rows={3} value={f.printNotes ?? ''} onChange={s('printNotes')} data-testid="company-print-notes" /></Field>
           </div>
           <LogoField value={f.signature} name={f.name} what="signature" onChange={v => setF({ ...f, signature: v || undefined })} testid="company-signature"

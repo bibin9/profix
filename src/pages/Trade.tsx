@@ -1,4 +1,4 @@
-import { t, tf, tStatus } from '../lib/i18n'
+import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { FieldLabel } from '../components/FieldHelp'
 import { ls } from '../lib/tenants'
@@ -42,7 +42,7 @@ export function TransactionsHub({ group }: { group?: string }) {
     <div className="ws-page" data-testid="tx-home">
       <PageHeader title={title === 'Transactions' ? 'All Transactions' : `${title} transactions`} subtitle={<span className="muted">Every entry screen in one place, grouped by area. Each one opens the same screen as its own module's menu, with the same permissions. Click a name to open the list, or New to start one.</span>} />
       <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a transaction" aria-label="Find a transaction" data-testid="tx-search" autoFocus /></label>
-        <span className="chips-count">{groups.reduce((n, g) => n + hits(g.id).length, 0)} screens</span></div>
+        <span className="chips-count">{tCount(groups.reduce((n, g) => n + hits(g.id).length, 0), 'screen', 'screens')}</span></div>
       {groups.map(g => { const list = hits(g.id); if (!list.length) return null; return (
         <Section key={g.id} title={g.label}>
           <div className="ms-grid tx-grid">
@@ -218,7 +218,7 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><MasterSelect kind={kind} value={party} onChange={setParty} testid="lr-party"><option value="">All</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></label>
         <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="lr-item"><option value="">All items</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></label>
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter…" aria-label="Filter last rates" /></label>
-        <span className="chips-count">{rows.length} rates</span>
+        <span className="chips-count">{tCount(rows.length, 'rate', 'rates')}</span>
       </div>
       <div className="card table-card" data-testid="lr-table"><DataTable rows={rows} onRowClick={r => openDrawer(kind === 'customer' ? { kind: 'invoice', id: r.docId } : { kind: 'po', id: r.docId })}
         cols={[{ key: 'party', label: kind === 'customer' ? 'Customer' : 'Supplier' }, { key: 'sku', label: 'SKU' }, { key: 'item', label: 'Item' }, { key: 'date', label: 'Last date', type: 'date' }, { key: 'rate', label: 'Last rate', type: 'aed' },

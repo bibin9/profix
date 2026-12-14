@@ -660,8 +660,9 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const [invDate, setInvDate] = useState(today())
   // a cash sale is due the day it is made; Cash Sales Collection then shows how long its money took to come in
   const [saleType, setSaleType] = useState<'credit' | 'cash'>('credit')
-  // the zero-price lines the user was asked about (round 3): Post goes ahead on the next press while they stay the same
-  const [zeroAsk, setZeroAsk] = useState('')
+  // round 8: posting with a line at a price of 0 asks to confirm in a popup (free items are allowed, never blocked); the
+  // popup says which press it answers: Post sales invoice, or Confirm and create invoice on an order
+  const [zeroAsk, setZeroAsk] = useState<'' | 'post' | 'invoice'>('')
   // with "All branches": the store this user shipped from last time, else their default branch's main store, else the
   // company's main store, never just the first store in the alphabet (usability audit UX-021)
   const lastKey = `profix.shipFrom.${prefs.currentUser}`
@@ -760,12 +761,15 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const shortLines = direct && (!server || can('sales', 'post'))
     ? shortStockLines(lines, { wh, negativeStock: server ? 'block' : ctl.negativeStock, isStock: sku => !idx.items.get(sku)?.kind, avail: sku => st.avail(sku, wh) }) : []
   const shortWhy = shortLines.length ? tf('Not enough stock in {wh} for {items}. Lower the quantity or ship from another warehouse to post.', { wh: idx.whs.get(wh)?.name ?? wh, items: [...new Set(shortLines.map(l => l.sku))].join(', ') }) : ''
-  // round 3: a line at a unit price of 0 posts only after one more press, with the lines named beside Post; a warning, never a block
-  const zeroLines = direct ? zeroPriceLines(lines) : []
-  const zeroKey = zeroLines.map(z => `${z.no}:${z.sku}`).join(',')
+  // round 3: a line at a unit price of 0 is named beside Post, a warning, never a block; round 8: it shows as soon as such a
+  // line is there, and posting asks to confirm in a popup. An order is asked the same when it is invoiced in the same step.
+  const zeroAll = zeroPriceLines(lines)
+  const zeroLines = direct ? zeroAll : []
   const zeroWarn = zeroPriceWarning(zeroLines)
-  const zeroAsking = !!zeroWarn && zeroAsk === zeroKey
-  const post = () => { if (zeroWarn && !zeroAsking) { setZeroAsk(zeroKey); return } save2(false) }
+  const zeroInvWarn = zeroPriceWarning(zeroAll)
+  const zeroAsking = zeroAsk !== '' && !!zeroInvWarn
+  const post = () => { if (zeroWarn) { setZeroAsk('post'); return } save2(false) }
+  const postAndInvoice = () => { if (zeroInvWarn) { setZeroAsk('invoice'); return } save2(true) }
   const save2 = (thenInvoice: boolean) => {
     if (server) return saveOnServer(thenInvoice)
     if (!thenInvoice) return save()
@@ -783,11 +787,17 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
         {!missing.length && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy} <button type="button" className="link small" onClick={() => jumpToLine(shortLines[0]!.sku)} data-testid="save-short-jump">{tx('Go to the line')}</button></span>}
-        {!missing.length && !shortWhy && zeroAsking && zeroWarn && <span className="small warn-text save-missing foot-reason" role="alert" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
-        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? (zeroAsking ? 'Post anyway' : 'Post sales invoice') : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
-        {!direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={() => save2(true)} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
+        {!missing.length && !shortWhy && zeroWarn && <span className="small warn-text save-missing foot-reason" role="status" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
+        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
+        {!direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={postAndInvoice} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt))}</b></> : null}</span>
       </Actions>}>
+      {zeroAsking && zeroInvWarn && <Modal title="Post with a price of 0?" onClose={() => setZeroAsk('')}
+        actions={<><Btn variant="primary" onClick={() => { const k = zeroAsk; setZeroAsk(''); save2(k === 'invoice') }} data-testid="zero-price-confirm">Post anyway</Btn>
+          <Btn onClick={() => { const sku = zeroAll[0]?.sku; setZeroAsk(''); if (sku) jumpToLine(sku) }} data-testid="zero-price-back">Check the price</Btn></>}>
+        <p data-testid="zero-price-ask">{tf(zeroInvWarn.key, zeroInvWarn.vars)}</p>
+        <p className="small muted">{tx('Free items are allowed. Check the price if this is a mistake.')}</p>
+      </Modal>}
       {!direct && <FlowStrip steps={server ? [{ label: 'Sales order', doc: 'Being written', done: false }, { label: 'Delivery note', doc: 'From this order', done: false }, { label: 'Tax invoice', doc: 'For what was delivered', done: false }, { label: 'Delivery receipt', doc: 'Signed by the customer', done: false }]
         : [{ label: 'Sales order', doc: `${nextDoc('SO')} · being written`, done: false }, { label: 'Tax invoice', doc: 'From this order', done: false }, { label: 'Delivery note', doc: 'From the invoice', done: false }]} />}
       {/* 10 Dec: a new order can start from a quotation here too (optional): the order opens as an editable copy of it */}
