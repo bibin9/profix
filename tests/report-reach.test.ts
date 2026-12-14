@@ -167,12 +167,13 @@ test('everything the old Reports menu listed is still in the new menu (Home sits
   }
 })
 
-test('the Reports menu: seven areas named as the Library tabs, four or five reports each, and a Start here row of three dashboards', () => {
+test('the Reports menu: seven areas named as the Library tabs, four to six reports each, and a Start here row of three dashboards', () => {
   assert.deepEqual(REPORT_AREAS.map(a => a.label), ['Overview', 'Sales and customers', 'Profit', 'Purchasing', 'Stock', 'Finance and VAT', 'HR and Projects'])
   assert.deepEqual(CATEGORIES.map(c => c.label), REPORT_AREAS.map(a => a.label))
   for (const a of REPORT_AREAS) {
     assert.equal(CATEGORIES.find(c => c.id === a.cat)?.label, a.label, `${a.id} opens its own Library tab`)
-    assert.ok(a.entries.length >= 4 && a.entries.length <= 5, `${a.id} lists ${a.entries.length}`)
+    // Stock lists six: Category & Brand Reports joined it (14 Dec, the user's pick), nothing else left it
+    assert.ok(a.entries.length >= 4 && a.entries.length <= (a.id === 'stock' ? 6 : 5), `${a.id} lists ${a.entries.length}`)
   }
   assert.deepEqual(START_HERE, ['mis', 'profitability', 'my-dashboards'])
   for (const k of menuTargets()) assert.ok(k.startsWith('mis:') ? !!misView(k.slice(4)) : screens.has(k), `${k} opens a real screen`)
@@ -180,6 +181,7 @@ test('the Reports menu: seven areas named as the Library tabs, four or five repo
   for (const g of REPORT_GROUPS) assert.equal(REPORT_AREAS.filter(a => a.groups.includes(g.id)).length, 1, g.id)
   // Financial Statements is under Finance and VAT; the purchasing views moved to Purchasing; CRM is under Sales and customers
   assert.equal(areaOf('finance', 'financial-statements'), 'finance')
+  assert.equal(areaOf('reports', 'category-brand'), 'stock')
   assert.equal(areaOf('crm', 'reports'), 'sales')
   assert.equal(areaOf('reports', 'crm'), 'sales')
   for (const v of ['ppv', 'landed', 'write-offs']) assert.ok(REPORT_AREAS.find(a => a.id === 'purchasing')!.entries.some(e => 'mis' in e.target && e.target.mis === v), v)

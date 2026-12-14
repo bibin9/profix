@@ -32,7 +32,7 @@ export function DataImportPage() {
       <PageHeader title="Data Import" subtitle={<span className="muted">Moving from Tally, another system or spreadsheets? Bring in your items, opening stock, customers, suppliers, employees, ledgers and opening balances in bulk. Every row is checked first: you see what will be added, what will be updated and what needs fixing, and nothing is saved until you click Import.</span>} />
       <div className="toolbar slim">
         <div className="seg" role="tablist" aria-label="Import from">
-          <button role="tab" aria-selected={source === 'file'} className={source === 'file' ? 'on' : ''} onClick={() => setSource('file')} data-testid="imp-src-file">Excel or CSV file</button>
+          <button role="tab" aria-selected={source === 'file'} className={source === 'file' ? 'on' : ''} onClick={() => setSource('file')} data-testid="imp-src-file">From Excel or CSV</button>
           <button role="tab" aria-selected={source === 'tally'} className={source === 'tally' ? 'on' : ''} onClick={() => setSource('tally')} data-testid="imp-src-tally">From Tally</button>
         </div>
       </div>

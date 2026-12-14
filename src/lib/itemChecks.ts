@@ -96,9 +96,9 @@ export function displayCase(s: string | undefined | null): string {
  */
 export const isStockItem = (it?: { kind?: string } | null) => !!it && !it.kind
 /** The fields the item form asks for before it saves on the server: a stock item also needs its stock category. */
-export function itemRequired(f: { sku: string; name: string; uom: string; category: string; kind?: string; brand?: string; catalogue?: boolean; /** an item saved before Brand was required can be edited without one */ brandOptional?: boolean }): [string, string][] {
-  // item catalogue (BR-15): Brand at the top and required (a service exempt), one SKU / Part Number, and the category tree
-  if (f.catalogue) return [...(f.kind === 'service' || f.brandOptional ? [] : [['Brand', f.brand ?? ''] as [string, string]]), ['SKU / Part Number', f.sku], ['Item name', f.name], ['Stock unit', f.uom],
+export function itemRequired(f: { sku: string; name: string; uom: string; category: string; kind?: string; catalogue?: boolean }): [string, string][] {
+  // item catalogue (BR-15): one SKU / Part Number and the category tree. Brand is optional (owner's ask, 14 Dec)
+  if (f.catalogue) return [['SKU / Part Number', f.sku], ['Item name', f.name], ['Stock unit', f.uom],
     ...(f.kind ? [] : [['Category', f.category] as [string, string]])]
   return [['SKU', f.sku], ['Item name', f.name], ['Stock unit', f.uom], ...(f.kind ? [] : [['Stock category', f.category] as [string, string]])]
 }

@@ -74,9 +74,10 @@ test('attributes per category, inherited by subcategories, checked on the item',
   await ok(req('PUT', '/api/items/FC-1423-BK', OWN, { name: cur.name, uom: 'PCS', salePrice: '5', version: cur.version, catId: BALL }))
 })
 
-test('Brand required on a new item (a service exempt); SKU / Part Number single code, maker\'s code and old code still searchable', async () => {
-  await fails(req('POST', '/api/items', OWN, { sku: 'NOBRAND-1', name: 'No brand', uom: 'PCS' }), 400, /Choose the brand/)
-  await fails(req('POST', '/api/items', OWN, { sku: 'NOBRAND-2', name: 'No brand', uom: 'PCS', kind: 'nonstock' }), 400, /Choose the brand/)
+test('Brand optional on a new item (owner, 14 Dec); SKU / Part Number single code, maker\'s code and old code still searchable', async () => {
+  const nb = await ok(req('POST', '/api/items', OWN, { sku: 'NOBRAND-1', name: 'No brand', uom: 'PCS' }))
+  assert.equal(nb.brand, '')
+  await ok(req('POST', '/api/items', OWN, { sku: 'NOBRAND-2', name: 'No brand', uom: 'PCS', kind: 'nonstock' }))
   await ok(req('POST', '/api/items', OWN, { sku: 'SVC-FIT', name: 'Fitting service', uom: 'PCS', kind: 'service' }))
   await ok(req('POST', '/api/items', OWN, { sku: 'PH-DL-10', name: 'Downlight 10W', uom: 'PCS', brand: 'Philips', partNumber: 'PH-929002', oldCode: 'TALLY-77' }))
   for (const q of ['929002', 'tally-77', 'PH-DL'])
@@ -124,7 +125,10 @@ test('a family from the preview: only the ticked variants, with their edited cod
   const fam = { sku: 'FC-BP-1423', name: 'Faber Castell Ball Pen 1423', uom: 'PCS', cost: '3', price: '5', brand: 'Faber Castell', catId: BALL, spec: { 'Tip size': '0.7', Model: '1423', Packing: '1x10' },
     attributes: [{ name: 'Ink colour', values: [{ value: 'Black' }, { value: 'Blue' }, { value: 'Green' }, { value: 'Red' }, { value: 'Purple' }] }] }
   const v = (c: string, sku: string, extra: object = {}) => ({ values: { 'Ink colour': c }, sku, name: `Ball Pen 0.7 Faber Castell 1423 ${c}`, ...extra })
-  await fails(req('POST', '/api/item-templates', OWN, { ...fam, brand: undefined, variants: [v('Blue', 'FC-1423-BL')] }), 400, /brand/)
+  // Brand is optional (owner, 14 Dec): a family with no brand is made, its variants with no brand either
+  const nb = await ok(req('POST', '/api/item-templates', OWN, { ...fam, sku: 'NB-FAM-1', name: 'No brand family', brand: undefined, variants: [v('Blue', 'NB-FAM-1-BL')] }))
+  assert.deepEqual(nb.made, ['NB-FAM-1-BL'])
+  assert.equal((await ok(req('GET', '/api/items/NB-FAM-1-BL', OWN))).brand, '')
   await fails(req('POST', '/api/item-templates', OWN, { ...fam, variants: [v('Blue', 'FC-1423-BK')] }), 400, /already exists/)
   await fails(req('POST', '/api/item-templates', OWN, { ...fam, variants: [v('Blue', 'X1', { barcode: '777001' }), v('Green', 'X2', { barcode: '777001' })] }), 400, /used twice/)
   await fails(req('POST', '/api/item-templates', OWN, { ...fam, variants: [v('Blue', 'X1'), v('Blue', 'X2')] }), 400, /twice/)

@@ -111,7 +111,7 @@ export function PartyBalance({ type, id }: { type: 'customers' | 'suppliers'; id
     <span className="muted">{tf('{n} days credit', { n: p.creditDays })}</span>
   </div>
 }
-function ScopeLine() { const s = useScope(); return <span className="muted small">{tx('Working in')} <b>{s.branch}</b> · {s.warehouse}</span> }
+function ScopeLine() { const s = useScope(); return <span className="muted small scope-line">{tx('Working in')} <b>{s.branch}</b> · {s.warehouse}</span> }
 const WhSelect = ({ value, onChange, label, exclude, testid }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string }) => {
   const { idx } = useApp()
   return (
@@ -200,6 +200,8 @@ export function ItemDrawer({ sku }: { sku: string }) {
         <Btn variant="ghost" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</Btn>
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
+      {/* 14 Dec (owner's ask): the item's description, wherever the item is viewed */}
+      {it.description && <p className="item-view-desc" data-testid="item-view-desc"><span className="muted small">{tx('Description')}</span><br />{it.description}</p>}
       {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul><button type="button" className="link" onClick={() => openDrawer({ kind: 'item-edit', sku })}>{tx('Edit item')}</button></div> })()}
       <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Reserved</span>}>
         <table className="dt" data-testid="item-stock-table">
@@ -765,7 +767,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
   return (
-    <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <>Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted. <ScopeLine /></> : <ScopeLine />}
+    <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain">Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.</span> <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
