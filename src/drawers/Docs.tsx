@@ -111,7 +111,7 @@ export function PartyBalance({ type, id }: { type: 'customers' | 'suppliers'; id
     <span className="muted">{tf('{n} days credit', { n: p.creditDays })}</span>
   </div>
 }
-function ScopeLine() { const s = useScope(); return <span className="muted small">{tx('Working in')} <b>{s.branch}</b> · {s.warehouse}</span> }
+function ScopeLine() { const s = useScope(); return <span className="muted small scope-line">{tx('Working in')} <b>{s.branch}</b> · {s.warehouse}</span> }
 const WhSelect = ({ value, onChange, label, exclude, testid }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string }) => {
   const { idx } = useApp()
   return (
@@ -767,7 +767,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
   return (
-    <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <>Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted. <ScopeLine /></> : <ScopeLine />}
+    <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain">Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.</span> <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}

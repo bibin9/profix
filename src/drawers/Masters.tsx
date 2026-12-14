@@ -601,7 +601,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
         if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
         s('priceListId')(e)
-      }} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
+      }} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s price list.'} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
         {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>
     </div>
     {openingBlock}
@@ -710,7 +710,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
             {cust && <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
               if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
               s('priceListId')(e)
-            }} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
+            }} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s price list.'} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
               {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>}
           </div>
           <h3 className="form-sub">Bank details</h3>

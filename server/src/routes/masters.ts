@@ -88,6 +88,17 @@ async function accountGroup(tx: Tx, companyId: string, code: string, type: strin
   }
   await tx.query('UPDATE account SET group_id=$3 WHERE company_id=$1 AND code=$2', [companyId, code, groupId || null])
 }
+/** The customer's price list, set from the customer form (known gap, 14 Dec: the form showed it but did not save it).
+ *  Left out = unchanged, null or '' = standard selling prices. Only a change is checked: a role that cannot change price
+ *  lists may still save the form, and a list since deactivated may stay where it already was. */
+async function partyPriceList(tx: Tx, p: Principal, id: string, want: string | null | undefined, was?: string | null) {
+  if (want === undefined) return
+  const next = want || null
+  if (next === (was ?? null)) return
+  if (!can(p, 'sales', 'create')) throw forbidden('Only sales staff who create quotations and orders can change price lists.')
+  if (next && !(await tx.query('SELECT 1 FROM price_list WHERE company_id=$1 AND id=$2 AND active', [p.companyId, next])).rowCount) throw badRequest('Price list not found.')
+  await tx.query('UPDATE party SET price_list_id=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, next])
+}
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
   // the customer's own salesman: left out = unchanged, null = none; only an active user of this company
   if (a.salesmanId !== undefined) {
@@ -167,6 +178,8 @@ const PartyIn = z.object({
   // customers' report attributes: left out = unchanged
   category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(),
   salesmanId: z.string().trim().max(60).nullish(),
+  // customers' price list (14 Dec): left out = unchanged, null or '' = standard selling prices
+  priceListId: z.string().trim().max(60).nullish(),
   // bank details (UAT 8 Dec): left out = unchanged
   // bank details: null (as read back by someone who may not see them, BRD BR-33) means not given, so what is stored stays
   bankName: z.string().trim().max(120).nullish().transform(v => v ?? undefined), bankAccountName: z.string().trim().max(200).nullish().transform(v => v ?? undefined), bankAccountNo: z.string().trim().max(40).nullish().transform(v => v ?? undefined),
@@ -772,6 +785,7 @@ export async function masterRoutes(app: FastifyInstance) {
           [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null,
             b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
+        if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId)
         await partyBank(tx, p.companyId, id, b)
         await partyProfile(tx, p.companyId, id, b, kind)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
@@ -804,6 +818,7 @@ export async function masterRoutes(app: FastifyInstance) {
             b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version, b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
+        if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId, before.priceListId)
         await partyBank(tx, p.companyId, id, b)
         await partyProfile(tx, p.companyId, id, b, kind)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
