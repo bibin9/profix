@@ -33,6 +33,27 @@ export const OLDER_AR: Record<string, string> = {
   'Not tagged until you pick the customer.': 'غير محدد حتى تختار العميل.',
   "{name}, the customer's salesman": '{name}، مندوب مبيعات العميل',
   'Not tagged: the customer has no salesman.': 'غير محدد: ليس للعميل مندوب مبيعات.',
+  // 8. Arabic supplier panel
+  'Purchase orders ({n})': 'أوامر الشراء ({n})',
+  'Invoices ({n})': 'الفواتير ({n})',
+  'Rated {grade} · {score}': 'التقييم {grade} · {score}',
+  'On time {n}%': 'في الموعد {n}%',
+  'filled {n}%': 'مكتمل {n}%',
+  'quality {n}%': 'الجودة {n}%',
+  'price {n}% against standard cost, over the last 12 months.': 'السعر {n}% مقابل التكلفة المعيارية، خلال آخر 12 شهراً.',
+  'No purchase orders in the last 12 months, so no rating yet.': 'لا توجد أوامر شراء في آخر 12 شهراً، لذا لا يوجد تقييم بعد.',
+  'Also a customer?': 'هل هو عميل أيضاً؟',
+  'Also a supplier?': 'هل هو مورّد أيضاً؟',
+  'Also a customer': 'عميل أيضاً',
+  'Also a supplier': 'مورّد أيضاً',
+  'Also a customer: combined balance': 'عميل أيضاً: الرصيد الموحد',
+  'Also a supplier: combined balance': 'مورّد أيضاً: الرصيد الموحد',
+  'Linked to the customer': 'مرتبط بالعميل',
+  'Linked to the supplier': 'مرتبط بالمورّد',
+  'There is a customer with the same name:': 'يوجد عميل بالاسم نفسه:',
+  'There is a supplier with the same name:': 'يوجد مورّد بالاسم نفسه:',
+  'If {name} also buys from you, link a customer record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.': 'إذا كان {name} يشتري منك أيضاً، اربط سجل عميل. يبقى كل منهما دفتراً مستقلاً، كما في Tally، لكنك ترى رصيداً واحداً ويمكنك مقاصة أحدهما بالآخر.',
+  'If {name} also sells to you, link a supplier record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.': 'إذا كان {name} يبيع لك أيضاً، اربط سجل مورّد. يبقى كل منهما دفتراً مستقلاً، كما في Tally، لكنك ترى رصيداً واحداً ويمكنك مقاصة أحدهما بالآخر.',
 }
 
 /** Arabic count forms (one, two, 3 to 10, 11 and up) for the nouns the list counts use (round 8: "1 records"). */

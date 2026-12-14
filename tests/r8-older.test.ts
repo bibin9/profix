@@ -11,6 +11,8 @@ import { OLDER_AR, OLDER_COUNT_AR } from '../src/lib/i18n-older'
 import { QUOTE_ACTION_TABS, QUOTE_TAB_KEY, actionTab, rememberedTab } from '../src/lib/startTab'
 import { pendingHint, zeroPriceLines } from '../src/lib/docFacts'
 import { quoteSalesman } from '../src/lib/salesmanShown'
+import { monthLabel } from '../src/lib/util'
+import { counterpartWords, supplierRatingLine } from '../src/lib/partyWords'
 import { sectionIndex } from '../src/lib/sectionIndex'
 import { PERM_AREAS, permGroups, permTally, roleUserCount } from '../src/lib/roleSummary'
 import { closesMenu, menuBarStep, menuItemStep } from '../src/lib/menuKeys'
@@ -291,4 +293,45 @@ test('7: the quotation form says the salesman, Not tagged when there is none; th
   assert.match(src('src/drawers/Docs.tsx'), /testid="so-salesman"[^>]*><option value="">\{tx\('Not tagged'\)\}<\/option>/)
   setLang('ar')
   try { for (const k of ['Not tagged until you pick the customer.', 'Not tagged: the customer has no salesman.', "{name}, the customer's salesman"]) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+})
+
+// ---------- 8. Arabic Home ----------
+test('8: Home charts work out their month and group names again when the language changes', () => {
+  const hd = src('src/reports/home/HomeDash.tsx')
+  assert.match(hd, /salesMarginMonths\(p\.scope, 6, only\), \[p\.scope, only, lang\]\)/)
+  assert.match(hd, /donut \}\), \[p\.scope, p\.range, b\.dim, measure, p\.sel, p\.cfg\.top, donut, lang\]\)/)
+  assert.match(hd, /inventoryBy\(p\.scope, by, p\.sel, p\.cfg\.top \?\? \(donut \? 6 : 8\)\), \[p\.scope, by, p\.sel, p\.cfg\.top, donut, lang\]\)/)
+  assert.match(hd, /count: d\.count \}\)\), \[r, getLang\(\)\]\)/)
+  // the months themselves read in Arabic
+  setLang('ar')
+  try { assert.equal(monthLabel('2026-07'), 'يوليو 26'); for (const k of ['Not set', 'Others', 'location below reorder', 'locations below reorder', 'Gross margin %']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+})
+
+test("8: the margin chart's first and last dot have room inside the panel; both panels line up", () => {
+  const hd = src('src/reports/home/HomeDash.tsx')
+  const side = Number(hd.match(/const M6_SIDE = (\d+)/)?.[1])
+  // the dot grows to r 6 on hover, plus a pixel of edge
+  assert.ok(side >= 7, String(side))
+  assert.match(hd, /<BarChart data=\{data\} syncId=\{`m6-\$\{p\.cfg\.id\}`\} margin=\{\{ top: 18, right: M6_SIDE, bottom: 0, left: M6_SIDE \}\}/)
+  assert.match(hd, /<LineChart data=\{data\} syncId=\{`m6-\$\{p\.cfg\.id\}`\} margin=\{\{ top: 14, right: M6_SIDE, bottom: 6, left: M6_SIDE \}\}/)
+  assert.match(hd, /activeDot=\{\{ r: 6 \}\}/)
+})
+
+test('8: the supplier panel reads in Arabic: section counts, rating line and the Also a customer box', () => {
+  const c = { onTime: 0.9, fill: 0.85, quality: null, priceVar: 0.031 }
+  assert.equal(supplierRatingLine(c), 'On time 90% · filled 85% · price +3% against standard cost, over the last 12 months.')
+  assert.equal(supplierRatingLine({ ...c, quality: 0.7, priceVar: -0.02 }), 'On time 90% · filled 85% · quality 70% · price -2% against standard cost, over the last 12 months.')
+  assert.equal(counterpartWords('customers').also, 'Also a customer')
+  assert.equal(counterpartWords('suppliers').also, 'Also a supplier')
+  const m = src('src/drawers/Masters.tsx')
+  assert.match(m, /<Section title=\{tf\('Purchase orders \(\{n\}\)', \{ n: pos\.length \}\)\}>/)
+  assert.match(m, /<Section title=\{tf\('Invoices \(\{n\}\)', \{ n: invs\.length \}\)\}>/)
+  assert.ok(!m.includes('`Also a ${otherLabel}?`'))
+  setLang('ar')
+  try {
+    assert.ok(!/[a-z]{3}/.test(supplierRatingLine(c)), supplierRatingLine(c))
+    for (const side of ['customers', 'suppliers'] as const) for (const k of Object.values(counterpartWords(side))) assert.notEqual(t(k), k, k)
+    assert.equal(tf('Purchase orders ({n})', { n: 3 }).includes('أوامر الشراء'), true)
+    assert.notEqual(t('No purchase orders in the last 12 months, so no rating yet.'), 'No purchase orders in the last 12 months, so no rating yet.')
+  } finally { setLang('en') }
 })

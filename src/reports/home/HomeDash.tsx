@@ -228,7 +228,8 @@ function SalesBreakW(p: WP) {
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const measure = p.cfg.measure ?? 'net'
   const donut = p.cfg.viz === 'donut'
-  const r = useMemo(() => salesBy(p.scope, p.range, b.dim, measure, p.sel, { top: p.cfg.top ?? (donut ? 6 : 8), others: donut }), [p.scope, p.range, b.dim, measure, p.sel, p.cfg.top, donut])
+  const lang = getLang() // round 8: "Not set" and "Others" in the reader's language
+  const r = useMemo(() => salesBy(p.scope, p.range, b.dim, measure, p.sel, { top: p.cfg.top ?? (donut ? 6 : 8), others: donut }), [p.scope, p.range, b.dim, measure, p.sel, p.cfg.top, donut, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const mLabel = measure === 'gp' ? tr('Gross profit') : tr('Net sales')
   const color = p.cfg.theme !== 'auto' ? widgetTheme(p.cfg.theme, 'blue').chart : measure === 'gp' ? C.gp : C.net
   const title = b.title.replace('Sales by', measure === 'gp' ? 'Gross profit by' : 'Sales by')
@@ -335,7 +336,7 @@ function AgeW(p: WP) {
   const goReport = useGoReport()
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const r = useMemo(() => receivablesAgeing(p.scope, p.sel), [p.scope, p.sel])
-  const slices = useMemo(() => r.rows.filter(d => d.value > 0.004).map((d): Slice => ({ key: d.name, name: tr(d.name), value: d.value, net: d.value, gp: 0, margin: null, share: d.share, prev: null, count: d.count })), [r])
+  const slices = useMemo(() => r.rows.filter(d => d.value > 0.004).map((d): Slice => ({ key: d.name, name: tr(d.name), value: d.value, net: d.value, gp: 0, margin: null, share: d.share, prev: null, count: d.count })), [r, getLang()]) // eslint-disable-line react-hooks/exhaustive-deps
   const lateColor = (name: string) => C.late[AGE_BUCKETS.indexOf(name as typeof AGE_BUCKETS[number])] ?? '#9AA8BC'
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
   const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.rows[number] | undefined : undefined
@@ -375,7 +376,8 @@ function InventoryW(p: WP) {
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const by = (p.cfg.dim === 'category' ? 'category' : 'warehouse') as 'warehouse' | 'category'
   const donut = p.cfg.viz === 'donut'
-  const r = useMemo(() => inventoryBy(p.scope, by, p.sel, p.cfg.top ?? (donut ? 6 : 8)), [p.scope, by, p.sel, p.cfg.top, donut])
+  const lang = getLang() // round 8: "Not set" and "Others" in the reader's language
+  const r = useMemo(() => inventoryBy(p.scope, by, p.sel, p.cfg.top ?? (donut ? 6 : 8)), [p.scope, by, p.sel, p.cfg.top, donut, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const color = p.cfg.theme !== 'auto' ? widgetTheme(p.cfg.theme, 'violet').chart : C.cost
   const testid = `hw-${p.cfg.id}`
   const title = by === 'category' ? 'Inventory value by category' : 'Inventory value by warehouse'
@@ -534,10 +536,14 @@ function DataTable({ caption, cols, rows, testid }: { caption: string; cols: str
 /* Net sales and gross margin, the last six months (four charts, 12 Dec). Two panels on one month axis: the columns are net
  * sales in money, the line under them the gross margin in per cent, so each measure keeps its own scale and no chart has two
  * value axes. The months are the same profit facts as Profitability: invoice lines net of VAT, with their posted cost. */
+/** Round 8: room on both sides of the margin panels for a dot at full size (activeDot r 6, plus its edge), so the first and
+ *  last month's dot is never cut by the panel's edge; the bars use the same, so the two panels still line up. */
+const M6_SIDE = 12
 function MarginW(p: WP) {
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const only = useMemo(() => (p.sel && p.sel.dim !== 'month' ? (ls: Parameters<typeof select>[0]) => select(ls, p.sel, 'month') : undefined), [p.sel])
-  const data = useMemo(() => salesMarginMonths(p.scope, 6, only), [p.scope, only])
+  const lang = getLang() // round 8: month names follow the reader's language (they stayed English after switching to Arabic)
+  const data = useMemo(() => salesMarginMonths(p.scope, 6, only), [p.scope, only, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const tot = useMemo(() => salesMarginTotal(data), [data])
   const applied: Applied = p.sel ? (p.sel.dim === 'month' ? { applied: false, reason: 'The selected month is highlighted.' } : { applied: true }) : { applied: false }
   const any = data.some(d => Math.abs(d.net) > 0.004)
@@ -575,7 +581,7 @@ function MarginW(p: WP) {
           <p className="hw-m6-sum" data-testid="hw-margin6-sum"><b className="num">{short(tot.net)}</b> {tr('net sales in six months')}{tot.margin != null && <> · <b className="num">{pct(tot.margin)}</b> {tr('gross margin')}</>}</p>
           <div className="hw-chart" style={{ height: 190 }} data-testid="hw-margin6-bars">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data} syncId={`m6-${p.cfg.id}`} margin={{ top: 18, right: 8, bottom: 0, left: 0 }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(e?.activeTooltipIndex)} accessibilityLayer>
+              <BarChart data={data} syncId={`m6-${p.cfg.id}`} margin={{ top: 18, right: M6_SIDE, bottom: 0, left: M6_SIDE }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(e?.activeTooltipIndex)} accessibilityLayer>
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 {xAxis}
                 <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={46} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
@@ -589,7 +595,7 @@ function MarginW(p: WP) {
           </div>
           <div className="hw-chart" style={{ height: 112 }} data-testid="hw-margin6-line" role="group" aria-label={tr('Gross margin % by month')}>
             {anyMargin ? <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data} syncId={`m6-${p.cfg.id}`} margin={{ top: 14, right: 8, bottom: 0, left: 0 }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(e?.activeTooltipIndex)} accessibilityLayer>
+              <LineChart data={data} syncId={`m6-${p.cfg.id}`} margin={{ top: 14, right: M6_SIDE, bottom: 6, left: M6_SIDE }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(e?.activeTooltipIndex)} accessibilityLayer>
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 {xAxis}
                 <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={46} axisLine={false} tickLine={false} domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]} tickCount={3} />

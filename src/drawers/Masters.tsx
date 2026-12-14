@@ -1,4 +1,5 @@
 import { tStatus, t as tx, tf } from '../lib/i18n'
+import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
 import { listHelp } from '../lib/help/fields'
 import { FieldLabel } from '../components/FieldHelp'
 import { customerRating } from '../lib/ratings'
@@ -860,13 +861,13 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       {type === 'customers' && !SLIM_CUSTOMER && <Section title="Lead stage">
         <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => server ? void serverAct(() => partyStageOnServer(id, s), `Stage set to ${s}.`) : act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{tStatus(s)}</button>)}</div>
       </Section>}
-      {type === 'customers' && <Section title={`Invoices (${invs.length})`}>
+      {type === 'customers' && <Section title={tf('Invoices ({n})', { n: invs.length })}>
         {invs.length ? <table className="dt"><thead><tr><th>{tx('Invoice')}</th><th>{tx('Date')}</th><th>{tx('Due')}</th><th className="num">{tx('Total')}</th><th className="num">{tx('Balance')}</th></tr></thead>
           <tbody>{invs.slice(0, 15).map(i => <tr key={i.id} className="clickable" onClick={() => openDrawer({ kind: 'invoice', id: i.id })}><td className="link">{i.no}</td><td>{fmtDate(i.date)}</td><td>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
           : <p className="muted">No invoices yet.</p>}
       </Section>}
       {type === 'customers' && <CustomerCrm id={p.id} />}
-      {type === 'suppliers' && <Section title={`Purchase orders (${pos.length})`}>
+      {type === 'suppliers' && <Section title={tf('Purchase orders ({n})', { n: pos.length })}>
         <table className="dt"><thead><tr><th>{tx('PO')}</th><th>{tx('Date')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{pos.slice(0, 15).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: x.id })}><td className="link">{x.no}</td><td>{fmtDate(x.date)}</td><td><StatusBadge status={x.status} /></td></tr>)}</tbody></table>
       </Section>}
@@ -1146,8 +1147,8 @@ function SupplierRatingSection({ id }: { id: string }) {
   const { idx } = useApp()
   const c = scorecards(idx.data).find(x => x.supplierId === id)
   return <Section title="Rating from their history">
-    <div data-testid="party-rating">{c ? <p><span className={cx('pchip grade-chip', c.grade === 'D' ? 'grade-neg' : c.grade === 'C' ? 'grade-warn' : 'grade-pos')} data-testid="grade-chip">Rated {c.grade} · {c.score}</span> <span className="small">On time {Math.round(c.onTime * 100)}% · filled {Math.round(c.fill * 100)}%{c.quality !== null ? ` · quality ${Math.round(c.quality * 100)}%` : ''} · price {c.priceVar > 0 ? '+' : ''}{Math.round(c.priceVar * 100)}% against standard cost, over the last 12 months.</span></p>
-      : <p className="small muted">No purchase orders in the last 12 months, so no rating yet.</p>}</div>
+    <div data-testid="party-rating">{c ? <p><span className={cx('pchip grade-chip', c.grade === 'D' ? 'grade-neg' : c.grade === 'C' ? 'grade-warn' : 'grade-pos')} data-testid="grade-chip">{tf('Rated {grade} · {score}', { grade: c.grade, score: c.score })}</span> <span className="small">{supplierRatingLine(c)}</span></p>
+      : <p className="small muted">{tx('No purchase orders in the last 12 months, so no rating yet.')}</p>}</div>
   </Section>
 }
 
@@ -1166,11 +1167,13 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
   const [setOff, setSetOff] = useState<{ amount: string; date: string; note: string } | null>(null)
   const sameName = d[otherType].filter(x => !x.counterpartId && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())
   const contras = (d.contras ?? []).filter(c => nb && c.customerId === nb.customer.id)
-  if (!nb) return <Section title={`Also a ${otherLabel}?`}>
-    <p className="small muted">If {p.name} also {otherType === 'suppliers' ? 'sells to you' : 'buys from you'}, link a {otherLabel} record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.</p>
-    {sameName.length > 0 && <p className="small" data-testid="cp-hint">There is a {otherLabel} with the same name: <b>{sameName[0].code} · {sameName[0].name}</b>.</p>}
-    {canLink && !linkOpen && <Btn onClick={() => { setLinkTo(sameName[0]?.id ?? ''); setLinkOpen(true) }} data-testid="cp-link">Also a {otherLabel}</Btn>}
-    {linkOpen && <Modal title={`Also a ${otherLabel}`} onClose={() => setLinkOpen(false)} actions={<>
+  // round 8: said in the reader's language (the supplier panel read English in Arabic)
+  const cpw = counterpartWords(otherType)
+  if (!nb) return <Section title={tx(cpw.ask)}>
+    <p className="small muted">{tf(cpw.why, { name: p.name })}</p>
+    {sameName.length > 0 && <p className="small" data-testid="cp-hint">{tx(cpw.same)} <b>{sameName[0].code} · {sameName[0].name}</b>.</p>}
+    {canLink && !linkOpen && <Btn onClick={() => { setLinkTo(sameName[0]?.id ?? ''); setLinkOpen(true) }} data-testid="cp-link">{tx(cpw.also)}</Btn>}
+    {linkOpen && <Modal title={cpw.also} onClose={() => setLinkOpen(false)} actions={<>
       <Btn onClick={() => setLinkOpen(false)}>Cancel</Btn>
       <Btn variant="primary" data-testid="cp-link-save" onClick={() => { if (server) { const nm = d[otherType].find(x => x.id === linkTo)?.name; void serverAct(() => linkPartyOnServer(type, id, linkTo || undefined), () => linkTo ? `Linked to the ${otherLabel} ${nm}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`).then(r => { if (r) setLinkOpen(false) }); return } let o = ''; if (act(dd => { o = linkCounterpart(dd, type, id, user.id, linkTo || undefined).name }, () => linkTo ? `Linked to the ${otherLabel} ${o}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`)) setLinkOpen(false) }}>Link</Btn></>}>
       <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`} helpId="linked-party-record"><select value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
@@ -1179,9 +1182,9 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
     </Modal>}
   </Section>
   const other = type === 'customers' ? nb.supplier : nb.customer
-  return <Section title={`Also a ${otherLabel}: combined balance`}>
+  return <Section title={tx(cpw.combined)}>
     <div data-testid="cp-balance">
-      <p className="small">Linked to the {otherLabel} <button className="link" onClick={() => openDrawer({ kind: 'party', type: otherType, id: other.id })} data-testid="cp-open">{other.code} · {other.name}</button></p>
+      <p className="small">{tx(cpw.linked)} <button className="link" onClick={() => openDrawer({ kind: 'party', type: otherType, id: other.id })} data-testid="cp-open">{other.code} · {other.name}</button></p>
       <KV items={[['They owe us (receivable)', fmtAED(nb.receivable)], ['We owe them (payable)', fmtAED(nb.payable)], ['Net', <b key="n" data-testid="cp-net">{nb.summary}</b>]]} />
       <div className="inline-form">
         {can('finance', 'post') && nb.canSetOff > 0.005 && <Btn variant="primary" onClick={() => setSetOff({ amount: String(nb.canSetOff), date: today(), note: '' })} data-testid="cp-contra">Set off {fmtAED(nb.canSetOff)}</Btn>}
