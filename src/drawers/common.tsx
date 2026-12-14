@@ -9,6 +9,7 @@ import { SERVER } from '../lib/server'
 import { journalFor, postingsOf } from '../lib/accounting'
 import { footRoom } from '../lib/docFacts'
 import { Btn, Modal } from '../components/ui'
+import { FootSaving } from '../components/footSaving'
 import { SelCheck } from '../components/Selection'
 import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/selection'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
@@ -243,7 +244,9 @@ export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sou
 }
 
 export function AddLineHint() { return <span className="muted small"><Plus size={12} /> {tr('Tip: a scanner gun works in the scan box.')}</span> }
-export function Actions({ children }: { children: React.ReactNode }) { return <div className="drawer-actions">{children}</div> }
+/** A form's footer. Round 9: while a save runs (or `saving`, a step of the form's own before its save), every step in it waits
+ *  and the pressed one shows Saving… (components/ui.tsx, Btn). */
+export function Actions({ children, saving = false }: { children: React.ReactNode; saving?: boolean }) { return <FootSaving.Provider value={{ saving }}><div className="drawer-actions">{children}</div></FootSaving.Provider> }
 /** A panel footer with at most `max` steps in view (UAT 11 Dec: the sales order footer ran to two rows). `first` are the valid next
  *  steps (deliver, invoice): they always stay in view. `rest` fills the remaining places in the order given; what does not fit goes
  *  under More, which opens a short list above the footer. Every step still shows only while it is valid (the caller leaves the
