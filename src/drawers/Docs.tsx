@@ -1,4 +1,5 @@
 import { t as tx, tCount, tf, tStatus } from '../lib/i18n'
+import { PendingForParty } from './CombinePending'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { linesEntered } from '../lib/unsavedDrafts'
 import { tGoods } from '../lib/goodsWords'
@@ -626,13 +627,13 @@ export function POView({ id }: { id: string }) {
         {idx.data.purchaseReturns.filter(r => r.poId === po.id).map(r => <div key={r.id} className="wh-row"><button className="link" onClick={() => openDrawer({ kind: 'prn', id: r.id })}>{r.no} · {r.debitNoteNo}</button><span>{r.lines.map(l => `${l.qty} × ${l.sku}`).join(', ')} · {fmtAED(r.total)}</span></div>)}
       </Section>}
       <Section title="Supplier bills">
-        {idx.data.bills.filter(b => b.poId === po.id).map(b => <div key={b.id} className="wh-row"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: b.id })}>{b.no} · {b.supplierRef}</button><span>{fmtAED(b.total)} · <span data-testid="po-bill-status">{tStatus(b.hold ? 'On hold' : billStatus(b, today()))}</span></span></div>)}
+        {idx.data.bills.filter(b => b.poId === po.id || !!b.poIds?.includes(po.id)).map(b => <div key={b.id} className="wh-row"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: b.id })}>{b.no} · {b.supplierRef}</button><span>{fmtAED(b.total)} · <span data-testid="po-bill-status">{tStatus(b.hold ? 'On hold' : billStatus(b, today()))}</span></span></div>)}
         {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small">{tf('{n} goods receipt(s) not yet billed.', { n: unbilledReceipts(idx.data, po.id).length })} <Btn size="sm" perm={['finance', 'create']} variant={next === 'bill' ? 'primary' : undefined} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn></p>
-          : !idx.data.bills.some(b => b.poId === po.id) && <p className="muted small">{tx('Bills can be recorded once goods are received.')}</p>}
+          : !idx.data.bills.some(b => b.poId === po.id || !!b.poIds?.includes(po.id)) && <p className="muted small">{tx('Bills can be recorded once goods are received.')}</p>}
       </Section>
       <Section title={productWording('Finance posting (illustrative)')}>{(() => {
         // UAT 11 Dec (5c): the order posts nothing itself; its goods receipts, bills and the payments of those bills do
-        const poBills = idx.data.bills.filter(b => b.poId === po.id)
+        const poBills = idx.data.bills.filter(b => b.poId === po.id || !!b.poIds?.includes(po.id))
         const docs = chainPostingDocs({ grns: (po.grns ?? []).map(g => ({ id: g.id, no: g.no })), bills: poBills, payments: idx.data.payments.filter(x => x.kind === 'supplier') }).map(linkOpen)
         return <LinkedPostings ownId={po.id} docs={docs} what="purchase order" none="Nothing posts for an order itself: its goods receipts and bills post when they are made." />
       })()}</Section>
@@ -835,6 +836,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
           <span className="small muted"> The order opens with its lines; change, add or remove any of them before you confirm.</span></div>
       })()}
       {quote && <p className="info-note" data-testid="so-from-quote">From quotation <b>{quote.no}</b>: change any quantity, price or description, add items or remove lines. The quotation stays as it was.</p>}
+      {/* 14 Dec (combine pending documents): the customer's pending orders (invoice) or open quotations (order) on one document */}
+      {!quote && !amendSo && customerId && <PendingForParty kind={direct ? 'invoice' : 'quotes'} partyId={customerId} />}
       <div className="paper" data-testid="so-paper">
         <div className="paper-head">
           <div className="paper-bill">

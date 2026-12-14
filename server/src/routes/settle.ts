@@ -143,7 +143,7 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
     let price = D(l.unitPrice)
     if (billedQty.gt(0)) {
       const bl = (await tx.query<{ net: string; qty: string }>(`SELECT COALESCE(sum(bl.net),0) AS net, COALESCE(sum(bl.qty),0) AS qty FROM purchase_bill_line bl JOIN purchase_bill pb ON pb.company_id=bl.company_id AND pb.id=bl.bill_id
-          WHERE bl.company_id=$1 AND pb.po_id=$2 AND bl.po_line_no=$3`, [p.companyId, b.poId, l.lineNo])).rows[0]!
+          WHERE bl.company_id=$1 AND COALESCE(bl.po_id, pb.po_id)=$2 AND bl.po_line_no=$3`, [p.companyId, b.poId, l.lineNo])).rows[0]!
       if (D(bl.qty).gt(0)) price = D(bl.net).div(bl.qty)
     }
     const out = await stockOut(tx, doc, { sku: l.sku, wh: po.wh, qty: x.qty, kind: 'return_out', leavesCompany: true, whName: w.name })
@@ -159,7 +159,7 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
   // set the debit note off against the order's open bills, latest first; the rest is due back from the supplier
   let left = debit, billId: string | null = null
   const bills = (await tx.query<{ id: string; doc_no: string; total: string; paid: string }>(
-    `SELECT id, doc_no, total, paid FROM purchase_bill WHERE company_id=$1 AND po_id=$2 AND total > paid ORDER BY doc_date DESC, doc_no DESC FOR UPDATE`, [p.companyId, b.poId])).rows
+    `SELECT id, doc_no, total, paid FROM purchase_bill pb WHERE company_id=$1 AND (po_id=$2 OR EXISTS (SELECT 1 FROM purchase_bill_line bl WHERE bl.company_id=pb.company_id AND bl.bill_id=pb.id AND bl.po_id=$2)) AND total > paid ORDER BY doc_date DESC, doc_no DESC FOR UPDATE`, [p.companyId, b.poId])).rows
   for (const x of bills) {
     if (left.lte(0)) break
     const a = Decimal.min(left, D(x.total).minus(x.paid))

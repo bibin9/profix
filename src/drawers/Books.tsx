@@ -1,4 +1,5 @@
 import { t as tx, tf, tAccount, tMemo } from '../lib/i18n'
+import { PendingForParty } from './CombinePending'
 import { tGoods } from '../lib/goodsWords'
 import { ItemOptions } from '../components/LazyOptions'
 import { PartyBalance } from './Docs'
@@ -186,6 +187,8 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
   return (
     <Drawer xwide title="New purchase bill" subtitle={t(server ? "Record a supplier invoice. VAT is added by each line's tax code." : 'Record a supplier invoice. VAT at 5% is added automatically (demo).')} footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}><button className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>{tx('Match a purchase order')}</button><button className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>{tx('Expense (no PO)')}</button>{server && <button className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">{tx('Items (no PO)')}</button>}</div>
+      {/* 14 Dec (combine pending documents): the supplier's received, unbilled orders on one bill */}
+      {server && mode === 'po' && (supplierId ?? poDoc?.supplierId) && <PendingForParty kind="bill" partyId={(supplierId ?? poDoc?.supplierId)!} />}
       {/* round 3 (13 Dec): a supplier marked "UAE, not VAT registered" charges no VAT, and none on their bill can be claimed */}
       {server && (() => { const sid = mode === 'po' ? billable.find(p => p.id === po)?.supplierId : sup; const sp = sid ? idx.data.suppliers.find(x => x.id === sid) : undefined
         return sp?.vatStatus === 'unregistered' ? <p className="small warn-text" role="note" data-testid="bill-unregistered">{sp.name} is not registered for VAT: their invoice should carry no VAT, and VAT on it cannot be claimed. Check the VAT before saving.</p> : null })()}

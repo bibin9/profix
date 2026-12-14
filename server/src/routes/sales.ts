@@ -903,7 +903,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
               q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
-              (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1) AS "salesOrderId"
+              COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id=$2`, [companyId, id])
     if (!r.rows[0]) return null
     return { ...r.rows[0], lines: await readLines(tx, companyId, 'q', id) }
@@ -915,7 +915,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
               q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
-              (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1) AS "salesOrderId"
+              COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id = ANY($2)`, [companyId, ids])
     const lines = await readLinesMany(tx, companyId, 'q', ids)
     for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [] })
@@ -1038,6 +1038,72 @@ export async function salesRoutes(app: FastifyInstance) {
       // the order follows the setup its quotation started with
       await proc.pin(tx, p, 'sales_order', soId, w.branchId, { snapshotId: qSnap })
       await proc.event(tx, p, 'sales', 'quotation.accepted', { docType: 'quotation', docId: id, docNo: q.docNo, branchId: q.branchId, title: `Quotation ${q.docNo} accepted`, body: `${p.name} accepted ${q.docNo} for ${c.name}: sales order ${docNo}.` })
+      const o = (await readSO(tx, p.companyId, soId))!
+      return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
+    })
+  })
+
+  /**
+   * Several quotations of one customer into one sales order (14 Dec, combine pending documents). The quotations go
+   * together only when they are for the same customer and branch, in the same currency and rate, still open (draft) and
+   * not expired. Each one is marked accepted and points to the order; the order names the first one as its quotation,
+   * as an order from one quotation does. lines: the order as edited before saving; without them the order copies every
+   * quotation's lines, in the order the quotations were listed.
+   */
+  app.post('/quotations/convert-many', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden()
+    const b = z.object({ ids: z.array(z.string().min(1)).min(2).max(30), wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''),
+      lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, notes: z.string().max(1000).default(''), salesmanId: z.string().min(1).nullable().optional() }).parse(req.body)
+    if (new Set(b.ids).size !== b.ids.length) throw badRequest('A quotation is listed twice.')
+    return withCompany(db, p.companyId, async tx => {
+      type Q = NonNullable<Awaited<ReturnType<typeof readQuote>>>
+      const qs: Q[] = []
+      // locked in a fixed order (by id), so two people combining overlapping quotations wait for each other
+      for (const id of [...b.ids].sort()) {
+        await tx.query('SELECT 1 FROM quotation WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
+        const q = await readQuote(tx, p.companyId, id)
+        if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
+        if (q.status !== 'draft') throw conflict(`Quotation ${q.docNo} is already ${q.status}.`)
+        if (q.validUntil < today()) throw conflict(`Quotation ${q.docNo} has expired. Raise a new one with current prices.`)
+        await proc.assertGate(tx, p, 'quotation', id)
+        qs.push(q)
+      }
+      qs.sort((x, y) => b.ids.indexOf(x.id) - b.ids.indexOf(y.id))
+      const first = qs[0]!
+      for (const q of qs.slice(1)) {
+        if (q.customerId !== first.customerId) throw badRequest(`Quotation ${q.docNo} is for ${q.customerName}, not ${first.customerName}. Only one customer's quotations go together.`)
+        if (q.branchId !== first.branchId) throw badRequest(`Quotation ${q.docNo} is for another branch than ${first.docNo}.`)
+        if ((q.currency ?? '') !== (first.currency ?? '') || (q.currency && String(q.fxRate) !== String(first.fxRate))) throw badRequest(`Quotation ${q.docNo} is in another currency or rate than ${first.docNo}.`)
+      }
+      const qSnap = await proc.snapshotOf(tx, p.companyId, 'quotation', first.id)
+      const qDef = await proc.docDef(tx, p.companyId, 'quotation', first.id)
+      await proc.requireFields(tx, p, 'sales', 'sales_order', first.branchId, { customerRef: b.customerRef, notes: b.notes || 'from quotations' }, qDef)
+      const c = await customer(tx, p.companyId, first.customerId)
+      const whId = b.wh ?? first.wh ?? qs.find(q => q.wh)?.wh
+      if (!whId) throw badRequest('Choose the warehouse to ship from.')
+      const w = await warehouse(tx, p.companyId, whId)
+      if (w.branchId !== first.branchId) throw badRequest(`${w.name} is not in the quotations' branch.`)
+      requireBranch(p, w.branchId)
+      const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount)
+        : await priceLines(tx, p, c, qs.flatMap(q => q.lines.map((l: SLine) => ({ sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode }))))
+      const soId = randomUUID()
+      const docNo = await proc.docNo(tx, p, 'sales', 'SO', today(), w.branchId)
+      const nos = qs.map(q => q.docNo).join(', ')
+      const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : null
+      await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, quotation_id, customer_ref, created_by, notes, salesman_id, salesman_set) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [p.companyId, soId, docNo, today(), c.id, w.id, w.branchId, first.id, b.customerRef, p.userId, b.notes || `From quotations ${nos}`.slice(0, 1000), sm, b.salesmanId !== undefined])
+      await writeLines(tx, p.companyId, 'so', soId, priced)
+      const fxSum = !b.lines && first.currency && qs.every(q => q.fxTotal) ? qs.reduce((t, q) => t.plus(D(q.fxTotal)), D(0)) : null
+      const sumTotal = qs.reduce((t, q) => t.plus(D(q.total)), D(0))
+      await tagFx(tx, 'sales_order', p.companyId, soId, [first.currency ?? null, first.fxRate ?? null], fxSum && priced.total.eq(sumTotal) ? fxSum : null)
+      for (const q of qs) {
+        await tx.query(`UPDATE quotation SET status='accepted', merged_into_so=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, q.id, soId])
+        await audit(tx, p, 'convert', 'quotation', q.id, { status: 'draft' }, { status: 'accepted', salesOrder: docNo, withQuotations: nos, ...(b.lines ? { edited: true } : {}) }, req.ip)
+      }
+      await audit(tx, p, 'create', 'sales_order', soId, null, { docNo, customerId: c.id, total: priced.total.toFixed(2), fromQuotations: nos }, req.ip)
+      await proc.pin(tx, p, 'sales_order', soId, w.branchId, { snapshotId: qSnap })
+      await proc.event(tx, p, 'sales', 'quotation.accepted', { docType: 'quotation', docId: first.id, docNo: first.docNo, branchId: first.branchId, title: `Quotations ${nos} accepted`, body: `${p.name} accepted ${nos} for ${c.name}: one sales order ${docNo}.` })
       const o = (await readSO(tx, p.companyId, soId))!
       return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
     })
@@ -1275,21 +1341,34 @@ export async function salesRoutes(app: FastifyInstance) {
   app.get('/sales-orders/open-lines', async req => {
     const p = me(req)
     requireSalesView(p)
-    const q = z.object({ customerId: z.string().min(1), for: z.enum(['deliver', 'invoice']) }).parse(req.query)
+    const q = z.object({ customerId: z.string().min(1), for: z.enum(['deliver', 'invoice']), withUndelivered: z.enum(['1', '0']).default('0') }).parse(req.query)
     return withCompany(db, p.companyId, async tx => {
       const ids = (await tx.query<{ id: string }>(`SELECT id FROM sales_order WHERE company_id=$1 AND customer_id=$2 AND status IN ('confirmed','partly_invoiced') ORDER BY doc_date, doc_no LIMIT 200`,
         [p.companyId, q.customerId])).rows.map(r => r.id)
       const docs = await readSOMany(tx, p.companyId, ids)
+      // 14 Dec: the delivery notes whose goods are not yet invoiced, by order line, so the invoice can be chosen by delivery note
+      const dnOpen = new Map<string, string[]>()
+      if (q.for === 'invoice' && ids.length) for (const r of (await tx.query<{ so: string; line: number; docNo: string }>(
+        `SELECT COALESCE(dl.so_id, d.so_id) AS so, dl.so_line_no AS line, d.doc_no AS "docNo"
+           FROM delivery_note_line dl JOIN delivery_note d ON d.company_id=dl.company_id AND d.id=dl.delivery_id
+          WHERE dl.company_id=$1 AND COALESCE(dl.so_id, d.so_id) = ANY($2) AND d.invoice_id IS NULL AND dl.so_line_no IS NOT NULL
+            AND dl.qty > COALESCE((SELECT sum(di.qty) FROM delivery_invoice di WHERE di.company_id=dl.company_id AND di.delivery_id=dl.delivery_id AND di.so_line_no=dl.so_line_no AND di.so_id IS NOT DISTINCT FROM dl.so_id), 0)
+          ORDER BY d.doc_date, d.doc_no`, [p.companyId, ids])).rows) {
+        const k = `${r.so}:${r.line}`
+        dnOpen.set(k, [...new Set([...(dnOpen.get(k) ?? []), r.docNo])])
+      }
       const out: object[] = []
       for (const id of ids) {
         const o = docs.get(id)
         if (!o || !canBranch(p, o.branchId)) continue
         for (const l of o.lines) {
           const left = q.for === 'deliver' ? (l.kind === 'stock' ? l.toDeliver : '0') : l.toInvoice
-          if (!D(left).gt(0)) continue
+          // 14 Dec: with withUndelivered=1, an invoice is also offered stock still to deliver (billed and delivered in one step)
+          const undelivered = q.for === 'invoice' && q.withUndelivered === '1' && l.kind === 'stock' ? D(l.toDeliver) : D(0)
+          if (!D(left).gt(0) && !undelivered.gt(0)) continue
           out.push({ soId: o.id, docNo: o.docNo, date: o.date, customerId: o.customerId, customerName: o.customerName, branchId: o.branchId, wh: o.wh, whName: o.whName, currency: o.currency ?? null, fxRate: o.fxRate ?? null,
             customerRef: o.customerRef, status: o.status, lineNo: l.lineNo, sku: l.sku, name: l.name, kind: l.kind, qty: l.qty, delivered: l.delivered, invoiced: l.invoiced, left: D(left).toFixed(4), unitPrice: l.unitPrice,
-            net: l.net, vat: l.vat })
+            net: l.net, vat: l.vat, undelivered: undelivered.toFixed(4), deliveryNotes: q.for === 'invoice' ? dnOpen.get(`${o.id}:${l.lineNo}`) ?? [] : [] })
         }
       }
       return out
@@ -1308,8 +1387,32 @@ export async function salesRoutes(app: FastifyInstance) {
   app.post('/sales-orders/invoice-many', async req => {
     const p = me(req)
     requireSell(p)
-    const b = z.object({ date: docDate, saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).nullable().optional(), orders: MultiZ }).parse(req.body ?? {})
-    return withCompany(db, p.companyId, async tx => invoiceOrders(tx, p, b, req.ip))
+    // deliver (14 Dec, combine pending documents): bill and deliver in one step. Stock not yet delivered on the orders
+    // goes out on one delivery note first (one order: its own), then the invoice bills it with what was already
+    // delivered, in one transaction, so short stock refuses the whole step (as Deliver and invoice together on one order).
+    const b = z.object({ date: docDate, saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).nullable().optional(), orders: MultiZ,
+      deliver: z.boolean().default(false), vehicle: z.string().max(40).default('') }).parse(req.body ?? {})
+    if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
+    return withCompany(db, p.companyId, async tx => {
+      if (!b.deliver) return invoiceOrders(tx, p, b, req.ip)
+      const send: MultiPick[] = []
+      for (const pick of b.orders) {
+        const o = await readSO(tx, p.companyId, pick.soId)
+        if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
+        const lines = pick.lines.flatMap(w => {
+          const l = o.lines.find(x => x.lineNo === w.lineNo)
+          if (!l || l.kind !== 'stock') return []
+          const more = w.qty.minus(l.toInvoice)
+          if (more.gt(l.toDeliver)) throw conflict(`${l.sku} on ${o.docNo}: only ${D(l.toInvoice).plus(l.toDeliver).toFixed()} is left to invoice; you entered ${w.qty.toFixed()}.`)
+          return more.gt(0) ? [{ lineNo: l.lineNo, qty: more }] : []
+        })
+        if (lines.length) send.push({ soId: o.id, lines })
+      }
+      const dn = send.length === 1 ? await deliverOrder(tx, p, send[0]!.soId, { date: b.date, vehicle: b.vehicle, lines: send[0]!.lines }, req.ip)
+        : send.length > 1 ? await deliverOrders(tx, p, { date: b.date, vehicle: b.vehicle, orders: send }, req.ip) : null
+      const inv = await invoiceOrders(tx, p, b, req.ip)
+      return dn ? { ...inv, delivery: { id: dn.id, docNo: dn.docNo } } : inv
+    })
   })
 
   /** Delivery note from the order, before the invoice (9 Dec): all that is left, or the lines and quantities given. */

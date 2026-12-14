@@ -450,7 +450,10 @@ export interface PayrollRun { id: string; no: string; month: string; created: st
 /* ---------- accounts (demo scope) ---------- */
 export interface Bill {
   id: string; no: string; supplierRef: string; date: string; dueDate: string; supplierId: string; branchId: string
-  poId?: string; interco?: string; receiptIds: string[]; expenseAccount?: string; memo: string; net: number; vat: number; total: number; paid: number
+  poId?: string
+  /** 14 Dec: every order the bill pays for, when it bills several orders of the supplier together (poId is the first) */
+  poIds?: string[]
+  interco?: string; receiptIds: string[]; expenseAccount?: string; memo: string; net: number; vat: number; total: number; paid: number
   /** Debit notes set off against this bill. */
   credits?: number
   /** Payment terms splitting it into instalments, and supplier advance set off against it. */

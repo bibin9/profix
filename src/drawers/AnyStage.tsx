@@ -1,4 +1,5 @@
 import { t as tx, tAccount, tMemo } from '../lib/i18n'
+import { PendingForParty } from './CombinePending'
 // Start a purchase or a return at any stage (9 Dec): a goods receipt without a purchase order, the bill for goods
 // received that way, and returns to a supplier or from a customer without their order or invoice. Server mode only:
 // the demo keeps its documents-from-documents flow.
@@ -102,6 +103,7 @@ export function GRNNew({ supplierId }: { supplierId?: string } = {}) {
         <Field label="Received into" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="grn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder="Optional" data-testid="grn-dn" /></Field>
       </div>
+      {sup && <PendingForParty kind="receive" partyId={sup} />}
       <Section title="Items received">
         <LineEditor side="buy" lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
         <div className="totals"><b>Net value {fmtAED(net)}</b></div>
@@ -117,8 +119,8 @@ export function GRNNew({ supplierId }: { supplierId?: string } = {}) {
  * they are from the same supplier, for the same branch and store, in the same currency; the others are shown greyed
  * with the reason. Each order keeps its own received quantities and status.
  */
-export function GRNMulti({ supplierId, poId }: { supplierId?: string; poId?: string } = {}) {
-  const { idx, serverAct, openDrawer, busy } = useApp()
+export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; poId?: string; fromForm?: boolean } = {}) {
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
   const start = poId ? idx.data.pos.find(p => p.id === poId) : undefined
   const [sup, setSup] = useState(start?.supplierId ?? supplierId ?? '')
   const [got, setGot] = useState<{ sup: string; rows: SOpenPOLine[] } | null>(null)
@@ -160,7 +162,7 @@ export function GRNMulti({ supplierId, poId }: { supplierId?: string; poId?: str
   const ready = picked.length > 0 && sending.some(r => q(r) > 0) && !over && !missingBatch
   const save = () => void serverAct(() => multiReceiptOnServer({ deliveryNote: dn, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })) }),
     r => `Goods received into ${first?.whName ?? ''} (${r.docNo}) against ${[...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')}.`)
-    .then(r => { if (r) openDrawer({ kind: 'grn', id: r.id }, true) })
+    .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'grn', id: r.id }, !fromForm) } })
   const unit = (r: SOpenPOLine) => r.uom && Number(r.uomFactor) !== 1 ? ` (${+(Number(r.toReceive) / Number(r.uomFactor)).toFixed(4)} ${r.uom})` : ''
   return (
     <Drawer xwide dirty={picked.length > 0} title="Receive several orders together" subtitle="One delivery with goods of several open orders of one supplier: tick the orders, change any quantity, and post one goods receipt."
@@ -357,6 +359,7 @@ export function DNNew({ customerId }: { customerId?: string } = {}) {
         <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder="Optional" data-testid="dn-vehicle" /></Field>
         <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional, e.g. their PO number" data-testid="dn-ref" /></Field>
       </div>
+      {cust && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">
         <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={it => it.price} />
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>

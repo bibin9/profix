@@ -7,6 +7,7 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import type { ModuleId, PermAction } from '../lib/types'
 import { Btn } from './common'
 import { tf } from '../lib/i18n'
+import { PendingStarts } from './CombinePending'
 
 interface Start { label: string; spec: DrawerSpec; perm: [ModuleId, PermAction]; icon: React.ReactNode; testid: string; serverOnly?: boolean }
 
@@ -40,5 +41,7 @@ export function PartyStart({ type, id, name, inactive }: { type: 'customers' | '
     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {starts.map(s => <Btn key={s.testid} icon={s.icon} onClick={() => openDrawer(s.spec)} data-testid={s.testid}>{s.label}</Btn>)}
     </div>
+    {/* 14 Dec: what is pending for this party, combined on one document (shown only when two or more are pending) */}
+    {server && <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }} data-testid="party-pending"><PendingStarts type={type} id={id} /></div>}
   </div>
 }

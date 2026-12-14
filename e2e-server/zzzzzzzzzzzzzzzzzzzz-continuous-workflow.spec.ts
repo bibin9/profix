@@ -36,7 +36,8 @@ test('setup (owner): earlier purchase and sales of LED-12 to compare against', a
   await signIn(page, 'layla')
   histPo = await post(page, '/purchase-orders', { supplierId: 's2', wh: 'WH-DXB-MAIN', lines: [{ sku: SKU, qty: '40', unitPrice: '21.00' }] })
   if (histPo.status === 'draft') await post(page, `/purchase-orders/${histPo.id}/confirm`, {})
-  inv1 = await post(page, '/sales-invoices', { customerId: 'c2', wh: 'WH-DXB-MAIN', date: day(-3), lines: [{ sku: SKU, qty: '2', unitPrice: '50' }] })
+  // dated today so it is this customer's latest sale even after earlier specs sold them LED-12
+  inv1 = await post(page, '/sales-invoices', { customerId: 'c2', wh: 'WH-DXB-MAIN', date: day(0), lines: [{ sku: SKU, qty: '2', unitPrice: '50' }] })
   inv2 = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', date: day(-2), lines: [{ sku: SKU, qty: '1', unitPrice: '55', discountPct: '10' }] })
 })
 

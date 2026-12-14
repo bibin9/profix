@@ -187,7 +187,7 @@ interface SPdc { id: string; no: string; direction: 'in' | 'out'; partyId: strin
   depositedOn: string | null; clearedOn: string | null; bouncedOn: string | null; cancelledOn: string | null; reason: string | null; allocations: { docId: string; amount: string }[]; history: { date: string; status: string; by: string | null; note: string | null }[] }
 interface SFiledVat { id: string; no: string; period: string; label: string; from: string; to: string; filedOn: string; by: string | null; outVat: string; inVat: string; payable: string; journalId: string | null; paidOn: string | null; paymentJournalId: string | null }
 interface SBankRec { account: string; statementDate: string; statementBalance: string; version: number; cleared: string[] }
-interface SBill { source?: Bill['source'] | null; receiptNo?: string | null; landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; fxTotal?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
+interface SBill { source?: Bill['source'] | null; receiptNo?: string | null; poIds?: string[] | null; landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; fxTotal?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
 const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
@@ -538,7 +538,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received), ...poLineExtra(l) })), receipts: poReceipts(p), note: '', ...fxOf(p), ...poExtra(p),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}),
     ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
-  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}), ...(b.landedFor ? { landedFor: b.landedFor } : {}), ...(b.source ? { source: b.source } : {}), ...(b.receiptNo ? { receiptNo: b.receiptNo } : {}) }))
+  d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), ...(b.poIds && b.poIds.length > 1 ? { poIds: b.poIds } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}), ...(b.landedFor ? { landedFor: b.landedFor } : {}), ...(b.source ? { source: b.source } : {}), ...(b.receiptNo ? { receiptNo: b.receiptNo } : {}) }))
   // transfers with their lines (the list has none); a cancelled draft is left out
   const trFull = trfs.filter(t => t.status !== 'cancelled')
   d.transfers = trFull.map(mapTransfer)
@@ -1128,17 +1128,26 @@ export const deliverSOOnServer = (id: string, date: string, lines?: { lineNo: nu
 const soIdsOf = (head: string | null, lines: { soId?: string | null }[]) => { const o = [...new Set(lines.map(l => l.soId).filter((x): x is string => !!x && x !== head))]; return o.length ? { soIds: o } : {} }
 /** D14: what is open, line by line, on a customer's confirmed orders: to deliver, or delivered and not yet invoiced (and services). */
 export interface SOpenSOLine { soId: string; docNo: string; date: string; customerId: string; customerName: string; branchId: string; wh: string; whName: string; currency: string | null; fxRate: string | null
-  customerRef: string; status: string; lineNo: number; sku: string; name: string; kind: string; qty: string; delivered: string; invoiced: string; left: string; unitPrice: string; net: string; vat: string }
-export const openSOLinesOnServer = (q: { customerId: string; for: 'deliver' | 'invoice' }) =>
-  api<SOpenSOLine[]>('GET', `/sales-orders/open-lines?customerId=${encodeURIComponent(q.customerId)}&for=${q.for}`)
+  customerRef: string; status: string; lineNo: number; sku: string; name: string; kind: string; qty: string; delivered: string; invoiced: string; left: string; unitPrice: string; net: string; vat: string
+  /** 14 Dec: stock still to deliver on the line (asked with withUndelivered), and the delivery notes whose goods on it are not yet invoiced */
+  undelivered?: string; deliveryNotes?: string[] }
+export const openSOLinesOnServer = (q: { customerId: string; for: 'deliver' | 'invoice'; withUndelivered?: boolean }) =>
+  api<SOpenSOLine[]>('GET', `/sales-orders/open-lines?customerId=${encodeURIComponent(q.customerId)}&for=${q.for}${q.withUndelivered ? '&withUndelivered=1' : ''}`)
 type MultiSO = { soId: string; lines: { lineNo: number; qty: number }[] }[]
 const multiBody = (orders: MultiSO) => orders.map(o => ({ soId: o.soId, lines: o.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) }))
 /** D14: one delivery note for several confirmed orders of one customer. */
 export const deliverManyOnServer = (b: { date: string; vehicle?: string; orders: MultiSO }) =>
   api<{ id: string; docNo: string; journal: string | null; orders: { id: string; docNo: string }[] }>('POST', '/sales-orders/deliver-many', { date: b.date, vehicle: b.vehicle ?? '', orders: multiBody(b.orders) })
 /** D14: one tax invoice for several confirmed orders of one customer. */
-export const invoiceManyOnServer = (b: { date: string; orders: MultiSO }) =>
-  api<{ id: string; docNo: string; total: string }>('POST', '/sales-orders/invoice-many', { date: b.date, orders: multiBody(b.orders) })
+export const invoiceManyOnServer = (b: { date: string; orders: MultiSO; deliver?: boolean; vehicle?: string }) =>
+  api<{ id: string; docNo: string; total: string; delivery?: { id: string; docNo: string } }>('POST', '/sales-orders/invoice-many', { date: b.date, orders: multiBody(b.orders), ...(b.deliver ? { deliver: true, vehicle: b.vehicle ?? '' } : {}) })
+/** 14 Dec: several open quotations of one customer into one sales order. */
+export const quotesToOrderOnServer = (b: { ids: string[]; wh?: string; customerRef?: string }) =>
+  api<{ id: string; docNo: string }>('POST', '/quotations/convert-many', { ids: b.ids, ...(b.wh ? { wh: b.wh } : {}), customerRef: b.customerRef ?? '' })
+/** 14 Dec: one supplier bill for goods received on several orders of the supplier, each line at the price billed. */
+export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: string; date: string; lines: { poId: string; lineNo: number; qty: number; price: number }[] }) =>
+  api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date,
+    poIds: [...new Set(b.lines.map(l => l.poId))], lines: b.lines.filter(l => l.qty > 0).map(l => ({ poId: l.poId, poLineNo: l.lineNo, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4) })) })
 /** A delivery note without a sales order (10 Dec): the goods go out now; an order is kept behind it to invoice them later. */
 export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; lines: { sku: string; qty: number; price?: number }[] }) =>
   api<{ id: string; docNo: string; soId: string; soNo: string; journal: string | null }>('POST', '/delivery-notes', { customerId: b.customerId, wh: b.wh, date: b.date, vehicle: b.vehicle ?? '', customerRef: b.customerRef ?? '',

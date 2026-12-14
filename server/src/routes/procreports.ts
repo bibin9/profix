@@ -180,9 +180,12 @@ export async function procReportRoutes(app: FastifyInstance) {
                 COALESCE((SELECT sum(l.line_discount) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id),0) AS "lineDiscount",
                 COALESCE((SELECT sum(l.doc_discount) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id),0) AS "billDiscount",
                 COALESCE((SELECT sum(round(l.qty * l.unit_price, 2)) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id),0) AS gross,
-                o.doc_no AS "poNo",
+                -- 14 Dec: a bill for several orders names them all
+                COALESCE((SELECT string_agg(o2.doc_no, ', ' ORDER BY o2.doc_no) FROM purchase_order o2 WHERE o2.company_id=b.company_id
+                   AND o2.id IN (SELECT l.po_id FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id AND l.po_id IS NOT NULL)), o.doc_no) AS "poNo",
                 (SELECT array_agg(DISTINCT g.doc_no) FROM goods_receipt g WHERE g.company_id=b.company_id AND (g.id IN (SELECT l.receipt_id FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id)
-                   OR (b.po_id IS NOT NULL AND g.id IN (SELECT gl.receipt_id FROM goods_receipt_line gl WHERE gl.company_id=b.company_id AND gl.po_id=b.po_id)))) AS "receiptNos"
+                   OR (b.po_id IS NOT NULL AND g.id IN (SELECT gl.receipt_id FROM goods_receipt_line gl WHERE gl.company_id=b.company_id AND gl.po_id=b.po_id))
+                   OR g.id IN (SELECT gl.receipt_id FROM goods_receipt_line gl JOIN purchase_bill_line l ON l.company_id=gl.company_id AND l.po_id=gl.po_id WHERE l.company_id=b.company_id AND l.bill_id=b.id))) AS "receiptNos"
            FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id JOIN branch br ON br.company_id=b.company_id AND br.id=b.branch_id
            LEFT JOIN purchase_order o ON o.company_id=b.company_id AND o.id=b.po_id
           WHERE b.company_id=$1 AND b.doc_date BETWEEN $2 AND $3 AND ($4::text IS NULL OR b.supplier_id=$4) AND ($5::text IS NULL OR b.branch_id=$5) AND ($6::text[] IS NULL OR b.branch_id = ANY($6))
@@ -233,10 +236,10 @@ export async function procReportRoutes(app: FastifyInstance) {
                   l.account, a.name AS "accountName", l.charge_type AS "chargeType", l.description, l.qty, l.uom, l.uom_factor AS "uomFactor", i.uom AS "stockUom", l.unit_price AS "unitPrice",
                   round(l.qty * l.unit_price, 2) AS gross, l.discount_pct AS "discountPct", l.line_discount AS "lineDiscount", l.doc_discount AS "docDiscount", l.net, l.vat, l.tax_code AS "taxCode",
                   COALESCE(g.doc_no, (SELECT string_agg(DISTINCT g2.doc_no, ', ') FROM goods_receipt_line gl JOIN goods_receipt g2 ON g2.company_id=gl.company_id AND g2.id=gl.receipt_id
-                                       WHERE gl.company_id=l.company_id AND gl.po_id=b.po_id AND gl.po_line_no=l.po_line_no)) AS "receiptNo", o.doc_no AS "poNo"
+                                       WHERE gl.company_id=l.company_id AND gl.po_id=COALESCE(l.po_id, b.po_id) AND gl.po_line_no=l.po_line_no)) AS "receiptNo", o.doc_no AS "poNo"
              FROM purchase_bill_line l JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
              LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN account a ON a.company_id=l.company_id AND a.code=l.account
-             LEFT JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id LEFT JOIN purchase_order o ON o.company_id=b.company_id AND o.id=b.po_id
+             LEFT JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id LEFT JOIN purchase_order o ON o.company_id=b.company_id AND o.id=COALESCE(l.po_id, b.po_id)
             WHERE l.company_id=$1 AND l.bill_id = ANY($2) AND ($3::text IS NULL OR l.sku=$3) AND ($4::text IS NULL OR i.category=$4)
             ORDER BY b.doc_date, b.doc_no, l.line_no`, [p.companyId, billIds, q.sku ?? null, q.category ?? null])).rows
       }

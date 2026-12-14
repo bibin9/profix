@@ -84,17 +84,17 @@ async function readDoc(tx: Tx, companyId: string, d: DocDef, id: string) {
 
 /** Documents that follow from this one or settle it: their own steps show on this document too. */
 const LINKS: Partial<Record<HistoryKind, [HistoryKind, string][]>> = {
-  quotation: [['sales_order', `SELECT id FROM sales_order WHERE company_id=$1 AND quotation_id=$2`]],
-  sales_order: [['quotation', `SELECT quotation_id FROM sales_order WHERE company_id=$1 AND id=$2 AND quotation_id IS NOT NULL`],
+  quotation: [['sales_order', `SELECT id FROM sales_order WHERE company_id=$1 AND quotation_id=$2 UNION SELECT merged_into_so FROM quotation WHERE company_id=$1 AND id=$2 AND merged_into_so IS NOT NULL`]],
+  sales_order: [['quotation', `SELECT quotation_id FROM sales_order WHERE company_id=$1 AND id=$2 AND quotation_id IS NOT NULL UNION SELECT id FROM quotation WHERE company_id=$1 AND merged_into_so=$2`],
     ['sales_invoice', `SELECT id FROM sales_invoice WHERE company_id=$1 AND so_id=$2 UNION SELECT invoice_id FROM sales_invoice_line WHERE company_id=$1 AND so_id=$2`]],
   sales_invoice: [['sales_order', `SELECT so_id FROM sales_invoice WHERE company_id=$1 AND id=$2 AND so_id IS NOT NULL UNION SELECT so_id FROM sales_invoice_line WHERE company_id=$1 AND invoice_id=$2 AND so_id IS NOT NULL`],
     ['customer_receipt', `SELECT receipt_id FROM customer_receipt_allocation WHERE company_id=$1 AND invoice_id=$2`],
     ['credit_note', `SELECT id FROM credit_note WHERE company_id=$1 AND invoice_id=$2`]],
   customer_receipt: [['sales_invoice', `SELECT invoice_id FROM customer_receipt_allocation WHERE company_id=$1 AND receipt_id=$2`]],
   credit_note: [['sales_invoice', `SELECT invoice_id FROM credit_note WHERE company_id=$1 AND id=$2`]],
-  purchase_order: [['purchase_bill', `SELECT id FROM purchase_bill WHERE company_id=$1 AND po_id=$2`],
+  purchase_order: [['purchase_bill', `SELECT id FROM purchase_bill WHERE company_id=$1 AND po_id=$2 UNION SELECT bill_id FROM purchase_bill_line WHERE company_id=$1 AND po_id=$2`],
     ['purchase_return', `SELECT id FROM purchase_return WHERE company_id=$1 AND po_id=$2`]],
-  purchase_bill: [['purchase_order', `SELECT po_id FROM purchase_bill WHERE company_id=$1 AND id=$2 AND po_id IS NOT NULL`],
+  purchase_bill: [['purchase_order', `SELECT po_id FROM purchase_bill WHERE company_id=$1 AND id=$2 AND po_id IS NOT NULL UNION SELECT po_id FROM purchase_bill_line WHERE company_id=$1 AND bill_id=$2 AND po_id IS NOT NULL`],
     ['supplier_payment', `SELECT payment_id FROM supplier_payment_allocation WHERE company_id=$1 AND bill_id=$2`],
     ['purchase_return', `SELECT id FROM purchase_return WHERE company_id=$1 AND bill_id=$2`]],
   supplier_payment: [['purchase_bill', `SELECT bill_id FROM supplier_payment_allocation WHERE company_id=$1 AND payment_id=$2`]],

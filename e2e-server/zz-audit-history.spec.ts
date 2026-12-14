@@ -42,7 +42,7 @@ test('sales: the order shows who created and confirmed it, in which role, with t
   await expect(hist(page).locator('[data-action="create"]').filter({ hasNotText: q.docNo })).toContainText('Aisha Karim (Sales)')
   const top = hist(page).getByTestId('history-row').first()
   await expect(top).toContainText('Confirmed'); await expect(top).toContainText('Aisha Karim (Sales)')
-  await expect(top).toContainText(/Status:\s*draft\s*→\s*confirmed/)
+  await expect(top).toContainText(/Status:\s*draft\s*→\s*confirmed/i)
   await shot(page, '600-history-sales-order-sales')
   // 9 Dec: the goods go out on the delivery note first (the Owner here), then sales invoices them
   await signOut(page)
