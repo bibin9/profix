@@ -57,3 +57,21 @@
 [dir="rtl"] .perm-fold.folded { transform: rotate(90deg); }
 .role-summary { margin: 4px 0 8px; }
 .role-unused { margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); font-weight: 400; }
+
+/* 9. Phones (390 px): the Quotations list and the sales order panel stay inside the screen */
+@media (max-width: 600px) {
+  /* a list's status tabs (seven on Quotations) wrap onto more lines inside the screen, each tab on one line */
+  .toolbar .seg[role="tablist"] { max-width: 100%; flex-wrap: wrap; }
+  .toolbar .seg[role="tablist"] > button { white-space: nowrap; }
+  .page-header .page-sub { overflow-wrap: anywhere; }
+  /* sales order panel: long values in the side rows and the totals wrap instead of pushing the panel wider */
+  .drawer .aside-row { min-width: 0; }
+  .drawer .aside-row b { min-width: 0; overflow-wrap: anywhere; }
+  .drawer .totals { justify-content: flex-start; gap: 4px 14px; }
+  .drawer .totals > * { white-space: nowrap; }
+  .drawer table.dt-stack td.line-item { overflow-wrap: anywhere; }
+  /* the credit-hold reason box had a fixed 320 px width; on a phone it takes the line and the button goes under it */
+  .drawer [data-testid="so-release-box"] { flex-wrap: wrap; }
+  .drawer [data-testid="so-release-box"] input { min-width: 0 !important; flex: 1 1 100%; }
+  .drawer .inline-form .btn { white-space: normal; }
+}

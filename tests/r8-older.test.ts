@@ -335,3 +335,24 @@ test('8: the supplier panel reads in Arabic: section counts, rating line and the
     assert.notEqual(t('No purchase orders in the last 12 months, so no rating yet.'), 'No purchase orders in the last 12 months, so no rating yet.')
   } finally { setLang('en') }
 })
+
+// ---------- 9. Phones, 390 px ----------
+test('9: Quotations show as a compact card on a phone, like the other sales lists', () => {
+  const mod = src('src/pages/Modules.tsx')
+  const q = mod.slice(mod.indexOf('function Quotations()'), mod.indexOf('function ShareBar'))
+  for (const [k, role] of [['no', 'title'], ['customer', 'party'], ['value', 'amount'], ['status', 'status']]) assert.match(q, new RegExp(`key: '${k}'[^}]*card: '${role}'`), k)
+  // every column is still there (the rest goes under More on the card)
+  for (const k of ['date', 'valid', 'owner', 'enquiry', 'so']) assert.match(q, new RegExp(`\\{ key: '${k}', label: `), k)
+  assert.match(src('src/components/DataTable.tsx'), /const rowCards = !!onRowClick && !groupBy && cols\.some\(c => c\.card\)/)
+})
+
+test('9: the sales order panel and list tabs stay inside a 390 px screen', () => {
+  const css = src('src/r8-older.css')
+  const phone = css.slice(css.indexOf('/* 9. Phones'))
+  assert.match(phone, /@media \(max-width: 600px\)/)
+  assert.match(phone, /\.toolbar \.seg\[role="tablist"\] \{ max-width: 100%; flex-wrap: wrap; \}/)
+  assert.match(phone, /\[data-testid="so-release-box"\] input \{ min-width: 0 !important; flex: 1 1 100%; \}/)
+  assert.match(phone, /\.drawer \.aside-row b \{ min-width: 0; overflow-wrap: anywhere; \}/)
+  // the release box is the one the panel draws, with the fixed width this overrides
+  assert.match(src('src/drawers/Docs.tsx'), /data-testid="so-release-box"/)
+})
