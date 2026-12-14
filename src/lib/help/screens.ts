@@ -1328,3 +1328,101 @@ for (const [id, label, , reports] of GROUPS) {
 SCREEN_HELP['reports:dashboards'] = { purpose: 'Every dashboard in one place: sales, procurement, inventory, finance, CRM, HR, manufacturing and projects.', steps: [
   { title: 'Open a dashboard', clicks: [{ do: 'The six main dashboards show first. Click More reports for the rest, then click a card to open it.' }] },
 ] }
+
+/* 14 Dec, combine pending documents: each screen these flows touch gets the steps, the mistakes to avoid and links to
+   the two workflows. Added to the help above; nothing in it is replaced. */
+const COMBINE_RULES: Click = { do: 'Only documents of one customer or supplier, one branch (and store where goods move) and one currency go together. The first one you tick decides; the others turn grey with the reason written under their number.' }
+const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>> = {
+  'sales:quotations': { steps: [
+    { title: 'Customer orders several quotations at once: one sales order', clicks: [
+      { do: 'Open the customer (Masters › Accounts › Customers, click the name, then Profile) and click One order from quotations, or click New sales order and choose the customer.', see: 'With two or more sent, still valid quotations, a blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
+      { do: 'Click One order from quotations. Check Ship from, tick the quotations (the box in the header ticks all) and type the customer\'s order number in Customer reference.', see: 'Order net adds up the ticked quotations.' },
+      { do: 'Click Make sales order.', see: 'One order with the lines of every ticked quotation. Each quotation shows Accepted and the order number in the Sales order column.' },
+      COMBINE_RULES,
+    ] },
+  ], mistakes: ['Making one order per quotation when the customer sent one order for all of them: use One order from quotations.'], flows: ['combine-selling'] },
+  'sales:orders': { steps: [
+    { title: 'One truck, several orders: one delivery note', clicks: [
+      { do: 'Click New delivery note and choose the customer, or click Deliver several orders (it shows when a customer has two or more open orders).', see: 'The note says how many orders have goods still to deliver.' },
+      { do: 'Click Deliver pending orders together. Tick the orders on the truck. Type the vehicle number if you want it printed.', see: 'Each order shows its customer reference, store and what is still to deliver.' },
+      { do: 'In Deliver now, lower any quantity that is not going today. Untick a line to leave it out.', see: 'The rest stays open on its own order for next time.' },
+      { do: 'Click Deliver goods, then Print next to the delivery for the driver.', see: 'One delivery note number; each order shows Partly delivered or Delivered, and Invoice as the next step.' },
+    ] },
+    { title: 'Several orders on one tax invoice', clicks: [
+      { do: 'Click Invoice several orders and choose the customer (Sales and Owner can also start from New invoice).', see: 'Each order shows "Delivery notes: DN-…" under its number and what is ready to invoice.' },
+      { do: 'Tick the orders, check Invoice now and click Raise invoice.', see: 'One tax invoice with VAT; each order keeps its own invoiced quantities.' },
+      { do: 'Sales and Owner only: tick Also deliver goods not yet sent to bill and deliver in one step. Lines show "+2 not yet sent"; a delivery note is made with the invoice.' },
+      COMBINE_RULES,
+    ] },
+  ], mistakes: ['Looking for an order with nothing delivered in the invoice panel as Finance: Finance invoices only what was delivered.', 'Expecting the buttons with only one open order: they show from two orders up.'], flows: ['combine-selling'], terms: ['Pending documents'] },
+  'sales:invoices': { steps: [
+    { title: 'Invoice several orders or delivery notes together', clicks: [
+      { do: 'Click New invoice and choose the customer.', see: 'With two or more orders waiting, a blue note says "… has 3 orders waiting to be invoiced" with the button Invoice pending orders together.' },
+      { do: 'Click the button. Match the delivery note numbers under each order to the signed delivery notes in your file, and tick those orders.' },
+      { do: 'Lower Invoice now to invoice only part. Check the total with VAT at the bottom.' },
+      { do: 'Click Raise invoice.', see: 'The invoice opens. The message names every order on it.' },
+      { do: 'To bill goods still in the warehouse too (Sales and Owner, not Finance), tick Also deliver goods not yet sent before ticking the orders.', see: 'The message ends "the goods went out on DN-…". Record the delivery receipt on the invoice once the customer signs.' },
+      COMBINE_RULES,
+    ] },
+  ], mistakes: ['Raising a normal direct invoice for goods that are on open orders: the orders stay open and the goods are issued twice. Use Invoice pending orders together.'], flows: ['combine-selling'], terms: ['Pending documents'] },
+  'procurement:orders': { steps: [
+    { title: 'The supplier delivers or bills several orders at once', clicks: [
+      { do: 'Several orders on one truck: Goods Receipts › New goods receipt › Receive several orders together.', see: 'One goods receipt lists every order it covers.' },
+      { do: 'Several orders on one supplier invoice: open the supplier and click Bill received orders together, or New bill and choose the supplier.', see: 'One bill; each order shows it in its progress bar and Linked documents.' },
+      { do: 'What was not received or not billed stays open on its own order.' },
+    ] },
+  ], flows: ['combine-buying'] },
+  'procurement:receipts': { steps: [
+    { title: 'One delivery for several purchase orders', clicks: [
+      { do: 'Click New goods receipt, then Receive several orders together. (Or Receive without a purchase order, choose the supplier, and click Receive pending orders together in the blue note.)' },
+      { do: 'Choose the supplier if asked. Tick the orders on the truck; the box in the header ticks all.', see: 'Each order shows its date, store and what is still to come.' },
+      { do: 'Count the goods and type what really arrived on each line.', see: 'Anything short stays open on its order.' },
+      { do: 'Click Receive goods.', see: 'Stock goes up. The receipt lists all its purchase orders, and each line shows the order and line it came from.' },
+      COMBINE_RULES,
+    ] },
+  ], mistakes: ['Receiving the full ordered quantity on every line without counting: type what really came.'], flows: ['combine-buying'], terms: ['Pending documents'] },
+  'finance:bills': { steps: [
+    { title: 'One supplier invoice for several orders or goods receipts', clicks: [
+      { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name, then Profile) and click Bill received orders together. Or click New bill on Match a purchase order and choose an order of that supplier.', see: 'The note says how many orders have goods received and not yet billed.' },
+      { do: 'Tick the orders on the supplier\'s invoice. Orders of another branch or currency are greyed with the reason.' },
+      { do: 'On each line: lower Bill now if they billed part; change Unit price if they charged a different price. Type the price before discount: the order\'s discount comes over by itself.' },
+      { do: 'Type the Supplier invoice no. (Save bill stays grey without it) and check the net after order discounts against their invoice before VAT.' },
+      { do: 'Click Save bill.', see: 'One bill with VAT. The message names its orders; each order lists the bill. A price you changed is posted as a price difference.' },
+    ] },
+  ], mistakes: ['Recording one bill per order when the supplier sent one invoice: the supplier\'s invoice number would then appear twice.'], flows: ['combine-buying'], terms: ['Pending documents'] },
+  'finance:supplier-payments': { steps: [
+    { title: 'Pay several bills with one cheque or transfer', clicks: [
+      { do: 'Click Pay supplier and choose the supplier.', see: 'Their open bills are listed, oldest due first, and Amount fills in with the total open.' },
+      { do: 'Choose Pay from (bank or cash account) and the Payment date. Lower the Amount to pay part: the oldest bills are paid first.' },
+      { do: 'Type the cheque number or transfer reference.' },
+      { do: 'If the payment takes the account below zero, the balance before and after is shown: tick Pay it anyway, or pay from another account.' },
+      { do: 'Click Record payment, then open it from the list.', see: 'Allocated to lists each bill and the amount set against it.' },
+    ] },
+  ], mistakes: ['Expecting to choose the bills: the payment always settles the oldest first. To pay one particular bill, open that bill and pay from there.'], flows: ['combine-buying'] },
+  'finance:receipts': { steps: [
+    { title: 'Check how one receipt was spread', clicks: [
+      { do: 'Open the receipt from the list.', see: 'Allocated to lists each invoice and amount; Allocated and Unallocated show at the bottom. Click an invoice number to open it.' },
+    ] },
+  ], flows: ['combine-selling'] },
+  'crm:customers': { steps: [
+    { title: 'Start a document from the customer, and combine what is pending', clicks: [
+      { do: 'Click the customer, then Profile.', see: 'The box "Start a document for …" has a button per document your role may make: Enquiry, Quotation, Sales order, Delivery note, Invoice, Receipt, Sales return.' },
+      { do: 'When something can be combined, an extra button shows with the number pending in brackets: One order from quotations, Deliver pending orders together or Invoice pending orders together.', see: 'It opens the new document with the combine panel over it.' },
+      { do: 'Open documents lists what is waiting, with the next step beside each (Make sales order, Create delivery note, Receive payment).' },
+    ] },
+  ], flows: ['combine-selling'] },
+  'crm:suppliers': { steps: [
+    { title: 'Start a document from the supplier, and combine what is pending', clicks: [
+      { do: 'Click the supplier, then Profile.', see: 'The box "Start a document for …" has Purchase order, Goods receipt, Bill and Payment, as your role allows.' },
+      { do: 'When something can be combined, an extra button shows: Receive pending orders together or Bill received orders together, with the number pending.' },
+    ] },
+  ], flows: ['combine-buying'] },
+}
+for (const [k, add] of Object.entries(COMBINE_HELP)) {
+  const h = SCREEN_HELP[k]
+  if (!h) continue
+  h.steps = [...h.steps, ...add.steps]
+  if (add.mistakes) h.mistakes = [...(h.mistakes ?? []), ...add.mistakes]
+  if (add.flows) h.flows = [...new Set([...(h.flows ?? []), ...add.flows])]
+  if (add.terms) h.terms = [...new Set([...(h.terms ?? []), ...add.terms])]
+}

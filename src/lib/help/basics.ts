@@ -121,6 +121,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Credit note', meaning: 'A document that reduces what a customer owes, for example after a return.' },
   { term: 'Debit note', meaning: 'A document that reduces what you owe a supplier, for example after returning goods to them.' },
   { term: 'Credit limit', meaning: 'The most a customer may owe you. An order above it is held until Finance releases it.' },
+  { term: 'Pending documents', meaning: 'Documents of one customer or supplier still waiting for their next step, such as orders not yet delivered or invoiced, or goods received and not billed. When two or more are waiting, a new document offers to take them all at once.' },
   { term: 'Credit hold', meaning: 'A sales order stopped because it would take the customer over their credit limit.' },
   { term: 'Price list', meaning: 'A set of prices for a group of customers, such as wholesale or contractor.' },
   { term: 'POS', meaning: 'Point of sale: the shop till where walk-in customers pay.' },
