@@ -51,7 +51,8 @@ test('MC-05/MC-06 Finance receives EUR over two invoices in one receipt at 4.10 
   await openRow(page, inv1.docNo)
   await expect(page.getByTestId('fx-box')).toContainText('EUR 1,000.00')
   await expect(page.getByTestId('fx-open')).toHaveText('EUR 1,000.00')
-  await expect(page.getByTestId('fx-direction')).toContainText('1 EUR = 4 AED')
+  // the direction line names EUR against AED; the rate is the latest EUR rate, which earlier specs may have moved (4.0125)
+  await expect(page.getByTestId('fx-direction')).toContainText(/1 EUR = 4(\.\d+)? AED/)
   await page.getByTestId('fx-rate').fill('4.10')
   // the other open EUR invoice of this customer is offered on the same screen
   await expect(page.getByTestId('fx-more')).toBeVisible()

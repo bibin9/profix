@@ -280,6 +280,8 @@ test('BR-57 (owner): a converted lead goes on to its first quotation, and the bu
   const lead = await post(page, '/leads', { name: `Huda Saleh ${REF}`, company: `CW Lighting Studio ${REF} LLC`, phone: '+971 50 555 0142', source: 'Website', city: 'Dubai' })
   await post(page, `/leads/${lead.id}/convert`, {})
   await page.goto('/#/crm/leads')
+  // the list opens on Open leads once there are open ones (earlier specs add some); a converted lead is under All
+  await page.getByRole('tab', { name: 'All', exact: true }).click()
   await page.getByText(`Huda Saleh ${REF}`).first().click()
   const go = page.getByTestId('lead-quote')
   await expect(go).toBeVisible()
@@ -294,6 +296,7 @@ test('BR-57 (owner): a converted lead goes on to its first quotation, and the bu
   await post(page, '/quotations', { customerId: conv.customerId, branchId: 'BR-DXB', date: day(0), lines: [{ sku: SKU, qty: '1' }] })
   await page.goto('/#/crm/leads')
   await page.reload()
+  await page.getByRole('tab', { name: 'All', exact: true }).click()
   await page.getByText(`Huda Saleh ${REF}`).first().click()
   await expect(drawer(page)).toContainText(`Huda Saleh ${REF}`)
   await expect(page.getByTestId('lead-quote')).toHaveCount(0)
