@@ -1365,8 +1365,9 @@ export const supplierPaymentOnServer = (p: { supplierId: string; date: string; b
 
 /* ---------------- value lists, your own lists, bank accounts, cost centres ---------------- */
 /** Add a value to a list from its master screen or a dropdown's "+ New" popup; the code comes back to select it. */
-export const listValueOnServer = (list: string, v: { name: string; code?: string; parent?: string | null }) =>
-  api<ListValue>('POST', `/lists/${encodeURIComponent(list)}`, { name: v.name.trim(), ...(v.code ? { code: v.code.trim().toUpperCase() } : {}), ...(v.parent ? { parent: v.parent } : {}) })
+export const listValueOnServer = (list: string, v: { name: string; code?: string; parent?: string | null; symbol?: string; decimals?: number }) =>
+  api<ListValue>('POST', `/lists/${encodeURIComponent(list)}`, { name: v.name.trim(), ...(v.code ? { code: v.code.trim().toUpperCase() } : {}), ...(v.parent ? { parent: v.parent } : {}),
+    ...(v.symbol?.trim() ? { symbol: v.symbol.trim() } : {}), ...(v.decimals !== undefined ? { decimals: v.decimals } : {}) })
 /** Rename, move under another parent, or switch a value off or on. */
 export const listValueUpdateOnServer = (list: string, v: ListValue, ch: { name?: string; parent?: string | null; active?: boolean }) =>
   api<ListValue>('PUT', `/lists/${encodeURIComponent(list)}/${encodeURIComponent(v.code)}`, { name: (ch.name ?? v.name).trim(), parent: ch.parent !== undefined ? ch.parent : v.parent, sort: v.sort, active: ch.active ?? v.active, version: v.version })

@@ -143,3 +143,18 @@ test('customers and suppliers carry a full address and any number of delivery ad
   assert.equal(inv.statusCode, 200, inv.body)
   assert.equal(inv.json().customerAddress.area, 'Business Bay'); assert.equal(inv.json().customerAddress.poBox, '123456')
 })
+
+test('a currency added from a "+ New" popup keeps the symbol and decimal places given, else the ISO standard (round 5, 14 Dec)', async () => {
+  const cur = async (code: string) => ((await get('/api/currencies', FIN)).json().currencies as { code: string; symbol: string; decimals: number }[]).find(c => c.code === code)!
+  // a code the server has no standard for (JOD) keeps the 3 decimal places the popup sends, not a silent 2
+  assert.equal((await send('POST', '/api/lists/currency', { code: 'JOD', name: 'Jordanian Dinar', decimals: 3 }, FIN)).statusCode, 200)
+  assert.equal((await cur('JOD')).decimals, 3)
+  // with none given, the ISO standard as before
+  assert.equal((await send('POST', '/api/lists/currency', { code: 'TRY', name: 'Turkish Lira' }, FIN)).statusCode, 200)
+  assert.equal((await cur('TRY')).decimals, 2); assert.equal((await cur('TRY')).symbol, '₺')
+  // one call carries the master's fields: no second request that another permission could refuse
+  const r = await send('POST', '/api/lists/currency', { code: 'XAU', name: 'Gold ounce', symbol: 'oz', decimals: 3 }, FIN)
+  assert.equal(r.statusCode, 200, r.body)
+  const x = await cur('XAU'); assert.equal(x.symbol, 'oz'); assert.equal(x.decimals, 3)
+  assert.equal((await send('POST', '/api/lists/currency', { code: 'XAG', name: 'Silver ounce', decimals: 7 }, FIN)).statusCode, 400)
+})

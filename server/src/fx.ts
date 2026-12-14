@@ -102,9 +102,9 @@ export const CURRENCY_FORMAT: Record<string, { symbol: string; decimals: number 
   AUD: { symbol: 'A$', decimals: 2 }, CAD: { symbol: 'C$', decimals: 2 }, SGD: { symbol: 'S$', decimals: 2 }, ZAR: { symbol: 'R', decimals: 2 },
 }
 /** Keep a currency's symbol and decimals in the master (on seeding, or a currency added from a dropdown). */
-export async function ensureCurrencyDetail(tx: Tx, companyId: string, code: string) {
+export async function ensureCurrencyDetail(tx: Tx, companyId: string, code: string, given: { symbol?: string; decimals?: number } = {}) {
   const f = CURRENCY_FORMAT[code] ?? { symbol: '', decimals: 2 }
-  await tx.query('INSERT INTO currency_detail (company_id, code, symbol, decimals) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [companyId, code, f.symbol, f.decimals])
+  await tx.query('INSERT INTO currency_detail (company_id, code, symbol, decimals) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [companyId, code, given.symbol || f.symbol, given.decimals ?? f.decimals])
 }
 /** How many decimals a currency's amounts carry (2 when not set). */
 export async function currencyDecimals(tx: Tx, companyId: string, code: string): Promise<number> {

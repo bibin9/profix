@@ -4,6 +4,7 @@ import { listValueOnServer } from '../lib/server'
 import type { Data, ListValue } from '../lib/types'
 import { Btn, Field, Modal } from './ui'
 import { listCreated, newOptionText } from '../lib/masterSave'
+import { currencyDp } from '../lib/currency'
 
 const NEW = '__new__'
 export const listDef = (d: Data, list: string) => d.lists?.defs.find(x => x.list === list)
@@ -26,10 +27,12 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
   const { idx, serverAct } = useApp()
   const d = idx.data
   const def = listDef(d, list)
-  const [adding, setAddingState] = useState<{ name: string; code: string } | null>(null)
+  // a currency also takes the currency master's symbol and decimal places (decimals follow the ISO code until changed)
+  type Adding = { name: string; code: string; symbol?: string; decimals?: string; dpSet?: boolean }
+  const [adding, setAddingState] = useState<Adding | null>(null)
   // closing the small popup puts the cursor back on this list (8 Dec)
   const selRef = useRef<HTMLSelectElement>(null)
-  const setAdding = (v: { name: string; code: string } | null) => { setAddingState(v); if (!v) setTimeout(() => selRef.current?.focus(), 0) }
+  const setAdding = (v: Adding | null) => { setAddingState(v); if (!v) setTimeout(() => selRef.current?.focus(), 0) }
   const own = listValues(d, list, parent, value)
   const opts = extra ? [...own, ...extra.filter(([c]) => !own.some(v => v.code === c)).map(([code, name]) => ({ code, name, active: true }))] : own
   const label = (def?.label ?? list).toLowerCase()
@@ -37,7 +40,8 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
   const parentDef = def?.parent ? listDef(d, def.parent) : undefined
   const save = () => {
     if (!adding) return
-    void serverAct(() => listValueOnServer(list, { name: adding.name, code: def?.enterCode ? adding.code : undefined, parent: def?.parent ? parent : undefined }), (r: ListValue) => listCreated(label, r.name))
+    void serverAct(() => listValueOnServer(list, { name: adding.name, code: def?.enterCode ? adding.code : undefined, parent: def?.parent ? parent : undefined,
+      ...(list === 'currency' ? { symbol: adding.symbol, decimals: Number(adding.decimals ?? currencyDp(adding.code.trim().toUpperCase())) } : {}) }), (r: ListValue) => listCreated(label, r.name))
       .then(r => { if (r) { setAdding(null); onChange(r.code) } })
   }
   return (
@@ -59,9 +63,14 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
       </>}>
         <div className="form-grid flat" data-testid={testid ? `${testid}-new` : 'lv-new'}>
           {def?.enterCode && <Field label="Code" required hint={list === 'country' ? 'Two letters, e.g. OM' : list === 'currency' ? 'Three letters, e.g. EUR' : 'Short code, e.g. PRJ1'}>
-            <input autoFocus value={adding.code} onChange={e => setAdding({ ...adding, code: e.target.value.toUpperCase() })} data-testid={testid ? `${testid}-new-code` : 'lv-new-code'} /></Field>}
+            <input autoFocus value={adding.code} onChange={e => { const code = e.target.value.toUpperCase(); setAdding({ ...adding, code, ...(list === 'currency' && !adding.dpSet ? { decimals: String(currencyDp(code)) } : {}) }) }} data-testid={testid ? `${testid}-new-code` : 'lv-new-code'} /></Field>}
           <Field label="Name" required><input autoFocus={!def?.enterCode} value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }} data-testid={testid ? `${testid}-new-name` : 'lv-new-name'} /></Field>
+          {list === 'currency' && <>
+            <Field label="Symbol"><input value={adding.symbol ?? ''} maxLength={8} onChange={e => setAdding({ ...adding, symbol: e.target.value })} data-testid={testid ? `${testid}-new-symbol` : 'lv-new-symbol'} /></Field>
+            <Field label="Decimal places" required hint="2 for most currencies, 3 for KWD, BHD and OMR, 0 for JPY"><select value={adding.decimals ?? '2'}
+              onChange={e => setAdding({ ...adding, decimals: e.target.value, dpSet: true })} data-testid={testid ? `${testid}-new-decimals` : 'lv-new-decimals'}>{[0, 1, 2, 3].map(x => <option key={x} value={x}>{x}</option>)}</select></Field>
+          </>}
           {parentDef && <p className="small muted">{parent ? `Under ${listName(d, parentDef.list, parent)}.` : `Choose the ${parentDef.label.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')} first.`}</p>}
         </div>
       </Modal>}
