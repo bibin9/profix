@@ -1,4 +1,4 @@
-import { isRtl, t as tr } from '../lib/i18n'
+import { isRtl, t as tr, tCount } from '../lib/i18n'
 // Module home pages, after ERPNext's "workspaces": shortcuts with live counts, number cards,
 // one trend chart, and link cards for every screen, report and create action of the module.
 import { backOrderRows } from '../lib/backorders'
@@ -104,7 +104,7 @@ function build(m: ModuleId, idx: Index): WS {
         blurb: 'Items, stock by location and transfers between warehouses.',
         cards: [
           { label: 'Stock value', value: fmtAEDShort(value), sub: `${d.items.length} items in ${d.warehouses.length} warehouses`, go: ['reports', 'stock-valuation'] },
-          { label: 'Below reorder level', value: n(new Set(low.map(r => r.sku)).size), sub: plural(low.length, 'location'), tone: low.length ? 'warn' : 'good', go: ['reports', 'low-stock'] },
+          { label: 'Below reorder level', value: n(new Set(low.map(r => r.sku)).size), sub: tCount(low.length, 'location', 'locations'), tone: low.length ? 'warn' : 'good', go: ['reports', 'low-stock'] },
           { label: 'In transit', value: n(transit.length), sub: 'Transfers dispatched, not yet received', go: ['reports', 'in-transit'] },
           { label: 'Draft transfers', value: n(d.transfers.filter(x => x.status === 'Draft').length), sub: 'Waiting to be dispatched', go: ['inventory', 'transfers'] },
         ],

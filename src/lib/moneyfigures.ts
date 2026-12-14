@@ -14,6 +14,16 @@ export function transferValue(t: Pick<Transfer, 'id' | 'dispatch' | 'value'>, mo
   return { sent: sum('TRANSFER_OUT'), received: sum('TRANSFER_IN') }
 }
 
+/** Round 10: what a dispatched transfer still has in transit, at the cost it left the sender with (as Stock in transit, 1350,
+ *  carries it), not at today's average cost (UAT retest: the list said 34.48 while the ledger held 34.25). Nothing left to
+ *  receive is 0; with no posted value yet it falls back to `atToday`. */
+export function transitLeft(t: Pick<Transfer, 'id' | 'dispatch' | 'value' | 'lines'>, movements: Pick<Movement, 'docId' | 'kind' | 'qty' | 'unitCost'>[], atToday: () => number): number {
+  if (!t.dispatch) return 0
+  if (t.lines.reduce((s, l) => s + Math.max(0, l.qty - l.received), 0) <= 0) return 0
+  const v = transferValue(t, movements)
+  return v && v.sent > 0 ? round2(v.sent - v.received) : atToday()
+}
+
 /** The one name every screen gives the shared gross profit (Home, Executive MIS, Profitability & Margins). */
 export const GP_LABEL = 'Gross profit on costed sales'
 

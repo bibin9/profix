@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { displayCase } from '../lib/itemChecks'
-import { t as tAria } from '../lib/i18n'
+import { t as tAria, tf } from '../lib/i18n'
+import { ACC, balances, journalFor } from '../lib/accounting'
 import { compound } from '../lib/units'
 import type { ReactNode } from 'react'
 import type { Filters, Item } from '../lib/types'
@@ -64,9 +65,24 @@ const valuation: ReportDef = {
         { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => `${fmtQty(r.qty)} ${r.uom}` }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
         { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'value', label: 'Value', type: 'aed', total: true }],
       empty: 'No stock on hand for this selection on the as-of date.',
+      // round 10: with nothing filtered, the total should equal Inventory (1300) on the same date; each row rounds its own
+      // value, so the two can differ by a few fils. Say so and show the difference, instead of leaving two numbers that disagree.
+      extra: inventoryRounding(idx, f, rows),
     }
   },
   rowOpen: r => ({ kind: 'item', sku: r.sku }),
+}
+const unfiltered = (f: Filters) => ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'].every(k => { const v = (f as unknown as Record<string, unknown>)[k]; return !v || v === 'all' })
+export function inventoryRoundingDiff(idx: Index, f: Filters, rows: Row[]): number | null {
+  if (!unfiltered(f)) return null
+  const gl = balances(idx, journalFor(idx), null, f.asOf).get(ACC.inventory)?.net ?? 0
+  return round2(gl - rows.reduce((s, r) => s + (r.value as number), 0))
+}
+function inventoryRounding(idx: Index, f: Filters, rows: Row[]): ReactNode {
+  const d = inventoryRoundingDiff(idx, f, rows)
+  return d !== null && Math.abs(d) >= 0.005 && Math.abs(d) < 1
+    ? <p className="muted small" data-testid="stock-rounding">{tf('Rounding difference to Inventory (1300): {amount}', { amount: fmtAED(d) })}</p>
+    : undefined
 }
 
 /* ---------- Stock Movement Ledger ---------- */

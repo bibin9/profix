@@ -280,6 +280,8 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
   const [lines, setLines] = useState<EditLine[]>(preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
   // round 3: dispatch takes the stock out of From at once and never below zero, so it waits until every line fits; a draft can still be saved
   const short = transferShortLines(lines, fromWh, { isStock: sku => transferable(idx.items.get(sku)), avail: sku => st.avail(sku, fromWh) })
+  // round 10 (UAT retest): a transfer with no lines has nothing to send, so Save and dispatch waits for a line
+  const noLines = !lines.some(l => l.sku && Number(l.qty) > 0)
   const shortWhy = short.length ? tf('Not enough stock in {wh}: {lines}. Lower the quantity or choose another source warehouse to dispatch; you can still save a draft.', { wh: idx.whs.get(fromWh)?.name ?? fromWh, lines: short.map(l => tf('{sku} needs {qty}, {avail} available', { sku: l.sku, qty: fmtQty(l.qty), avail: fmtQty(l.avail) })).join('; ') }) : ''
   const save = (dispatch: boolean) => {
     if (server) {
@@ -295,7 +297,7 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
   const it = preset?.sku ? idx.items.get(preset.sku) : undefined
   return (
     <Drawer wide title="New stock transfer" subtitle={<ScopeLine />}
-      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={short.length > 0} title={shortWhy || undefined} onClick={() => save(true)} data-testid="transfer-save-dispatch">Save and dispatch</Btn><Btn perm={['inventory', 'create']} onClick={() => save(false)} data-testid="transfer-save-draft">Save draft</Btn></Actions>}>
+      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={short.length > 0 || noLines} title={shortWhy || (noLines ? tx('Add at least one item with a quantity to dispatch.') : undefined)} onClick={() => save(true)} data-testid="transfer-save-dispatch">Save and dispatch</Btn><Btn perm={['inventory', 'create']} onClick={() => save(false)} data-testid="transfer-save-draft">Save draft</Btn></Actions>}>
       {preset?.reason && it && preset.toWh && (
         <div className="callout" data-testid="transfer-context">
           <b>{it.sku} {it.name}</b> · {idx.whs.get(preset.toWh)?.name} has {st.avail(it.sku, preset.toWh)} available against a reorder level of {it.reorderLevel}. {preset.reason}.

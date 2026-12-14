@@ -21,6 +21,8 @@ import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { Pager } from '../components/Pager'
 import { LAZY_FROM } from '../lib/lazyList'
 import { updateItem } from '../lib/engine'
+import { transitLeft } from '../lib/moneyfigures'
+import { soPanelStatus } from '../lib/chain'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare } from '../lib/engine'
@@ -265,7 +267,7 @@ function Transfers() {
     qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],
-    transitValue: t.dispatch ? round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0)) : 0,
+    transitValue: transitLeft(t, idx.data.movements, () => round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0))),
   }))
   return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)), del: 'transfer', delModule: 'inventory' }}
@@ -320,7 +322,7 @@ function GoodsReceipts() {
       lines: g.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), _lines: named(g.lines), value: g.lines.reduce((s, l) => s + l.value, 0) })))
     .sort((a, b) => b.date.localeCompare(a.date))
   return <ListPage title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._po ? { kind: 'po', id: r._po } : { kind: 'grn', id: r._id })}
-    bulk={{ noun: ['receipt', 'receipts'], all: new Set(rows.map(x => x._id)) }}
+    bulk={{ noun: ['goods receipt', 'goods receipts'], all: new Set(rows.map(x => x._id)) }}
     // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
     cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
@@ -456,8 +458,11 @@ function SalesOrders() {
   for (const s of idx.data.salesOrders) if (scope.has(s.wh) && (s.status === 'Confirmed' || s.status === 'Partly delivered')) openBy.set(s.customerId, (openBy.get(s.customerId) ?? 0) + 1)
   const twoOpen = [...openBy.values()].some(n => n >= 2)
   const [tab, setTab] = useState('All')
-  const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || s.status === tab)).map(s => ({
-    _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: s.status, delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
+  // round 10 (UAT retest): the list says what went out, as the order's panel does (soPanelStatus): an order with part of its
+  // goods delivered on a delivery note alone read Confirmed here while its panel said Partly delivered
+  const shownStatus = (s: typeof idx.data.salesOrders[number]) => soPanelStatus(s.status, server ? s.serverFlow : undefined).status
+  const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || shownStatus(s) === tab)).map(s => ({
+    _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: shownStatus(s), delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
     shipped: soShippedShare(s),
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}

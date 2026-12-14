@@ -11,6 +11,8 @@ import { fmtAED } from './util'
 export const HISTORY_KEY: Record<string, string> = {
   poNo: 'PO number', soNo: 'Sales order number', invoiceNo: 'Invoice number', sku: 'Item', wh: 'Warehouse',
   toWh: 'To warehouse', fromWh: 'From warehouse', returnWh: 'Return warehouse', status: 'Status',
+  // round 10 (UAT retest): the purchase order's history read "Supplier invoice no" in English on Arabic screens
+  supplierInvoiceNo: 'Supplier invoice no.', supplierRef: 'Supplier invoice no.',
 }
 export function historyKey(k: string): string {
   return HISTORY_KEY[k] ?? k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, c => c.toUpperCase())

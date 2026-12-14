@@ -9,7 +9,7 @@ import {
   PackageSearch, ReceiptText, Table2, Truck, Wallet,
 } from 'lucide-react'
 import { useApp, defaultFilters, type Route } from '../../lib/store'
-import { t as tr, isRtl, getLang } from '../../lib/i18n'
+import { t as tr, isRtl, getLang, listComma } from '../../lib/i18n'
 import { useChartMotion } from '../../lib/motion'
 import { useSteadyChart } from '../../lib/chartData'
 import { currencyCode, cx, daysBetween, fmtAED, fmtAEDShort, fmtQty } from '../../lib/util'
@@ -182,7 +182,7 @@ function TrendW(p: WP) {
   const anim = useChartMotion(data)
   const thin = any && !table && tooThinForTrend(data, ['net'])
   return (
-    <Frame compact={thin} cfg={p.cfg} title="Sales and gross profit trend" meta={`${tr('Net sales and gross profit by month')}, ${cc} ${tr('excl. VAT')} · ${tr('shaded: the selected period')}`} basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-trend"
+    <Frame compact={thin} cfg={p.cfg} title="Sales and gross profit trend" meta={`${tr('Net sales and gross profit by month')}${listComma()}${cc} ${tr('excl. VAT')} · ${tr('shaded: the selected period')}`} basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-trend"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-trend" /><OpenLink label="Open Profitability by period" go={go} testid="hw-trend" /></>}
       foot={<span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross profit')} <span className="muted">{tr('Gross profit counts only lines with a posted cost.')}</span></span>}>
       {!any ? <Empty>{tr('No sales in the last twelve months for this scope.')}</Empty> : !table && tooThinForTrend(data, ['net'])
@@ -241,7 +241,7 @@ function SalesBreakW(p: WP) {
   const go = () => openMisView(b.mis, { p: misPeriod(p.range, p.sel), where: misWhere(p.sel?.dim === b.dim ? null : p.sel) })
   const single = b.dim === 'branch' && r.rows.length === 1 && p.scope.branch !== 'all'
   // branch figures are by selling branch; VAT 201 box 1 adds up every branch in an emirate, so say which this is (UAT 11 Dec)
-  const meta = `${mLabel}, ${currencyCode()} ${tr('excl. VAT')} · ${tr(p.range.label)}${b.dim === 'branch' ? ` · ${tr('by selling branch, less credit notes')}` : ''}`
+  const meta = `${mLabel}${listComma()}${currencyCode()} ${tr('excl. VAT')} · ${tr(p.range.label)}${b.dim === 'branch' ? ` · ${tr('by selling branch, less credit notes')}` : ''}`
   const tipFor = (s: Slice) => <TipBox title={s.name} rows={[
     { label: mLabel, value: money(s.value), tone: color }, ...(s.share != null ? [{ label: tr('Share of total'), value: pct(s.share) }] : []),
     ...(measure === 'net' && s.margin != null ? [{ label: tr('Gross margin'), value: pct(s.margin) }] : []),
@@ -346,7 +346,7 @@ function AgeW(p: WP) {
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useChartMotion(r.rows)
   return (
-    <Frame cfg={p.cfg} title="Receivables ageing" meta={`${tr('Unpaid invoices incl. VAT')}, ${currencyCode()} · ${money(r.total)} ${tr('open')}, ${money(r.overdue)} ${tr('overdue')}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-ar-age"
+    <Frame cfg={p.cfg} title="Receivables ageing" meta={`${tr('Unpaid invoices incl. VAT')}${listComma()}${currencyCode()} · ${money(r.total)} ${tr('open')}${listComma()}${money(r.overdue)} ${tr('overdue')}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-ar-age"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-ar-age" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ar-age" /></>}>
       {r.total <= 0.004 ? <Empty kind="zero">{tr('Nothing is owed by customers today. Every invoice in this scope is paid.')}</Empty> : table
         ? <DataTable testid="hw-ar-age-tbl" caption={tr('Receivables ageing')} cols={[tr('Days past due'), tr('Balance'), tr('Share'), tr('Invoices')]} rows={r.rows.map(d => ({ key: d.name, cells: [tr(d.name), money(d.value), pct(d.share), String(d.count)] }))} />
@@ -388,7 +388,7 @@ function InventoryW(p: WP) {
   const tip = ({ active, payload }: TipProps) => { const s = active ? payload?.[0]?.payload as Slice | undefined : undefined
     return s ? <TipBox title={s.name} rows={[{ label: tr('Value at average cost'), value: money(s.value), tone: color }, { label: tr('Share of stock value'), value: pct(s.share) }]} hint={by === 'category' ? tr('Click to filter the other widgets') : undefined} /> : null }
   return (
-    <Frame cfg={p.cfg} title={title} meta={`${tr('Quantity on hand × average cost')}, ${currencyCode()} · ${money(r.total)}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid} few={!table && !donut && fewBars(r.rows.length)}
+    <Frame cfg={p.cfg} title={title} meta={`${tr('Quantity on hand × average cost')}${listComma()}${currencyCode()} · ${money(r.total)}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid} few={!table && !donut && fewBars(r.rows.length)}
       tools={<><ViewToggle table={table} set={setTable} testid={testid} /><OpenLink label="Open Stock on Hand & Valuation" go={go} testid={testid} /></>}>
       {!r.whs ? <Empty>{tr('No warehouse in this scope.')}</Empty> : !r.rows.length ? <Empty kind="zero">{tr('No stock on hand in this scope today.')}</Empty> : table
         ? <DataTable testid={`${testid}-tbl`} caption={tr(title)} cols={[tr(by === 'category' ? 'Category' : 'Warehouse'), tr('Value'), tr('Share')]} rows={r.rows.map(s => ({ key: s.key, cells: [s.name, money(s.value), pct(s.share)], on: by === 'category' ? () => pick(s) : undefined, sel: isSel(p, 'category', s.key) }))} />
@@ -413,7 +413,7 @@ function FlowW(p: WP) {
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useChartMotion(r.data)
   return (
-    <Frame cfg={p.cfg} title="Stock received and issued" meta={`${tr('Value at cost by month')}, ${currencyCode()} · ${tr('last 6 months')}`} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-stock-flow"
+    <Frame cfg={p.cfg} title="Stock received and issued" meta={`${tr('Value at cost by month')}${listComma()}${currencyCode()} · ${tr('last 6 months')}`} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-stock-flow"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-stock-flow" /><OpenLink label="Open the Stock Movement Ledger" go={go} testid="hw-stock-flow" /></>}
       foot={<span className="hw-legend">{series.map(s => <span key={s.k}><i style={{ background: s.c }} aria-hidden />{tr(s.label)}</span>)}</span>}>
       {!any ? <Empty>{tr('No stock received or issued in the last six months for this scope.')}</Empty> : table
@@ -516,7 +516,7 @@ function AttentionW(p: WP) {
         {items.map(a => <li key={a.id} className={`att att-${a.tone}`} data-testid={`hw-att-${a.id}`}>
           <span className="att-icon" aria-hidden>{a.icon}</span>
           <div className="att-text"><b>{a.title}</b><span>{a.detail}</span>
-            {a.open?.length ? <span className="att-links">{a.open.map(o => <button key={o.label} type="button" className="att-link" onClick={o.run}>{o.label}</button>)}</span> : null}</div>
+            {a.open?.length ? <span className="att-links">{a.open.map(o => <button key={o.label} type="button" className="att-link" title={o.label} onClick={o.run}>{o.label}</button>)}</span> : null}</div>
           {a.act && <button type="button" className="att-act" onClick={a.act.run}>{tr(a.act.label)} <ExternalLink size={13} aria-hidden /></button>}
         </li>)}
       </ul>}
@@ -576,7 +576,7 @@ function MarginW(p: WP) {
   const anim = useChartMotion(data)
   return (
     <Frame cfg={p.cfg} title="Sales and gross margin, last 6 months" basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-margin6"
-      meta={`${span} · ${tr('Net sales')}, ${cc} ${tr('excl. VAT')} · ${tr('this month so far')}`}
+      meta={`${span} · ${tr('Net sales')}${listComma()}${cc} ${tr('excl. VAT')} · ${tr('this month so far')}`}
       tools={<><ViewToggle table={table} set={setTable} testid="hw-margin6" /><OpenLink label="Open Profitability by period" go={go} testid="hw-margin6" /></>}
       foot={<span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross margin %')} <span className="muted">{tr('Margin counts only lines with a posted cost.')}</span></span>}>
       {!any ? <Empty>{tr('No sales in the last six months for this scope.')}</Empty> : table
@@ -627,7 +627,7 @@ function AgeBothW(p: WP) {
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
   return (
     <Frame cfg={p.cfg} title="Receivables and payables by age" basis="balance" applied={applied} sel={p.sel} edit={p.edit} testid="hw-ageing-both"
-      meta={`${tr('days past the due date')}, ${currencyCode()} ${tr('incl. VAT')}`}
+      meta={`${tr('days past the due date')}${listComma()}${currencyCode()} ${tr('incl. VAT')}`}
       tools={<><ViewToggle table={table} set={setTable} testid="hw-ageing-both" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ageing-both" /></>}
       foot={!empty && <span className="hw-legend fc-vars fc-legend"><AgeingLegend /></span>}>
       {empty ? <Empty>{tr('Nothing is owed either way: every invoice and bill is settled.')}</Empty> : <>

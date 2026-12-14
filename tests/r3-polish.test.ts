@@ -34,7 +34,7 @@ test('2: a transfer with one unit left says "1 unit on the way"; more say "units
   const many = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 5, received: 2, qty })
   assert.equal(many[1].sub, '3 units on the way')
   assert.ok(MORE_AR['{n} unit on the way'])
-  assert.equal(strip(inAr(() => tf('{n} unit on the way', { n: 1 }))), '1 وحدة في الطريق')
+  assert.equal(strip(inAr(() => tf('{n} unit on the way', { n: 1 }))), 'وحدة واحدة في الطريق', 'round 10: one unit takes the Arabic singular')
   // the delete reason from the server, for one unit still on the move, has its Arabic too
   assert.ok(MORE_AR['{got} of {sent} units were received; {left} unit is still on the move. Receive the rest, or send it back with a new transfer.'])
 })

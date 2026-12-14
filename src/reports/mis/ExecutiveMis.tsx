@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowRight, Banknote, Boxes, HandCoins, Printer, Receipt, ShoppingCart, TrendingUp, Wallet } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { ss } from '../../lib/tenants'
-import { t } from '../../lib/i18n'
+import { t, tf } from '../../lib/i18n'
 import { SERVER } from '../../lib/server'
 import { DataTable, type Col, type Row } from '../../components/DataTable'
 import { EmptyState, ScopeBadge } from '../../components/ui'
@@ -138,7 +138,9 @@ export function ExecutiveMis() {
     if (amount <= 0) return null
     const ids = new Set(sm.map(x => x.id))
     const achieved = round2(lines.filter(l => ids.has(l.salesmanId)).reduce((s, l) => s + l.net, 0))
-    return { amount, achieved }
+    // round 10: sales with no salesperson are not counted against a target; say how much, so achieved plus this matches net sales
+    const untagged = round2(lines.filter(l => !ids.has(l.salesmanId)).reduce((s, l) => s + l.net, 0))
+    return { amount, achieved, untagged }
   }, [idx, p.from, p.to, lines])
 
   const gm = marginOf({ gp: pl.gross, costedNet: pl.revenue })
@@ -245,7 +247,7 @@ export function ExecutiveMis() {
         <Metric label="Operating expenses" value={P(pl.op)} prev={Q(prev?.op)} fav="down" tone="amber" missing="No postings in the period." testid="exec-opex" />
         <Metric label="Operating profit" value={P(opProfit)} prev={Q(prevOp)} tone="navy" missing="No postings in the period." testid="exec-op" />
         <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <span data-testid="exec-net-margin">{t('Net margin')} {marginText(pl.net / pl.revenue)}</span> : undefined} testid="exec-net" />
-        {target && <Metric label="Sales target achieved" kind="pct" value={target.achieved / target.amount} tone="blue" tip="Net sales of salespeople with a target ÷ their targets for these months." note={<>{money(target.achieved)} {t('of')} {money(target.amount)}</>} onClick={() => openMisView('targets', { p: { ...p } })} testid="exec-target" />}
+        {target && <Metric label="Sales target achieved" kind="pct" value={target.achieved / target.amount} tone="blue" tip="Net sales of salespeople with a target ÷ their targets for these months." note={<>{money(target.achieved)} {t('of')} {money(target.amount)}{Math.abs(target.untagged) >= 0.005 && <span className="mis-target-untagged" data-testid="exec-target-untagged"> · {tf('{amount} with no salesperson', { amount: money(target.untagged) })}</span>}</>} onClick={() => openMisView('targets', { p: { ...p } })} testid="exec-target" />}
       </div>
       {posted && hasLines && <GpWhyDiffer ledger={pl} costed={lineTotal} testid="exec-gp-why" />}
 

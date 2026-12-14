@@ -1,3 +1,4 @@
+import { tGoods } from '../../lib/goodsWords'
 /* Profitability & Margins: one workspace for every profitability report (families A to I).
    Each view follows the same order: what it is, period and filters, summary figures, chart, observations, detail table
    with totals and drill-down, then definitions. Figures come from posted invoices, credit notes, stock issues and the
@@ -916,7 +917,7 @@ function LandedViewBody({ ctx }: { ctx: Ctx }) {
     const unit = (m as { unitCost?: number }).unitCost || idx.movCost.get(m.id) || 0
     rows.push({ _id: `${(lc as { id: string }).id}-${a.movementId}`, voucher: (lc as { no?: string }).no ?? '', date: (lc as { date?: string }).date ?? m.date, receipt: m.docNo, sku: m.sku, item: idx.items.get(m.sku)?.name ?? m.sku, qty: m.qty, perUnit: a.perUnit, added: round2(a.perUnit * m.qty), share: unit > 0 ? a.perUnit / unit : null })
   }
-  const cols: Col[] = [{ key: 'voucher', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: 'Receipt' }, { key: 'sku', label: 'SKU', noProfile: true }, { key: 'item', label: 'Item' }, { key: 'qty', label: 'Qty received', type: 'qty', total: true },
+  const cols: Col[] = [{ key: 'voucher', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: tGoods('Receipt') }, { key: 'sku', label: 'SKU', noProfile: true }, { key: 'item', label: 'Item' }, { key: 'qty', label: 'Qty received', type: 'qty', total: true },
     { key: 'perUnit', label: 'Added per unit', type: 'aed' }, { key: 'added', label: 'Added in total', type: 'aed', total: true }, { key: 'share', label: 'Share of landed unit cost', type: 'pct', value: r => r.share ?? -999, render: r => pct(r.share) }]
   useExport(ctx, 'Landed cost impact', cols, rows)
   return (

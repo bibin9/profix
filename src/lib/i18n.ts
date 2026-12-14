@@ -11,6 +11,7 @@ import { REPORTS_AR } from './i18n-reports'
 import { R8_AR, R8_COUNT_AR } from './i18n-r8'
 import { OLDER_AR, OLDER_COUNT_AR } from './i18n-older'
 import { R9A_AR, R9A_COUNT_AR, R9A_ROLE_AR } from './i18n-r9a'
+import { R10_AR, R10_COUNT_AR } from './i18n-r10'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -168,6 +169,8 @@ for (const [k, v] of Object.entries(OLDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(OLDER_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(R9A_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R9A_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
+for (const [k, v] of Object.entries(R10_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(R10_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
@@ -175,7 +178,27 @@ export function t(s: string): string {
 /** A sentence with values in it (UAT 11 Dec, Arabic panels): the English template is the key, e.g. '{n} days', and its
  *  Arabic in MORE_AR, e.g. '{n} يوماً'; each {name} is filled in after translating, so the words move and the values stay. */
 export function tf(template: string, vals: Record<string, string | number>): string {
-  return t(template).replace(/\{(\w+)\}/g, (m, k: string) => (k in vals ? iso(vals[k]) : m))
+  const tr = current === 'ar' ? arAgree(t(template), vals) : t(template)
+  return tr.replace(/\{(\w+)\}/g, (m, k: string) => (k in vals ? iso(vals[k]) : m))
+}
+/** Round 10 (UAT retest, Arabic): a count written before وحدة (unit) or موقع (location) in a sentence takes the Arabic number
+ *  forms: one is "وحدة واحدة", two "وحدتان", three to ten "3 وحدات", eleven and up stay "12 وحدة". After من ("of") the two
+ *  is "وحدتين". Only a whole-number value is changed; anything else is left as written. */
+const AR_NOUN: Record<string, { one: string; two: string; twoOf: string; few: string }> = {
+  'وحدة': { one: 'وحدة واحدة', two: 'وحدتان', twoOf: 'وحدتين', few: 'وحدات' },
+  'موقع': { one: 'موقع واحد', two: 'موقعان', twoOf: 'موقعين', few: 'مواقع' },
+}
+export function arAgree(s: string, vals: Record<string, string | number>): string {
+  return s.replace(/(من )?\{(\w+)\} (وحدة|موقع)(?![\u0600-\u06FF])/g, (m, of: string | undefined, k: string, noun: string) => {
+    if (!(k in vals)) return m
+    const n = Number(String(vals[k]).replace(/,/g, ''))
+    if (!Number.isInteger(n) || n < 0) return m
+    const f = AR_NOUN[noun], pre = of ?? ''
+    if (n === 1) return `${pre}${f.one}`
+    if (n === 2) return `${pre}${of ? f.twoOf : f.two}`
+    if (n >= 3 && n <= 10) return `${pre}{${k}} ${f.few}`
+    return m
+  })
 }
 /** Numbers inside Arabic text (UAT 11 Dec: a phone number and "30 days" printed reversed). A value set into a translated
  *  sentence keeps its own direction: wrapped in Unicode isolates, first-strong (FSI) so a number, code or amount runs left
