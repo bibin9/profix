@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Pencil, Ban, Printer } from 'lucide-react'
+import { Pencil, Ban, Printer, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
-  currenciesOnServer, currencyPutOnServer, fxGainLossOnServer, revaluationsOnServer, cancelRevaluationOnServer,
+  currenciesOnServer, currencyPutOnServer, listValueOnServer, fxGainLossOnServer, revaluationsOnServer, cancelRevaluationOnServer,
   type SCurrency, type SFxGainRow, type SRevalRun,
 } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
@@ -18,8 +18,19 @@ const n = (x: string | number | null | undefined) => Number(x ?? 0)
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 /** MC-02: every currency with its ISO code, symbol, decimals, status, latest rate and its direction. */
-export function CurrencyMasterSection() {
+export function CurrencyMasterSection({ onAdded }: { onAdded?: (code: string) => void } = {}) {
   const { idx, can, busy, serverAct } = useApp()
+  // "+ New currency" on the master itself (Masters field audit, 14 Dec): the documents' currency dropdowns had it, the
+  // master did not. Same right as theirs (adding to the Currencies list); the popup has the master's fields.
+  const mayAdd = !!idx.data.lists?.defs.find(x => x.list === 'currency')?.canCreate
+  const [adding, setAdding] = useState<{ code: string; name: string; symbol: string; decimals: string } | null>(null)
+  const addOk = !!adding && /^[A-Z]{3}$/.test(adding.code.trim().toUpperCase()) && adding.name.trim().length >= 2
+  const add = () => { if (!adding || !addOk) return
+    const code = adding.code.trim().toUpperCase()
+    if ((list?.currencies ?? []).some(c => c.code === code)) { setAdding(null); onAdded?.(code); return }
+    void serverAct(async () => { await listValueOnServer('currency', { name: adding.name.trim(), code })
+      await currencyPutOnServer(code, { symbol: adding.symbol.trim(), decimals: Number(adding.decimals) }); return code }, c => `${adding.name.trim()} (${c}) added to currencies. Set its rate below.`)
+      .then(c => { if (c) { setAdding(null); onAdded?.(c) } }) }
   const [list, setList] = useState<{ base: string; currencies: SCurrency[] } | null>(null)
   const [err, setErr] = useState('')
   const [edit, setEdit] = useState<{ code: string; name: string; symbol: string; decimals: string; active: boolean; base: boolean } | null>(null)
@@ -32,7 +43,7 @@ export function CurrencyMasterSection() {
     void serverAct(() => currencyPutOnServer(edit.code, { name: edit.name.trim(), symbol: edit.symbol.trim(), decimals: dp, active: edit.active }), `${edit.code} saved.`)
       .then(x => { if (x) setEdit(null) }) }
   return (
-    <Section title="Currency master">
+    <Section title="Currency master" actions={mayAdd ? <Btn icon={<Plus size={15} />} onClick={() => setAdding({ code: '', name: '', symbol: '', decimals: '2' })} data-testid="cur-new">New currency</Btn> : undefined}>
       {err && <p className="banner warn small">{err}</p>}
       <DataTable tools rows={rows} compact empty={<EmptyState title="No currencies yet" />}
         cols={[{ key: 'code', label: 'ISO code', render: r => <b>{String(r.code)}{r.base ? <> <Badge tone="blue">Base</Badge></> : null}</b> }, { key: 'name', label: 'Name' }, { key: 'symbol', label: 'Symbol' },
@@ -46,6 +57,14 @@ export function CurrencyMasterSection() {
           <Field label="Symbol"><input value={edit.symbol} maxLength={8} onChange={e => setEdit({ ...edit, symbol: e.target.value })} data-testid="cur-symbol" /></Field>
           <Field label="Decimal places" required hint="2 for most currencies, 3 for KWD, BHD and OMR, 0 for JPY"><select value={edit.decimals} onChange={e => setEdit({ ...edit, decimals: e.target.value })} data-testid="cur-decimals">{[0, 1, 2, 3].map(x => <option key={x} value={x}>{x}</option>)}</select></Field>
           <Field label="Active" hint={edit.base ? 'The base currency is always active.' : 'An inactive currency is not offered on new documents.'}><input type="checkbox" checked={edit.active} disabled={edit.base} onChange={e => setEdit({ ...edit, active: e.target.checked })} data-testid="cur-active" /></Field>
+        </div>
+      </Modal>}
+      {adding && <Modal title="New currency" onClose={() => setAdding(null)} actions={<><Btn variant="primary" disabled={busy || !addOk} onClick={add} data-testid="cur-new-save">Add</Btn><Btn onClick={() => setAdding(null)}>Cancel</Btn></>}>
+        <div className="form-grid">
+          <Field label="ISO code" required hint="Three letters, e.g. KWD"><input autoFocus maxLength={3} value={adding.code} onChange={e => setAdding({ ...adding, code: e.target.value.toUpperCase() })} data-testid="cur-new-code" /></Field>
+          <Field label="Name" required><input value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} data-testid="cur-new-name" /></Field>
+          <Field label="Symbol"><input value={adding.symbol} maxLength={8} onChange={e => setAdding({ ...adding, symbol: e.target.value })} data-testid="cur-new-symbol" /></Field>
+          <Field label="Decimal places" required hint="2 for most currencies, 3 for KWD, BHD and OMR, 0 for JPY"><select value={adding.decimals} onChange={e => setAdding({ ...adding, decimals: e.target.value })} data-testid="cur-new-decimals">{[0, 1, 2, 3].map(x => <option key={x} value={x}>{x}</option>)}</select></Field>
         </div>
       </Modal>}
     </Section>

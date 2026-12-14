@@ -19,7 +19,7 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGroupLabel } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
-import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, switchCompanyOnServer } from './server'
+import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -217,6 +217,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const asked = useRef<string | null>(asked0)
   const [data, setData] = useState<Data>(() => (SERVER ? emptyData() : load(LS.data, seedData, v => v.version === DATA_VERSION)))
   const dataRef = useRef(data)
+  // a new browser session (nothing in this tab's session storage yet): sign-in then starts on the user's own branch
+  const [newSession] = useState(() => { try { return !ss.get('qanat.session') } catch { return false } })
+  // the branch last kept on the server for each user, so an unchanged branch is not sent again
+  const savedBranch = useRef<Record<string, string>>({})
   const [prefs, setPrefsState] = useState<Prefs>(() => {
     const saved = load<Prefs>(LS.prefs, defaultPrefs, v => Array.isArray(v.sections))
     const p = { ...defaultPrefs(), ...saved }
@@ -405,6 +409,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const pagesOf = useCallback((m: ModuleId) => allPagesOf(m).filter(p => !(prefs.hiddenPages ?? []).includes(`${m}:${p.id}`)), [allPagesOf, prefs.hiddenPages])
   // on the server everyone starts on Home (8 Dec request); the offline demo keeps Company Insights or the role dashboard
   const defaultPage = useCallback((m: ModuleId) => (m === 'reports' ? (SERVER && pagesOf('reports').some(p => p.id === 'home')) ? 'home' : (role.id === 'owner' && can('finance', 'view') && pagesOf('reports').some(p => p.id === 'insights') ? 'insights' : 'overview') : (pagesOf(m)[0] ?? moduleById(m).pages[0]).id), [role.id, can, pagesOf])
+  // remember the branch per user, not per browser: on the server with the user's account, in the offline demo per user id
+  useEffect(() => {
+    if (!signedIn || !serverReady) return
+    const u = prefs.currentUser, b = prefs.branch
+    if (!SERVER) return // the offline demo keeps it in its preferences at the next sign-in (see signIn)
+    if (savedBranch.current[u] === b) return
+    const t = setTimeout(() => { serverSaveBranch(b).then(() => { savedBranch.current[u] = b }, () => { /* not kept this time; the next change tries again */ }) }, 400)
+    return () => clearTimeout(t)
+  }, [signedIn, serverReady, prefs.currentUser, prefs.branch])
   // keep the active branch inside the signed-in user's scope
   useEffect(() => {
     if (branchesAllowed !== 'all' && !branchesAllowed.includes(prefs.branch)) setPrefsState(p => ({ ...p, branch: branchesAllowed[0] ?? 'all', warehouse: 'all' }))
@@ -412,15 +425,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback((userId: string, o?: { noTour?: boolean }) => {
     const u = data.users.find(x => x.id === userId)
     ss.set('qanat.auth', userId)
-    setPrefsState(p => ({ ...p, currentUser: userId, branch: !u || u.branches === 'all' ? p.defaultBranch : u.branches[0], warehouse: 'all' }))
+    // each user starts in the branch they last worked in (kept per user), else their default as before
+    setPrefsState(p => {
+      const mine = p.branchByUser?.[userId]
+      const ok = !!u && !!mine && (mine === 'all' ? u.branches === 'all' : (u.branches === 'all' || u.branches.includes(mine)) && data.branches.some(b => b.id === mine))
+      // switching straight from another user: they keep their branch for their own next sign-in (sign-out keeps it too)
+      return { ...p, ...(signedIn ? { branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } } : {}), currentUser: userId, branch: ok ? mine! : !u || u.branches === 'all' ? p.defaultBranch : u.branches[0], warehouse: 'all' }
+    })
     setSignedIn(true); setDrawers([])
     const h = HOME_HASH(); clearTrail(h); if (location.hash !== h) location.hash = h
     setRoute(homeRoute({ module: 'reports' }))
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
-  }, [data.users, prefs.tourDone])
-  const signOut = useCallback(() => { setHeldFor(null); if (SERVER) { void serverLogout().catch(() => {}); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  }, [data.users, data.branches, prefs.tourDone, signedIn])
+  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void serverLogout().catch(() => {}); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
   // ---- server mode ----
-  const reload = useCallback(async () => {
+  /** fresh: a sign-in (or a new browser session), which starts on the user's own last branch, kept with their account. */
+  const reload = useCallback(async (fresh = false) => {
     const me = await serverMe()
     // a session whose starting password is not changed yet opens nothing: back to sign-in, which asks for the new one
     if (me.mustChangePassword) throw new Error('Change your starting password first.')
@@ -433,19 +453,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (performance.now() - t0 > 3000) console.info('PROfix: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
     } catch { /* ignore */ }
     dataRef.current = d; setData(d)
-    setPrefsState(p => ({ ...p, currentUser: me.user.id, tourDone: true, demoGuide: false, ...(me.user.branches !== 'all' && !me.user.branches.includes(p.branch) ? { branch: me.user.branches[0] ?? 'all', warehouse: 'all' } : {}) }))
+    const last = me.user.lastBranch && (me.user.lastBranch === 'all' || d.branches.some(b => b.id === me.user.lastBranch)) ? me.user.lastBranch : null
+    if (last) savedBranch.current[me.user.id] = last
+    setPrefsState(p => {
+      // a sign-in, or someone else than the last person in this browser: their own last branch, else their default
+      if (fresh || p.currentUser !== me.user.id) {
+        const branch = last ?? (me.user.branches === 'all' ? p.defaultBranch : me.user.branches[0] ?? 'all')
+        const inScope = me.user.branches === 'all' ? branch === 'all' || d.branches.some(b => b.id === branch) : me.user.branches.includes(branch)
+        return { ...p, currentUser: me.user.id, tourDone: true, demoGuide: false, branch: inScope ? branch : me.user.branches === 'all' ? 'all' : me.user.branches[0] ?? 'all', warehouse: branch === p.branch && p.currentUser === me.user.id ? p.warehouse : 'all' }
+      }
+      return { ...p, currentUser: me.user.id, tourDone: true, demoGuide: false, ...(me.user.branches !== 'all' && !me.user.branches.includes(p.branch) ? { branch: me.user.branches[0] ?? 'all', warehouse: 'all' } : {}) }
+    })
     return me.user.id
   }, [])
   useEffect(() => {
     if (!SERVER) return
-    reload().then(() => setSignedIn(true), () => setSignedIn(false)).finally(() => setServerReady(true))
-  }, [reload])
+    reload(newSession).then(() => setSignedIn(true), () => setSignedIn(false)).finally(() => setServerReady(true))
+  }, [reload, newSession])
   const serverSignIn = useCallback(async (email: string, password: string, next?: string): Promise<boolean | 'change'> => {
     try {
       const r = await serverLogin(email, password)
       if (r.mustChangePassword && !next) return 'change'
       if (r.mustChangePassword && next) await serverChangePassword(password, next)
-      const who = await reload()
+      // the same person signing in again after their session ended keeps the branch they were in
+      const who = await reload(!heldFor)
       // the same person signing in after their session ended carries on where they were, with the open forms as typed
       if (heldFor && heldFor === who) { setHeldFor(null); setSignedIn(true); return true }
       setHeldFor(null)

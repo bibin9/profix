@@ -62,8 +62,25 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.get('/me', async req => {
     const p = me(req)
-    const c = await withCompany(db, p.companyId, tx => tx.query<{ name: string; base_currency: string }>('SELECT name, base_currency FROM company WHERE id=$1', [p.companyId]))
-    return { user: { id: p.userId, name: p.name, email: p.email, roleId: p.roleId, branches: p.branches }, perms: p.perms, company: { id: p.companyId, ...c.rows[0] }, mustChangePassword: !!p.mustChange }
+    const { c, last } = await withCompany(db, p.companyId, async tx => ({
+      c: await tx.query<{ name: string; base_currency: string }>('SELECT name, base_currency FROM company WHERE id=$1', [p.companyId]),
+      last: (await tx.query<{ last_branch: string | null }>('SELECT last_branch FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, p.userId])).rows[0]?.last_branch ?? null,
+    }))
+    // the branch this person last worked in (kept per user, not per browser), if they may still see it
+    const lastBranch = last && (last === 'all' ? p.branches === 'all' : p.branches === 'all' || p.branches.includes(last)) ? last : null
+    return { user: { id: p.userId, name: p.name, email: p.email, roleId: p.roleId, branches: p.branches, lastBranch }, perms: p.perms, company: { id: p.companyId, ...c.rows[0] }, mustChangePassword: !!p.mustChange }
+  })
+
+  /** Remember the branch this person is working in, so their next sign-in starts there on any browser. */
+  app.put('/branch', async req => {
+    const p = me(req)
+    const { branch } = z.object({ branch: z.string().trim().min(1).max(100) }).parse(req.body)
+    if (branch === 'all' ? p.branches !== 'all' : p.branches !== 'all' && !p.branches.includes(branch)) throw new HttpError(403, 'You do not have access to that branch.', 'forbidden')
+    return withCompany(db, p.companyId, async tx => {
+      if (branch !== 'all' && !(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, branch])).rowCount) throw badRequest('No such branch.')
+      await tx.query('UPDATE app_user SET last_branch=$3 WHERE company_id=$1 AND id=$2', [p.companyId, p.userId, branch])
+      return { ok: true, branch }
+    })
   })
 
   /** The group's companies this person can open, with their role in each; the one in use is marked. */

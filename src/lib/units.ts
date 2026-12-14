@@ -143,6 +143,17 @@ export function findByCode(items: Item[], code: string): { it: Item; uom: string
   return undefined
 }
 
+/** What is wrong with the packs typed on an item form, if anything (the same rules as saving them): a pack picked with no
+ *  size, or a size of 1 or less, is refused instead of being left out of the save without a word. */
+export function packProblem(stockUom: string, uoms: { uom: string; factor: number }[] | undefined): string | null {
+  for (const u of uoms ?? []) {
+    if (!u.uom && !u.factor) continue
+    if (!u.uom) return `Choose the unit for the pack that holds ${u.factor} ${stockUom}, or remove that row.`
+    if (!(u.factor > 1) || !Number.isInteger(u.factor)) return `${u.uom} must hold a whole number of ${stockUom}, more than 1 (for example 24). A pack of 1 is the stock unit itself: remove the ${u.uom} row, or make ${u.uom} the stock unit.`
+  }
+  return null
+}
+
 /** Replace an item's bigger units and its default buying and selling units. Each factor counts stock units. */
 export function saveItemUnits(d: Data, sku: string, units: ItemUnit[], buyUom?: string, sellUom?: string) {
   const it = d.items.find(i => i.sku === sku) ?? fail('Item not found.')

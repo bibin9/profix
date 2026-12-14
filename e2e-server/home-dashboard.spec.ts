@@ -109,6 +109,8 @@ test('Owner: a colourful header, labelled cards, a dominant trend and the old bo
 
 test('selecting a category filters the compatible widgets, says where it cannot, and Clear selection resets; tooltips and tables agree', async ({ page }) => {
   await signIn(page, 'layla')
+  // the branch is kept per user since 14 Dec (Codex audit): an earlier test may have left the Owner in one branch
+  await page.getByTestId('branch-select').selectOption('all')
   const cat = page.getByTestId('hw-category')
   await expect(cat.getByTestId('hw-category-donut')).toBeVisible()
   // the donut's centre shows the total; its legend shows each slice's value and share

@@ -403,6 +403,8 @@ export interface BuilderSpec {
   from?: string; to?: string; groupBy: string; chart: 'none' | 'bar' | 'line' | 'pie'; sort?: { key: string; dir: 'asc' | 'desc' } | null
   /** More grouping levels under groupBy, each with subtotals, and whether the records show under their group (detailed) or only the totals (summary). */
   thenBy?: string[]; detail?: boolean
+  /** Which numeric column the chart plots ('count' for the number of records). Blank: the first numeric column, as before. */
+  chartOf?: string
   /** Which numeric columns get a footer and subtotal sum (blank: all). */
   sumCols?: string[]
   /** Second sort key. */
@@ -553,6 +555,8 @@ export interface Prefs {
   /** The look this user picked; none picked means Daylight (the user's 10 Dec ask). 'company' is the company's own theme. */
   look?: 'daylight' | 'midnight' | 'company'
   lang?: 'en' | 'ar'; density?: 'comfortable' | 'compact'; tourDone?: boolean
+  /** Offline demo: the branch each user last worked in, so signing in as someone else starts in their own branch, not the previous person's. (The server keeps it with the user's account.) */
+  branchByUser?: Record<string, string>
   /** simple (default): only Masters, Transactions, Reports and Settings in the menu, which together reach every screen. full: every module's own menu too. */
   menu?: 'simple' | 'full'
   /** Screens starred in the Quick Actions panel (keys like tx:quotation, master:items, page:finance:vat). Unset: a starter set. */
