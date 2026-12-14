@@ -47,3 +47,13 @@
 .hint-note { display: flex; gap: 6px; align-items: flex-start; font-style: italic; }
 .hint-note-mark { flex: 0 0 auto; margin-top: 2px; }
 @media (max-width: 600px) { .section-index { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .section-index-link { white-space: nowrap; } }
+
+/* 6. Users & Roles: folding groups in the permission grid, the role's summary, and roles no one has */
+.perm-matrix tr.perm-group th { background: var(--card); padding: 0; text-align: start; }
+.perm-group-btn { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 10px; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-align: start; }
+.perm-group-btn .muted { font-weight: 400; margin-inline-start: auto; }
+.perm-fold { transition: transform .15s; }
+.perm-fold.folded { transform: rotate(-90deg); }
+[dir="rtl"] .perm-fold.folded { transform: rotate(90deg); }
+.role-summary { margin: 4px 0 8px; }
+.role-unused { margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); font-weight: 400; }

@@ -6,11 +6,12 @@ import { MODULES } from '../src/lib/store'
 import { MASTERS } from '../src/lib/masters'
 import { routeAlias } from '../src/lib/routeAlias'
 import { editDistance, isWrongAddress, screenWords, suggestScreens, type ScreenRef } from '../src/lib/notFound'
-import { setLang, t, tCount, tTotalRows } from '../src/lib/i18n'
+import { setLang, t, tf, tCount, tTotalRows } from '../src/lib/i18n'
 import { OLDER_AR, OLDER_COUNT_AR } from '../src/lib/i18n-older'
 import { QUOTE_ACTION_TABS, QUOTE_TAB_KEY, actionTab, rememberedTab } from '../src/lib/startTab'
 import { zeroPriceLines } from '../src/lib/docFacts'
 import { sectionIndex } from '../src/lib/sectionIndex'
+import { PERM_AREAS, permGroups, permTally, roleUserCount } from '../src/lib/roleSummary'
 import { closesMenu, menuBarStep, menuItemStep } from '../src/lib/menuKeys'
 import { TRANSACTIONS } from '../src/lib/transactions'
 
@@ -238,4 +239,31 @@ test('5: bank details and the demo VAT line read as examples; saved data and fie
   assert.match(src('src/r8-older.css'), /\.ph-hint\.ph-hint::placeholder \{ opacity: \.55; \}/)
   setLang('ar')
   try { for (const k of ['On this page', 'The grey lines in the box are only an example. Type your own bank details.', 'Example only: this demo shows amounts in {cc} and VAT at {pct}%. It is not a setting. VAT returns, corporate tax and post-dated cheques are under Finance.']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+})
+
+// ---------- 6. Users & Roles ----------
+test('6: each role shows how many rights it has, groups fold, and a role no one has reads Not in use', () => {
+  const ids = ['reports', 'inventory', 'procurement', 'sales', 'finance', 'crm', 'hr', 'settings', 'pos-x']
+  const g = permGroups(ids)
+  assert.deepEqual(g.map(x => x.id), ['selling', 'buying', 'money', 'setup', 'other'])
+  assert.deepEqual(g[0]!.modules, ['sales', 'crm'])
+  assert.deepEqual(g.at(-1)!.modules, ['pos-x'])
+  // every grid module sits in exactly one group
+  assert.equal(g.reduce((n, x) => n + x.modules.length, 0), ids.length)
+  assert.deepEqual(permGroups(['sales']).map(x => x.id), ['selling'])
+  const acts = ['view', 'create', 'post', 'export']
+  assert.deepEqual(permTally({ sales: ['view', 'create'], crm: ['view'], finance: ['view'] }, ['sales', 'crm'], acts), { on: 3, of: 8 })
+  assert.deepEqual(permTally({}, ids, acts), { on: 0, of: 36 })
+  assert.equal(roleUserCount([{ roleId: 'sales' }, { roleId: 'sales' }, { roleId: 'hr' }], 'sales'), 2)
+  assert.equal(roleUserCount([{ roleId: 'hr' }], 'auditor'), 0)
+  assert.equal(tf('{name}: {on} of {of} permissions', { name: 'Sales', on: 14, of: 40 }), 'Sales: 14 of 40 permissions')
+  const u = src('src/pages/Users.tsx')
+  // display only: the boxes, their labels and the save path are as before
+  assert.match(u, /aria-label=\{`\$\{role\.name\} \$\{a\} \$\{m\.label\}`\}/)
+  assert.match(u, /onChange=\{\(\) => togglePerm\(role, m\.id, a\)\}/)
+  assert.match(u, /data-testid="role-summary"/)
+  assert.match(u, /aria-expanded=\{open\} onClick=\{\(\) => fold\(g\.id\)\}/)
+  assert.match(u, /roleUserCount\(data\.users, r\.id\) === 0 && <span className="role-unused small"/)
+  setLang('ar')
+  try { for (const k of ['Not in use', 'Not in use: no user has this role yet.', '{name}: {on} of {of} permissions', ...PERM_AREAS.map(a => a.label)]) assert.notEqual(t(k), k, k) } finally { setLang('en') }
 })

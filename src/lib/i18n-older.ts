@@ -18,6 +18,15 @@ export const OLDER_AR: Record<string, string> = {
   'On this page': 'في هذه الصفحة',
   'Example only: this demo shows amounts in {cc} and VAT at {pct}%. It is not a setting. VAT returns, corporate tax and post-dated cheques are under Finance.': 'مثال فقط: يعرض هذا العرض التجريبي المبالغ بعملة {cc} وضريبة القيمة المضافة بنسبة {pct}%. هذا ليس إعداداً. إقرارات الضريبة وضريبة الشركات والشيكات الآجلة في قسم المالية.',
   'The grey lines in the box are only an example. Type your own bank details.': 'الأسطر الرمادية في المربع مثال فقط. اكتب بيانات بنكك.',
+  // 6. Users & Roles
+  '{name}: {on} of {of} permissions': '{name}: {on} من {of} صلاحية',
+  '{on} of {of}': '{on} من {of}',
+  'Not in use': 'غير مستخدم',
+  'Not in use: no user has this role yet.': 'غير مستخدم: لا يوجد مستخدم بهذا الدور بعد.',
+  'Purchase and stock': 'المشتريات والمخزون',
+  'Money, people and projects': 'المال والموظفون والمشاريع',
+  'Reports and settings': 'التقارير والإعدادات',
+  'Other': 'أخرى',
 }
 
 /** Arabic count forms (one, two, 3 to 10, 11 and up) for the nouns the list counts use (round 8: "1 records"). */

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Lock, Pencil } from 'lucide-react'
+import { Plus, Lock, Pencil, ChevronDown } from 'lucide-react'
 import { useApp, MODULES } from '../lib/store'
 import { ACTIONS, type AppUser, type PermAction, type Role } from '../lib/types'
 import { Btn, PageHeader, Section, Badge, Modal, Field } from '../components/ui'
@@ -7,7 +7,8 @@ import { patchUserOnServer, resetUserPasswordOnServer, roleOnServer, SERVER_MODU
 import { uid } from '../lib/util'
 import { PLAN_USERS } from '../lib/tenants'
 import { editionName, editionOf } from '../lib/industry'
-import { t as tr } from '../lib/i18n'
+import { t as tr, tf } from '../lib/i18n'
+import { permGroups, permTally, roleUserCount } from '../lib/roleSummary'
 import { mergeUserPatch, serverUserPatch, toggleBranch, type UserPatch } from '../lib/userEdit'
 
 /* a face for each user and a colour per role, so a long list is quick to scan (graphics review 11 Dec) */
@@ -76,6 +77,13 @@ export function UsersRoles() {
     return out
   })
   const dropPerms = (id: string) => setPermDraft(d => { const out = { ...d }; delete out[id]; return out })
+  // round 8: the grid's modules in folding groups, and how many rights each role has (display only)
+  const gridModules = MODULES.filter(m => m.id !== 'masters' && m.id !== 'transactions' && (!server || (SERVER_MODULES as readonly string[]).includes(m.id)))
+  const gridIds = gridModules.map(m => m.id)
+  const groups = permGroups(gridIds)
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const fold = (id: string) => setFolded(f => { const n = new Set(f); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const tallyText = (r: Role) => { const k = permTally(permsOf(r), gridIds, ACTIONS); return tf('{name}: {on} of {of} permissions', { name: r.name, on: k.on, of: k.of }) }
   const saveRole = (r: Role) => { const perms = permDraft[r.id]; if (!perms) return
     if (server) void serverAct(() => roleOnServer({ ...r, perms }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
     else if (act(d => { d.roles.find(y => y.id === r.id)!.perms = perms }, `${r.name} saved.`) !== false) dropPerms(r.id) }
@@ -99,7 +107,7 @@ export function UsersRoles() {
           </tbody></table></div>
       </Section>
       <Section title="Role permissions" actions={<Btn size="sm" perm={['settings', 'create']} data-testid="role-add" onClick={() => { const id = uid('role'); if (server) { void serverAct(() => roleOnServer({ id, name: 'New role', description: 'Custom role', locked: false, perms: { reports: ['view'] } as Role['perms'] }), 'Role added. Name it and tick what it may do.').then(r => { if (r) setRoleId(id) }); return } act(d => { d.roles.push({ id, name: 'New role', description: 'Custom role', perms: Object.fromEntries(MODULES.map(m => [m.id, m.id === 'reports' ? ['view'] : []])) as Role['perms'] }) }); setRoleId(id) }}>Add role</Btn>}>
-        <div className="seg role-tabs" role="tablist">{data.roles.map(r => <button key={r.id} role="tab" aria-selected={r.id === role.id} className={r.id === role.id ? 'on' : ''} onClick={() => setRoleId(r.id)}>{r.name} <span className="muted small">{data.users.filter(u => u.roleId === r.id).length}</span>{permDraft[r.id] && <span className="unsaved-dot" title="Changes not saved yet" aria-label="not saved"> •</span>}</button>)}</div>
+        <div className="seg role-tabs" role="tablist">{data.roles.map(r => <button key={r.id} role="tab" aria-selected={r.id === role.id} className={r.id === role.id ? 'on' : ''} onClick={() => setRoleId(r.id)} title={tallyText(r)}>{r.name} <span className="muted small">{data.users.filter(u => u.roleId === r.id).length}</span>{roleUserCount(data.users, r.id) === 0 && <span className="role-unused small" data-testid={`role-unused-${r.id}`}>{tr('Not in use')}</span>}{permDraft[r.id] && <span className="unsaved-dot" title="Changes not saved yet" aria-label="not saved"> •</span>}</button>)}</div>
         <div className="role-head">
           {server ? <input className="cell-in role-name" value={roleName?.id === role.id ? roleName.name : role.name} disabled={!editable || role.locked || !within(role)} onChange={e => setRoleName({ id: role.id, name: e.target.value })}
             onBlur={() => { if (roleName?.id === role.id && roleName.name.trim() && roleName.name !== role.name) void serverAct(() => roleOnServer({ ...role, name: roleName.name }), 'Role renamed.').then(() => setRoleName(null)) }} aria-label="Role name" data-testid="role-name" />
@@ -107,10 +115,15 @@ export function UsersRoles() {
           {role.locked && <Badge tone="navy"><Lock size={11} /> Full access, not editable</Badge>}
           <span className="muted small">{role.description}</span>
         </div>
+        <p className="small role-summary" data-testid="role-summary"><b>{tallyText(role)}</b>{roleUserCount(data.users, role.id) === 0 && <> · <span className="muted">{tr('Not in use: no user has this role yet.')}</span></>}</p>
         <table className="dt perm-matrix" data-testid="perm-matrix">
           <thead><tr><th>Module</th>{ACTIONS.map(a => <th key={a} className="num">{({ view: 'View', create: 'Create', post: 'Post / approve', export: 'Export / print' })[a]}</th>)}</tr></thead>
-          <tbody>{MODULES.filter(m => m.id !== 'masters' && m.id !== 'transactions' && (!server || (SERVER_MODULES as readonly string[]).includes(m.id))).map(m => <tr key={m.id}><td>{m.label}</td>{ACTIONS.map(a => (
-            <td key={a} className="num"><input type="checkbox" aria-label={`${role.name} ${a} ${m.label}`} disabled={!editable || role.locked || !within(role) || !hasRight(m.id, a)} checked={permsOf(role)[m.id]?.includes(a) ?? false} onChange={() => togglePerm(role, m.id, a)} /></td>))}</tr>)}</tbody>
+          {groups.map(g => { const k = permTally(permsOf(role), g.modules, ACTIONS), open = !folded.has(g.id)
+            return <tbody key={g.id} data-testid={`perm-group-${g.id}`}>
+              <tr className="perm-group"><th colSpan={ACTIONS.length + 1}><button type="button" className="perm-group-btn" aria-expanded={open} onClick={() => fold(g.id)} data-testid={`perm-group-toggle-${g.id}`}>
+                <ChevronDown size={14} aria-hidden className={open ? 'perm-fold' : 'perm-fold folded'} /> {tr(g.label)} <span className="muted small">{tf('{on} of {of}', { on: k.on, of: k.of })}</span></button></th></tr>
+              {open && gridModules.filter(m => g.modules.includes(m.id)).map(m => <tr key={m.id}><td>{m.label}</td>{ACTIONS.map(a => (
+            <td key={a} className="num"><input type="checkbox" aria-label={`${role.name} ${a} ${m.label}`} disabled={!editable || role.locked || !within(role) || !hasRight(m.id, a)} checked={permsOf(role)[m.id]?.includes(a) ?? false} onChange={() => togglePerm(role, m.id, a)} /></td>))}</tr>)}</tbody> })}
         </table>
         {permDraft[role.id] && <div className="save-bar" data-testid="role-unsaved"><span>{role.name}: changes not saved yet.</span><Btn size="sm" variant="ghost" data-testid="role-discard" onClick={() => dropPerms(role.id)}>Discard</Btn><Btn size="sm" variant="primary" disabled={busy} data-testid="role-save" onClick={() => saveRole(role)}>Save role</Btn></div>}
         {server ? <p className="small muted" data-testid="perm-server-note">The server checks these rights on every request and records each change in the audit trail. A change applies the next time the user signs in.</p>
