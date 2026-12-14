@@ -197,14 +197,15 @@ function aggCols(dimLabel: string, totalNet: number, totalGp: number, prev?: Map
 }
 const toRow = (a: Agg): Row => ({ ...a, _id: a.key })
 
-/** Summary figures shared by the gross-profit views. */
+/** Summary figures shared by the gross-profit views. Round 8: gross profit is the one filled headline tile; net sales and
+ *  cost of goods sold are the quiet outlined tiles (design review: one headline per report). */
 function GpMetrics({ cur, prev: p0, cmp: c0, extra }: { cur: Agg; prev: Agg | null; cmp: boolean; extra?: ReactNode }) {
   // a comparison period with no sales is missing data, not a zero: no arrows are drawn against it
   const cmp = c0 && !!p0 && p0.lines > 0, prev = cmp ? p0 : null
   return (
     <div className="mis-metrics" data-testid="mis-metrics">
-      <Metric label="Net sales, before VAT" value={cur.net} prev={cmp ? prev?.net ?? 0 : undefined} tone="blue" tip="Invoiced line amounts after discounts, less returns, excluding VAT." testid="m-net" rich />
-      <Metric label="Cost of goods sold" value={cur.cost} prev={cmp ? prev?.cost ?? 0 : undefined} fav="none" tone="violet" tip="Cost posted by the stock issues for the costed lines." testid="m-cogs" rich />
+      <Metric label="Net sales, before VAT" value={cur.net} prev={cmp ? prev?.net ?? 0 : undefined} tone="blue" tip="Invoiced line amounts after discounts, less returns, excluding VAT." testid="m-net" />
+      <Metric label="Cost of goods sold" value={cur.cost} prev={cmp ? prev?.cost ?? 0 : undefined} fav="none" tone="violet" tip="Cost posted by the stock issues for the costed lines." testid="m-cogs" />
       <Metric label={GP_LABEL} value={cur.gp} prev={cmp ? prev?.gp ?? 0 : undefined} tone="teal" tip="Net sales of costed lines less their cost of goods sold. Not net profit." testid="m-gp" rich />
       <Metric label="Gross margin" kind="pct" value={marginOf(cur)} prev={cmp && prev ? marginOf(prev) : undefined} tone="teal" tip="Gross profit ÷ net sales of costed lines. Change in percentage points." missing="No costed sales in this selection." testid="m-margin" />
       <Metric label="Markup" kind="pct" value={markupOf(cur)} prev={cmp && prev ? markupOf(prev) : undefined} tone="navy" tip="Gross profit ÷ cost. Not the same as margin." missing="No cost in this selection." testid="m-markup" />
@@ -429,10 +430,11 @@ function PnlView({ ctx, expenses }: { ctx: Ctx; expenses?: boolean }) {
   const diffNet = round2(cur.revenue - facts.net)
   return (
     <>
+      {/* round 8: revenue is the one filled headline tile of the profit and loss; the rest are quiet */}
       <div className="mis-metrics" data-testid="mis-metrics">
         <Metric label="Revenue" value={cur.revenue} prev={prev?.revenue} tone="blue" tip="Sales accounts in the ledger (4000 to 4099), net of returns and discounts." testid="m-rev" rich />
-        <Metric label="Cost of sales" value={cur.cost} prev={prev?.cost} fav="down" tone="violet" tip="Every 5000s account: cost of goods sold, stock adjustments and price differences." rich />
-        <Metric label="Gross profit (ledger)" value={cur.gross} prev={prev?.gross} tone="teal" tip="Revenue less cost of sales in the ledger. It counts sales with no cost posted yet in full, so it can differ from gross profit on costed sales." testid="m-gp-ledger" rich />
+        <Metric label="Cost of sales" value={cur.cost} prev={prev?.cost} fav="down" tone="violet" tip="Every 5000s account: cost of goods sold, stock adjustments and price differences." />
+        <Metric label="Gross profit (ledger)" value={cur.gross} prev={prev?.gross} tone="teal" tip="Revenue less cost of sales in the ledger. It counts sales with no cost posted yet in full, so it can differ from gross profit on costed sales." testid="m-gp-ledger" />
         <Metric label="Gross margin" kind="pct" value={marginOf({ gp: cur.gross, costedNet: cur.revenue })} prev={prev ? marginOf({ gp: prev.gross, costedNet: prev.revenue }) : undefined} tone="teal" missing="No revenue in the period." />
         <Metric label="Operating expenses" value={cur.op} prev={prev?.op} fav="down" tone="amber" />
         <Metric label="Operating profit" value={opProfit} prev={prevOp} tone="navy" tip="Gross profit less operating expenses, before other income." />

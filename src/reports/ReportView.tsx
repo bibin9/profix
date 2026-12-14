@@ -18,6 +18,7 @@ import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, ui
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
 import { RxKpiCard, type RxKpi } from './rx/ReportViz'
+import { oneHeadline } from '../lib/headline'
 import { TONE_COLOR, toneOf } from './rx/palette'
 import { RxPie } from './rx/RxPie'
 import { pieSlices } from './rx/pieSlices'
@@ -126,11 +127,12 @@ export function ReportView({ id }: { id: string }) {
   const kpis: RxKpi[] = (() => {
     if (!rows.length) return []
     const money = out.cols.filter(c => c.type === 'aed' && c.total).slice(0, 3)
-    const list: RxKpi[] = money.map((c, i) => { const v = c.totalFn ? c.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(c, r)) || 0), 0)
-      return { id: c.key, label: c.label, value: fmtAEDShort(v), exact: fmtAED(v), tone: toneOf(c.key + ' ' + c.label), rich: i < 2 } })
+    const list: RxKpi[] = money.map(c => { const v = c.totalFn ? c.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(c, r)) || 0), 0)
+      return { id: c.key, label: c.label, value: fmtAEDShort(v), exact: fmtAED(v), tone: toneOf(c.key + ' ' + c.label), rich: false } })
     const q = out.cols.find(c => c.type === 'qty' && c.total)
     list.push({ id: 'count', label: 'Rows', value: rows.length.toLocaleString('en-GB'), tone: 'navy', rich: false, note: q ? `${fmtQty(q.totalFn ? q.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(q, r)) || 0), 0))} ${tr(q.label).toLowerCase()}` : undefined })
-    return list
+    // round 8: one filled headline tile, the report's main figure (its first money total, e.g. revenue); the rest are quiet
+    return oneHeadline(list)
   })()
 
   return (

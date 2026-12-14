@@ -234,16 +234,17 @@ export function ExecutiveMis() {
       {cmp && posted && !prevPosted && <Notice testid="exec-no-compare">{t('The comparison period has no postings, so no comparison is shown.')}</Notice>}
 
       <h2 className="mis-section">{t('Performance in the period')}</h2>
+      {/* round 8: net sales is the one filled headline tile; the other figures are the quiet outlined tiles */}
       <div className="mis-metrics" data-testid="exec-period">
         <Metric label="Net sales, before VAT" value={P(pl.revenue)} prev={Q(prev?.revenue)} tone="blue" icon={<ShoppingCart size={15} />} tip="Sales accounts in the ledger, after discounts and returns, excluding VAT." missing="No postings in the period." testid="exec-net-sales" rich />
-        <Metric label="Cost of goods sold" value={P(pl.cost)} prev={Q(prev?.cost)} fav="down" tone="violet" missing="No postings in the period." testid="exec-cogs" rich />
+        <Metric label="Cost of goods sold" value={P(pl.cost)} prev={Q(prev?.cost)} fav="down" tone="violet" missing="No postings in the period." testid="exec-cogs" />
         <Metric label={GP_LABEL} value={hasLines ? lineTotal.gp : null} prev={prevHasLines ? prevLineTotal!.gp : undefined} tone="teal" icon={<TrendingUp size={15} />} missing="No invoiced sales in the period."
           tip="Net sales of invoice lines with a posted cost, less that cost. The same figure as Home and Profitability & Margins."
-          note={hasLines && lineTotal.uncostedNet > 0.005 ? <span data-testid="exec-gp-reconcile">{money(lineTotal.uncostedNet)} {t('of sales has no cost yet and is left out')}. {t('The ledger figure further down')} ({money(pl.gross)}) {t('counts those sales in full.')}</span> : undefined} testid="exec-gp" rich />
+          note={hasLines && lineTotal.uncostedNet > 0.005 ? <span data-testid="exec-gp-reconcile">{money(lineTotal.uncostedNet)} {t('of sales has no cost yet and is left out')}. {t('The ledger figure further down')} ({money(pl.gross)}) {t('counts those sales in full.')}</span> : undefined} testid="exec-gp" />
         <Metric label="Gross margin" kind="pct" value={hasLines ? lineGm : null} prev={prevHasLines ? prevLineGm : undefined} tone="teal" tip="Gross profit ÷ net sales of costed invoice lines." missing={hasLines ? 'No costed sales, so a margin cannot be worked out.' : 'No invoiced sales in the period.'} testid="exec-gm" />
         <Metric label="Operating expenses" value={P(pl.op)} prev={Q(prev?.op)} fav="down" tone="amber" missing="No postings in the period." testid="exec-opex" />
         <Metric label="Operating profit" value={P(opProfit)} prev={Q(prevOp)} tone="navy" missing="No postings in the period." testid="exec-op" />
-        <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <span data-testid="exec-net-margin">{t('Net margin')} {marginText(pl.net / pl.revenue)}</span> : undefined} testid="exec-net" rich />
+        <Metric label="Net profit" value={P(pl.net)} prev={Q(prev?.net)} tone="navy" missing="No postings in the period." note={pl.revenue ? <span data-testid="exec-net-margin">{t('Net margin')} {marginText(pl.net / pl.revenue)}</span> : undefined} testid="exec-net" />
         {target && <Metric label="Sales target achieved" kind="pct" value={target.achieved / target.amount} tone="blue" tip="Net sales of salespeople with a target ÷ their targets for these months." note={<>{money(target.achieved)} {t('of')} {money(target.amount)}</>} onClick={() => openMisView('targets', { p: { ...p } })} testid="exec-target" />}
       </div>
       {posted && hasLines && <GpWhyDiffer ledger={pl} costed={lineTotal} testid="exec-gp-why" />}

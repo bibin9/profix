@@ -12,6 +12,7 @@ import { money, moneyShort } from '../mis/fmt'
 import type { Field, Row } from '../builder'
 import { RxPie } from './RxPie'
 import { TONE_COLOR, toneOf, type MetricTone } from './palette'
+import { oneHeadline } from '../../lib/headline'
 
 const KEY = 'qanat.rxViz'
 const PREF = ['amount', 'net', 'totalWithVat', 'margin', 'achieved', 'value', 'invoiced', 'outstanding', 'total', 'vat', 'cost', 'target', 'paid', 'billed', 'ordered', 'discount']
@@ -69,11 +70,12 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
       else { const days = [...new Set(rows.map(r => String(r[dk]).slice(0, 10)))].filter(Boolean).sort(); if (days.length >= 2) { buckets = days; bucketOf = r => String(r[dk]).slice(0, 10) } }
     }
     const series = (k: string) => { const m = new Map(buckets.map(b => [b, 0])); for (const r of rows) { const b = bucketOf(r); if (m.has(b)) m.set(b, m.get(b)! + (Number(r[k]) || 0)) } return buckets.map(b => Math.round(m.get(b)! * 100) / 100) }
-    const kpis: RxKpi[] = moneyF.map((f, i) => {
+    // round 8: one filled headline tile, the main figure (the first money field, e.g. net amount); the rest are quiet
+    const kpis: RxKpi[] = oneHeadline(moneyF.map(f => {
       const total = sum(rows, f.key)
-      return { id: f.key, label: f.label, value: moneyShort(total), exact: money(total), tone: toneOf(f.key), rich: i < 2, spark: buckets.length >= 2 ? series(f.key) : undefined,
+      return { id: f.key, label: f.label, value: moneyShort(total), exact: money(total), tone: toneOf(f.key), rich: false, spark: buckets.length >= 2 ? series(f.key) : undefined,
         icon: toneOf(f.key) === 'teal' ? <TrendingUp size={15} /> : undefined }
-    })
+    }))
     const inv = have.has('invoice') ? new Set(rows.map(r => r.invoice)).size : 0
     const qtyF = fields.find(f => f.type === 'qty' && !f.noSum && have.has(f.key))
     kpis.push({ id: 'count', label: inv ? 'Invoices' : 'Records', value: (inv || rows.length).toLocaleString('en-GB'), tone: 'navy', rich: false,
