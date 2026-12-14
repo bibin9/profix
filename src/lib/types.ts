@@ -235,7 +235,7 @@ export interface Invoice {
   id: string; no: string; date: string; dueDate: string; customerId: string; branchId: string
   soId?: string; posShiftId?: string; net: number; vat: number; total: number; paid: number
   /** Lines invoiced (from the delivery). Older invoices take them from the sales order. */
-  lines?: ({ sku: string; qty: number; price: number; /** D14: the order this line bills, on an invoice of several orders */ soId?: string } & LineDisc)[]; deliveryNo?: string
+  lines?: ({ sku: string; qty: number; price: number; /** D14: the order this line bills, on an invoice of several orders */ soId?: string } & LineDisc & LineUnit)[]; deliveryNo?: string
   /** D14: the other sales orders this invoice bills (several orders of one customer on one invoice) */
   soIds?: string[]
   /** Raised from the sales order before the goods leave (order → invoice → delivery note). deliveryNo is set once the delivery note goes out. */
@@ -286,7 +286,7 @@ export interface GoodsReceiptDoc {
   id: string; no: string; date: string; poId?: string; supplierId: string; wh: string; branchId: string; deliveryNote: string
   lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: number; cost: number; value: number; toBill: number; billed: number
     /** BR-40: the order this line came in on (a receipt can take several orders of one supplier); BR-38: the unit counted in */
-    poId?: string; poNo?: string; uom?: string; uomFactor?: number }[]
+    poId?: string; poNo?: string; uom?: string; uomFactor?: number; mix?: boolean }[]
   /** BR-40: every order received on this receipt (more than one when several orders came in one delivery) */
   orders?: { id: string; docNo: string }[]
 }

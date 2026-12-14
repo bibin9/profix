@@ -94,7 +94,7 @@ export function EnquiryNew({ customerId }: { customerId?: string } = {}) {
   const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>({ customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>([])
   const save = () => {
-    if (server) return void serverAct(() => enquiryOnServer({ customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 })) }), r => `Enquiry ${r.docNo} recorded.`)
+    if (server) return void serverAct(() => enquiryOnServer({ customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }), r => `Enquiry ${r.docNo} recorded.`)
       .then(r => { if (r) openDrawer({ kind: 'enquiry', id: r.id }, true) })
     let id = ''; if (act(d => { const e = createEnquiry(d, { ...f, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
   return (
@@ -144,13 +144,13 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
       const e = open.find(x => x.id === enq)
       if (!e) return
       void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}),
-        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}) })) }),
+        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })) }),
         r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
-      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}) })), fx: lineFx }),
+      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), fx: lineFx }),
         r => `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }

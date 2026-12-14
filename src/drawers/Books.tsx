@@ -4,7 +4,7 @@ import { ItemOptions } from '../components/LazyOptions'
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
-import { api, billLinesOnServer, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
+import { api, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
@@ -15,7 +15,7 @@ import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, fxPick, pickRate, type F
 import { fmtFx } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, missingFields } from '../components/ui'
-import { Btn, Postings, Actions, LineEditor, type EditLine } from './common'
+import { Btn, Postings, Actions, LineEditor, QtyShown, type EditLine } from './common'
 import { PriceHistoryButton } from '../components/PriceHistory'
 import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC, balances, journalFor } from '../lib/accounting'
 import { bankAfterPayment } from '../lib/docFacts'
@@ -48,7 +48,7 @@ function BillLines({ rows, net, vat, total }: { rows: BillLineRow[] | null; net:
           <td>{l.sku ? <><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name ?? (l.label !== l.sku ? l.label : '')}</span></>
             : <b>{l.account ? `${l.account} · ${idx.data.accounts.find(a => a.code === l.account)?.name ?? l.label}` : l.label}</b>}
             {l.note && <div className="muted small">{l.note}</div>}</td>
-          <td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.net)}</td><td className="num">{fmtAED(l.vat)}</td></tr>)}</tbody></table>}
+          <td className="num">{l.sku && (l.uom || l.mix) ? <QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /> : fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.net)}</td><td className="num">{fmtAED(l.vat)}</td></tr>)}</tbody></table>}
     {rows && rows.length > 0 && <div className="totals" data-testid="bill-lines-total"><span>{t('Net')} {fmtAED(net)}</span><span>{t('VAT')} {fmtAED(vat)}</span><b>{t('Total')} {fmtAED(total)}</b></div>}
   </Section>
 }
@@ -75,7 +75,7 @@ export function BillView({ id }: { id: string }) {
       <KV items={[['Bill date', fmtDate(b.date)], ['Due date', fmtDate(b.dueDate)], ['Branch', idx.branches.get(b.branchId)?.name ?? ''], ['Description', b.memo || '—']]} />
       <BillLines net={b.net} vat={b.vat} total={b.total} rows={server ? serverLines && serverLines.map(l => ({ key: String(l.lineNo), sku: l.sku ?? undefined, account: l.account ?? undefined,
         label: l.sku ? l.itemName ?? l.sku : l.chargeType ?? l.accountName ?? l.account ?? '', note: [l.description, l.receiptNo].filter(x => x && x !== l.itemName).join(' · ') || undefined,
-        qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat) })) : demoBillLines(b, po)} />
+        qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat), ...unitIn(l) })) : demoBillLines(b, po)} />
       {po && <p><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> · covers {b.receiptIds.length} goods receipt{b.receiptIds.length === 1 ? '' : 's'}</p>}
       {(() => { const extra = idx.data.bills.filter(x => x.landedFor === b.id), main = b.landedFor ? idx.data.bills.find(x => x.id === b.landedFor) : undefined
         return <>

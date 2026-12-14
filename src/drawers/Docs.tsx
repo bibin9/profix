@@ -447,7 +447,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
-  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.uom ? { uom: l.uom } : {}), ...(l.discPct ? { disc: l.discPct } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
+  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.discPct ? { disc: l.discPct } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
   const [lines, setLines] = useState<EditLine[]>(startLines)
   // BR-42 (server): a discount % on each line, then a discount on the whole order spread over the lines by net; VAT on what is left
   const [docDisc, setDocDisc] = useState<string>(amendPo?.docDiscount ? String(amendPo.docDiscount) : '')
@@ -455,7 +455,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const gross = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0)
   const lineDisc = server ? lines.reduce((s, l) => s + round2(l.qty * (l.amount ?? 0) * (l.disc ?? 0) / 100), 0) : 0
   const net = gross - lineDisc - orderDisc
-  const sendLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom && !l.mix ? { uom: l.uom } : {}) }))
+  const sendLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) }))
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
@@ -694,7 +694,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const [whTouched, setWhTouched] = useState(false)
   const setWh = (v: string) => { setWhState(v); setWhFrom(''); setWhTouched(true); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
-  const [startLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : [])
+  const [startLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}) })) : [])
   const [lines, setLines] = useState<EditLine[]>(() => startLines)
   const [discount, setDiscount] = useState('')
   const [riskReason, setRiskReason] = useState('')
@@ -755,7 +755,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const owes = customerId ? d.invoices.filter(i => i.customerId === customerId).reduce((s, i) => s + invoiceBalance(i), 0) : 0
   const nextDoc = (p: string) => `${p}-${String((d.counters[p] ?? 0) + 1).padStart(4, '0')}`
   // the list price and line discount % as entered; the document discount goes with them and is spread over the lines on the way to the server
-  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}) }))
+  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) }))
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
     if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId }),
@@ -1079,6 +1079,8 @@ export function InvoiceView({ id }: { id: string }) {
   const bal = invoiceBalance(inv)
   const late = Math.max(0, Math.round((Date.parse(today()) - Date.parse(inv.dueDate)) / 86400000))
   const lines = invoiceLines(idx.data, inv)
+  // UAT 14 Dec: the unit each line was entered in: the invoice line's own (server), else its order line's (as before)
+  const unitShown = (l: { sku: string; uom?: string; mix?: boolean }) => { const ol = so?.lines.find(x => x.sku === l.sku); return l.mix || l.uom ? { uom: l.uom, mix: l.mix } : { uom: ol?.uom, mix: ol?.mix } }
   const returns = (idx.data.salesReturns ?? []).filter(r => r.invoiceId === inv.id)
   // server mode: any delivered invoice can take a return (a direct invoice has no sales order there)
   const canReturn = returnableOnInvoice(idx.data, inv.id).some(l => l.left > 0) && (server || !!inv.soId) && !awaitingDelivery(inv)
@@ -1097,7 +1099,7 @@ export function InvoiceView({ id }: { id: string }) {
   // Round 2: one next step for the stepper's "Next:" line and the footer's primary button, so the two never disagree
   const receiptDue = receiptStillDue(detail)
   const next = invoiceNextStep({ awaitingDelivery: waiting, canPay, receiptDue })
-  const print = () => printDocument(idx.data, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: inv.serviceLines ? inv.serviceLines.map(l => ({ sku: l.description, qty: l.qty, price: l.price })) : lines.map(l => ({ ...l, uom: so?.lines.find(x => x.sku === l.sku)?.uom, mix: so?.lines.find(x => x.sku === l.sku)?.mix })), meta: [...(inv.fx ? [[`Total in ${inv.fx.currency}`, `${fmtFx(Math.round(inv.total / inv.fx.rate * 100) / 100, inv.fx.currency)} at ${inv.fx.rate}`] as [string, string]] : []), ['Due date', fmtDate(inv.dueDate)], ['Sales order', so?.no ?? ''], ['Delivery note', inv.deliveryNo ?? so?.delivery?.no ?? ''], ['Supply from', idx.branches.get(inv.branchId)?.name ?? ''], ...(inv.salesmanId ? [['Salesman', salesmanName(idx.data, inv.salesmanId)] as [string, string]] : [])], note: `Payment terms: ${idx.customers.get(inv.customerId)?.creditDays ?? 30} days. Please quote ${inv.no} with your payment.${inv.zeroRated ? ' Zero-rated export: goods exported outside the UAE.' : ''}`, rate: inv.zeroRated ? 0 : undefined })
+  const print = () => printDocument(idx.data, { kind: 'tax-invoice', no: inv.no, date: inv.date, customerId: inv.customerId, lines: inv.serviceLines ? inv.serviceLines.map(l => ({ sku: l.description, qty: l.qty, price: l.price })) : lines.map(l => ({ ...l, ...unitShown(l) })), meta: [...(inv.fx ? [[`Total in ${inv.fx.currency}`, `${fmtFx(Math.round(inv.total / inv.fx.rate * 100) / 100, inv.fx.currency)} at ${inv.fx.rate}`] as [string, string]] : []), ['Due date', fmtDate(inv.dueDate)], ['Sales order', so?.no ?? ''], ['Delivery note', inv.deliveryNo ?? so?.delivery?.no ?? ''], ['Supply from', idx.branches.get(inv.branchId)?.name ?? ''], ...(inv.salesmanId ? [['Salesman', salesmanName(idx.data, inv.salesmanId)] as [string, string]] : [])], note: `Payment terms: ${idx.customers.get(inv.customerId)?.creditDays ?? 30} days. Please quote ${inv.no} with your payment.${inv.zeroRated ? ' Zero-rated export: goods exported outside the UAE.' : ''}`, rate: inv.zeroRated ? 0 : undefined })
   return (
     <Drawer wide nav={nav} del={inv.opening ? undefined : { type: 'sales_invoice', id: inv.id,
       // UX review 11 Dec, problem 6: a posted invoice is reversed, not deleted, so point to the credit note instead of a greyed Delete
@@ -1136,7 +1138,7 @@ export function InvoiceView({ id }: { id: string }) {
       </Section>}
       {lines.length > 0 && <Section title="Lines">
         <table className="dt dt-stack" data-testid="inv-lines"><thead><tr><th>{tx('Item')}</th><th>{tx('HS code · origin')}</th><th className="num">{tx('Qty')}</th>{invDisc && <th className="num">{tx('List price')}</th>}{invDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(invDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Net')}</th></tr></thead>
-          <tbody>{(lines as ({ sku: string; qty: number; price: number } & import('../lib/types').LineDisc)[]).map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="small muted">{[idx.items.get(l.sku)?.hsCode, idx.items.get(l.sku)?.origin].filter(Boolean).join(' · ')}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={so?.lines.find(x => x.sku === l.sku)?.uom} mix={so?.lines.find(x => x.sku === l.sku)?.mix} /></td>{invDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{invDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
+          <tbody>{(lines as ({ sku: string; qty: number; price: number } & import('../lib/types').LineDisc & import('../lib/types').LineUnit)[]).map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="small muted">{[idx.items.get(l.sku)?.hsCode, idx.items.get(l.sku)?.origin].filter(Boolean).join(' · ')}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} {...unitShown(l)} /></td>{invDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{invDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
         {invDisc && (() => { const x = discountSummary(lines as ({ qty: number; price: number } & import('../lib/types').LineDisc)[]); return <div className="totals" data-testid="inv-discounts"><span>{tx('Gross')} {fmtAED(x.gross)}</span><span>Discount −{fmtAED(round2(x.gross - x.net))}</span><span>{tx('Net')} {fmtAED(x.net)}</span></div> })()}
       </Section>}
       {returns.length > 0 && <Section title="Returns and credit notes">

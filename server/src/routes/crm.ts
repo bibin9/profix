@@ -9,10 +9,13 @@ import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import * as proc from '../process/engine.js'
+import { saleUnitOf, type SaleUnit } from './sales.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const num = (label: string) => z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,4})?$/.test(v), `${label}: a number of zero or more`)
-const Line = z.object({ sku: z.string().trim().toUpperCase().min(1), qty: num('Quantity'), unitPrice: num('Price').default('0') })
+const Line = z.object({ sku: z.string().trim().toUpperCase().min(1), qty: num('Quantity'), unitPrice: num('Price').default('0'),
+  // UAT 14 Dec: the unit the line was entered in (CTN), or mixed units (2 CTN 10 PKT); quantity and price stay in the stock unit
+  uom: z.string().trim().toUpperCase().max(20).optional(), mix: z.boolean().optional() })
 export const SOURCES = ['Phone', 'Email', 'WhatsApp', 'Walk-in', 'Website', 'Tender', 'Portal'] as const
 export const STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const
 
@@ -33,14 +36,14 @@ async function storeFor(tx: Tx, p: Principal, wh: string | null | undefined) {
   return w.id
 }
 async function cleanLines(tx: Tx, companyId: string, lines: z.infer<typeof Line>[], needPrice: boolean) {
-  const out: { sku: string; qty: string; price: string }[] = []
+  const out: { sku: string; qty: string; price: string; unit: SaleUnit }[] = []
   for (const l of lines) {
     if (D(l.qty).lte(0)) continue
     const it = (await tx.query<{ sku: string; active: boolean; sale_price: string }>('SELECT sku, active, sale_price FROM item WHERE company_id=$1 AND sku=$2', [companyId, l.sku])).rows[0]
     if (!it || !it.active) throw badRequest(`Item ${l.sku} is not on the item list.`)
     const price = D(l.unitPrice).gt(0) ? D(l.unitPrice) : D(it.sale_price)
     if (needPrice && !price.gt(0)) throw badRequest(`Enter a price for ${l.sku}.`)
-    out.push({ sku: it.sku, qty: D(l.qty).toFixed(4), price: price.toFixed(4) })
+    out.push({ sku: it.sku, qty: D(l.qty).toFixed(4), price: price.toFixed(4), unit: await saleUnitOf(tx, companyId, it.sku, l) })
   }
   return out
 }
@@ -54,7 +57,7 @@ export async function crmRoutes(app: FastifyInstance) {
     salesView(p)
     return (await cq(db, p.companyId,
       `SELECT e.id, e.doc_no AS "docNo", e.doc_date AS date, e.customer_id AS "customerId", e.source, e.subject, e.owner, e.wh, e.status, e.quote_id AS "quoteId", e.lost_reason AS "lostReason",
-              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price) ORDER BY l.line_no) FROM enquiry_line l WHERE l.company_id=e.company_id AND l.enquiry_id=e.id), '[]'::json) AS lines
+              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no) FROM enquiry_line l WHERE l.company_id=e.company_id AND l.enquiry_id=e.id), '[]'::json) AS lines
          FROM enquiry e WHERE e.company_id=$1 ORDER BY e.doc_date DESC, e.doc_no DESC`, [p.companyId])).rows
   })
 
@@ -74,7 +77,7 @@ export async function crmRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, b.owner || 'Unassigned', wh, p.userId])
       let n = 0
-      for (const l of lines) await tx.query('INSERT INTO enquiry_line VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty, l.price])
+      for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
       await audit(tx, p, 'create', 'enquiry', id, null, { docNo, ...b }, req.ip)
       return { id, docNo }
     })
