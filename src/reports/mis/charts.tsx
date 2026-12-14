@@ -1,4 +1,4 @@
-import { isRtl } from '../../lib/i18n'
+import { isRtl, t } from '../../lib/i18n'
 /* Chart wrappers for the MIS screens (Recharts, two-dimensional, zero-based value axes). Loaded with the lazy screens. */
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
 import { useSteadyChart } from '../../lib/chartData'
@@ -36,7 +36,7 @@ function Tip({ active, payload, label, f, labels }: { active?: boolean; payload?
   const name = label ?? String(payload[0]?.payload?.name ?? '')
   return (
     <div className="mis-tooltip"><b>{name}</b>
-      {payload.filter(p => p.value != null).map(p => <div key={String(p.dataKey)}><span>{labels[String(p.dataKey)] ?? p.name}</span><span>{fmt(Number(p.value), f[String(p.dataKey)] ?? 'aed')}</span></div>)}
+      {payload.filter(p => p.value != null).map(p => <div key={String(p.dataKey)}><span>{t(labels[String(p.dataKey)] ?? p.name ?? '')}</span><span>{fmt(Number(p.value), f[String(p.dataKey)] ?? 'aed')}</span></div>)}
     </div>
   )
 }
@@ -148,12 +148,12 @@ export function MarginScatter({ data, onPick, height = 300 }: { data: { name: st
     <ResponsiveContainer width="100%" height={height}>
       <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
         <CartesianGrid stroke={MEASURE.grid} />
-        <XAxis reversed={isRtl()} type="number" dataKey="net" name="Net sales" tick={axis} tickFormatter={axisNum} label={{ value: `Net sales (${currencyCode()})`, position: 'insideBottom', offset: -2, fontSize: 12, fill: MEASURE.axis }} height={38} />
+        <XAxis reversed={isRtl()} type="number" dataKey="net" name="Net sales" tick={axis} tickFormatter={axisNum} label={{ value: `${t('Net sales')} (${currencyCode()})`, position: 'insideBottom', offset: -2, fontSize: 12, fill: MEASURE.axis }} height={38} />
         <YAxis orientation={isRtl() ? 'right' : 'left'} type="number" dataKey="margin" name="Gross margin" tick={axis} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={52} />
         <ZAxis type="number" dataKey="gp" range={[40, 360]} />
         <ReferenceLine y={0} stroke={MEASURE.neg} strokeDasharray="4 3" />
         <Tooltip content={({ active, payload }) => active && payload?.length ? <div className="mis-tooltip"><b>{String(payload[0].payload.name)}</b>
-          <div><span>Net sales</span><span>{money(payload[0].payload.net)}</span></div><div><span>Gross profit</span><span>{money(payload[0].payload.gp)}</span></div><div><span>Gross margin</span><span>{pct(payload[0].payload.margin)}</span></div></div> : null} />
+          <div><span>{t('Net sales')}</span><span>{money(payload[0].payload.net)}</span></div><div><span>{t('Gross profit')}</span><span>{money(payload[0].payload.gp)}</span></div><div><span>{t('Gross margin')}</span><span>{pct(payload[0].payload.margin)}</span></div></div> : null} />
         <Scatter data={plot} fill={MEASURE.gp} fillOpacity={0.7} stroke={MEASURE.gp} cursor={onPick ? 'pointer' : undefined}
           onClick={onPick ? (d: { payload?: { id: string; name: string } }) => d.payload && onPick(d.payload.id, d.payload.name) : undefined} {...anim} />
       </ScatterChart>

@@ -14,6 +14,7 @@ import type { Index } from '../../lib/engine'
 import { deliveriesOf, invoiceLines } from '../../lib/engine'
 import { areaOf, regionOf } from '../../lib/salesperf'
 import { addDays, currencyCode, daysBetween, round2 } from '../../lib/util'
+import { t } from '../../lib/i18n'
 
 export type CostStatus = 'posted' | 'return' | 'no-stock' | 'pending' | 'partial'
 export interface ProfitLine {
@@ -26,6 +27,14 @@ export interface ProfitLine {
   /** Recognised cost of goods sold; null when the line has not been costed yet. */
   cost: number | null; gp: number | null; status: CostStatus; currency: string
 }
+
+/** Row names the report makes itself ("Not set", the sales channels, the regions) are said in the screen's language (round 6,
+ *  Arabic report pages); names from the books (items, customers, warehouses) stay exactly as entered. A pair of names joined
+ *  with " › " is read part by part. */
+export const SYSTEM_ROWS: readonly string[] = ['Not set', 'Not assigned', 'Not a variant', 'Walk-in customer', 'Services', 'Point of sale', 'Direct invoice',
+  'Project billing', 'Service call', 'Counter sales', 'GCC & export', 'Dubai', 'Abu Dhabi', 'Northern Emirates', 'Unassigned']
+const SYSTEM_ROW_SET = new Set(SYSTEM_ROWS)
+export const sysLabel = (s: string): string => s.split(' › ').map(p => (SYSTEM_ROW_SET.has(p) ? t(p) : p)).join(' › ')
 
 export const STATUS_LABEL: Record<CostStatus, string> = {
   posted: 'Cost posted at delivery', return: 'Cost put back by the credit note', 'no-stock': 'Service or non-stock: no stock cost',

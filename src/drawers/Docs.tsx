@@ -111,7 +111,7 @@ export function PartyBalance({ type, id }: { type: 'customers' | 'suppliers'; id
     <span className="muted">{tf('{n} days credit', { n: p.creditDays })}</span>
   </div>
 }
-function ScopeLine() { const s = useScope(); return <span className="muted small scope-line">{tx('Working in')} <b>{s.branch}</b> · {s.warehouse}</span> }
+function ScopeLine() { const s = useScope(); return <span className="muted small scope-line">{tx('Working in')} <b>{tx(s.branch)}</b> · {tx(s.warehouse)}</span> }
 const WhSelect = ({ value, onChange, label, exclude, testid }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string }) => {
   const { idx } = useApp()
   return (

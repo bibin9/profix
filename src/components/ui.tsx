@@ -256,7 +256,7 @@ export function FormCtl({ onReset, onCancel, dirty = true }: { onReset: () => vo
     {ask && <Modal title="Clear what you entered?" onClose={() => setAsk(false)} actions={<>
       <Btn variant="primary" onClick={() => setAsk(false)} data-testid="reset-keep" autoFocus>Keep editing</Btn>
       <Btn variant="danger" onClick={() => { setAsk(false); onReset() }} data-testid="reset-yes">Clear the form</Btn></>}>
-      <p>Reset clears everything entered on this form and starts it again. Nothing has been saved.</p>
+      <p>{t('Reset clears everything entered on this form and starts it again. Nothing has been saved.')}</p>
     </Modal>}
   </>
 }
