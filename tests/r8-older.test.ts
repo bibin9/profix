@@ -9,7 +9,8 @@ import { editDistance, isWrongAddress, screenWords, suggestScreens, type ScreenR
 import { setLang, t, tf, tCount, tTotalRows } from '../src/lib/i18n'
 import { OLDER_AR, OLDER_COUNT_AR } from '../src/lib/i18n-older'
 import { QUOTE_ACTION_TABS, QUOTE_TAB_KEY, actionTab, rememberedTab } from '../src/lib/startTab'
-import { zeroPriceLines } from '../src/lib/docFacts'
+import { pendingHint, zeroPriceLines } from '../src/lib/docFacts'
+import { quoteSalesman } from '../src/lib/salesmanShown'
 import { sectionIndex } from '../src/lib/sectionIndex'
 import { PERM_AREAS, permGroups, permTally, roleUserCount } from '../src/lib/roleSummary'
 import { closesMenu, menuBarStep, menuItemStep } from '../src/lib/menuKeys'
@@ -266,4 +267,28 @@ test('6: each role shows how many rights it has, groups fold, and a role no one 
   assert.match(u, /roleUserCount\(data\.users, r\.id\) === 0 && <span className="role-unused small"/)
   setLang('ar')
   try { for (const k of ['Not in use', 'Not in use: no user has this role yet.', '{name}: {on} of {of} permissions', ...PERM_AREAS.map(a => a.label)]) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+})
+
+// ---------- 7. Bill and quotation forms ----------
+test("7: the bill form's hint is about the supplier's invoice, not a customer's LPO", () => {
+  assert.doesNotMatch(pendingHint('bill'), /LPO|customer/)
+  assert.match(pendingHint('bill'), /supplier's invoice/)
+  // the other forms keep their hints
+  assert.match(pendingHint('sell'), /customer's LPO/)
+  assert.match(pendingHint('buy'), /supplier's quotation or invoice/)
+  const books = src('src/drawers/Books.tsx')
+  assert.match(books, /export function BillNew[\s\S]{0,200}usePendingFiles\('bill'\)/)
+  assert.match(books, /label="Supplier invoice no\." required=\{server\} hint=\{tx\("The number printed on the supplier's own invoice"\)\}/)
+  setLang('ar')
+  try { for (const k of [pendingHint('bill'), "The number printed on the supplier's own invoice"]) { assert.notEqual(t(k), k); assert.doesNotMatch(t(k), /العميل/) } } finally { setLang('en') }
+})
+
+test('7: the quotation form says the salesman, Not tagged when there is none; the order form offers Not tagged', () => {
+  assert.deepEqual(quoteSalesman(undefined, false), { key: 'Not tagged until you pick the customer.' })
+  assert.deepEqual(quoteSalesman(undefined, true), { key: 'Not tagged: the customer has no salesman.' })
+  assert.equal(tf(quoteSalesman('Ravi', true).key, quoteSalesman('Ravi', true).vars!), "Ravi, the customer's salesman")
+  assert.match(src('src/drawers/Quotes.tsx'), /data-testid="qn-salesman"/)
+  assert.match(src('src/drawers/Docs.tsx'), /testid="so-salesman"[^>]*><option value="">\{tx\('Not tagged'\)\}<\/option>/)
+  setLang('ar')
+  try { for (const k of ['Not tagged until you pick the customer.', 'Not tagged: the customer has no salesman.', "{name}, the customer's salesman"]) assert.notEqual(t(k), k, k) } finally { setLang('en') }
 })

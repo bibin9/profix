@@ -27,6 +27,12 @@ export const OLDER_AR: Record<string, string> = {
   'Money, people and projects': 'المال والموظفون والمشاريع',
   'Reports and settings': 'التقارير والإعدادات',
   'Other': 'أخرى',
+  // 7. bill and quotation forms
+  "Optional: a scan of the supplier's invoice with the number above, or a signed delivery note. Uploaded when you save.": 'اختياري: صورة فاتورة المورّد التي رقمها أعلاه، أو إشعار تسليم موقّع. يُرفع عند الحفظ.',
+  "The number printed on the supplier's own invoice": 'الرقم المطبوع على فاتورة المورّد نفسها',
+  'Not tagged until you pick the customer.': 'غير محدد حتى تختار العميل.',
+  "{name}, the customer's salesman": '{name}، مندوب مبيعات العميل',
+  'Not tagged: the customer has no salesman.': 'غير محدد: ليس للعميل مندوب مبيعات.',
 }
 
 /** Arabic count forms (one, two, 3 to 10, 11 and up) for the nouns the list counts use (round 8: "1 records"). */

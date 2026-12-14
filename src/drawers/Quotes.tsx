@@ -1,4 +1,6 @@
 import { t as tx, tf } from '../lib/i18n'
+import { quoteSalesman } from '../lib/salesmanShown'
+import { salesmanForCustomer, salesmanName } from '../lib/trade'
 import { CurrencyPicker, FxLine, FxTotal, fxPick, pickRate, type FxPick } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
@@ -191,6 +193,9 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
         {lines.length > 0 && <QuoteTotals lines={lines} />}
         {fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}
+      {/* round 8: the salesman is said in words, Not tagged when there is none */}
+      {(() => { const cid = custOf(mode, enq, f.customerId), sm = quoteSalesman(cid ? salesmanName(idx.data, salesmanForCustomer(idx.data, cid)) || undefined : undefined, !!cid)
+        return <p className="small" data-testid="qn-salesman"><span className="muted">{tx('Salesman')}:</span> {tf(sm.key, sm.vars ?? {})}</p> })()}
       {att.picker}
     </Drawer>
   )

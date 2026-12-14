@@ -123,7 +123,9 @@ export function footRoom(phone: boolean, max: number, first: number, rest: numbe
 
 /** The hint beside Attach files while nothing is chosen. A purchase order or supplier bill (round 2, 11 Dec) names the supplier's
  *  quotation or invoice, not the customer's LPO, which is a sales document. */
-export function pendingHint(side: 'sell' | 'buy'): string {
+export function pendingHint(side: 'sell' | 'buy' | 'bill'): string {
+  // round 8: a supplier bill names the supplier's own invoice, whose number goes in Supplier invoice no.
+  if (side === 'bill') return "Optional: a scan of the supplier's invoice with the number above, or a signed delivery note. Uploaded when you save."
   return side === 'buy' ? "Optional: the supplier's quotation or invoice, or a signed note. Uploaded when you save."
     : "Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save."
 }
