@@ -185,7 +185,8 @@ export function inventoryBy(s: Scope, by: 'warehouse' | 'category', sel: Selecti
     if (sel?.dim === 'category' && (it.category || 'Not set') !== sel.value) continue
     if (sel?.dim === 'item' && it.sku !== sel.value) continue
     const q = st.get(key(it.sku, w.id)) ?? 0; if (!q) continue
-    const v = q * avgCostAsOf(s.idx, it.sku, s.today); total += v
+    // round 10 follow-up: each line rounds to the fils, as the stock valuation report does, so the totals agree to the fils
+    const v = round2(q * avgCostAsOf(s.idx, it.sku, s.today)); total += v
     const k = by === 'warehouse' ? w.id : it.category || 'Not set'
     const e = vals.get(k) ?? { name: by === 'warehouse' ? w.name : it.category || tr('Not set'), value: 0 }
     e.value += v; vals.set(k, e)

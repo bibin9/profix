@@ -225,7 +225,7 @@ export function ReportView({ id }: { id: string }) {
                 onPick={name => setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey}: ${name}` } })} />
             </div>
           )}
-          {out.extra && <div className="card extra-card"><div className="card-head"><h3>Opening and closing quantity</h3></div>{out.extra}</div>}
+          {out.extra && <div className="card extra-card"><div className="card-head"><h3>{tr(out.extraTitle ?? 'Opening and closing quantity')}</h3></div>{out.extra}</div>}
         </div>
       ) : null}
 

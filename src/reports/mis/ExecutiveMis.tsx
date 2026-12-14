@@ -122,7 +122,8 @@ export function ExecutiveMis() {
     let value = 0, slow = 0, slowLines = 0
     for (const w of whs) for (const it of idx.data.items) {
       const q = st.get(key(it.sku, w.id)) ?? 0; if (q <= 0) continue
-      const v = q * avgCostAsOf(idx, it.sku, asOf); value += v
+      // round 10 follow-up: each line rounds to the fils, as the stock valuation report does, so the totals agree to the fils
+      const v = round2(q * avgCostAsOf(idx, it.sku, asOf)); value += v
       if (!moved.has(key(it.sku, w.id))) { slow += v; slowLines++ }
     }
     return { value: round2(value), slow: round2(slow), slowLines, low: lowStock(idx, new Set(whs.map(w => w.id))).length, held: whs.length > 0 }

@@ -550,14 +550,16 @@ export function POView({ id }: { id: string }) {
   // round 2 (item 1): the words follow the counts: "2 of 6 units received" and "4 units to come", "All 6 units received", or
   // closed short; never "Fully received: 2 of 6" nor "Partly received · In one delivery"
   const rl = poReceiptLine(po)
+  // round 10 follow-up: "1 unit to come", not "1 units to come" (whole counts take the noun's own forms; a part quantity reads as units)
+  const unitsToCome = (q: number) => Number.isInteger(q) ? tf('{n} to come', { n: tCount(q, 'unit', 'units') }) : tf('{n} units to come', { n: fmtQty(q) })
   // round 3: one next step for the stepper and the primary button, so the two never disagree (as on the invoice)
   const left = poUnitsLeft(idx.data, po)
   const next = poNextStep({ canReceive, toCome: left.toCome, unbilled: left.unbilled })
   const lastIn = grns.length ? fmtDate(grns.at(-1)!.date) : ''
   const receiptProgress = !rl ? undefined : <span className="ds-from po-progress" data-testid="po-receipt-progress">
-    {rl.kind === 'none' ? <span className={`ds-${steps.fully}`} data-testid="po-step-none">{tx('Not received yet')} · {tf('{n} units to come', { n: fmtQty(rl.toCome) })}</span>
+    {rl.kind === 'none' ? <span className={`ds-${steps.fully}`} data-testid="po-step-none">{tx('Not received yet')} · {unitsToCome(rl.toCome)}</span>
       : rl.kind === 'part' ? <><span className="ds-done" data-testid="po-step-partly">✓ {tf('{done} of {all} units received', { done: fmtQty(rl.done), all: fmtQty(rl.all) })}{lastIn ? ` · ${lastIn}` : ''}</span>
-        {' · '}<span className={`ds-${steps.fully}`} data-testid="po-step-fully">{tf('{n} units to come', { n: fmtQty(rl.toCome) })}</span></>
+        {' · '}<span className={`ds-${steps.fully}`} data-testid="po-step-fully">{unitsToCome(rl.toCome)}</span></>
         : rl.kind === 'all' ? <span className="ds-done" data-testid="po-step-fully">✓ {tf('All {n} units received', { n: fmtQty(rl.all) })}{lastIn ? ` · ${steps.oneDelivery ? `${tx('In one delivery')}, ${lastIn}` : lastIn}` : ''}</span>
           : <span className="ds-done" data-testid="po-step-fully">{tf('{done} of {all} units received', { done: fmtQty(rl.done), all: fmtQty(rl.all) })} · {tx('Order closed, nothing more to come')}</span>}
   </span>
