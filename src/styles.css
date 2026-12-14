@@ -3554,3 +3554,35 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 :where(html.dark:not([data-theme="midnight"])) .popover.menu .look-pick button.look-opt.on { background: #183a40; color: #d9f3f1; border-color: #5fb8bd; }
 /* round 6: a sales order's Delivered cell may say "Not applicable" for a service line; it wraps so the line table stays inside its card */
 .doc-lines .dt td.so-delivered { white-space: normal; }
+/* Sign-in, third pass (14 Dec): the "We adapt to you" promise, tighter brand column, brighter scene and card */
+.login-v2 .login-brand { padding: 44px 60px 30px; gap: 10px; }
+.login-v2 .login-brand .login-tagline { font-size: 22px; margin-top: 6px; }
+.login-v2 .login-brand h1 { font-size: 32px; margin-top: 8px; max-width: 520px; }
+.login-v2 .login-chips-srv li { color: #eef3fa; background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .24); }
+.lv-promise { position: relative; z-index: 2; margin-top: 10px; max-width: 560px; padding: 18px 20px 16px; border-radius: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--lv-violet) 26%, transparent), color-mix(in srgb, var(--lv-teal) 16%, transparent));
+  border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 20px 44px -22px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .18); }
+.lv-promise::before { content: ''; position: absolute; inset-block: 16px; inset-inline-start: 0; width: 4px; border-radius: 4px;
+  background: linear-gradient(180deg, #5fe0dc, #b7a5ff, #f2bc66); }
+.lv-promise-big { margin: 0 !important; max-width: none !important; color: #fff !important; font-size: 26px !important; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
+.lv-grad { background: linear-gradient(90deg, #6ff0e8 0%, #b7a5ff 55%, #f6c97a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lv-promise-sub { margin: 8px 0 0 !important; color: #d3ddeb !important; font-size: 14.5px !important; max-width: 500px !important; }
+.lv-promise-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; }
+.lv-promise-tags li { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: #fff; padding: 5px 11px; border-radius: 999px;
+  background: rgba(10, 18, 34, .45); border: 1px solid rgba(255, 255, 255, .2); }
+.lv-promise-tags svg { color: #f6c97a; }
+.login-v2 .login-brand > .lv-scene { top: 520px; }
+.login-v2 .login-feats { margin-top: 18px; }
+@media (max-width: 900px) { .lv-promise { margin-top: 4px; padding: 14px 16px; } .lv-promise-big { font-size: 21px !important; } .lv-promise-tags { display: none; } .login-v2 .login-brand h1 { font-size: 26px; } }
+.lv-eyebrow { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 6px;
+  padding: 3px 9px; border-radius: 999px; color: var(--lv-violet); background: color-mix(in srgb, var(--lv-violet) 12%, transparent); border: 1px solid color-mix(in srgb, var(--lv-violet) 28%, transparent); }
+html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
+.login-v2 .login-head h2 { font-size: 28px; }
+.login-v2 .login-panel > .lv-iso { position: absolute; z-index: 0; pointer-events: none; filter: drop-shadow(0 14px 18px rgba(23, 36, 59, .22)); animation: lv-iso-float 8s ease-in-out infinite; }
+.lv-iso-a { top: 14%; inset-inline-end: 8%; }
+.lv-iso-b { bottom: 16%; inset-inline-start: 9%; animation-delay: -3s !important; }
+.lv-iso-c { top: 22%; inset-inline-start: 12%; animation-delay: -5s !important; }
+@keyframes lv-iso-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -12px; } }
+.login-v2 .login-panel > .login-box { z-index: 1; }
+@media (max-width: 900px) { .login-v2 .login-panel > .lv-iso { display: none; } }
+@media (prefers-reduced-motion: reduce) { .login-v2 .login-panel > .lv-iso { animation: none; } }

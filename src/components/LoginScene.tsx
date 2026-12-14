@@ -78,3 +78,15 @@ export function LoginScene({ ar }: { ar: boolean }) {
     </div>
   )
 }
+
+/** A small isometric cube drawn in SVG (three shaded faces), used as floating decoration beside the sign-in card. */
+export function IsoCube({ size = 64, tone = 'violet', className = '' }: { size?: number; tone?: 'violet' | 'teal' | 'amber'; className?: string }) {
+  const c = { violet: ['#c9bcff', '#8a70ee', '#5b43c4'], teal: ['#86f0ea', '#2bb3b1', '#0d7375'], amber: ['#f8d797', '#d9a44a', '#a46a14'] }[tone]
+  return (
+    <svg className={`lv-iso ${className}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden>
+      <polygon points="32,4 58,18 32,32 6,18" fill={c[0]} />
+      <polygon points="6,18 32,32 32,60 6,46" fill={c[1]} />
+      <polygon points="58,18 32,32 32,60 58,46" fill={c[2]} />
+    </svg>
+  )
+}
