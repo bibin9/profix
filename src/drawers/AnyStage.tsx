@@ -41,7 +41,7 @@ export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: stri
   if (!rows.length) return <p className="muted small">{empty ?? tx('No finance postings for this document.')}</p>
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   const groups = [...rows.reduce((m, l) => m.set(l.docNo, [...(m.get(l.docNo) ?? []), l]), new Map<string, PRow[]>()).values()]
-    .sort((a, b) => String(a[0]!.date).localeCompare(String(b[0]!.date)) || a[0]!.docNo.localeCompare(b[0]!.docNo))
+    .sort((a, b) => String(a[0]!.date).slice(0, 10).localeCompare(String(b[0]!.date).slice(0, 10)) || a[0]!.docNo.localeCompare(b[0]!.docNo, 'en', { numeric: true }))
   return <div className="postings">{groups.map(g => <div key={g[0]!.docNo} className="posting"><div className="posting-head"><b>{g[0]!.docNo}</b> · {fmtDate(String(g[0]!.date).slice(0, 10))} · {tMemo(g[0]!.narration)}</div>
     <table className="dt compact-table" data-testid="server-postings"><thead><tr><th>{tx('Account')}</th><th className="num">{tx('Debit')}</th><th className="num">{tx('Credit')}</th></tr></thead>
       {/* a journal with lines in two branches (an older transfer receipt: Inter-branch debited at one branch and credited

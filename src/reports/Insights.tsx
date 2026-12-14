@@ -1,5 +1,5 @@
 import { AiHighlights } from '../pages/AiTools'
-import { t as tr, isRtl } from '../lib/i18n'
+import { t as tr, isRtl, t as tAria } from '../lib/i18n'
 import { useChartMotion } from '../lib/motion'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
@@ -103,7 +103,7 @@ export function Insights() {
     <div className="overview insights">
       <Greeting />
       <PageHeader title="Company Insights" subtitle={<><ScopeBadge /> <span className="muted">{P.label} compared with the {days} days before · {tr('the whole company on one page')}</span></>}
-        actions={<div className="seg" role="tablist" aria-label="Period">{PERIODS.map(p => <button key={p.id} role="tab" aria-selected={p.id === period} className={cx('seg-btn', p.id === period && 'on')} onClick={() => setPeriod(p.id)} data-testid={`period-${p.id}`}>{tr(p.label)}</button>)}</div>} />
+        actions={<div className="seg" role="tablist" aria-label={tAria('Period')}>{PERIODS.map(p => <button key={p.id} role="tab" aria-selected={p.id === period} className={cx('seg-btn', p.id === period && 'on')} onClick={() => setPeriod(p.id)} data-testid={`period-${p.id}`}>{tr(p.label)}</button>)}</div>} />
       <div className={cx('kpis', stock ? 'kpis-6' : 'kpis-4')}>
         <Kpi rich="blue" testid="ins-sales" label="Sales" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries`} icon={<Banknote size={18} />} spark={m.months.map(x => x.revenue)} delta={<Delta value={dS} />} onClick={() => goReport('sales-margin', salesRange)} />
         <Kpi rich="teal" testid="ins-margin" label="Gross margin" value={pct(m.cur.pct)} sub={`${fmtAEDShort(m.cur.margin)} gross profit`} tone="green" icon={<Percent size={18} />} spark={m.months.map(x => x.margin)} delta={<Delta value={dM} points />} onClick={() => goReport('sales-margin', salesRange)} />
@@ -196,7 +196,7 @@ function OwnerVisuals({ branches, ar, period, asOf, onBranch, onReceivables }: {
     { label: '61+ days overdue', amount: ar.over60, tone: 'late' },
   ]
   return (
-    <section className="q-owner-visuals" aria-label="Owner visual reports">
+    <section className="q-owner-visuals" aria-label={tAria('Owner visual reports')}>
       <article className="card">
         <div className="card-head"><h3>{tr('Sales by branch')}</h3><span className="muted small">{tr(period)}</span></div>
         {branches.length ? <div className="q-branch-bars">{[...branches].sort((x, y) => y.sales - x.sales).map(b =>
