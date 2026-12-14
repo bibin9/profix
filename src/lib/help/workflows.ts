@@ -235,7 +235,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Open the customer (Masters › Accounts › Customers, click the name, then Profile) and click Sales order, or click New sales order and choose the customer.', see: 'A blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
         { do: 'Click One order from quotations. Check Ship from, tick the quotations (the header box ticks all) and type the customer\'s order number in Customer reference.', see: 'Order net adds up the ticked quotations.' },
         { do: 'Click Make sales order.', see: 'The order opens with the lines of every ticked quotation; each quotation shows Accepted and links to it.' },
-        { do: 'If the new order shows On credit hold although the customer is within their limit, ask the Owner or Finance Manager to type a reason and click Release credit hold.', see: 'The order becomes Confirmed and stock is reserved.' },
+        { do: 'The order is confirmed and holds the stock. If it shows On credit hold, the customer is over their credit limit (or an approval is needed): the Owner or Finance Manager types a reason and clicks Release credit hold.', see: 'The order becomes Confirmed and stock is reserved.' },
       ] },
       { title: 'Several orders on one delivery note (Warehouse, Sales, Owner)', screen: 'sales:orders', clicks: [
         { do: 'On Sales Orders click New delivery note and choose the customer (or click Deliver several orders).', see: 'The note says how many orders have goods still to deliver.' },
@@ -626,3 +626,12 @@ export const WORKFLOWS: Workflow[] = [
     ],
     mistakes: ['Using the customer\'s office landline. WhatsApp needs a mobile number.'] },
 ]
+
+/* 14 Dec: the end-to-end workflows point to the combine steps where a customer or supplier has several documents waiting. Added only. */
+const addClick = (flow: string, step: string, c: Click) => { const st = WORKFLOWS.find(w => w.id === flow)?.steps.find(x => x.title === step); if (st) st.clicks.push(c) }
+addClick('quote-to-cash', 'Customer accepts: create the sales order', { do: 'Customer accepted several quotations in one order? Use One order from quotations on the new sales order (see "Combine a customer\'s pending documents").' })
+addClick('quote-to-cash', 'Deliver the goods', { do: 'Several orders of the same customer on one truck? Click New delivery note, choose the customer and click Deliver pending orders together.' })
+addClick('quote-to-cash', 'Send the invoice and collect payment', { do: 'One invoice for several delivered orders: New invoice, choose the customer, Invoice pending orders together. One receipt can pay several invoices: tick them on New receipt.' })
+addClick('procure-to-pay', 'Receive the goods (GRN)', { do: 'Goods for several orders on one truck: Goods Receipts › New goods receipt › Receive several orders together.' })
+addClick('procure-to-pay', 'Record the supplier\'s bill', { do: 'One supplier invoice for several orders: open the supplier and click Bill received orders together.' })
+addClick('procure-to-pay', 'Pay the supplier', { do: 'One payment settles several bills, oldest first.' })
