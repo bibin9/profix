@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /*
  * Home after sign-in (8 Dec request, "like Superfix"): every user lands on Home, with one search box, a KPI board of
@@ -20,6 +21,9 @@ async function signIn(page: Page, who: string) {
 }
 const kpis = (page: Page) => page.locator('[data-testid^="home-kpi-"]').evaluateAll(es => es.map(e => e.getAttribute('data-testid')!.replace('home-kpi-', '')))
 const tiles = (page: Page) => page.locator('[data-testid^="home-go-"]').evaluateAll(es => es.map(e => e.getAttribute('data-testid')!.replace('home-go-', '')))
+
+// a branch picked here is kept for the user (14 Dec); later tests start on the user's default again
+test.afterEach(() => forgetBranches())
 
 test.beforeEach(async ({ page }) => { page.on('pageerror', e => { throw e }) })
 

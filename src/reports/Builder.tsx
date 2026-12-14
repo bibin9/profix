@@ -52,7 +52,8 @@ export function ReportBuilder() {
   const mine = (r: BuilderSpec) => r.visibility !== 'private' || r.createdBy === user.id
   const saved = (idx.data.customReports ?? []).filter(mine)
   const gField = fmap.get(spec.groupBy)
-  const firstNum = out.sumFields[0]
+  // the chart plots the column the report asks for (chartOf), else the first numeric column, as before
+  const firstNum = spec.chartOf === 'count' ? undefined : out.sumFields.find(f => f.key === spec.chartOf) ?? out.sumFields[0]
   const measure = firstNum ? firstNum.label : 'Count'
   const chartData = out.groups ? out.groups.slice(0, spec.chart === 'line' ? 60 : 12).map(g => ({ name: g.name, value: firstNum ? g.sums[firstNum.key] : g.count })) : []
   if (spec.chart === 'line') chartData.sort((a, b) => a.name.localeCompare(b.name))
@@ -189,7 +190,9 @@ export function ReportBuilder() {
                 {!levels.length && <span className="rb-hint">Drop a field to group by it, such as Customer or Month</span>}
                 {addSelect('rows', groupable.filter(f => !levels.includes(f.key)), 'rb-group', 'Group by')}
                 {levels.length > 0 && <select className="rb-add" value={spec.chart} onChange={e => setSpec(s => ({ ...s, chart: e.target.value as BuilderSpec['chart'] }))} aria-label={tAria('Chart')} data-testid="rb-chart">
-                  <option value="none">No chart</option><option value="bar">Bar chart</option><option value="line">Line chart</option><option value="pie">Pie chart</option></select>}</div>
+                  <option value="none">No chart</option><option value="bar">Bar chart</option><option value="line">Line chart</option><option value="pie">Pie chart</option></select>}
+                {levels.length > 0 && spec.chart !== 'none' && <select className="rb-add" value={firstNum ? firstNum.key : 'count'} onChange={e => setSpec(s => ({ ...s, chartOf: e.target.value }))} aria-label={tAria('Chart shows')} data-testid="rb-chart-of">
+                  {out.sumFields.map(f => <option key={f.key} value={f.key}>{tAria('Chart')}: {f.label}</option>)}<option value="count">{tAria('Chart')}: {tAria('Count')}</option></select>}</div>
             </div>
             <div className={cx('rb-zone', over === 'values' && 'over')} {...zoneProps('values')} data-testid="rb-footer">
               <div className="rb-zone-head"><Sigma size={14} aria-hidden /><b>Values</b><span className="small muted">totals in groups and the footer</span></div>

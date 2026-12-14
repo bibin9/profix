@@ -44,7 +44,7 @@ export function CurrenciesPage() {
         cols={[{ key: 'code', label: 'Currency' }, { key: 'name', label: 'Name' }, { key: 'rate', label: `${currencyCode()} per unit`, type: 'num', render: r => <b>{Number(r.rate)}</b> },
           { key: 'change', label: '30 days', cls: 'num', render: r => r.pegged ? <span className="muted">{String(r.pegged)}</span> : <span className={cx(Number(r.change) > 0 ? 'pos' : Number(r.change) < 0 ? 'neg' : 'muted')}>{(Number(r.change) * 100).toFixed(2)}%</span> },
           { key: 'parties', label: 'Used by' }, { key: 'open', label: `Open (${currencyCode()})`, type: 'aed', total: true }]} /></div>
-      {server && <CurrencyMasterSection />}
+      {server && <CurrencyMasterSection onAdded={setCur} />}
       <div className="two-col">
         <Section title={`${cur} rate history`}>
           <DataTable tools rows={history} compact empty={<EmptyState title="No rates yet">Add the first rate.</EmptyState>} cols={[{ key: 'date', label: 'From', type: 'date' }, { key: 'rate', label: `${currencyCode()} per unit`, type: 'num', render: r => String(r.rate) }]} />

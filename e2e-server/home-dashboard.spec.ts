@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /*
  * Home as an interactive business dashboard (home redesign 10 Dec): the navy header with scope, period, refresh, quick
@@ -31,6 +32,9 @@ const hoverAt = async (page: Page, loc: ReturnType<Page['locator']>) => {
 }
 const signOut = (page: Page) => page.context().clearCookies()
 const post = async (page: Page, url: string, data: object) => { const r = await page.request.post(url, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() }
+
+// a branch picked here is kept for the user (14 Dec); later tests start on the user's default again
+test.afterEach(() => forgetBranches())
 
 test.beforeEach(async ({ page }) => { page.on('pageerror', e => { throw e }) })
 
@@ -109,6 +113,8 @@ test('Owner: a colourful header, labelled cards, a dominant trend and the old bo
 
 test('selecting a category filters the compatible widgets, says where it cannot, and Clear selection resets; tooltips and tables agree', async ({ page }) => {
   await signIn(page, 'layla')
+  // the branch is kept per user since 14 Dec (Codex audit): an earlier test may have left the Owner in one branch
+  await page.getByTestId('branch-select').selectOption('all')
   const cat = page.getByTestId('hw-category')
   await expect(cat.getByTestId('hw-category-donut')).toBeVisible()
   // the donut's centre shows the total; its legend shows each slice's value and share

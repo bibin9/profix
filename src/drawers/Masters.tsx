@@ -18,7 +18,7 @@ import { contacts } from '../lib/crm'
 import { findPartyDupes } from '../lib/partyDupes'
 import { ActivityPanel } from './Crm'
 import { postOpeningBalances } from '../lib/tax'
-import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
+import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
 import { MasterSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
 import { NewList } from '../pages/Selling'
@@ -109,6 +109,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       // item catalogue (BR-15): Brand (a service exempt), SKU / Part Number, name, unit and, for a stock item, its category in the tree
       const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.catId ?? (existing && !existing.catId ? f.category : ''), kind: family ? undefined : f.kind, catalogue: true }))
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
+      // a pack of 1 (or with no unit) was left out of the save while the save said it worked (Codex report): say so instead
+      const packBad = packProblem(f.uom, f.uoms)
+      if (packBad) { setTab('units'); toast('err', packBad); return }
       if (family) { saveFamily(again); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
       void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined)
@@ -260,7 +263,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         </>}
         {server && !family && <Field label="What it is" hint={f.kind === 'service' ? 'Labour, installation, delivery: sold, never in stock' : f.kind === 'nonstock' ? 'Bought and sold but not counted in stock' : 'Counted in stock, by store'}>
-          <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false, bin: undefined } : {}) }))} data-testid="item-kind">
+          <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false, bin: undefined, serialTracked: false, serialPrefix: undefined } : {}) }))} data-testid="item-kind">
             <option value="">Stock item</option><option value="service">Service</option><option value="nonstock">Non-stock item</option>
           </select></Field>}
         {/* item catalogue (BR-14, BR-17): on the server the category tree above replaces stock category and group, and cost centre

@@ -1,7 +1,8 @@
 /* Nothing that was reachable before the Reports menu and Library were regrouped (UAT review 11 Dec) may disappear.
    The lists below were read from the code before the change (production/foundation at f32775a) and are frozen here:
    every report id with what it opens, every report screen, every report the library links to, and every entry of the
-   old Reports menu. A builder preset is frozen as a hash of its exact definition. */
+   old Reports menu. A builder preset is frozen as a hash of its exact definition.
+   (Which figure its chart plots, chartOf, is left out: the 14 Dec chart fix changed only that, not what the entry opens.) */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MODULES } from '../src/lib/store'
@@ -12,7 +13,7 @@ import { REPORT_GROUPS, reportGroupLabel } from '../src/lib/transactions'
 
 /** FNV-1a over the UTF-16 code units, so a preset can be frozen in a few characters. */
 const fnv = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i) & 0xff; h = Math.imul(h, 0x01000193) >>> 0 } return h.toString(16).padStart(8, '0') }
-const key = (t: LibTarget | { mis: string }) => 'page' in t ? `page:${t.page[0]}:${t.page[1]}` : 'mis' in t ? `mis:${t.mis}` : 'preset' in t ? `preset#${fnv(JSON.stringify(t.preset))}` : `later:${t.later}`
+const key = (t: LibTarget | { mis: string }) => 'page' in t ? `page:${t.page[0]}:${t.page[1]}` : 'mis' in t ? `mis:${t.mis}` : 'preset' in t ? `preset#${fnv(JSON.stringify(t.preset, (k, v) => (k === 'chartOf' ? undefined : v)))}` : `later:${t.later}`
 
 const BASE_REPORT_PAGES = ["home", "insights", "assist", "overview", "approvals", "library", "report-hub", "mis", "profitability", "my-dashboards", "help", "builder", "stock-valuation", "ledger", "in-transit", "low-stock", "procurement-status", "receivables-aging", "stock-aging", "sales-margin", "sales-reports", "sales-performance", "dashboards", "sales", "purchase", "inventory", "finance", "hr", "production", "crm"]
 /** [library id, what it opens] for all 217 entries of the Report Library before the change. */

@@ -238,6 +238,7 @@ function checkItem(it: ItemInT) {
   if (it.kind !== 'stock' && D(it.reorderLevel).gt(0)) throw badRequest('Only stock items have a reorder level.')
   if (it.hasExpiry && !it.batchTracked) throw badRequest('Expiry dates are kept per batch: turn on batch tracking for this item.')
   if (it.batchTracked && it.kind !== 'stock') throw badRequest('Only stock items can be tracked by batch.')
+  if (it.serialTracked && it.kind !== 'stock') throw badRequest('Only stock items can be tracked by serial number.')
 }
 
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",

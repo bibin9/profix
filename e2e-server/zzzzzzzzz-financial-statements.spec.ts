@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* Financial Statements on one page (10 Dec request, as in SuperFix): one menu entry with Trial Balance, Profit & Loss,
    Balance Sheet, Cash Flow, P&L by Cost Centre and Budget vs Actual as tabs under the title. The dates picked on one tab
@@ -25,6 +26,9 @@ const onTab = async (page: Page, id: string) => {
   await expect(page.getByTestId('financial-statements')).toHaveAttribute('data-tab', id)
   await expect(page.getByTestId(`fs-tab-${id}`)).toHaveAttribute('aria-selected', 'true')
 }
+
+// a branch picked here is kept for the user (14 Dec); later tests start on the user's default again
+test.afterEach(() => forgetBranches())
 
 test('Finance: opens Financial Statements from the Reports menu and moves between every statement on the one page', async ({ page }) => {
   await signIn(page, 'arjun')

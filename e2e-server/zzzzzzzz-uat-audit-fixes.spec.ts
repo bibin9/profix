@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { forgetBranches } from './branch-memory'
 
 /* UAT audit of 9 Dec 2026, three verified defects.
    UAT-001 Stock by Location said "Available quantity" but showed on hand: it now shows on hand less reserved in cells,
@@ -22,6 +23,9 @@ type Row = Record<string, any>
 const post = async (page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<Row> }
 const sku = `AV-${Date.now() % 100000}`
 const zero = `AZ-${Date.now() % 100000}`
+
+// a branch picked here is kept for the user (14 Dec); later tests start on the user's default again
+test.afterEach(() => forgetBranches())
 
 test('UAT-001: Stock by Location shows available (on hand less reserved) in cells, totals and the export, for Owner and the Sharjah storekeeper', async ({ page }) => {
   await signIn(page, 'layla')

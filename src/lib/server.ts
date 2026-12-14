@@ -136,7 +136,7 @@ export async function detectServer(): Promise<boolean> {
   } catch { return false }
 }
 
-export interface Me { user: { id: string; name: string; email: string; roleId: string; branches: 'all' | string[] }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
+export interface Me { user: { id: string; name: string; email: string; roleId: string; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
 export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
   | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run'
@@ -147,6 +147,8 @@ export const serverMe = () => api<Me>('GET', '/auth/me')
 export const serverChangePassword = (current: string, next: string) => api<{ ok: true }>('POST', '/auth/change-password', { current, next })
 export const serverLogin = (email: string, password: string) => api<{ ok: true; mustChangePassword: boolean }>('POST', '/auth/login', { email, password })
 export const serverLogout = () => api('POST', '/auth/logout', {})
+/** Keep the branch this user is working in with their account, so their next sign-in starts there on any browser. */
+export const serverSaveBranch = (branch: string) => api<{ ok: true }>('PUT', '/auth/branch', { branch })
 
 const n = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? 0 : Number(v))
 type Rows<T> = { total: number; rows: T[] }
@@ -962,7 +964,8 @@ export function itemBody(i: Item) {
     ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), batchTracked: !i.kind && !!i.batchTracked, kind: i.kind ?? 'stock',
     brand: i.brand ?? '', division: i.division ?? '', department: i.department ?? '', itemType: i.itemType ?? '',
     ...(i.oldCode !== undefined ? { oldCode: i.oldCode.trim() || null } : {}), partNumber: i.partNumber?.trim() ?? '', description: i.description?.trim() ?? '', shelfLifeDays: i.batchTracked ? Math.max(0, Math.floor(i.shelfLifeDays ?? 0)) : 0,
-    serialTracked: !!i.serialTracked, serialPrefix: i.serialTracked ? (i.serialPrefix ?? '').trim().toUpperCase() : '', bin: i.bin?.trim() ?? '',
+    // only a stock item is tracked by serial (a service or non-stock item never is, even if the box was ticked before it changed)
+    serialTracked: !i.kind && !!i.serialTracked, serialPrefix: !i.kind && i.serialTracked ? (i.serialPrefix ?? '').trim().toUpperCase() : '', bin: i.bin?.trim() ?? '',
     color: i.color ?? '', finish: i.finish ?? '', size: i.size ?? '',
     ...(i.hasExpiry !== undefined ? { hasExpiry: !!i.hasExpiry && !!i.batchTracked } : {}),
     ...(i.costCentre !== undefined ? { costCentre: i.costCentre } : {}), ...(i.fields ? { attrs: i.fields } : {}),

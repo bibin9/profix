@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
 const startNew = async (page: Page, name: string) => {
@@ -37,6 +38,9 @@ const newCompany = async (page: Page, name: string, branch?: { code: string; nam
 const sfx = Date.now().toString(36).slice(-4).toUpperCase()
 // the Owner's sign-in returns to the company last worked in: leave her in the sample company for the specs after these
 test.afterEach(async ({ page }) => { await signIn(page, 'layla'); await switchTo(page, 'marwa') })
+
+// a branch picked here is kept for the user (14 Dec); later tests start on the user's default again
+test.afterEach(() => forgetBranches())
 
 test('sample company: the Owner picks among branches; a branch with one warehouse names it instead of a picker', async ({ page }) => {
   await signIn(page, 'layla')

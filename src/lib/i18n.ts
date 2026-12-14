@@ -110,7 +110,7 @@ const MIS_AR: Record<string, string> = {
   'Period': 'الفترة', 'Balance': 'رصيد', 'From': 'من', 'To': 'إلى', 'Compare with': 'مقارنة مع', 'Previous period': 'الفترة السابقة', 'Same period last year': 'نفس الفترة من العام الماضي',
   'No comparison': 'بدون مقارنة', 'Custom dates': 'تواريخ مخصصة', 'This month': 'هذا الشهر', 'Last month': 'الشهر الماضي', 'Last quarter': 'الربع الماضي', 'Year to date': 'منذ بداية السنة',
   'Last year': 'السنة الماضية', 'Last 90 days': 'آخر 90 يوماً', 'Last 12 months': 'آخر 12 شهراً', 'More filters': 'مرشحات إضافية', 'Fewer filters': 'مرشحات أقل', 'Reset filters': 'إعادة ضبط المرشحات',
-  'All branches': 'كل الفروع', 'Branch': 'الفرع', 'Compared with': 'مقارنة مع', 'Chart': 'رسم بياني', 'Table': 'جدول', 'Observations': 'ملاحظات', 'Definitions and method': 'التعريفات والطريقة',
+  'All branches': 'كل الفروع', 'Branch': 'الفرع', 'Compared with': 'مقارنة مع', 'Chart': 'رسم بياني', 'Chart shows': 'يعرض الرسم', 'Table': 'جدول', 'Observations': 'ملاحظات', 'Definitions and method': 'التعريفات والطريقة',
   'Not available': 'غير متاح', 'n/a': 'غير متاح', 'vs': 'مقابل', 'favourable': 'إيجابي', 'unfavourable': 'سلبي', 'Print': 'طباعة', 'Reports': 'التقارير',
   'Favourites': 'المفضلة', 'Recently opened': 'فُتحت مؤخراً', 'Search reports': 'ابحث في التقارير', 'Search every report: name, purpose or keyword…': 'ابحث في كل التقارير: الاسم أو الغرض أو كلمة…',
   'Needs data': 'يحتاج إلى بيانات', 'Limited': 'محدود', 'New': 'جديد', 'Builder': 'المنشئ', 'Report categories': 'فئات التقارير', 'All reports (classic list)': 'كل التقارير (القائمة الكلاسيكية)',
