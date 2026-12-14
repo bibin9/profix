@@ -118,9 +118,33 @@ export async function companyRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const cur = (await tx.query<Row>('SELECT features FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
       if (!cur) throw notFound('Company')
-      await tx.query('UPDATE company SET features=$2 WHERE id=$1', [p.companyId, JSON.stringify(f)])
+      // merged, so the theme kept in the same place stays as it is
+      await tx.query(`UPDATE company SET features=COALESCE(features, '{}'::jsonb) || $2::jsonb WHERE id=$1`, [p.companyId, JSON.stringify(f)])
       await audit(tx, p, 'update', 'company_features', p.companyId, cur.features ?? null, f, req.ip)
       return f
+    })
+  })
+
+  /** Theme and brand colour for the whole company (UAT 14 Dec: picking one said "not connected to the server yet").
+   *  Kept with the features, so it reaches every user of the company. Settings right (the Owner by default). */
+  app.put('/company/theme', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const parsed = z.object({
+      theme: z.string().trim().regex(/^[a-z-]{2,30}$/, 'Choose a theme.'),
+      brandColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'The brand colour must be a hex code such as #0f766e.').optional(),
+    }).refine(x => x.theme !== 'custom' || !!x.brandColor, { message: 'Type a brand colour such as #0f766e.', path: ['brandColor'] }).safeParse(req.body)
+    // the plain reason, so the person sees what to correct
+    if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Choose a theme.')
+    const b = parsed.data
+    const t = { theme: b.theme, ...(b.theme === 'custom' ? { brandColor: b.brandColor!.toLowerCase() } : {}) }
+    return withCompany(db, p.companyId, async tx => {
+      const cur = (await tx.query<Row>('SELECT features FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
+      if (!cur) throw notFound('Company')
+      const was = (cur.features ?? {}) as { theme?: string; brandColor?: string }
+      await tx.query(`UPDATE company SET features=COALESCE(features, '{}'::jsonb) || $2::jsonb WHERE id=$1`, [p.companyId, JSON.stringify(t)])
+      await audit(tx, p, 'update', 'company_theme', p.companyId, { theme: was.theme ?? null, brandColor: was.brandColor ?? null }, t, req.ip)
+      return t
     })
   })
 

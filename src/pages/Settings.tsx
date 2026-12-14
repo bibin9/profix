@@ -6,7 +6,7 @@ import { LogoField } from '../components/LogoField'
 import { FactoryReset } from '../components/FactoryReset'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, itemPicturesInReportsOnServer, ApiError } from '../lib/server'
+import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx, currencyCode } from '../lib/util'
@@ -324,19 +324,25 @@ function IndustryFeatures() {
 }
 
 function ThemePicker() {
-  const { data, act, setPrefs } = useApp()
+  const { data, act, setPrefs, server, serverAct, can } = useApp()
   const cur = data.company.theme ?? THEMES[0].id
   const [brand, setBrand] = useState(data.company.brandColor ?? '#0f766e')
-  // Daylight is everyone's look until they pick another (10 Dec), so picking the company's theme here also switches this user to it, to show it
-  const apply = (patch: { theme: string; brandColor?: string }, name: string) => { setPrefs(p => ({ ...p, look: 'company' })); act(d => updateCompany(d, patch), `Theme changed to ${name}.`) }
+  // on the server the theme is the company's, so only someone with the settings right changes it (as the server checks)
+  const admin = !server || can('settings', 'create')
+  // Daylight is everyone's look until they pick another (10 Dec), so picking the company's theme here also switches this user to it, to show it.
+  // On the server it is saved for the company there (UAT 14 Dec: it said "not connected to the server yet")
+  const apply = (patch: { theme: string; brandColor?: string }, name: string) => {
+    if (!server) { setPrefs(p => ({ ...p, look: 'company' })); act(d => updateCompany(d, patch), `Theme changed to ${name}.`); return }
+    void serverAct(() => companyThemeOnServer(patch.theme, patch.brandColor), `Theme changed to ${name}.`).then(r => { if (r !== undefined) setPrefs(p => ({ ...p, look: 'company' })) })
+  }
   const valid = isHex(brand)
   const used = valid ? resolveTheme('custom', brand).accent : ''
   return (
     <Section title="Theme and brand colour" className="span-2">
-      <p className="muted small">Pick a look for the whole app: menus, buttons, highlights and charts. It applies to every user of this company straight away.</p>
+      <p className="muted small">Pick a look for the whole app: menus, buttons, highlights and charts. It applies to every user of this company straight away.{!admin && ` ${t('Only an administrator can change this.')}`}</p>
       <div className="themes">
         {THEMES.map(t => (
-          <button key={t.id} className={cx('theme-card', cur === t.id && 'on')} aria-pressed={cur === t.id} onClick={() => apply({ theme: t.id }, t.name)} data-testid={`theme-${t.id}`}>
+          <button key={t.id} className={cx('theme-card', cur === t.id && 'on')} aria-pressed={cur === t.id} disabled={!admin} onClick={() => apply({ theme: t.id }, t.name)} data-testid={`theme-${t.id}`}>
             <span className="theme-prev"><span style={{ background: t.navy }}><i /><i style={{ background: t.accent }} /><i /></span><span><b style={{ background: t.accent }} /><em /><em /></span></span>
             <span className="theme-name">{t.name}</span>
           </button>
@@ -344,9 +350,9 @@ function ThemePicker() {
       </div>
       <div className="brand-row">
         <span className="small"><b>Your brand colour</b></span>
-        <input type="color" value={valid ? brand : '#0f766e'} onChange={e => setBrand(e.target.value)} aria-label="Brand colour" />
-        <input type="text" value={brand} onChange={e => setBrand(e.target.value.trim())} data-testid="brand-color" aria-label="Brand colour hex code" />
-        <Btn variant={cur === 'custom' ? 'default' : 'primary'} disabled={!valid} onClick={() => apply({ theme: 'custom', brandColor: brand }, 'your brand colour')} data-testid="brand-apply">Use this colour</Btn>
+        <input type="color" value={valid ? brand : '#0f766e'} disabled={!admin} onChange={e => setBrand(e.target.value)} aria-label="Brand colour" />
+        <input type="text" value={brand} disabled={!admin} onChange={e => setBrand(e.target.value.trim())} data-testid="brand-color" aria-label="Brand colour hex code" />
+        <Btn variant={cur === 'custom' ? 'default' : 'primary'} disabled={!valid || !admin} onClick={() => apply({ theme: 'custom', brandColor: brand }, 'your brand colour')} data-testid="brand-apply">Use this colour</Btn>
         {valid && used.toLowerCase() !== brand.toLowerCase() && <span className="muted small">Darkened slightly to {used} so white text stays readable.</span>}
         {cur === 'custom' && <span className="muted small">In use now.</span>}
       </div>
