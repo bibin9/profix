@@ -8,10 +8,10 @@ import { ItemOptions } from '../../components/LazyOptions'
 import { AlertTriangle } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../../lib/store'
-import { t as tr, isRtl } from '../../lib/i18n'
+import { t as tr, isRtl, listComma } from '../../lib/i18n'
 import { useChartMotion } from '../../lib/motion'
 import { currencyCode, fmtDate, fmtQty, today } from '../../lib/util'
-import { stockByBranch, stockChartItems, type BranchStock } from './stockBranch'
+import { lowItemsNote, stockByBranch, stockChartItems, type BranchStock } from './stockBranch'
 import { ChartCard, FcEmpty, FcKey, FcTable, FcTip, type FcTipRow } from './ChartCard'
 import { FC, fcAxisNum, fcMoney, fcTick } from './fc'
 
@@ -99,8 +99,8 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
           </ResponsiveContainer>
         </div>}
       {anyLow && !table && <p className="fc-stats fc-low-note" data-testid="stock-chart-low"><span className="fc-bad"><Warn /> {sku
-        ? `${tr('Below reorder level at')}: ${rows.flatMap(r => r.lowWhs).join(', ')}`
-        : `${rows.reduce((s, r) => s + r.lowItems, 0)} ${tr('items below reorder level, counted once in each branch')}`}</span></p>}
+        ? `${tr('Below reorder level at')}: ${rows.flatMap(r => r.lowWhs).join(listComma())}`
+        : lowItemsNote(rows.reduce((s, r) => s + r.lowItems, 0))}</span></p>}
     </ChartCard>
   )
 }

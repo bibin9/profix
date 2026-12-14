@@ -1,4 +1,4 @@
-import { t as tr } from '../lib/i18n'
+import { t as tr, tRole } from '../lib/i18n'
 import { useApp, type Route } from '../lib/store'
 import type { Filters } from '../lib/types'
 
@@ -8,7 +8,7 @@ export function Greeting() {
   const { user, role } = useApp()
   const h = new Date().getHours()
   const part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
-  return <div className="hello">{tr(part)}, <b>{user.name.split(' ')[0]}</b><span className="hello-role">{tr(role.name)}</span></div>
+  return <div className="hello">{tr(part)}, <b>{user.name.split(' ')[0]}</b><span className="hello-role">{tRole(role.name)}</span></div>
 }
 
 export function useGoReport() {

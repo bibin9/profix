@@ -10,7 +10,7 @@ import { FieldHelp } from './FieldHelp'
 import { fieldHelp, helpKey } from '../lib/help/fields'
 import { footFold, footKeep } from '../lib/footFold'
 import { statusCase } from '../lib/itemChecks'
-import { holdUnsaved, LEAVE_STOPPED } from '../lib/unsavedDrafts'
+import { discardNote, holdUnsaved, LEAVE_STOPPED } from '../lib/unsavedDrafts'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
 import { LIST_SOURCE, openListAsReport } from '../reports/builder'
@@ -169,14 +169,17 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     if (!el.closest?.('.drawer-body') || el.closest('[data-nodirty], .list-search') || el.type === 'search') return
     setTyped(Date.now())
   }
-  const closeDrawer = useCallback(() => { if (unsaved) setAsk('top'); else closeTop() }, [unsaved, closeTop])
-  const closeAllDrawers = useCallback(() => { if (unsaved) setAsk('all'); else closeAll() }, [unsaved, closeAll])
+  // round 9: whether the discard question was opened by Esc, so its words fit ("Press Esc again" only after Esc)
+  const viaEsc = useRef(false)
+  const [askEsc, setAskEsc] = useState(false)
+  const closeDrawer = useCallback(() => { const esc = viaEsc.current; viaEsc.current = false; if (unsaved) { setAskEsc(esc); setAsk('top') } else closeTop() }, [unsaved, closeTop])
+  const closeAllDrawers = useCallback(() => { if (unsaved) { setAskEsc(false); setAsk('all') } else closeAll() }, [unsaved, closeAll])
   const discard = () => { const a = ask; setAsk(null); setTyped(0); if (a === 'all') closeAll(); else closeTop() }
   // stream J: while unsaved, Back, the address bar and a reload ask first (lib/unsavedDrafts)
   useEffect(() => unsaved ? holdUnsaved() : undefined, [unsaved])
   useEffect(() => {
     if (!top0) return
-    const h = () => setAsk('all')
+    const h = () => { setAskEsc(false); setAsk('all') }
     window.addEventListener(LEAVE_STOPPED, h); return () => window.removeEventListener(LEAVE_STOPPED, h)
   }, [top0])
   const top = useContext(DrawerTop)
@@ -230,7 +233,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
   useLayoutEffect(() => {
     if (!top) return
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) closeDrawer() }
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) { viaEsc.current = true; closeDrawer() } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [closeDrawer, top])
   return (
@@ -265,7 +268,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
         <Btn variant="primary" onClick={() => setAsk(null)} data-testid="discard-keep" autoFocus>Keep editing</Btn>
         <Btn variant="danger" onClick={discard} data-testid="discard-yes">Discard</Btn></>}>
-        <p>This entry has not been saved. Closing it now loses what you typed. Press Esc again to discard.</p>
+        <p data-testid="discard-note">{t(discardNote(askEsc))}</p>
       </Modal>}
     </div>
   )
@@ -460,7 +463,7 @@ export function DocStepper({ steps }: { steps: Step[] }) {
           <span className="ds-dot" aria-hidden>{s.state === 'done' ? (s.skip ? '–' : '✓') : i + 1}</span>
           {(() => {
             const text = s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={t(`Open the ${s.label.toLowerCase()}`)}><b>{tStatus(s.label)}</b>{s.sub && <small>{typeof s.sub === 'string' ? t(s.sub) : s.sub}</small>}</button>
-              : <span className="ds-text"><b>{tStatus(s.label)}</b>{s.sub && <small>{typeof s.sub === 'string' ? t(s.sub) : s.sub}</small>}</span>
+              : <span className="ds-text"><b>{tStatus(s.label)}{s.here && <span className="ds-this">{' · '}{t('this one')}</span>}</b>{s.sub && <small>{typeof s.sub === 'string' ? t(s.sub) : s.sub}</small>}</span>
             return s.extra ? <span className="ds-body">{text}{s.extra}</span> : text
           })()}
         </li>

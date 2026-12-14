@@ -5,8 +5,8 @@ import { canDecide, decide, historyOf, rulesOf, userName } from '../lib/approval
 import { Btn, Section, StatusBadge } from './ui'
 import { fmtAED, fmtDate } from '../lib/util'
 import { historyOnServer, type HistoryKind, type SHistory } from '../lib/server'
-import { t, tCount, tf, tStatus } from '../lib/i18n'
-import { historyKey, isStatusKey, statusWord } from '../lib/historyText'
+import { t, tCount, tf, tRole } from '../lib/i18n'
+import { historyKey, historyMoney, historyStatus, isStatusKey } from '../lib/historyText'
 import { companyDay, companyWhen } from '../lib/when'
 import type { DrawerSpec } from '../lib/store'
 
@@ -44,7 +44,7 @@ export function History({ docId, kind, apart }: { docId: string; kind?: HistoryK
   return (
     <Section title={<><HistoryIcon size={15} aria-hidden /> {t('History')}</>}>
       <ul className="history" data-testid="history">{rows.map(r => <li key={r.id}><span className="h-when">{companyWhen(r.at, { year: false })}</span>
-        <span><b>{t(r.action)}</b>{r.detail ? <span className="muted"> · {r.detail}</span> : null}</span><span className="h-who">{userName(idx.data, r.userId)} <span className="muted">({idx.data.roles.find(x => x.id === r.roleId)?.name})</span></span></li>)}</ul>
+        <span><b>{t(r.action)}</b>{r.detail ? <span className="muted"> · {r.detail}</span> : null}</span><span className="h-who">{userName(idx.data, r.userId)} <span className="muted">({tRole(idx.data.roles.find(x => x.id === r.roleId)?.name)})</span></span></li>)}</ul>
     </Section>
   )
 }
@@ -107,29 +107,31 @@ function ServerHistory({ kind, docId, apart }: { kind: HistoryKind; docId: strin
   for (const r of all ?? []) if (isApart(r)) { const k = `${r.fromDoc!.kind}:${r.fromDoc!.id}`; groups.set(k, { ...r.fromDoc!, rows: [...(groups.get(k)?.rows ?? []), r] }) }
   return (
     <Section title={<><HistoryIcon size={15} aria-hidden /> {t('History · who did what')}{list ? <span className="muted small"> ({list.length})</span> : null}</>} className="doc-history">
-      {list && !err && list.length > 0 && <HistoryRows list={list} />}
+      {list && !err && list.length > 0 && <HistoryRows list={list} kind={kind} />}
       {!list ? <p className="small muted">{t('Loading…')}</p> : err ? <p className="small muted" data-testid="history-error">{err}</p> : !list.length ? <p className="small muted" data-testid="history-empty">{t('Nothing recorded yet.')}</p> : null}
       {!err && [...groups.values()].map(g => { const open = DRAWER[g.kind]
         return <div key={`${g.kind}:${g.id}`} className="history-apart" data-testid={`history-apart-${g.kind}`}>
           <p className="small muted" style={{ margin: '10px 0 4px' }}>{g.kind === 'purchase_order' ? t('Steps on the purchase order') : `${t('Steps on the')} ${DOC_LABEL[g.kind]}`} {open ? <button className="link" onClick={() => openDrawer(open(g.id))} data-testid="history-apart-doc">{g.docNo}</button> : g.docNo}</p>
-          <HistoryRows list={g.rows} testid="history-apart-rows" /></div> })}
+          <HistoryRows list={g.rows} kind={kind} testid="history-apart-rows" /></div> })}
     </Section>
   )
 }
 
-function HistoryRows({ list, testid = 'history' }: { list: SHistory[]; testid?: string }) {
+function HistoryRows({ list, kind, testid = 'history' }: { list: SHistory[]; kind?: HistoryKind; testid?: string }) {
   const { idx, openDrawer } = useApp()
   return <ul className="history" data-testid={testid}>{list.map((r, i) => {
-          const ch = changesOf(r.before, r.after, (k, v) => (/^(wh|fromWh|toWh|returnWh)$/.test(k) && typeof v === 'string' ? idx.whs.get(v)?.name ?? v
+          // round 9: a transfer's statuses read as its badge does, and its value as money (lib/historyText)
+          const dk = r.fromDoc?.kind ?? kind
+          const ch = changesOf(r.before, r.after, (k, v0) => { const v = historyMoney(dk, k, v0); return (/^(wh|fromWh|toWh|returnWh)$/.test(k) && typeof v === 'string' ? idx.whs.get(v)?.name ?? v
             // usability audit 9 Dec: supplier and customer codes read as names, and 23.0000 as 23.00
             : k === 'suppliers' && Array.isArray(v) ? v.map(x => typeof x === 'string' ? idx.suppliers.get(x)?.name ?? x : x)
             : k === 'customers' && Array.isArray(v) ? v.map(x => typeof x === 'string' ? idx.customers.get(x)?.name ?? x : x)
             : typeof v === 'string' && /^-?\d+\.\d{3,}$/.test(v) ? v.replace(/(\.\d\d\d*?)0+$/, '$1')
-            : isStatusKey(k) && typeof v === 'string' ? tStatus(statusWord(v)) : v)), open = r.fromDoc && DRAWER[r.fromDoc.kind]
+            : isStatusKey(k) && typeof v === 'string' ? historyStatus(dk, v) : v) }), open = r.fromDoc && DRAWER[r.fromDoc.kind]
           return <li key={i} data-testid="history-row" data-action={r.action}>
             <span className="h-when">{r.dateOnly ? fmtDate(companyDay(r.at)) : whenOf(r.at)}</span>
             <span><b>{actionLabel(r.action)}</b>{r.fromDoc ? <span className="muted"> · {t(DOC_LABEL[r.fromDoc.kind])} {open ? <button className="link" onClick={() => openDrawer(open(r.fromDoc!.id))} data-testid="history-doc">{r.fromDoc.docNo}</button> : r.fromDoc.docNo}</span> : null}
               {ch.length > 0 && <span className="h-changes">{ch.map(c => <span key={c.key}><span className="muted">{c.key}:</span> {c.from !== undefined ? <><s className="muted">{c.from}</s> → </> : null}<b>{c.to}</b></span>)}</span>}</span>
-            <span className="h-who">{r.userName ?? t('System')}{r.roleName ? <span className="muted"> ({r.roleName})</span> : null}</span></li>
+            <span className="h-who">{r.userName ?? t('System')}{r.roleName ? <span className="muted"> ({tRole(r.roleName)})</span> : null}</span></li>
         })}</ul>
 }

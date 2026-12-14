@@ -10,6 +10,7 @@ import { SELECTION_AR } from './i18n-selection'
 import { REPORTS_AR } from './i18n-reports'
 import { R8_AR, R8_COUNT_AR } from './i18n-r8'
 import { OLDER_AR, OLDER_COUNT_AR } from './i18n-older'
+import { R9A_AR, R9A_COUNT_AR, R9A_ROLE_AR } from './i18n-r9a'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -165,6 +166,8 @@ for (const [k, v] of Object.entries(R8_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R8_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(OLDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(OLDER_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
+for (const [k, v] of Object.entries(R9A_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(R9A_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
@@ -241,6 +244,20 @@ export function tMemo(memo: string | undefined): string {
     if (m) return ar.replace(/\$(\d)/g, (_, i: string) => iso(m[Number(i)] ?? ''))
   }
   return memo
+}
+/** A role's name on screen (round 9: "Owner" stayed English in Arabic): the Arabic of a starting role, else the ordinary
+ *  translation, else the name as the company typed it. Display only: the stored role name is never changed. */
+export function tRole(name: string | undefined): string {
+  if (!name) return name ?? ''
+  return current === 'ar' ? R9A_ROLE_AR[name] ?? AR[name] ?? name : name
+}
+/** Between the items of a list in a sentence (round 9): the Arabic comma on Arabic screens. */
+export const listComma = () => (current === 'ar' ? '، ' : ', ')
+/** Items in a sentence: "a, b and c"; in Arabic "a، b وc" (the و joins the last item). */
+export function joinList(parts: string[]): string {
+  if (parts.length < 2) return parts.join('')
+  const and = current === 'ar' ? ' و' : ' and '
+  return parts.slice(0, -1).join(listComma()) + and + parts[parts.length - 1]
 }
 /** Right-to-left screens: charts run from the right (time axis reversed, value axis on the right). */
 export const isRtl = () => current === 'ar'

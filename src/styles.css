@@ -2378,7 +2378,8 @@ html.dark .ss-opt.hl { background: var(--teal-2); }
 /* UAT 8 Dec: each stage from enquiry to invoice opens its document */
 .doc-steps .ds-link { background: none; border: 0; padding: 0; text-align: inherit; font: inherit; color: inherit; cursor: pointer; }
 .doc-steps .ds-link b { color: var(--accent, #0f766e); text-decoration: underline; text-underline-offset: 2px; }
-.doc-steps .ds-here .ds-text b::after { content: ' · this one'; font-weight: 500; color: var(--text-2); }
+/* round 9: " · this one" is written by the stepper itself, so it is translated (it stayed English in Arabic) */
+.doc-steps .ds-here .ds-text b .ds-this { font-weight: 500; color: var(--text-2); }
 /* UAT 11 Dec: one stepper per chain (sales: Quotation, Order, Delivery, Invoice, Payment; purchase: Order, Receipt, Bill, Payment;
    transfer: Dispatched, In transit, Received). The line under a step may take two lines; a step that does not apply is lighter. */
 .chain-steps .ds-text { white-space: normal; min-width: 0; }

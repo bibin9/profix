@@ -22,7 +22,7 @@ import { START_HERE, areaOf, entryKey, shownAreas, type ReportMenuAccess, type R
 import { misView, openMisView, setLibraryTab } from './reports/mis/catalog'
 import type { Route } from './lib/store'
 import { findItem } from './drawers/common'
-import { t } from './lib/i18n'
+import { t, tRole } from './lib/i18n'
 import { clearTrail, goBack, previousScreen, useBackTrail } from './lib/backTrail'
 import { RecentButton, useRecordRecent } from './components/Recent'
 import { LogoMark, Wordmark } from './components/Art'
@@ -814,7 +814,7 @@ function UserMenu() {
     <div className="popover-anchor" ref={ref}>
       <button className="user-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="user-menu" title="Your account: display, help and sign out">
         <span className="avatar big">{user.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</span>
-        <span className="user-meta hide-sm"><b>{user.name.split(' ')[0]}</b><span>{role.name}</span></span>
+        <span className="user-meta hide-sm"><b>{user.name.split(' ')[0]}</b><span>{tRole(role.name)}</span></span>
       </button>
       {open && <>
         <div className="popover menu right user-pop" role="menu">
@@ -825,7 +825,7 @@ function UserMenu() {
             const r = data.roles.find(x => x.id === u.roleId)
             return <button key={u.id} role="menuitemradio" aria-checked={u.id === user.id} className={u.id === user.id ? 'on' : ''} data-testid={`as-${u.roleId}`}
               onClick={() => { setOpen(false); setPrefs(p => ({ ...p, currentUser: u.id, branch: u.branches === 'all' ? p.branch : u.branches[0], warehouse: 'all' })); navigate({ module: 'reports' }); toast('info', `Signed in as ${u.name} (${r?.name}).`) }}>
-              <b>{u.name}</b><span className="muted small">{r?.name}{u.branches === 'all' ? ' · all branches' : ` · ${u.branches.map(b => data.branches.find(x => x.id === b)?.name).join(', ')}`}</span></button>
+              <b>{u.name}</b><span className="muted small">{tRole(r?.name)}{u.branches === 'all' ? ' · all branches' : ` · ${u.branches.map(b => data.branches.find(x => x.id === b)?.name).join(', ')}`}</span></button>
           })}
           <div className="menu-sep" />
           <div className="popover-title small muted">{t('Display')}</div>
