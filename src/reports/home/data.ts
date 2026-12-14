@@ -229,3 +229,14 @@ export function lowStockRows(s: Scope) {
   const own = s.branches === 'all' ? null : new Set(s.branches)
   return lowStock(s.idx, new Set(whInScope(s.idx, s.branch, s.warehouse).filter(w => !own || own.has(w.branchId)).map(w => w.id)))
 }
+
+/* ---------- transfers still in transit (for the attention list) ---------- */
+/** Round 9 (UAT retest): every transfer with quantity still on the way, a partly received one too and one dispatched today,
+ *  as the Stock in transit tile and the transfers list count them; one entry per transfer, oldest dispatch first. `partly`
+ *  says that some of it has already arrived. Rows are the Stock in Transit report's rows. */
+export function transitAttention<R extends { _tid: string; transfer: string; days: number; received: number; outstanding: number }>(rows: R[]): { row: R; partly: boolean }[] {
+  const arrived = new Set(rows.filter(r => r.received > 0).map(r => r._tid))
+  const docs = new Map<string, R>()
+  for (const r of rows) if (r.outstanding > 0 && !docs.has(r._tid)) docs.set(r._tid, r)
+  return [...docs.values()].sort((a, b) => b.days - a.days || a.transfer.localeCompare(b.transfer)).map(row => ({ row, partly: arrived.has(row._tid) }))
+}

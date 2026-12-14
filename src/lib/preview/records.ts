@@ -6,6 +6,7 @@
 import type { Index } from '../engine'
 import { invoiceBalance, key } from '../engine'
 import { billBalance } from '../accounting'
+import { phoneShown } from '../phone'
 import type { DrawerSpec } from '../store'
 import type { Employee, Item, ModuleId, Party, PermAction } from '../types'
 
@@ -154,7 +155,7 @@ function partyPreview(c: PreviewCtx, side: 'customer' | 'supplier', id: string):
   const status: RecordPreview['status'] = p.inactive ? { label: 'Inactive', tone: 'off' } : cust && p.onStop ? { label: 'On stop', tone: 'warn' } : { label: 'Active', tone: 'ok' }
   const fields: PreviewField[] = []
   if (cust) fields.push({ label: 'Company name', value: p.name })
-  if (seesContacts) fields.push({ label: 'Primary contact', value: v(p.contact) }, { label: 'Email', value: v(p.email) }, { label: 'Phone', value: v(p.phone) })
+  if (seesContacts) fields.push({ label: 'Primary contact', value: v(p.contact) }, { label: 'Email', value: v(p.email) }, { label: 'Phone', value: v(phoneShown(p.phone, p.phoneCode)) })
   const terms = p.paymentTermsId ? (c.idx.data.paymentTerms ?? []).find(t => t.id === p.paymentTermsId)?.name : undefined
   const termsText = terms ?? (p.creditDays ? `${p.creditDays} days` : null)
   // what is owed, from the open documents the app already holds (the same sums as the customer and supplier screens)
@@ -175,7 +176,7 @@ function partyPreview(c: PreviewCtx, side: 'customer' | 'supplier', id: string):
     { label: 'Status', value: status.label },
   ] }]
   if (seesContacts) sections.push({ id: 'contacts', title: 'Contacts', rows: [
-    { label: 'Primary contact', value: v(p.contact) }, { label: 'Email', value: v(p.email) }, { label: 'Phone', value: v(p.phone) },
+    { label: 'Primary contact', value: v(p.contact) }, { label: 'Email', value: v(p.email) }, { label: 'Phone', value: v(phoneShown(p.phone, p.phoneCode)) },
     { label: 'Address', value: v(place) }, { label: 'PO box', value: v(p.poBox) },
   ] })
   if (seesMoney) sections.push({ id: 'balances', title: cust ? 'Receivable' : 'Payable', rows: [

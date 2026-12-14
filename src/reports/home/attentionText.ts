@@ -16,6 +16,6 @@ export const apDueDetail = (amount: string) => tf('{amount} to pay.', { amount }
 /** "1 item. Most short: C001." (it read "1 items") */
 export const lowDetail = (items: number, sku: string) => tf('{items}. Most short: {sku}.', { items: tCount(items, 'item', 'items'), sku })
 /** "Oldest: TRF-2026-00003, 3 days." */
-export const transitDetail = (no: string, days: number) => tf('Oldest: {no}, {days}.', { no, days: tCount(days, 'day', 'days') })
+export const transitDetail = (no: string, days: number) => tf('Oldest: {no}, {days}.', { no, days: days > 0 ? tCount(days, 'day', 'days') : t('dispatched today') })
 /** "2 past the expected date." or "None is late." */
 export const poDetail = (late: number) => (late ? tf('{n} past the expected date.', { n: late }) : t('None is late.'))

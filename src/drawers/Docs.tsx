@@ -2,6 +2,7 @@ import { t as tx, tCount, tf, tStatus } from '../lib/i18n'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { linesEntered } from '../lib/unsavedDrafts'
 import { tGoods } from '../lib/goodsWords'
+import { phoneShown } from '../lib/phone'
 import { printSalesOrder } from '../lib/salesPrint'
 import { printPurchaseOrder } from '../lib/purchasePrint'
 import { returnable } from '../lib/buying'
@@ -28,7 +29,7 @@ import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib
 import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
 import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
-import { defaultTransferTo, deliversGoods, invoiceNextStep, poUnitsLeft, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
+import { defaultTransferTo, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument, printedHtml } from '../lib/printDoc'
@@ -86,7 +87,7 @@ export function PartyBlock({ title, id, type }: { title: string; id: string; typ
     <AsideBlock title={title}>
       <span><button className="link" data-rec={`${type === 'customers' ? 'customer' : 'supplier'}:${id}`} onClick={() => openDrawer({ kind: 'party', type, id })}>{p.name}</button><RecordInfo kind={type === 'customers' ? 'customer' : 'supplier'} id={id} name={p.name} testid="party-block-preview" /></span>
       <AsideRow label="Contact">{p.contact}</AsideRow>
-      <AsideRow label="Phone">{p.phone ? <Ltr testid="party-phone">{p.phone}</Ltr> : p.phone}</AsideRow>
+      <AsideRow label="Phone">{p.phone ? <Ltr testid="party-phone">{phoneShown(p.phone, p.phoneCode)}</Ltr> : p.phone}</AsideRow>
       <AsideRow label="Credit terms"><span data-testid="party-credit-terms">{tf('{n} days', { n: p.creditDays })}</span></AsideRow>
       {p.trn && <AsideRow label="TRN"><Ltr>{p.trn}</Ltr></AsideRow>}
       <PartyBalance type={type} id={id} />
@@ -458,7 +459,19 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
   const { checks, latest } = useBuyChecks(wh, lines.map(l => l.sku))
   const [confirming, setConfirming] = useState(false)
-  const issue = async () => { const c = await latest(); if (lines.some(l => hasWarning(c[l.sku]))) { setConfirming(true); return } save() }
+  // round 9 (UAT retest): the server takes stock items only on a purchase order (a service or non-stock item is refused on
+  // save), so the form says so first: Find items shows them as not available, the Add item list and the scanner leave them
+  // out, and a line already on the form names the reason and holds Issue back. Sales documents still take service lines.
+  const notOnPO = (sku: string) => tf("{sku} is a service or non-stock item. A purchase order takes stock items only: put it on the supplier's bill.", { sku })
+  const badLines = server ? lines.filter(l => { const it = idx.items.get(l.sku); return !!it && !transferable(it) }).map(l => l.sku) : []
+  const badWhy = badLines.length ? tf("Remove {skus} to save this purchase order: it takes stock items only. Put services and non-stock items on the supplier's bill.", { skus: badLines.join(', ') }) : ''
+  // round 9: the stock check before the save counts as the save, so Issue shows Saving… and the footer waits from the press
+  const [checking, setChecking] = useState(false)
+  const issue = async () => {
+    if (badLines.length) return
+    setChecking(true)
+    try { const c = await latest(); if (lines.some(l => hasWarning(c[l.sku]))) { setConfirming(true); return } save() } finally { setChecking(false) }
+  }
   const save = () => {
     setConfirming(false)
     if (server && amendPo) {
@@ -477,7 +490,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
   }
   return (
-    <Drawer wide dirty={linesEntered(startLines, lines)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : 'Issue purchase order'}</Btn></Actions>}>
+    <Drawer wide dirty={linesEntered(startLines, lines)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : 'Issue purchase order'}</Btn></Actions>}>
       {amendPo && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       <div className="form-grid">
         <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier"><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
@@ -485,13 +498,13 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />
       </div>
-      <LineEditor side="buy" withDisc={server} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
+      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
         // BRD v1.2, BR-49: one compact row of flags per line; each flag's detail opens over the line on hover, focus or tap
-        return <LineFlags className="so-checks" testid={`line-flags-${sku}`}>
+        return <>{badLines.includes(sku) && <span className="neg" role="status" data-testid={`po-nonstock-${sku}`}>{notOnPO(sku)}</span>}<LineFlags className="so-checks" testid={`line-flags-${sku}`}>
           {wh && !it?.kind && <LineFlag icon={<Package size={12} aria-hidden />} label={<>{fmtQty(st.onHand(sku, wh))} {tx('here')}</>} testid={`onhand-${sku}`}><span>On hand here: <b>{st.onHand(sku, wh)}</b> {it?.uom}</span></LineFlag>}
           {supplierId && <LineFlag icon={<Clock size={12} aria-hidden />} label={last ? <>{tx('Last')} {fmtAED(last.price)}</> : tx('First from them')} testid={`last-cost-flag-${sku}`}>
             <span data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span></LineFlag>}
-          <SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></LineFlags> }}
+          <SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></LineFlags></> }}
         rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={supplierId || undefined} />} />
       {server && <div className="form-grid" data-testid="po-discounts"><Field label="Discount on the whole order (AED)" hint="Spread over the lines by their net, after any line discount. VAT is on what is left."><input type="number" min={0} step={0.01} value={docDisc} placeholder="0.00" onChange={e => setDocDisc(e.target.value)} data-testid="po-doc-discount" /></Field></div>}
       <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
@@ -825,7 +838,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             <MasterSelect kind="customer" value={customerId} onChange={pickCustomer} testid="so-customer" disabled={!!quote || !!amendSo}><option value="">Choose customer…</option>{(() => { const st = stagesOf(d); return d.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>
             {cust ? <div className="paper-cust" data-testid="so-cust-card">
               <b>{cust.name}</b>
-              <span>{cust.contact}{cust.contact && cust.phone ? ' · ' : ''}{cust.phone && <Ltr testid="so-cust-phone">{cust.phone}</Ltr>}</span>
+              <span>{cust.contact}{cust.contact && cust.phone ? ' · ' : ''}{cust.phone && <Ltr testid="so-cust-phone">{phoneShown(cust.phone, cust.phoneCode)}</Ltr>}</span>
               <span>{[cust.city, cust.trn ? `TRN ${cust.trn}` : ''].filter(Boolean).join(' · ')}</span>
               <span className="paper-chips"><span className="pchip">{tf('{n} days credit', { n: cust.creditDays })}</span>{limit > 0 && <span className={cx('pchip', over && 'warn')}>Limit {fmtAED(limit)}</span>}<span className={cx('pchip', owes > 0 && late.length > 0 && 'warn')}>Owes {fmtAED(owes)}</span>{rating && <GradeChip r={rating} />}</span>
             </div> : <p className="muted small paper-empty">Pick the customer. Their price list, salesman and credit terms come with them.</p>}
@@ -954,6 +967,8 @@ export function SOView({ id }: { id: string }) {
   const owed = dueOnInvoices(invs)
   const canTakePay = owed.total > 0 && so.status !== 'Cancelled' && can('finance', 'post')
   const otherNext = pendingDn.length > 0 || (!!flow && dnNext && dnOk) || canInvoice
+  // round 9 (UAT retest): the primary footer step is the stepper's next step: delivered goods not yet invoiced are invoiced first
+  const primary = soPrimaryStep({ pendingDn: pendingDn.length > 0, deliver: !!flow && dnNext && dnOk, invoice: canInvoice && invInFoot, deliveredNotInvoiced: toInvoiceDelivered })
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'sales_order', id: so.id }} title={<>{so.no} <StatusBadge status={panelStatus.status} />{pendingDn.length > 0 && <Badge tone="amber">{tx('Invoiced · delivery note due')}</Badge>}{toInvoiceDelivered && <Badge tone="amber"><span data-testid="so-invoice-due">{tx('Invoice due for delivered goods')}</span></Badge>}</>}
       // UAT 11 Dec: one stepper, the same five steps as the quotation and the invoice (Quotation, Order, Delivery, Invoice, Payment)
@@ -982,8 +997,8 @@ export function SOView({ id }: { id: string }) {
       // UAT 11 Dec: at most three steps in view; the delivery and invoice steps stay in view, the rest go under More
       footer={<SOFootActions so={so} first={[
         ...(dnOk ? pendingDn.map(i => <Btn key={i.id} perm={pp(['sales', 'post'])} variant="primary" icon={<Truck size={16} />} disabled={busy} data-testid={`so-send-dn-${i.no}`} onClick={() => sendDn(i.id)}>{tf('Send delivery note for {no}', { no: i.no })}</Btn>) : []),
-        flow && dnNext && dnOk && !partOn && <Btn key="dn" variant={pendingDn.length ? undefined : 'primary'} icon={<Truck size={16} />} disabled={busy} data-testid="so-send-dn" onClick={() => sendOrderDn()}>{dels.length ? 'Deliver the rest' : 'Create delivery note'}</Btn>,
-        canInvoice && invInFoot && !partOn && <Btn key="inv" perm={pp(['sales', 'post'])} variant={pendingDn.length || (flow && dnNext && dnOk) ? undefined : 'primary'} icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice" onClick={() => raise()}>{flow ? (toInvoiceDelivered ? 'Invoice delivered goods' : 'Create invoice') : invs.length ? 'Invoice the rest' : 'Create invoice'}</Btn>,
+        flow && dnNext && dnOk && !partOn && <Btn key="dn" variant={primary === 'deliver' ? 'primary' : undefined} icon={<Truck size={16} />} disabled={busy} data-testid="so-send-dn" onClick={() => sendOrderDn()}>{dels.length ? 'Deliver the rest' : 'Create delivery note'}</Btn>,
+        canInvoice && invInFoot && !partOn && <Btn key="inv" perm={pp(['sales', 'post'])} variant={primary === 'invoice' ? 'primary' : undefined} icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice" onClick={() => raise()}>{flow ? (toInvoiceDelivered ? 'Invoice delivered goods' : 'Create invoice') : invs.length ? 'Invoice the rest' : 'Create invoice'}</Btn>,
         canDeliver && !partOn && <Btn key="del" perm={pp(['sales', 'post'])} icon={<Truck size={16} />} disabled={busy} data-testid="so-deliver" onClick={() => deliver()}>{dels.length ? 'Deliver and invoice the rest' : 'Deliver and invoice together'}</Btn>,
         // UAT 11 Dec (one screen per task): Finance receives what is due on the order's invoices from the order itself; a valid next step, so it stays in view
         canTakePay && <Btn key="receive" perm={['finance', 'post']} variant={otherNext ? undefined : 'primary'} icon={<Banknote size={16} />} disabled={busy} data-testid="so-receive"

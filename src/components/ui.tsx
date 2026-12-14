@@ -16,17 +16,21 @@ import type { ModuleId, PermAction } from '../lib/types'
 import { LIST_SOURCE, openListAsReport } from '../reports/builder'
 import { useFinancialStatements } from './statementTabs'
 import { busyLabel, clearPressed, isPressed, markPressed } from '../lib/busy'
+import { FootSaving } from './footSaving'
 
 export function Btn({ variant = 'default', size, icon, children, className, perm, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'link'; size?: 'sm'; icon?: ReactNode; perm?: [ModuleId, PermAction] }) {
   const { can, role, server, busy } = useApp()
+  const foot = useContext(FootSaving)
+  const working = busy || !!foot?.saving
   const [token] = useState(() => ({}))
   const denied = perm ? !can(perm[0], perm[1]) : false
   // round 8: the button that was pressed shows a spinner and "Saving…" while the server works on it
-  const mine = !!(server && busy && isPressed(token))
+  const mine = !!(server && working && isPressed(token))
   // once the save is over, this button no longer counts as the pressed one
-  useEffect(() => { if (!busy) clearPressed(token) }, [busy, token])
-  // on the server a save is under way: its button and the other main buttons wait, so nothing is sent twice (UAT review F10)
-  const waiting = server && busy && (variant === 'primary' || mine)
+  useEffect(() => { if (!working) clearPressed(token) }, [working, token])
+  // on the server a save is under way: its button and the other main buttons wait, so nothing is sent twice (UAT review F10);
+  // round 9: in a form's footer every step waits, not only the main one, so a second save cannot start beside the first
+  const waiting = server && working && (variant === 'primary' || mine || !!foot)
   // on the server a step the role may not take is not offered at all (UI gap audit, check 6): only valid next steps show
   if (denied && server) return null
   const { onClick } = rest
