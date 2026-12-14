@@ -158,7 +158,7 @@ export function Insights() {
           <div className="mini-stats">
             <button onClick={() => goReport('stock-aging')}><span>Over 90 days</span><b>{fmtAEDShort(m.aged)}</b><small>{m.inv.value ? pctAbs(m.aged / m.inv.value) : '0%'} of value</small></button>
             <button onClick={() => goReport('in-transit')}><span>In transit</span><b>{fmtAEDShort(m.inv.transitValue)}</b><small>{fmtByUnit(m.inv.transitByUnit)}</small></button>
-            <button onClick={() => goReport('low-stock')}><span>Below reorder</span><b>{m.inv.low}</b><small>locations</small></button>
+            <button onClick={() => goReport('low-stock')}><span>Below reorder</span><b>{m.inv.low}</b><small>{tr(m.inv.low === 1 ? 'location' : 'locations')}</small></button>
           </div></>}
         </div>}
       </div>

@@ -6,3 +6,11 @@
 @media (min-width: 761px) {
   .hd .att-links .att-link { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start; }
 }
+
+/* Round 10 follow-up: in Arabic the record chips hold Latin text (TRF-2026-00002 · Dubai Main Warehouse → ...). Read in a
+   right-to-left box, the cut fell on the document number at the start. Each chip now takes its direction from its own text,
+   so the number stays and the … comes at the end. */
+.hd .att-links .att-link { unicode-bidi: plaintext; }
+
+/* Round 10 follow-up: the stock value's rounding line sits inside its card with the same inner spacing as the card heading. */
+.extra-card [data-testid="stock-rounding"] { padding: 4px 16px 14px; margin: 0; }

@@ -19,7 +19,7 @@ export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: str
 export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => void; can?: (m: 'inventory' | 'procurement', a: 'create') => boolean
   /** Low Stock: set when this user may ask suppliers for quotes; open holds the requests still waiting for prices. */
   rfq?: { open: { no: string; wh: string; skus: string[] }[] } }
-export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; empty?: string }
+export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; extraTitle?: string; empty?: string }
 export interface ReportDef {
   id: string; title: string; short: string; description: string; method?: string
   filters: FilterKey[]; build: (c: BuildCtx) => ReportOut; rowOpen?: (r: Row) => DrawerSpec | null
@@ -67,7 +67,7 @@ const valuation: ReportDef = {
       empty: 'No stock on hand for this selection on the as-of date.',
       // round 10: with nothing filtered, the total should equal Inventory (1300) on the same date; each row rounds its own
       // value, so the two can differ by a few fils. Say so and show the difference, instead of leaving two numbers that disagree.
-      extra: inventoryRounding(idx, f, rows),
+      extra: inventoryRounding(idx, f, rows), extraTitle: 'Check against the ledger',
     }
   },
   rowOpen: r => ({ kind: 'item', sku: r.sku }),

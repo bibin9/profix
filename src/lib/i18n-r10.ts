@@ -3,6 +3,12 @@
 export const R10_AR: Record<string, string> = {
   '{amount} with no salesperson': '{amount} بدون مندوب مبيعات',
   'Rounding difference to Inventory (1300): {amount}': 'فرق التقريب مع حساب المخزون (1300): {amount}',
+  // round 10 follow-up: the stock value's rounding line has its own card heading, and the ledger card's heading has Arabic
+  'Check against the ledger': 'المطابقة مع الدفتر',
+  'Opening and closing quantity': 'الكمية الافتتاحية والختامية',
+  '{n} to come': '{n} قادمة',
+  location: 'موقع',
+  locations: 'مواقع',
   "Sales transactions": "معاملات المبيعات",
   "Purchase transactions": "معاملات المشتريات",
   "Inventory transactions": "معاملات المخزون",
