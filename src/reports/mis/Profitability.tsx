@@ -29,6 +29,7 @@ import { MEASURE, money, moneyShort, pct, pp } from './fmt'
 import { RxPie } from '../rx/RxPie'
 import { pieSlices } from '../rx/pieSlices'
 import { GroupedBars, MarginScatter, SortedBars, TrendChart, Waterfall } from './charts'
+import { contributeQuestion } from './question'
 
 /* ---------- state kept for the session, so leaving and coming back keeps the context ---------- */
 type Field = 'customerId' | 'salesmanId' | 'category' | 'brand' | 'sku' | 'channel' | 'customerType' | 'businessType' | 'region' | 'area' | 'group' | 'division' | 'department' | 'warehouse' | 'month' | 'template' | 'invoiceId' | 'slab'
@@ -286,7 +287,7 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
       <GpMetrics cur={cur} prev={prev} cmp={!!cmp} />
       {!lines.length ? <Notice>{t('No sales in this period and selection. Widen the dates, choose another branch or clear a filter.')}</Notice> : <>
         <div className="mis-grid">
-          <ChartPanel title={`${t(s.measure === 'gp' ? 'Gross profit' : s.measure === 'net' ? 'Net sales' : 'Gross margin %')} ${t('by')} ${lowerLabel}`} question={`${t('Which')} ${lowerLabel} ${t('contribute most? Click a bar to see its transactions.')}`} testid="mis-chart-dim"
+          <ChartPanel title={`${t(s.measure === 'gp' ? 'Gross profit' : s.measure === 'net' ? 'Net sales' : 'Gross margin %')} ${t('by')} ${lowerLabel}`} question={contributeQuestion(label)} testid="mis-chart-dim"
             table={{ head: [label, 'Net sales', 'Gross profit', 'Gross margin %'], rows: shown.map(a => [a.label, money(a.net), money(a.gp), pct(marginOf(a))]), numeric: [false, true, true, true] }}>
             <div className="mis-chart-tools"><div className="mis-seg" role="group" aria-label={t('Measure')}>{(['gp', 'net', 'margin'] as const).map(m => <button key={m} type="button" aria-pressed={s.measure === m} onClick={() => set({ measure: m })}>{t(m === 'gp' ? 'Gross profit' : m === 'net' ? 'Net sales' : 'Margin %')}</button>)}</div>
               {spec.second && <label className="mis-inline"><input type="checkbox" checked={pair} onChange={e => setPair(e.target.checked)} data-testid="mis-pair" /> {t('Split by')} {t(spec.second.label.toLowerCase())}</label>}</div>

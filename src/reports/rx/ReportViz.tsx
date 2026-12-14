@@ -4,7 +4,7 @@
 import { useId, useMemo, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BarChart3, ChevronDown, ChevronUp, Hash, PieChart as PieIcon, TrendingUp } from 'lucide-react'
-import { chartAnim } from '../../lib/motion'
+import { useChartMotion } from '../../lib/motion'
 import { ls } from '../../lib/tenants'
 import { t, tCount, isRtl } from '../../lib/i18n'
 import { cx, fmtQty, monthLabel } from '../../lib/util'
@@ -97,6 +97,8 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
       share: share && shareDim ? { label: fields.find(f => f.key === shareDim)!.label, data: share } : null,
     }
   }, [rows, fields, dateField, groupKey])
+  // round 6: each chart's draw-in always ends with it drawn (hard stop, as Bank & Cash)
+  const trendAnim = useChartMotion(v?.trend), topAnim = useChartMotion(v?.top?.data)
   if (!v) return null
   const charts = withCharts ? [v.trend, v.top, v.share].filter(Boolean).length : 0
   const color = v.primary ? TONE_COLOR[toneOf(v.primary.key)] : TONE_COLOR.blue
@@ -121,7 +123,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
                 <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={8} />
                 <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={axisNum} width={44} tickLine={false} axisLine={false} />
                 <Tooltip formatter={x => [money(Number(x)), pl]} />
-                <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2.5} fill={`url(#tr${gid})`} dot={v.trend.length <= 14 ? { r: 3, fill: color } : false} isAnimationActive={chartAnim()} />
+                <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2.5} fill={`url(#tr${gid})`} dot={v.trend.length <= 14 ? { r: 3, fill: color } : false} {...trendAnim} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -135,7 +137,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
                 <XAxis reversed={isRtl()} type="number" hide domain={[0, 'dataMax']} />
                 <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={118} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s))} tickLine={false} axisLine={false} />
                 <Tooltip formatter={x => [money(Number(x)), pl]} cursor={{ fillOpacity: 0.08 }} />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} isAnimationActive={chartAnim()}>
+                <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} {...topAnim}>
                   {v.top.data.map(d => <Cell key={d.name} fill={d.value < 0 ? '#B42318' : `url(#tp${gid})`} />)}
                 </Bar>
               </BarChart>

@@ -1,7 +1,7 @@
 import { isRtl, t } from '../../lib/i18n'
 /* Chart wrappers for the MIS screens (Recharts, two-dimensional, zero-based value axes). Loaded with the lazy screens. */
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
-import { chartAnim } from '../../lib/motion'
+import { useSteadyChart } from '../../lib/chartData'
 import { currencyCode } from '../../lib/util'
 import { MEASURE, money, pct } from './fmt'
 import { ThinTrend, tooThinForTrend } from '../rx/ThinTrend'
@@ -46,13 +46,15 @@ export function TrendChart({ data, series, height = 260, thin = 'month' }: { dat
   const f = Object.fromEntries(series.map(s => [s.key, s.fmt ?? 'aed'])) as Record<string, Fmt>
   const labels = Object.fromEntries(series.map(s => [s.key, s.label]))
   const hasRight = series.some(s => s.right)
+  // round 6: the same figures keep the same array, and the draw-in always ends with the lines drawn
+  const { data: plot, anim } = useSteadyChart(data)
   // fewer than three periods with figures: the figures and a sentence, not a near-empty chart (UX review 11 Dec, problem 3)
   if (thin && tooThinForTrend(data, series.filter(s => !s.right).map(s => s.key)))
     return <ThinTrend rows={data.map(d => ({ ...d, name: String(d.name) }))} unit={thin} of={data.length} testid="trend-thin"
       series={series.map(s => ({ key: s.key, label: s.label, fmt: (v: number) => fmt(v, f[s.key]) }))} />
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={data} margin={{ top: 22, right: hasRight ? 8 : 16, bottom: 4, left: 4 }}>
+      <LineChart data={plot} margin={{ top: 22, right: hasRight ? 8 : 16, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
         <XAxis reversed={isRtl()} dataKey="name" tick={axis} />
         <YAxis orientation={isRtl() ? 'right' : 'left'} yAxisId="l" tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
@@ -60,7 +62,7 @@ export function TrendChart({ data, series, height = 260, thin = 'month' }: { dat
         <Tooltip content={<Tip f={f} labels={labels} />} />
         <ReferenceLine yAxisId="l" y={0} stroke={MEASURE.axis} />
         {series.map(s => <Line key={s.key} yAxisId={s.right ? 'r' : 'l'} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={s.dashed ? 2 : 2.5} strokeDasharray={s.dashed ? '6 4' : undefined}
-          dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={chartAnim()} animationDuration={500} />)}
+          dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls={false} {...anim} />)}
       </LineChart>
     </ResponsiveContainer>
   )
@@ -71,17 +73,18 @@ export function SortedBars({ data, measure = 'aed', color = MEASURE.gp, onPick, 
   data: { name: string; value: number; id?: string }[]; measure?: Fmt; color?: string; onPick?: (d: { name: string; id?: string }) => void; selected?: string; label?: string; height?: number
 }) {
   const h = height ?? Math.max(160, Math.min(520, 34 * data.length + 40))
+  const { data: plot, anim } = useSteadyChart(data)
   return (
     <ResponsiveContainer width="100%" height={h}>
-      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 4 }}>
+      <BarChart data={plot} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 4 }}>
         <CartesianGrid horizontal={false} stroke={MEASURE.grid} />
         <XAxis reversed={isRtl()} type="number" tick={axis} tickFormatter={measure === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} label={measure === 'aed' ? { value: currencyCode(), position: 'insideBottomRight', offset: -2, fontSize: 11, fill: MEASURE.axis } : undefined} height={measure === 'aed' ? 36 : 30} />
         <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={axis} width={150} tickFormatter={(v: string) => short(v)} interval={0} />
         <Tooltip content={<Tip f={{ value: measure }} labels={{ value: label }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine x={0} stroke={MEASURE.axis} />
-        <Bar dataKey="value" name={label} radius={[0, 5, 5, 0]} maxBarSize={22} cursor={onPick ? 'pointer' : undefined} isAnimationActive={chartAnim()} animationDuration={500}
+        <Bar dataKey="value" name={label} radius={[0, 5, 5, 0]} maxBarSize={22} cursor={onPick ? 'pointer' : undefined} {...anim}
           onClick={onPick ? (d: { name?: string; id?: string; payload?: { id?: string; name?: string } }) => onPick({ name: String(d.payload?.name ?? d.name), id: d.payload?.id ?? d.id }) : undefined}>
-          {data.map(d => <Cell key={d.id ?? d.name} fill={d.value < 0 ? MEASURE.neg : color} fillOpacity={!selected || selected === (d.id ?? d.name) ? 1 : 0.35} />)}
+          {plot.map(d => <Cell key={d.id ?? d.name} fill={d.value < 0 ? MEASURE.neg : color} fillOpacity={!selected || selected === (d.id ?? d.name) ? 1 : 0.35} />)}
         </Bar>
       </BarChart>
     </ResponsiveContainer>
@@ -91,15 +94,16 @@ export function SortedBars({ data, measure = 'aed', color = MEASURE.gp, onPick, 
 /** Grouped vertical bars (actual against target or budget, this period against the comparison). */
 export function GroupedBars({ data, series, height = 260 }: { data: Record<string, string | number>[]; series: { key: string; label: string; color: string; fmt?: Fmt }[]; height?: number }) {
   const f = Object.fromEntries(series.map(s => [s.key, s.fmt ?? 'aed'])) as Record<string, Fmt>
+  const { data: plot, anim } = useSteadyChart(data)
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
+      <BarChart data={plot} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
         <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axis, fontSize: 11 }} interval={0} angle={-25} textAnchor="end" height={64} tickFormatter={(v: string) => short(v, 18)} />
         <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
         <Tooltip content={<Tip f={f} labels={Object.fromEntries(series.map(s => [s.key, s.label]))} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine y={0} stroke={MEASURE.axis} />
-        {series.map((s, i) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={34} fillOpacity={i ? 0.85 : 1} isAnimationActive={chartAnim()} animationDuration={500} />)}
+        {series.map((s, i) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={34} fillOpacity={i ? 0.85 : 1} {...anim} />)}
       </BarChart>
     </ResponsiveContainer>
   )
@@ -107,7 +111,7 @@ export function GroupedBars({ data, series, height = 260 }: { data: Record<strin
 
 /** Waterfall: each step floats from the running total; totals start at zero. */
 export function Waterfall({ steps, height = 280 }: { steps: { name: string; value: number; total?: boolean }[]; height?: number }) {
-  const data = waterfallBars(steps)
+  const { data, anim } = useSteadyChart(waterfallBars(steps))
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
@@ -117,7 +121,7 @@ export function Waterfall({ steps, height = 280 }: { steps: { name: string; valu
         <Tooltip content={({ active, payload }) => active && payload?.length ? <div className="mis-tooltip"><b>{String(payload[0].payload.name)}</b><div><span>{payload[0].payload.kind === 'total' ? 'Total' : payload[0].payload.value >= 0 ? 'Adds' : 'Takes away'}</span><span>{money(Number(payload[0].payload.value))}</span></div></div> : null} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine y={0} stroke={MEASURE.axis} />
         {/* each step floats from where the running total stood to where it ends; totals stand on zero */}
-        <Bar dataKey="range" radius={[4, 4, 4, 4]} maxBarSize={48} isAnimationActive={chartAnim()} animationDuration={500}>
+        <Bar dataKey="range" radius={[4, 4, 4, 4]} maxBarSize={48} {...anim}>
           {data.map(d => <Cell key={d.name} fill={d.kind === 'total' ? MEASURE.net : d.kind === 'up' ? MEASURE.gp : MEASURE.cost} />)}
         </Bar>
       </BarChart>
@@ -139,6 +143,7 @@ export function waterfallBars(steps: { name: string; value: number; total?: bool
 
 /** Net sales against gross margin, one dot per item or customer; dot size is gross profit. */
 export function MarginScatter({ data, onPick, height = 300 }: { data: { name: string; id: string; net: number; margin: number; gp: number }[]; onPick?: (id: string, name: string) => void; height?: number }) {
+  const { data: plot, anim } = useSteadyChart(data)
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
@@ -149,8 +154,8 @@ export function MarginScatter({ data, onPick, height = 300 }: { data: { name: st
         <ReferenceLine y={0} stroke={MEASURE.neg} strokeDasharray="4 3" />
         <Tooltip content={({ active, payload }) => active && payload?.length ? <div className="mis-tooltip"><b>{String(payload[0].payload.name)}</b>
           <div><span>{t('Net sales')}</span><span>{money(payload[0].payload.net)}</span></div><div><span>{t('Gross profit')}</span><span>{money(payload[0].payload.gp)}</span></div><div><span>{t('Gross margin')}</span><span>{pct(payload[0].payload.margin)}</span></div></div> : null} />
-        <Scatter data={data} fill={MEASURE.gp} fillOpacity={0.7} stroke={MEASURE.gp} cursor={onPick ? 'pointer' : undefined}
-          onClick={onPick ? (d: { payload?: { id: string; name: string } }) => d.payload && onPick(d.payload.id, d.payload.name) : undefined} isAnimationActive={chartAnim()} />
+        <Scatter data={plot} fill={MEASURE.gp} fillOpacity={0.7} stroke={MEASURE.gp} cursor={onPick ? 'pointer' : undefined}
+          onClick={onPick ? (d: { payload?: { id: string; name: string } }) => d.payload && onPick(d.payload.id, d.payload.name) : undefined} {...anim} />
       </ScatterChart>
     </ResponsiveContainer>
   )
@@ -158,15 +163,16 @@ export function MarginScatter({ data, onPick, height = 300 }: { data: { name: st
 
 /** Ordered buckets (receivables and payables ageing). */
 export function BucketBars({ data, height = 220, color = MEASURE.net }: { data: { name: string; value: number }[]; height?: number; color?: string }) {
+  const { data: plot, anim } = useSteadyChart(data)
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
+      <BarChart data={plot} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
         <XAxis reversed={isRtl()} dataKey="name" tick={<WrapTick width={9} />} interval={0} height={40} />
         <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
         <Tooltip content={<Tip f={{ value: 'aed' }} labels={{ value: 'Outstanding' }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
-        <Bar dataKey="value" name="Outstanding" radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={chartAnim()} animationDuration={500}>
-          {data.map((d, i) => <Cell key={d.name} fill={color} fillOpacity={0.45 + (0.55 * i) / Math.max(1, data.length - 1)} />)}
+        <Bar dataKey="value" name="Outstanding" radius={[4, 4, 0, 0]} maxBarSize={56} {...anim}>
+          {plot.map((d, i) => <Cell key={d.name} fill={color} fillOpacity={0.45 + (0.55 * i) / Math.max(1, plot.length - 1)} />)}
         </Bar>
       </BarChart>
     </ResponsiveContainer>

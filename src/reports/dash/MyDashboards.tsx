@@ -10,7 +10,7 @@ import { useApp } from '../../lib/store'
 import { ls } from '../../lib/tenants'
 import { t, isRtl } from '../../lib/i18n'
 import { cx, fmtQty, today } from '../../lib/util'
-import { chartAnim } from '../../lib/motion'
+import { useSteadyChart } from '../../lib/chartData'
 import { Btn, Modal, PageHeader } from '../../components/ui'
 import { money, moneyShort, pct } from '../mis/fmt'
 import { RxSpark } from '../rx/ReportViz'
@@ -193,6 +193,8 @@ function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, o
 
 function WidgetBody({ w, m, r, pick, picked = null, asTable }: { w: Widget; m: MeasureDef; r: Result; pick?: (name: string, key?: string) => void; picked?: string | null; asTable?: boolean }) {
   const gid = `g${w.id.replace(/[^a-zA-Z0-9]/g, '')}`
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useSteadyChart(r.kind === 'value' ? null : r.data).anim
   if (r.kind === 'value') {
     let delta = null
     if (r.value != null && r.prev != null) {
@@ -225,7 +227,7 @@ function WidgetBody({ w, m, r, pick, picked = null, asTable }: { w: Widget; m: M
           <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={m.kind === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} width={44} tickLine={false} axisLine={false} />
           <Tooltip formatter={tip} />
           {picked && r.data.some(d => d.key === picked) && <ReferenceLine x={r.data.find(d => d.key === picked)!.name} stroke="var(--w-chart)" strokeWidth={2} strokeDasharray="4 3" />}
-          <Area type="monotone" dataKey="value" stroke="var(--w-chart)" strokeWidth={2.5} fill={`url(#${gid})`} dot={r.data.length <= 14 ? { r: 3, fill: 'var(--w-chart)' } : false} isAnimationActive={chartAnim()} />
+          <Area type="monotone" dataKey="value" stroke="var(--w-chart)" strokeWidth={2.5} fill={`url(#${gid})`} dot={r.data.length <= 14 ? { r: 3, fill: 'var(--w-chart)' } : false} {...anim} />
         </AreaChart>
       </ResponsiveContainer>
     </div>)
@@ -237,7 +239,7 @@ function WidgetBody({ w, m, r, pick, picked = null, asTable }: { w: Widget; m: M
           <XAxis reversed={isRtl()} type="number" hide domain={[(d: number) => Math.min(0, d), 'dataMax']} />
           <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={w.size === 's' ? 90 : 130} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s), w.size === 's' ? 13 : 20)} tickLine={false} axisLine={false} />
           <Tooltip formatter={tip} cursor={{ fillOpacity: 0.08 }} />
-          <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} isAnimationActive={chartAnim()} cursor={pick ? 'pointer' : undefined}
+          <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} {...anim} cursor={pick ? 'pointer' : undefined}
             onClick={pick ? (d: { name?: string }) => { if (d?.name != null) pick(String(d.name)) } : undefined}>
             {r.data.map(d => <Cell key={d.name} fill={d.value < 0 ? '#B42318' : `url(#${gid})`} fillOpacity={picked && picked !== d.name ? 0.3 : 1} />)}</Bar>
         </BarChart>
