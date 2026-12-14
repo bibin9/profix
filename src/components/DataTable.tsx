@@ -177,13 +177,13 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   )
   return (
     <>{tools && <div className="dt-tools" data-testid="dt-tools">
-      <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={caption ? `Filter ${caption}` : t('Filter this list…')} data-testid="dt-search" /></label>
+      <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={caption ? `${t('Filter')} ${t(caption)}` : t('Filter this list…')} data-testid="dt-search" /></label>
       {dateCol && <select value={preset} onChange={e => setPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.filter(p => p !== 'Custom').map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
       {(q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
     </div>}
     <div className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && 'dt-cardable', rowCards && 'dt-rowcards')}>
       <table className="dt">
-        {caption && <caption className="sr-only">{caption}</caption>}
+        {caption && <caption className="sr-only">{t(caption)}</caption>}
         <thead>
           <tr>
             {select && (() => { const ids = (groups ? sorted : shownRows).filter(r => !selectable || selectable(r)).map(r => r._id)

@@ -454,3 +454,7 @@ html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }
    the card, so a single bar is still not stretched into a tall empty chart (round 3). */
 .hd-grid > .hw.hw-few { align-self: stretch; }
 .hd-grid > .hw.hw-few .hw-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+
+/* Dark mode, round 6: the record chips under Needs attention ("OB-INV-2026-00002 · Customer 1 · AED 5") read pale on pale.
+   A dark blue fill with light blue text (about 7:1), as Home's dark design first had it. Light mode is untouched. */
+html.dark:not([data-theme="midnight"]) .hd .att-links .att-link { background: #18243a; border-color: #33476a; color: #8db7ee; }

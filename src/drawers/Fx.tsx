@@ -136,7 +136,7 @@ export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 
   const note = value.currency !== currencyCode() && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || currencyCode()}</span> : null
   if (compact) return <span className="fx-pick" data-testid={`${testid}-fx`}>{sel}{rate && <span className="fx-rate">{rate}<small className="muted">{currencyCode()} for 1 {value.currency}</small></span>}</span>
   return <>
-    <Field label="Currency" hint={value.currency === currencyCode() ? `Books are kept in ${currencyCode()}` : note ?? `Rate on ${date}; change it if your bank gave another`}>{sel}</Field>
+    <Field label="Currency" hint={value.currency === currencyCode() ? tf('Books are kept in {cur}', { cur: currencyCode() }) : note ?? tf('Rate on {date}; change it if your bank gave another', { date })}>{sel}</Field>
     {rate && <Field label={`Rate (${currencyCode()} for 1 ${value.currency})`} hint={Number(value.rate) > 0 ? rateDirection(value.currency, value.rate) : undefined}>{rate}</Field>}
   </>
 }

@@ -7,6 +7,7 @@ import { BRD_AR } from './i18n-brd'
 import { PREVIEW_AR } from './i18n-preview'
 import { CATREPORTS_AR } from './i18n-catreports'
 import { SELECTION_AR } from './i18n-selection'
+import { REPORTS_AR } from './i18n-reports'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -157,6 +158,7 @@ for (const [k, v] of Object.entries(BRD_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PREVIEW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CATREPORTS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SELECTION_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(REPORTS_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

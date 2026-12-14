@@ -105,10 +105,10 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
         {icon && <span className="mis-metric-icon" aria-hidden>{icon}</span>}
         <span className="mis-metric-label">{t(label)}</span>
         {basis === 'asof' ? <span className="mis-basis-tag asof">{t('Balance')}</span> : <span className="sr-only">{t('Period')}</span>}
-        {tip && <span className="mis-tip" tabIndex={0} role="note" aria-label={tip} data-tip={tip}><CircleHelp size={13} aria-hidden /></span>}
+        {tip && <span className="mis-tip" tabIndex={0} role="note" aria-label={t(tip)} data-tip={t(tip)}><CircleHelp size={13} aria-hidden /></span>}
       </div>
       <div className="mis-metric-value" title={exact}>{show(value)}</div>
-      {value == null && missing && <div className="mis-metric-note">{missing}</div>}
+      {value == null && missing && <div className="mis-metric-note">{t(missing)}</div>}
       {capped && <div className="mis-metric-note" data-testid={testid ? `${testid}-capped` : undefined}>{t('Sales are very small this period')}</div>}
       {delta}
       {note && <div className="mis-metric-note">{note}</div>}
@@ -167,7 +167,7 @@ export function Definitions({ items }: { items: [string, string][] }) {
   return (
     <details className="mis-defs" data-testid="mis-definitions">
       <summary><Info size={14} aria-hidden /> {t('Definitions and method')}</summary>
-      <dl>{items.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>
+      <dl>{items.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{t(v)}</dd></div>)}</dl>
     </details>
   )
 }
@@ -177,7 +177,7 @@ export function DataNeeded({ title, needs, children }: { title: string; needs: s
       <div className="mis-needs-icon" aria-hidden><Database size={22} /></div>
       <div>
         <h2>{t(title)}</h2>
-        <p><b>{t('Not shown: the books do not hold the data this needs.')}</b> {needs}</p>
+        <p><b>{t('Not shown: the books do not hold the data this needs.')}</b> {t(needs)}</p>
         {children}
       </div>
     </section>

@@ -3533,3 +3533,9 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 
 /* Edit menu in the side menu and on phones (13 Dec): an area's own page keeps its eye at the right edge, like every other row */
 .rmenu-foot.sb > .sb-subrow { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; }
+
+/* Dark mode, round 6: the Active branch and warehouse chip (beside report titles and on list pages) and the chosen look tile in
+   the avatar menu read pale text on a pale fill. In dark mode they get a dark teal fill with light text (about 10:1). Light mode
+   is untouched; :where() keeps these rules no stronger than the light ones, so Home's greeting band keeps its own white chip. */
+:where(html.dark:not([data-theme="midnight"])) .scope { background: #183a40; color: #d9f3f1; border-color: #3f7a80; }
+:where(html.dark:not([data-theme="midnight"])) .popover.menu .look-pick button.look-opt.on { background: #183a40; color: #d9f3f1; border-color: #5fb8bd; }
