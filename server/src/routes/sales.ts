@@ -17,6 +17,7 @@ import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
 import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import * as proc from '../process/engine.js'
+import { lineUnitOf } from './purchase.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -42,7 +43,23 @@ const LineIn = z.object({
     try { return parseDec(v, 'Discount %', { min: 0, max: 100, dp: 4 }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
   }).optional(),
   taxCode: z.string().trim().toUpperCase().optional(),
+  // UAT 14 Dec: the unit the line was entered in (one of the item's packs, such as CTN), or mixed units (2 CTN 10 PKT).
+  // The quantity and price stay in the stock unit either way; this only says how the line was entered, to show and print it so.
+  uom: z.string().trim().toUpperCase().max(20).optional(), mix: z.boolean().optional(),
 })
+/** How a line's quantity was entered: one of the item's units (and how many stock units it holds), or mixed units. */
+export interface SaleUnit { uom: string | null; factor: Decimal; mix: boolean }
+export const STOCK_UNIT: SaleUnit = { uom: null, factor: D(1), mix: false }
+/** The unit a sales line was entered in, checked against the item master on the server (a unit the item is not kept in is refused). */
+export async function saleUnitOf(tx: Tx, companyId: string, sku: string, l: { uom?: string | null; mix?: boolean }): Promise<SaleUnit> {
+  if (l.mix) return { uom: null, factor: D(1), mix: true }
+  if (!l.uom) return STOCK_UNIT
+  const u = await lineUnitOf(tx, companyId, sku, l.uom)
+  return { uom: u.uom, factor: u.factor, mix: false }
+}
+/** A saved line's unit columns, as a SaleUnit. */
+export const unitOfRow = (r: { uom?: string | null; uomFactor?: string | number | null; uomMix?: boolean | null }): SaleUnit =>
+  ({ uom: r.uom ?? null, factor: D(r.uomFactor ?? 1), mix: !!r.uomMix })
 /** A discount on the whole document, in AED: spread over the lines by their amount after line discounts (the last line takes the fils left). */
 const DocDiscountIn = decIn('Document discount', 2, false).optional()
 type LineInT = z.infer<typeof LineIn>
@@ -71,7 +88,7 @@ async function taxCode(tx: Tx, companyId: string, code: string) {
   return { code: t.code, rate: D(t.rate).div(100), kind: t.kind }
 }
 
-interface Priced { sku: string; name: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; tax: { code: string; rate: Decimal }; net: Decimal; vat: Decimal }
+interface Priced { unit: SaleUnit; sku: string; name: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; tax: { code: string; rate: Decimal }; net: Decimal; vat: Decimal }
 
 /**
  * Check and price sales lines: active items, whole units where required, the item's minimum price,
@@ -101,7 +118,7 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
     if (net.isNeg()) throw badRequest(`${l.sku}: the discount is more than the line amount.`)
     let code = l.taxCode ?? it.tax_code
     if (cust.vat_treatment === 'zero' && code === 'SR') code = 'ZR'
-    pre.push({ sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, minPrice: D(it.min_price), tax: await taxCode(tx, p.companyId, code) })
+    pre.push({ unit: await saleUnitOf(tx, p.companyId, l.sku, l), sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, minPrice: D(it.min_price), tax: await taxCode(tx, p.companyId, code) })
   }
   let calc
   try { calc = calcDocument(pre.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })), docDiscount ?? 0, dp) }
@@ -155,9 +172,9 @@ async function saleFacts(tx: Tx, companyId: string, priced: Awaited<ReturnType<t
 async function writeLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string, priced: Awaited<ReturnType<typeof priceLines>>) {
   let n = 0
   for (const l of priced.lines)
-    await tx.query(`INSERT INTO sales_line (company_id, doc_kind, doc_id, line_no, sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-      [companyId, kind, id, ++n, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.tax.code, l.tax.rate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2)])
+    await tx.query(`INSERT INTO sales_line (company_id, doc_kind, doc_id, line_no, sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [companyId, kind, id, ++n, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.tax.code, l.tax.rate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2), l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
   await tx.query(`UPDATE ${kind === 'q' ? 'quotation' : 'sales_order'} SET subtotal=$3, vat=$4, total=$5 WHERE company_id=$1 AND id=$2`,
     [companyId, id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), priced.total.toFixed(2)])
 }
@@ -178,7 +195,7 @@ const DN_INVOICE_ID = `COALESCE(d.invoice_id, (SELECT di.invoice_id FROM deliver
 /** What is still to go out on an order line (a stock line): ordered, less sent from the order, less invoiced the old way (its goods go out from that invoice). */
 export const SO_LINE_LEFT = (l: string) => `(${l}.qty - ${DN_QTY(l)} - (${l}.invoiced_qty - ${DN_INVOICED(l)}))`
 
-interface SLine { lineNo: number; sku: string; name: string; kind: string; description: string; qty: string; unitPrice: string; discount: string; taxCode: string; vatRate: string; net: string; vat: string; reserved: string; invoiced: string; toInvoice: string
+interface SLine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo: number; sku: string; name: string; kind: string; description: string; qty: string; unitPrice: string; discount: string; taxCode: string; vatRate: string; net: string; vat: string; reserved: string; invoiced: string; toInvoice: string
   /** Delivered so far (every way), still to deliver from the order, and sent from the order but not yet invoiced. */
   delivered: string; toDeliver: string; dnQty?: string; dnInvoiced?: string
   /** Back orders: still waiting for stock, and how it is being sourced (purchase order or transfer) and when it is expected. */
@@ -190,7 +207,7 @@ async function readLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string
             l.delivered_qty AS delivered, CASE WHEN l.doc_kind='so' THEN ${DN_QTY('l')} ELSE 0 END AS "dnQty", CASE WHEN l.doc_kind='so' THEN ${DN_INVOICED('l')} ELSE 0 END AS "dnInvoiced",
             l.back_ordered_qty AS "backOrdered", to_char(l.bo_expected, 'YYYY-MM-DD') AS "boExpected",
             CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_type END AS "boSourceType", CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_id END AS "boSourceId",
-            CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_no END AS "boSourceNo"
+            CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_no END AS "boSourceNo", l.uom, l.uom_factor AS "uomFactor", l.uom_mix AS "uomMix"
        FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.doc_kind=$2 AND l.doc_id=$3 ORDER BY l.line_no`, [companyId, kind, id])).rows.map(l => kind === 'so' ? flowLine(l) : plainLine(l))
 }
 
@@ -214,7 +231,7 @@ async function readLinesMany(tx: Tx, companyId: string, kind: 'q' | 'so', ids: s
             l.delivered_qty AS delivered, CASE WHEN l.doc_kind='so' THEN ${DN_QTY('l')} ELSE 0 END AS "dnQty", CASE WHEN l.doc_kind='so' THEN ${DN_INVOICED('l')} ELSE 0 END AS "dnInvoiced",
             l.back_ordered_qty AS "backOrdered", to_char(l.bo_expected, 'YYYY-MM-DD') AS "boExpected",
             CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_type END AS "boSourceType", CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_id END AS "boSourceId",
-            CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_no END AS "boSourceNo"
+            CASE WHEN ${LIVE_SOURCE} THEN l.bo_source_no END AS "boSourceNo", l.uom, l.uom_factor AS "uomFactor", l.uom_mix AS "uomMix"
        FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.doc_kind=$2 AND l.doc_id = ANY($3) ORDER BY l.doc_id, l.line_no`, [companyId, kind, ids])
   for (const { docId, ...l } of r.rows) out.get(docId)!.push(kind === 'so' ? flowLine(l as SLine) : plainLine(l as SLine))
   return out
@@ -341,7 +358,7 @@ export async function checkCredit(tx: Tx, companyId: string, cust: { id: string;
     throw new HttpError(409, `${cust.name} would be over their credit limit of AED ${D(cust.credit_limit).toFixed(2)}: AED ${owed.toFixed(2)} is already open and this adds AED ${adding.toFixed(2)}.`, 'credit_limit')
 }
 
-interface ILine { lineNo: number; soLineNo: number | null; soId: string | null; sku: string; name: string; description: string; stock: boolean; qty: string; unitPrice: string; discount: string; taxCode: string; net: string; vat: string; delivered: string; credited: string; returned: string; deliveredValue: string; toDeliver: string; toCredit: string
+interface ILine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo: number; soLineNo: number | null; soId: string | null; sku: string; name: string; description: string; stock: boolean; qty: string; unitPrice: string; discount: string; taxCode: string; net: string; vat: string; delivered: string; credited: string; returned: string; deliveredValue: string; toDeliver: string; toCredit: string
   /** The customer's delivery receipts: signed for so far, and delivered but not yet signed for. */
   received: string; toReceive: string }
 interface IDoc { id: string; docNo: string; date: string; dueDate: string; customerId: string; customerName: string; customerTrn: string | null; soId: string | null; soNo: string | null; wh: string; whName: string; branchId: string; subtotal: string; vat: string; total: string; paid: string; credited: string; outstanding: string; customerRef: string; currency: string | null; fxRate: string | null; fxTotal?: string | null; lines: ILine[]
@@ -373,7 +390,8 @@ async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc 
             COALESCE((SELECT sum(cl.returned_qty) FROM credit_note_line cl JOIN credit_note cn ON cn.company_id=cl.company_id AND cn.id=cl.credit_id
                        WHERE cl.company_id=l.company_id AND cn.invoice_id=l.invoice_id AND cl.invoice_line_no=l.line_no), 0) AS returned,
             COALESCE((SELECT sum(rl.qty) FROM delivery_receipt_line rl JOIN delivery_receipt dr ON dr.company_id=rl.company_id AND dr.id=rl.receipt_id
-                       WHERE rl.company_id=l.company_id AND dr.invoice_id=l.invoice_id AND rl.invoice_line_no=l.line_no), 0) AS received
+                       WHERE rl.company_id=l.company_id AND dr.invoice_id=l.invoice_id AND rl.invoice_line_no=l.line_no), 0) AS received,
+            l.uom, l.uom_factor AS "uomFactor", l.uom_mix AS "uomMix"
        FROM sales_invoice_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.invoice_id=$2 ORDER BY l.line_no`, [companyId, id])
   const lines = l.rows.map(x => {
     // Credited quantity that was never delivered no longer needs delivering.
@@ -421,7 +439,7 @@ async function creditCheck(tx: Tx, p: Principal, branchId: string, cust: Paramet
 
 /** Post a tax invoice. Dr Accounts Receivable, Cr Sales and VAT output. Stock stays reserved until delivery. */
 export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; fx?: [string | null, string | null]; fxTotal?: Decimal | null;
-  lines: { soLineNo?: number; soId?: string; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal }[] }) {
+  lines: { soLineNo?: number; soId?: string; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal; unit?: SaleUnit }[] }) {
   const subtotal = f.lines.reduce((s, l) => s.plus(l.net), D(0)), vat = f.lines.reduce((s, l) => s.plus(l.vat), D(0)), total = subtotal.plus(vat)
   const id = randomUUID()
   const docNo = await proc.docNo(tx, p, 'sales', 'INV', f.date, f.branchId)
@@ -436,9 +454,10 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
   if (f.fx) await tagFx(tx, 'sales_invoice', p.companyId, id, f.fx, f.fxTotal)
   let n = 0
   for (const l of f.lines)
-    await tx.query(`INSERT INTO sales_invoice_line (company_id, invoice_id, line_no, so_line_no, sku, description, stock, qty, unit_price, discount, tax_code, vat_rate, net, vat, so_id)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-      [p.companyId, id, ++n, l.soLineNo ?? null, l.sku, l.description, l.stock, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.taxCode, l.vatRate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2), l.soId ?? null])
+    await tx.query(`INSERT INTO sales_invoice_line (company_id, invoice_id, line_no, so_line_no, sku, description, stock, qty, unit_price, discount, tax_code, vat_rate, net, vat, so_id, uom, uom_factor, uom_mix)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+      [p.companyId, id, ++n, l.soLineNo ?? null, l.sku, l.description, l.stock, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.taxCode, l.vatRate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2), l.soId ?? null,
+       (l.unit ?? STOCK_UNIT).uom, (l.unit ?? STOCK_UNIT).factor.toFixed(6), (l.unit ?? STOCK_UNIT).mix])
   // sales are split by the cost centre of each item (else the customer's, else the branch's)
   const iccs = await itemCostCentres(tx, p.companyId, f.lines.map(l => l.sku))
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'sales_invoice', sourceId: id,
@@ -718,14 +737,14 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
       unitPrice = re.unitPrice; net = re.net; vat = re.vat; discount = re.discount
     }
     if (l.kind === 'stock') checkQty(w.qty, (await stockItem(tx, p.companyId, l.sku)).decimals, l.sku)
-    lines.push({ soLineNo: l.lineNo, sku: l.sku, description: w.description?.trim() || l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice, discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat })
+    lines.push({ soLineNo: l.lineNo, sku: l.sku, description: w.description?.trim() || l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice, discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat, unit: unitOfRow(l) })
     await tx.query(`UPDATE sales_line SET invoiced_qty = invoiced_qty + $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, w.qty.toFixed(4)])
   }
   // items not on the order, added on this invoice: priced like a counter sale; stock ones go out on the invoice's own delivery note
   const extraLines = b.extra?.length ? (await priceLines(tx, p, c, b.extra)).lines : []
   for (const x of extraLines) {
     if (lines.some(l => l.sku === x.sku)) throw badRequest(`${x.sku} is already on the order: change its quantity or rate on its own line.`)
-    lines.push({ sku: x.sku, description: x.description, stock: x.stock, qty: x.qty, unitPrice: x.unitPrice, discount: x.discount, taxCode: x.tax.code, vatRate: x.tax.rate, net: x.net, vat: x.vat } as typeof lines[number])
+    lines.push({ sku: x.sku, description: x.description, stock: x.stock, qty: x.qty, unitPrice: x.unitPrice, discount: x.discount, taxCode: x.tax.code, vatRate: x.tax.rate, net: x.net, vat: x.vat, unit: x.unit } as typeof lines[number])
   }
   const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]?.created_by
   // round 8: the order's own salesman (or none) goes on its invoice
@@ -875,7 +894,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; sal
       const vat = last && atOrderRate ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
       const discount = last && atOrderRate ? D(l.discount).minus(prior.disc) : r2(D(l.discount).mul(share))
       if (l.kind === 'stock') checkQty(w.qty, (await stockItem(tx, p.companyId, l.sku)).decimals, l.sku)
-      lines.push({ soId: o.id, soLineNo: l.lineNo, sku: l.sku, description: l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice: D(l.unitPrice), discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat })
+      lines.push({ soId: o.id, soLineNo: l.lineNo, sku: l.sku, description: l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice: D(l.unitPrice), discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat, unit: unitOfRow(l) })
       await tx.query(`UPDATE sales_line SET invoiced_qty = invoiced_qty + $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, o.id, l.lineNo, w.qty.toFixed(4)])
     }
   }
@@ -1022,7 +1041,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const w = await warehouse(tx, p.companyId, whId)
       requireBranch(p, w.branchId)
       const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount)
-        : await priceLines(tx, p, c, q.lines.map((l: SLine) => ({ sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode })))
+        : await priceLines(tx, p, c, q.lines.map((l: SLine) => ({ sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) })))
       const soId = randomUUID()
       const docNo = await proc.docNo(tx, p, 'sales', 'SO', today(), w.branchId)
       // round 8: the salesman (or none) chosen on accepting stays with the order and goes on its invoice
@@ -1486,7 +1505,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const risk = unpaid.gt(0) ? await checkRisk(tx, p, c, unpaid, 'sales invoice', b.riskReason, req.ip) : null
       const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : b.salesmanId === null ? null : p.userId
       const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: fxc, fxTotal: priced.fxTotal,
-        lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
+        lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat, unit: l.unit })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
       await proc.event(tx, p, 'sales', 'invoice.posted', { docId: inv.id, docNo: inv.docNo, branchId: w.branchId, title: `Invoice ${inv.docNo} posted`, body: `${p.name} invoiced ${c.name}: AED ${inv.total.toFixed(2)}.` })

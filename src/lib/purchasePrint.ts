@@ -1,13 +1,15 @@
 // BR-36: the purchase order as the supplier receives it, on the same A4 letterhead as the sales documents. Printed
 // through the browser's print dialog, where "Save as PDF" gives the PDF. Sending it by email waits for a mail provider (D7).
 import { STYLE, header, esc, aed, dmy, printHtml } from './printDoc'
-import { factorOf } from './units'
+import { compound, factorOf } from './units'
 import type { Data, PurchaseOrder } from './types'
 import type { SPOPrint } from './server'
 import { VAT_RATE } from './engine'
 import { phoneShown } from './phone'
 
-interface PLine { sku: string; name: string; description: string; qty: number; uom: string; stockUom: string; factor: number; price: number; gross: number; discPct: number | null; discount: number; net: number; rate: number; vat: number }
+interface PLine { sku: string; name: string; description: string; qty: number; uom: string; stockUom: string; factor: number; price: number; gross: number; discPct: number | null; discount: number; net: number; rate: number; vat: number
+  /** UAT 14 Dec: entered in mixed units: "2 CTN 10 PKT", printed so with the stock-unit total underneath */
+  mixText?: string }
 
 /** The lines and totals: from the server's own order when there is one (its tax codes, discounts and rounding), else from the screen's order. */
 function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; docDiscount: number; net: number; vat: number; total: number } {
@@ -16,14 +18,14 @@ function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; do
     const lines = s.lines.map(l => {
       const it = item(l.sku), qty = Number(l.qty), price = Number(l.unitPrice), factor = Number(l.uomFactor) || 1
       return { sku: l.sku, name: l.name, description: l.description, qty, uom: l.uom ?? it?.uom ?? '', stockUom: it?.uom ?? '', factor, price, gross: Math.round(qty * price * 100) / 100,
-        discPct: l.discountPct ? Number(l.discountPct) : null, discount: Number(l.lineDiscount), net: Number(l.net), rate: Number(l.vatRate), vat: Number(l.vat) }
+        discPct: l.discountPct ? Number(l.discountPct) : null, discount: Number(l.lineDiscount), net: Number(l.net), rate: Number(l.vatRate), vat: Number(l.vat), ...(l.uomMix ? { mixText: compound(it, qty) } : {}) }
     })
     return { lines, docDiscount: Number(s.docDiscount ?? 0), net: Number(s.subtotal), vat: Number(s.vat), total: Number(s.total) }
   }
   const lines = po.lines.map(l => {
     const it = item(l.sku), gross = Math.round(l.qty * l.cost * 100) / 100, net = l.net ?? gross
     return { sku: l.sku, name: it?.name ?? '', description: '', qty: l.qty, uom: l.uom ?? it?.uom ?? '', stockUom: it?.uom ?? '', factor: factorOf(it, l.uom), price: l.cost, gross,
-      discPct: l.discPct ?? null, discount: l.lineDiscount ?? 0, net, rate: VAT_RATE, vat: Math.round(net * VAT_RATE * 100) / 100 }
+      discPct: l.discPct ?? null, discount: l.lineDiscount ?? 0, net, rate: VAT_RATE, vat: Math.round(net * VAT_RATE * 100) / 100, ...(l.mix ? { mixText: compound(it, l.qty) } : {}) }
   })
   const net = po.amounts?.net ?? lines.reduce((t, l) => t + l.net, 0), vat = po.amounts?.vat ?? lines.reduce((t, l) => t + l.vat, 0)
   return { lines, docDiscount: po.docDiscount ?? 0, net, vat, total: po.amounts?.total ?? net + vat }
@@ -35,7 +37,7 @@ export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): str
   const anyDisc = lines.some(l => l.discount > 0) || docDiscount > 0
   const gross = lines.reduce((t, l) => t + l.gross, 0), lineDisc = lines.reduce((t, l) => t + l.discount, 0)
   const fx = po.fx, cur = 'AED'
-  const qtyCell = (l: PLine) => l.factor !== 1 && l.uom !== l.stockUom
+  const qtyCell = (l: PLine) => l.mixText ? `${esc(l.mixText)}<br><span class="m">${esc(l.qty)} ${esc(l.stockUom)}</span>` : l.factor !== 1 && l.uom !== l.stockUom
     ? `${esc(+(l.qty / l.factor).toFixed(4))} ${esc(l.uom)}<br><span class="m">${esc(l.qty)} ${esc(l.stockUom)} · ${esc(l.factor)} ${esc(l.stockUom)} per ${esc(l.uom)}</span>`
     : `${esc(l.qty)} ${esc(l.uom)}`
   const rows = lines.map((l, i) => `<tr data-line="${esc(l.sku)}"><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(l.name)}</span>${l.description && l.description !== l.name ? `<br><span class="m">${esc(l.description)}</span>` : ''}</td>

@@ -1,3 +1,4 @@
+import { compound } from '../lib/units'
 import { t as tx, tAccount, tMemo } from '../lib/i18n'
 import { PendingForParty } from './CombinePending'
 // Start a purchase or a return at any stage (9 Dec): a goods receipt without a purchase order, the bill for goods
@@ -233,7 +234,7 @@ export function GRNView({ id }: { id: string }) {
       <Section title="Lines">
         <table className="dt" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th><th className="num">{tx('Billed')}</th></tr></thead>
           <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>
-            <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.value)}</td>
+            <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}{l.mix ? <div className="muted small" data-testid={`grn-mix-${l.sku}`}>{tr('Mixed units')}: {compound(idx.items.get(l.sku), l.qty)}</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.value)}</td>
             <td className="num">{l.poLineNo !== null ? <span className="muted">on the order</span> : fmtQty(l.billed)}</td></tr>)}</tbody></table>
       </Section>
       {canBill && <Section title="Bill the supplier for these goods">
