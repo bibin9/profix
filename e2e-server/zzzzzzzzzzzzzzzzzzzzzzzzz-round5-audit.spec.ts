@@ -49,10 +49,10 @@ for (const [device, viewport] of [['laptop', { width: 1440, height: 900 }], ['ph
       await shot(page, `r5-${sfx}02-currency-master-added`)
     })
 
-    test(`${device}: Finance adds a currency from a supplier's Billing currency: same fields, stays on the form, new one picked`, async ({ page }) => {
-      await signIn(page, 'arjun')
-      await page.goto('/#/crm/suppliers')
-      await page.getByRole('button', { name: 'New supplier' }).first().click()
+    test(`${device}: Owner adds a currency from a new supplier's Billing currency: same fields, stays on the form, new one picked`, async ({ page }) => {
+      await signIn(page, 'layla')
+      await page.goto('/#/masters/suppliers')
+      await page.getByRole('button', { name: /New supplier/ }).first().click()
       const name = `Round5 Supplier ${sfx} ${String(Date.now()).slice(-5)}`
       await dr(page).getByTestId('party-name').fill(name)
       await dr(page).getByTestId('party-form-tab-finance').click()
@@ -96,8 +96,8 @@ for (const [device, viewport] of [['laptop', { width: 1440, height: 900 }], ['ph
       await signIn(page, 'aisha')
       await page.goto('/#/finance/currencies')
       await expect(page.getByTestId('cur-new')).toHaveCount(0)
-      await page.goto('/#/crm/customers')
-      await page.getByRole('button', { name: 'New customer' }).first().click()
+      await page.goto('/#/masters/customers')
+      await page.getByRole('button', { name: /New customer/ }).first().click()
       await dr(page).getByTestId('party-form-tab-finance').click()
       await expect(dr(page).getByTestId('party-currency').locator('option[value="__new__"]')).toHaveCount(0)
       await shot(page, `r5-${sfx}07-sales-customer-currency-no-new`)
