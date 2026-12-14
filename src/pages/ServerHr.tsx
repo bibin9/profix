@@ -17,6 +17,7 @@ import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today, fmtRange } from '../l
 import { blankEmp, type EmpForm } from '../lib/empform'
 import { EmployeePopup } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
+import { markCreated } from '../lib/masterSave'
 
 /* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
    salary file, gratuity and the final settlement. Each screen does its job in place (forms and details open as panels
@@ -34,12 +35,14 @@ const docText = (d: { doc: string; days: number }) => `${d.doc} ${d.days < 0 ? `
 /* ---------------- employees ---------------- */
 const toIn = (f: EmpForm): SEmployeeIn => ({ ...f, housing: f.housing || '0', transport: f.transport || '0', other: f.other || '0', leaveBalance: Number(f.leaveBalance) || 0, visaExpiry: f.visaExpiry || null, eidExpiry: f.eidExpiry || null, passportExpiry: f.passportExpiry || null, userId: f.userId || null })
 
-export function EmployeeForm({ initial, id, users, onClose, onSaved }: { initial: EmpForm; id?: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: (id: string) => void }) {
+export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }: { initial: EmpForm; id?: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: (id: string) => void
+  /** Round 7, Masters › Employees only: "Save and add another" saves, says so and opens a blank form again. */
+  onAnother?: (id: string) => void }) {
   const { idx, busy, serverAct, branchesAllowed } = useApp()
   const [f, setF] = useState(initial)
   const set = (k: keyof EmpForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const branches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
-  const save = () => void serverAct(() => id ? updateEmployeeOnServer(id, toIn(f)).then(() => ({ id, empNo: '' })) : createEmployeeOnServer(toIn(f)), r => id ? `${f.name} saved.` : `${f.name} added as ${r.empNo}.`).then(r => { if (r) onSaved(r.id) })
+  const save = (again = false) => void serverAct(() => id ? updateEmployeeOnServer(id, toIn(f)).then(() => ({ id, empNo: '' })) : createEmployeeOnServer(toIn(f)), r => id ? tf('{name} saved.', { name: f.name }) : tf('{name} added as {no}.', { name: f.name, no: r.empNo })).then(r => { if (!r) return; if (again && onAnother) { setF(initial); onAnother(r.id) } else onSaved(r.id) })
   return (
     <Section title={id ? `Edit ${initial.name}` : 'New employee'} actions={<Btn onClick={onClose}>Cancel</Btn>}>
       <div data-testid="emp-form">
@@ -73,7 +76,8 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved }: { initial
         </div>
         <datalist id="hr-depts">{['Management', 'Sales', 'Warehouse', 'Logistics', 'Finance', 'HR & Admin'].map(d => <option key={d} value={d} />)}</datalist>
         <div className="inline-form"><span className="small muted">Monthly pay: <b data-testid="emp-total">{fmtAED(n(f.basic) + n(f.housing) + n(f.transport) + n(f.other))}</b></span>
-          <Btn variant="primary" disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={save} data-testid="emp-save">{id ? 'Save changes' : 'Add employee'}</Btn></div>
+          {!id && onAnother && <Btn disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={() => save(true)} data-testid="emp-save-again">Save and add another</Btn>}
+          <Btn variant="primary" disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={() => save()} data-testid="emp-save">{id ? 'Save changes' : 'Add employee'}</Btn></div>
       </div>
     </Section>
   )
@@ -188,7 +192,9 @@ export function ServerEmployeesPage() {
       {/* the employee form opens as a popup over the list, like every other master form (usability audit UX-025) */}
       {form && createPortal(<div className="drawer-wrap emp-pop" role="presentation" data-testid="emp-pop"><div className="drawer-backdrop" />
         <aside className="drawer drawer-quick drawer-quick-big" role="dialog" aria-modal="true" aria-label={form.id ? 'Edit employee' : 'New employee'}><div className="drawer-body">
-          <EmployeeForm key={form.id ?? 'new'} initial={form.initial} id={form.id} users={data?.users ?? []} onClose={() => setForm(null)} onSaved={id => { setForm(null); setOpen(id); void reload() }} />
+          {/* round 7: a new employee flashes on top of the list behind their panel; an edit goes back to the panel as before */}
+          <EmployeeForm key={form.id ?? 'new'} initial={form.initial} id={form.id} users={data?.users ?? []} onClose={() => setForm(null)} onSaved={id => { if (!form.id) markCreated(id); setForm(null); setOpen(id); void reload() }}
+            onAnother={id => { markCreated(id); void reload() }} />
         </div></aside></div>, document.body)}
       {open && !form && <EmployeePanel id={open} users={data?.users ?? []} onClose={() => setOpen(null)} onChanged={() => void reload()}
         onEdit={e => setForm({ id: e.id, initial: { name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, email: e.email, phone: e.phone,

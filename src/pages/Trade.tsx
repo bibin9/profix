@@ -1,4 +1,5 @@
-import { t, tStatus } from '../lib/i18n'
+import { t, tf, tStatus } from '../lib/i18n'
+import { markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { FieldLabel } from '../components/FieldHelp'
 import { ls } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
@@ -73,21 +74,30 @@ export function SalesmenPage() {
   const from = `${monthKey(today())}-01`
   const sum = useMemo(() => salesmanSummary(idx, from, today()), [idx, from])
   const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? 'All', emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : 'Agent (not on payroll)', customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
-  const save = () => {
+  /** again: "Save and add another" (round 7). Save on a new salesman closes the form onto the list, where they flash on top. */
+  const save = (again = false) => {
     if (!f) return
     if (SERVER) {
       if (srvNew && who === 'person') {
         if (!f.name.trim()) { toast('err', 'Fill in the required fields: Name.'); return }
-        void serverAct(() => salesmanNewOnServer({ name: f.name, code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target }), r => `Salesman ${r.name} (${r.code}) added.`).then(r => { if (r) { setF(blankSalesman()); setSrvNew(true) } })
+        void serverAct(() => salesmanNewOnServer({ name: f.name, code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target }), r => `${tf('Salesman {name} ({code}) added.', { name: r.name, code: r.code })}${again ? nextLine('salesman') : ''}`)
+          .then(r => { if (!r) return; markCreated(r.id); if (again) { setF(blankSalesman()); setSrvNew(true) } else { setF(null); setSrvNew(false) } })
         return
       }
       if (!f.id) { toast('err', 'Choose the user to set up as a salesman.'); return }
       if (!(f.target >= 0)) return
-      void serverAct(() => salesmanOnServer(f.id!, { code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target, active: f.active }), srvNew ? `${f.name} is set up as a salesman.` : 'Salesman updated.').then(r => { if (r !== undefined) { setF(null); setSrvNew(false) } })
+      const made = srvNew ? f.id! : ''
+      void serverAct(() => salesmanOnServer(f.id!, { code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target, active: f.active }), srvNew ? `${tf('{name} is set up as a salesman.', { name: f.name })}${again ? nextLine('salesman') : ''}` : t('Salesman updated.'))
+        .then(r => { if (r === undefined) return; if (made) markCreated(made); if (made && again) { setF(blankSalesman()); setWho('user') } else { setF(null); setSrvNew(false) } })
       return
     }
-    if (act(dd => saveSalesman(dd, f, user.id), f.id ? 'Salesman updated.' : 'Salesman added.')) setF(null)
+    let id = ''
+    if (act(dd => { id = saveSalesman(dd, f, user.id).id }, f.id ? t('Salesman updated.') : `${tf('Salesman {name} added.', { name: f.name.trim() })}${again ? nextLine('salesman') : ''}`)) {
+      if (!f.id) markCreated(id)
+      if (!f.id && again) setF(blankSalesman()); else setF(null)
+    }
   }
+  const adding = !!f && (SERVER ? srvNew : !f.id)
   return (
     <div>
       <PageHeader title="Salesmen" subtitle={<span className="muted">Everyone who sells: staff and outside agents. A customer's salesman is tagged on their orders and invoices, and Salesman Reports adds up sales, margin and collections by salesman.</span>}
@@ -108,7 +118,7 @@ export function SalesmenPage() {
           {!(SERVER && srvNew && who === 'person') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}
           <label className="check-row"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> Active</label>
         </div>
-        <div className="inline-form"><Btn variant="primary" onClick={save} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
       <div className="card table-card"><DataTable rows={rows} onRowClick={mayEdit ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) { setF({ ...s }); setSrvNew(false) } } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
         cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'branch', label: 'Branch' }, { key: 'emp', label: 'Employee' }, { key: 'customers', label: 'Customers', type: 'num' },

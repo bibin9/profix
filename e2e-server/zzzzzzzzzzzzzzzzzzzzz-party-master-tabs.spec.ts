@@ -68,7 +68,8 @@ test('Owner: a new UAE company customer, VAT registered: five tabs, country fill
   await tab(page, 'finance').click(); await expect(dr(page).getByTestId('party-bank-name')).toBeVisible(); await shot(page, 'pt-06-finance-tab-with-bank')
   await tab(page, 'more').click(); await expect(dr(page).getByTestId('party-customerType')).toBeVisible(); await shot(page, 'pt-07-more-tab')
   await tab(page, 'basic').click()
-  await dr(page).getByTestId('party-save').click()
+  // round 7: plain Save now closes onto the list; "Save and add another" keeps a blank form on the Basic tab
+  await dr(page).getByTestId('party-save-again').click()
   await expect(toast(page)).toContainText(`New customer created: Harbour Fitout LLC ${n}. Enter the next customer.`)
   await expect(dr(page).getByTestId('party-name')).toHaveValue('')
   await expect(tab(page, 'basic')).toHaveAttribute('aria-selected', 'true')
@@ -154,7 +155,7 @@ test('Owner: suppliers have the same tabs; not registered needs the trade licenc
   await expect(toast(page)).toContainText('Fill in the required fields: Trade licence number.')
   await shot(page, 'pt-15-supplier-unregistered-licence-required')
   await dr(page).getByTestId('party-trade-licence').fill(`TL-${n}`)
-  await dr(page).getByTestId('party-save').click()
+  await dr(page).getByTestId('party-save-again').click()
   await expect(toast(page)).toContainText(`New supplier created: Small Works Trading ${n}.`)
   expect(await find(page, 'suppliers', `Small Works Trading ${n}`)).toMatchObject({ vatStatus: 'unregistered', tradeLicenceNo: `TL-${n}`, trn: null })
   // designated zone
@@ -167,7 +168,7 @@ test('Owner: suppliers have the same tabs; not registered needs the trade licenc
   await expect(toast(page)).toContainText('Fill in the required fields: Free Zone Number.')
   await dr(page).getByTestId('party-free-zone-no').fill(`FZ-${n}`)
   await shot(page, 'pt-16-supplier-designated-zone')
-  await dr(page).getByTestId('party-save').click()
+  await dr(page).getByTestId('party-save-again').click()
   await expect(toast(page)).toContainText(`New supplier created: Jafza Cables FZE ${n}.`)
   // a supplier overseas is reverse charge
   await dr(page).getByTestId('party-name').fill(`Riyadh Steel Co ${n}`)

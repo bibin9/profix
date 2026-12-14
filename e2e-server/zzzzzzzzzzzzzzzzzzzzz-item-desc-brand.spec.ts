@@ -75,8 +75,10 @@ test('Owner: edit LED-12: description typed on the first tab; item view and prof
   await shot(page, 'db-05-owner-edit-description-first-tab')
   await dr(page).getByTestId('item-save').click()
   await expect(toast(page)).toContainText('Item updated')
-  // after the save the item view opens: the description is under the figures
-  await expect(dr(page).getByTestId('item-view-desc')).toContainText(DESC)
+  // round 7: after the save the form closes back to the item's profile it was opened from, which shows the description
+  await expect(dr(page).getByTestId('item-desc')).toHaveCount(0)
+  await expect(dr(page).locator('dt', { hasText: /^Description$/ })).toBeVisible()
+  await expect(dr(page)).toContainText(DESC)
   await shot(page, 'db-06-owner-item-view-description')
   await page.goto('/#/inventory/items')
   await page.locator('main button.link', { hasText: /^LED-12$/ }).first().click()
