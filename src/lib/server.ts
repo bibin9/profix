@@ -249,7 +249,7 @@ function poReceipts(p: SPO) {
 
 /** The company row on the server: profile, letterhead and its group. */
 export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
-export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: CompanyFeatures | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
+export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'> & Partial<Pick<CompanyProfile, 'printBank' | 'printNotes' | 'signature' | 'docFooter'>>) {
@@ -1240,6 +1240,9 @@ export const posCloseShiftOnServer = (shiftId: string, counted: string, note: st
 /** Industry and features (industries, screens and modules switched off, edition), kept for the company on the server. */
 export const companyFeaturesOnServer = (c: CompanyProfile, patch: Partial<CompanyFeatures>) =>
   api<CompanyFeatures>('PUT', '/company/features', { industries: c.industries ?? ['trading'], hiddenPages: c.hiddenPages ?? [], hiddenModules: c.hiddenModules ?? [], edition: c.edition ?? 'business', ...patch })
+
+/** Theme and brand colour, kept for the whole company on the server (UAT 14 Dec). */
+export const companyThemeOnServer = (theme: string, brandColor?: string) => api<{ theme: string; brandColor?: string }>('PUT', '/company/theme', { theme, ...(brandColor ? { brandColor } : {}) })
 
 export const fxRateOnServer = (currency: string, date: string, rate: number) => api('PUT', '/fx-rates', { currency, date, rate: String(rate) })
 export const revalueOnServer = (date: string) => api<{ journal: string | null; reversal: string | null; amount: string; documents: number }>('POST', '/fx/revalue', { date })

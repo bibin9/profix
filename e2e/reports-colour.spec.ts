@@ -29,9 +29,9 @@ test('every report screen sits on the blue-gray workspace with tinted filter, ch
   await page.goto('/#/reports/sales-margin')
   const bg = (sel: string) => page.locator(sel).first().evaluate(e => getComputedStyle(e).backgroundColor)
   expect(await bg('.toolbar')).not.toBe('rgb(255, 255, 255)')
-  // the chart card is the plain card colour of the look in use (round 9): white, or the Daylight look's near-white
-  const plainCard = await page.evaluate(() => { const d = document.createElement('div'); d.style.background = 'var(--card)'; document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c })
-  expect(await bg('.chart-card')).toBe(plainCard)
+  // the chart card is the theme's own card colour (Daylight, everyone's look since 10 Dec, has a near-white card), not a tinted panel
+  const card = await page.evaluate(() => { const d = document.createElement('div'); d.style.background = 'var(--card)'; document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c })
+  expect(await bg('.chart-card')).toBe(card)
   expect(await bg('.table-card')).toBe('rgb(232, 239, 249)')
   expect(await bg('.table-card th')).toBe('rgb(211, 224, 243)')
   expect(await bg('.table-card tbody tr:nth-child(2) td')).toBe('rgb(243, 246, 252)')
