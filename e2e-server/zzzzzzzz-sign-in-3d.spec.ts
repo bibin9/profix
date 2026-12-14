@@ -31,6 +31,8 @@ for (const look of ['daylight', 'midnight'] as const) {
     expect(btn).toContain(look === 'daylight' ? 'rgb(97, 70, 217)' : 'rgb(183, 165, 255)')
     await expect(page.getByTestId('login-tagline')).toHaveText('Your business, professionally fixed.')
     await expect(page.locator('.login-brand h1')).toContainText('Your whole business')
+    await expect(page.getByTestId('login-promise')).toContainText('We adapt to you. Not the other way round.')
+    await expect(page.getByTestId('login-eyebrow')).toHaveText('Built around you')
     // the pointer turns the logo and the scene a little
     await page.mouse.move(150, 150)
     await expect.poll(() => page.locator('.login-brand').evaluate(e => (e as HTMLElement).style.getPropertyValue('--tx'))).not.toBe('')
@@ -84,6 +86,7 @@ test('Arabic: right to left, the wordmark stays whole and reads PROfix', async (
   await open(page, 'daylight', 'ar')
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
   await expect(page.getByTestId('login-tagline')).toHaveText('أعمالك، مُنجزة باحتراف.')
+  await expect(page.getByTestId('login-promise')).toContainText('نحن نتكيّف معك.')
   const dir = await page.getByTestId('login-card-logo').locator('svg').evaluate(e => getComputedStyle(e).direction)
   expect(dir).toBe('ltr')
   // the text part of the mark ends before the "i": no gap from right-to-left layout

@@ -10,9 +10,9 @@ import { EDITIONS, editionOf, industriesOf, industryDefaults, type IndustryId } 
 import { OPEN_KEY } from './DemoGuide'
 import { EditionCompare } from './EditionCompare'
 import { useState } from 'react'
-import { PlayCircle } from 'lucide-react'
+import { PlayCircle, Sparkles } from 'lucide-react'
 import { LoginOrgBar, MultiCompanyPromo } from './Tenancy'
-import { Logo3D, LoginScene } from './LoginScene'
+import { IsoCube, Logo3D, LoginScene } from './LoginScene'
 
 const IND_AR: Record<IndustryId, string> = { trading: 'تجارة وتوزيع', retail: 'تجزئة', services: 'خدمات', manufacturing: 'تصنيع', contracting: 'مقاولات' }
 const IND_SHORT: Record<IndustryId, string> = { trading: 'Trading', retail: 'Retail', services: 'Services', manufacturing: 'Manufacturing', contracting: 'Contracting' }
@@ -133,6 +133,11 @@ export function ServerLogin() {
         <p className="login-tagline" data-testid="login-tagline">{ar ? <>أعمالك، <em>مُنجزة باحتراف.</em></> : <>Your business, <em>professionally fixed.</em></>}</p>
         <h1>{ar ? 'كل أعمالك في مكان واحد' : 'Your whole business, in one place.'}</h1>
         <ul className="login-chips-srv" aria-hidden>{(ar ? ['المخزون', 'المبيعات', 'المشتريات', 'المالية وضريبة القيمة المضافة'] : ['Inventory', 'Sales', 'Purchasing', 'Finance & VAT']).map(x => <li key={x}>{x}</li>)}</ul>
+        <div className="lv-promise" data-testid="login-promise">
+          <p className="lv-promise-big">{ar ? <><span className="lv-grad">نحن نتكيّف معك.</span> لا أن تتكيّف أنت معنا.</> : <><span className="lv-grad">We adapt to you.</span> Not the other way round.</>}</p>
+          <p className="lv-promise-sub">{ar ? 'طريقة عملك، موافقاتك، تقاريرك. يُجهَّز PROfix حول الطريقة التي تعمل بها شركتك اليوم.' : 'Your workflow, your approvals, your reports. PROfix is set up around the way your business already works.'}</p>
+          <ul className="lv-promise-tags" aria-hidden>{(ar ? ['حسب نشاطك', 'العربية والإنجليزية', 'كل الفروع بدخول واحد'] : ['Shaped to your industry', 'English & العربية', 'Every branch, one login']).map(x => <li key={x}><Sparkles size={13} />{x}</li>)}</ul>
+        </div>
         <LoginScene ar={ar} />
         <ul className="login-feats" aria-label={ar ? 'ما يقدمه PROfix' : 'What PROfix does'}>
           {([[Boxes, ar ? 'مخزون لكل فرع ومستودع' : 'Stock for every branch and store', ar ? 'استلام وصرف وتحويل لحظي' : 'Receive, issue and transfer in real time'],
@@ -145,9 +150,10 @@ export function ServerLogin() {
       </section>
       <section className="login-panel">
         <div className="login-top"><span /><button className="btn btn-ghost" onClick={() => setPrefs(p => ({ ...p, lang: ar ? 'en' : 'ar' }))} data-testid="login-lang"><Globe2 size={16} /> {ar ? 'English' : 'العربية'}</button></div>
+        <IsoCube size={78} tone="violet" className="lv-iso-a" /><IsoCube size={46} tone="teal" className="lv-iso-b" /><IsoCube size={34} tone="amber" className="lv-iso-c" />
         <form className="login-box" onSubmit={go} data-testid="server-login">
           <div className="login-head"><span className="login-mark lv-mark" data-testid="login-card-logo"><Wordmark height={30} /></span>
-            <div><h2>{change ? (ar ? 'اختر كلمة مرور جديدة' : 'Choose a new password') : ar ? 'تسجيل الدخول' : 'Sign in'}</h2>
+            <div>{!change && <span className="lv-eyebrow" data-testid="login-eyebrow"><Sparkles size={12} />{ar ? 'نتكيّف معك' : 'Built around you'}</span>}<h2>{change ? (ar ? 'اختر كلمة مرور جديدة' : 'Choose a new password') : ar ? 'تسجيل الدخول' : 'Sign in'}</h2>
               {!change && <p className="small muted">{ar ? 'مرحبًا بعودتك. أدخل بياناتك للمتابعة.' : 'Welcome back. Enter your details to continue.'}</p>}</div></div>
           {change ? <>
             <p className="small" data-testid="login-change-note">{ar ? 'هذه أول مرة تدخل فيها. اختر كلمة مرور خاصة بك: 10 أحرف على الأقل، بحروف ورقم.' : 'This is your first sign-in. Choose your own password: at least 10 characters, with letters and a number.'}</p>
