@@ -2169,6 +2169,15 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
   .drawer-head h2 { font-size: 1.05em; flex-wrap: nowrap; min-width: 0; }
   .drawer-head h2, .drawer-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
   .drawer-sub { font-size: .85em; margin-top: 2px; }
+  /* known gaps (14 Dec): a badge in the panel title ("Customer", "Supplier", "Partially Received") and the "Working in"
+     line were cut off at the screen edge. Title and subtitle now take up to two lines; the "Working in" line has a line
+     of its own, above the longer explanation, which keeps one line. */
+  .drawer-head h2 { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .drawer-head h2 .badge { vertical-align: middle; }
+  .drawer-sub { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .drawer-sub:has(> .scope-line) { display: flex; flex-wrap: wrap; gap: 0 4px; }
+  .drawer-sub > .scope-line { order: -1; flex-basis: 100%; min-width: 0; }
+  .drawer-sub > .sub-explain { flex-basis: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .drawer-foot { position: sticky; bottom: 0; padding: 10px 12px; }
   .drawer-foot .btn-primary { flex: 1; }
   .line-cards thead { display: none; }

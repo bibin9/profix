@@ -977,6 +977,8 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
     ...(p.costCentre !== undefined ? { costCentre: p.costCentre } : {}), ...(p.fields ? { attrs: p.fields } : {}),
     // the customer's own salesman (UAT review F07): blank clears it
     ...('salesmanId' in p ? { salesmanId: p.salesmanId || null } : {}),
+    // the customer's price list picked on the form (known gap, 14 Dec: it was not sent, so the choice was lost); blank = standard selling
+    ...('priceListId' in p ? { priceListId: p.priceListId || null } : {}),
     ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])),
     // bank details (UAT 8 Dec): sent when the form has them, so a cleared field is saved as blank
     ...Object.fromEntries((['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const).filter(k => p[k] !== undefined).map(k => [k, (p[k] ?? '').trim()])),
@@ -1026,7 +1028,7 @@ export const partyOpeningOnServer = (type: 'customers' | 'suppliers', id: string
   api<{ docNo: string }>('POST', `/${type}/${encodeURIComponent(id)}/opening-balance`, { ...o, amount: dec(o.amount, 2) })
 export async function savePartyOnServer(type: 'customers' | 'suppliers', id: string | undefined, p: Omit<Party, 'id' | 'code'>) {
   const body = partyBody(p)
-  if (type === 'suppliers') delete (body as { stage?: string }).stage
+  if (type === 'suppliers') { delete (body as { stage?: string }).stage; delete (body as { priceListId?: string | null }).priceListId }
   if (!id) return api<{ id: string }>('POST', `/${type}`, body)
   const cur = await api<Record<string, unknown> & { version: number }>('GET', `/${type}/${id}`)
   const keep = Object.fromEntries(['address', 'address2', 'area', 'state', 'poBox', 'postalCode', 'country', 'currency', 'vatTreatment', 'active'].filter(k => cur[k] !== undefined && cur[k] !== null).map(k => [k, cur[k]]))
