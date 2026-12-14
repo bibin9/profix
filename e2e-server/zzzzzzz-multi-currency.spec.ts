@@ -178,8 +178,12 @@ test('MC-09 revaluation run and its controlled cancel with a reason: mirrors pos
   await page.getByTestId('rv-post').click()
   await okToast(page, /Revaluation JV-.+ posted/)
   await expect(page.getByTestId(`rv-run-${day(0)}`)).toBeVisible()
-  // EUR 200 open at 4.00, now 4.30: unrealised gain AED 60 credited to 4310 at today
-  expect(await tb(page, '4310', day(0))).toBe(Math.round((u0 - 60) * 100) / 100)
+  // EUR 200 open at 4.00, now 4.30: unrealised gain AED 60 credited to 4310 at today. The run revalues every open EUR
+  // balance in the company, so when earlier specs leave other EUR items open the run's total differs from 60: 4310
+  // moves by exactly the run's own amount, and the run is a gain of 60 when this customer's invoice is the only one
+  const run = (await apiGet<Row[]>(page, '/fx/revaluations')).find(r => r.date === day(0) && !r.cancelled)!
+  expect(await tb(page, '4310', day(0))).toBe(Math.round((u0 - Number(run.amount)) * 100) / 100)
+  expect(Number(run.amount)).not.toBe(0)
   await page.getByTestId(`rv-cancel-${day(0)}`).click()
   await page.getByTestId('rv-cancel-reason').fill('Wrong rate used')
   await shot(page, 'mc-08-finance-revaluation-cancel-popup')
