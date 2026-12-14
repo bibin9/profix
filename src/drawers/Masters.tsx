@@ -100,7 +100,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       // required on the server build: a code, a name, the stock unit and, for a stock item, its stock category (round 2: a
       // service or non-stock item is never in stock, so its category is optional)
       // item catalogue (BR-15): Brand (a service exempt), SKU / Part Number, name, unit and, for a stock item, its category in the tree
-      const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.catId ?? (existing && !existing.catId ? f.category : ''), kind: family ? undefined : f.kind, brand: f.brand, catalogue: true, brandOptional: !!existing }))
+      const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.catId ?? (existing && !existing.catId ? f.category : ''), kind: family ? undefined : f.kind, catalogue: true }))
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       if (family) { saveFamily(); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
@@ -157,12 +157,13 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
     <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-item">
         {/* item catalogue (BR-12, BR-13): Brand at the top, one SKU / Part Number, and the category tree in place of category and group */}
-        {server && <Field label="Brand" required={f.kind !== 'service'}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>}
         <Field label={server ? 'SKU / Part Number' : 'SKU'} required={server}><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" data-testid={server ? 'item-sku' : undefined} /></Field>
         <Field label="Stock unit" required={server}><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
         {server ? <Field label="Category" required={!f.kind} hint={f.kind ? tx('Optional for a service or non-stock item') : undefined}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           : <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>}
+        {/* 14 Dec (owner's ask): Brand is optional and sits beside Category */}
+        {server && <Field label="Brand" hint={tx('Optional')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>}
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
         <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder="Type or scan" data-testid="item-barcode" /></Field>
@@ -227,13 +228,15 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       <div data-tab-pane="basic" hidden={hid('basic')}>
       <div className="form-grid">
         {server ? <>
-          {/* item catalogue (BR-12 to BR-17): Brand at the top and required (a service exempt), one SKU / Part Number, the category tree */}
-          <Field label="Brand" required={f.kind !== 'service' && !existing} hint={f.kind === 'service' ? tx('Optional for a service') : 'From the Brands list; + New adds one'}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
+          {/* item catalogue (BR-12 to BR-17): one SKU / Part Number and the category tree. 14 Dec (owner's ask): the description is
+              on this first tab under the name, and Brand is optional and sits beside Category */}
           <Field label="SKU / Part Number" required hint={family ? "The family's own code; each variant gets its own below" : tabbed ? "One code for the item. The maker's code and old code are search aliases on the More tab" : "One code for the item. The maker's code and old code are search aliases under More details"}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
           <Field label="Item name" wide required hint={family ? 'The family name, e.g. Faber Castell Ball Pen 1423' : undefined}><input value={f.name} onChange={s('name')} /></Field>
+          {descField}
           <Field label="Category" required={family || !f.kind} hint={f.kind && !family ? tx('Optional for a service or non-stock item') : existing && !existing.catId && existing.category ? `Was ${[existing.category, existing.group].filter(Boolean).join(' › ')}` : undefined}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
+          <Field label="Brand" hint={tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           {!existing && !pick && <ItemModeChoice mode={mode} onChange={setMode} />}
-          {!tabbed && <>{descField}{picField}</>}
+          {!tabbed && picField}
           <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         </> : <>
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
@@ -269,8 +272,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       </div>
       {!family && <>
       {tabbed ? <div data-tab-pane="more" hidden={hid('more')} data-testid="item-more">
-        <h3 className="form-sub">Description and picture</h3>
-        <div className="form-grid">{descField}{picField}</div>
+        <h3 className="form-sub">Picture</h3>
+        <div className="form-grid">{picField}</div>
         <h3 className="form-sub">Stock and selling</h3>
         <div className="form-grid">{reorderField}{binField}{minPriceField}</div>
         {moreBody}
@@ -598,7 +601,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
         if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
         s('priceListId')(e)
-      }} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
+      }} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s price list.'} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
         {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>
     </div>
     {openingBlock}
@@ -707,7 +710,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
             {cust && <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
               if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
               s('priceListId')(e)
-            }} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
+            }} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s price list.'} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
               {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>}
           </div>
           <h3 className="form-sub">Bank details</h3>

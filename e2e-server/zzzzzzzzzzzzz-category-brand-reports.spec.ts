@@ -22,6 +22,8 @@ const T = new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10)
 let UNIT2 = ''
 const table = (page: Page) => page.getByTestId('cr-table')
 const rowOf = (page: Page, text: string | RegExp) => table(page).locator('tbody tr').filter({ hasText: text }).first()
+/** The group row whose first cell is exactly `name`: other test files make categories such as "Stationery 604952". */
+const groupRow = (page: Page, name: string) => table(page).locator('tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^\\s*${name}\\s*$`) }) }).first()
 const open = async (page: Page) => {
   await page.goto('/#/reports/category-brand')
   await expect(page.getByTestId('cat-reports')).toBeVisible()
@@ -66,7 +68,7 @@ test('Owner: sales by category, drill to the items (units never added together),
   await signIn(page, 'layla')
   await open(page)
   await expect(page.getByTestId('cr-sales')).toBeChecked()
-  const stat = rowOf(page, 'Stationery')
+  const stat = groupRow(page, 'Stationery')
   await expect(stat).toContainText('15 PCS')
   await expect(stat).toContainText(`3 ${UNIT2}`)
   await shot(page, 'cbr-02-sales-by-category')
@@ -88,7 +90,7 @@ test('Owner: sales by category, drill to the items (units never added together),
   await shot(page, 'cbr-05-invoice-opened-on-top')
   await page.keyboard.press('Escape')
   await page.getByTestId('cr-trail-all').click()
-  await expect(rowOf(page, 'Stationery')).toBeVisible()
+  await expect(groupRow(page, 'Stationery')).toBeVisible()
 })
 
 test('Owner: group by subcategory, attribute and brand; filter by category, brand and attribute value; branch and warehouse', async ({ page }) => {
@@ -173,6 +175,9 @@ test('Sales: its own branches only, no cost, no profitability or valuation repor
   await expect(page.getByTestId('cr-profit')).toHaveCount(0)
   await expect(page.getByTestId('cr-valuation')).toHaveCount(0)
   await page.getByTestId('cr-by').selectOption('item')
+  // the stationery catalogue alone: other specs' items in the same company (a long run) can push it off the first page
+  await pick(page, 'cr-category', 'Stationery')
+  await expect(page.getByTestId('cr-count')).not.toContainText('Reading')
   await expect(rowOf(page, 'CB-BP-BL')).toContainText('8')
   await expect(page.getByTestId('cr-kpi-profit')).toHaveCount(0)
   await expect(table(page).locator('thead')).not.toContainText('Cost')
@@ -187,6 +192,8 @@ test('Warehouse (Sharjah): Sharjah stock and its value', async ({ page }) => {
   await open(page)
   await page.getByTestId('cr-valuation').check()
   await page.getByTestId('cr-by').selectOption('item')
+  await pick(page, 'cr-category', 'Stationery')
+  await expect(page.getByTestId('cr-count')).not.toContainText('Reading')
   await expect(rowOf(page, 'CB-BP-BK')).toContainText('10')
   await expect(page.getByTestId('cr-branch')).toHaveCount(0)
   await shot(page, 'cbr-19-warehouse-sharjah-valuation')

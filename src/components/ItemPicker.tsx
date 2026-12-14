@@ -254,6 +254,8 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                   <div className="ip-what" onClick={() => toggle(it)}>
                     <b>{it.name}</b>
                     <span className="muted small ip-sub">{[it.sku, it.brand, it.catPath, it.partNumber && it.partNumber !== it.sku ? it.partNumber : ''].filter(Boolean).join(' · ')}</span>
+                    {/* 14 Dec (owner's ask): the item's description under its code, cut to two lines; the full text on hover */}
+                    {(() => { const d = idx.items.get(it.sku)?.description; return d ? <span className="ip-desc small muted" title={d} data-testid={`ip-desc-${it.sku}`}>{d}</span> : null })()}
                     {Object.keys(it.attrs).length > 0 && <span className="ip-attrs small">{Object.entries(it.attrs).map(([k, v]) => <span key={k}>{k}: <b>{v}</b></span>)}</span>}
                     {why && <span className="ip-why small">{why}</span>}
                     {it.exact && <span className="ip-badge">{t('Exact match')}</span>}

@@ -111,8 +111,9 @@ async function familyWithChosen(tx: Tx, p: Principal, b: { sku: string; name: st
   const category = b.category ? (await checkListValue(tx, p.companyId, 'item_category', b.category)).code : ''
   await tx.query(`INSERT INTO item (company_id, sku, name, uom, category, kind, std_cost, sale_price, tax_code, active, has_variants, variant_attributes, brand)
                   VALUES ($1,$2,$3,$4,$5,'stock',$6,$7,$8,false,true,$9,$10)`,
-    [p.companyId, b.sku, b.name, b.uom, category, r2(b.cost).toFixed(4), r2(b.price).toFixed(4), b.taxCode, JSON.stringify(attrs), b.brand])
-  await ensureListValue(tx, p.companyId, 'brand', b.brand!, b.brand!)
+    [p.companyId, b.sku, b.name, b.uom, category, r2(b.cost).toFixed(4), r2(b.price).toFixed(4), b.taxCode, JSON.stringify(attrs), b.brand ?? ''])
+  // Brand is optional (owner's ask, 14 Dec): only a brand given goes on the Brands list
+  if (b.brand) await ensureListValue(tx, p.companyId, 'brand', b.brand, b.brand)
   if (b.catId !== undefined || b.spec) await fileItem(tx, p.companyId, b.sku, b.catId ?? null, b.spec, { isNew: true, skip: attrs.map(a => a.name) })
   const made: string[] = []
   for (const v of b.variants) {
@@ -120,7 +121,7 @@ async function familyWithChosen(tx: Tx, p: Principal, b: { sku: string; name: st
     const uom = v.uom || b.uom
     await tx.query(`INSERT INTO item (company_id, sku, name, barcode, uom, category, kind, std_cost, sale_price, reorder_level, tax_code, variant_of, variant_values, brand)
                     VALUES ($1,$2,$3,$4,$5,$6,'stock',$7,$8,$9,$10,$11,$12,$13)`,
-      [p.companyId, v.sku, v.name, v.barcode || null, uom, category, r2(v.cost ?? b.cost).toFixed(4), r2(v.price ?? b.price).toFixed(4), (b.reorderLevel ?? D(0)).toFixed(4), b.taxCode, b.sku, JSON.stringify(values), b.brand])
+      [p.companyId, v.sku, v.name, v.barcode || null, uom, category, r2(v.cost ?? b.cost).toFixed(4), r2(v.price ?? b.price).toFixed(4), (b.reorderLevel ?? D(0)).toFixed(4), b.taxCode, b.sku, JSON.stringify(values), b.brand ?? ''])
     if (v.barcode) await tx.query('INSERT INTO item_barcode (company_id, barcode, sku, uom) VALUES ($1,$2,$3,$4)', [p.companyId, v.barcode, v.sku, uom])
     // the family's place in the tree and shared values, with the variant's own values (so search and filters find them)
     if (b.catId !== undefined || b.spec) await fileItem(tx, p.companyId, v.sku, b.catId ?? null, { ...(b.spec ?? {}), ...values }, { isNew: true })
@@ -182,7 +183,6 @@ export async function variantRoutes(app: FastifyInstance) {
     }
     if (new Set(attrs.map(a => a.name.toLowerCase())).size !== attrs.length) throw badRequest('Each attribute name can appear once.')
     if (!b.variants && combos(attrs).length > 200) throw badRequest('That makes more than 200 variants. Split it into smaller templates.')
-    if (b.variants && !b.brand) throw badRequest('Choose the brand. Every new item except a service needs one.')
     return withCompany(db, p.companyId, async tx => {
       if (b.variants) return familyWithChosen(tx, p, b as typeof b & { variants: NonNullable<typeof b.variants> }, attrs, req.ip)
       if ((await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, b.sku])).rowCount) throw conflict(`Item ${b.sku} already exists.`)

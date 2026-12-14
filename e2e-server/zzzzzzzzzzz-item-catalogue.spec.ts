@@ -80,14 +80,20 @@ test('Owner: the tree from today\'s categories; nested categories and their attr
   await shot(page, 'cat-02-nested-with-attributes')
 })
 
-test('Owner: new simple item: Brand first and required, one SKU / Part Number, the tree, hidden fields gone, attributes checked', async ({ page }) => {
+test('Owner: new simple item: one SKU / Part Number first, Description on the first tab, Brand optional beside Category, the tree, hidden fields gone, attributes checked', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()
   const labels = await dr.locator('.form-grid').first().locator('.field-label').allInnerTexts()
-  expect(labels[0]).toContain('Brand')
-  expect(labels[1]).toContain('SKU / Part Number')
+  // 14 Dec (owner's ask): the description is on the first tab under the name, and Brand is optional, beside Category
+  expect(labels[0]).toContain('SKU / Part Number')
+  expect(labels[1]).toContain('Item name')
+  expect(labels[2]).toContain('Description')
+  expect(labels[3]).toContain('Category')
+  expect(labels[4]).toContain('Brand')
+  await expect(dr.getByTestId('item-desc')).toBeVisible()
+  await expect(dr.locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
   for (const gone of ['Stock group', 'Stock category', 'Cost centre', 'Part number']) expect(labels.join('|')).not.toContain(gone)
   // the optional fields are on the More tab of the item form (13 Dec)
   await dr.getByTestId('item-form-tab-more').click()
@@ -102,8 +108,8 @@ test('Owner: new simple item: Brand first and required, one SKU / Part Number, t
   await shot(page, 'cat-03-new-item-form')
   // nothing filled in: each required field is marked
   await dr.getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: Brand, SKU / Part Number, Item name, Category')
-  await expect(dr.locator('.field-invalid')).toHaveCount(4)
+  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name, Category')
+  await expect(dr.locator('.field-invalid')).toHaveCount(3)
   await shot(page, 'cat-04-required-fields-marked')
   // a new brand from the dropdown's popup: picked straight away, the form keeps what was typed
   await dr.getByTestId('item-sku').fill(`FC${n}-BK`)
