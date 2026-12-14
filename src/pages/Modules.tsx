@@ -22,6 +22,7 @@ import { Pager } from '../components/Pager'
 import { LAZY_FROM } from '../lib/lazyList'
 import { updateItem } from '../lib/engine'
 import { transitLeft } from '../lib/moneyfigures'
+import { costRestricted } from '../lib/costAccess'
 import { soPanelStatus } from '../lib/chain'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
@@ -184,7 +185,7 @@ function Items() {
         <InactiveList kind="items" />
         <Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'item-new' })}>New item</Btn></>}
       cols={withPictureCol([...cfCols(idx.data, 'item'), { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item name' }, { key: 'uom', label: 'Unit' }, { key: 'here', label: 'On hand (scope)', type: 'qty', total: true }, { key: 'total', label: 'On hand (all)', type: 'qty', total: true }, { key: 'barcode', label: 'Barcode' }, { key: 'category', label: 'Category', render: r => displayCase(r.category as string), value: r => String(r.category ?? '') }, { key: 'group', label: 'Stock group', render: r => displayCase(r.group as string), value: r => String(r.group ?? '') }, { key: 'hsCode', label: 'HS code', sparse: true }, { key: 'origin', label: 'Origin', sparse: true },
-        { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'minPrice', label: 'Bottom price', type: 'aed', sparse: true }, { key: 'price', label: 'List price', type: 'aed', render: r => <InlineNumber value={r.price} money disabled={!editable} label={`List price for ${r.sku}`} onSave={saveNum(r.sku, 'price', 'list price')} testid={`edit-price-${r.sku}`} /> },
+        costRestricted(idx.data) ? { key: 'avg', label: 'Avg cost', noSort: true, noCsv: true, render: () => <span className="muted">{t('Restricted')}</span> } : { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'minPrice', label: 'Bottom price', type: 'aed', sparse: true }, { key: 'price', label: 'List price', type: 'aed', render: r => <InlineNumber value={r.price} money disabled={!editable} label={`List price for ${r.sku}`} onSave={saveNum(r.sku, 'price', 'list price')} testid={`edit-price-${r.sku}`} /> },
         { key: 'reorderLevel', label: 'Reorder level', type: 'num', render: r => <InlineNumber value={r.reorderLevel} disabled={!editable} label={`Reorder level for ${r.sku}`} onSave={saveNum(r.sku, 'reorderLevel', 'reorder level')} testid={`edit-reorder-${r.sku}`} /> }], rows, picsShown)} />
   )
 }
@@ -275,7 +276,7 @@ function Transfers() {
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
     // round 8 item 9: warehouse and item names take two lines, so the Status column fits at 1440px with no sideways scroll
     cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From', wrap: true, cls: 'col-fit' }, { key: 'to', label: 'To', wrap: true, cls: 'col-fit' }, { key: 'items', label: 'Lines', wrap: true, cls: 'col-fit col-lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
-      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', cls: 'col-status', render: r => <StatusBadge status={r.status} /> }]} />
+      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, costRestricted(idx.data) ? { key: 'transitValue', label: 'In transit value', noSort: true, noCsv: true, render: () => <span className="muted" data-testid="transit-value-restricted">{t('Restricted')}</span> } : { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', cls: 'col-status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 
 /* ---------------- Procurement ---------------- */

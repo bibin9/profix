@@ -60,7 +60,8 @@ const expectFits = async (table: Locator) => {
   expect(r.scroll, 'the table scrolls sideways').toBeLessThanOrEqual(1)
 }
 /** 4: the step names of a stepper, in order. */
-const stepNames = (stepper: Locator) => stepper.locator('li .ds-text b').allInnerTexts()
+// the step names alone: since round 9 the current step also says " · this one" inside the same label
+const stepNames = async (stepper: Locator) => (await stepper.locator('li .ds-text b').allInnerTexts()).map(s => s.replace(/ · .*$/, ''))
 /** 3: every visible footer button sits on one row. */
 const footerOneRow = async (page: Page) => {
   const tops = await drawer(page).locator('.drawer-foot-row').evaluate(el => [...el.querySelectorAll('button')]

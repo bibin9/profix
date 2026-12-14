@@ -21,6 +21,7 @@ import { addDays, cx, daysBetween, fmtAEDShort, fmtDate, fmtQty, fmtRange, newLa
 import { billBalance, cashPosition, journalFor } from '../lib/accounting'
 import { inventory, pipeline, receivables, fmtByUnit } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
+import { costRestricted } from '../lib/costAccess'
 import { docAlerts, onLeave } from '../lib/hr'
 import { editionHidesPage } from '../lib/industry'
 import { t as tr, getLang, t as tAria, tCount } from '../lib/i18n'
@@ -139,7 +140,8 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const t = today(), from = addDays(t, -29)
   const seeFin = shown('finance'), seeInv = shown('inventory'), seePO = shown('procurement'), seeSales = shown('sales'), seeCrm = shown('crm'), seeHr = shown('hr')
   const seeSalesValue = seeFin || can('sales', 'create')
-  const seeStockValue = seeFin || can('inventory', 'post')
+  // SME review P1: a role the server withholds cost from gets no stock-value card or widget, never a value of 0
+  const seeStockValue = (seeFin || can('inventory', 'post')) && !costRestricted(idx.data)
 
   /* ---------- the personal layout, saved on the server ---------- */
   const [saved, setSaved] = useState<HomeLayout | null>(null)
@@ -220,7 +222,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   if (sales) {
     const c = sales.cur
     cards.push({ key: 'sales', label: 'Net sales, before VAT', value: fmtAEDShort(c.net), basis: periodBasis, icon: <Banknote size={18} />, tone: 'blue',
-      sub: `${tCount(c.invoices, 'invoice', 'invoices')} · ${c.margin != null ? `${tr('gross profit on costed sales')} ${fmtAEDShort(c.gp)} (${marginMeaningful(c.margin) ? `${(c.margin * 100).toFixed(1)}% ${tr('margin')}` : tr('margin not meaningful: sales are very small')})` : c.net ? tr('gross profit not available: no posted cost yet') : tr('no sales')}${c.uncostedNet && c.margin != null ? ` · ${fmtAEDShort(c.uncostedNet)} ${tr('not costed')}` : ''}`,
+      sub: `${tCount(c.invoices, 'invoice', 'invoices')} · ${c.restricted ? `${tr('Gross profit')}: ${tr('Restricted')}` : c.margin != null ? `${tr('gross profit on costed sales')} ${fmtAEDShort(c.gp)} (${marginMeaningful(c.margin) ? `${(c.margin * 100).toFixed(1)}% ${tr('margin')}` : tr('margin not meaningful: sales are very small')})` : c.net ? tr('gross profit not available: no posted cost yet') : tr('no sales')}${c.uncostedNet && c.margin != null ? ` · ${fmtAEDShort(c.uncostedNet)} ${tr('not costed')}` : ''}`,
       delta: sales.change != null ? <Delta value={sales.change} label={tr('vs previous period')} /> : <span className="hk-nocmp">{tr('No sales in the previous period to compare')}</span>, spark: sales.spark,
       onClick: opens('reports', 'profitability') && (can('sales', 'view') || seeFin) ? () => openMisView('trend', { p: { from: range.from, to: range.to, preset: range.id === '30d' ? 'custom' : range.id, compare: 'previous' }, where: [] }) : opens('reports', 'sales-margin') ? () => goReport('sales-margin', { from: range.from, to: range.to }) : undefined })
   }
@@ -229,7 +231,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   if (seeFin) cards.push({ key: 'cash', label: 'Cash and bank', value: (k.cash < 0 ? '−' : '') + fmtAEDShort(Math.abs(k.cash)), sub: tr('Book balance of every bank and cash account'), basis: today_, alert: k.cash < 0, tone: 'green', icon: <Landmark size={18} />, onClick: opens('finance', 'bank') ? () => navigate({ module: 'finance', page: 'bank' }) : undefined })
   if (k.inv && seeStockValue) cards.push({ key: 'value', label: 'Inventory value', value: fmtAEDShort(k.inv.value), sub: tr('At average cost'), basis: today_, tone: 'blue', icon: <Boxes size={18} />, onClick: () => goReport('stock-valuation') })
   if (k.inv) cards.push({ key: 'low', label: 'Items low on stock', value: String(k.inv.lowSkus), sub: `${k.inv.low} ${tr(k.inv.low === 1 ? 'location below reorder' : 'locations below reorder')}`, basis: nowBasis, alert: k.inv.low > 0, tone: k.inv.low ? 'red' : 'green', icon: <AlertTriangle size={18} />, onClick: () => goReport('low-stock') })
-  if (k.inv) cards.push({ key: 'transit', label: 'Stock in transit', value: fmtAEDShort(k.inv.transitValue), sub: k.inv.transitByUnit.length ? `${fmtByUnit(k.inv.transitByUnit, fmtQty)} ${tr('dispatched, not yet received')}` : tr('Nothing dispatched and waiting'), basis: nowBasis, tone: 'navy', icon: <PackageSearch size={18} />, onClick: () => goReport('in-transit') })
+  if (k.inv) cards.push({ key: 'transit', label: 'Stock in transit', value: costRestricted(idx.data) ? tr('Restricted') : fmtAEDShort(k.inv.transitValue), sub: k.inv.transitByUnit.length ? `${fmtByUnit(k.inv.transitByUnit, fmtQty)} ${tr('dispatched, not yet received')}` : tr('Nothing dispatched and waiting'), basis: nowBasis, tone: 'navy', icon: <PackageSearch size={18} />, onClick: () => goReport('in-transit') })
   if (seePO) cards.push({ key: 'po', label: focus === 'warehouse' ? 'POs to receive' : 'Open purchase orders', value: String(k.poCount), basis: nowBasis,
     sub: seeFin || can('procurement', 'create') ? `${fmtAEDShort(k.poValue)} ${tr('outstanding')}` : tr('Still to arrive'), tone: 'amber', icon: <ClipboardList size={18} />, onClick: () => goReport('procurement-status') })
   if (seeSales) cards.push({ key: 'so', label: focus === 'warehouse' ? 'Orders to deliver' : 'Open sales orders', value: String(k.openSo.length), basis: nowBasis,

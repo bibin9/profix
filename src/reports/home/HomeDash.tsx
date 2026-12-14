@@ -2,6 +2,7 @@
  * Every chart can be read without a mouse: values are written on the bars or in the legend, a tooltip opens on hover,
  * keyboard focus and tap, each chart switches to a table, and a click (or Enter on a legend row) selects a category,
  * which filters the other widgets that carry that field. Widgets that cannot be filtered by it say so. */
+import { costRestricted } from '../../lib/costAccess'
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
@@ -158,6 +159,9 @@ const misPeriod = (r: Range, sel: Selection | null) => {
   return { from: r.from, to: r.to, preset: r.id === '30d' ? 'custom' : r.id, compare: 'previous' }
 }
 
+/** What a gross profit with no figure says: Restricted when the role may not see cost (SME review 14 Dec), else no posted cost. */
+const noGp = (s: { idx: { data: { costRestricted?: boolean } } }) => costRestricted(s.idx.data) ? tr('Restricted') : tr('not available: no posted cost')
+
 /* Sales and gross profit by month: the dominant chart. */
 function TrendW(p: WP) {
   const [table, setTable] = useState(p.cfg.viz === 'table')
@@ -170,8 +174,8 @@ function TrendW(p: WP) {
     if (!d) return null
     const yoy = change(d.net, d.prevYear)
     return <TipBox title={d.name} rows={[
-      { label: tr('Net sales'), value: money(d.net), tone: C.net }, { label: tr('Gross profit'), value: d.gp == null ? tr('not available: no posted cost') : money(d.gp), tone: C.gp }, { label: tr('Gross margin'), value: pct(d.margin) },
-      ...(d.uncostedNet ? [{ label: tr('Not costed yet'), value: money(d.uncostedNet) }] : []), { label: tr('Invoices'), value: String(d.invoices) },
+      { label: tr('Net sales'), value: money(d.net), tone: C.net }, { label: tr('Gross profit'), value: d.gp == null ? noGp(p.scope) : money(d.gp), tone: C.gp }, { label: tr('Gross margin'), value: pct(d.margin) },
+      ...(d.uncostedNet && !costRestricted(p.scope.idx.data) ? [{ label: tr('Not costed yet'), value: money(d.uncostedNet) }] : []), { label: tr('Invoices'), value: String(d.invoices) },
       ...(d.prevYear != null ? [{ label: tr('Same month last year'), value: `${money(d.prevYear)}${yoy != null ? ` (${yoy > 0 ? '+' : ''}${pct(yoy, 0)})` : ''}`, tone: C.prior }] : []),
     ]} hint={tr('Click to filter the other widgets to this month')} />
   }
@@ -184,12 +188,13 @@ function TrendW(p: WP) {
   return (
     <Frame compact={thin} cfg={p.cfg} title="Sales and gross profit trend" meta={`${tr('Net sales and gross profit by month')}${listComma()}${cc} ${tr('excl. VAT')} · ${tr('shaded: the selected period')}`} basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-trend"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-trend" /><OpenLink label="Open Profitability by period" go={go} testid="hw-trend" /></>}
-      foot={<span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross profit')} <span className="muted">{tr('Gross profit counts only lines with a posted cost.')}</span></span>}>
+      foot={costRestricted(p.scope.idx.data) ? <span className="hw-legend" data-testid="hw-trend-restricted"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <span className="muted">{tr('Gross profit is restricted for your role.')}</span></span>
+        : <span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross profit')} <span className="muted">{tr('Gross profit counts only lines with a posted cost.')}</span></span>}>
       {!any ? <Empty>{tr('No sales in the last twelve months for this scope.')}</Empty> : !table && tooThinForTrend(data, ['net'])
-        ? <ThinTrend rows={data} of={data.length} testid="hw-trend-thin" series={[{ key: 'net', label: 'Net sales', fmt: money }, { key: 'gp', label: 'Gross profit', fmt: money }]} />
+        ? <ThinTrend rows={data} of={data.length} testid="hw-trend-thin" series={costRestricted(p.scope.idx.data) ? [{ key: 'net', label: 'Net sales', fmt: money }] : [{ key: 'net', label: 'Net sales', fmt: money }, { key: 'gp', label: 'Gross profit', fmt: money }]} />
         : table
         ? <DataTable testid="hw-trend-tbl" caption={tr('Net sales and gross profit by month')} cols={[tr('Month'), tr('Net sales'), tr('Gross profit'), tr('Margin'), tr('Not costed'), tr('Same month last year')]}
-          rows={data.map(d => ({ key: d.month, cells: [d.name, money(d.net), d.gp == null ? '–' : money(d.gp), pct(d.margin), d.uncostedNet ? money(d.uncostedNet) : '–', d.prevYear != null ? money(d.prevYear) : '–'], on: () => pick(d.month), sel: selMonth === d.month }))} />
+          rows={data.map(d => ({ key: d.month, cells: [d.name, money(d.net), d.gp == null ? (costRestricted(p.scope.idx.data) ? tr('Restricted') : '–') : money(d.gp), pct(d.margin), d.uncostedNet && !costRestricted(p.scope.idx.data) ? money(d.uncostedNet) : '–', d.prevYear != null ? money(d.prevYear) : '–'], on: () => pick(d.month), sel: selMonth === d.month }))} />
         // round 8: the chart fills its card (hw-chart-fill), so a taller neighbour leaves no empty band under it
         : <div className="hw-chart hw-chart-fill" style={{ height: p.cfg.size === 's' ? 230 : 300 }}>
           <ResponsiveContainer width="100%" height="100%">
@@ -252,8 +257,8 @@ function SalesBreakW(p: WP) {
   return (
     <Frame cfg={p.cfg} title={title} meta={meta} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid={testid} few={!table && (single || (!donut && fewBars(r.rows.length)))}
       tools={<><ViewToggle table={table} set={setTable} testid={testid} /><OpenLink label={`Open ${b.title}`} go={go} testid={testid} /></>}
-      foot={r.uncostedNet && measure === 'gp' ? <span className="muted">{money(r.uncostedNet)} {tr('of sales is not costed yet and is left out of gross profit.')}</span> : r.more && !donut ? <span className="muted">{tr('Top')} {r.rows.length} {tr('of')} {r.rows.length + r.more}. {tr('The report lists all.')}</span> : undefined}>
-      {!r.rows.length ? <Empty>{tr(measure === 'gp' && r.uncostedNet ? 'Gross profit is not available: the sales in this period have no posted cost yet.' : p.sel ? 'No sales match the selection in this period.' : 'No sales in this period for this scope.')}</Empty>
+      foot={measure === 'gp' && costRestricted(p.scope.idx.data) ? <span className="muted" data-testid={`${testid}-restricted`}>{tr('Gross profit is restricted for your role.')}</span> : r.uncostedNet && measure === 'gp' ? <span className="muted">{money(r.uncostedNet)} {tr('of sales is not costed yet and is left out of gross profit.')}</span> : r.more && !donut ? <span className="muted">{tr('Top')} {r.rows.length} {tr('of')} {r.rows.length + r.more}. {tr('The report lists all.')}</span> : undefined}>
+      {!r.rows.length ? <Empty>{tr(measure === 'gp' && costRestricted(p.scope.idx.data) ? 'Gross profit is restricted for your role.' : measure === 'gp' && r.uncostedNet ? 'Gross profit is not available: the sales in this period have no posted cost yet.' : p.sel ? 'No sales match the selection in this period.' : 'No sales in this period for this scope.')}</Empty>
         : single ? <div className="hw-single"><b>{r.rows[0].name}</b><span className="hw-big num">{money(r.rows[0].value)}</span><span className="muted">{tr('One branch is in scope. Choose All branches in the top bar to compare branches.')}</span></div>
         : table ? <DataTable testid={`${testid}-tbl`} caption={title} cols={[tr(SEL_LABEL[b.dim]), mLabel, tr('Share'), tr('Previous period'), ...(measure === 'net' ? [tr('Margin')] : [])]}
           rows={r.rows.map(s => ({ key: s.key, cells: [s.name, money(s.value), pct(s.share), s.prev != null ? money(s.prev) : '–', ...(measure === 'net' ? [pct(s.margin)] : [])], on: s.key === '__others' ? undefined : () => pick(s), sel: isSel(p, b.dim, s.key), open: source && s.key !== '__others' ? () => source(s) : undefined }))} />
@@ -404,7 +409,8 @@ function FlowW(p: WP) {
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const lang = getLang() // month names in the reader's language
   const r = useMemo(() => stockFlow(p.scope, 6, p.sel), [p.scope, p.sel, lang]) // eslint-disable-line react-hooks/exhaustive-deps
-  const any = r.data.some(d => d.received || d.issued || d.transfersIn || d.transfersOut)
+  const hidden = costRestricted(p.scope.idx.data)
+  const any = !hidden && r.data.some(d => d.received || d.issued || d.transfersIn || d.transfersOut)
   const selMonth = p.sel?.dim === 'month' ? p.sel.value : null
   const go = () => goReport('ledger', { branch: p.scope.branch, warehouse: p.scope.warehouse, from: `${r.data[0]?.month ?? p.scope.today.slice(0, 7)}-01`, to: p.scope.today })
   const series = [{ k: 'received', label: 'Received', c: C.gp }, { k: 'issued', label: 'Issued (net of returns)', c: C.cost }, { k: 'transfersIn', label: 'Transfers in', c: '#7FC4C0' }, { k: 'transfersOut', label: 'Transfers out', c: '#B7A8F0' }] as const
@@ -416,7 +422,7 @@ function FlowW(p: WP) {
     <Frame cfg={p.cfg} title="Stock received and issued" meta={`${tr('Value at cost by month')}${listComma()}${currencyCode()} · ${tr('last 6 months')}`} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-stock-flow"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-stock-flow" /><OpenLink label="Open the Stock Movement Ledger" go={go} testid="hw-stock-flow" /></>}
       foot={<span className="hw-legend">{series.map(s => <span key={s.k}><i style={{ background: s.c }} aria-hidden />{tr(s.label)}</span>)}</span>}>
-      {!any ? <Empty>{tr('No stock received or issued in the last six months for this scope.')}</Empty> : table
+      {hidden ? <Empty><span data-testid="hw-stock-flow-restricted">{tr('Restricted')}: {tr('Stock values at cost are not shown for your role.')}</span></Empty> : !any ? <Empty>{tr('No stock received or issued in the last six months for this scope.')}</Empty> : table
         ? <DataTable testid="hw-stock-flow-tbl" caption={tr('Stock received and issued')} cols={[tr('Month'), ...series.map(s => tr(s.label))]} rows={r.data.map(d => ({ key: d.month, cells: [d.name, ...series.map(s => money(d[s.k]))], sel: selMonth === d.month }))} />
         : <div className="hw-chart" style={{ height: 230 }}>
           <ResponsiveContainer width="100%" height="100%">
@@ -562,9 +568,9 @@ function MarginW(p: WP) {
     if (!d) return null
     return <TipBox title={d.name} rows={[
       { label: tr('Net sales'), value: money(d.net), tone: C.net },
-      { label: tr('Gross profit'), value: d.gp == null ? tr('not available: no posted cost') : money(d.gp) },
-      { label: tr('Gross margin'), value: d.margin == null ? '–' : pct(d.margin), tone: C.gp },
-      ...(d.uncostedNet ? [{ label: tr('Not costed yet'), value: money(d.uncostedNet) }] : []),
+      { label: tr('Gross profit'), value: d.gp == null ? noGp(p.scope) : money(d.gp) },
+      { label: tr('Gross margin'), value: d.margin == null ? (costRestricted(p.scope.idx.data) ? tr('Restricted') : '–') : pct(d.margin), tone: C.gp },
+      ...(d.uncostedNet && !costRestricted(p.scope.idx.data) ? [{ label: tr('Not costed yet'), value: money(d.uncostedNet) }] : []),
       { label: tr('Invoices'), value: String(d.invoices) },
     ]} hint={d.month === p.scope.today.slice(0, 7) ? tr('This month so far') : tr('Click to filter the other widgets to this month')} />
   }
@@ -578,10 +584,11 @@ function MarginW(p: WP) {
     <Frame cfg={p.cfg} title="Sales and gross margin, last 6 months" basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-margin6"
       meta={`${span} · ${tr('Net sales')}${listComma()}${cc} ${tr('excl. VAT')} · ${tr('this month so far')}`}
       tools={<><ViewToggle table={table} set={setTable} testid="hw-margin6" /><OpenLink label="Open Profitability by period" go={go} testid="hw-margin6" /></>}
-      foot={<span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross margin %')} <span className="muted">{tr('Margin counts only lines with a posted cost.')}</span></span>}>
+      foot={costRestricted(p.scope.idx.data) ? <span className="hw-legend" data-testid="hw-margin6-restricted"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <span className="muted">{tr('Gross margin is restricted for your role.')}</span></span>
+        : <span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross margin %')} <span className="muted">{tr('Margin counts only lines with a posted cost.')}</span></span>}>
       {!any ? <Empty>{tr('No sales in the last six months for this scope.')}</Empty> : table
         ? <DataTable testid="hw-margin6-tbl" caption={tr('Net sales and gross margin by month, last six months')} cols={[tr('Month'), tr('Net sales'), tr('Gross profit'), tr('Gross margin'), tr('Not costed')]}
-          rows={data.map(d => ({ key: d.month, cells: [d.name, money(d.net), d.gp == null ? '–' : money(d.gp), d.margin == null ? '–' : pct(d.margin), d.uncostedNet ? money(d.uncostedNet) : '–'], on: () => toggleSel(p, 'month', d.month, d.name), sel: selMonth === d.month }))} />
+          rows={data.map(d => ({ key: d.month, cells: [d.name, money(d.net), d.gp == null ? (costRestricted(p.scope.idx.data) ? tr('Restricted') : '–') : money(d.gp), d.margin == null ? (costRestricted(p.scope.idx.data) ? tr('Restricted') : '–') : pct(d.margin), d.uncostedNet && !costRestricted(p.scope.idx.data) ? money(d.uncostedNet) : '–'], on: () => toggleSel(p, 'month', d.month, d.name), sel: selMonth === d.month }))} />
         : <>
           <p className="hw-m6-sum" data-testid="hw-margin6-sum"><b className="num">{short(tot.net)}</b> {tr('net sales in six months')}{tot.margin != null && <> · <b className="num">{pct(tot.margin)}</b> {tr('gross margin')}</>}</p>
           <div className="hw-chart" style={{ height: 190 }} data-testid="hw-margin6-bars">
@@ -608,7 +615,7 @@ function MarginW(p: WP) {
                 <ReferenceLine y={0} stroke="var(--hd-axis)" />
                 <Line dataKey="margin" name={tr('Gross margin %')} stroke={C.gp} strokeWidth={2} dot={{ r: 4, fill: C.gp, strokeWidth: 0 }} activeDot={{ r: 6 }} connectNulls={false} {...anim} />
               </LineChart>
-            </ResponsiveContainer> : <p className="muted hw-m6-nomargin">{tr('No gross margin yet: none of these sales has a posted cost.')}</p>}
+            </ResponsiveContainer> : <p className="muted hw-m6-nomargin">{tr(costRestricted(p.scope.idx.data) ? 'Restricted: gross margin is not shown for your role.' : 'No gross margin yet: none of these sales has a posted cost.')}</p>}
           </div>
         </>}
     </Frame>

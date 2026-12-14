@@ -132,6 +132,8 @@ test('quotation on WhatsApp only once it is sent to the customer; statement and 
   await expect(page.getByTestId('quote-wa')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.goto('/#/sales/quotations')
+  // the list keeps the last tab chosen (Awaiting approval above), so open the Sent tab first
+  await page.getByRole('tab', { name: 'Sent', exact: true }).click()
   await page.locator('table tbody tr', { hasText: 'Gulf Spark' }).filter({ hasText: 'Sent' }).first().click()
   await page.getByTestId('quote-wa').click()
   await expect(page.getByTestId('wa-text')).toContainText('valid until')

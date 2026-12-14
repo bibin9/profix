@@ -3,7 +3,7 @@ import { RecordPreviewHost } from './components/RecordPreview'
 import { AppProvider, MODULES, askedForReports, useApp, type Route } from './lib/store'
 import { replaceScreen } from './lib/backTrail'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
-import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, useMedia, GlobalSearch } from './Shell'
+import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, MobileMenuSheet, useMedia, GlobalSearch } from './Shell'
 import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
 import { Tour } from './components/Tour'
@@ -98,6 +98,10 @@ function DemoGate({ signedIn }: { signedIn: boolean }) {
 function Main({ held }: { held?: boolean } = {}) {
   const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf, allPagesOf } = useApp()
   const mobile = useMedia('(max-width: 760px)')
+  // SME review P2: a narrow tablet (761 to 819 px, where the top bar was measured to wrap onto two rows in English) gets the
+  // phone's compact menu (the Menu button and its sheet) in place of the full menu; the rest of the screen stays the desktop one
+  const tabletNav = useMedia('(min-width: 761px) and (max-width: 819px)')
+  const compactNav = mobile || tabletNav
   const [menu, setMenu] = useState(false)
   // the phone menu closes when an entry panel opens, so it never covers the form (UAT review F12);
   // screens already close it when picked, and opening a group in the menu must leave it open
@@ -175,16 +179,16 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (WORKSPACE_MODULES.includes(route.module) && (route.page ?? defaultPage(route.module)) === 'home') page = <Workspace module={route.module} />
   else page = <ModulePage key={route.module + route.page} route={route} />
   return (
-    <div inert={held} aria-hidden={held || undefined} className={cx('app', mobile ? 'mobile-layout' : prefs.navLayout === 'top' ? 'top-layout' : (prefs.sidebarCollapsed || prefs.presentation) && 'sb-collapsed', prefs.density === 'compact' && 'dense')}>
+    <div inert={held} aria-hidden={held || undefined} className={cx('app', mobile ? 'mobile-layout' : tabletNav ? 'tablet-nav' : prefs.navLayout === 'top' ? 'top-layout' : (prefs.sidebarCollapsed || prefs.presentation) && 'sb-collapsed', prefs.density === 'compact' && 'dense')}>
       <a className="skip" href="#main" data-testid="skip-link" onClick={e => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView({ block: 'start' }) }}>Skip to content</a>
-      {mobile ? (menu && <div className="mob-sheet" onClick={e => { if (e.target === e.currentTarget) setMenu(false) }}><Sidebar mobile onNavigate={() => setMenu(false)} /></div>)
+      {compactNav ? (menu && <MobileMenuSheet onClose={() => setMenu(false)} />)
         : prefs.navLayout === 'top' ? null : <Sidebar />}
-      <div className="workspace">
-        {!mobile && prefs.navLayout === 'top' && <TopNav />}
-        <Topbar onMenu={mobile ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
+      <div className="workspace" inert={(compactNav && menu) || undefined}>
+        {!compactNav && prefs.navLayout === 'top' && <TopNav />}
+        <Topbar onMenu={compactNav ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
         <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>{page}</Suspense></div></main>
       </div>
-      {mobile && <MobileBar onMenu={() => setMenu(m => !m)} />}
+      {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
       <Drawers />
       <RecordPreviewHost />
       <ProcessFieldAsk />

@@ -10,6 +10,7 @@ import { woNeeds, produced } from '../lib/manufacturing'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowRight, BarChart3, FilePlus2, LayoutGrid, Wand2 } from 'lucide-react'
 import { useApp, moduleById, type DrawerSpec } from '../lib/store'
+import { costRestricted } from '../lib/costAccess'
 import type { ModuleId } from '../lib/types'
 import { PageHeader } from '../components/ui'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, monthLabel, round2, today } from '../lib/util'
@@ -103,14 +104,14 @@ function build(m: ModuleId, idx: Index): WS {
       return {
         blurb: 'Items, stock by location and transfers between warehouses.',
         cards: [
-          { label: 'Stock value', value: fmtAEDShort(value), sub: `${d.items.length} items in ${d.warehouses.length} warehouses`, go: ['reports', 'stock-valuation'] },
+          { label: 'Stock value', value: costRestricted(d) ? tr('Restricted') : fmtAEDShort(value), sub: `${d.items.length} items in ${d.warehouses.length} warehouses`, go: ['reports', 'stock-valuation'] },
           { label: 'Below reorder level', value: n(new Set(low.map(r => r.sku)).size), sub: tCount(low.length, 'location', 'locations'), tone: low.length ? 'warn' : 'good', go: ['reports', 'low-stock'] },
           { label: 'In transit', value: n(transit.length), sub: 'Transfers dispatched, not yet received', go: ['reports', 'in-transit'] },
           { label: 'Draft transfers', value: n(d.transfers.filter(x => x.status === 'Draft').length), sub: 'Waiting to be dispatched', go: ['inventory', 'transfers'] },
         ],
         shorts: [{ page: 'items', count: `${d.items.length} items` }, { page: 'stock', count: `${low.length} low`, tone: low.length ? 'warn' : undefined }, { page: 'transfers', count: `${transit.length} in transit` }, { page: 'pick-lists', count: `${(d.pickLists ?? []).filter(p => p.status === 'Open' || p.status === 'Picked').length} open` }, { page: 'back-orders', count: `${bo.length} waiting`, tone: bo.length ? 'warn' : undefined }, { page: 'entries' }, { page: 'count' }, { page: 'batches' }, { page: 'serials' }],
-        chart: { title: 'Goods received by month', aed: true, data: months().map(mm => ({ name: mLabel(mm), value: round2(idx.sorted.filter(x => x.kind === 'RECEIPT' && x.date.startsWith(mm)).reduce((s, x) => s + x.qty * (idx.movCost.get(x.id) ?? 0), 0)) })) },
-        pie: { title: 'Stock value by warehouse', sub: 'At average cost, today', aed: true, data: byWh.filter(x => x.value > 0).sort((a, b) => b.value - a.value) },
+        chart: { title: costRestricted(d) ? 'Goods received by month (value restricted)' : 'Goods received by month', aed: true, data: costRestricted(d) ? [] : months().map(mm => ({ name: mLabel(mm), value: round2(idx.sorted.filter(x => x.kind === 'RECEIPT' && x.date.startsWith(mm)).reduce((s, x) => s + x.qty * (idx.movCost.get(x.id) ?? 0), 0)) })) },
+        pie: costRestricted(d) ? undefined : { title: 'Stock value by warehouse', sub: 'At average cost, today', aed: true, data: byWh.filter(x => x.value > 0).sort((a, b) => b.value - a.value) },
         create: [{ label: 'Item', spec: { kind: 'item-new' }, perm: 'inventory' }, { label: 'Stock transfer', spec: { kind: 'transfer-new' }, perm: 'inventory' }],
       }
     }
