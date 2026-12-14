@@ -1,0 +1,8 @@
+/* Round 10 (UAT retest, 14 Dec). */
+
+/* Home, Needs attention: on a wide screen each record chip stays on one line and ends with … when it is long (the whole text
+   is in its tooltip). The transfer chips ran to three lines in Arabic, so the card grew far taller than the sales trend beside
+   it and left a large empty space under the trend. Phones keep the chips wrapping, since a tooltip cannot be read there. */
+@media (min-width: 761px) {
+  .hd .att-links .att-link { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start; }
+}

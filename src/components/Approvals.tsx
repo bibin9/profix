@@ -5,7 +5,7 @@ import { canDecide, decide, historyOf, rulesOf, userName } from '../lib/approval
 import { Btn, Section, StatusBadge } from './ui'
 import { fmtAED, fmtDate } from '../lib/util'
 import { historyOnServer, type HistoryKind, type SHistory } from '../lib/server'
-import { t, tCount, tf, tRole } from '../lib/i18n'
+import { listComma, t, tCount, tf, tRole } from '../lib/i18n'
 import { historyKey, historyMoney, historyStatus, isStatusKey } from '../lib/historyText'
 import { companyDay, companyWhen } from '../lib/when'
 import type { DrawerSpec } from '../lib/store'
@@ -73,8 +73,8 @@ const DRAWER: Partial<Record<HistoryKind, (id: string) => DrawerSpec>> = {
 const actionLabel = (a: string) => t(ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()))
 // round 8: field names and status codes in words (lib/historyText): "To warehouse", "Dispatched → Partly received"
 const words = (k: string) => t(historyKey(k))
-const show = (v: unknown): string => v == null || v === '' || (Array.isArray(v) && !v.length) ? '—' : Array.isArray(v) ? (v.length && typeof v[0] === 'object' ? tCount(v.length, 'line', 'lines') : v.map(show).join(', '))
-  : typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${words(k)} ${show(x)}`).join(', ') : typeof v === 'boolean' ? t(v ? 'yes' : 'no') : String(v)
+const show = (v: unknown): string => v == null || v === '' || (Array.isArray(v) && !v.length) ? '—' : Array.isArray(v) ? (v.length && typeof v[0] === 'object' ? tCount(v.length, 'line', 'lines') : v.map(show).join(listComma()))
+  : typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${words(k)} ${show(x)}`).join(listComma()) : typeof v === 'boolean' ? t(v ? 'yes' : 'no') : String(v)
 /** What changed: old → new for a value in both, the value for one only in after. Internal ids are left out. */
 function changesOf(before: unknown, after: unknown, name: (k: string, v: unknown) => unknown = (_k, v) => v): { key: string; from?: string; to: string }[] {
   const b = before && typeof before === 'object' && !Array.isArray(before) ? before as Record<string, unknown> : {}

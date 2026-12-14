@@ -66,6 +66,7 @@ import './design.css'
 import './r8-older.css'
 // round 9 (UAT retest): a document panel on a phone, and the Page not found search box and Home button
 import './r9-look.css'
+import './r10-look.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {

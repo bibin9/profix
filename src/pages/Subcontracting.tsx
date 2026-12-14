@@ -1,3 +1,4 @@
+import { tGoods } from '../lib/goodsWords'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Factory, PackageOpen, Receipt, Truck } from 'lucide-react'
@@ -70,7 +71,7 @@ export function SubcontractingPage() {
             {sel.status === 'To send' && <Btn onClick={() => act(dd => cancelSubcontract(dd, sel.id, user.id), 'Subcontract order cancelled.')}>Cancel order</Btn>}
           </div>}
           {sel.receipts.length > 0 && <DataTable compact cols={[
-            { key: 'no', label: 'Receipt' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'qty', label: 'Units', type: 'qty' }, { key: 'material', label: 'Materials used', type: 'aed', total: true },
+            { key: 'no', label: tGoods('Receipt') }, { key: 'date', label: 'Date', type: 'date' }, { key: 'qty', label: 'Units', type: 'qty' }, { key: 'material', label: 'Materials used', type: 'aed', total: true },
             { key: 'service', label: 'Their charge', type: 'aed', total: true }, { key: 'unitCost', label: 'Cost per unit', type: 'aed' }, { key: 'bill', label: 'Bill' },
           ]} rows={sel.receipts.map(r => ({ _id: r.id, ...r, bill: r.billId ? d.bills.find(b => b.id === r.billId)?.no ?? '' : 'Not billed' }))} />}
         </div>

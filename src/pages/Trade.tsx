@@ -40,21 +40,21 @@ export function TransactionsHub({ group }: { group?: string }) {
   const title = group && group !== 'home' ? TX_GROUPS.find(g => g.id === group)?.label ?? 'Transactions' : 'Transactions'
   return (
     <div className="ws-page" data-testid="tx-home">
-      <PageHeader title={title === 'Transactions' ? 'All Transactions' : `${title} transactions`} subtitle={<span className="muted">Every entry screen in one place, grouped by area. Each one opens the same screen as its own module's menu, with the same permissions. Click a name to open the list, or New to start one.</span>} />
-      <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a transaction" aria-label="Find a transaction" data-testid="tx-search" autoFocus /></label>
+      <PageHeader title={title === 'Transactions' ? 'All Transactions' : t(`${title} transactions`)} subtitle={<span className="muted">{t("Every entry screen in one place, grouped by area. Each one opens the same screen as its own module's menu, with the same permissions. Click a name to open the list, or New to start one.")}</span>} />
+      <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Find a transaction')} aria-label={t('Find a transaction')} data-testid="tx-search" autoFocus /></label>
         <span className="chips-count">{tCount(groups.reduce((n, g) => n + hits(g.id).length, 0), 'screen', 'screens')}</span></div>
       {groups.map(g => { const list = hits(g.id); if (!list.length) return null; return (
         <Section key={g.id} title={g.label}>
           <div className="ms-grid tx-grid">
             {list.map(x => <div key={x.id} className="ms-card card" data-testid={`tx-${x.id}`}>
-              <button className="ms-open" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-open-${x.id}`}><b>{x.label}</b>{x.count && <span className="ws-count">{x.count(data)}</span>}<ArrowRight size={14} aria-hidden /></button>
-              <p className="small muted">{x.blurb}</p>
-              {x.create && can(x.create.perm[0], x.create.perm[1]) && <button className="link small" onClick={() => openDrawer(x.create!.spec)} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {x.create.label ?? 'New'}</button>}
-              {!x.create && x.start && can(x.start.perm[0], x.start.perm[1]) && <button className="link small" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {x.start.label}</button>}
+              <button className="ms-open" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-open-${x.id}`}><b>{t(x.label)}</b>{x.count && <span className="ws-count">{x.count(data)}</span>}<ArrowRight size={14} aria-hidden /></button>
+              <p className="small muted">{t(x.blurb)}</p>
+              {x.create && can(x.create.perm[0], x.create.perm[1]) && <button className="link small" onClick={() => openDrawer(x.create!.spec)} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {t(x.create.label ?? 'New')}</button>}
+              {!x.create && x.start && can(x.start.perm[0], x.start.perm[1]) && <button className="link small" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {t(x.start.label)}</button>}
             </div>)}
           </div>
         </Section>) })}
-      {s && groups.every(g => !hits(g.id).length) && <EmptyState title="No transaction matches">Try another word, such as invoice, cheque or transfer.</EmptyState>}
+      {s && groups.every(g => !hits(g.id).length) && <EmptyState title="No transaction matches">{t('Try another word, such as invoice, cheque or transfer.')}</EmptyState>}
     </div>
   )
 }
