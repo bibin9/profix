@@ -18,6 +18,7 @@ import { avgCostAsOf, deliveriesOf, invoiceLines, key, stockAsOf } from '../../l
 import { entriesForBranch, journalFor, profitAndLoss } from '../../lib/accounting'
 import { projectSummary } from '../../lib/projects'
 import { SERVER } from '../../lib/server'
+import { costRestricted } from '../../lib/costAccess'
 import { currencyCode, cx, fmtDate, fmtRange, round2, today } from '../../lib/util'
 import { MIS_NAV, MIS_VIEWS, FAMILIES, misView, noteRecent, type MisView } from './catalog'
 import {
@@ -117,6 +118,7 @@ export function ProfitabilityPage() {
   const needsFin = view.finance && !canFin
   const ctx: Ctx = { s, set, lines, prevLines, base, all, cmp, idx, branch, drill, go, openDrawer, navigate, setExportRead, toast, canFin, view }
   const body = view.readiness === 'needs-data' ? <DataNeeded title={view.name} needs={view.needs ?? ''}>{view.id === 'customer-net' && <button className="mis-btn" onClick={() => go('customer')}>{t('Open customer gross profit')} <ArrowRight size={14} /></button>}{view.id === 'ebitda' && <button className="mis-btn" onClick={() => go('pnl')}>{t('Open profit and loss')} <ArrowRight size={14} /></button>}</DataNeeded>
+    : !view.finance && costRestricted(idx.data) ? <section className="mis-panel" data-testid="mis-cost-restricted"><h2><Lock size={16} aria-hidden /> {t('Restricted')}</h2><p className="mis-question">{t('Cost, gross profit and margin are not shown for your role. Net sales stay available in the sales reports.')}</p></section>
     : needsFin ? <section className="mis-panel" data-testid="mis-finance-only"><h2><Lock size={16} aria-hidden /> {t('Finance access needed')}</h2><p className="mis-question">{t('This view reads the general ledger, which your role cannot see. The gross-profit views on the left are open to you.')}</p></section>
     : <ViewBody ctx={ctx} />
 

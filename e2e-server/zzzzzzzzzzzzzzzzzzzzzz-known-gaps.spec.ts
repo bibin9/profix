@@ -101,6 +101,8 @@ for (const [w, h] of [[360, 800], [390, 844], [412, 915]] as const) {
     await page.locator('main tbody tr.clickable:visible').first().locator('td').first().click()
     await expect(dr(page).locator('.drawer-head .badge').first()).toBeVisible()
     expect(await pastEdge(page, '.drawer-head')).toEqual([])
+    // round 9 (up to 600px): the title row scrolls sideways when the name and badge do not fit; scrolled to its end, the badge is on screen
+    await dr(page).locator('.drawer-head h2').first().evaluate(h => { h.scrollLeft = h.scrollWidth })
     const b = await dr(page).locator('.drawer-head .badge').first().boundingBox()
     expect(b!.x + b!.width).toBeLessThanOrEqual(w)
     await shot(page, `kg-${w}-01-customer-badge-on-screen`)

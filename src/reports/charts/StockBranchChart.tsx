@@ -8,6 +8,7 @@ import { ItemOptions } from '../../components/LazyOptions'
 import { AlertTriangle } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../../lib/store'
+import { costRestricted } from '../../lib/costAccess'
 import { t as tr, isRtl, listComma } from '../../lib/i18n'
 import { useChartMotion } from '../../lib/motion'
 import { currencyCode, fmtDate, fmtQty, today } from '../../lib/util'
@@ -24,7 +25,8 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
   const { idx, prefs, branchesAllowed, shown, can } = useApp()
   const T = today()
   // stock value is shown only to those who may see it, as on Home (finance, or posting stock)
-  const seeValue = shown('finance') || can('inventory', 'post')
+  // SME review P1: never where the server withholds cost, where every value would read 0
+  const seeValue = (shown('finance') || can('inventory', 'post')) && !costRestricted(idx.data)
   const [chosen, setChosen] = useState<string>('all')
   const [measure, setMeasure] = useState<'value' | 'items'>('value')
   const [table, setTable] = useState(false)

@@ -19,7 +19,14 @@ export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: str
 export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => void; can?: (m: 'inventory' | 'procurement', a: 'create') => boolean
   /** Low Stock: set when this user may ask suppliers for quotes; open holds the requests still waiting for prices. */
   rfq?: { open: { no: string; wh: string; skus: string[] }[] } }
-export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; extraTitle?: string; empty?: string }
+export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; extraTitle?: string; empty?: string
+  /** Columns made from stock cost (unit cost, value, COGS, margin). A role the server withholds cost from never sees them:
+      the screen drops them and says why, so a withheld cost is never shown as 0 (SME review, P1). */
+  costCols?: string[]
+  /** The chart is drawn from stock cost, so it is dropped with the cost columns. */
+  costChart?: boolean
+  /** The ledger check under the table compares stock value, so it is dropped with the cost columns. */
+  costExtra?: boolean }
 export interface ReportDef {
   id: string; title: string; short: string; description: string; method?: string
   filters: FilterKey[]; build: (c: BuildCtx) => ReportOut; rowOpen?: (r: Row) => DrawerSpec | null
@@ -65,6 +72,7 @@ const valuation: ReportDef = {
         { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => `${fmtQty(r.qty)} ${r.uom}` }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
         { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'value', label: 'Value', type: 'aed', total: true }],
       empty: 'No stock on hand for this selection on the as-of date.',
+      costCols: ['avg', 'value'], costChart: true, costExtra: true,
       // round 10: with nothing filtered, the total should equal Inventory (1300) on the same date; each row rounds its own
       // value, so the two can differ by a few fils. Say so and show the difference, instead of leaving two numbers that disagree.
       extra: inventoryRounding(idx, f, rows), extraTitle: 'Check against the ledger',
@@ -128,6 +136,7 @@ const ledger: ReportDef = {
         { key: 'qtyIn', label: 'In', type: 'qty', total: true }, { key: 'qtyOut', label: 'Out', type: 'qty', total: true }, { key: 'balance', label: 'Balance', type: 'qty', title: 'Running balance at this SKU and warehouse' },
         { key: 'cost', label: 'Unit cost', type: 'aed', defaultHidden: true }, { key: 'value', label: 'Value', type: 'aed', total: true, defaultHidden: true }],
       empty: 'No stock movements in this date range for the selected filters.',
+      costCols: ['cost', 'value'],
     }
   },
   rowOpen: r => r._doc,
@@ -175,6 +184,7 @@ const inTransit: ReportDef = {
         skuCol(open), { key: 'name', label: 'Item' }, { key: 'dispatched', label: 'Dispatched qty', type: 'qty', total: true }, { key: 'received', label: 'Received qty', type: 'qty', total: true },
         { key: 'outstanding', label: 'Outstanding', type: 'qty', total: true }, { key: 'value', label: 'Value in transit', type: 'aed', total: true }],
       empty: 'Nothing in transit for this selection.',
+      costCols: ['value'],
     }
   },
   rowOpen: r => ({ kind: 'transfer', id: r._tid }),
@@ -317,6 +327,7 @@ const stockAging: ReportDef = {
       cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse' },
         { key: 'band', label: 'Age band', value: r => `${AGE.indexOf(r.band)} ${r.band}`, render: r => r.band }, { key: 'oldest', label: 'Oldest (days)', type: 'num' }, { key: 'qty', label: 'Quantity', type: 'qty', total: true }, { key: 'value', label: 'Value', type: 'aed', total: true }],
       empty: 'No stock on hand for this selection.',
+      costCols: ['value'], costChart: true,
     }
   },
   rowOpen: r => ({ kind: 'item', sku: r.sku }),
@@ -408,6 +419,7 @@ const salesMargin: ReportDef = {
         { key: 'margin', label: 'Gross margin', type: 'aed', total: true, ...(invoiceBasis ? { render: (r: Row) => notCosted(r.margin, 'aed') } : {}) },
         { key: 'pct', label: 'Margin %', type: 'pct', total: true, totalFn: pctTotal, ...(invoiceBasis ? { render: (r: Row) => notCosted(r.pct, 'pct') } : {}) }],
       empty: invoiceBasis ? 'No invoices in this date range for the selected filters.' : 'No deliveries in this date range for the selected filters.',
+      costCols: ['cogs', 'margin', 'pct'], costChart: true,
     }
   },
   rowOpen: r => (r._srn ? { kind: 'srn', id: r._srn } : r._inv ? { kind: 'invoice', id: r._inv } : { kind: 'so', id: r._so }),

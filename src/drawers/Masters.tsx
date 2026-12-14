@@ -501,6 +501,11 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     : vs === 'registered' ? 'TRN, address line 1 and emirate are required'
     : vs === 'designated_zone' ? 'TRN, free zone number, address line 1 and emirate are required'
     : indivP ? 'No TRN' : 'No TRN; the trade licence number is required'
+  // why a field is required on this record: it follows the VAT status and company or individual (SME brief P6, 14 Dec); the rules stay as they are
+  const reqNote = vs === 'outside' ? 'Outside the UAE: UAE tax fields are optional.'
+    : vs === 'registered' ? 'VAT registered: TRN, address line 1 and emirate are required. If they are not VAT registered, choose that status and the trade licence number is asked for instead.'
+    : vs === 'designated_zone' ? 'Designated zone: TRN, free zone number, address line 1 and emirate are required.'
+    : indivP ? 'Not VAT registered, individual: no TRN or trade licence number is needed.' : 'Not VAT registered: the trade licence number is required instead of a TRN.'
   const fieldNote = (text: string, testid: string, tone: 'bad' | 'warn' = 'bad') => text ? <span className={cx('small', tone === 'bad' ? 'bad-text' : 'warn-text')} role="note" data-testid={testid}>{text}</span> : null
   const trnMsg = trnProblem(f.trn) && (tried || (f.trn ?? '').replace(/\s/g, '').length >= 15) ? trnProblem(f.trn) : vs === 'unregistered' && f.trn?.trim() ? 'Not registered for VAT: clear the TRN, or choose "UAE, VAT registered".' : ''
   const srvCountry = <Field key="country" label="Country" required><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={setCountry} testid="party-country" /></Field>
@@ -674,6 +679,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         <div className="item-tabs seg" role="tablist" aria-label={`${Noun} details`} data-testid="party-tabs">{tabList.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={shown(k)} className={cx('seg-btn', shown(k) && 'on')} data-tab-for={k} {...(missOn(k) ? { 'data-invalid': 'true' } : {})} onClick={e => { setTab(k); e.currentTarget.closest('.drawer-body')?.scrollTo({ top: 0 }) }} data-testid={`party-form-tab-${k}`}>{tx(l)}{missOn(k) ? <span className="tab-note"> · {missOn(k)} missing</span> : null}</button>)}</div>
         <div data-tab-pane="basic" hidden={!shown('basic')}>
           {oldGaps}
+          <p className="small muted party-req-note" role="note" data-testid="party-req-note">{tx('Fields marked * are required. Which ones depends on the VAT status below.')} {tx(reqNote)}</p>
           <h3 className="form-sub" data-testid="cust-sec-info">{Noun} information</h3>
           <div className="form-grid">
             <Field label={cust ? 'Customer is' : 'Supplier is'} wide><div className="seg" role="group" aria-label="Company or individual" data-testid="party-type">

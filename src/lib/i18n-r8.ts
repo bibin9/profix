@@ -45,4 +45,5 @@ export const R8_AR: Record<string, string> = {
 /** Round 8 item 12: counted nouns, as COUNT_AR ("1 unit", "2 units"); an entry already in COUNT_AR wins. */
 export const R8_COUNT_AR: Record<string, { one: string; two: string; few: string; many: string }> = {
   unit: { one: 'وحدة واحدة', two: 'وحدتان', few: '{n} وحدات', many: '{n} وحدة' },
+  'matching row': { one: 'صف مطابق واحد', two: 'صفان مطابقان', few: '{n} صفوف مطابقة', many: '{n} صفاً مطابقاً' },
 }

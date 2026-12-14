@@ -775,7 +775,7 @@ function QuickCreate() {
   }
   return (
     <div className="popover-anchor">
-      <button className="btn btn-primary" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="quick-create"><Plus size={16} /> <span className="qc-label">{t('Quick Create')}</span></button>
+      <button className="btn btn-primary" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="menu" aria-label={t('Quick Create')} data-testid="quick-create"><Plus size={16} /> <span className="qc-label">{t('Quick Create')}</span></button>
       {open && <>
         <div className="click-away" onClick={() => setOpen(false)} />
         <div className="popover menu right" role="menu">
@@ -1166,8 +1166,43 @@ export function Breadcrumbs() {
   )
 }
 
+/** SME review P4: the phone menu as a modal dialog. Focus moves into it on open, Tab and Shift+Tab stay inside it, the page
+ *  behind is inert (App sets that), Escape or a tap on the backdrop closes it and focus goes back to the button that opened
+ *  it. A popup opened above it (a drawer, a "leave without saving" question) keeps its own Escape, since its keys never
+ *  reach this sheet. */
+export function MobileMenuSheet({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    const first = ref.current?.querySelector<HTMLElement>(SHEET_FOCUSABLE)
+    ;(first ?? ref.current)?.focus()
+    return () => {
+      // back to the button that opened it; when that is gone (the page changed), to the Menu button
+      const back = opener && opener.isConnected && opener !== document.body ? opener : document.querySelector<HTMLElement>('[data-testid="mobile-menu"]')
+      setTimeout(() => back?.focus(), 0)
+    }
+  }, [])
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); onClose(); return }
+    if (e.key !== 'Tab' || !ref.current) return
+    const list = Array.from(ref.current.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE)).filter(el => el.offsetParent !== null || el === document.activeElement)
+    if (!list.length) { e.preventDefault(); return }
+    const i = list.indexOf(document.activeElement as HTMLElement)
+    if (e.shiftKey && (i <= 0)) { e.preventDefault(); list[list.length - 1].focus() }
+    else if (!e.shiftKey && (i === -1 || i === list.length - 1)) { e.preventDefault(); list[0].focus() }
+  }
+  return (
+    <div className="mob-sheet" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={t('Menu')} tabIndex={-1} className="mob-sheet-panel" onKeyDown={onKeyDown} data-testid="mobile-menu-sheet">
+        <Sidebar mobile onNavigate={onClose} />
+      </div>
+    </div>
+  )
+}
+const SHEET_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 /** Bottom tab bar on phones: the screens warehouse staff use most. */
-export function MobileBar({ onMenu }: { onMenu: () => void }) {
+export function MobileBar({ onMenu, inert }: { onMenu: () => void; inert?: boolean }) {
   const { navigate, route, shown } = useApp()
   const tabs = [
     { id: 'home', label: 'Home', icon: <Home size={20} />, on: route.module === 'reports', go: () => navigate({ module: 'reports' }), show: true },
@@ -1177,7 +1212,7 @@ export function MobileBar({ onMenu }: { onMenu: () => void }) {
     { id: 'menu', label: 'Menu', icon: <Menu size={20} />, on: false, go: onMenu, show: true },
   ]
   return (
-    <nav className="mob-bar" aria-label="Quick tabs" data-testid="mobile-bar">
+    <nav className="mob-bar" aria-label="Quick tabs" data-testid="mobile-bar" inert={inert || undefined}>
       {tabs.filter(x => x.show).map(x => <button key={x.id} className={cx('mob-tab', x.on && 'on', x.main && 'main')} onClick={x.go} data-testid={`mtab-${x.id}`}>{x.icon}<span>{t(x.label)}</span></button>)}
     </nav>
   )

@@ -3,6 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
+import { seesStockCostPerms, serverWithheldCost } from './costAccess'
 import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import type { SupplierAdvance } from './terms'
@@ -465,6 +466,8 @@ export async function loadServerData(me: Me): Promise<Data> {
     : [{ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true }]
   if (!us.some(u => u.id === me.user.id)) us.push({ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true })
   d.users = us
+  // the role's rule, and the server's own signal (a cost it sent as null): either way no figure is worked out from cost
+  d.costRestricted = !seesStockCostPerms(me.perms) || serverWithheldCost(items ? [...items.bySku.values()] : [], moves)
   d.movements = moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), srvId: Number(m.id), ...(m.batchNo ? { batch: m.batchNo } : {}) }))
   // stock value changed without goods moving (bill price differences, landed charges): the screens' average cost and
   // stock value then match the ledger (retest 11 Dec: Items 3,000 against Inventory 3,024)

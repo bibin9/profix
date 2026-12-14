@@ -1,4 +1,4 @@
-import { t, tTotalRows } from '../lib/i18n'
+import { t, tCount, tTotalRows } from '../lib/i18n'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Fragment, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pager, usePrinting } from './Pager'
@@ -80,7 +80,7 @@ export interface RowAction { label: string; icon: ReactNode; onClick: (r: Row) =
 /** An empty message that brings its own picture (an EmptyState: a list's first-use or tab message), so the table's small
  *  picture steps aside without relying on :has() (round 8: two pictures showed where :has() is not supported). */
 const hasArt = (empty: ReactNode) => isValidElement(empty) && empty.type === EmptyState
-export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools, select, selectable }: {
+export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools, select, selectable, onMatch, searchScope }: {
   cols: Col[]; rows: Row[]; sort?: Sort; onSort?: (s: Sort) => void; groupBy?: string
   onRowClick?: (r: Row) => void; empty?: ReactNode; highlight?: (r: Row) => boolean; caption?: string; compact?: boolean
   rowActions?: RowAction[]; rowName?: (r: Row) => string
@@ -92,6 +92,11 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   select?: Selection
   /** Rows that cannot be ticked (none: every row can). */
   selectable?: (r: Row) => boolean
+  /** SME review P3: told the rows that match the table's own search and date range (all pages, in the table's order), or
+      null when nothing narrows the table, so the page can say what its totals and export cover. */
+  onMatch?: (m: { rows: Row[]; q: string } | null) => void
+  /** Says beside the search box that it searches this table only, and counts the matching rows in words. */
+  searchScope?: boolean
 }) {
   // every table sorts by its headers (8 Dec request): by the page's own sort when it keeps one, else here
   const [ownSort, setOwnSort] = useState<Sort>(null)
@@ -117,6 +122,16 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   // round 7: a record just created from a master's New form comes first, on the first page, and flashes once
   const fresh = useJustCreated(rows)
   const sorted = useMemo(() => pinFirst(sortRows(filtered, cols, effSort), fresh), [filtered, cols, effSort, fresh])
+  const narrowed = tools && (q.trim() !== '' || preset !== 'All dates')
+  // tell the page what the search matched only when that changes (the page re-renders on it, and its columns are rebuilt
+  // each render, so the sorted rows are a new array each time even when they hold the same rows)
+  const matchKey = narrowed ? `${q.trim()}|${preset}|${sorted.length}|${sorted.map(r => r._id).join(',')}` : ''
+  const lastMatch = useRef<string | null>(null)
+  useEffect(() => {
+    if (!onMatch || lastMatch.current === matchKey) return
+    lastMatch.current = matchKey
+    onMatch(narrowed ? { rows: sorted, q: q.trim() } : null)
+  })
   const wrapRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!fresh) return
@@ -196,7 +211,8 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     <>{tools && <div className="dt-tools" data-testid="dt-tools">
       <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={caption ? `${t('Filter')} ${t(caption)}` : t('Filter this list…')} data-testid="dt-search" /></label>
       {dateCol && <select value={preset} onChange={e => setPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.filter(p => p !== 'Custom').map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
-      {(q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
+      {searchScope ? <span className="muted small" data-testid="dt-scope" aria-live="polite">{narrowed ? `${tCount(sorted.length, 'matching row', 'matching rows')} ${t('of')} ${rows.length} · ${t('Search table only')}` : t('Search table only')}</span>
+        : (q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
     </div>}
     <div ref={wrapRef} className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && 'dt-cardable', rowCards && 'dt-rowcards')}>
       <table className="dt">
