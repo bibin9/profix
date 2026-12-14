@@ -97,6 +97,12 @@ test('an account on stop cannot take new credit orders until Finance lifts the s
 })
 
 test('period close: refused while checks fail; once closed nothing can be dated in it; reopening needs a reason', async () => {
+  // a sale in a quarter that has ended, so the VAT check has a return to ask for whatever today's date is (the earlier
+  // invoices are 75 and 10 days old, which falls in the current quarter from 15 Oct to 31 Dec and from 15 Jan to 31 Mar ...)
+  const y1 = day(-1), qStart = `${y1.slice(0, 5)}${String(Math.floor((Number(y1.slice(5, 7)) - 1) / 3) * 3 + 1).padStart(2, '0')}-01`
+  const lastQuarterEnd = new Date(Date.parse(qStart) - 86400000).toISOString().slice(0, 10)
+  const old = await send('/api/sales-invoices', { customerId: cust, wh: 'WH-DXB-MAIN', date: lastQuarterEnd, lines: [{ sku: 'LED-12', qty: 1 }] }, OWN)
+  assert.equal(old.statusCode, 200, old.body)
   const pc = (await get(`/api/period-close?through=${day(-1)}`, FIN)).json()
   assert.ok(pc.checks.some((c: Row) => c.id === 'vat' && !c.ok), JSON.stringify(pc.checks))
   assert.deepEqual(pc.actions, ['close'])

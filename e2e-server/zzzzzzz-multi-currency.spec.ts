@@ -172,12 +172,15 @@ test('MC-02/MC-08 currency master and the exchange report: Finance edits KWD in 
 test('MC-09 revaluation run and its controlled cancel with a reason: mirrors post and Cancel disappears', async ({ page }) => {
   await signIn(page, 'arjun')
   await send(page, 'PUT', '/fx-rates', { currency: 'EUR', date: day(0), rate: '4.30' })
+  // a date is revalued once; the flows spec revalues today too, so its run is cancelled first (as finance would)
+  for (const r of (await apiGet<Row[]>(page, '/fx/revaluations')).filter(r => r.date === day(0) && !r.cancelled))
+    expect((await page.request.post(`/api/fx/revaluations/${r.runId}/cancel`, { data: { reason: 'Test set-up: revalue again' } })).ok()).toBe(true)
   const u0 = await tb(page, '4310', day(0))
   await page.goto('/#/finance/fx-revaluation')
   await page.getByTestId('rv-date').fill(day(0))
   await page.getByTestId('rv-post').click()
   await okToast(page, /Revaluation JV-.+ posted/)
-  await expect(page.getByTestId(`rv-run-${day(0)}`)).toBeVisible()
+  await expect(page.getByTestId(`rv-run-${day(0)}`).filter({ hasNotText: 'Test set-up' })).toBeVisible()
   // EUR 200 open at 4.00, now 4.30: unrealised gain AED 60 credited to 4310 at today. The run revalues every open EUR
   // balance in the company, so when earlier specs leave other EUR items open the run's total differs from 60: 4310
   // moves by exactly the run's own amount, and the run is a gain of 60 when this customer's invoice is the only one
@@ -189,7 +192,7 @@ test('MC-09 revaluation run and its controlled cancel with a reason: mirrors pos
   await shot(page, 'mc-08-finance-revaluation-cancel-popup')
   await page.getByTestId('rv-cancel-save').click()
   await okToast(page, /cancelled/)
-  await expect(page.getByTestId(`rv-run-${day(0)}`)).toContainText('cancelled: Wrong rate used')
+  await expect(page.getByTestId(`rv-run-${day(0)}`).filter({ hasNotText: 'Test set-up' })).toContainText('cancelled: Wrong rate used')
   await expect(page.getByTestId(`rv-cancel-${day(0)}`)).toHaveCount(0)
   await shot(page, 'mc-09-finance-revaluation-cancelled')
   expect(await tb(page, '4310', day(0))).toBe(u0) // the run is undone in 4310
