@@ -17,6 +17,8 @@ import { FC, fcAxisNum, fcMoney, fcTick } from './fc'
 
 const clip = (s: string, n = 16) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const Warn = () => <AlertTriangle size={13} color="var(--fc-low)" aria-hidden />
+/* Round 8: stock at or above reorder level carries no status, so its bars are the brand teal, not blue; red stays for below
+   reorder level. */
 
 export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string; picker?: boolean }) {
   const { idx, prefs, branchesAllowed, shown, can } = useApp()
@@ -42,7 +44,7 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
     const r = active ? (payload?.[0]?.payload as BranchStock | undefined) : undefined
     if (!r) return null
     const lines: FcTipRow[] = by === 'qty'
-      ? [{ label: tr('On hand'), value: `${fmtQty(r.qty)} ${unit}`, tone: r.lowItems ? FC.low : FC.blue }, { label: tr('Reserved'), value: fmtQty(r.reserved) }, { label: tr('Available'), value: fmtQty(r.available) },
+      ? [{ label: tr('On hand'), value: `${fmtQty(r.qty)} ${unit}`, tone: r.lowItems ? FC.low : FC.teal }, { label: tr('Reserved'), value: fmtQty(r.reserved) }, { label: tr('Available'), value: fmtQty(r.available) },
         { label: tr('Reorder level'), value: `${fmtQty(item?.reorderLevel ?? 0)} ${tr('per warehouse')}` }, ...(seeValue ? [{ label: tr('Value at cost'), value: fcMoney(r.value) }] : [])]
       : [...(seeValue ? [{ label: tr('Value at cost'), value: fcMoney(r.value) }, { label: tr('of which in items below reorder level'), value: fcMoney(r.lowValue), tone: FC.low }] : []),
         { label: tr('Items in stock'), value: String(r.items) }, { label: tr('Items below reorder level'), value: String(r.lowItems), tone: FC.low }]
@@ -64,7 +66,7 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
   const title = sku ? tr('Stock by branch') : tr('Stock by branch, all items')
   const height = Math.max(150, Math.min(420, 46 * data.length + 50))
   const legend = anyStock && <>
-    <FcKey color={FC.blue} label={tr(sku ? 'At or above reorder level' : by === 'value' ? 'Stock of items at or above reorder level' : 'Items at or above reorder level')} />
+    <FcKey color={FC.teal} label={tr(sku ? 'At or above reorder level' : by === 'value' ? 'Stock of items at or above reorder level' : 'Items at or above reorder level')} />
     <FcKey color={FC.low} label={tr(sku ? 'Below reorder level in the branch' : by === 'value' ? 'Stock of items below reorder level' : 'Items below reorder level')} />
     {anyLow && <FcKey color={FC.low} label={tr('marked “Below reorder”')} mark={<Warn />} />}
   </>
@@ -82,14 +84,14 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
               <XAxis reversed={isRtl()} type="number" tick={fcTick} tickFormatter={by === 'value' ? fcAxisNum : (v: number) => fmtQty(v)} allowDecimals={false}
                 label={{ value: unit, position: isRtl() ? 'insideBottomLeft' : 'insideBottomRight', offset: -2, fontSize: 11, fill: 'var(--fc-axis)' }} height={36} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={fcTick} width={104} tickFormatter={(v: string) => clip(v)} interval={0} tickLine={false} />
-              <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
+              <Tooltip content={tip} cursor={{ fill: 'rgba(8,127,131,.08)' }} />
               <ReferenceLine x={0} stroke="var(--fc-axis)" />
               {by === 'qty'
                 ? <Bar dataKey="qty" name={tr('On hand')} radius={isRtl() ? [4, 0, 0, 4] : [0, 4, 4, 0]} maxBarSize={26} {...anim}>
-                  {data.map(d => <Cell key={d.branchId} fill={d.lowItems ? FC.low : FC.blue} />)}
+                  {data.map(d => <Cell key={d.branchId} fill={d.lowItems ? FC.low : FC.teal} />)}
                   <LabelList dataKey="label" position={isRtl() ? 'left' : 'right'} fontSize={11} fill="var(--fc-low)" />
                 </Bar>
-                : [<Bar key="ok" dataKey="ok" stackId="s" name={tr('At or above reorder level')} fill={FC.blue} maxBarSize={26} {...anim} />,
+                : [<Bar key="ok" dataKey="ok" stackId="s" name={tr('At or above reorder level')} fill={FC.teal} maxBarSize={26} {...anim} />,
                   <Bar key="bad" dataKey="bad" stackId="s" name={tr('Below reorder level')} fill={FC.low} radius={isRtl() ? [4, 0, 0, 4] : [0, 4, 4, 0]} maxBarSize={26} {...anim}>
                     <LabelList dataKey="label" position={isRtl() ? 'left' : 'right'} fontSize={11} fill="var(--fc-low)" />
                   </Bar>]}

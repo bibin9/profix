@@ -147,7 +147,9 @@ html.dark .mis-plot .recharts-default-tooltip { background: #16213A !important; 
 .mis-views ul { list-style: none; margin: 0; padding: 0; }
 .mis-views button { width: 100%; text-align: start; border: 0; background: transparent; color: var(--mis-text); padding: 6px 8px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px; font-size: .9em; }
 .mis-views button:hover { background: var(--mis-th); }
-.mis-views button[aria-current='page'] { background: var(--mis-primary); color: var(--mis-on-primary); font-weight: 700; }
+/* round 8: the chosen report is teal, the selection colour, like the chosen page in the menus (it was the violet primary) */
+.mis-views button[aria-current='page'] { background: var(--select-soft); color: var(--select-2); font-weight: 700; box-shadow: inset 3px 0 0 var(--select); }
+[dir='rtl'] .mis-views button[aria-current='page'] { box-shadow: inset -3px 0 0 var(--select); }
 .mis-views .tag-need { font-size: .72em; border: 1px dashed currentColor; border-radius: 999px; padding: 0 6px; opacity: .8; white-space: nowrap; }
 .mis-view-pick { display: none; }
 
@@ -158,10 +160,12 @@ html.dark .mis-plot .recharts-default-tooltip { background: #16213A !important; 
 .hub-cat { width: 100%; display: flex; gap: 10px; align-items: center; text-align: start; border: 0; background: transparent; color: var(--mis-text); padding: 9px 10px; border-radius: 10px; cursor: pointer; font-weight: 600; }
 .hub-cat .n { margin-inline-start: auto; font-size: .78em; color: var(--mis-text-2); font-weight: 600; }
 .hub-cat:hover { background: var(--mis-th); }
-.hub-cat[aria-selected='true'] { background: var(--mis-nav); color: #fff; }
-.hub-cat[aria-selected='true'] .n { color: #c9d3e6; }
+/* round 8: the chosen area of the report library is teal, the selection colour, like the chosen page in the menus */
+.hub-cat[aria-selected='true'] { background: var(--select-soft); color: var(--select-2); box-shadow: inset 3px 0 0 var(--select); }
+[dir='rtl'] .hub-cat[aria-selected='true'] { box-shadow: inset -3px 0 0 var(--select); }
+.hub-cat[aria-selected='true'] .n { color: var(--select-2); }
 .hub-cat .ic { display: inline-flex; width: 28px; height: 28px; border-radius: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--mis-teal) 14%, transparent); color: var(--mis-teal); flex: none; }
-.hub-cat[aria-selected='true'] .ic { background: rgba(255, 255, 255, .12); color: #7fe0e3; }
+.hub-cat[aria-selected='true'] .ic { background: var(--select); color: var(--on-select); }
 .hub-sep { height: 1px; background: var(--mis-line); margin: 6px 4px; }
 .hub-list { padding: 6px 6px 10px; }
 .hub-list-head { padding: 10px 12px 6px; }

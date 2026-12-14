@@ -462,3 +462,19 @@ html.dark:not([data-theme="midnight"]) .hd .att-links .att-link { background: #1
    that height instead of stretching to the tallest card in its row, so it is no longer a tall card that is mostly empty. */
 .hd-grid > .hw.hw-compact { align-self: start; }
 .hd-grid > .hw.hw-compact .hw-body { flex: 0 0 auto; }
+
+/* ---------- round 8 design review ---------- */
+/* chart cards: a calm card (the standard card surface and line, set above), with no coloured top edge; the charts keep their
+   own series colours. A widget the user gave a colour theme in Customize home keeps that colour as its edge. */
+.hd .hw:not(.hw-themed)::before { display: none; }
+/* the sales trend fills its card: when a taller card in the same row stretches it, the chart grows with it instead of
+   leaving an empty band under the chart */
+.hd .hw-body:has(> .hw-chart-fill) { display: flex; flex-direction: column; }
+.hd .hw-body > .hw-chart-fill { flex: 1 1 auto; }
+/* Needs attention: each row's action is a quiet teal link that opens the same thing, not a solid button */
+:is(html, html.dark) .hd .att-act { background: transparent; color: var(--select-2); border: 0; box-shadow: none; padding: 6px 4px; font-weight: 600;
+  text-decoration: underline; text-decoration-color: var(--select-line); text-underline-offset: 3px; }
+:is(html, html.dark) .hd .att-act:hover { background: transparent; color: var(--select); text-decoration-color: currentColor; }
+:is(html, html.dark) .hd .att-act:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; border-radius: 6px; }
+/* dark mode: the attention icon tiles take a dark tint of their status colour instead of the light cream tile */
+html.dark .hd .att-icon { background: color-mix(in srgb, var(--att) 24%, var(--card)); color: color-mix(in srgb, var(--att) 45%, #fff); }

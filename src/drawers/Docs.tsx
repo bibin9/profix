@@ -197,7 +197,8 @@ export function ItemDrawer({ sku }: { sku: string }) {
         {!it.inactive && !it.kind && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type: 'items', id: sku } })} data-testid="item-profile">Profile</Btn>
-        <Btn variant="ghost" onClick={() => openDrawer({ kind: 'item-edit', sku })}>Edit item</Btn>
+        {/* round 8: the standard secondary button (border and padding), like the buttons beside it */}
+        <Btn onClick={() => openDrawer({ kind: 'item-edit', sku })} data-testid="item-edit-btn">Edit item</Btn>
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
       {/* 14 Dec (owner's ask): the item's description, wherever the item is viewed */}

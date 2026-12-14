@@ -189,7 +189,8 @@ function TrendW(p: WP) {
         : table
         ? <DataTable testid="hw-trend-tbl" caption={tr('Net sales and gross profit by month')} cols={[tr('Month'), tr('Net sales'), tr('Gross profit'), tr('Margin'), tr('Not costed'), tr('Same month last year')]}
           rows={data.map(d => ({ key: d.month, cells: [d.name, money(d.net), d.gp == null ? '–' : money(d.gp), pct(d.margin), d.uncostedNet ? money(d.uncostedNet) : '–', d.prevYear != null ? money(d.prevYear) : '–'], on: () => pick(d.month), sel: selMonth === d.month }))} />
-        : <div className="hw-chart" style={{ height: p.cfg.size === 's' ? 230 : 300 }}>
+        // round 8: the chart fills its card (hw-chart-fill), so a taller neighbour leaves no empty band under it
+        : <div className="hw-chart hw-chart-fill" style={{ height: p.cfg.size === 's' ? 230 : 300 }}>
           <ResponsiveContainer width="100%" height="100%">
             {p.cfg.viz === 'line'
               ? <LineChart data={data} margin={{ top: 20, right: 12, bottom: 0, left: 0 }} onClick={(e: { activeLabel?: string | number; activeTooltipIndex?: number | string | null }) => pick(data[Number(e?.activeTooltipIndex)]?.month)} accessibilityLayer>
