@@ -132,9 +132,10 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
           <Kpi icon={<Banknote size={18} />} label="Gratuity to date" value={fmtAED(n(e.gratuity.amount))} sub={`${e.gratuity.days} days of basic; provided ${fmtAED(n(e.gratuity.accrued))}`} testid="emp-gratuity" />
           <Kpi icon={<IdCard size={18} />} label="Advance owed" value={fmtAED(n(e.advance))} sub="recovered at up to AED 1,000 a month" tone={n(e.advance) > 0 ? 'amber' : 'teal'} testid="emp-advance" />
         </div>
-        <table className="dt compact"><tbody>
-          {e.docs.map(d => <tr key={d.doc}><td>{d.doc}</td><td>{fmtDate(d.date)}</td><td>{d.days < 60 ? <Badge tone={d.days < 15 ? 'red' : 'amber'}>{docText(d)}</Badge> : <span className="muted">{docText(d)}</span>}</td></tr>)}
-          <tr><td>Salary by</td><td colSpan={2}>{e.payMethod === 'bank' ? `${e.bankName} ${e.iban}` : e.payMethod === 'card' ? `Payroll card, ${e.bankName}` : 'Cash'}{e.laborCardNo ? ` · labour card ${e.laborCardNo}` : ''}</td></tr>
+        {/* phones (known gap, 14 Dec): the expiry note and the salary line wrap instead of running past the screen edge */}
+        <table className="dt compact emp-docs" data-testid="emp-docs"><tbody>
+          {e.docs.map(d => <tr key={d.doc}><td>{d.doc}</td><td>{fmtDate(d.date)}</td><td className="wrap">{d.days < 60 ? <Badge tone={d.days < 15 ? 'red' : 'amber'}>{docText(d)}</Badge> : <span className="muted">{docText(d)}</span>}</td></tr>)}
+          <tr><td>Salary by</td><td colSpan={2} className="wrap">{e.payMethod === 'bank' ? `${e.bankName} ${e.iban}` : e.payMethod === 'card' ? `Payroll card, ${e.bankName}` : 'Cash'}{e.laborCardNo ? ` · labour card ${e.laborCardNo}` : ''}</td></tr>
         </tbody></table>
         {e.settlement && <div className="callout" data-testid="emp-settlement">Final settlement {e.settlement.docNo} on {fmtDate(e.settlement.date)}: gratuity {fmtAED(n(e.settlement.gratuity))}, leave {fmtAED(n(e.settlement.leavePay))}{n(e.settlement.advance) ? `, less advance ${fmtAED(n(e.settlement.advance))}` : ''}; paid {fmtAED(n(e.settlement.net))}.</div>}
         {e.actions.length > 0 && !step && <div className="inline-form">
