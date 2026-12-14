@@ -5,7 +5,8 @@ import { canDecide, decide, historyOf, rulesOf, userName } from '../lib/approval
 import { Btn, Section, StatusBadge } from './ui'
 import { fmtAED, fmtDate } from '../lib/util'
 import { historyOnServer, type HistoryKind, type SHistory } from '../lib/server'
-import { t, tCount, tf } from '../lib/i18n'
+import { t, tCount, tf, tStatus } from '../lib/i18n'
+import { historyKey, isStatusKey, statusWord } from '../lib/historyText'
 import { companyDay, companyWhen } from '../lib/when'
 import type { DrawerSpec } from '../lib/store'
 
@@ -70,8 +71,8 @@ const DRAWER: Partial<Record<HistoryKind, (id: string) => DrawerSpec>> = {
   payroll_run: id => ({ kind: 'payroll', id }),
 }
 const actionLabel = (a: string) => t(ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()))
-const KEY: Record<string, string> = { poNo: 'PO number', soNo: 'Sales order number', invoiceNo: 'Invoice number', sku: 'Item', wh: 'Warehouse' }
-const words = (k: string) => t(KEY[k] ?? k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, c => c.toUpperCase()))
+// round 8: field names and status codes in words (lib/historyText): "To warehouse", "Dispatched → Partly received"
+const words = (k: string) => t(historyKey(k))
 const show = (v: unknown): string => v == null || v === '' || (Array.isArray(v) && !v.length) ? '—' : Array.isArray(v) ? (v.length && typeof v[0] === 'object' ? tCount(v.length, 'line', 'lines') : v.map(show).join(', '))
   : typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${words(k)} ${show(x)}`).join(', ') : typeof v === 'boolean' ? t(v ? 'yes' : 'no') : String(v)
 /** What changed: old → new for a value in both, the value for one only in after. Internal ids are left out. */
@@ -123,7 +124,8 @@ function HistoryRows({ list, testid = 'history' }: { list: SHistory[]; testid?: 
             // usability audit 9 Dec: supplier and customer codes read as names, and 23.0000 as 23.00
             : k === 'suppliers' && Array.isArray(v) ? v.map(x => typeof x === 'string' ? idx.suppliers.get(x)?.name ?? x : x)
             : k === 'customers' && Array.isArray(v) ? v.map(x => typeof x === 'string' ? idx.customers.get(x)?.name ?? x : x)
-            : typeof v === 'string' && /^-?\d+\.\d{3,}$/.test(v) ? v.replace(/(\.\d\d\d*?)0+$/, '$1') : v)), open = r.fromDoc && DRAWER[r.fromDoc.kind]
+            : typeof v === 'string' && /^-?\d+\.\d{3,}$/.test(v) ? v.replace(/(\.\d\d\d*?)0+$/, '$1')
+            : isStatusKey(k) && typeof v === 'string' ? tStatus(statusWord(v)) : v)), open = r.fromDoc && DRAWER[r.fromDoc.kind]
           return <li key={i} data-testid="history-row" data-action={r.action}>
             <span className="h-when">{r.dateOnly ? fmtDate(companyDay(r.at)) : whenOf(r.at)}</span>
             <span><b>{actionLabel(r.action)}</b>{r.fromDoc ? <span className="muted"> · {t(DOC_LABEL[r.fromDoc.kind])} {open ? <button className="link" onClick={() => openDrawer(open(r.fromDoc!.id))} data-testid="history-doc">{r.fromDoc.docNo}</button> : r.fromDoc.docNo}</span> : null}
