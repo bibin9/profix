@@ -3533,3 +3533,5 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 
 /* Edit menu in the side menu and on phones (13 Dec): an area's own page keeps its eye at the right edge, like every other row */
 .rmenu-foot.sb > .sb-subrow { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; }
+/* 14 Dec: the item's description on its view panel */
+.item-view-desc { margin: 0 0 12px; white-space: pre-line; max-width: 80ch; }

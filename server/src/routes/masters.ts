@@ -580,8 +580,7 @@ export async function masterRoutes(app: FastifyInstance) {
       }
       const it = { ...body, sku: code }
       checkItem(it)
-      // BR-15: a new item needs its brand, picked from the Brands list; a service is exempt (BRD decision D4 default)
-      if (it.kind !== 'service' && !it.brand?.trim()) throw badRequest('Choose the brand. Every new item except a service needs one.')
+      // Brand is optional (owner's ask, 14 Dec)
       await itemLists(tx, p.companyId, it)
       await oldCodeFree(tx, p.companyId, it.oldCode)
       await batchRules(tx, p.companyId, it)

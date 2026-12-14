@@ -31,6 +31,7 @@ export const MORE_AR: Record<string, string> = {
   'Order closed, nothing more to come': 'الأمر مغلق، ولن يصل شيء آخر',
   "Optional: the supplier's quotation or invoice, or a signed note. Uploaded when you save.": 'اختياري: عرض سعر المورّد أو فاتورته أو ملاحظة موقّعة. يُرفع عند الحفظ.',
   'Optional for a service or non-stock item': 'اختياري للخدمة أو الصنف غير المخزني',
+  'Optional': 'اختياري', 'Optional. From the Brands list; + New adds one': 'اختياري. من قائمة العلامات التجارية؛ + جديد يضيف واحدة',  // 14 Dec: Brand optional beside Category
   'Goods were received and billed on it, so it is kept. To undo it, return the goods with a purchase return: it raises a debit note against the bill.': 'استُلمت البضاعة عليه وسُجّلت فاتورتها، لذا يُحتفظ به. للتراجع أعِد البضاعة بمرتجع مشتريات: يُصدر إشعاراً مديناً مقابل الفاتورة.',
   'Part of the goods were received on it, so it is kept. Receive the rest when it comes, or send back what came with a purchase return.': 'استُلم جزء من البضاعة عليه، لذا يُحتفظ به. استلم الباقي عند وصوله، أو أعِد ما وصل بمرتجع مشتريات.',
   'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Change order, or receive the goods when they arrive.': 'صدر إلى المورّد، لذا يُحتفظ به. لم يُستلم عليه شيء بعد: صحّحه من تعديل الأمر، أو استلم البضاعة عند وصولها.',

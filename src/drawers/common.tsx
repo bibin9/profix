@@ -185,7 +185,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
             return (
               <tr key={l.sku} className={ticked.has(l.sku) ? 'row-sel' : undefined}>
                 {multi && <td className="sel-cell"><SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} /></td>}
-                <td className="lc-item" title={it ? `${l.sku} · ${it.name}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
                 <td className="num" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
                     ? <input className="qty-mix" value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}

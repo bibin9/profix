@@ -1357,8 +1357,9 @@ test('item master on the server: part number and description; batch tracking swi
   await dr.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('8')
   await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('15')
-  await dr.getByTestId('item-form-tab-more').click()
+  // the description is on the first tab (14 Dec)
   await dr.getByTestId('item-desc').fill('Neutral cure weatherproof silicone, 300ml cartridge, white')
+  await dr.getByTestId('item-form-tab-more').click()
   await dr.getByTestId('item-bin').fill('b-04-2')
   await dr.getByTestId('item-form-tab-tracking').click()
   await dr.getByTestId('item-batch').check()
@@ -1900,8 +1901,10 @@ test('item master on the server: required fields marked and named when blank; ba
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()
-  // Brand, SKU / Part Number, item name, stock unit and category carry the required mark; barcode does not (item catalogue, BR-15)
-  for (const l of ['Brand', 'SKU / Part Number', 'Item name', 'Stock unit', 'Category']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
+  // SKU / Part Number, item name, stock unit and category carry the required mark; barcode and brand do not (item catalogue,
+  // BR-15; Brand optional since 14 Dec)
+  for (const l of ['SKU / Part Number', 'Item name', 'Stock unit', 'Category']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
+  await expect(dr.locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
   await expect(dr.locator('.field', { hasText: 'Barcode (optional)' })).not.toHaveClass(/field-required/)
   // barcode comes after the prices, not beside the SKU
   const labels = await dr.locator('.form-grid').first().locator('.field-label').allInnerTexts()
@@ -1909,7 +1912,7 @@ test('item master on the server: required fields marked and named when blank; ba
   await dr.getByTestId('item-cat').selectOption('')
   await shot(page, 'srv-97-item-required-fields')
   await dr.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: Brand, SKU / Part Number, Item name, Category.')
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: SKU / Part Number, Item name, Category.')
   // filled in, without a barcode: saved
   const sku = `REQ-${Date.now() % 100000}`
   await dr.getByPlaceholder('e.g. LED-24').fill(sku)
