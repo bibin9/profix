@@ -1,3 +1,4 @@
+import { costRestricted, RESTRICTED_NOTE } from '../lib/costAccess'
 import { DensityToggle } from '../components/TableBits'
 import { FieldLabel } from '../components/FieldHelp'
 import { ItemOptions } from '../components/LazyOptions'
@@ -67,7 +68,11 @@ export function ReportView({ id }: { id: string }) {
   // BR-60, BR-61: item pictures, after the SKU, on reports whose rows are single items, when the administrator has
   // switched them on for the company (off: no column and no picture is fetched). Totals, filters and grouping are unchanged.
   const picsShown = usePicturesShown()
-  const out = useMemo(() => { const cols = withPictureCol(out0.cols, out0.rows, picsShown); return cols === out0.cols ? out0 : { ...out0, cols: cols.map(c => c.key === '_pic' ? { ...c, locked: true } : c) } }, [out0, picsShown])
+  const out1 = useMemo(() => { const cols = withPictureCol(out0.cols, out0.rows, picsShown); return cols === out0.cols ? out0 : { ...out0, cols: cols.map(c => c.key === '_pic' ? { ...c, locked: true } : c) } }, [out0, picsShown])
+  // SME review P1: a role the server withholds stock cost from gets no cost columns, cost chart or value check, so the
+  // screen, its totals, the CSV export and print never show a withheld cost as 0. Quantities and sales stay.
+  const hideCost = costRestricted(idx.data) && !!out1.costCols?.length
+  const out = useMemo(() => !hideCost ? out1 : { ...out1, cols: out1.cols.filter(c => !out1.costCols!.includes(c.key)), chart: out1.costChart ? undefined : out1.chart, extra: out1.costExtra ? undefined : out1.extra }, [out1, hideCost])
   const rows = useMemo(() => f.segment ? out.rows.filter(r => String(r[f.segment!.key]) === f.segment!.value) : out.rows, [out.rows, f.segment])
   const visibleKeys = rs.columns ?? out.cols.filter(c => !c.defaultHidden).map(c => c.key)
   const cols = out.cols.filter(c => c.locked || visibleKeys.includes(c.key))
@@ -196,6 +201,7 @@ export function ReportView({ id }: { id: string }) {
       </div>
 
       {kpis.length > 1 && <div className="rx-kpis rv-kpis" role="list" aria-label={tr('Key figures')} data-testid="rv-kpis">{kpis.map(k => <div role="listitem" key={k.id}><RxKpiCard k={k} testid={`rv-kpi-${k.id}`} /></div>)}</div>}
+      {hideCost && <p className="rv-restricted muted" role="note" data-testid="rv-cost-restricted">{tr('Restricted')}: {tr(RESTRICTED_NOTE)}</p>}
       {(chart && chart.data.length > 0) || out.extra ? (
         <div className={cx('report-top', !(chart && chart.data.length) && 'single', pieData && 'with-pie')}>
           {chart && chart.data.length > 0 && (

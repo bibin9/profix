@@ -13,6 +13,7 @@
  * - A cross-filter (the user's selection on a chart) is applied only where the figure carries that field; every
  *   result says whether the selection applied, so a widget never shows an unfiltered total as if it were filtered.
  */
+import { costRestricted } from '../../lib/costAccess'
 import type { Index } from '../../lib/engine'
 import { t as tr } from '../../lib/i18n'
 import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
@@ -72,7 +73,9 @@ export function select(lines: ProfitLine[], sel: Selection | null, skip?: SelDim
 }
 
 /* ---------- totals ---------- */
-export interface Totals { net: number; costedNet: number; cost: number; gp: number; margin: number | null; uncostedNet: number; uncostedLines: number; invoices: number; returnsNet: number; qty: number }
+export interface Totals { net: number; costedNet: number; cost: number; gp: number; margin: number | null; uncostedNet: number; uncostedLines: number; invoices: number; returnsNet: number; qty: number
+  /** The role may not see cost: gross profit and margin are Restricted, not zero or 100%. */
+  restricted: boolean }
 export function totals(lines: ProfitLine[]): Totals {
   // money figures come from the one shared calculation (mis/profit.ts total and marginOf), so Home, Executive MIS and
   // Profitability can never disagree on gross profit or margin (UX review 11 Dec, problem 1)
@@ -80,7 +83,7 @@ export function totals(lines: ProfitLine[]): Totals {
   let qty = 0
   const inv = new Set<string>()
   for (const l of lines) { qty += l.kind === 'return' ? -Math.abs(l.qty) : l.qty; if (l.kind !== 'return') inv.add(l.invoiceId) }
-  return { net: a.net, costedNet: a.costedNet, cost: a.cost, gp: a.gp, margin: marginOf(a), uncostedNet: a.uncostedNet, uncostedLines: a.uncostedLines, invoices: inv.size, returnsNet: a.returnsNet, qty: round2(qty) }
+  return { net: a.net, costedNet: a.costedNet, cost: a.cost, gp: a.gp, margin: marginOf(a), uncostedNet: a.uncostedNet, uncostedLines: a.uncostedLines, invoices: inv.size, returnsNet: a.returnsNet, qty: round2(qty), restricted: a.restrictedLines > 0 }
 }
 export const changeOf = (cur: number, prev: number | null | undefined): number | null => (prev == null || Math.abs(prev) < 0.005 ? null : (cur - prev) / Math.abs(prev))
 
@@ -113,6 +116,8 @@ export interface Slice { key: string; name: string; value: number; net: number; 
 const dimName: Record<SalesDim, (l: ProfitLine) => string> = { branch: l => l.branch, category: l => l.category, channel: l => l.channel, customer: l => l.customer, item: l => `${l.sku} ${l.item}`.trim() }
 /** Net sales (or gross profit) grouped by one field, largest first. Small groups after `top` become "Others" for share charts. */
 export function salesBy(s: Scope, r: Range, dim: SalesDim, measure: 'net' | 'gp', sel: Selection | null, opt: { top?: number; others?: boolean } = {}): { rows: Slice[]; total: number; more: number; applied: Applied; uncostedNet: number } {
+  // gross profit for a role that may not see cost: no bars at zero, the widget says Restricted (SME review 14 Dec)
+  if (measure === 'gp' && costRestricted(s.idx.data)) return { rows: [], total: 0, more: 0, applied: { applied: false }, uncostedNet: 0 }
   const own = sel?.dim === dim ? null : sel
   const cur = select(salesIn(s, r.from, r.to), own)
   const p = previousRange(r)

@@ -29,6 +29,7 @@ import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
 import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
+import { costRestricted } from '../lib/costAccess'
 import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
 import { defaultTransferTo, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
@@ -378,7 +379,7 @@ export function TransferView({ id }: { id: string }) {
           <AsideRow label="Units">{fmtQty(units)}</AsideRow>
           <AsideRow label="Still in transit">{t.dispatch ? fmtQty(outUnits) : '—'}</AsideRow>
           {/* the posted figures, so the card agrees with the journals to the fils (UAT 11 Dec); a draft has posted nothing yet */}
-          {posted ? <>
+          {costRestricted(idx.data) ? <AsideRow label={tx('Value at cost')}><span className="muted" data-testid="transfer-value-restricted">{tx('Restricted')}</span></AsideRow> : posted ? <>
             <AsideRow label={tx('Value sent')}><span data-testid="transfer-value-sent">{fmtAED(posted.sent)}</span></AsideRow>
             {t.status !== 'In Transit' && <AsideRow label={t.status === 'Received' ? tx('Value received') : tx('Received so far')}><span data-testid="transfer-value-received">{fmtAED(posted.received)}</span></AsideRow>}
           </> : <AsideRow label={tx('Value at cost (estimate)')}>{fmtAED(t.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, today()), 0))}</AsideRow>}

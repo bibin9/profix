@@ -2979,4 +2979,12 @@ export const MORE_AR: Record<string, string> = {
   'Bank account added as ledger {account}; opening balance posted ({doc}).': 'تمت إضافة الحساب المصرفي كدفتر أستاذ {account}؛ وتم ترحيل الرصيد الافتتاحي ({doc}).',
   '{name} added as {no}.': 'تمت إضافة {name} برقم {no}.',
   '{name} saved.': 'تم حفظ {name}.',
+  // SME review P1: cost withheld from the role
+  'Restricted': 'مقيّد',
+  'Restricted: cost is not shown for your role': 'مقيّد: لا تُعرض التكلفة لدورك',
+  'Cost, gross profit and stock value are not shown for your role.': 'لا تُعرض التكلفة وإجمالي الربح وقيمة المخزون لدورك.',
+  'Cost, gross profit and margin are not shown for your role. Net sales stay available in the sales reports.': 'لا تُعرض التكلفة وإجمالي الربح والهامش لدورك. يبقى صافي المبيعات متاحًا في تقارير المبيعات.',
+  'Stock values at cost are not shown for your role.': 'لا تُعرض قيم المخزون بالتكلفة لدورك.',
+  'Gross profit is restricted for your role.': 'إجمالي الربح مقيّد لدورك.',
+  'Goods received by month (value restricted)': 'البضائع المستلمة شهريًا (القيمة مقيّدة)',
 }

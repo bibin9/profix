@@ -15,8 +15,9 @@ import { deliveriesOf, invoiceLines } from '../../lib/engine'
 import { areaOf, regionOf } from '../../lib/salesperf'
 import { addDays, currencyCode, daysBetween, round2 } from '../../lib/util'
 import { t } from '../../lib/i18n'
+import { costRestricted, postedUnitCost } from '../../lib/costAccess'
 
-export type CostStatus = 'posted' | 'return' | 'no-stock' | 'pending' | 'partial'
+export type CostStatus = 'posted' | 'return' | 'no-stock' | 'pending' | 'partial' | 'restricted'
 export interface ProfitLine {
   id: string; kind: 'sale' | 'return'; date: string; month: string
   invoiceId: string; invoice: string; doc: string
@@ -39,6 +40,7 @@ export const sysLabel = (s: string): string => s.split(' › ').map(p => (SYSTEM
 export const STATUS_LABEL: Record<CostStatus, string> = {
   posted: 'Cost posted at delivery', return: 'Cost put back by the credit note', 'no-stock': 'Service or non-stock: no stock cost',
   pending: 'Not costed yet: goods not issued', partial: 'Part costed: some goods not issued yet',
+  restricted: 'Restricted: cost is not shown for your role',
 }
 
 const month = (d: string) => d.slice(0, 7)
@@ -46,12 +48,16 @@ const month = (d: string) => d.slice(0, 7)
 /** Builds every profit fact in the books. Cheap enough to run once per data change (memoise on idx). */
 export function profitLines(idx: Index): ProfitLine[] {
   const d = idx.data
+  // the role may not see cost: the server sent none, so no line has a cost, a gross profit or a margin (not zero)
+  const hidden = costRestricted(d)
   // stock issues by every key a sale can carry: document id, document number and posting reference
   const issues = new Map<string, string[]>()
   const mov = new Map<string, { sku: string; qty: number; cost: number }>()
   for (const m of idx.sorted) {
     if (m.kind !== 'ISSUE' || m.qty >= 0) continue
-    const unit = (m as { unitCost?: number }).unitCost || idx.movCost.get(m.id) || 0
+    // the cost the issue posted, a posted zero included (free goods stay at zero); the books' own average only for a
+    // movement that carries no posted cost (the browser demo)
+    const unit = postedUnitCost(m as { unitCost?: number | null; srvId?: number }, () => idx.movCost.get(m.id) ?? 0)
     mov.set(m.id, { sku: m.sku, qty: -m.qty, cost: -m.qty * unit })
     for (const k of new Set([m.docId, m.docNo, m.refNo].filter(Boolean))) { const a = issues.get(k) ?? []; a.push(m.id); issues.set(k, a) }
   }
@@ -101,7 +107,8 @@ export function profitLines(idx: Index): ProfitLine[] {
       const list = round2(l.qty * ((l as { list?: number }).list ?? l.price))
       const pool = bySku.get(l.sku)
       let cost: number | null = null, status: CostStatus
-      if (it?.kind === 'service' || it?.kind === 'nonstock') { cost = 0; status = 'no-stock' }
+      if (hidden) status = 'restricted'
+      else if (it?.kind === 'service' || it?.kind === 'nonstock') { cost = 0; status = 'no-stock' }
       else if (pool && pool.qty > 0.0001) {
         const take = Math.min(l.qty, pool.qty), unit = pool.cost / pool.qty
         cost = round2(take * unit); pool.qty -= take; pool.cost -= take * unit
@@ -114,7 +121,7 @@ export function profitLines(idx: Index): ProfitLine[] {
     if (!lines.length) (inv.serviceLines ?? []).forEach((l, n) => {
       const net = round2(l.qty * l.price)
       out.push({ id: `${inv.id}#s${n}`, kind: 'sale', ...base, sku: '', item: l.description, category: 'Services', group: 'Services', brand: 'Not set', division: 'Not set', department: 'Not set', template: '',
-        qty: l.qty, list: net, discount: 0, net, cost: 0, gp: net, status: 'no-stock' })
+        qty: l.qty, list: net, discount: 0, net, ...(hidden ? { cost: null, gp: null, status: 'restricted' as const } : { cost: 0, gp: net, status: 'no-stock' as const }) })
     })
   }
   for (const r of d.salesReturns ?? []) {
@@ -123,11 +130,13 @@ export function profitLines(idx: Index): ProfitLine[] {
     const s = sm.get(inv?.salesmanId ?? '')
     r.lines.forEach((l, n) => {
       const it = idx.items.get(l.sku) as (ReturnType<typeof idx.items.get> & { kind?: string }) | undefined
-      const net = round2(-l.qty * l.price), cost = round2(-l.qty * (l.cost || 0))
+      // the cost the credit note put back, a posted zero included
+      const net = round2(-l.qty * l.price), cost = round2(-l.qty * (l.cost ?? 0)), svc = it?.kind === 'service' || it?.kind === 'nonstock'
       out.push({ id: `${r.id}#${n}`, kind: 'return', date: r.date, month: month(r.date), invoiceId: r.invoiceId, invoice: inv?.no ?? '', doc: r.creditNoteNo, customerId: r.customerId, ...p,
         salesmanId: inv?.salesmanId ?? '', salesman: s?.name ?? 'Not assigned', branchId: inv?.branchId ?? idx.whs.get(r.wh)?.branchId ?? '', branch: idx.branches.get(inv?.branchId ?? idx.whs.get(r.wh)?.branchId ?? '')?.name ?? 'Not set',
         warehouse: idx.whs.get(r.wh)?.name ?? 'Not set', channel: inv ? channelOf(inv) : 'Direct invoice', currency: inv?.fx?.currency ?? currencyCode(),
-        sku: l.sku, ...itemAttrs(l.sku), qty: -l.qty, list: net, discount: 0, net, cost: it?.kind === 'service' || it?.kind === 'nonstock' ? 0 : cost, gp: round2(net - cost), status: it?.kind === 'service' || it?.kind === 'nonstock' ? 'no-stock' : 'return' })
+        sku: l.sku, ...itemAttrs(l.sku), qty: -l.qty, list: net, discount: 0, net,
+        ...(hidden ? { cost: null, gp: null, status: 'restricted' as const } : { cost: svc ? 0 : cost, gp: round2(net - cost), status: svc ? 'no-stock' as const : 'return' as const }) })
     })
   }
   return out
@@ -147,13 +156,16 @@ export interface Agg {
   /** Net sales of the lines that carry a recognised cost, their cost and gross profit. */
   costedNet: number; cost: number; gp: number
   uncostedNet: number; uncostedLines: number; returnsNet: number; lines: number; docs: number; belowCost: number
+  /** Lines whose cost the role may not see (counted in uncostedLines too). */
+  restrictedLines: number
 }
 export function emptyAgg(key = 'total', label = 'Total'): Agg {
-  return { key, label, qty: 0, list: 0, discount: 0, net: 0, costedNet: 0, cost: 0, gp: 0, uncostedNet: 0, uncostedLines: 0, returnsNet: 0, lines: 0, docs: 0, belowCost: 0 }
+  return { key, label, qty: 0, list: 0, discount: 0, net: 0, costedNet: 0, cost: 0, gp: 0, uncostedNet: 0, uncostedLines: 0, returnsNet: 0, lines: 0, docs: 0, belowCost: 0, restrictedLines: 0 }
 }
 function addTo(a: Agg, l: ProfitLine, docs: Set<string>) {
   a.qty += l.qty; a.list += l.list; a.discount += l.discount; a.net += l.net; a.lines++
   if (l.kind === 'return') a.returnsNet += l.net
+  if (l.status === 'restricted') a.restrictedLines++
   if (l.cost == null) { a.uncostedNet += l.net; a.uncostedLines++ } else { a.costedNet += l.net; a.cost += l.cost; a.gp += l.net - l.cost }
   if (l.kind === 'sale' && l.gp != null && l.gp < -0.005) a.belowCost++
   docs.add(l.kind === 'sale' ? l.invoiceId : l.doc)

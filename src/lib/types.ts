@@ -327,6 +327,9 @@ export interface BankAccountRec { id: string; account: string; ledgerName: strin
   balanceFx?: string | null }
 export interface Data {
   version: number; seededOn: string; company: CompanyProfile
+  /** Server only: the signed-in role may not see stock cost, so every cost on these books was withheld (sent as null).
+   *  Cost-derived figures (gross profit, margin, stock value) then show as Restricted, never as zero (lib/costAccess). */
+  costRestricted?: boolean
   /** Server only. */
   lists?: { defs: ListDef[]; values: ListValue[] }; bankAccounts?: BankAccountRec[]
   /** Item category tree and its attributes (server mode). */
