@@ -2,7 +2,7 @@ import { useContext } from 'react'
 import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
 import { AiHighlights } from '../pages/AiTools'
 import { t as tr, isRtl } from '../lib/i18n'
-import { chartAnim } from '../lib/motion'
+import { useSteadyChart } from '../lib/chartData'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -100,6 +100,8 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
     detail: 'Follow up on collection before extending more credit.', actions: [{ label: 'View receivables', run: () => goReport('receivables-aging', { customer: id }) }],
   })
 
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useSteadyChart([trend, branches]).anim
   return (
     <div className="overview">
       {!emb && <Greeting />}
@@ -126,10 +128,10 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
               <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={(v, n) => [fmtAED(Number(v)), n]} cursor={{ fill: '#eef3f7' }} />
               <Legend wrapperStyle={{ fontSize: 13 }} />
-              <Bar dataKey="receipts" name={tr('Purchase receipts')} stackId="in" fill={chart.accent} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
-              <Bar dataKey="tin" name={tr('Transfers in')} stackId="in" fill={chart.light} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
-              <Bar dataKey="issues" name={tr('Sales deliveries')} stackId="out" fill={chart.dark} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
-              <Bar dataKey="tout" name={tr('Transfers out')} stackId="out" fill={chart.muted} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
+              <Bar dataKey="receipts" name={tr('Purchase receipts')} stackId="in" fill={chart.accent} cursor="pointer" {...anim} />
+              <Bar dataKey="tin" name={tr('Transfers in')} stackId="in" fill={chart.light} cursor="pointer" {...anim} />
+              <Bar dataKey="issues" name={tr('Sales deliveries')} stackId="out" fill={chart.dark} cursor="pointer" {...anim} />
+              <Bar dataKey="tout" name={tr('Transfers out')} stackId="out" fill={chart.muted} cursor="pointer" {...anim} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -141,7 +143,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
               <XAxis reversed={isRtl()} type="number" tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={{ fontSize: 13, fill: '#1a202c' }} width={78} />
               <Tooltip formatter={(v) => [fmtAED(Number(v)), tr('Inventory value')]} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.low ?? 0} ${tr('low-stock locations')}`} cursor={{ fill: '#eef3f7' }} />
-              <Bar dataKey="value" fill={chart.accent} radius={[0, 4, 4, 0]} cursor="pointer" maxBarSize={34} isAnimationActive={chartAnim()} animationDuration={750}
+              <Bar dataKey="value" fill={chart.accent} radius={[0, 4, 4, 0]} cursor="pointer" maxBarSize={34} {...anim}
                 onClick={(d: { payload?: { id: string } }) => { if (d.payload) { setPrefs(p => ({ ...p, branch: d.payload!.id, warehouse: 'all' })); goReport('stock-valuation') } }} />
             </BarChart>
           </ResponsiveContainer>

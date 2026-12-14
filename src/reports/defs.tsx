@@ -316,10 +316,22 @@ export const setMarginInvoiceBasis = (on: boolean) => { invoiceBasis = on }
 const factCache = new WeakMap<Index, ProfitLine[]>()
 const factsOf = (idx: Index) => { let f = factCache.get(idx); if (!f) { f = profitLines(idx); factCache.set(idx, f) } return f }
 const NOT_COSTED = 'Not costed yet: goods not issued'
+/** What Sales & Gross Margin says it reads: tax invoices on the server books, sales order deliveries in the demo. */
+export const MARGIN_WORDS = {
+  invoice: {
+    description: 'Invoiced sales lines (tax invoices, less credit notes) in the date range with revenue, cost of goods sold and gross margin.',
+    method: "Revenue is the tax invoice line excluding VAT; credit notes reduce it. Cost of goods sold is the cost posted when the goods left the warehouse on the invoice's delivery, at the cost the books used at that moment. A line whose goods have not gone out yet shows as not costed and is kept out of the margin.",
+  },
+  delivery: {
+    description: 'Delivered sales lines in the date range with revenue, cost of goods sold and gross margin.',
+    method: 'Revenue excludes VAT. Cost of goods sold uses the moving weighted average cost at the moment of delivery.',
+  },
+}
 const salesMargin: ReportDef = {
   id: 'sales-margin', title: 'Sales & Gross Margin', short: 'Sales & Margin',
-  description: 'Delivered sales lines in the date range with revenue, cost of goods sold and gross margin.',
-  method: 'Revenue excludes VAT. Cost of goods sold uses the moving weighted average cost at the moment of delivery.',
+  // round 6: the words say what the report reads, invoices on the server books and deliveries in the demo (UAT 14 Dec)
+  get description() { return invoiceBasis ? MARGIN_WORDS.invoice.description : MARGIN_WORDS.delivery.description },
+  get method() { return invoiceBasis ? MARGIN_WORDS.invoice.method : MARGIN_WORDS.delivery.method },
   filters: ['range', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku', 'customer'],
   build: ({ idx, f, open }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))

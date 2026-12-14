@@ -3,7 +3,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { ItemOptions } from '../components/LazyOptions'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
-import { chartAnim } from '../lib/motion'
+import { useSteadyChart } from '../lib/chartData'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal } from 'lucide-react'
@@ -25,10 +25,16 @@ import { cellValue } from '../components/DataTable'
 import { t as tr, isRtl } from '../lib/i18n'
 import { stockGroupOptions } from '../lib/itemChecks'
 
+const NO_BARS: { name: string; value: number }[] = []
+
 export function useReportFilters(id: string): [Filters, ReportState] {
   const { reportState, prefs } = useApp()
-  const rs = reportState[id] ?? { filters: defaultFilters(), columns: null, sort: null, groupBy: '', viewId: null }
-  return [{ ...rs.filters, branch: prefs.branch, warehouse: prefs.warehouse }, rs]
+  const saved = reportState[id]
+  const rs = useMemo<ReportState>(() => saved ?? { filters: defaultFilters(), columns: null, sort: null, groupBy: '', viewId: null }, [saved])
+  // round 6: the same filters stay the same object between renders, so the report (and its chart) is built again only when
+  // a filter changes; a new object on every render rebuilt the chart data each time and started its bars over (UAT 14 Dec)
+  const f = useMemo(() => ({ ...rs.filters, branch: prefs.branch, warehouse: prefs.warehouse }), [rs.filters, prefs.branch, prefs.warehouse])
+  return [f, rs]
 }
 
 export function filterChips(def: ReportDef, f: Filters, names: { branch: string; warehouse: string; sku: string; customer: string }) {
@@ -110,6 +116,8 @@ export function ReportView({ id }: { id: string }) {
   const whOptions = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
   const chart = out.chart
   const fmtV = (v: number) => chart?.valueType === 'aed' ? fmtAEDShort(v) : fmtQty(v)
+  // round 6: the bars keep their data until a figure changes and always end drawn (useSteadyChart)
+  const { data: plot, anim } = useSteadyChart(chart?.data ?? NO_BARS)
 
   // KPI widgets from the table's own totals (only columns that add up), the record count, and the chart in the metric colour
   const barColor = TONE_COLOR[toneOf(chart?.title ?? '')]
@@ -129,7 +137,7 @@ export function ReportView({ id }: { id: string }) {
     <div className="report">
       <PageHeader title={view ? view.name : def.title}
         crumbs={<><button className="link" onClick={() => app.navigate({ module: 'reports', page: 'overview' })}>Reports</button> <span aria-hidden>›</span> {view ? <>{def.title} <span aria-hidden>›</span> saved view</> : def.title}</>}
-        subtitle={<>{view && <span className="muted" data-testid="saved-view-of">Saved view of {def.title} · </span>}<ScopeBadge pick={!def.filters.includes('warehouse')} branch={false} /> <span className="muted">{def.description}</span></>}
+        subtitle={<>{view && <span className="muted" data-testid="saved-view-of">Saved view of {def.title} · </span>}<ScopeBadge pick={!def.filters.includes('warehouse')} branch={false} /> <span className="muted">{tr(def.description)}</span></>}
         actions={<>
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
           {exportBtn}
@@ -192,15 +200,15 @@ export function ReportView({ id }: { id: string }) {
             <div className="card chart-card">
               <div className="card-head"><h3>{chart.title}</h3><span className="muted small">Click a bar to filter the table</span></div>
               <ResponsiveContainer width="100%" height={150}>
-                <BarChart data={chart.data} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
+                <BarChart data={plot} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
                   <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
                   <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} interval={0} tickFormatter={(v: string) => v.length > 16 ? v.slice(0, 15) + '…' : v} />
                   <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity']} cursor={{ fill: '#f0f4f8' }} />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} isAnimationActive={chartAnim()} animationDuration={750}
+                  <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim}
                     onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey}: ${name}` } }) }}>
-                    {chart.data.map(d => <Cell key={d.name} fill={!f.segment || f.segment.value === d.name ? `url(#rvg-${id})` : `${barColor}55`} />)}
+                    {plot.map(d => <Cell key={d.name} fill={!f.segment || f.segment.value === d.name ? `url(#rvg-${id})` : `${barColor}55`} />)}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -223,7 +231,7 @@ export function ReportView({ id }: { id: string }) {
         <DataTable tools cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
           onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={out.empty} caption={def.title} />
       </div>
-      {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>Method.</b> {productWording(`${def.method} Accounting entries and VAT are illustrative demo scope.`)}</span></p>}
+      {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>Method.</b> {productWording(`${tr(def.method)} Accounting entries and VAT are illustrative demo scope.`)}</span></p>}
 
       {saving && <SaveViewModal initial={view?.name ?? ''} onClose={() => setSaving(false)} onSave={saveView} existing={views.filter(v => v.report === id).map(v => v.name)} />}
     </div>

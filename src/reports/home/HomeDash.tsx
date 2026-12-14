@@ -10,7 +10,8 @@ import {
 } from 'lucide-react'
 import { useApp, defaultFilters, type Route } from '../../lib/store'
 import { t as tr, isRtl, getLang } from '../../lib/i18n'
-import { chartAnim } from '../../lib/motion'
+import { useChartMotion } from '../../lib/motion'
+import { useSteadyChart } from '../../lib/chartData'
 import { currencyCode, cx, daysBetween, fmtAED, fmtAEDShort, fmtQty } from '../../lib/util'
 import { balances, billBalance, journalFor } from '../../lib/accounting'
 import { overdrawnAccounts } from '../../lib/moneyfigures'
@@ -176,6 +177,8 @@ function TrendW(p: WP) {
   const pick = (m?: string) => { const d = data.find(x => x.month === m); if (d) toggleSel(p, 'month', d.month, d.name) }
   const selMonth = p.sel?.dim === 'month' ? p.sel.value : null
   const go = () => openMisView('trend', { p: misPeriod(p.range, null), where: misWhere(p.sel) })
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useChartMotion(data)
   const thin = any && !table && tooThinForTrend(data, ['net'])
   return (
     <Frame compact={thin} cfg={p.cfg} title="Sales and gross profit trend" meta={`${tr('Net sales and gross profit by month')}, ${cc} ${tr('excl. VAT')} · ${tr('shaded: the selected period')}`} basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-trend"
@@ -194,8 +197,8 @@ function TrendW(p: WP) {
                 <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} interval="preserveStartEnd" />
                 <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={48} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
                 <Tooltip content={tip} />
-                <Line dataKey="net" name={tr('Net sales')} stroke={C.net} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={chartAnim()} />
-                <Line dataKey="gp" name={tr('Gross profit')} stroke={C.gp} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={chartAnim()} />
+                <Line dataKey="net" name={tr('Net sales')} stroke={C.net} strokeWidth={2.5} dot={{ r: 3 }} {...anim} />
+                <Line dataKey="gp" name={tr('Gross profit')} stroke={C.gp} strokeWidth={2.5} dot={{ r: 3 }} {...anim} />
               </LineChart>
               : <ComposedChart data={data} margin={{ top: 20, right: 12, bottom: 0, left: 0 }} onClick={(e: { activeTooltipIndex?: number | string | null }) => pick(data[Number(e?.activeTooltipIndex)]?.month)} accessibilityLayer>
                 <CartesianGrid vertical={false} stroke={C.grid} />
@@ -203,10 +206,10 @@ function TrendW(p: WP) {
                 <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={48} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
                 <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
                 <ReferenceLine y={0} stroke="var(--hd-axis)" />
-                <Bar dataKey="net" name={tr('Net sales')} radius={[6, 6, 0, 0]} maxBarSize={34} cursor="pointer" isAnimationActive={chartAnim()}>
+                <Bar dataKey="net" name={tr('Net sales')} radius={[6, 6, 0, 0]} maxBarSize={34} cursor="pointer" {...anim}>
                   {data.map(d => <Cell key={d.month} fill={C.net} fillOpacity={selMonth ? (selMonth === d.month ? 1 : 0.3) : d.inPeriod ? 1 : 0.42} stroke={selMonth === d.month ? 'var(--hd-sel)' : undefined} strokeWidth={selMonth === d.month ? 2 : 0} />)}
                 </Bar>
-                <Line dataKey="gp" name={tr('Gross profit')} stroke={C.gp} strokeWidth={2.5} dot={{ r: 3, fill: C.gp }} activeDot={{ r: 5 }} isAnimationActive={chartAnim()} />
+                <Line dataKey="gp" name={tr('Gross profit')} stroke={C.gp} strokeWidth={2.5} dot={{ r: 3, fill: C.gp }} activeDot={{ r: 5 }} {...anim} />
               </ComposedChart>}
           </ResponsiveContainer>
         </div>}
@@ -260,6 +263,8 @@ function SalesBreakW(p: WP) {
 /** Horizontal bars, largest first, with the value written at the end of each bar. */
 function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: { rows: Slice[]; color: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; dim: (s: Slice) => boolean; open?: (s: Slice) => void; testid: string; small?: boolean }) {
   const h = rankBarsHeight(rows.length)
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useSteadyChart(rows).anim
   return (
     <div className="hw-rank">
       <div className="hw-chart" style={{ height: h }}>
@@ -269,7 +274,7 @@ function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: {
             <XAxis reversed={isRtl()} type="number" hide domain={[0, 'dataMax']} />
             <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={axisTick} width={small ? 96 : 150} tickFormatter={(v: string) => clip(v, small ? 12 : 19)} interval={0} axisLine={false} tickLine={false} />
             <Tooltip content={tip} cursor={{ fill: 'rgba(112,81,217,.07)' }} />
-            <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={22} cursor="pointer" onClick={(d: { payload?: Slice }) => d.payload && pick(d.payload)} isAnimationActive={chartAnim()}>
+            <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={22} cursor="pointer" onClick={(d: { payload?: Slice }) => d.payload && pick(d.payload)} {...anim}>
               {rows.map(s => <Cell key={s.key} fill={color} fillOpacity={dim(s) ? 0.3 : 1} stroke={isSel(s) ? 'var(--hd-sel)' : undefined} strokeWidth={isSel(s) ? 2 : 0} />)}
               <LabelList dataKey="value" position="right" formatter={(v: unknown) => compact(Number(v))} className="hw-barlabel" />
             </Bar>
@@ -290,13 +295,15 @@ function Donut({ rows, total, label, tip, pick, isSel, anySel, testid, colors = 
   const [hover, setHover] = useState<Slice | null>(null)
   const [others, setOthers] = useState(false)
   const shown = hover ?? rows.find(isSel) ?? null
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useSteadyChart(rows).anim
   return (
     <div className="hw-donut">
       <div className="hw-donut-chart" data-testid={`${testid}-donut`}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart accessibilityLayer>
             <Tooltip content={tip} />
-            <Pie data={rows} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="92%" paddingAngle={1.5} stroke="var(--hd-card)" strokeWidth={2} isAnimationActive={chartAnim()}
+            <Pie data={rows} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="92%" paddingAngle={1.5} stroke="var(--hd-card)" strokeWidth={2} {...anim}
               onMouseEnter={(d: { payload?: Slice }) => setHover(d.payload ?? null)} onMouseLeave={() => setHover(null)} onClick={(d: { payload?: Slice }) => d.payload && (d.payload.key === '__others' ? setOthers(o => !o) : pick(d.payload))} cursor="pointer">
               {rows.map((s, i) => <Cell key={s.key} fill={s.key === '__others' ? '#9AA8BC' : colors[i % colors.length]} fillOpacity={anySel && !isSel(s) ? 0.35 : 1} />)}
             </Pie>
@@ -333,6 +340,8 @@ function AgeW(p: WP) {
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
   const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.rows[number] | undefined : undefined
     return d ? <TipBox title={tr(d.name)} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useChartMotion(r.rows)
   return (
     <Frame cfg={p.cfg} title="Receivables ageing" meta={`${tr('Unpaid invoices incl. VAT')}, ${currencyCode()} · ${money(r.total)} ${tr('open')}, ${money(r.overdue)} ${tr('overdue')}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-ar-age"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-ar-age" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ar-age" /></>}>
@@ -349,7 +358,7 @@ function AgeW(p: WP) {
               <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => isRtl() ? tr(v) : v.replace(' days', 'd')} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(181,118,22,.08)' }} />
-              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={go} isAnimationActive={chartAnim()}>
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={go} {...anim}>
                 {r.rows.map((d, i) => <Cell key={d.name} fill={C.late[i]} />)}
                 <LabelList dataKey="value" position="top" formatter={(v: unknown) => (Number(v) ? compact(Number(v)) : '')} className="hw-barlabel" />
               </Bar>
@@ -397,6 +406,8 @@ function FlowW(p: WP) {
   const series = [{ k: 'received', label: 'Received', c: C.gp }, { k: 'issued', label: 'Issued (net of returns)', c: C.cost }, { k: 'transfersIn', label: 'Transfers in', c: '#7FC4C0' }, { k: 'transfersOut', label: 'Transfers out', c: '#B7A8F0' }] as const
   const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.data[number] | undefined : undefined
     return d ? <TipBox title={d.name} rows={series.map(s => ({ label: tr(s.label), value: money(d[s.k]), tone: s.c }))} /> : null }
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useChartMotion(r.data)
   return (
     <Frame cfg={p.cfg} title="Stock received and issued" meta={`${tr('Value at cost by month')}, ${currencyCode()} · ${tr('last 6 months')}`} basis="period" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-stock-flow"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-stock-flow" /><OpenLink label="Open the Stock Movement Ledger" go={go} testid="hw-stock-flow" /></>}
@@ -410,7 +421,7 @@ function FlowW(p: WP) {
               <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(8,127,131,.07)' }} />
-              {series.map(s => <Bar key={s.k} dataKey={s.k} name={tr(s.label)} fill={s.c} radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={chartAnim()}>
+              {series.map(s => <Bar key={s.k} dataKey={s.k} name={tr(s.label)} fill={s.c} radius={[4, 4, 0, 0]} maxBarSize={16} {...anim}>
                 {r.data.map(d => <Cell key={d.month} fillOpacity={selMonth && selMonth !== d.month ? 0.3 : 1} />)}
               </Bar>)}
             </BarChart>
@@ -550,6 +561,8 @@ function MarginW(p: WP) {
   // both panels on the same band scale (UX review 11 Dec): each month's margin point sits under its column, the months line
   // up with the columns above, and the first and last month labels and margin dots stay inside the panel in either direction
   const xAxis = <XAxis reversed={isRtl()} dataKey="name" tick={axisTick} tickLine={false} interval={0} minTickGap={2} scale="band" />
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useChartMotion(data)
   return (
     <Frame cfg={p.cfg} title="Sales and gross margin, last 6 months" basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-margin6"
       meta={`${span} · ${tr('Net sales')}, ${cc} ${tr('excl. VAT')} · ${tr('this month so far')}`}
@@ -568,7 +581,7 @@ function MarginW(p: WP) {
                 <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={46} axisLine={false} tickLine={false} label={{ value: cc, position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
                 <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
                 <ReferenceLine y={0} stroke="var(--hd-axis)" />
-                <Bar dataKey="net" name={tr('Net sales')} radius={[4, 4, 0, 0]} maxBarSize={34} cursor="pointer" isAnimationActive={chartAnim()}>
+                <Bar dataKey="net" name={tr('Net sales')} radius={[4, 4, 0, 0]} maxBarSize={34} cursor="pointer" {...anim}>
                   {data.map(d => <Cell key={d.month} fill={C.net} fillOpacity={selMonth ? (selMonth === d.month ? 1 : 0.3) : 1} stroke={selMonth === d.month ? 'var(--hd-sel)' : undefined} strokeWidth={selMonth === d.month ? 2 : 0} />)}
                 </Bar>
               </BarChart>
@@ -582,7 +595,7 @@ function MarginW(p: WP) {
                 <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} width={46} axisLine={false} tickLine={false} domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]} tickCount={3} />
                 <Tooltip content={tip} />
                 <ReferenceLine y={0} stroke="var(--hd-axis)" />
-                <Line dataKey="margin" name={tr('Gross margin %')} stroke={C.gp} strokeWidth={2} dot={{ r: 4, fill: C.gp, strokeWidth: 0 }} activeDot={{ r: 6 }} connectNulls={false} isAnimationActive={chartAnim()} />
+                <Line dataKey="margin" name={tr('Gross margin %')} stroke={C.gp} strokeWidth={2} dot={{ r: 4, fill: C.gp, strokeWidth: 0 }} activeDot={{ r: 6 }} connectNulls={false} {...anim} />
               </LineChart>
             </ResponsiveContainer> : <p className="muted hw-m6-nomargin">{tr('No gross margin yet: none of these sales has a posted cost.')}</p>}
           </div>

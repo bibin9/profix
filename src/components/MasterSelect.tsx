@@ -2,6 +2,7 @@ import { Children, useEffect, useRef, useState, type ReactNode, type SelectHTMLA
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
+import { t as tr } from '../lib/i18n'
 import { RecordInfo } from './RecordPreview'
 import type { RecKind } from '../lib/preview/records'
 
@@ -63,7 +64,7 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
         {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>+ New {k.label}…</option> : null)}
       </select>
       {value && PREVIEW[kind] && value !== NEW && <RecordInfo kind={PREVIEW[kind]!} id={value} testid={testid ? `${testid}-preview` : undefined} />}
-      {value && k.open && !noOpen && !plain && <button type="button" className="link small" onClick={e => { e.preventDefault(); openDrawer({ ...k.open!(value), keep: true }) }} title={`Open this ${k.label}'s record`} data-testid={testid ? `${testid}-open` : undefined}>Open</button>}
+      {value && k.open && !noOpen && !plain && <button type="button" className="link small" onClick={e => { e.preventDefault(); openDrawer({ ...k.open!(value), keep: true }) }} title={`Open this ${k.label}'s record`} data-testid={testid ? `${testid}-open` : undefined}>{tr('Open')}</button>}
     </span>
   )
 }

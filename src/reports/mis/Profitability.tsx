@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArrowLeft, ArrowRight, Printer, Lock } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { ss } from '../../lib/tenants'
-import { t } from '../../lib/i18n'
+import { isRtl, t, tf } from '../../lib/i18n'
 import { DataTable, type Col, type Row } from '../../components/DataTable'
 import { useListColumns } from '../../components/ColumnChooser'
 import { EmptyState, ScopeBadge } from '../../components/ui'
@@ -21,7 +21,7 @@ import { currencyCode, cx, fmtDate, fmtRange, round2, today } from '../../lib/ut
 import { MIS_NAV, MIS_VIEWS, FAMILIES, misView, noteRecent, type MisView } from './catalog'
 import {
   changeOf, comparePeriod, concentration, filterLines, firstPurchase, groupBy, marginOf, markupOf, monthsBetween, pointsChange, presets, profitBridge, profitLines, shareOf, total, whatIf,
-  STATUS_LABEL, type Agg, type ProfitLine, type Scenario,
+  STATUS_LABEL, sysLabel, type Agg, type ProfitLine, type Scenario,
 } from './profit'
 import { GP_LABEL } from '../../lib/moneyfigures'
 import { ActiveFilters, ChartPanel, DataNeeded, Definitions, GpWhyDiffer, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, Select, type Obs, type PeriodState } from './ui'
@@ -29,6 +29,7 @@ import { MEASURE, money, moneyShort, pct, pp } from './fmt'
 import { RxPie } from '../rx/RxPie'
 import { pieSlices } from '../rx/pieSlices'
 import { GroupedBars, MarginScatter, SortedBars, TrendChart, Waterfall } from './charts'
+import { contributeQuestion } from './question'
 
 /* ---------- state kept for the session, so leaving and coming back keeps the context ---------- */
 type Field = 'customerId' | 'salesmanId' | 'category' | 'brand' | 'sku' | 'channel' | 'customerType' | 'businessType' | 'region' | 'area' | 'group' | 'division' | 'department' | 'warehouse' | 'month' | 'template' | 'invoiceId' | 'slab'
@@ -84,7 +85,7 @@ export function ProfitabilityPage() {
   const [exportRead, setExportRead] = useState<(() => ShareReport) | null>(null)
   const exportBtn = useMisExport({ read: exportRead, allow: can('reports', 'export'), onBar, testid: 'mis-export' })
 
-  if (!canSales && !canFin) return <EmptyState art="lock" title="No access">Profitability shows cost and margin, so it needs view access to Sales or Finance. Ask an Owner to change your role in Settings › Users & Roles.</EmptyState>
+  if (!canSales && !canFin) return <EmptyState art="lock" title="No access">{t('Profitability shows cost and margin, so it needs view access to Sales or Finance. Ask an Owner to change your role in Settings › Users & Roles.')}</EmptyState>
 
   const go = (v: string, where?: Drill[]) => set({ view: v, where: where ?? s.where, trail: [...s.trail, { view: s.view, label: misView(s.view)!.name }].slice(-6) })
   const back = () => { const last = s.trail.at(-1); if (last) set({ view: last.view, trail: s.trail.slice(0, -1), where: s.where.slice(0, -1) }) }
@@ -121,7 +122,7 @@ export function ProfitabilityPage() {
   return (
     <MisPage className="mis-profit" testid="mis-profitability">
       <ReportHead eyebrow="Profitability & Margins" title={view.name} tone="violet"
-        crumbs={<><button onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{t('Reports')}</button><span aria-hidden>›</span><span>{t('Profitability & Margins')}</span><span aria-hidden>›</span><span>{view.family}</span></>}
+        crumbs={<><button onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{t('Reports')}</button><span aria-hidden>›</span><span>{t('Profitability & Margins')}</span><span aria-hidden>›</span><span>{t(view.family)}</span></>}
         what={<>{t(view.what)} <ScopeBadge /></>}
         actions={<>{s.trail.length > 0 && <button className="mis-btn" onClick={back} data-testid="mis-back"><ArrowLeft size={15} aria-hidden /> {t('Back to')} {t(s.trail.at(-1)!.label)}</button>}
           {exportBtn}<button className="mis-btn" onClick={() => window.print()}><Printer size={15} aria-hidden /> {t('Print')}</button></>} />
@@ -131,16 +132,16 @@ export function ProfitabilityPage() {
       </PeriodBar>
       <ActiveFilters chips={chips} onRemove={removeChip} onReset={reset} count={<>{lines.length.toLocaleString('en-GB')} {t('lines')}</>} />
       <div className="mis-view-pick mis-filters"><label className="mis-f" style={{ flex: 1 }}><span>{t('Report')}</span>
-        <select value={s.view} onChange={e => go(e.target.value)} data-testid="mis-view-select">{FAMILIES.map(f => <optgroup key={f} label={f}>{MIS_VIEWS.filter(v => v.family === f).map(v => <option key={v.id} value={v.id}>{v.name}{v.readiness === 'needs-data' ? ` (${t('needs data')})` : ''}</option>)}</optgroup>)}</select></label></div>
+        <select value={s.view} onChange={e => go(e.target.value)} data-testid="mis-view-select">{FAMILIES.map(f => <optgroup key={f} label={t(f)}>{MIS_VIEWS.filter(v => v.family === f).map(v => <option key={v.id} value={v.id}>{t(v.name)}{v.readiness === 'needs-data' ? ` (${t('needs data')})` : ''}</option>)}</optgroup>)}</select></label></div>
       <div className="mis-work">
         <nav className="mis-views" aria-label={t('Profitability reports')}>
           {FAMILIES.map(f => (
-            <div key={f}><h3>{f}</h3><ul>{MIS_VIEWS.filter(v => v.family === f).map(v => (
+            <div key={f}><h3>{t(f)}</h3><ul>{MIS_VIEWS.filter(v => v.family === f).map(v => (
               <li key={v.id}><button aria-current={v.id === s.view ? 'page' : undefined} onClick={() => set({ view: v.id, trail: [] })} data-testid={`mis-view-${v.id}`}>
                 <span>{t(v.name)}</span>{v.readiness === 'needs-data' ? <span className="tag-need">{t('needs data')}</span> : v.readiness === 'limited' ? <span className="tag-need">{t('limited')}</span> : null}</button></li>))}</ul></div>))}
         </nav>
         <div className="mis-main" data-testid={`mis-body-${view.id}`}>
-          {view.readiness === 'limited' && view.needs && <Notice testid="mis-limited">{view.needs}</Notice>}
+          {view.readiness === 'limited' && view.needs && <Notice testid="mis-limited">{t(view.needs)}</Notice>}
           {cmp && !prevLines.length && lines.length > 0 && <Notice testid="mis-no-compare">{t('The comparison period has no sales in these books, so no comparison is shown.')}</Notice>}
           {body}
           <Definitions items={DEFS} />
@@ -168,7 +169,7 @@ const DIMS: Record<string, DimSpec> = {
   'customer-item': { ...D('customerId', 'Customer', 'customerId', 'customer'), second: D('sku', 'Item', 'sku', 'item') },
   salesman: D('salesmanId', 'Salesperson', 'salesmanId', 'salesman'), 'salesman-customer': { ...D('salesmanId', 'Salesperson', 'salesmanId', 'salesman'), second: D('customerId', 'Customer', 'customerId', 'customer') },
   'salesman-item': { ...D('salesmanId', 'Salesperson', 'salesmanId', 'salesman'), second: D('sku', 'Item', 'sku', 'item') }, channel: D('channel', 'Channel', 'channel'),
-  invoice: { ...D('invoiceId', 'Invoice', 'invoiceId', 'invoice'), key: l => (l.kind === 'sale' ? l.invoiceId : `cn:${l.doc}`), name: l => (l.kind === 'sale' ? l.invoice : `${l.doc} (credit note)`) },
+  invoice: { ...D('invoiceId', 'Invoice', 'invoiceId', 'invoice'), key: l => (l.kind === 'sale' ? l.invoiceId : `cn:${l.doc}`), name: l => (l.kind === 'sale' ? l.invoice : `${l.doc} (${t('credit note')})`) },
 }
 const branchDim: DimSpec = { field: 'month', label: 'Branch', key: l => l.branchId, name: l => l.branch }
 
@@ -222,7 +223,7 @@ function gpObservations(rows: Agg[], cur: Agg, prev: Agg | null, dim: string, ct
   const d = pointsChange(marginOf(cur), prev ? marginOf(prev) : null)
   if (d != null && Math.abs(d) >= 0.05) out.push({ id: 'chg', tone: d < 0 ? 'warn' : 'good', text: <>{t('Gross margin')} {d < 0 ? t('decreased') : t('increased')} {t('by')} <b>{Math.abs(d).toFixed(1)} {t('percentage points')}</b> {t('against the comparison period')} ({pct(prev ? marginOf(prev) : null)} → {pct(marginOf(cur))}).</> })
   const losers = rows.filter(r => r.gp < -0.005)
-  if (losers.length) out.push({ id: 'loss', tone: 'warn', text: <>{losers.length} {dim.toLowerCase()}{losers.length === 1 ? '' : 's'} {t('made a gross loss')}, {money(losers.reduce((s, r) => s + r.gp, 0))} {t('in total')}.</>, go: () => ctx.go('below-cost'), goLabel: 'Show below-cost lines' })
+  if (losers.length) out.push({ id: 'loss', tone: 'warn', text: <>{losers.length} {isRtl() ? t(dim.toLowerCase()) : `${dim.toLowerCase()}${losers.length === 1 ? '' : 's'}`} {t('made a gross loss')}, {money(losers.reduce((s, r) => s + r.gp, 0))} {t('in total')}.</>, go: () => ctx.go('below-cost'), goLabel: 'Show below-cost lines' })
   if (cur.belowCost) out.push({ id: 'below', tone: 'warn', text: <>{cur.belowCost} {t('sold lines are below cost.')}</>, go: () => ctx.go('below-cost'), goLabel: 'Show them' })
   if (cur.uncostedLines) out.push({ id: 'unc', tone: 'warn', text: <>{money(cur.uncostedNet)} {t('of net sales on')} {cur.uncostedLines} {t('lines has no recognised cost yet (goods not issued). It is kept out of the margin.')}</>, go: () => ctx.go('line', [...ctx.s.where]), goLabel: 'Show lines' })
   const c = concentration(rows.map(r => ({ value: r.net })))
@@ -261,11 +262,12 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
   const two = pair && spec.second
   const keyFn = two ? (l: ProfitLine) => `${spec.key(l)}|${spec.second!.key(l)}` : spec.key
   const nameFn = two ? (l: ProfitLine) => `${spec.name(l)} › ${spec.second!.name(l)}` : spec.name
-  const rows = useMemo(() => groupBy(lines, keyFn, nameFn), [lines, pair]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => groupBy(lines, keyFn, nameFn).map(a => ({ ...a, label: sysLabel(a.label) })), [lines, pair]) // eslint-disable-line react-hooks/exhaustive-deps
   const prevRows = useMemo(() => new Map(groupBy(prevLines, keyFn, nameFn).map(a => [a.key, a])), [prevLines, pair]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = useMemo(() => total(lines), [lines]), prev = useMemo(() => (cmp ? total(prevLines) : null), [prevLines, cmp])
   const label = two ? `${spec.label} › ${spec.second!.label}` : spec.label
-  const cols = useMemo(() => aggCols(label, cur.net, cur.gp, cmp ? prevRows : undefined), [label, cur.net, cur.gp, cmp, prevRows])
+  const lowerLabel = label.toLowerCase().split(' › ').map(x => t(x)).join(' › ')
+  const cols = useMemo(() => aggCols(label.split(' › ').map(x => t(x)).join(' › '), cur.net, cur.gp, cmp ? prevRows : undefined), [label, cur.net, cur.gp, cmp, prevRows])
   const tableRows = useMemo(() => rows.map(toRow), [rows])
   useExport(ctx, `${ctx.view.name} — ${label}`, cols, tableRows)
   // the detail table opens on its key columns; the rest are under Columns, and the export keeps every column (UX review 11 Dec, problem 13)
@@ -285,7 +287,7 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
       <GpMetrics cur={cur} prev={prev} cmp={!!cmp} />
       {!lines.length ? <Notice>{t('No sales in this period and selection. Widen the dates, choose another branch or clear a filter.')}</Notice> : <>
         <div className="mis-grid">
-          <ChartPanel title={`${t(s.measure === 'gp' ? 'Gross profit' : s.measure === 'net' ? 'Net sales' : 'Gross margin %')} ${t('by')} ${t(label.toLowerCase())}`} question={`${t('Which')} ${t(label.toLowerCase())} ${t('contribute most? Click a bar to see its transactions.')}`} testid="mis-chart-dim"
+          <ChartPanel title={`${t(s.measure === 'gp' ? 'Gross profit' : s.measure === 'net' ? 'Net sales' : 'Gross margin %')} ${t('by')} ${lowerLabel}`} question={contributeQuestion(label)} testid="mis-chart-dim"
             table={{ head: [label, 'Net sales', 'Gross profit', 'Gross margin %'], rows: shown.map(a => [a.label, money(a.net), money(a.gp), pct(marginOf(a))]), numeric: [false, true, true, true] }}>
             <div className="mis-chart-tools"><div className="mis-seg" role="group" aria-label={t('Measure')}>{(['gp', 'net', 'margin'] as const).map(m => <button key={m} type="button" aria-pressed={s.measure === m} onClick={() => set({ measure: m })}>{t(m === 'gp' ? 'Gross profit' : m === 'net' ? 'Net sales' : 'Margin %')}</button>)}</div>
               {spec.second && <label className="mis-inline"><input type="checkbox" checked={pair} onChange={e => setPair(e.target.checked)} data-testid="mis-pair" /> {t('Split by')} {t(spec.second.label.toLowerCase())}</label>}</div>
@@ -293,7 +295,7 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
               onPick={d => open({ _id: d.id ?? d.name, key: d.id ?? d.name, label: d.name })} height={Math.max(200, 30 * shown.length + 40)} />
             {rest > 0 && <p className="mis-question">{t('Showing the top 12 of')} {sorted.length}. {t('The table below has every row; totals always include all of them.')}</p>}
           </ChartPanel>
-          {s.measure !== 'margin' && !two && spec.field !== 'invoiceId' && pieSlices(rows.map(a => ({ name: a.label, value: val(a) }))).slices.length >= 2 && <ChartPanel title={`${t('Share of')} ${t(s.measure === 'gp' ? 'gross profit' : 'net sales')} ${t('by')} ${t(label.toLowerCase())}`} question="How the total splits; small shares are grouped as Others. Click a slice to see its transactions." testid="mis-chart-share"
+          {s.measure !== 'margin' && !two && spec.field !== 'invoiceId' && pieSlices(rows.map(a => ({ name: a.label, value: val(a) }))).slices.length >= 2 && <ChartPanel title={`${t('Share of')} ${t(s.measure === 'gp' ? 'gross profit' : 'net sales')} ${t('by')} ${lowerLabel}`} question="How the total splits; small shares are grouped as Others. Click a slice to see its transactions." testid="mis-chart-share"
             table={{ head: [label, s.measure === 'gp' ? 'Gross profit' : 'Net sales', 'Share'], rows: sorted.map(a => [a.label, money(val(a)), pct(shareOf(val(a), s.measure === 'gp' ? cur.gp : cur.net))]), numeric: [false, true, true] }}>
             <RxPie data={rows.map(a => ({ name: a.label, value: round2(val(a)) }))} fmt={moneyShort} fmtFull={money} label={`${t('Share of')} ${t(s.measure === 'gp' ? 'gross profit' : 'net sales')}`} centre={s.measure === 'gp' ? 'Gross profit' : 'Net sales'}
               first={s.measure === 'net' ? MEASURE.net : MEASURE.gp} size={176} testid="mis-share-pie"
@@ -307,8 +309,8 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
         <Observations items={gpObservations(rows, cur, prev, spec.label, ctx)} />
       </>}
       <section className="mis-table" data-testid="mis-table">
-        <div className="mis-table-head"><h2>{t('Detail')}: {t(label.toLowerCase())}</h2><p className="mis-question">{t('Click a row to see its invoice lines. Totals cover every row, not just this page.')}</p>{lc.chooser}</div>
-        <DataTable tools cols={lc.visibleCols} rows={tableRows} onRowClick={open} caption={`${ctx.view.name} — ${label}`} empty={t('No sales match these filters.')} />
+        <div className="mis-table-head"><h2>{t('Detail')}: {lowerLabel}</h2><p className="mis-question">{t('Click a row to see its invoice lines. Totals cover every row, not just this page.')}</p>{lc.chooser}</div>
+        <DataTable tools cols={lc.visibleCols} rows={tableRows} onRowClick={open} caption={`${t(ctx.view.name)} — ${label.split(' › ').map(x => t(x)).join(' › ')}`} empty={t('No sales match these filters.')} />
       </section>
     </>
   )
@@ -320,8 +322,8 @@ function lineCols(ctx: Ctx): Col[] {
     { key: 'date', label: 'Date', type: 'date' },
     { key: 'doc', label: 'Document', render: r => <button className="mis-link" onClick={e => { e.stopPropagation(); if (r.invoiceId) ctx.openDrawer({ kind: 'invoice', id: r.invoiceId }) }}>{r.doc}</button> },
     { key: 'kind', label: 'Type', render: r => r.kind === 'return' ? <span className="flag warn">{t('Return')}</span> : t('Sale') },
-    { key: 'customer', label: 'Customer', noProfile: true }, { key: 'salesman', label: 'Salesperson', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'channel', label: 'Channel', defaultHidden: true },
-    { key: 'sku', label: 'SKU', noProfile: true }, { key: 'item', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true },
+    { key: 'customer', label: 'Customer', noProfile: true, render: r => sysLabel(String(r.customer)) }, { key: 'salesman', label: 'Salesperson', defaultHidden: true, render: r => sysLabel(String(r.salesman)) }, { key: 'branch', label: 'Branch', defaultHidden: true, render: r => sysLabel(String(r.branch)) }, { key: 'channel', label: 'Channel', defaultHidden: true, render: r => sysLabel(String(r.channel)) },
+    { key: 'sku', label: 'SKU', noProfile: true }, { key: 'item', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true, render: r => sysLabel(String(r.category)) },
     { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'list', label: 'List value', type: 'aed', total: true, defaultHidden: true }, { key: 'discount', label: 'Discount', type: 'aed', total: true, defaultHidden: true },
     { key: 'net', label: 'Net sales', type: 'aed', total: true, render: r => <span className={cx(r.net < 0 && 'neg-val')}>{money(r.net)}</span> },
     { key: 'cost', label: 'COGS', type: 'aed', total: true, value: r => r.cost ?? 0, render: r => r.cost == null ? <span className="flag est">{t('not costed')}</span> : money(r.cost) },
@@ -518,7 +520,7 @@ function BudgetView({ ctx }: { ctx: Ctx }) {
   const { idx, s, branch } = ctx
   const year = s.p.to.slice(0, 4)
   const budgets = (idx.data.budgets ?? []).filter(b => b.year === year && (branch === 'all' || b.cc === branch || b.cc === 'all' || !b.cc))
-  if (!budgets.length) return <DataNeeded title="Actual against budget" needs={`No budget is set for ${year}${branch === 'all' ? '' : ' for this branch'}. Enter budgets per account in Finance › Budget vs Actual, then this view compares them with the ledger.`}><button className="mis-btn" onClick={() => ctx.navigate({ module: 'finance', page: 'budgets' })}>{t('Open Budget vs Actual')} <ArrowRight size={14} /></button></DataNeeded>
+  if (!budgets.length) return <DataNeeded title="Actual against budget" needs={tf(branch === 'all' ? 'No budget is set for {year}. Enter budgets per account in Finance › Budget vs Actual, then this view compares them with the ledger.' : 'No budget is set for {year} for this branch. Enter budgets per account in Finance › Budget vs Actual, then this view compares them with the ledger.', { year })}><button className="mis-btn" onClick={() => ctx.navigate({ module: 'finance', page: 'budgets' })}>{t('Open Budget vs Actual')} <ArrowRight size={14} /></button></DataNeeded>
   return <BudgetViewBody ctx={ctx} />
 }
 function BudgetViewBody({ ctx }: { ctx: Ctx }) {
@@ -752,10 +754,10 @@ function BelowCostView({ ctx }: { ctx: Ctx }) {
       <div className="mis-metrics">
         <Metric label="Lines below cost" kind="num" value={loss.length} fav="down" tone="amber" />
         <Metric label="Gross loss on them" value={round2(loss.reduce((a, l) => a + l.gp!, 0))} fav="up" tone="amber" />
-        <Metric label={`Lines below ${s.threshold}% margin`} kind="num" value={rows.length} fav="down" tone="navy" />
+        <Metric label={tf('Lines below {n}% margin', { n: s.threshold })} kind="num" value={rows.length} fav="down" tone="navy" />
         <Metric label="Invoices affected" kind="num" value={new Set(rows.map(l => l.invoiceId)).size} fav="down" tone="navy" />
       </div>
-      <LineView ctx={ctx} rows={rows} title={`Lines below ${s.threshold}% gross margin`} />
+      <LineView ctx={ctx} rows={rows} title={tf('Lines below {n}% gross margin', { n: s.threshold })} />
     </>
   )
 }
@@ -959,7 +961,7 @@ function BridgeViewBody({ ctx }: { ctx: Ctx }) {
   const b = profitBridge(prevLines, lines)
   const steps = [{ name: t('Gross profit before'), value: b.start, total: true }, ...b.steps.filter(x => Math.abs(x.value) >= 0.01).map(x => ({ name: t(x.label), value: x.value })), { name: t('Gross profit now'), value: b.end, total: true }]
   const rows: Row[] = [{ _id: 's', step: 'Gross profit, comparison period', value: b.start, note: fmtRange(cmp.from, cmp.to) }, ...b.steps.map(x => ({ _id: x.label, step: x.label, value: x.value, note: x.note })), { _id: 'e', step: 'Gross profit, this period', value: b.end, note: '' }]
-  const cols: Col[] = [{ key: 'step', label: 'Step' }, { key: 'value', label: 'Amount', type: 'aed' }, { key: 'note', label: 'What it means' }]
+  const cols: Col[] = [{ key: 'step', label: 'Step', render: r => t(String(r.step)) }, { key: 'value', label: 'Amount', type: 'aed' }, { key: 'note', label: 'What it means', render: r => t(String(r.note)) }]
   useExport(ctx, 'Profit bridge', cols, rows, ['Method: items matched by SKU in both periods; volume at the earlier average margin per unit; mix, price and cost on matched items; unmatched items, returns and services shown separately'])
   return (
     <>

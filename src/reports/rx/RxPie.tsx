@@ -6,7 +6,8 @@
    - An optional onPick filters the screen by the slice (as a bar does). Nothing is drawn when there are fewer than minSlices parts (two by default). */
 import { useId, useMemo, useState } from 'react'
 import { Cell, Pie, PieChart, Sector, Tooltip } from 'recharts'
-import { chartAnim } from '../../lib/motion'
+import { useChartMotion } from '../../lib/motion'
+import { useStableData } from '../../lib/chartData'
 import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import { pieSlices, type PiePart } from './pieSlices'
@@ -20,7 +21,11 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
   /** Fewest slices worth drawing: report screens hide a one-slice pie; a dashboard widget the user chose still shows it. */ minSlices?: number
 }) {
   const gid = useId().replace(/[^a-zA-Z0-9]/g, '')
-  const { slices, total, negatives } = useMemo(() => pieSlices(data, max, 0.03, first), [data, max, first])
+  // round 6: the parts keep the same array until a figure changes, and the slices always end drawn (UAT 14 Dec: the
+  // report donuts were built afresh on every render and stayed empty)
+  const parts = useStableData(data)
+  const { slices, total, negatives } = useMemo(() => pieSlices(parts, max, 0.03, first), [parts, max, first])
+  const anim = useChartMotion(slices)
   // the centre adds up the positive parts only; the note gives the left-out amount and the true total, so the pie never
   // claims a total that disagrees with the card above it (UX review 11 Dec, problem 1)
   const negSum = useMemo(() => Math.round(data.reduce((s, d) => s + (d.value < 0 ? d.value : 0), 0) * 100) / 100, [data])
@@ -36,7 +41,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
         <PieChart width={size} height={size}>
           <defs>{slices.map((s, i) => <radialGradient key={i} id={`${gid}-${i}`} cx="50%" cy="50%" r="50%"><stop offset="55%" stopColor={s.color} stopOpacity={0.82} /><stop offset="100%" stopColor={s.color} stopOpacity={1} /></radialGradient>)}</defs>
           <Pie data={slices} dataKey="value" nameKey="name" innerRadius={inner} outerRadius={r - 6} paddingAngle={slices.length > 1 ? 1.5 : 0} stroke="var(--rx-pie-gap, #fff)" strokeWidth={2}
-            isAnimationActive={chartAnim()} startAngle={90} endAngle={-270}
+            {...anim} startAngle={90} endAngle={-270}
             onMouseEnter={(_, i) => setActive(i)} onMouseLeave={() => setActive(null)} onClick={(_, i) => pick(i)}
             activeShape={(p: object) => <Sector {...p} outerRadius={(p as { outerRadius: number }).outerRadius + 5} />}
             {...({ activeIndex: active ?? undefined } as object)}>
