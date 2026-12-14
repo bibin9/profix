@@ -216,7 +216,11 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
   const valueOf = (q: typeof quotes[number]) => round2(q.lines.reduce((t, l) => t + l.qty * l.price, 0))
   const ready = picked.length >= 2 && !!store
   const save = () => void serverAct(() => quotesToOrderOnServer({ ids: picked, wh: store, customerRef: ref }),
-    r => tf('Sales order {so} made from quotations {nos}.', { so: r.docNo, nos: picked.map(id => quotes.find(q => q.id === id)?.no).join(', ') }))
+    r => {
+      const made = tf('Sales order {so} made from quotations {nos}.', { so: r.docNo, nos: picked.map(id => quotes.find(q => q.id === id)?.no).join(', ') })
+      // confirmed like an order from one quotation; only credit hold or an approval step stops it, and says so
+      return r.waiting ? `${made} ${tr('Saved as draft.')} ${r.waiting}` : r.held ? `${made} ${tr('Saved on credit hold:')} ${r.held} ${tr('Finance or the Owner can release it from the order.')}` : `${made} ${tr('Confirmed.')}`
+    })
     .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'so', id: r.id }, !fromForm) } })
   const t = (x: string) => tr(x)
   return (

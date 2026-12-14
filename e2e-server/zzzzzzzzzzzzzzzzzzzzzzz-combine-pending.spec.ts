@@ -102,6 +102,9 @@ test('sales (Dubai): a new sales order offers the open quotations and makes one 
   const o = await get(page, `/sales-orders/${a.salesOrderId}`)
   expect(o.lines.map((l: Row) => [l.sku, Number(l.qty)])).toEqual([['LED-12', 2], ['SWT-1G', 3], ['SKT-13A', 4]])
   expect(o.customerRef).toBe('CC-QUOTES')
+  // confirmed like an order from one quotation (stock reserved), not left on credit hold for a customer within its limit
+  expect(o.status).toBe('confirmed')
+  await expect(toast(page)).toContainText('Confirmed.')
   // nothing left to combine in Dubai: the note is gone
   await profileOf(page, 'customers', CUST)
   await expect(drawer(page).getByTestId('pending-quotes-party')).toHaveCount(0)
@@ -214,7 +217,13 @@ test('owner: one invoice bills and delivers in one step, taking goods not yet se
   expect(Number(o3.lines[0].delivered)).toBe(2)
   expect(Number(o1.lines[0].delivered)).toBe(4)
   await shot(page, 'cp-09-owner-invoice-delivered-in-one-step')
-  // nothing left to invoice in Sharjah: the note no longer offers Sharjah orders (only the Dubai one is pending)
+  // the order made from the two quotations is confirmed, so it is an ordinary open order: it is delivered and invoiced
+  // on its own here, end to end, which leaves only sDxb pending in Dubai
+  const qSo = (await get(page, `/quotations/${qa.id}`)).salesOrderId
+  const qInv = await post(page, `/sales-orders/${qSo}/invoice`, { date: today(), deliver: true })
+  expect(qInv.docNo).toBeTruthy()
+  expect((await get(page, `/sales-orders/${qSo}`)).status).toBe('invoiced')
+  // nothing left to invoice in Sharjah, and one order in Dubai: nothing to combine, so no note
   await profileOf(page, 'customers', CUST)
   await drawer(page).getByTestId('start-invoice').click()
   await expect(drawer(page).getByTestId('pending-note-invoice')).toHaveCount(0)

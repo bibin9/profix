@@ -1142,8 +1142,17 @@ export const deliverManyOnServer = (b: { date: string; vehicle?: string; orders:
 export const invoiceManyOnServer = (b: { date: string; orders: MultiSO; deliver?: boolean; vehicle?: string }) =>
   api<{ id: string; docNo: string; total: string; delivery?: { id: string; docNo: string } }>('POST', '/sales-orders/invoice-many', { date: b.date, orders: multiBody(b.orders), ...(b.deliver ? { deliver: true, vehicle: b.vehicle ?? '' } : {}) })
 /** 14 Dec: several open quotations of one customer into one sales order. */
-export const quotesToOrderOnServer = (b: { ids: string[]; wh?: string; customerRef?: string }) =>
-  api<{ id: string; docNo: string }>('POST', '/quotations/convert-many', { ids: b.ids, ...(b.wh ? { wh: b.wh } : {}), customerRef: b.customerRef ?? '' })
+/** Several quotations into one order, then confirmed like any new order, as convertQuoteOnServer does (stock reserved);
+ *  only an order over the customer's credit limit stays on credit hold, or one the company holds for approval. */
+export async function quotesToOrderOnServer(b: { ids: string[]; wh?: string; customerRef?: string }) {
+  const so = await api<{ id: string; docNo: string }>('POST', '/quotations/convert-many', { ids: b.ids, ...(b.wh ? { wh: b.wh } : {}), customerRef: b.customerRef ?? '' })
+  try { const c = await orApproval('sales_order', so.id, () => api('POST', `/sales-orders/${so.id}/confirm`, {})); if (c.waiting !== undefined) return { ...so, held: undefined as string | undefined, waiting: c.waiting as string | undefined } }
+  catch (e) {
+    if (e instanceof ApiError && e.code === 'credit_limit') return { ...so, held: e.message, waiting: undefined as string | undefined }
+    throw new ApiError(e instanceof ApiError ? e.status : 500, `Sales order ${so.docNo} was created but not confirmed: ${(e as Error).message}`)
+  }
+  return { ...so, held: undefined as string | undefined, waiting: undefined as string | undefined }
+}
 /** 14 Dec: one supplier bill for goods received on several orders of the supplier, each line at the price billed. */
 export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: string; date: string; lines: { poId: string; lineNo: number; qty: number; price: number }[] }) =>
   api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date,

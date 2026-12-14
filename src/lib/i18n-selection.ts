@@ -61,6 +61,10 @@ export const SELECTION_AR: Record<string, string> = {
   'Delivery note {dn} posted for orders {nos}. Invoice them when you are ready.': 'تم ترحيل إشعار التسليم {dn} للأوامر {nos}. قم بفوترتها عندما تكون جاهزاً.',
   'Tax invoice {inv} raised for orders {nos}.': 'تم إصدار الفاتورة الضريبية {inv} للأوامر {nos}.',
   // 14 Dec: combine pending documents of one party
+  'Saved as draft.': 'حُفظ كمسودة.',
+  'Saved on credit hold:': 'حُفظ معلقاً بسبب حد الائتمان:',
+  'Finance or the Owner can release it from the order.': 'يمكن للمالية أو المالك الإفراج عنه من الأمر.',
+  'Confirmed.': 'تم التأكيد.',
   'Invoice pending orders together': 'فوترة الأوامر المعلقة معاً',
   'Deliver pending orders together': 'تسليم الأوامر المعلقة معاً',
   'Receive pending orders together': 'استلام الأوامر المعلقة معاً',
