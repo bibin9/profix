@@ -5,14 +5,17 @@ import { ItemOptions } from '../components/LazyOptions'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { useSteadyChart } from '../lib/chartData'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal } from 'lucide-react'
+import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal, BarChart3 } from 'lucide-react'
 import { useMedia } from '../Shell'
 import { useApp, defaultFilters, type ReportState } from '../lib/store'
 import type { Filters, SavedView } from '../lib/types'
 import { reportById, rangePresets, brandOf, NO_BRAND, type ReportDef } from './defs'
-import { DataTable, sortRows, toCsv, type Col } from '../components/DataTable'
+import { DataTable, sortRows, toCsv, type Col, type Row } from '../components/DataTable'
+import { toShareTable } from '../components/shareTable'
+import { fileStem, readReport, reportHtml, reportXlsx, type ShareReport } from '../lib/share'
+import { downloadBytes } from '../lib/xlsx'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
@@ -24,7 +27,7 @@ import { TONE_COLOR, toneOf } from './rx/palette'
 import { RxPie } from './rx/RxPie'
 import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
-import { t as tr, isRtl, t as tAria } from '../lib/i18n'
+import { t as tr, isRtl, t as tAria, tCount } from '../lib/i18n'
 import { categoryOptions, stockGroupOptions } from '../lib/itemChecks'
 
 const NO_BARS: { name: string; value: number }[] = []
@@ -80,6 +83,11 @@ export function ReportView({ id }: { id: string }) {
   const [colsOpen, setColsOpen] = useState(false)
   const phone = useMedia('(max-width: 760px)')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  // SME review P2: on a phone the charts wait behind one button, so the key figures and the records come first
+  const [chartsOpen, setChartsOpen] = useState(false)
+  // SME review P3: what the table's own search matches (null: nothing narrows it); totals, print and export say which they cover
+  const [match, setMatch] = useState<{ rows: Row[]; q: string } | null>(null)
+  const onMatch = useCallback((m: { rows: Row[]; q: string } | null) => setMatch(m), [])
   const set = (fn: (s: ReportState) => ReportState) => setReportState(id, fn)
   const setF = (patch: Partial<Filters>) => set(s => ({ ...s, filters: { ...s.filters, ...patch }, viewId: s.viewId }))
   const view = views.find(v => v.id === rs.viewId)
@@ -99,13 +107,27 @@ export function ReportView({ id }: { id: string }) {
     else if (k === 'range') setF({ from: d.from, to: d.to })
     else setF({ [k]: k === 'segment' ? null : 'all' } as Partial<Filters>)
   }
+  const fileName = (ext: string) => `${fileStem(view?.name ?? def.title, today())}${match ? '-search' : ''}.${ext}`
   const exportCsv = () => {
-    const csv = toCsv(cols, sortRows(rows, cols, rs.sort))
-    const name = (view?.name ?? def.title).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
-    downloadText(`${name}-${today()}.csv`, csv)
-    toast('ok', `Exported ${rows.length} rows and ${cols.filter(c => !c.noCsv).length} columns to CSV.`)
+    // the table's search narrows the export too, every matching row on every page, so the file holds what the table shows
+    const use = match ? match.rows : sortRows(rows, cols, rs.sort)
+    const csv = toCsv(cols, use)
+    downloadText(fileName('csv'), csv)
+    toast('ok', match ? `Exported the ${use.length} ${use.length === 1 ? 'row' : 'rows'} matching the table search and ${cols.filter(c => !c.noCsv).length} columns to CSV.` : `Exported ${rows.length} rows and ${cols.filter(c => !c.noCsv).length} columns to CSV.`)
   }
-  const exportBtn = usePageExport({ own: rows.length ? { csv: exportCsv } : {}, allow: app.can('reports', 'export'), onBar, testid: 'rv-export' })
+  // Excel and HTML take the same rows as CSV (all matching rows, every page), not the page the table shows
+  const shareOf = (): ShareReport => {
+    const use = match ? match.rows : sortRows(rows, cols, rs.sort)
+    const title = view ? `${view.name} — ${def.title}` : def.title
+    const scope = match ? `${use.length} of ${rows.length} rows, table search "${match.q || 'date range'}"` : `${rows.length} rows`
+    // the check table under the charts (extra) goes in as before, read off the screen
+    const extra = document.querySelector('.page-anim .extra-card')
+    const more = extra ? readReport(extra, title, '', '').tables : []
+    return { title, subtitle: [chips.map(c => c.label).join(' · '), scope, `printed ${fmtDate(today())}`].filter(Boolean).join(' · '), company: idx.data.company.legalName, tables: [toShareTable(title, cols, use), ...more] }
+  }
+  const exportXlsx = () => { const n = fileName('xlsx'); downloadBytes(n, reportXlsx(shareOf())); toast('ok', `Exported ${n}${match ? ', the rows matching the table search' : ''}.`) }
+  const exportHtml = () => { const n = fileName('html'); downloadText(n, reportHtml(shareOf()), 'text/html;charset=utf-8'); toast('ok', `Exported ${n}${match ? ', the rows matching the table search' : ''}.`) }
+  const exportBtn = usePageExport({ own: rows.length ? { csv: exportCsv, excel: exportXlsx, html: exportHtml } : {}, allow: app.can('reports', 'export'), onBar, testid: 'rv-export' })
   const saveView = (name: string) => {
     const existing = views.find(v => v.report === id && v.name.toLowerCase() === name.toLowerCase())
     const v: SavedView = { id: existing?.id ?? uid('view'), name, report: id, filters: f, columns: visibleKeys, sort: rs.sort, groupBy: rs.groupBy, createdAt: new Date().toISOString() }
@@ -140,6 +162,29 @@ export function ReportView({ id }: { id: string }) {
     return oneHeadline(list)
   })()
 
+  // SME review P2: on a phone the figure people check first leads, exact to the fils: the balance where the report has one,
+  // then what is overdue (a report whose rows carry days overdue), then the other totals, two to a row
+  const phoneKpis: RxKpi[] = (() => {
+    if (!phone || !kpis.length) return kpis
+    const lead = kpis.find(k => k.id === 'balance') ?? kpis[0]
+    const out: RxKpi[] = [{ ...lead, value: lead.exact ?? lead.value, rich: true }]
+    const balCol = out[0].id === 'balance' ? out[0] : null
+    if (balCol && rows.some(r => typeof r.late === 'number')) {
+      const late = rows.filter(r => r.late > 0)
+      const v = late.reduce((a, r) => a + (Number(r.balance) || 0), 0)
+      out.push({ id: 'overdue', label: 'Overdue', value: fmtAED(v), exact: fmtAED(v), tone: v > 0 ? 'amber' : 'navy', rich: false, note: tCount(late.length, 'invoice', 'invoices') })
+    }
+    // the row count is already beside the filter chips, so its tile goes unless it carries a quantity total
+    return [...out, ...kpis.filter(k => k.id !== lead.id && !(k.id === 'count' && !k.note)).map(k => ({ ...k, rich: false }))]
+  })()
+  // the matched rows' own totals, for the money columns the table shows (the balance, not hidden ones)
+  const matchMoney = match ? cols.filter(c => c.type === 'aed' && c.total).slice(0, 2).map(c => ({ label: c.label, v: c.totalFn ? c.totalFn(match.rows) : match.rows.reduce((a, r) => a + (Number(cellValue(c, r)) || 0), 0) })) : []
+  const kpiBlock = kpis.length > 1 ? <section className="rv-kpi-wrap" aria-label={tr(match ? 'Report totals, before table search' : 'Key figures')}>
+    {match && <p className="rv-scope" data-testid="rv-scope"><b>{tr('Report totals, before table search')}</b><span>{tr('Table search')}: {tCount(match.rows.length, 'matching row', 'matching rows')}{matchMoney.map(m => ` · ${tr(m.label)} ${fmtAED(m.v)}`).join('')}</span></p>}
+    <div className={cx('rx-kpis rv-kpis', phone && 'rv-kpis-compact')} role="list" aria-label={tr('Key figures')} data-testid="rv-kpis">{(phone ? phoneKpis : kpis).map(k => <div role="listitem" key={k.id}><RxKpiCard k={k} testid={`rv-kpi-${k.id}`} /></div>)}</div></section> : null
+  // on a phone only the charts wait behind Show charts; the check table under them (extra) stays in view
+  const hasChart = !!(chart && chart.data.length > 0)
+  const hasCharts = hasChart || !!out.extra
   return (
     <div className="report">
       <PageHeader title={view ? view.name : def.title}
@@ -155,10 +200,12 @@ export function ReportView({ id }: { id: string }) {
         <div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div>
         <h1>{view ? `${view.name} — ${def.title}` : def.title}</h1>
         <div>Filters: {chips.map(c => c.label).join(' · ') || 'None'}</div>
-        <div>Printed {new Date().toLocaleString('en-GB')} · {rows.length} rows · Values in AED</div>
+        <div>Printed {new Date().toLocaleString('en-GB')} · {match ? `${match.rows.length} of ${rows.length} rows, table search "${match.q || 'date range'}"` : `${rows.length} rows`} · Values in AED</div>
       </div>
 
+      {phone && kpiBlock}
       {phone && <button type="button" className="btn btn-default filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="report-filters-toggle"><SlidersHorizontal size={16} /> {filtersOpen ? 'Hide filters' : 'Filters'}{chips.length ? ` (${chips.length})` : ''}</button>}
+      {phone && hasChart && <button type="button" className="btn btn-default charts-toggle" aria-expanded={chartsOpen} aria-controls={`rv-charts-${id}`} onClick={() => setChartsOpen(o => !o)} data-testid="report-charts-toggle"><BarChart3 size={16} aria-hidden /> {tr(chartsOpen ? 'Hide charts' : 'Show charts')}</button>}
       <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed')} role="search" aria-label={tAria('Report filters')}>
         {def.filters.includes('asOf') && <label className="tf"><span>As of</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
         {def.filters.includes('range') && <>
@@ -200,11 +247,11 @@ export function ReportView({ id }: { id: string }) {
         <span className="chips-count">{rows.length} {rows.length === 1 ? 'row' : 'rows'}</span>
       </div>
 
-      {kpis.length > 1 && <div className="rx-kpis rv-kpis" role="list" aria-label={tr('Key figures')} data-testid="rv-kpis">{kpis.map(k => <div role="listitem" key={k.id}><RxKpiCard k={k} testid={`rv-kpi-${k.id}`} /></div>)}</div>}
+      {!phone && kpiBlock}
       {hideCost && <p className="rv-restricted muted" role="note" data-testid="rv-cost-restricted">{tr('Restricted')}: {tr(RESTRICTED_NOTE)}</p>}
-      {(chart && chart.data.length > 0) || out.extra ? (
-        <div className={cx('report-top', !(chart && chart.data.length) && 'single', pieData && 'with-pie')}>
-          {chart && chart.data.length > 0 && (
+      {(phone ? (hasChart && chartsOpen) || !!out.extra : hasCharts) ? (
+        <div id={`rv-charts-${id}`} className={cx('report-top', !(chart && chart.data.length) && 'single', pieData && 'with-pie')}>
+          {chart && chart.data.length > 0 && (!phone || chartsOpen) && (
             <div className="card chart-card">
               <div className="card-head"><h3>{chart.title}</h3><span className="muted small">Click a bar to filter the table</span></div>
               <ResponsiveContainer width="100%" height={150}>
@@ -222,7 +269,7 @@ export function ReportView({ id }: { id: string }) {
               </ResponsiveContainer>
             </div>
           )}
-          {chart && pieData && (
+          {chart && pieData && (!phone || chartsOpen) && (
             <div className="card chart-card pie-card" data-testid="rv-pie">
               <div className="card-head"><h3>{tr('Share of total')}</h3><span className="muted small">{chart.title} · {tr('click a slice to filter the table')}</span></div>
               <RxPie data={pieData} fmt={fmtV} fmtFull={v => chart.valueType === 'aed' ? fmtAED(v) : fmtQty(v)} label={`${chart.title}: ${tr('share of total')}`} first={barColor} size={156} testid="rv-pie"
@@ -236,7 +283,7 @@ export function ReportView({ id }: { id: string }) {
       ) : null}
 
       <div className="card table-card">
-        <DataTable tools cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
+        <DataTable tools searchScope onMatch={onMatch} cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
           onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={out.empty} caption={def.title} />
       </div>
       {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>Method.</b> {productWording(`${tr(def.method)} Accounting entries and VAT are illustrative demo scope.`)}</span></p>}

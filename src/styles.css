@@ -820,6 +820,10 @@ tr:hover .inline-pen, .inline-pen:focus-visible { opacity: 1; }
 .app.mobile-layout { grid-template-columns: 1fr; }
 .mobile-layout .topbar { flex-wrap: wrap; gap: 8px; padding: 8px 10px; height: auto; min-height: 0; position: sticky; top: 0; }
 .mobile-layout .mob-logo { display: inline-flex; }
+/* SME review P2: a narrow tablet keeps the desktop screen with the phone's Menu button and sheet in place of the full menu */
+.app.tablet-nav { grid-template-columns: 1fr; }
+.tablet-nav .mob-logo { display: inline-flex; align-items: center; }
+.tablet-nav .qc-label { display: none; }
 .mobile-layout .ctx { order: 3; width: 100%; gap: 6px; }
 .mobile-layout .ctx-sel { flex: 1; min-width: 0; }
 .mobile-layout .ctx-sel select { width: 100%; min-width: 0; }
@@ -2298,6 +2302,16 @@ b > .profile-link { font-weight: inherit; }
   /* report filters: one button, open on demand; the chips under it still show what is applied */
   .filters-toggle { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; }
   .toolbar.filters-closed { display: none; }
+  /* SME review P2: the charts wait behind one button, so the key figures and the records come first */
+  .charts-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px 8px 0; min-height: 44px; }
+  .filters-toggle { min-height: 44px; }
+  .filters-toggle + .charts-toggle { margin: 0 0 8px; margin-inline-start: 8px; }
+  /* SME review P2: report figures on a phone, the exact main figure across the top, the rest two to a row and smaller */
+  .rx-kpis.rv-kpis-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .rx-kpis.rv-kpis-compact > :first-child { grid-column: 1 / -1; }
+  .rv-kpis-compact .rx-kpi.rx-kpi { padding: 8px 10px; }
+  .rv-kpis-compact .rx-kpi .rx-kpi-value { font-size: 1.12em; }
+  .rv-kpis-compact > :first-child .rx-kpi .rx-kpi-value { font-size: 1.3em; }
   /* order steps strip: number and name only on a phone */
   .flow-strip ol { grid-template-columns: 1fr; }
   .flow-strip li:not(:last-child)::after { display: none; }
@@ -3594,3 +3608,9 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .login-v2 .login-panel > .login-box { z-index: 1; }
 @media (max-width: 900px) { .login-v2 .login-panel > .lv-iso { display: none; } }
 @media (prefers-reduced-motion: reduce) { .login-v2 .login-panel > .lv-iso { animation: none; } }
+
+/* SME review P1: a report with its cost columns withheld says so once, above the table */
+.rv-restricted { margin: 4px 0 10px; font-size: 13px; }
+/* SME review P3: what the report totals cover once the table's own search narrows the rows */
+.rv-scope { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
+.mob-sheet-panel:focus { outline: none; }

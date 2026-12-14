@@ -2981,6 +2981,11 @@ export const MORE_AR: Record<string, string> = {
   '{name} saved.': 'تم حفظ {name}.',
   // SME review P1: cost withheld from the role
   'Restricted': 'مقيّد',
+  'Search table only': 'البحث في الجدول فقط',
+  'Report totals, before table search': 'إجماليات التقرير، قبل البحث في الجدول',
+  'Table search': 'البحث في الجدول',
+  'matching rows': 'صفوف مطابقة',
+  'matching row': 'صف مطابق',
   'Restricted: cost is not shown for your role': 'مقيّد: لا تُعرض التكلفة لدورك',
   'Cost, gross profit and stock value are not shown for your role.': 'لا تُعرض التكلفة وإجمالي الربح وقيمة المخزون لدورك.',
   'Cost, gross profit and margin are not shown for your role. Net sales stay available in the sales reports.': 'لا تُعرض التكلفة وإجمالي الربح والهامش لدورك. يبقى صافي المبيعات متاحًا في تقارير المبيعات.',

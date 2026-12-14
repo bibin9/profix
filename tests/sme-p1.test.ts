@@ -78,3 +78,20 @@ test('report definitions name their cost columns, so a restricted role gets neit
   }
   for (const id of ['stock-valuation', 'stock-aging', 'sales-margin']) assert.equal(reportById(id)!.build({ idx: allowed, f, open }).costChart, true, id)
 })
+
+/* SME review P3: Excel and HTML exports take every matching row, not the page the table shows, with the totals row */
+import { toShareTable } from '../src/components/shareTable'
+import { tCount, setLang } from '../src/lib/i18n'
+test('export table holds every row given and a totals row for the totalled columns', () => {
+  const cols = [{ key: 'no', label: 'Invoice' }, { key: 'bal', label: 'Balance due', type: 'aed' as const, total: true }]
+  const rows = Array.from({ length: 120 }, (_, i) => ({ _id: String(i), no: `INV-${i}`, bal: 1.005 }))
+  const t = toShareTable('Receivables Ageing', cols, rows)
+  assert.equal(t.rows.length, 121)
+  assert.deepEqual(t.header, ['Invoice', 'Balance due (AED)'])
+  assert.deepEqual(t.rows.at(-1), { cells: ['Total', round2(120 * 1.005).toFixed(2)], bold: true })
+})
+test('the search scope wording has Arabic, counted by the Arabic number forms', () => {
+  assert.equal(tCount(1, 'matching row', 'matching rows'), '1 matching row')
+  setLang('ar')
+  try { assert.equal(tCount(2, 'matching row', 'matching rows'), 'صفان مطابقان'); assert.match(tCount(5, 'matching row', 'matching rows'), /صفوف مطابقة/) } finally { setLang('en') }
+})
