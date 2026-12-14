@@ -62,10 +62,11 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.get('/me', async req => {
     const p = me(req)
-    const { c, last } = await withCompany(db, p.companyId, async tx => ({
-      c: await tx.query<{ name: string; base_currency: string }>('SELECT name, base_currency FROM company WHERE id=$1', [p.companyId]),
-      last: (await tx.query<{ last_branch: string | null }>('SELECT last_branch FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, p.userId])).rows[0]?.last_branch ?? null,
-    }))
+    // one read for the company and this person's last branch: who-am-I stays at 4 round trips (query-count test)
+    const r = await withCompany(db, p.companyId, tx => tx.query<{ name: string; base_currency: string; last_branch: string | null }>(
+      'SELECT c.name, c.base_currency, u.last_branch FROM company c LEFT JOIN app_user u ON u.company_id=c.id AND u.id=$2 WHERE c.id=$1', [p.companyId, p.userId]))
+    const { last_branch: last = null, ...company } = r.rows[0] ?? { name: undefined, base_currency: undefined, last_branch: null }
+    const c = { rows: [company] }
     // the branch this person last worked in (kept per user, not per browser), if they may still see it
     const lastBranch = last && (last === 'all' ? p.branches === 'all' : p.branches === 'all' || p.branches.includes(last)) ? last : null
     return { user: { id: p.userId, name: p.name, email: p.email, roleId: p.roleId, branches: p.branches, lastBranch }, perms: p.perms, company: { id: p.companyId, ...c.rows[0] }, mustChangePassword: !!p.mustChange }
