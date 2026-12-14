@@ -2981,6 +2981,8 @@ export const MORE_AR: Record<string, string> = {
   '{name} saved.': 'تم حفظ {name}.',
   // SME review P1: cost withheld from the role
   'Restricted': 'مقيّد',
+  'Gross margin is restricted for your role.': 'هامش الربح الإجمالي مقيّد لدورك.',
+  'Restricted: gross margin is not shown for your role.': 'مقيّد: لا يُعرض هامش الربح الإجمالي لدورك.',
   'Search table only': 'البحث في الجدول فقط',
   'Report totals, before table search': 'إجماليات التقرير، قبل البحث في الجدول',
   'Table search': 'البحث في الجدول',
