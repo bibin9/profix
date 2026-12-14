@@ -2,7 +2,8 @@
  * only "Pick a page from the menu". Now the menu lights up nothing (MarkNotFound), the breadcrumb reads
  * Home › Page not found, and the screen offers Home, the screen the user came from and a search.
  * Round 8: it also lists the screens the address most likely meant (#/item → Items), with a box to find any other
- * screen by name, and Back is always there (the browser's back, or Home when the tab has nothing before). */
+ * screen by name, and Back is always there (the browser's back, or Home when the tab has nothing before).
+ * Round 9: Home is a teal navigation button, not the violet main action (r9-look.css). */
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ChevronRight, Home } from 'lucide-react'
 import { useApp, MODULES } from '../lib/store'
@@ -49,7 +50,7 @@ export function NotFoundPage() {
       <EmptyState art="search" title="Page not found">
         <span>{t('This link does not open a screen. It may be old or mistyped.')}</span>
         <span className="not-found-acts">
-          <button type="button" className="btn btn-primary" onClick={() => navigate({ module: 'reports' })} data-testid="not-found-home"><Home size={15} aria-hidden /> {t('Go to Home')}</button>
+          <button type="button" className="btn btn-nav" onClick={() => navigate({ module: 'reports' })} data-testid="not-found-home"><Home size={15} aria-hidden /> {t('Go to Home')}</button>
           <button type="button" className="btn" onClick={back} data-testid="not-found-back"><ArrowLeft size={15} aria-hidden className="rtl-flip" /> {t(prev ? 'Back to the last page' : 'Back')}</button>
         </span>
         <span className="not-found-pages" data-testid="not-found-pages">
