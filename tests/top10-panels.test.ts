@@ -88,7 +88,8 @@ test('4: transfers show Dispatched, In transit, Received', () => {
   const moving = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 10, received: 0, qty })
   assert.equal(states(moving), 'done current todo'); assert.equal(moving[1].sub, '10 units on the way')
   const part = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 10, received: 4, qty })
-  assert.equal(states(part), 'done current current'); assert.equal(part[2].sub, '4 of 10 units')
+  // round 6: part received, the rest still on the way: In transit is the one current step; Received says it is in progress
+  assert.equal(states(part), 'done current todo'); assert.equal(part[2].sub, 'In progress · 4 of 10 units')
   const done = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 10, received: 10, receivedOn: '11 Dec 2026', qty })
   assert.equal(states(done), 'done done done'); assert.equal(done[2].sub, '11 Dec 2026')
 })

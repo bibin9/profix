@@ -37,7 +37,7 @@ test('item 1: stock sent Dubai to Sharjah and received in two parts; the value c
   await page.getByRole('button', { name: 'Save and dispatch' }).click()
   await expect(page.locator('.toast').last()).toContainText(/Transfer TRF-\S+ created and dispatched/)
   const view = page.locator('.drawer').last()
-  await expect(view).toContainText('In Transit')
+  await expect(view).toContainText(/In transit/i)
   const no = (await view.locator('h2').innerText()).split(/\s/)[0]!
   // in transit: the card shows what left Dubai, and no received value yet
   await expect(view.getByTestId('transfer-value-sent')).toBeVisible()
@@ -53,7 +53,7 @@ test('item 1: stock sent Dubai to Sharjah and received in two parts; the value c
   await page.getByTestId('receive-LED-12').fill('1')
   await page.getByTestId('transfer-receive').click()
   await expect(page.locator('.toast').last()).toContainText('Received at Sharjah')
-  await expect(page.locator('.drawer').last()).toContainText('Partially Received')
+  await expect(page.locator('.drawer').last()).toContainText(/Partially received/i)
   await expect(page.locator('.drawer').last().getByTestId('transfer-value-received')).toBeVisible()
   await shot(page, 'rm-02-transfer-partly-received')
   await page.getByTestId('transfer-receive').click()
@@ -108,7 +108,7 @@ test('item 7: a purchase order shows Partly received only after goods arrive (Sh
   await page.getByTestId('po-receive').click()
   await expect(page.locator('.toast').last()).toContainText('Goods received into')
   const drawer = page.locator('.drawer').last()
-  await expect(drawer).toContainText('Partially Received')
+  await expect(drawer).toContainText(/Partially received/i)
   await expect(page.getByTestId('po-step-partly')).toHaveClass(/ds-done/)
   await expect(page.getByTestId('po-step-fully')).toHaveClass(/ds-current/)
   // round 2 (item 1): the counts read as received and to come, never "Fully received: 2 of 6"

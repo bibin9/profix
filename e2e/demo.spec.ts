@@ -78,7 +78,7 @@ test('three-minute client demo: LED-12 low stock to resolved transfer', async ({
 
   // Step 3: dispatch (double click must post once)
   await page.getByTestId('transfer-dispatch').dblclick()
-  await expect(page.getByRole('dialog')).toContainText('In Transit')
+  await expect(page.getByRole('dialog')).toContainText(/In transit/i)
   await expect(cell(page, 'src-LED-12')).toHaveText('64')
   await expect(cell(page, 'dst-LED-12')).toHaveText('6')
   await expect(cell(page, 'transit-LED-12')).toHaveText('20')
@@ -239,7 +239,7 @@ test('partial receipts for transfers and purchase orders; insufficient stock blo
   await page.getByTestId('transfer-receive').click()
   await expect(cell(page, 'transit-CBL-25')).toHaveText('2')
   await expect(cell(page, 'transit-CBL-40')).toHaveText('6')
-  await expect(page.getByRole('dialog')).toContainText('Partially Received')
+  await expect(page.getByRole('dialog')).toContainText(/Partially received/i)
   await page.keyboard.press('Escape')
   // purchase order partial receipt
   await page.goto('/#/procurement/orders')
@@ -1264,7 +1264,7 @@ test('stock depth: count with differences, material issue, batches and expiry, s
   await expect(page.getByTestId('count-summary')).toContainText('1 differences')
   await shot(page, `105-stock-count-${info.project.name}`)
   await page.getByTestId('count-post').click()
-  await expect(page.getByRole('dialog').first()).toContainText('Stock Count')
+  await expect(page.getByRole('dialog').first()).toContainText(/Stock count/i)
   await page.keyboard.press('Escape')
 
   // material issue to a site job
@@ -1273,7 +1273,7 @@ test('stock depth: count with differences, material issue, batches and expiry, s
   await page.getByTestId('scan-input').fill('LED-18'); await page.getByTestId('scan-input').press('Enter')
   await page.getByTestId('ste-reason').fill('Site job, Al Barsha villa')
   await page.getByTestId('ste-save').click()
-  await expect(page.getByRole('dialog').first()).toContainText('Material Issue')
+  await expect(page.getByRole('dialog').first()).toContainText(/Material issue/i)
   await expect(page.getByRole('dialog').first()).toContainText('Materials Consumed')
   await page.keyboard.press('Escape')
 
@@ -2408,7 +2408,7 @@ test('units: bulbs bought by the carton and sold by the box, mixed units on a li
   await page.getByTestId('po-receive-BLB-09').fill('1 CTN 5 BOX')
   await expect(page.getByTestId('po-receive-BLB-09-eq')).toContainText('360 PCS')
   await page.getByTestId('po-receive').click()
-  await expect(po).toContainText('Partially Received')
+  await expect(po).toContainText(/Partially received/i)
   await expect(page.getByTestId('po-receive-BLB-09')).toHaveValue(/5 BOX|120/)
   await shot(page, `184-po-receive-packs-${info.project.name}`)
   await page.keyboard.press('Escape')

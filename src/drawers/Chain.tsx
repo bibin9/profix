@@ -33,6 +33,8 @@ const PART_TEMPLATES: [RegExp, string, string][] = [[/^(.+) open$/, '{amount} op
   [/^(.*\d.*) paid$/, '{amount} paid', 'amount'], [/^(.+) units to come$/, '{n} units to come', 'n'], [/^(.+) units to bill$/, '{n} units to bill', 'n']]
 const tPart = (x: string) => {
   for (const [re, tpl, key] of PART_TEMPLATES) { const m = re.exec(x); if (m) return tf(tpl, { [key]: m[1] }) }
+  // round 6: a transfer partly received says how much is in, "4 of 10 units", both counts kept as they are
+  const of = /^(.+) of (.+) units$/.exec(x); if (of) return tf('{done} of {all} units', { done: of[1], all: of[2] })
   return tStatus(x)
 }
 const tSub = (sub: string) => sub.split(' · ').map(tPart).join(' · ')

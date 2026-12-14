@@ -46,10 +46,12 @@ const axisTick = { fontSize: 12, fill: 'var(--hd-axis)' }
 
 /* ---------- the frame every widget sits in ---------- */
 export interface EditCtl { on: boolean; index: number; count: number; move: (by: number) => void; resize: (s: Size) => void; hide: () => void; dragStart: () => void; dragOver: () => void; drop: () => void; configure: () => void }
-function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, edit, testid, few }: {
+function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, edit, testid, few, compact }: {
   cfg: WidgetCfg; title: string; meta: string; basis: 'period' | 'balance' | 'list'; tools?: ReactNode; applied?: Applied; sel: Selection | null; children: ReactNode; foot?: ReactNode; edit?: EditCtl; testid: string
   /** One or two bars: the card keeps the height of its chart instead of stretching to the tallest card in the row (round 3). */
   few?: boolean
+  /** Round 6: a trend with too few months to draw keeps the height of its figures and note, not the height of its row. */
+  compact?: boolean
 }) {
   const d = kindDef(cfg.kind)!
   const th = cfg.theme !== 'auto' ? widgetTheme(cfg.theme, 'blue') : null
@@ -57,7 +59,7 @@ function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, e
   const style = th || fill ? ({ ...(th ? { '--hw-bg': th.soft, '--hw-edge': th.line, '--hw-accent': th.chart } : {}), ...(fill ? { '--hw-span': fill.wide, '--hw-span-m': fill.mid } : {}) } as React.CSSProperties) : undefined
   const hid = `hw-h-${cfg.id}`
   return (
-    <section className={cx('hw', `hw-${cfg.size}`, fill && 'hw-fill', few && 'hw-few', `hw-panel-${d.panel}`, th && 'hw-themed', edit?.on && 'hw-editing')} style={style} aria-labelledby={hid} data-testid={testid}
+    <section className={cx('hw', `hw-${cfg.size}`, fill && 'hw-fill', few && 'hw-few', compact && 'hw-compact', `hw-panel-${d.panel}`, th && 'hw-themed', edit?.on && 'hw-editing')} style={style} aria-labelledby={hid} data-testid={testid}
       draggable={edit?.on || undefined} onDragStart={edit?.on ? e => { e.dataTransfer.effectAllowed = 'move'; edit.dragStart() } : undefined}
       onDragOver={edit?.on ? e => { e.preventDefault(); edit.dragOver() } : undefined} onDrop={edit?.on ? e => { e.preventDefault(); edit.drop() } : undefined}>
       <header className="hw-head">
@@ -174,8 +176,9 @@ function TrendW(p: WP) {
   const pick = (m?: string) => { const d = data.find(x => x.month === m); if (d) toggleSel(p, 'month', d.month, d.name) }
   const selMonth = p.sel?.dim === 'month' ? p.sel.value : null
   const go = () => openMisView('trend', { p: misPeriod(p.range, null), where: misWhere(p.sel) })
+  const thin = any && !table && tooThinForTrend(data, ['net'])
   return (
-    <Frame cfg={p.cfg} title="Sales and gross profit trend" meta={`${tr('Net sales and gross profit by month')}, ${cc} ${tr('excl. VAT')} · ${tr('shaded: the selected period')}`} basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-trend"
+    <Frame compact={thin} cfg={p.cfg} title="Sales and gross profit trend" meta={`${tr('Net sales and gross profit by month')}, ${cc} ${tr('excl. VAT')} · ${tr('shaded: the selected period')}`} basis="period" applied={applied} sel={p.sel} edit={p.edit} testid="hw-trend"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-trend" /><OpenLink label="Open Profitability by period" go={go} testid="hw-trend" /></>}
       foot={<span className="hw-legend"><i style={{ background: C.net }} aria-hidden />{tr('Net sales')} <i className="ln" style={{ background: C.gp }} aria-hidden />{tr('Gross profit')} <span className="muted">{tr('Gross profit counts only lines with a posted cost.')}</span></span>}>
       {!any ? <Empty>{tr('No sales in the last twelve months for this scope.')}</Empty> : !table && tooThinForTrend(data, ['net'])

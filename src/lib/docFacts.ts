@@ -147,3 +147,36 @@ export function defaultTransferTo(whs: { id: string; branchId: string }[], fromW
   if (branch !== 'all') { const inBranch = others.filter(w => w.branchId === branch); if (inBranch.length === 1) return inBranch[0].id }
   return ''
 }
+
+/**
+ * Round 6: the sales order footer's "Create invoice" (server flow: order, then delivery note, then invoice). It shows only
+ * when invoicing is the valid next step: goods went out and are not invoiced yet, or nothing on the order is left to go out
+ * on a delivery note (a service or non-stock order, or the service lines once every good has gone). Before anything is
+ * delivered on an order with goods, the next steps are Create delivery note and Deliver and invoice together; service lines
+ * on such an order can still be invoiced by entering their quantities under This time.
+ */
+export function soInvoiceInFooter(flow: { actions: string[]; lines: SoFlowLine[] }): boolean {
+  if (!flow.actions.includes('invoice')) return false
+  const stock = flow.lines.filter(l => l.kind === 'stock')
+  if (stock.some(l => l.toInvoice > 0.0001)) return true
+  return !stock.some(l => l.toDeliver > 0.0001)
+}
+
+/**
+ * Round 6: how many delivery notes the books hold, for the Delivery Note card on All Transactions (the other cards show
+ * their count). Each note once: those listed on the sales orders and those that took an invoice's goods out (issueDocs
+ * holds the note's id and number in turn).
+ */
+export function deliveryNoteCount(d: { salesOrders: { serverDeliveries?: { event: { id: string } }[] }[]; invoices: { issueDocs?: string[] }[] }): number {
+  const ids = new Set<string>()
+  for (const so of d.salesOrders) for (const x of so.serverDeliveries ?? []) ids.add(x.event.id)
+  for (const inv of d.invoices) (inv.issueDocs ?? []).forEach((v, i) => { if (i % 2 === 0) ids.add(v) })
+  return ids.size
+}
+
+/**
+ * Round 6: a "Can't delete" note names its linked records itself only while there are at most this many; with more it gives
+ * the reason and how many records are linked, and Show list opens the full list (nothing is left out, it is one click away).
+ */
+export const DELETE_NOTE_NAMES = 2
+export const deleteNoteListed = (blockers: number) => blockers > DELETE_NOTE_NAMES

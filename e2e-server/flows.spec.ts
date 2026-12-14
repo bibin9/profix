@@ -314,7 +314,7 @@ test('stock transfer on the server: owner sends Dubai to Sharjah; only the Sharj
   await page.getByRole('button', { name: 'Save and dispatch' }).click()
   await expect(page.locator('.toast').last()).toContainText(/Transfer TRF-\S+ created and dispatched/)
   const view = page.locator('.drawer').last()
-  await expect(view).toContainText('In Transit')
+  await expect(view).toContainText(/In transit/i)
   // dispatched: the dispatch step is gone
   await expect(view.getByTestId('transfer-dispatch')).toHaveCount(0)
   await shot(page, 'srv-15-transfer-dispatched')
@@ -329,7 +329,7 @@ test('stock transfer on the server: owner sends Dubai to Sharjah; only the Sharj
     await page.goto('/#/inventory/transfers')
     await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
     await page.getByRole('row', { name: new RegExp(no) }).first().click()
-    await expect(page.locator('.drawer').last()).toContainText('In Transit')
+    await expect(page.locator('.drawer').last()).toContainText(/In transit/i)
     await expect(page.getByTestId('transfer-receive')).toHaveCount(0)
     await expect(page.getByTestId('transfer-dispatch')).toHaveCount(0)
   }
@@ -341,7 +341,7 @@ test('stock transfer on the server: owner sends Dubai to Sharjah; only the Sharj
   await page.getByTestId('receive-LED-12').fill('6')
   await page.getByTestId('transfer-receive').click()
   await expect(page.locator('.toast').last()).toContainText('Received at Sharjah')
-  await expect(page.locator('.drawer').last()).toContainText('Partially Received')
+  await expect(page.locator('.drawer').last()).toContainText(/Partially received/i)
   expect(await onHand('LED-12', 'WH-SHJ')).toBe(shj0 + 6)
   await page.getByTestId('transfer-receive').click()
   await expect(page.locator('.drawer').last()).toContainText('Received')
@@ -379,7 +379,7 @@ test('stock entries on the server: owner issues goods to an expense account and 
   await page.getByTestId('qty-LED-12').fill('2')
   await page.getByTestId('ste-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Goods issued on ADJ-/)
-  await expect(page.locator('.drawer').last()).toContainText('Material Issue')
+  await expect(page.locator('.drawer').last()).toContainText(/Material issue/i)
   await shot(page, 'srv-17-material-issue')
   let adj = await apiGet<Adj[]>(page, '/adjustments')
   const issue = adj.find(a => a.purpose === 'issue')!

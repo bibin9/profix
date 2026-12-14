@@ -2927,4 +2927,8 @@ export const MORE_AR: Record<string, string> = {
   'All brands': 'كل العلامات التجارية',
   'No brand': 'بدون علامة تجارية',
   'New purchase order': 'أمر شراء جديد',
+  // round 6: a record with many linked records gives the reason and the count; Show list opens all of them
+  'It has {n} linked records.': 'مرتبط به {n} سجلات.',
+  'Show list': 'عرض القائمة',
+  'Linked records ({n}):': 'السجلات المرتبطة ({n}):',
 }

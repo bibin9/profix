@@ -9,6 +9,7 @@ import { DrawerReset } from './drawerReset'
 import { FieldHelp } from './FieldHelp'
 import { fieldHelp, helpKey } from '../lib/help/fields'
 import { footFold, footKeep } from '../lib/footFold'
+import { statusCase } from '../lib/itemChecks'
 import { holdUnsaved, LEAVE_STOPPED } from '../lib/unsavedDrafts'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
@@ -33,7 +34,9 @@ export function StatusBadge({ status }: { status: string }) {
   const tone = ({ Draft: 'neutral', 'In Transit': 'blue', 'Partially Received': 'amber', Received: 'green', Open: 'blue', Confirmed: 'blue', Delivered: 'green', Paid: 'green', Overdue: 'red', Low: 'red', OK: 'green', Lead: 'neutral', Qualified: 'blue', Customer: 'green', Inactive: 'neutral', Quoted: 'blue', Sent: 'blue', Accepted: 'green', Declined: 'red', Expired: 'amber', Lost: 'red', Pending: 'amber', Approved: 'green', Rejected: 'red', 'Awaiting approval': 'amber', 'Partly fulfilled': 'blue', Fulfilled: 'green', Awarded: 'green', Cancelled: 'neutral', 'On hold': 'red', 'Partly delivered': 'amber', 'On credit hold': 'red', Credited: 'neutral', 'No charge': 'neutral', 'Credit due': 'amber', 'Partly paid': 'blue', 'Partly paid, overdue': 'red', Unpaid: 'blue', 'In hand': 'blue', Deposited: 'amber', Cleared: 'green', Bounced: 'red', Issued: 'blue', Filed: 'green', 'Not filed': 'amber', 'Due to file': 'red', 'Material Issue': 'amber', 'Material Receipt': 'blue', 'Stock Count': 'neutral', 'Expiring soon': 'amber', Good: 'green', 'No expiry': 'neutral', 'In stock': 'green', Sold: 'blue', 'In transit': 'amber', Submitted: 'amber', Active: 'green', Disposed: 'neutral', 'Fully depreciated': 'neutral', 'Over budget': 'red', 'On track': 'green', Behind: 'amber', 'No budget': 'neutral', 'To do': 'neutral', 'In progress': 'blue', Done: 'green', Completed: 'green', Scheduled: 'blue', Resolved: 'green', Closed: 'neutral', Urgent: 'red', High: 'amber', Medium: 'blue', Default: 'green', 'Not started': 'neutral', 'In process': 'blue' } as const)[status] ?? 'neutral'
   // status is never colour alone (design direction): done ✓, waiting ◷, needs action !
   const icon = tone === 'green' ? <Check size={12} strokeWidth={3} aria-hidden className="badge-ico" /> : tone === 'amber' ? <Clock3 size={12} strokeWidth={2.5} aria-hidden className="badge-ico" /> : tone === 'red' ? <AlertCircle size={12} strokeWidth={2.5} aria-hidden className="badge-ico" /> : null
-  return <Badge tone={tone}>{icon}{tStatus(status)}</Badge>
+  // round 6: every chip in sentence case ("In transit", not "In Transit"); the stored status and its Arabic stay as they are
+  const shown = tStatus(status)
+  return <Badge tone={tone}>{icon}{shown === status ? statusCase(status) : shown}</Badge>
 }
 
 export function EmptyState({ title, children, action, art = 'empty' }: { title: string; children?: ReactNode; action?: ReactNode; art?: ArtName }) {
@@ -108,6 +111,18 @@ export interface DocNav { pos: number; total: number; label: string; prev?: () =
 export const DrawerTop = createContext(true)
 /** Entry screens with lines (vouchers) open full screen, as in Tally; views and small forms stay side panels. */
 export const DrawerFull = createContext(false)
+/** Round 6: the height of the top full-screen form's footer, as --drawer-foot-h, so messages (toasts) sit just above it. */
+function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
+  useLayoutEffect(() => {
+    const f = footRef.current
+    if (!on || !f || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const set = () => root.style.setProperty('--drawer-foot-h', `${Math.ceil(f.getBoundingClientRect().height)}px`)
+    set()
+    const ro = new ResizeObserver(set); ro.observe(f)
+    return () => { ro.disconnect(); root.style.removeProperty('--drawer-foot-h') }
+  }, [footRef, on])
+}
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
 export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
@@ -191,6 +206,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     mq.addEventListener?.('change', check)
     return () => { ro.disconnect(); mo.disconnect(); mq.removeEventListener?.('change', check) }
   }, [hasFoot])
+  // round 6: on a full-screen form, messages sit just above its footer, so a long "Basic · 4 missing" never covers Save or Cancel
+  useFootHeight(footRef, !!top && !!full && !quick && hasFoot)
   const more = (footOver || footOpen) && <button type="button" className="btn drawer-foot-more" aria-expanded={footOpen} onClick={() => setFootOpen(o => !o)} data-testid="drawer-foot-more">{t(footOpen ? 'Fewer' : 'More')}</button>
   const footCls = cx('drawer-foot', footOpen && 'foot-open', footOver && !footOpen && 'foot-fold')
   // the field last in use here: when a "+ New …" popup on top closes, the cursor goes back to it, not to the top (8 Dec)

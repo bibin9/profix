@@ -639,7 +639,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     const oldGaps = existing && missing.length > 0 && <p className="small warn-text" role="note" data-testid="party-old-gaps">This {label} was saved before these fields were needed. Fill in {[...new Set(missing.map(m => m.label))].join(', ')} to save changes. Its invoices and bills still post.</p>
     const ccField = <Field label="Cost centre" hint={`Where this ${label}'s ${cust ? 'sales' : 'purchases'} are reported`}><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="party-cc" /></Field>
     return (
-      <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
+      <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
         <div className={cust ? undefined : 'supp-form'} data-testid={cust ? 'cust-form' : 'supp-form'}>
         <div className="item-tabs seg" role="tablist" aria-label={`${Noun} details`} data-testid="party-tabs">{tabList.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={shown(k)} className={cx('seg-btn', shown(k) && 'on')} data-tab-for={k} {...(missOn(k) ? { 'data-invalid': 'true' } : {})} onClick={e => { setTab(k); e.currentTarget.closest('.drawer-body')?.scrollTo({ top: 0 }) }} data-testid={`party-form-tab-${k}`}>{tx(l)}{missOn(k) ? <span className="tab-note"> · {missOn(k)} missing</span> : null}</button>)}</div>
         <div data-tab-pane="basic" hidden={!shown('basic')}>
@@ -742,12 +742,12 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     )
   }
   if (type === 'customers') return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
       {customerBody}
     </Drawer>
   )
   return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>

@@ -146,7 +146,9 @@ export function transferChain(f: TransferFacts): ChainStep[] {
       // round 3: one unit reads "1 unit on the way", not "1 units"
       : { key: 'transit', label: 'In transit', sub: `${f.qty(out)} ${Math.abs(out - 1) < 0.00001 ? 'unit' : 'units'} on the way`, state: 'current' }
   const received: ChainStep = all ? { key: 'received', label: 'Received', sub: f.receivedOn ?? '', state: 'done' }
-    : f.received > 0 ? { key: 'received', label: 'Received', sub: `${f.qty(f.received)} of ${f.qty(f.units)} units`, state: 'current' }
+    // round 6: part received and the rest still on the way: In transit is the one current step, and Received says it is in
+    // progress with how much is in, so it reads neither as done nor as the step the transfer is on
+    : f.received > 0 ? { key: 'received', label: 'Received', sub: `In progress · ${f.qty(f.received)} of ${f.qty(f.units)} units`, state: 'todo' }
       : { key: 'received', label: 'Received', sub: f.dispatched ? 'On arrival' : '', state: 'todo' }
   return [dispatched, transit, received]
 }
