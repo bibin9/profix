@@ -1,4 +1,5 @@
 import { t as tx, tf, tAccount, tMemo } from '../lib/i18n'
+import { tGoods } from '../lib/goodsWords'
 import { ItemOptions } from '../components/LazyOptions'
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
@@ -96,7 +97,7 @@ export function BillView({ id }: { id: string }) {
 
 export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: string }) {
   const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast } = useApp()
-  const att = usePendingFiles('buy')
+  const att = usePendingFiles('bill')
   // on the server an expense bill belongs to a branch: the one in view, else the user's first
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
@@ -252,7 +253,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           {server && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" value={branchId} onChange={setBranchId} testid="bill-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
         </>}
         {server && mode !== 'po' && <Field label="Cost centre" hint="Blank: the item's, the supplier's, then the branch's"><ListSelect list="cost_centre" value={billCc} onChange={setBillCc} blank="Default" testid="bill-cc" /></Field>}
-        <Field label="Supplier invoice no." required={server}><input value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
+        <Field label="Supplier invoice no." required={server} hint={tx("The number printed on the supplier's own invoice")}><input value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
         <Field label="Bill date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
       </div>
       {att.picker}
@@ -404,7 +405,7 @@ export function WaitingReceipts() {
   const total = round2(rows.reduce((s, r) => s + r.value, 0))
   return (
     <Drawer title="Received, not yet billed" subtitle={rows.length ? `${rows.length} goods receipt${rows.length === 1 ? '' : 's'} waiting for the supplier's bill, ${fmtAED(total)} at order cost` : 'Every goods receipt has a bill.'}>
-      {rows.length ? <table className="dt compact-table" data-testid="grni-list"><thead><tr><th>{tx('Receipt')}</th><th>{tx('Supplier')}</th><th>{tx('Received')}</th><th className="num">{tx('Value')}</th><th /></tr></thead>
+      {rows.length ? <table className="dt compact-table" data-testid="grni-list"><thead><tr><th>{tGoods('Receipt')}</th><th>{tx('Supplier')}</th><th>{tx('Received')}</th><th className="num">{tx('Value')}</th><th /></tr></thead>
         <tbody>{rows.map(r => <tr key={r.id}><td>{r.no}<div className="muted small"><button type="button" className="link" onClick={() => openDrawer({ kind: 'po', id: r.poId })}>{r.poNo}</button></div></td>
           <td className="wrap">{idx.suppliers.get(r.supplierId)?.name ?? ''}</td><td>{fmtDate(r.date)}</td><td className="num">{fmtAED(round2(r.value))}</td>
           <td><Btn size="sm" perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', poId: r.poId })} data-testid={`grni-bill-${r.id}`}>Create bill</Btn></td></tr>)}</tbody></table>

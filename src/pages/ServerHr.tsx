@@ -1,4 +1,4 @@
-import { t as tr, tf } from '../lib/i18n'
+import { t as tr, tCount, tf } from '../lib/i18n'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Banknote, CalendarDays, Check, Download, FileText, IdCard, Pencil, Plus, RefreshCw, Trash2, UserMinus, Users, Wallet, X } from 'lucide-react'
@@ -228,7 +228,7 @@ export function ServerDocumentsPage() {
   return (
     <div>
       <PageHeader title="Visas & Documents" subtitle={<span className="muted">Residence visas, Emirates IDs and passports that expire soon. Start renewals at least 30 days ahead.</span>} />
-      <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(k => <button key={k} role="tab" aria-selected={within === k} className={within === k ? 'on' : ''} onClick={() => setWithin(k)}>Within {k} days</button>)}</div><span className="chips-count">{list.length} documents</span></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(k => <button key={k} role="tab" aria-selected={within === k} className={within === k ? 'on' : ''} onClick={() => setWithin(k)}>Within {k} days</button>)}</div><span className="chips-count">{tCount(list.length, 'document', 'documents')}</span></div>
       {rn && <Section title={`Renew ${rn.doc}: ${rn.name}`} className="card pad">
         <div className="form-grid" data-testid="doc-renew">
           <Field label="Current expiry"><input value={fmtDate(rn.current)} readOnly /></Field>

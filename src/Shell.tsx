@@ -32,6 +32,8 @@ import { ReportShare, isReportPage } from './components/ReportShare'
 import { QuickActions } from './components/QuickActions'
 import { FindProcess } from './components/FindProcess'
 import { useNotFoundShown } from './lib/notFound'
+import { customerStage } from './lib/partyStage'
+import { closesMenu, menuBarStep, menuItemStep } from './lib/menuKeys'
 export { DemoGuide }
 
 export const MODULE_ICON: Record<ModuleId, React.ReactNode> = {
@@ -397,7 +399,7 @@ function MasterSubmenu({ variant, here, onGo, edit, onDone }: { variant: 'sb' | 
   const item = variant === 'sb' ? 'sb-subitem' : 'tn-page', role = variant === 'tn' ? 'menuitem' : undefined
   const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
   return <MegaGroups variant={variant} top={homeShown && <div className={cx(row, off('home') && 'menu-off')}>
-      <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'masters', page: 'home' })} data-testid="mnav-home">{t('All Masters')}</button>
+      <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'masters', page: 'home' })} title={t('Every master list on one page, by area.')} data-testid="mnav-home">{t('All Masters')}</button>
       {edit && <Eye_ hidden={off('home')} label="All Masters" onClick={() => edit.togglePage('masters', 'home')} testid="eye-masters-home" />}
     </div>} groups={groups.map(g => {
       const o = isOpen(g.id)
@@ -410,7 +412,7 @@ function MasterSubmenu({ variant, here, onGo, edit, onDone }: { variant: 'sb' | 
         {edit && <Eye_ hidden={gOff} label={g.label} onClick={() => edit.setPagesHidden('masters', [g.id, ...mine.map(m => m.id)], !gOff)} testid={`eye-masters-${g.id}`} />}
         </div>,
         items: mine.map(m => { const b = <button key={m.id} role={role} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
-            onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-item-${m.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(m.label)}</span><small className="tn-blurb" aria-hidden>{t(m.blurb)}</small></> : t(m.label)}</button>
+            onClick={() => onGo({ module: m.module, page: m.page })} title={variant === 'sb' ? t(m.blurb) : undefined} data-testid={`mnav-item-${m.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(m.label)}</span><small className="tn-blurb" aria-hidden>{t(m.blurb)}</small></> : t(m.label)}</button>
             // BRD BR-01: Create and List beside each master; Create shows only to a role that may add one. They stay in view while
             // the menu is edited too (owner, 13 Dec): the eye there still hides a master from the menu
             const mk = masterCreate(m.id, app, m)
@@ -466,11 +468,11 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
   const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
   return <MegaGroups variant={variant} top={<>
     {homeShown && <div className={cx(row, off('transactions', 'home') && 'menu-off')}>
-      <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'transactions', page: 'home' })} data-testid="tnav-home">{t('All Transactions')}</button>
+      <button role={role} className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'transactions', page: 'home' })} title={t('Every entry screen on one page, by area.')} data-testid="tnav-home">{t('All Transactions')}</button>
       {edit && <Eye_ hidden={off('transactions', 'home')} label="All Transactions" onClick={() => edit.togglePage('transactions', 'home')} testid="eye-transactions-home" />}
     </div>}
     {approvals && <div className={cx(row, off('reports', 'approvals') && 'menu-off')}>
-      <button role={role} className={cx(item, app.route.module === 'reports' && rp === 'approvals' && 'active')} onClick={() => onGo({ module: 'reports', page: 'approvals' })} data-testid="tnav-approvals">{t('Approvals')}</button>
+      <button role={role} className={cx(item, app.route.module === 'reports' && rp === 'approvals' && 'active')} onClick={() => onGo({ module: 'reports', page: 'approvals' })} title={t('Documents waiting for your approval.')} data-testid="tnav-approvals">{t('Approvals')}</button>
       {edit && <Eye_ hidden={off('reports', 'approvals')} label="Approvals" onClick={() => edit.togglePage('reports', 'approvals')} testid="eye-reports-approvals" />}
     </div>}</>} groups={groups.map(g => {
       const o = isOpen(g.id)
@@ -489,7 +491,7 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
           </div>,
         items: mine.map(x => { const cur = hereTx?.id === x.id
             const b = <button key={x.id} role={role} className={cx(item, 'msub-item', cur && 'active')} aria-current={cur ? 'page' : undefined}
-              onClick={() => onGo({ module: x.module, page: x.page })} data-testid={`tnav-item-${x.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(x.label)}</span><small className="tn-blurb" aria-hidden>{t(x.blurb)}</small></> : t(x.label)}</button>
+              onClick={() => onGo({ module: x.module, page: x.page })} title={variant === 'sb' ? t(x.blurb) : undefined} data-testid={`tnav-item-${x.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(x.label)}</span><small className="tn-blurb" aria-hidden>{t(x.blurb)}</small></> : t(x.label)}</button>
             return edit ? <div key={x.id} className={cx(row, off(x.module, x.page) && 'menu-off')}>{b}<Eye_ hidden={off(x.module, x.page)} label={x.label} onClick={() => edit.togglePage(x.module, x.page)} testid={`eye-tx-${x.id}`} /></div> : b }) }
     })} idle={!edit && <>
       {/* no area open: the user's Quick Create choices, which used to sit in the top bar's corner; masters (Item, Customer,
@@ -699,7 +701,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     const words = s.split(/\s+/).filter(Boolean)
     const hit = (...t: string[]) => { const x = t.join(' ').toLowerCase(); return x.includes(s) || (words.length > 1 && words.every(w => x.includes(w))) }
     for (const i of idx.data.items) if (hit(i.sku, i.name) || i.barcode.includes(s)) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${i.category}`, open: go({ kind: 'item', sku: i.sku }) })
-    for (const c of idx.data.customers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, sub: `${c.code} · ${c.city} · ${c.stage}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
+    for (const c of idx.data.customers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, sub: `${c.code} · ${c.city} · ${customerStage(c)}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
     for (const c of idx.data.suppliers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Suppliers', label: c.name, sub: `${c.code} · ${c.city}`, open: go({ kind: 'party', type: 'suppliers', id: c.id }) })
     for (const p of [...idx.data.pos].reverse()) if (p.no.toLowerCase().includes(s) || (idx.suppliers.get(p.supplierId)?.name.toLowerCase().includes(s) && s.length > 3)) out.push({ group: 'Purchase orders', label: p.no, sub: `${idx.suppliers.get(p.supplierId)?.name} · ${p.status}`, open: go({ kind: 'po', id: p.id }) })
     for (const t of [...idx.data.transfers].reverse()) if (t.no.toLowerCase().includes(s) || t.dispatch?.no.toLowerCase() === s || t.receipts.some(r => r.no.toLowerCase() === s)) out.push({ group: 'Transfers', label: t.no, sub: `${idx.whs.get(t.fromWh)?.name} → ${idx.whs.get(t.toWh)?.name} · ${t.status}`, open: go({ kind: 'transfer', id: t.id }) })
@@ -955,7 +957,7 @@ export function TopNav() {
   // the page the user went to (also covers screens reached from inside the menu by a route other than go())
   const routeKey = `${route.module}/${route.page ?? ''}`
   const [seenRoute, setSeenRoute] = useState(routeKey)
-  if (seenRoute !== routeKey) { setSeenRoute(routeKey); if (open) setOpen(null) }
+  if (seenRoute !== routeKey) { setSeenRoute(routeKey); if (open && closesMenu({ kind: 'route', changed: true })) setOpen(null) }
   // another control (the header Settings button) can open a menu here, so both open the same menu
   useEffect(() => {
     const h = (e: Event) => {
@@ -971,12 +973,28 @@ export function TopNav() {
   })
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('[data-opens-menu]')) setOpen(null) }
+    // round 8: a press anywhere outside closes it, caught before the page can stop it, on touch screens as with a mouse
+    const h = (e: PointerEvent | MouseEvent) => { if (ref.current && closesMenu({ kind: 'pointer', inside: ref.current.contains(e.target as Node), opener: !!(e.target as Element | null)?.closest?.('[data-opens-menu]') })) setOpen(null) }
     // Escape closes the menu and puts the keyboard back on its button
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(o => { if (o) (ref.current?.querySelector(`[data-testid="topnav-${o}"]`) as HTMLElement | null)?.focus(); return null }) }
-    document.addEventListener('mousedown', h); window.addEventListener('keydown', k)
-    return () => { document.removeEventListener('mousedown', h); window.removeEventListener('keydown', k) }
+    const k = (e: KeyboardEvent) => { if (closesMenu({ kind: 'key', key: e.key })) setOpen(o => { if (o) (ref.current?.querySelector(`[data-testid="topnav-${o}"]`) as HTMLElement | null)?.focus(); return null }) }
+    // the keyboard leaving the menu bar (Tab past the last item) closes it too
+    const f = (e: FocusEvent) => { const to = e.relatedTarget as Node | null; if (to && ref.current && closesMenu({ kind: 'focus', inside: ref.current.contains(to) })) setOpen(null) }
+    const nav = ref.current
+    document.addEventListener('pointerdown', h, true); window.addEventListener('keydown', k); nav?.addEventListener('focusout', f)
+    return () => { document.removeEventListener('pointerdown', h, true); window.removeEventListener('keydown', k); nav?.removeEventListener('focusout', f) }
   }, [])
+  /** Left and Right: the menu beside this one, opened when a menu is open (round 8). */
+  const sideStep = (e: React.KeyboardEvent, from: string) => {
+    const btns = [...(ref.current?.querySelectorAll<HTMLButtonElement>('.tn-items > .tn-group > .tn-btn') ?? [])]
+    const i = btns.findIndex(b => b.dataset.testid === `topnav-${from}`)
+    const n = menuBarStep(e.key, i, btns.length, document.documentElement.dir === 'rtl')
+    if (n === null || i < 0) return false
+    e.preventDefault()
+    const next = btns[n]!, id = next.dataset.testid?.replace(/^topnav-/, '')
+    next.focus()
+    if (open && id) { setOpen(id); setTimeout(() => (ref.current?.querySelector('.tn-menu button') as HTMLElement | null)?.focus(), 0) }
+    return true
+  }
   const notFound = useNotFoundShown()
   const go = (r: Parameters<typeof navigate>[0]) => { setOpen(null); navigate(r) }
   return (
@@ -995,19 +1013,19 @@ export function TopNav() {
           return (
             <div key={sec.id} className="tn-group">
               <button className={cx('tn-btn', active && 'active', isOpen && 'open')} aria-expanded={isOpen} aria-haspopup="menu" onClick={() => setOpen(isOpen ? null : sec.id)} data-testid={`topnav-${sec.id}`}
-                onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(sec.id); setTimeout(() => (ref.current?.querySelector('.tn-menu button') as HTMLElement | null)?.focus(), 0) } }}>
+                onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(sec.id); setTimeout(() => (ref.current?.querySelector('.tn-menu button') as HTMLElement | null)?.focus(), 0) } else sideStep(e, sec.id) }}>
                 {single ? MODULE_ICON[single.id] : null}{label}<ChevronDown size={14} aria-hidden />
               </button>
               {isOpen && (
                 <div className={cx('tn-menu', 'mega')} role="menu"
                   onKeyDown={e => {
-                    // keyboard: arrows move through the menu's buttons in reading order, Home and End jump to the ends
-                    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+                    // keyboard: arrows move through the menu's buttons in reading order, Home and End jump to the ends;
+                    // Left and Right go to the menu beside it (round 8), except in a text box, where they move the cursor
+                    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.target as Element).closest('input, select, textarea')) { sideStep(e, sec.id); return }
                     const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].filter(b => b.offsetParent !== null)
-                    if (!items.length) return
+                    const n = menuItemStep(e.key, items.indexOf(document.activeElement as HTMLButtonElement), items.length)
+                    if (n === null) return
                     e.preventDefault()
-                    const i = items.indexOf(document.activeElement as HTMLButtonElement)
-                    const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1)
                     items[n]!.focus()
                   }}>
                   {!(mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions' || mods[0] === 'reports' || (!me.editing && mods[0] === 'settings')))

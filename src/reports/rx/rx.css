@@ -45,9 +45,10 @@ html.dark .rx .tf, html.dark .rx .sr-filters .field-label { color: #B9C6DA; }
 /* chips under the filters */
 .rx .chips .chip:not(.chip-teal) { background: var(--rx-chip); color: var(--rx-chip-text); }
 
-/* chart panels: lavender with a violet edge; analysis panels: teal; tables: blue */
-.rx .chart-card, .rx .card:has(.recharts-wrapper):not(.table-card) { background: var(--rx-chart); border-color: var(--rx-chart-line); box-shadow: inset 0 3px 0 var(--rx-a-cost), var(--rx-shadow); }
-.rx .chart-card .card-head h3::before, .rx .card:has(.recharts-wrapper) .card-head h3::before { background: var(--rx-a-cost); }
+/* chart panels: a calm card (round 8 design review: the standard card surface and line, no coloured top edge, no tint; the
+   charts inside keep their own series colours); analysis panels: teal; tables: blue */
+.rx .chart-card, .rx .card:has(.recharts-wrapper):not(.table-card) { background: var(--card); border-color: var(--line); box-shadow: var(--shadow); }
+.rx .chart-card .card-head h3::before, .rx .card:has(.recharts-wrapper) .card-head h3::before { background: var(--select); }
 .rx .extra-card, .rx .note-card, .rx .rx-ana { background: var(--rx-ana); border-color: var(--rx-ana-line); box-shadow: inset 0 3px 0 var(--rx-a-gp), var(--rx-shadow); }
 .rx .extra-card .card-head h3::before, .rx .note-card h3::before { background: var(--rx-a-gp); }
 .rx .table-card, .rx .card:has(> .table-wrap), .rx .card:has(> .dt-scroll) { background: var(--rx-table); border-color: var(--rx-table-line); box-shadow: inset 0 3px 0 var(--rx-a-net), var(--rx-shadow); }
@@ -94,7 +95,7 @@ html.dark .kpi.kpi-rich:focus-visible { outline-color: #fff; }
 /* the MIS screens sit straight on the workspace */
 .rx .mis { --mis-bg: transparent; }
 .rx .mis-filters { --mis-panel: var(--rx-filter); }
-.rx .mis-chart { background: var(--rx-chart); border-color: var(--rx-chart-line); box-shadow: inset 0 3px 0 var(--rx-a-cost), var(--rx-shadow); }
+.rx .mis-chart { background: var(--card); border-color: var(--line); box-shadow: var(--shadow); }
 .rx .mis-obs, .rx .mis-defs { background: var(--rx-ana); border-color: var(--rx-ana-line); }
 .rx .mis-table, .rx .mis-panel:has(.dt) { background: var(--rx-table); border-color: var(--rx-table-line); }
 
@@ -153,7 +154,7 @@ html.dark .rx-kpi.rx-tone-navy { --tone-c: #8FA3C4; }
 .rx-panel { margin: 0; border-radius: 12px; padding: 10px 12px 8px; border: 1px solid; color: var(--muted); min-width: 0; }
 .rx-panel figcaption { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: .9em; color: var(--text); margin-bottom: 4px; flex-wrap: wrap; }
 .rx-panel figcaption svg { color: var(--cap, currentColor); }
-.rx-panel-chart { background: var(--rx-chart, #F0ECFA); border-color: var(--rx-chart-line, #DCD2F4); box-shadow: inset 0 3px 0 var(--rx-a-cost, #7054D6); --cap: var(--rx-a-cost, #7054D6); }
+.rx-panel-chart { background: var(--card); border-color: var(--line); box-shadow: var(--shadow); --cap: var(--select); }
 .rx-panel-ana { background: var(--rx-ana, #E3F2F0); border-color: var(--rx-ana-line, #C3E2DD); box-shadow: inset 0 3px 0 var(--rx-a-gp, #087F83); --cap: var(--rx-a-gp, #087F83); }
 .rx-panel-table { background: var(--rx-table, #E8EFF9); border-color: var(--rx-table-line, #CCDAEE); box-shadow: inset 0 3px 0 var(--rx-a-net, #3275CC); --cap: var(--rx-a-net, #3275CC); }
 .rx-more { font-weight: 500; color: var(--muted); font-size: .92em; }

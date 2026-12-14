@@ -13,6 +13,7 @@ import { buildBooks, currentTenantId, ls, pack, ss, syncTenantFromData, tenantBy
 import { addDays, today, uid } from './util'
 import { keepForRoute, routeKey } from './drawerRoute'
 import { hasUnsaved, LEAVE_STOPPED } from './unsavedDrafts'
+import { withoutErrors } from './toastRules'
 import { MASTERS, MASTER_GROUPS } from './masters'
 import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGroupLabel } from './transactions'
@@ -288,6 +289,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       setRoute(r)
       setDrawers(ds => keepForRoute(ds, d => drawerOn.current.get(d), k))
+      setToasts(withoutErrors)
     }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
@@ -354,7 +356,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const r = homeRoute(r0)
     const h = `#/${r.module}${r.page ? '/' + r.page : ''}`
     if (location.hash !== h) location.hash = h
-    setRoute(r); setDrawers([])
+    // round 8: another screen starts without the last screen's error
+    setRoute(r); setDrawers([]); setToasts(withoutErrors)
   }, [])
   const setPrefs = useCallback((fn: (p: Prefs) => Prefs) => setPrefsState(p => fn(p)), [])
   const setViews = useCallback((fn: (v: SavedView[]) => SavedView[]) => setViewsState(v => fn(v)), [])
@@ -376,8 +379,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     drawerOn.current.set(d, routeKey(parseHash(landingRef.current)))
     setDrawers(s => (replace ? [...s.slice(0, -1), d] : [...s, d]))
   }, [])
-  const closeDrawer = useCallback(() => setDrawers(s => s.slice(0, -1)), [])
-  const closeAllDrawers = useCallback(() => setDrawers([]), [])
+  // round 8: closing or cancelling a form takes its error message away with it
+  const closeDrawer = useCallback(() => { setDrawers(s => s.slice(0, -1)); setToasts(withoutErrors) }, [])
+  const closeAllDrawers = useCallback(() => { setDrawers([]); setToasts(withoutErrors) }, [])
   useMemo(() => setLang(prefs.lang ?? 'en'), [prefs.lang])
   useMemo(() => applyCountry(data.company), [data.company])
   useMemo(() => applyTheme((prefs.look ?? 'daylight') !== 'company' ? resolveTheme(prefs.look ?? 'daylight') : resolveTheme(data.company.theme, data.company.brandColor), !!prefs.dark), [data.company.theme, data.company.brandColor, prefs.dark, prefs.look])

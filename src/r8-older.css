@@ -1,0 +1,77 @@
+/* Round 8, older screens (usability review 7 of 10 → 9). Loaded after design.css. */
+
+/* 1. Page not found: Home and Back, the screens the address likely meant, a box to find a screen by name, and the search */
+.not-found-pages { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: min(460px, 100%); text-align: start; }
+.not-found-find { display: flex; flex-direction: column; gap: 4px; }
+.not-found-find input { width: 100%; min-height: 40px; }
+.not-found-pages-head { margin-top: 2px; }
+.not-found-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.not-found-match { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--text); text-align: start; cursor: pointer; }
+.not-found-match:hover, .not-found-match:focus-visible { border-color: var(--teal); background: var(--teal-soft); }
+.not-found-match-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.not-found-match .muted { flex: none; }
+@media (max-width: 600px) {
+  .not-found .empty { padding-inline: 8px; }
+  .not-found-acts { width: 100%; }
+  .not-found-acts .btn { flex: 1 1 140px; justify-content: center; }
+  .not-found-search { width: 100%; }
+}
+
+/* 3. One picture in an empty list: the list's own empty state (first use, or an empty tab) replaces the table's small
+   picture. Before, this relied on :has() alone, so browsers without it showed both pictures. */
+.dt .empty-cell.has-art::before { content: none; }
+/* the row's open (eye) button kept in view, the same rules as the :has() ones in styles.css, by class */
+.dt td.acts-cell.has-key { width: 40px; padding: 0 6px !important; text-align: end; }
+.dt td.acts-cell.has-key.has-more { width: 72px; }
+
+/* 4 and 9. Phones (390 px): on a list card the More link and the open (eye) button share the last line; the eye never
+   wraps onto a line of its own. More takes the line less the room the buttons need, with a margin for the gap. */
+@media (max-width: 600px) {
+  .dt-rowcards .dt tbody td.card-more-cell { flex: 1 1 calc(100% - 96px); min-width: 0; }
+  .dt-rowcards .dt tbody tr.row-acts-more td.card-more-cell { flex-basis: calc(100% - 132px); }
+  .dt-rowcards .dt tbody td.acts-cell, .dt-rowcards .dt tbody td.acts-cell.has-key { flex: 0 0 auto; width: auto; flex-wrap: nowrap; white-space: nowrap; margin-inline-start: auto; }
+  .dt-cardable .dt tbody td.acts-cell.has-key { width: auto; padding: 4px 0 0 !important; justify-content: flex-end; background: transparent !important; box-shadow: none !important; }
+}
+
+/* 5. Company Profile: the section index, the bank example and the demo VAT line read as hints */
+.section-index { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.section-index:empty { display: none; }
+.section-index-label { margin-inline-end: 2px; }
+.section-index-link { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 3px 11px; font: inherit; font-size: .86em; cursor: pointer; }
+.section-index-link:hover, .section-index-link:focus-visible { border-color: var(--teal); color: var(--teal); }
+.settings .card-head h3:focus { outline: none; }
+.settings .card-head h3:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.ph-hint.ph-hint::placeholder { opacity: .55; }
+.bank-example-note { margin: -4px 0 0; grid-column: 1 / -1; }
+.hint-note { display: flex; gap: 6px; align-items: flex-start; font-style: italic; }
+.hint-note-mark { flex: 0 0 auto; margin-top: 2px; }
+@media (max-width: 600px) { .section-index { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .section-index-link { white-space: nowrap; } }
+
+/* 6. Users & Roles: folding groups in the permission grid, the role's summary, and roles no one has */
+.perm-matrix tr.perm-group th { background: var(--card); padding: 0; text-align: start; }
+.perm-group-btn { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 10px; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-align: start; }
+.perm-group-btn .muted { font-weight: 400; margin-inline-start: auto; }
+.perm-fold { transition: transform .15s; }
+.perm-fold.folded { transform: rotate(-90deg); }
+[dir="rtl"] .perm-fold.folded { transform: rotate(90deg); }
+.role-summary { margin: 4px 0 8px; }
+.role-unused { margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); font-weight: 400; }
+
+/* 9. Phones (390 px): the Quotations list and the sales order panel stay inside the screen */
+@media (max-width: 600px) {
+  /* a list's status tabs (seven on Quotations) wrap onto more lines inside the screen, each tab on one line */
+  .toolbar .seg[role="tablist"] { max-width: 100%; flex-wrap: wrap; }
+  .toolbar .seg[role="tablist"] > button { white-space: nowrap; }
+  .page-header .page-sub { overflow-wrap: anywhere; }
+  /* sales order panel: long values in the side rows and the totals wrap instead of pushing the panel wider */
+  .drawer .aside-row { min-width: 0; }
+  .drawer .aside-row b { min-width: 0; overflow-wrap: anywhere; }
+  .drawer .totals { justify-content: flex-start; gap: 4px 14px; }
+  .drawer .totals > * { white-space: nowrap; }
+  .drawer table.dt-stack td.line-item { overflow-wrap: anywhere; }
+  /* the credit-hold reason box had a fixed 320 px width; on a phone it takes the line and the button goes under it */
+  .drawer [data-testid="so-release-box"] { flex-wrap: wrap; }
+  .drawer [data-testid="so-release-box"] input { min-width: 0 !important; flex: 1 1 100%; }
+  .drawer .inline-form .btn { white-space: normal; }
+}

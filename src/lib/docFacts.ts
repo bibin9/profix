@@ -92,8 +92,9 @@ export function shortStockLines<L extends { sku: string; qty: number }>(lines: L
  * Round 3: the lines of a new sales invoice with a unit price of 0, numbered as the form shows them (1 is the first line). A
  * price of 0 may be meant (a free sample), so posting only asks once; it is never blocked. Blank lines are left out.
  */
-export function zeroPriceLines<L extends { sku: string; qty: number; amount?: number }>(lines: L[]): { no: number; sku: string }[] {
-  return lines.map((l, i) => ({ l, no: i + 1 })).filter(({ l }) => !!l.sku && l.qty > 0 && !((l.amount ?? 0) > 0)).map(({ l, no }) => ({ no, sku: l.sku }))
+export function zeroPriceLines<L extends { sku: string; qty: number; amount?: number; disc?: number }>(lines: L[]): { no: number; sku: string }[] {
+  // round 8: a line whose discount takes its price to 0 (100% off) is a line at 0 too
+  return lines.map((l, i) => ({ l, no: i + 1 })).filter(({ l }) => !!l.sku && l.qty > 0 && !((l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) > 0)).map(({ l, no }) => ({ no, sku: l.sku }))
 }
 /** The warning beside Post for those lines, as its English template and values ("Line 2 (LED-24) has a price of 0. Post anyway?"). */
 export function zeroPriceWarning(z: { no: number; sku: string }[]): { key: string; vars: { lines: string } } | null {
@@ -122,7 +123,9 @@ export function footRoom(phone: boolean, max: number, first: number, rest: numbe
 
 /** The hint beside Attach files while nothing is chosen. A purchase order or supplier bill (round 2, 11 Dec) names the supplier's
  *  quotation or invoice, not the customer's LPO, which is a sales document. */
-export function pendingHint(side: 'sell' | 'buy'): string {
+export function pendingHint(side: 'sell' | 'buy' | 'bill'): string {
+  // round 8: a supplier bill names the supplier's own invoice, whose number goes in Supplier invoice no.
+  if (side === 'bill') return "Optional: a scan of the supplier's invoice with the number above, or a signed delivery note. Uploaded when you save."
   return side === 'buy' ? "Optional: the supplier's quotation or invoice, or a signed note. Uploaded when you save."
     : "Optional: the customer's LPO, a supplier's invoice or a signed note. Uploaded when you save."
 }

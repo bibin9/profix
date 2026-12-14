@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { displayCase } from '../lib/itemChecks'
+import { t as tAria } from '../lib/i18n'
 import { compound } from '../lib/units'
 import type { ReactNode } from 'react'
 import type { Filters, Item } from '../lib/types'
@@ -120,7 +121,7 @@ function LedgerSummaryTable({ rows, open }: { rows: LedgerSummary[]; open: Build
   const show = rows.slice(0, 6)
   return (
     <div className="ledger-summary">
-      <table className="dt compact-table" aria-label="Opening and closing quantities">
+      <table className="dt compact-table" aria-label={tAria('Opening and closing quantities')}>
         <thead><tr><th>SKU</th><th>Warehouse</th><th className="num">Opening</th><th className="num">Receipts</th><th className="num">Issues</th><th className="num">Transfer in</th><th className="num">Transfer out</th><th className="num">Closing</th></tr></thead>
         <tbody>{show.map(s => (
           <tr key={s.sku + s.wh}>

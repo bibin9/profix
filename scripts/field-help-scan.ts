@@ -91,8 +91,8 @@ export function scanFields(root = 'src'): FoundField[] {
       for (const m of src.matchAll(/<dt>([A-Z][^<{]*)<\/dt>/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'label', raw: m[1], labels: [m[1]], dynamic: false })
       for (const m of src.matchAll(/className="paper-lbl">([A-Z][^<{]*)</g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'label', raw: m[1], labels: [m[1]], dynamic: false })
     }
-    // the line grids of documents: column headings written as <th>{tr('Quantity')}</th>
-    for (const m of src.matchAll(/<th[^>]*>\{t[rx]?\('([^']+)'\)\}/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'grid', raw: m[1], labels: [m[1]], dynamic: false })
+    // the line grids of documents: column headings written as <th>{tr('Quantity')}</th> (or tGoods, round 8: a goods "Receipt")
+    for (const m of src.matchAll(/<th[^>]*>\{(?:t[rx]?|tGoods)\('([^']+)'\)\}/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'grid', raw: m[1], labels: [m[1]], dynamic: false })
   }
   // the fields a server rule can ask for on approval (lib/process FIELD_LABEL) and the tax number of each country pack
   for (const [file, re] of [['src/lib/process.ts', /\{ label: '([^']+)', type:/g], ['src/lib/country.ts', /idLabel: '([^']+)'/g]] as const) {

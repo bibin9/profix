@@ -78,7 +78,8 @@ import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
-import { ALL_TAB, QUOTE_START_TAB, offerShowAll, useStartTab } from '../lib/startTab'
+import { ALL_TAB, QUOTE_ACTION_TABS, QUOTE_START_TAB, QUOTE_TAB_KEY, actionTab, offerShowAll, useStartTab } from '../lib/startTab'
+import { stagesOf } from '../lib/partyStage'
 
 function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows, bulk }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
@@ -269,8 +270,9 @@ function Transfers() {
     bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)), del: 'transfer', delModule: 'inventory' }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
-    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'items', label: 'Lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
-      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+    // round 8 item 9: warehouse and item names take two lines, so the Status column fits at 1440px with no sideways scroll
+    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From', wrap: true, cls: 'col-fit' }, { key: 'to', label: 'To', wrap: true, cls: 'col-fit' }, { key: 'items', label: 'Lines', wrap: true, cls: 'col-fit col-lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
+      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', cls: 'col-status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 
 /* ---------------- Procurement ---------------- */
@@ -413,8 +415,10 @@ const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Sent', 'Accep
 function Quotations() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
-  // opens on All (UX review 11 Dec: it opened on Accepted when nothing was Sent); a tab the user picks is kept
-  const [tab, setTab] = useStartTab(QUOTE_START_TAB, QT_TABS, tb => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length)
+  // opens on the tab that needs action first (a draft, one awaiting approval, one sent), else on All (UX review 11 Dec: it
+  // opened on Accepted when nothing was Sent; round 8); the tab the user last picked is kept for this browser tab
+  const qCount = (tb: string) => idx.data.quotations.filter(q => scope.has(q.wh) && (tb === 'All' || quoteStatus(q) === tb)).length
+  const [tab, setTab] = useStartTab(actionTab(QUOTE_ACTION_TABS, qCount, QUOTE_START_TAB), QT_TABS, qCount, QUOTE_TAB_KEY)
   const all = [...idx.data.quotations].reverse().filter(q => scope.has(q.wh))
   // round 3: every tab shows the same columns, judged on all the quotations, not only the tab's (Owner and Enquiry showed on
   // an empty Draft tab and not on All)
@@ -431,8 +435,10 @@ function Quotations() {
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}
     // one New button per list (review 11 Dec, batch 6): an enquiry starts on Enquiries; New quotation can still start from one
     actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-new">New quotation</Btn>}
-    cols={[{ key: 'no', label: 'Quotation' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Valid until', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'owner', label: 'Owner' },
-      { key: 'value', label: 'Net value', type: 'aed', total: true }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
+    // round 8 (phones, 390 px): the card shows the quotation, its status, the customer and the value; the rest under More, as
+    // on the other sales lists (it was a long column of every field, which ran past the screen)
+    cols={[{ key: 'no', label: 'Quotation', card: 'title' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Valid until', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'owner', label: 'Owner' },
+      { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 /** A small progress bar with its percentage, for "how far along" columns. */
 function ShareBar({ v, testid, label }: { v: number | null; testid?: string; label?: string }) {
@@ -505,7 +511,9 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
   // round 4 (S4): a supplier's balance is what is still owed on its bills, grouped once like the invoices above
   const billsOf = new Map<string, typeof idx.data.bills>()
   if (type === 'suppliers') for (const b of idx.data.bills) { const a = billsOf.get(b.supplierId); if (a) a.push(b); else billsOf.set(b.supplierId, [b]) }
-  const rows: Row[] = idx.data[type].map(p => ({ _id: p.id, ...p, ...cfRow(idx.data, type === 'customers' ? 'customer' : 'supplier', p.id), balance: type === 'customers' ? (invsOf.get(p.id) ?? []).reduce((s, i) => s + invoiceBalance(i), 0) : (billsOf.get(p.id) ?? []).reduce((s, b) => s + billBalance(b), 0) }))
+  // round 8: the stage shown is worked out by the one shared rule (same as the pickers and the 360 profile)
+  const stageOf = type === 'customers' ? stagesOf(idx.data) : null
+  const rows: Row[] = idx.data[type].map(p => ({ _id: p.id, ...p, ...(stageOf ? { stage: stageOf.get(p.id) } : {}), ...cfRow(idx.data, type === 'customers' ? 'customer' : 'supplier', p.id), balance: type === 'customers' ? (invsOf.get(p.id) ?? []).reduce((s, i) => s + invoiceBalance(i), 0) : (billsOf.get(p.id) ?? []).reduce((s, b) => s + billBalance(b), 0) }))
   const stages = ['Lead', 'Qualified', 'Customer', 'Inactive']
   // the stage counters filter the list (UX review second pass, problem 26); a second click shows everyone again
   const [stage, setStage] = useState<string | null>(null)
@@ -513,7 +521,7 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
   return (
     <>
       {type === 'customers' && <div className="pipeline" role="group" aria-label="Filter by stage">{stages.map(s => <button type="button" key={s} className={cx('pipe', stage === s && 'on')} aria-pressed={stage === s} onClick={() => setStage(x => x === s ? null : s)} data-testid={`stage-filter-${s}`}
-        title={stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`}><span>{tStatus(s)}</span><b>{idx.data.customers.filter(c => c.stage === s).length}</b></button>)}</div>}
+        title={stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`}><span>{tStatus(s)}</span><b>{idx.data.customers.filter(c => stageOf?.get(c.id) === s).length}</b></button>)}</div>}
       <ListPage scope={false} title={type === 'customers' ? 'Customers' : 'Suppliers'} sub={type === 'customers' ? 'Customer master with contacts and a simple lead stage.' : 'Supplier master with contacts and terms.'} rows={shownRows}
         notice={type === 'customers' && stage ? <p className="small muted" data-testid="stage-filter-note">Showing {stage.toLowerCase()} customers only. <button type="button" className="link" onClick={() => setStage(null)}>Show all</button></p> : undefined}
         onRow={r => openDrawer({ kind: 'party', type, id: r._id })}

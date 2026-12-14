@@ -3,6 +3,7 @@ import { useApp } from '../lib/store'
 import { listValueOnServer } from '../lib/server'
 import type { Data, ListValue } from '../lib/types'
 import { Btn, Field, Modal } from './ui'
+import { listCreated, newOptionText } from '../lib/masterSave'
 
 const NEW = '__new__'
 export const listDef = (d: Data, list: string) => d.lists?.defs.find(x => x.list === list)
@@ -36,7 +37,7 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
   const parentDef = def?.parent ? listDef(d, def.parent) : undefined
   const save = () => {
     if (!adding) return
-    void serverAct(() => listValueOnServer(list, { name: adding.name, code: def?.enterCode ? adding.code : undefined, parent: def?.parent ? parent : undefined }), (r: ListValue) => `${r.name} added to ${label}.`)
+    void serverAct(() => listValueOnServer(list, { name: adding.name, code: def?.enterCode ? adding.code : undefined, parent: def?.parent ? parent : undefined }), (r: ListValue) => listCreated(label, r.name))
       .then(r => { if (r) { setAdding(null); onChange(r.code) } })
   }
   return (
@@ -48,7 +49,7 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
         {/* "+ New …" at the top, under the blank line (or the first value, where there is no blank), so a long list never buries it (8 Dec) */}
         {(() => {
           const rows = opts.map(v => <option key={v.code} value={v.code}>{v.name}{v.code !== v.name ? ` (${v.code})` : ''}{v.active ? '' : ' (inactive)'}</option>)
-          if (def?.canCreate) rows.splice(blank === false ? Math.min(1, rows.length) : 0, 0, <option key={NEW} value={NEW}>+ New {one}…</option>)
+          if (def?.canCreate) rows.splice(blank === false ? Math.min(1, rows.length) : 0, 0, <option key={NEW} value={NEW}>{newOptionText(one)}</option>)
           return rows
         })()}
       </select>

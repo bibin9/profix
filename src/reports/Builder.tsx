@@ -1,4 +1,4 @@
-import { isRtl } from '../lib/i18n'
+import { isRtl, t as tAria } from '../lib/i18n'
 import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
@@ -99,7 +99,7 @@ export function ReportBuilder() {
   const chip = (zone: Zone, key: string, i: number, extra: React.ReactNode, remove: () => void) => (
     <span key={key} className={cx('rb-chip', drag?.key === key && drag.from === zone && 'dragging')} {...chipDrag(key, zone, i)} onDrop={drop(zone, i)} onDragOver={e => e.preventDefault()} data-testid={`rb-${zone}-chip-${key}`}>
       <GripVertical size={12} aria-hidden className="rb-grip" />{zone === 'rows' && i > 0 && <span className="rb-then small muted">then</span>}{typeIcon(fmap.get(key)?.type)}<span>{fmap.get(key)?.label}</span>{extra}
-      <button className="rb-chip-x" aria-label={`Remove ${fmap.get(key)?.label}`} onClick={remove} data-testid={`rb-${zone}-remove-${key}`}><X size={12} /></button>
+      <button className="rb-chip-x" aria-label={`${tAria('Remove')} ${fmap.get(key)?.label}`} onClick={remove} data-testid={`rb-${zone}-remove-${key}`}><X size={12} /></button>
     </span>)
   const addSelect = (zone: Zone, list: typeof src.fields, testid: string, label: string) => (
     <select className="rb-add" value="" onChange={e => { if (e.target.value) place(zone, e.target.value) }} aria-label={label} data-testid={testid}>
@@ -146,7 +146,7 @@ export function ReportBuilder() {
       </div>
 
       <div className="rb">
-        <aside className="rb-side card" aria-label="Report settings">
+        <aside className="rb-side card" aria-label={tAria('Report settings')}>
           <label className="field"><FieldLabel text="Report on" />
             <select value={spec.source} onChange={e => setSource(e.target.value)} data-testid="rb-source">
               {sources.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
@@ -161,7 +161,7 @@ export function ReportBuilder() {
           </div>}
           <div className="rb-block">
             <div className="rb-head"><b>Fields</b><span className="small muted">Drag, or tick for a column</span></div>
-            <label className="list-search rb-fsearch"><Search size={14} aria-hidden /><input value={fq} onChange={e => setFq(e.target.value)} placeholder="Find a field…" aria-label="Find a field" data-testid="rb-field-search" /></label>
+            <label className="list-search rb-fsearch"><Search size={14} aria-hidden /><input value={fq} onChange={e => setFq(e.target.value)} placeholder="Find a field…" aria-label={tAria('Find a field')} data-testid="rb-field-search" /></label>
             <ul className="rb-fields" data-testid="rb-fields">
               {fields.map(f => (
                 <li key={f.key} className={cx('rb-field', spec.columns.includes(f.key) && 'on')} {...chipDrag(f.key)} title="Drag into Columns, Rows, Values, Filters or Sort">
@@ -182,19 +182,19 @@ export function ReportBuilder() {
             </div>
             <div className={cx('rb-zone', over === 'rows' && 'over')} {...zoneProps('rows')} data-testid="rb-levels">
               <div className="rb-zone-head"><Rows3 size={14} aria-hidden /><b>Rows</b><span className="small muted">group by, with subtotals</span>
-                {levels.length > 0 && <span className="rb-seg" role="radiogroup" aria-label="Layout">
+                {levels.length > 0 && <span className="rb-seg" role="radiogroup" aria-label={tAria('Layout')}>
                   <label className="check"><input type="radio" name="rb-layout" checked={!spec.detail} onChange={() => setSpec(s => ({ ...s, detail: false }))} data-testid="rb-summary" /> Summary</label>
                   <label className="check"><input type="radio" name="rb-layout" checked={!!spec.detail} onChange={() => setSpec(s => ({ ...s, detail: true }))} data-testid="rb-detailed" /> Detailed</label></span>}</div>
               <div className="rb-chips">{levels.map((k, i) => chip('rows', k, i, null, () => setLevels(levels.filter(c => c !== k))))}
                 {!levels.length && <span className="rb-hint">Drop a field to group by it, such as Customer or Month</span>}
                 {addSelect('rows', groupable.filter(f => !levels.includes(f.key)), 'rb-group', 'Group by')}
-                {levels.length > 0 && <select className="rb-add" value={spec.chart} onChange={e => setSpec(s => ({ ...s, chart: e.target.value as BuilderSpec['chart'] }))} aria-label="Chart" data-testid="rb-chart">
+                {levels.length > 0 && <select className="rb-add" value={spec.chart} onChange={e => setSpec(s => ({ ...s, chart: e.target.value as BuilderSpec['chart'] }))} aria-label={tAria('Chart')} data-testid="rb-chart">
                   <option value="none">No chart</option><option value="bar">Bar chart</option><option value="line">Line chart</option><option value="pie">Pie chart</option></select>}</div>
             </div>
             <div className={cx('rb-zone', over === 'values' && 'over')} {...zoneProps('values')} data-testid="rb-footer">
               <div className="rb-zone-head"><Sigma size={14} aria-hidden /><b>Values</b><span className="small muted">totals in groups and the footer</span></div>
               <div className="rb-chips">{values.map((k, i) => chip('values', k, i,
-                <select className="rb-agg" value={spec.aggs?.[k] ?? 'sum'} onChange={e => setSpec(s => ({ ...s, aggs: { ...s.aggs, [k]: e.target.value as Agg } }))} onClick={e => e.stopPropagation()} aria-label={`How to total ${fmap.get(k)?.label}`} data-testid={`rb-agg-${k}`}>
+                <select className="rb-agg" value={spec.aggs?.[k] ?? 'sum'} onChange={e => setSpec(s => ({ ...s, aggs: { ...s.aggs, [k]: e.target.value as Agg } }))} onClick={e => e.stopPropagation()} aria-label={`${tAria('How to total')} ${fmap.get(k)?.label}`} data-testid={`rb-agg-${k}`}>
                   {AGGS.map(a => <option key={a.a} value={a.a}>{a.label}</option>)}</select>,
                 () => setValues(values.filter(c => c !== k))))}
                 {!values.length && <span className="rb-hint">Drop an amount or quantity to add it up</span>}
@@ -206,17 +206,17 @@ export function ReportBuilder() {
               {!spec.conds.length && <span className="rb-hint">Drop a field here to filter on it. Every record is included now.</span>}
               {spec.conds.map((c, i) => (
                 <div key={i} className="rb-cond">
-                  <select value={c.field} onChange={e => setCond(i, { field: e.target.value })} aria-label="Field" data-testid={`rb-cond-field-${i}`}>{src.fields.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select>
-                  <select value={c.op} onChange={e => setCond(i, { op: e.target.value as Op })} aria-label="Condition" data-testid={`rb-cond-op-${i}`}>{OPS.map(o => <option key={o.op} value={o.op}>{o.label}</option>)}</select>
+                  <select value={c.field} onChange={e => setCond(i, { field: e.target.value })} aria-label={tAria('Field')} data-testid={`rb-cond-field-${i}`}>{src.fields.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select>
+                  <select value={c.op} onChange={e => setCond(i, { op: e.target.value as Op })} aria-label={tAria('Condition')} data-testid={`rb-cond-op-${i}`}>{OPS.map(o => <option key={o.op} value={o.op}>{o.label}</option>)}</select>
                   <CondValue rows={out.rows} spec={spec} cond={c} type={fmap.get(c.field)?.type} onChange={v => setCond(i, { value: v })} testId={`rb-cond-value-${i}`} />
-                  <button className="icon-btn" aria-label="Remove filter" onClick={() => setSpec(s => ({ ...s, conds: s.conds.filter((_, k) => k !== i) }))}><X size={14} /></button>
+                  <button className="icon-btn" aria-label={tAria('Remove filter')} onClick={() => setSpec(s => ({ ...s, conds: s.conds.filter((_, k) => k !== i) }))}><X size={14} /></button>
                 </div>
               ))}
             </div>
             <div className={cx('rb-zone', over === 'sort' && 'over')} {...zoneProps('sort')} data-testid="rb-zone-sort">
               <div className="rb-zone-head"><ArrowUpDown size={14} aria-hidden /><b>Sort</b><span className="small muted">up to two fields</span></div>
               <div className="rb-chips">{sorts.map((x, i) => chip('sort', x.key, i,
-                <button className="rb-dir" onClick={() => setSorts(sorts.map(y => y.key === x.key ? { ...y, dir: y.dir === 'asc' ? 'desc' : 'asc' } : y))} aria-label={`Sort ${x.dir === 'asc' ? 'high first' : 'low first'}`} data-testid={`rb-dir-${x.key}`}>{x.dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}</button>,
+                <button className="rb-dir" onClick={() => setSorts(sorts.map(y => y.key === x.key ? { ...y, dir: y.dir === 'asc' ? 'desc' : 'asc' } : y))} aria-label={tAria(x.dir === 'asc' ? 'Sort high first' : 'Sort low first')} data-testid={`rb-dir-${x.key}`}>{x.dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}</button>,
                 () => setSorts(sorts.filter(y => y.key !== x.key))))}
                 {!sorts.length && <span className="rb-hint">As entered. Drop a field to sort by it.</span>}
                 {sorts.length < 2 && addSelect('sort', src.fields.filter(f => !sorts.some(x => x.key === f.key)), sorts.length ? 'rb-sort2' : 'rb-sort1', sorts.length ? 'Then by' : 'Sort by')}</div>
@@ -232,7 +232,7 @@ export function ReportBuilder() {
                   <select value={spec.pivot.fromYear ?? ''} onChange={e => setPivot({ fromYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-from"><option value="">Any</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
                 <label className="field"><FieldLabel text="To year" />
                   <select value={spec.pivot.toYear ?? ''} onChange={e => setPivot({ toYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-to"><option value="">Any</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-                <div className="rb-months" aria-label="Months">{MONTHS.map((m, i) => {
+                <div className="rb-months" aria-label={tAria('Months')}>{MONTHS.map((m, i) => {
                   const on = !spec.pivot!.months?.length || spec.pivot!.months.includes(i + 1)
                   return <label key={m} className="check"><input type="checkbox" checked={on} onChange={() => { const cur = spec.pivot!.months?.length ? spec.pivot!.months : MONTHS.map((_, j) => j + 1); const n = on ? cur.filter(x => x !== i + 1) : [...cur, i + 1].sort((a, b) => a - b); setPivot({ months: n.length === 12 ? [] : n }) }} data-testid={`rb-month-${i + 1}`} /> {m}</label>
                 })}</div>
@@ -241,9 +241,9 @@ export function ReportBuilder() {
             </details>}
           </div>
 
-          <div className="chips" aria-label="Applied filters">
+          <div className="chips" aria-label={tAria('Applied filters')}>
             <span className="chip">{src.label}</span>
-            {(spec.from || spec.to) && <span className="chip">{spec.from ?? '…'} – {spec.to ?? '…'}<button aria-label="Clear dates" onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
+            {(spec.from || spec.to) && <span className="chip">{spec.from ?? '…'} – {spec.to ?? '…'}<button aria-label={tAria('Clear dates')} onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
             {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || '(blank)'}</span>)}
             {gField && <span className="chip">Grouped by {out.levels.map(l => l.label).join(' › ')}{spec.detail ? ', detailed' : ''}</span>}
             {out.pivot && <span className="chip">Month wise{out.pivot.by ? ` by ${out.pivot.by.label}` : ''}, {out.pivot.measure.label}</span>}
@@ -287,11 +287,11 @@ export function ReportBuilder() {
 
 function CondValue({ rows, spec, cond, type, onChange, testId }: { rows: Record<string, unknown>[]; spec: BuilderSpec; cond: Cond; type?: string; onChange: (v: string) => void; testId: string }) {
   void spec
-  if (type === 'date') return <input type="date" value={cond.value} onChange={e => onChange(e.target.value)} aria-label="Value" data-testid={testId} />
-  if (type && type !== 'text') return <input type="number" value={cond.value} onChange={e => onChange(e.target.value)} aria-label="Value" data-testid={testId} />
+  if (type === 'date') return <input type="date" value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} data-testid={testId} />
+  if (type && type !== 'text') return <input type="number" value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} data-testid={testId} />
   const opts = [...new Set(rows.map(r => String(r[cond.field] ?? '')).filter(Boolean))].sort().slice(0, 200)
   const id = `dl-${testId}`
-  return <><input list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label="Value" placeholder="Value" data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
+  return <><input list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} placeholder="Value" data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
 }
 
 function SaveModal({ initial, existing, visibility, onClose, onSave }: { initial: string; existing: boolean; visibility: 'global' | 'private'; onClose: () => void; onSave: (n: string, asNew: boolean, v: 'global' | 'private') => void }) {
@@ -335,7 +335,7 @@ export function ReportLibrary() {
   return (
     <div className="report library">
       <PageHeader title="All reports" subtitle={<span className="muted" data-testid="lib-count">{ready} of {total} {q ? 'matching ' : ''}standard reports ready{total > ready ? `, ${total - ready} off` : ''}, by area. Anything not here can be built in the report builder.</span>}
-        actions={<><input className="lib-search" placeholder="Find a report…" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a report" data-testid="lib-search" />
+        actions={<><input className="lib-search" placeholder="Find a report…" value={q} onChange={e => setQ(e.target.value)} aria-label={tAria('Find a report')} data-testid="lib-search" />
           <Btn variant="primary" icon={<Wand2 size={16} />} onClick={() => builderLink({ source: 'sales-invoices', columns: sourceById('sales-invoices')!.defaults, conds: [], groupBy: '', chart: 'none' })} data-testid="lib-builder">Report builder</Btn></>} />
       {saved.length > 0 && (
         <section className="card lib-area">
@@ -343,7 +343,7 @@ export function ReportLibrary() {
           <ul className="lib-list">
             {saved.filter(r => ok(sourceById(r.source)?.module ?? 'reports') && (!q || r.name.toLowerCase().includes(q.toLowerCase()))).map(r => (
               <li key={r.id}><button className="lib-item" onClick={() => builderLink(r)} data-testid={`lib-saved-${r.name}`}><b>{r.name}</b><span className="small muted">{sourceById(r.source)?.label} · {r.visibility === 'private' ? 'only you' : `everyone · by ${idx.data.users.find(u => u.id === r.createdBy)?.name ?? 'someone'}`}</span></button>{r.visibility === 'private' && <span className="tag" data-testid={`lib-private-${r.name}`}>Only me</span>}
-                {(r.createdBy === user.id || user.roleId === 'owner') && <button className="icon-btn" aria-label={`Delete ${r.name}`} onClick={() => act(d => { d.customReports = (d.customReports ?? []).filter(x => x.id !== r.id) }, `Deleted “${r.name}”.`)}><Trash2 size={14} /></button>}</li>))}
+                {(r.createdBy === user.id || user.roleId === 'owner') && <button className="icon-btn" aria-label={`${tAria('Delete')} ${r.name}`} onClick={() => act(d => { d.customReports = (d.customReports ?? []).filter(x => x.id !== r.id) }, `Deleted “${r.name}”.`)}><Trash2 size={14} /></button>}</li>))}
           </ul>
         </section>
       )}
@@ -407,7 +407,7 @@ export function ReportGroupPage({ group }: { group: string }) {
       <PageHeader title={title}
         subtitle={<span className="muted">The main reports first. Click More for the rest, or search. Anything not here can be built in the report builder.</span>}
         actions={<Btn icon={<Wand2 size={16} />} onClick={() => navigate({ module: 'reports', page: 'builder' })}>Report builder</Btn>} />
-      <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a report…" aria-label="Find a report" data-testid="rg-search" /></label>
+      <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a report…" aria-label={tAria('Find a report')} data-testid="rg-search" /></label>
         <span className="chips-count">{list.length} reports</span></div>
       {list.length === 0 ? <EmptyState title="No report matches">Try another word, or open All reports.</EmptyState> : <>
         <Section title={folded ? 'Main reports' : title}><div className="ms-grid tx-grid">{shown.map(card)}</div></Section>

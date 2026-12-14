@@ -28,6 +28,7 @@ function StageArt({ stage }: { stage: DealStage }) {
   )
 }
 import { cx, daysBetween, fmtAED, fmtAEDShort, shortDate, today } from '../lib/util'
+import { customerStage } from '../lib/partyStage'
 
 const OPEN: DealStage[] = ['Lead', 'Qualified', 'Proposal', 'Negotiation']
 const initials = (n: string) => n.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase()
@@ -89,7 +90,7 @@ export function Pipeline() {
                       onClick={() => openDrawer({ kind: 'deal', id: d.id })} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') openDrawer({ kind: 'deal', id: d.id }) }}>
                       <div className="deal-top"><span className="deal-no">{d.no}</span><span className="avatar" title={d.owner}>{initials(d.owner)}</span></div>
                       <div className="deal-title">{d.title}</div>
-                      <div className="deal-cust">{cust?.name}{cust?.stage && cust.stage !== 'Customer' ? <span className="muted"> · {cust.stage}</span> : null}</div>
+                      <div className="deal-cust">{cust?.name}{cust && customerStage(cust) !== 'Customer' ? <span className="muted"> · {customerStage(cust)}</span> : null}</div>
                       <div className="deal-foot">
                         <b className="deal-value">{fmtAED(dealValue(d))}</b>
                         <span className={cx('deal-date', late && 'neg')} title="Expected close"><CalendarClock size={12} /> {shortDate(d.expectedClose)}{late ? ` · ${daysBetween(d.expectedClose, today())}d late` : ''}</span>

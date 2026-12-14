@@ -1,4 +1,5 @@
 import { tStatus, t as tx, tf } from '../lib/i18n'
+import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
 import { listHelp } from '../lib/help/fields'
 import { FieldLabel } from '../components/FieldHelp'
 import { customerRating } from '../lib/ratings'
@@ -24,7 +25,7 @@ import { NewList } from '../pages/Selling'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
-import { itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
+import { categoryOptions, itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
 import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
 import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer } from '../lib/server'
@@ -45,6 +46,8 @@ import { VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTa
 import { currencyOptions } from '../lib/currency'
 import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
+import { NEW_CUSTOMER_STAGE, customerStage } from '../lib/partyStage'
+import { nationalPhone, phoneShown } from '../lib/phone'
 
 type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'more'
 /** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
@@ -80,7 +83,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const [pic, setPic] = useState<PictureChange>({ kind: 'keep' })
   const family = server && !existing && mode === 'variants'
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
-  const cats = [...new Set(idx.data.items.map(i => i.category))], groups = [...new Set(idx.data.items.map(i => i.group))]
+  const cats = categoryOptions(idx.data.items), groups = [...new Set(idx.data.items.map(i => i.group))]
   const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
   const showOs = !stocked && !f.hasVariants && !f.kind && can('inventory', 'post')
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
@@ -397,7 +400,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
   // round 3 (13 Dec), server build: a party carries its VAT status (worked out for a record saved before it) and the calling code of its country
   const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(() => {
-    const start: Omit<Party, 'id' | 'code'> = existing ?? { name: typed?.trim() ?? '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? 'Lead' : undefined }
+    const start: Omit<Party, 'id' | 'code'> = existing ?? { name: typed?.trim() ?? '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? NEW_CUSTOMER_STAGE : undefined }
     if (!server) return start
     const vs = vatStatusOf(start)
     return { ...start, vatStatus: vs, vatTreatment: vatTreatmentFor(vs, type), phoneCode: start.phoneCode || callingCode(start.country ?? 'AE'), country: start.country ?? 'AE', ...((start.country ?? 'AE') === 'AE' && !start.state?.trim() ? { state: EMIRATE_OF_CITY[start.city] ?? '' } : {}) }
@@ -441,7 +444,8 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       const withOb = !hasOpening && ob.amount > 0 && can('finance', 'post')
       void serverAct(async () => {
         // the form says the currency outright, the base one included, so a party moved back to AED is saved as AED
-        const r = await savePartyOnServer(type, existing?.id, { ...f, currency: f.currency || currencyCode() })
+        // round 8: no trunk 0 after the calling code
+        const r = await savePartyOnServer(type, existing?.id, { ...f, phone: nationalPhone(f.phone, f.phoneCode), currency: f.currency || currencyCode() })
         // the opening balance goes in right after the party is saved, from the same form
         const o = withOb ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
         return { ...r, ob: o?.docNo }
@@ -451,7 +455,8 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     }
     let newId = id ?? ''
     // round 7: the message names the new customer or supplier
-    const ok = existing ? act(d => { updateParty(d, type, existing.id, f); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, tx('Saved.')) : act(d => { newId = addParty(d, type, f).id; postOb(d, newId) }, `${tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${ob.amount > 0 ? ` ${tf('Opening balance of {amount} posted.', { amount: fmtAED(ob.amount) })}` : ''}${pick || !again ? '' : nextLine(label)}`)
+    const fp = { ...f, phone: nationalPhone(f.phone, f.phoneCode) }
+    const ok = existing ? act(d => { updateParty(d, type, existing.id, fp); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, tx('Saved.')) : act(d => { newId = addParty(d, type, fp).id; postOb(d, newId) }, `${tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${ob.amount > 0 ? ` ${tf('Opening balance of {amount} posted.', { amount: fmtAED(ob.amount) })}` : ''}${pick || !again ? '' : nextLine(label)}`)
     if (ok) after(newId, again)
   }
   /** Round 7: once saved, a party asked for from a document is picked there; an edit closes onto what it was opened from
@@ -843,7 +848,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
   const pos = type === 'suppliers' ? idx.data.pos.filter(x => x.supplierId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
   const bal = invs.reduce((s, i) => s + invoiceBalance(i), 0)
   return (
-    <Drawer wide del={{ type: type === 'customers' ? 'customer' : 'supplier', id: p.id }} title={<>{p.name} {p.stage && <StatusBadge status={p.stage} />}</>} subtitle={`${p.code} · ${p.city}`}
+    <Drawer wide del={{ type: type === 'customers' ? 'customer' : 'supplier', id: p.id }} title={<>{p.name} {type === 'customers' && <StatusBadge status={customerStage(p, invs.length > 0 || idx.data.salesOrders.some(so => so.customerId === id))} />}</>} subtitle={`${p.code} · ${p.city}`}
       footer={<Actions><Btn variant="primary" onClick={() => openDrawer({ kind: 'party-edit', type, id })}>Edit details</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type, id } })} data-testid="party-profile">Profile</Btn>
         {type === 'customers' && !p.inactive && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id } })} data-testid="party-new-deal">New deal</Btn>}
@@ -852,7 +857,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', supplierId: id })}>New bill</Btn>}
         <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
       <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
-      <KV items={[['Contact', p.contact], ['Phone', p.phone], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
+      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
       {type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       {/* BRD BR-05: a customer no longer offers "Also a supplier"; one already linked still shows its combined balance */}
@@ -860,13 +865,13 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       {type === 'customers' && !SLIM_CUSTOMER && <Section title="Lead stage">
         <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => server ? void serverAct(() => partyStageOnServer(id, s), `Stage set to ${s}.`) : act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{tStatus(s)}</button>)}</div>
       </Section>}
-      {type === 'customers' && <Section title={`Invoices (${invs.length})`}>
+      {type === 'customers' && <Section title={tf('Invoices ({n})', { n: invs.length })}>
         {invs.length ? <table className="dt"><thead><tr><th>{tx('Invoice')}</th><th>{tx('Date')}</th><th>{tx('Due')}</th><th className="num">{tx('Total')}</th><th className="num">{tx('Balance')}</th></tr></thead>
           <tbody>{invs.slice(0, 15).map(i => <tr key={i.id} className="clickable" onClick={() => openDrawer({ kind: 'invoice', id: i.id })}><td className="link">{i.no}</td><td>{fmtDate(i.date)}</td><td>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
           : <p className="muted">No invoices yet.</p>}
       </Section>}
       {type === 'customers' && <CustomerCrm id={p.id} />}
-      {type === 'suppliers' && <Section title={`Purchase orders (${pos.length})`}>
+      {type === 'suppliers' && <Section title={tf('Purchase orders ({n})', { n: pos.length })}>
         <table className="dt"><thead><tr><th>{tx('PO')}</th><th>{tx('Date')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{pos.slice(0, 15).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: x.id })}><td className="link">{x.no}</td><td>{fmtDate(x.date)}</td><td><StatusBadge status={x.status} /></td></tr>)}</tbody></table>
       </Section>}
@@ -1146,8 +1151,8 @@ function SupplierRatingSection({ id }: { id: string }) {
   const { idx } = useApp()
   const c = scorecards(idx.data).find(x => x.supplierId === id)
   return <Section title="Rating from their history">
-    <div data-testid="party-rating">{c ? <p><span className={cx('pchip grade-chip', c.grade === 'D' ? 'grade-neg' : c.grade === 'C' ? 'grade-warn' : 'grade-pos')} data-testid="grade-chip">Rated {c.grade} · {c.score}</span> <span className="small">On time {Math.round(c.onTime * 100)}% · filled {Math.round(c.fill * 100)}%{c.quality !== null ? ` · quality ${Math.round(c.quality * 100)}%` : ''} · price {c.priceVar > 0 ? '+' : ''}{Math.round(c.priceVar * 100)}% against standard cost, over the last 12 months.</span></p>
-      : <p className="small muted">No purchase orders in the last 12 months, so no rating yet.</p>}</div>
+    <div data-testid="party-rating">{c ? <p><span className={cx('pchip grade-chip', c.grade === 'D' ? 'grade-neg' : c.grade === 'C' ? 'grade-warn' : 'grade-pos')} data-testid="grade-chip">{tf('Rated {grade} · {score}', { grade: c.grade, score: c.score })}</span> <span className="small">{supplierRatingLine(c)}</span></p>
+      : <p className="small muted">{tx('No purchase orders in the last 12 months, so no rating yet.')}</p>}</div>
   </Section>
 }
 
@@ -1166,11 +1171,13 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
   const [setOff, setSetOff] = useState<{ amount: string; date: string; note: string } | null>(null)
   const sameName = d[otherType].filter(x => !x.counterpartId && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())
   const contras = (d.contras ?? []).filter(c => nb && c.customerId === nb.customer.id)
-  if (!nb) return <Section title={`Also a ${otherLabel}?`}>
-    <p className="small muted">If {p.name} also {otherType === 'suppliers' ? 'sells to you' : 'buys from you'}, link a {otherLabel} record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.</p>
-    {sameName.length > 0 && <p className="small" data-testid="cp-hint">There is a {otherLabel} with the same name: <b>{sameName[0].code} · {sameName[0].name}</b>.</p>}
-    {canLink && !linkOpen && <Btn onClick={() => { setLinkTo(sameName[0]?.id ?? ''); setLinkOpen(true) }} data-testid="cp-link">Also a {otherLabel}</Btn>}
-    {linkOpen && <Modal title={`Also a ${otherLabel}`} onClose={() => setLinkOpen(false)} actions={<>
+  // round 8: said in the reader's language (the supplier panel read English in Arabic)
+  const cpw = counterpartWords(otherType)
+  if (!nb) return <Section title={tx(cpw.ask)}>
+    <p className="small muted">{tf(cpw.why, { name: p.name })}</p>
+    {sameName.length > 0 && <p className="small" data-testid="cp-hint">{tx(cpw.same)} <b>{sameName[0].code} · {sameName[0].name}</b>.</p>}
+    {canLink && !linkOpen && <Btn onClick={() => { setLinkTo(sameName[0]?.id ?? ''); setLinkOpen(true) }} data-testid="cp-link">{tx(cpw.also)}</Btn>}
+    {linkOpen && <Modal title={cpw.also} onClose={() => setLinkOpen(false)} actions={<>
       <Btn onClick={() => setLinkOpen(false)}>Cancel</Btn>
       <Btn variant="primary" data-testid="cp-link-save" onClick={() => { if (server) { const nm = d[otherType].find(x => x.id === linkTo)?.name; void serverAct(() => linkPartyOnServer(type, id, linkTo || undefined), () => linkTo ? `Linked to the ${otherLabel} ${nm}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`).then(r => { if (r) setLinkOpen(false) }); return } let o = ''; if (act(dd => { o = linkCounterpart(dd, type, id, user.id, linkTo || undefined).name }, () => linkTo ? `Linked to the ${otherLabel} ${o}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`)) setLinkOpen(false) }}>Link</Btn></>}>
       <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`} helpId="linked-party-record"><select value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
@@ -1179,9 +1186,9 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
     </Modal>}
   </Section>
   const other = type === 'customers' ? nb.supplier : nb.customer
-  return <Section title={`Also a ${otherLabel}: combined balance`}>
+  return <Section title={tx(cpw.combined)}>
     <div data-testid="cp-balance">
-      <p className="small">Linked to the {otherLabel} <button className="link" onClick={() => openDrawer({ kind: 'party', type: otherType, id: other.id })} data-testid="cp-open">{other.code} · {other.name}</button></p>
+      <p className="small">{tx(cpw.linked)} <button className="link" onClick={() => openDrawer({ kind: 'party', type: otherType, id: other.id })} data-testid="cp-open">{other.code} · {other.name}</button></p>
       <KV items={[['They owe us (receivable)', fmtAED(nb.receivable)], ['We owe them (payable)', fmtAED(nb.payable)], ['Net', <b key="n" data-testid="cp-net">{nb.summary}</b>]]} />
       <div className="inline-form">
         {can('finance', 'post') && nb.canSetOff > 0.005 && <Btn variant="primary" onClick={() => setSetOff({ amount: String(nb.canSetOff), date: today(), note: '' })} data-testid="cp-contra">Set off {fmtAED(nb.canSetOff)}</Btn>}

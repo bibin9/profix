@@ -68,7 +68,7 @@ export function Attachments({ docType, docId, canAdd }: { docType: AttachDocType
  * Supporting documents chosen while the document is still being entered (server mode): kept in the form and uploaded
  * to the document as soon as it is saved, so the customer's LPO or the supplier's invoice goes in from the same screen.
  */
-export function usePendingFiles(side: 'sell' | 'buy' = 'sell') {
+export function usePendingFiles(side: 'sell' | 'buy' | 'bill' = 'sell') {
   const { server, toast } = useApp()
   const [files, setFiles] = useState<File[]>([])
   const add = (list: FileList | null) => {

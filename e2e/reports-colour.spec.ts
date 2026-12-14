@@ -25,16 +25,17 @@ test('every report screen sits on the blue-gray workspace with tinted filter, ch
     await expect(page.locator('main#main.rx')).toBeVisible()
     await expect.poll(() => page.locator('main#main').evaluate(e => getComputedStyle(e).backgroundColor), { message: r }).toBe('rgb(232, 238, 247)')
   }
-  // a standard report: tinted filter bar, lavender chart panel, blue table panel with a tinted header and stripes
+  // a standard report: tinted filter bar, a calm white chart card (round 8), blue table panel with a tinted header and stripes
   await page.goto('/#/reports/sales-margin')
   const bg = (sel: string) => page.locator(sel).first().evaluate(e => getComputedStyle(e).backgroundColor)
   expect(await bg('.toolbar')).not.toBe('rgb(255, 255, 255)')
-  expect(await bg('.chart-card')).toBe('rgb(240, 236, 250)')
+  expect(await bg('.chart-card')).toBe('rgb(255, 255, 255)')
   expect(await bg('.table-card')).toBe('rgb(232, 239, 249)')
   expect(await bg('.table-card th')).toBe('rgb(211, 224, 243)')
   expect(await bg('.table-card tbody tr:nth-child(2) td')).toBe('rgb(243, 246, 252)')
-  // the KPI widgets add up the table's own columns: the first two are solid with white text
+  // the KPI widgets add up the table's own columns: one solid headline with white text, the rest quiet (round 8)
   await expect(page.getByTestId('rv-kpis')).toBeVisible()
+  await expect(page.locator('[data-testid="rv-kpis"] .rx-kpi.rich')).toHaveCount(1)
   const rich = page.locator('[data-testid="rv-kpis"] .rx-kpi.rich').first()
   expect(await rich.evaluate(e => getComputedStyle(e).color)).toBe('rgb(255, 255, 255)')
   await shot(page, 'rc-01-standard-report')

@@ -13,8 +13,8 @@ import type { BankAccountRec, ListValue } from '../lib/types'
 import { fmtAED, today, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import { MasterSelect } from '../components/MasterSelect'
-import { markCreated } from '../lib/masterSave'
-import { t, tf } from '../lib/i18n'
+import { listCreated, markCreated } from '../lib/masterSave'
+import { tf } from '../lib/i18n'
 
 const tid = (s: string) => s.replace(/\W+/g, '-').toLowerCase()
 
@@ -34,7 +34,7 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
   const one = label.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')
   if (!def) return null
   // round 7: the popup closes onto the list, where the new value flashes on top; "Save and add another" keeps it open, blank, under the same parent
-  const add = (again = false) => nw && void serverAct(() => listValueOnServer(list, { name: nw.name, code: def.enterCode ? nw.code : undefined, parent: nw.parent || undefined }), r => tf('{name} added to {list}.', { name: r.name, list: t(label.toLowerCase()) })).then(r => { if (!r) return; markCreated(r.code); setNw(again ? { name: '', code: '', parent: nw.parent } : null) })
+  const add = (again = false) => nw && void serverAct(() => listValueOnServer(list, { name: nw.name, code: def.enterCode ? nw.code : undefined, parent: nw.parent || undefined }), r => listCreated(label, r.name)).then(r => { if (!r) return; markCreated(r.code); setNw(again ? { name: '', code: '', parent: nw.parent } : null) })
   return (
     <Section title={heading ?? label} actions={def.canCreate ? <Btn size="sm" icon={<Plus size={14} />} onClick={() => setNw({ name: '', code: '', parent: '' })} data-testid={`lm-${list}-new`}>New {one}</Btn> : undefined}>
       <div data-testid={`lm-${list}`}><DataTable tools compact cols={[

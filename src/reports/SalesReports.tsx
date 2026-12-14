@@ -5,7 +5,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { filterHelp } from '../lib/help/fields'
 import { Printer, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { tCount } from '../lib/i18n'
+import { tCount, t as tAria } from '../lib/i18n'
 import { DataTable, toCsv } from '../components/DataTable'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, PageHeader } from '../components/ui'
@@ -60,7 +60,7 @@ export function SalesReportsPage() {
         <h1>{def.name}</h1><div>{period}</div>
       </div>
       <div className="rb">
-        <aside className="rb-side card" aria-label="Reports">
+        <aside className="rb-side card" aria-label={tAria('Reports')}>
           {AREAS.map(a => (
             <div key={a} className="rb-block">
               <div className="rb-head"><b>{a}</b></div>
@@ -73,7 +73,7 @@ export function SalesReportsPage() {
         </aside>
         <section className="rb-main">
           <div className="card sr-filters" data-testid="sr-filters">
-            {!def.fixed && def.spec.groupBy && <div className="sr-layout" role="radiogroup" aria-label="Layout">
+            {!def.fixed && def.spec.groupBy && <div className="sr-layout" role="radiogroup" aria-label={tAria('Layout')}>
               <label className="check"><input type="radio" name="sr-layout" checked={!f.detail} onChange={() => set({ detail: false })} data-testid="sr-summary" /> Summary</label>
               <label className="check"><input type="radio" name="sr-layout" checked={!!f.detail} onChange={() => set({ detail: true })} data-testid="sr-detailed" /> Detailed</label>
             </div>}
@@ -82,7 +82,7 @@ export function SalesReportsPage() {
                 <select value={f.fromYear ?? ''} onChange={e => set({ fromYear: Number(e.target.value) || undefined })} data-testid="sr-from-year"><option value="">Any</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
               <label className="field"><FieldLabel text="To year" />
                 <select value={f.toYear ?? ''} onChange={e => set({ toYear: Number(e.target.value) || undefined })} data-testid="sr-to-year"><option value="">Any</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
-              <div className="rb-months sr-months" aria-label="Months">{MONTHS.map((m, i) => {
+              <div className="rb-months sr-months" aria-label={tAria('Months')}>{MONTHS.map((m, i) => {
                 const on = !f.months?.length || f.months.includes(i + 1)
                 return <label key={m} className="check"><input type="checkbox" checked={on} onChange={() => { const cur = f.months?.length ? f.months : MONTHS.map((_, j) => j + 1); const n = on ? cur.filter(x => x !== i + 1) : [...cur, i + 1].sort((a, b) => a - b); set({ months: n.length === 12 ? [] : n }) }} data-testid={`sr-month-${i + 1}`} /> {m}</label>
               })}</div>

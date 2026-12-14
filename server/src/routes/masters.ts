@@ -18,6 +18,7 @@ import { groupType } from './coa.js'
 import { openingRefTaken, openingTakenMsg } from './opening.js'
 import { nextLedgerCodeIn } from '../ledgercode.js'
 import { fileItem, nodeFor } from '../catalogue.js'
+import { nationalPhone } from '../phone.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
 const dec = (field: string, dp: number, max = '999999999999') =>
@@ -771,6 +772,8 @@ export async function masterRoutes(app: FastifyInstance) {
       const p = me(req)
       partyPerm(p, kind, 'create')
       const b = vatFromStatus(kind, PartyIn.parse(req.body))
+      // round 8: no trunk 0 after the calling code ("+971 0507770072" is kept as 507770072)
+      b.phone = nationalPhone(b.phone, b.phoneCode)
       if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
       if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
       const id = randomUUID()
@@ -799,6 +802,7 @@ export async function masterRoutes(app: FastifyInstance) {
       partyPerm(p, kind, 'create')
       const id = (req.params as { id: string }).id
       const b = vatFromStatus(kind, PartyIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body))
+      b.phone = nationalPhone(b.phone, b.phoneCode)
       if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
       if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
       return withCompany(db, p.companyId, async tx => {

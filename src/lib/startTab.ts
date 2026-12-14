@@ -15,16 +15,35 @@ export function startTab<T extends string>(initial: T, tabs: readonly T[], count
  * after the first paint), so the tab does not jump while someone works on the list. A tab the user picks (a tab button or
  * a KPI that sets one) is always kept.
  */
-export function useStartTab<T extends string>(initial: T, tabs: readonly T[], count: (tab: T) => number): readonly [T, (tab: T) => void] {
-  const [picked, setPicked] = useState<T | null>(null)
+export function useStartTab<T extends string>(initial: T, tabs: readonly T[], count: (tab: T) => number, remember?: string): readonly [T, (tab: T) => void] {
+  // round 8: a list given a key keeps the tab the user last picked, for this browser tab (sessionStorage)
+  const [picked, setPickedState] = useState<T | null>(() => rememberedTab(remember, tabs))
   const [auto, setAuto] = useState<T | null>(null)
   if (picked === null && auto === null && tabs.some(t => count(t) > 0)) setAuto(startTab(initial, tabs, count))
+  const setPicked = (tab: T) => { setPickedState(tab); if (remember) try { sessionStorage.setItem(remember, tab) } catch { /* private mode */ } }
   return [picked ?? auto ?? initial, setPicked] as const
 }
+/** The tab a list remembered, when it is still one of its tabs. */
+export function rememberedTab<T extends string>(key: string | undefined, tabs: readonly T[]): T | null {
+  if (!key || typeof sessionStorage === 'undefined') return null
+  try { const v = sessionStorage.getItem(key); return v && (tabs as readonly string[]).includes(v) ? v as T : null } catch { return null }
+}
+
+/**
+ * The tab that needs action first (round 8: Quotations opened on Accepted, which needs nothing): the first of the action
+ * tabs, in their order, that has records; else All, so every record shows.
+ */
+export function actionTab<T extends string>(actionTabs: readonly T[], count: (tab: T) => number, all: T): T {
+  return actionTabs.find(t => count(t) > 0) ?? all
+}
+/** Quotations: a draft to finish, then one awaiting approval, then one sent and waiting for the customer. */
+export const QUOTE_ACTION_TABS = ['Draft', 'Awaiting approval', 'Sent'] as const
+/** Where the Quotations list keeps its last tab. */
+export const QUOTE_TAB_KEY = 'profix.tab.quotations'
 
 /** The tab that shows every record. */
 export const ALL_TAB = 'All'
-/** Quotations open on All, so every quote shows first (UX review 11 Dec: the list opened on Accepted). */
+/** Quotations open on All when no quote needs action (UX review 11 Dec: the list opened on Accepted); see actionTab. */
 export const QUOTE_START_TAB = ALL_TAB
 /**
  * Whether a list should offer "Show all" (retest review 11 Dec): the chosen tab has no records and the list has an All tab

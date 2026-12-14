@@ -18,12 +18,13 @@ import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, ui
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
 import { RxKpiCard, type RxKpi } from './rx/ReportViz'
+import { oneHeadline } from '../lib/headline'
 import { TONE_COLOR, toneOf } from './rx/palette'
 import { RxPie } from './rx/RxPie'
 import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
-import { t as tr, isRtl } from '../lib/i18n'
-import { stockGroupOptions } from '../lib/itemChecks'
+import { t as tr, isRtl, t as tAria } from '../lib/i18n'
+import { categoryOptions, stockGroupOptions } from '../lib/itemChecks'
 
 const NO_BARS: { name: string; value: number }[] = []
 
@@ -108,7 +109,7 @@ export function ReportView({ id }: { id: string }) {
     toast('ok', existing ? `Updated saved view “${name}”.` : `Saved view “${name}”. Find it under Reports › Saved views.`)
     setSaving(false)
   }
-  const cats = [...new Set(idx.data.items.map(i => i.category))]
+  const cats = categoryOptions(idx.data.items)
   // Brands for the stock reports' Brand filter; items with none show as "No brand" (12 Dec)
   const brands = [...new Set(idx.data.items.map(i => brandOf(i)))].sort((a, b) => a === NO_BRAND ? 1 : b === NO_BRAND ? -1 : a.localeCompare(b))
   // round 6: each stock group once, without a blank choice for items that have no group
@@ -126,11 +127,12 @@ export function ReportView({ id }: { id: string }) {
   const kpis: RxKpi[] = (() => {
     if (!rows.length) return []
     const money = out.cols.filter(c => c.type === 'aed' && c.total).slice(0, 3)
-    const list: RxKpi[] = money.map((c, i) => { const v = c.totalFn ? c.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(c, r)) || 0), 0)
-      return { id: c.key, label: c.label, value: fmtAEDShort(v), exact: fmtAED(v), tone: toneOf(c.key + ' ' + c.label), rich: i < 2 } })
+    const list: RxKpi[] = money.map(c => { const v = c.totalFn ? c.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(c, r)) || 0), 0)
+      return { id: c.key, label: c.label, value: fmtAEDShort(v), exact: fmtAED(v), tone: toneOf(c.key + ' ' + c.label), rich: false } })
     const q = out.cols.find(c => c.type === 'qty' && c.total)
     list.push({ id: 'count', label: 'Rows', value: rows.length.toLocaleString('en-GB'), tone: 'navy', rich: false, note: q ? `${fmtQty(q.totalFn ? q.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(q, r)) || 0), 0))} ${tr(q.label).toLowerCase()}` : undefined })
-    return list
+    // round 8: one filled headline tile, the report's main figure (its first money total, e.g. revenue); the rest are quiet
+    return oneHeadline(list)
   })()
 
   return (
@@ -152,7 +154,7 @@ export function ReportView({ id }: { id: string }) {
       </div>
 
       {phone && <button type="button" className="btn btn-default filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="report-filters-toggle"><SlidersHorizontal size={16} /> {filtersOpen ? 'Hide filters' : 'Filters'}{chips.length ? ` (${chips.length})` : ''}</button>}
-      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed')} role="search" aria-label="Report filters">
+      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed')} role="search" aria-label={tAria('Report filters')}>
         {def.filters.includes('asOf') && <label className="tf"><span>As of</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
         {def.filters.includes('range') && <>
           <label className="tf"><span>From</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
@@ -183,10 +185,10 @@ export function ReportView({ id }: { id: string }) {
         <DensityToggle />
       </div>
 
-      <div className="chips" aria-label="Applied filters">
+      <div className="chips" aria-label={tAria('Applied filters')}>
         {chips.map(c => (
           <span key={c.k} className={cx('chip', c.k === 'segment' && 'chip-teal')}>
-            {c.label}{c.removable && <button aria-label={`Remove filter ${c.label}`} onClick={() => removeChip(c.k)}><X size={13} /></button>}
+            {c.label}{c.removable && <button aria-label={`${tAria('Remove filter')} ${c.label}`} onClick={() => removeChip(c.k)}><X size={13} /></button>}
           </span>
         ))}
         {chips.some(c => c.removable) && <button className="link small" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: defaultFilters() })) }}>Clear all</button>}
@@ -245,7 +247,7 @@ function ColumnPicker({ cols, visible, onChange, onClose, onReset }: { cols: Col
     setTimeout(() => document.addEventListener('mousedown', h)); return () => document.removeEventListener('mousedown', h)
   }, [onClose])
   return (
-    <div className="popover" ref={ref} role="dialog" aria-label="Choose columns">
+    <div className="popover" ref={ref} role="dialog" aria-label={tAria('Choose columns')}>
       <div className="popover-title">Columns</div>
       {cols.map(c => (
         <label key={c.key} className="check">
