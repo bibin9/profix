@@ -6,6 +6,7 @@ import { api } from '../lib/server'
 import { deleteReasonText as reasonText, deleteNoteListed } from '../lib/docFacts'
 import { usedByCount, usedByLabel, usedBySep } from '../lib/usedBy'
 import { Btn, Modal } from './ui'
+import { cx } from '../lib/util'
 
 /** What the server says about deleting a record (GET /api/records/:type/:id/dependents). */
 export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null
@@ -42,6 +43,9 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
   }, [server, type, id, lazy, books])
   // round 6: the note under a record with many linked records gives the reason and the count; Show list opens all of them here
   const [list, setList] = useState(false)
+  // round 9: on a phone the long note folds behind one short line ("Can't delete. Why?"); a computer shows it as before
+  const [why, setWhy] = useState(false)
+  const whyBtn = <button type="button" className="link small del-why-btn" aria-expanded={why} onClick={() => setWhy(w => !w)} data-testid="rec-delete-why-btn">{tx(why ? 'Hide' : "Can't delete. Why?")}</button>
   // round 9: a counted blocker reads "1 customer receipt", not "Customer receipt 1 record"
   const blockList = (x: DeleteCheck, all = false) => (all ? x.blockers : x.blockers.slice(0, 8)).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{usedByCount(b) ?? <>{tx(b.label)}{' '}
     {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => { setAsk(false); setList(false); openDrawer({ kind: b.kind, id: b.id } as DrawerSpec) }}>{b.no}</button> : <b>{b.no}</b>}</>}
@@ -69,7 +73,8 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
   if (!c.deletable) {
     if (deleteNoteListed(c.blockers.length)) {
       const n = c.blockers.length
-      return <span className="del-blocked" data-testid="rec-delete-blocked">
+      return <span className={cx('del-blocked', why && 'del-why-open')} data-testid="rec-delete-blocked">
+        {whyBtn}
         {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
         <span className="small muted" data-testid="rec-delete-why" title={c.blockers.map(b => usedByCount(b) ?? `${tx(b.label)} ${b.no}`).join(listComma())}>{tx("Can't delete:")} {reasonText(c)} {tf('It has {n} linked records.', { n })}{' '}
           <button type="button" className="link small" onClick={() => setList(true)} data-testid="rec-delete-list">{tx('Show list')}</button></span>
@@ -80,7 +85,8 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
     }
     const shown = c.blockers.slice(0, 4)
     const more = c.blockers.length - shown.length
-    return <span className="del-blocked" data-testid="rec-delete-blocked">
+    return <span className={cx('del-blocked', why && 'del-why-open')} data-testid="rec-delete-blocked">
+      {whyBtn}
       {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
       <span className="small muted" data-testid="rec-delete-why">{tx("Can't delete:")} {reasonText(c)}{shown.length ? ` ${tx('Used by')} ` : ''}
         {/* round 9: one sentence, "Used by sales invoice INV-1 and 1 customer receipt." (lib/usedBy) */}

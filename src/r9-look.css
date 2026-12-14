@@ -1,0 +1,53 @@
+/* Round 9 (UAT retest, look and feel). Loaded after design.css and r8-older.css. Report colours are fixed in their own
+   sheets (reports/mis/mis.css, reports/rx/rx.css), which load with the report screens. */
+
+/* ---------- 1. Phones up to 600px: a document panel (sales order and every other document) gives the lines more room.
+   The header is the title row and one subtitle line; the "Document progress" steps are one row of small steps that
+   scrolls sideways; the "Next:" line is smaller; the footer's buttons are smaller so they share one row; the long
+   "Can't delete" note folds behind one short line (DeleteRecord). Computers and tablets are unchanged. ---------- */
+.del-blocked .del-why-btn.link.small { display: none; }
+@media (max-width: 600px) {
+  /* header: the title row (number and status, scrolling sideways if they do not fit) and one subtitle line */
+  .drawer-head { padding: 4px 6px 4px 10px; gap: 4px; }
+  .drawer-head h2 { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; font-size: 1em; white-space: nowrap; -webkit-line-clamp: unset;
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .drawer-head h2::-webkit-scrollbar { display: none; }
+  .drawer-head h2 > * { flex: none; }
+  .drawer-head h2 .badge { font-size: .74em; }
+  .drawer-sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; margin-top: 0; }
+  .drawer-sub:has(> .scope-line) { display: flex; flex-wrap: nowrap; overflow: hidden; }
+  .drawer-sub > .scope-line { flex: 0 0 auto; flex-basis: auto; white-space: nowrap; }
+  .drawer-sub > .sub-explain { flex: 1 1 0; flex-basis: 0; }
+
+  /* Document progress: one row of small steps that scrolls sideways; each step keeps its name and one short line */
+  .drawer .drawer-strip { padding: 6px 10px; }
+  .drawer .doc-steps { flex-wrap: nowrap; row-gap: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; padding-block: 2px; }
+  .drawer .doc-steps::-webkit-scrollbar { display: none; }
+  .drawer .doc-steps li { flex: 0 0 auto; gap: 5px; min-width: 0; }
+  .drawer .doc-steps li:not(:last-child)::after { display: block; flex: 0 0 10px; min-width: 10px; margin: 0 6px; }
+  .drawer .ds-dot { width: 20px; height: 20px; font-size: .7em; }
+  .drawer .ds-current .ds-dot { box-shadow: 0 0 0 3px var(--teal-soft); }
+  .drawer .doc-steps .ds-text, .drawer .doc-steps .ds-body { white-space: nowrap; min-width: 0; }
+  .drawer .doc-steps .ds-text b { font-size: .8em; }
+  .drawer .doc-steps .ds-text small, .drawer .doc-steps .ds-from { display: block; max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7em; }
+  /* the "Next: ..." line under the steps */
+  .drawer .chain-hint { margin: 4px 2px 0; font-size: .8em; line-height: 1.35; }
+
+  /* footer: smaller buttons, so the main step, one more and More share one row (a long name wraps inside its button) */
+  .drawer-foot { padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)); row-gap: 4px; }
+  .drawer-foot .btn { font-size: 14px; padding: 6px 10px; gap: 4px; }
+  .drawer-foot:has(.foot-capped) .drawer-actions.foot-capped { flex-wrap: nowrap; gap: 6px; }
+  .drawer-foot:has(.foot-capped) .drawer-actions.foot-capped > .btn, .drawer-foot .foot-capped > .foot-more { flex: 0 1 auto; min-width: 0; }
+  .drawer-foot:has(.foot-capped) .drawer-actions.foot-capped > .btn-primary { flex: 1 1 auto; }
+  /* "Can't delete": one short line; the reason, the linked records and what to do instead open under it */
+  .del-blocked .del-why-btn.link.small { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; overflow: visible; -webkit-line-clamp: unset; }
+  .del-blocked:not(.del-why-open) > :not(.del-why-btn) { display: none; }
+  .del-blocked.del-why-open { flex-wrap: wrap; row-gap: 2px; }
+  .del-blocked.del-why-open > .small:not(.del-why-btn) { display: block; -webkit-line-clamp: unset; flex: 1 1 100%; }
+}
+
+/* ---------- 2. Page not found: the lower search box is the normal top-bar size (in the column it grew to 220px tall),
+   and Home is a teal navigation button, not the violet main action ---------- */
+.not-found .not-found-search .search { flex: 0 0 auto; height: 38px; width: 100%; max-width: none; min-width: 0; }
+.not-found .btn-nav { background: var(--card); border-color: var(--select-line); color: var(--select-2); font-weight: 600; }
+.not-found .btn-nav:hover:not(:disabled) { background: var(--select-soft); border-color: var(--select); color: var(--select-2); }

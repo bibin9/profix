@@ -64,6 +64,8 @@ import './reports/rx/rx.css'
 import './design.css'
 // round 8 (older screens): Page not found, menus, Company Profile index, Users & Roles summary and phone fixes
 import './r8-older.css'
+// round 9 (UAT retest): a document panel on a phone, and the Page not found search box and Home button
+import './r9-look.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
