@@ -4,6 +4,7 @@
 import type { Index } from '../../lib/engine'
 import { avgCostAsOf, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
 import { round2 } from '../../lib/util'
+import { tCount, tf } from '../../lib/i18n'
 import { inBranch, type BranchScope } from './scope'
 
 export interface BranchStock {
@@ -55,3 +56,7 @@ export function stockByBranch(idx: Index, asOf: string, s: BranchScope, sku: str
 export function stockChartItems<I extends { sku: string; kind?: string }>(items: I[]): I[] {
   return items.filter(i => !i.kind).sort((a, b) => a.sku.localeCompare(b.sku))
 }
+
+/** Round 9: the note under the all-items chart, "1 item below reorder level, counted once in each branch" (it read "1 items"),
+ *  with the Arabic count forms. */
+export const lowItemsNote = (n: number) => tf('{items} below reorder level, counted once in each branch', { items: tCount(n, 'item', 'items') })

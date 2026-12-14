@@ -211,6 +211,8 @@ export const MORE_AR: Record<string, string> = {
   "By purchase": "بالشراء",
   "By transfer": "بالتحويل",
   "Can't delete:": "لا يمكن الحذف:",
+  // round 9: the short line a phone shows in place of the long "Can't delete" note
+  "Can't delete. Why?": "لا يمكن الحذف. لماذا؟",
   "Cash sale": "بيع نقدي",
   "Charged": "مُحمَّل",
   "City / emirate": "المدينة / الإمارة",

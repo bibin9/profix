@@ -80,6 +80,7 @@ import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
 import { ALL_TAB, QUOTE_ACTION_TABS, QUOTE_START_TAB, QUOTE_TAB_KEY, actionTab, offerShowAll, useStartTab } from '../lib/startTab'
 import { stagesOf } from '../lib/partyStage'
+import { phoneShown } from '../lib/phone'
 
 function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows, bulk }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
@@ -531,10 +532,10 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
         cols={type === 'customers'
           // name, stage and balance first, so they stay on screen on a laptop; contact details after them
           ? [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, { key: 'stage', label: 'Stage', render: (r: Row) => <StatusBadge status={r.stage} /> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true },
-            { key: 'city', label: 'City' }, ...cfCols(idx.data, 'customer'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' },
+            { key: 'city', label: 'City' }, ...cfCols(idx.data, 'customer'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone', render: (r: Row) => phoneShown(r.phone, r.phoneCode), value: (r: Row) => phoneShown(r.phone, r.phoneCode) }, { key: 'email', label: 'Email' },
             // empty for every customer, these start hidden (Columns brings them back)
             { key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">Not set</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }]
-          : [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true }, ...cfCols(idx.data, 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' }, { key: 'creditDays', label: 'Terms (days)', type: 'num' as const }]} />
+          : [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <ProfileLink type={type} id={r._id}>{r.name}</ProfileLink> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true }, ...cfCols(idx.data, 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone', render: (r: Row) => phoneShown(r.phone, r.phoneCode), value: (r: Row) => phoneShown(r.phone, r.phoneCode) }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' }, { key: 'creditDays', label: 'Terms (days)', type: 'num' as const }]} />
     </>
   )
 }

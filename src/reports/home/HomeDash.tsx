@@ -27,7 +27,8 @@ import {
   AGE_BUCKETS,
 } from './data'
 import { fewBars, fillRows, kindDef, pairsEvenly, rankBarsHeight, SIZE_LABEL, SPAN_MID, SPAN_WIDE, type Size, type WidgetCfg } from './layout'
-import { select } from './data'
+import { select, transitAttention } from './data'
+import { apDueDetail, apDueTitle, attTitle, lowDetail, overdrawnDetail, overdueDetail, poDetail, transitDetail } from './attentionText'
 import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
 import { ageingBoth } from '../charts/ageing'
 import { AgeingBars, AgeingLegend, AgeingStats, AgeingTable } from '../charts/AgeingChart'
@@ -442,70 +443,73 @@ function AttentionW(p: WP) {
   const goReport = useGoReport()
   const opens = (m: Parameters<typeof shown>[0], pg: string) => (m === 'reports' || shown(m)) && pagesOf(m).some(x => x.id === pg)
   const seeFin = shown('finance'), seeInv = shown('inventory'), seePO = shown('procurement'), seeSales = shown('sales')
+  const lang = getLang() // round 9: the lines follow the reader's language
   const items = useMemo(() => {
     const out: Att[] = []
     const s = p.scope
     if (seeFin) {
       const late = openInvoices(s).filter(i => i.late > 0).sort((a, b) => b.balance * b.late - a.balance * a.late)
-      if (late.length) out.push({ id: 'overdue', tone: late.some(i => i.late > 60) ? 'red' : 'amber', icon: <Wallet size={17} />, title: `${late.length} ${tr(late.length === 1 ? 'overdue invoice' : 'overdue invoices')}`,
-        detail: `${money(late.reduce((a, i) => a + i.balance, 0))} ${tr('past due')}. ${tr('Oldest')}: ${late.slice().sort((a, b) => b.late - a.late)[0].no}, ${late.slice().sort((a, b) => b.late - a.late)[0].late} ${tr('days')}.`, count: late.length,
+      if (late.length) out.push({ id: 'overdue', tone: late.some(i => i.late > 60) ? 'red' : 'amber', icon: <Wallet size={17} />, title: attTitle(late.length, 'overdue invoice', 'overdue invoices'),
+        detail: overdueDetail(money(late.reduce((a, i) => a + i.balance, 0)), late.slice().sort((a, b) => b.late - a.late)[0].no, late.slice().sort((a, b) => b.late - a.late)[0].late), count: late.length,
         act: { label: 'Receivables', run: () => goReport('receivables-aging', { branch: s.branch }) },
         open: late.slice(0, 3).map(i => ({ label: `${i.no} · ${clip(i.customer, 18)} · ${short(i.balance)}`, run: () => openDrawer({ kind: 'invoice', id: i.id }) })) })
       // a bank or cash account below zero, named with its balance (UAT 11 Dec: 1110 at minus 336.03 with no warning)
       const bal = balances(idx, journalFor(idx), null, s.today)
       const od = overdrawnAccounts(idx.data.accounts, c => bal.get(c)?.net ?? 0)
-      if (od.length) out.push({ id: 'overdrawn', tone: 'red', icon: <AlertTriangle size={17} />, title: `${od.length} ${tr(od.length === 1 ? 'bank or cash account below zero' : 'bank and cash accounts below zero')}`,
-        detail: `${od.map(a => `${a.code} ${a.name} ${money(a.balance)}`).join(', ')}.`, count: od.length,
+      if (od.length) out.push({ id: 'overdrawn', tone: 'red', icon: <AlertTriangle size={17} />, title: attTitle(od.length, 'bank or cash account below zero', 'bank and cash accounts below zero'),
+        detail: overdrawnDetail(od.map(a => `${a.code} ${a.name} ${money(a.balance)}`)), count: od.length,
         act: opens('finance', 'bank') ? { label: 'Bank & Cash', run: () => navigate({ module: 'finance', page: 'bank' } as Route) } : undefined })
       let due = 0, n = 0
       for (const bl of data.bills) { if (bl.date > s.today || (s.branch !== 'all' && bl.branchId !== s.branch)) continue; const bal = billBalance(bl); if (bal <= 0) continue; const d = daysBetween(s.today, bl.dueDate); if (d >= 0 && d <= 14) { due += bal; n++ } }
-      if (n) out.push({ id: 'ap-due', tone: 'blue', icon: <ReceiptText size={17} />, title: `${n} ${tr(n === 1 ? 'supplier bill due' : 'supplier bills due')} ${tr('in 14 days')}`, detail: `${money(due)} ${tr('to pay')}.`, count: n,
+      if (n) out.push({ id: 'ap-due', tone: 'blue', icon: <ReceiptText size={17} />, title: apDueTitle(n), detail: apDueDetail(money(due)), count: n,
         act: opens('finance', 'bills') ? { label: 'Bills', run: () => navigate({ module: 'finance', page: 'bills' }) } : undefined })
     }
     if (seeInv) {
       const low = lowStockRows(s)
-      if (low.length) out.push({ id: 'low', tone: 'red', icon: <PackageSearch size={17} />, title: `${low.length} ${tr(low.length === 1 ? 'location below reorder level' : 'locations below reorder level')}`,
-        detail: `${new Set(low.map(r => r.sku)).size} ${tr('items')}. ${tr('Most short')}: ${low.slice().sort((a, b) => b.shortfall - a.shortfall)[0].sku}.`, count: low.length,
+      if (low.length) out.push({ id: 'low', tone: 'red', icon: <PackageSearch size={17} />, title: attTitle(low.length, 'location below reorder level', 'locations below reorder level'),
+        detail: lowDetail(new Set(low.map(r => r.sku)).size, low.slice().sort((a, b) => b.shortfall - a.shortfall)[0].sku), count: low.length,
         act: { label: 'Low Stock', run: () => goReport('low-stock', { branch: s.branch, warehouse: s.warehouse }) },
         open: low.slice().sort((a, b) => b.shortfall - a.shortfall).slice(0, 3).map(r => ({ label: `${r.sku} · ${idx.whs.get(r.wh)?.name ?? r.wh} · ${fmtQty(r.available)}/${fmtQty(r.reorder)}`, run: () => openDrawer({ kind: 'item', sku: r.sku }) })) })
-      // transfers dispatched a day or more ago and not yet received in full: the one item the Overview list had that this
-      // list lacked, so Home keeps a single Needs attention list with every kind of item (review 11 Dec, batch 6)
-      const tr0 = (reportById('in-transit')?.build({ idx, f: { ...defaultFilters(), branch: s.branch, warehouse: s.warehouse, asOf: s.today }, open: openDrawer }).rows ?? []).filter(r => r.outstanding > 0 && r.days >= 1)
-      const docs = [...new Map(tr0.map(r => [r._tid as string, r])).values()].sort((a, b) => b.days - a.days)
-      if (docs.length) out.push({ id: 'transit', tone: 'blue', icon: <Truck size={17} />, title: `${docs.length} ${tr(docs.length === 1 ? 'transfer still in transit' : 'transfers still in transit')}`,
-        detail: `${tr('Oldest')}: ${docs[0].transfer}, ${docs[0].days} ${tr('days')}.`, count: docs.length,
+      // transfers not yet received in full: the one item the Overview list had that this list lacked, so Home keeps a single
+      // Needs attention list with every kind of item (review 11 Dec, batch 6). Round 9 (UAT retest): every transfer with
+      // quantity still on the way, a partly received one and one dispatched today too, as the Stock in transit tile counts them
+      const tr0 = reportById('in-transit')?.build({ idx, f: { ...defaultFilters(), branch: s.branch, warehouse: s.warehouse, asOf: s.today }, open: openDrawer }).rows ?? []
+      const docs = transitAttention(tr0.map(r => ({ ...r, _tid: r._tid as string, transfer: String(r.transfer), from: String(r.from ?? ''), to: String(r.to ?? ''), days: Number(r.days), received: Number(r.received), outstanding: Number(r.outstanding) })))
+      if (docs.length) out.push({ id: 'transit', tone: 'blue', icon: <Truck size={17} />, title: attTitle(docs.length, 'transfer still in transit', 'transfers still in transit'),
+        detail: transitDetail(docs[0].row.transfer, docs[0].row.days), count: docs.length,
         act: { label: 'Stock in Transit', run: () => goReport('in-transit', { branch: s.branch, warehouse: s.warehouse }) },
-        open: docs.slice(0, 3).map(r => ({ label: `${r.transfer} · ${r.from} → ${r.to}`, run: () => openDrawer({ kind: 'transfer', id: r._tid as string }) })) })
+        open: docs.slice(0, 3).map(({ row: r, partly }) => ({ label: `${r.transfer} · ${r.from} → ${r.to}${partly ? ` · ${tr('partly received')}` : ''}`, run: () => openDrawer({ kind: 'transfer', id: r._tid }) })) })
     }
     if (seePO) {
       const rows = (reportById('procurement-status')?.build({ idx, f: { ...defaultFilters(), branch: s.branch, warehouse: s.warehouse, asOf: s.today }, open: openDrawer }).rows ?? []).filter(r => r.outstanding > 0)
       const pos = new Set(rows.map(r => r.po)), late = new Set(rows.filter(r => r.overdue > 0).map(r => r.po))
-      if (pos.size) out.push({ id: 'po', tone: late.size ? 'amber' : 'teal', icon: <Truck size={17} />, title: `${pos.size} ${tr(pos.size === 1 ? 'purchase order to receive' : 'purchase orders to receive')}`,
-        detail: late.size ? `${late.size} ${tr('past the expected date')}.` : tr('None is late.'), count: pos.size,
+      if (pos.size) out.push({ id: 'po', tone: late.size ? 'amber' : 'teal', icon: <Truck size={17} />, title: attTitle(pos.size, 'purchase order to receive', 'purchase orders to receive'),
+        detail: poDetail(late.size), count: pos.size,
         act: { label: 'Purchase', run: () => goReport('procurement-status', { branch: s.branch }) } })
     }
     if (seeSales) {
       const whs = new Set(idx.data.warehouses.filter(w => (s.branch === 'all' || w.branchId === s.branch) && (s.warehouse === 'all' || w.id === s.warehouse)).map(w => w.id))
       const so = idx.data.salesOrders.filter(o => (o.status === 'Confirmed' || o.status === 'Partly delivered') && whs.has(o.wh))
-      if (so.length) out.push({ id: 'so', tone: 'teal', icon: <CalendarClock size={17} />, title: `${so.length} ${tr(so.length === 1 ? 'sales order to deliver' : 'sales orders to deliver')}`, detail: tr('Confirmed and not yet delivered in full.'), count: so.length,
+      if (so.length) out.push({ id: 'so', tone: 'teal', icon: <CalendarClock size={17} />, title: attTitle(so.length, 'sales order to deliver', 'sales orders to deliver'), detail: tr('Confirmed and not yet delivered in full.'), count: so.length,
         act: opens('sales', 'orders') ? { label: 'Orders', run: () => navigate({ module: 'sales', page: 'orders' } as Route) } : undefined })
       const hold = idx.data.salesOrders.filter(o => o.status === 'On credit hold' && whs.has(o.wh))
-      if (hold.length) out.push({ id: 'hold', tone: 'amber', icon: <AlertTriangle size={17} />, title: `${hold.length} ${tr(hold.length === 1 ? 'order on credit hold' : 'orders on credit hold')}`, detail: tr('Waiting for a credit decision.'), count: hold.length,
+      if (hold.length) out.push({ id: 'hold', tone: 'amber', icon: <AlertTriangle size={17} />, title: attTitle(hold.length, 'order on credit hold', 'orders on credit hold'), detail: tr('Waiting for a credit decision.'), count: hold.length,
         act: opens('sales', 'orders') ? { label: 'Orders', run: () => navigate({ module: 'sales', page: 'orders' } as Route) } : undefined })
     }
     const pend = pendingFor(data, user).length
-    if (pend && opens('reports', 'approvals')) out.push({ id: 'approvals', tone: 'blue', icon: <CheckSquare size={17} />, title: `${pend} ${tr(pend === 1 ? 'approval waiting for you' : 'approvals waiting for you')}`, detail: tr('Documents waiting for your decision.'), count: pend,
+    if (pend && opens('reports', 'approvals')) out.push({ id: 'approvals', tone: 'blue', icon: <CheckSquare size={17} />, title: attTitle(pend, 'approval waiting for you', 'approvals waiting for you'), detail: tr('Documents waiting for your decision.'), count: pend,
       act: { label: 'Approvals', run: () => navigate({ module: 'reports', page: 'approvals' } as Route) } })
     if (p.people.seeHr) {
       const soon = p.people.docs.filter(d => d.days < 60)
-      if (soon.length) out.push({ id: 'docs', tone: soon.some(d => d.days < 15) ? 'red' : 'amber', icon: <IdCard size={17} />, title: `${soon.length} ${tr(soon.length === 1 ? 'document expiring' : 'documents expiring')}`, detail: tr('Visas, IDs and permits within 60 days.'), count: soon.length,
+      if (soon.length) out.push({ id: 'docs', tone: soon.some(d => d.days < 15) ? 'red' : 'amber', icon: <IdCard size={17} />, title: attTitle(soon.length, 'document expiring', 'documents expiring'), detail: tr('Visas, IDs and permits within 60 days.'), count: soon.length,
         act: opens('hr', 'documents') ? { label: 'Documents', run: () => navigate({ module: 'hr', page: 'documents' } as Route) } : undefined })
-      if (p.people.leaveReq) out.push({ id: 'leave', tone: 'blue', icon: <ClipboardList size={17} />, title: `${p.people.leaveReq} ${tr(p.people.leaveReq === 1 ? 'leave request to review' : 'leave requests to review')}`, detail: tr('Waiting for a decision.'), count: p.people.leaveReq,
+      if (p.people.leaveReq) out.push({ id: 'leave', tone: 'blue', icon: <ClipboardList size={17} />, title: attTitle(p.people.leaveReq, 'leave request to review', 'leave requests to review'), detail: tr('Waiting for a decision.'), count: p.people.leaveReq,
         act: opens('hr', 'leave') ? { label: 'Leave', run: () => navigate({ module: 'hr', page: 'leave' } as Route) } : undefined })
     }
     return out
+    // round 9: the lines are worked out again when the language changes (they stayed English after switching to Arabic)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.scope, data, user, p.people, seeFin, seeInv, seePO, seeSales, can])
+  }, [p.scope, data, user, p.people, seeFin, seeInv, seePO, seeSales, can, lang])
   return (
     <Frame cfg={p.cfg} title="Needs attention" meta={tr('What the team can act on now')} basis="list" sel={null} edit={p.edit} testid="hw-attention">
       {!items.length ? <Empty kind="zero">{tr('Nothing needs attention right now.')}</Empty> : <ul className="att-list">

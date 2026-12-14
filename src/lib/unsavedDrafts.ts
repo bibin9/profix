@@ -23,3 +23,9 @@ const linesKey = (ls: readonly EntryLine[]) => JSON.stringify(ls.map(l => [l.sku
 export function linesEntered(start: readonly EntryLine[], now: readonly EntryLine[]): boolean {
   return linesKey(start) !== linesKey(now)
 }
+
+/** Round 9: the words of the "Discard what you entered?" question fit how it was opened: after Esc a second Esc discards;
+ *  after Cancel, Back, Close or a click outside, the two buttons say what happens (English keys, translated with t). */
+export const discardNote = (viaEsc: boolean) => viaEsc
+  ? 'This entry has not been saved. Closing it now loses what you typed. Press Esc again to discard.'
+  : 'This entry has not been saved. Closing it now loses what you typed. Choose Discard to close it, or Keep editing to go back to it.'

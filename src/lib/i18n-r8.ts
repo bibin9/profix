@@ -1,5 +1,10 @@
 /** Round 8 (issues and small fixes): Arabic for the new words on screen. */
 export const R8_AR: Record<string, string> = {
+  // round 9 (r9-b): Home's transfers still in transit, and a purchase order line with a service item
+  'dispatched today': 'شُحنت اليوم',
+  'partly received': 'مستلمة جزئياً',
+  "{sku} is a service or non-stock item. A purchase order takes stock items only: put it on the supplier's bill.": '{sku} خدمة أو صنف غير مخزني. يقبل أمر الشراء الأصناف المخزنية فقط: أضِفه إلى فاتورة المورد.',
+  "Remove {skus} to save this purchase order: it takes stock items only. Put services and non-stock items on the supplier's bill.": 'احذف {skus} لحفظ أمر الشراء هذا: فهو يقبل الأصناف المخزنية فقط. أضِف الخدمات والأصناف غير المخزنية إلى فاتورة المورد.',
   // a pressed button while the server works on it
   'Working…': 'جارٍ التنفيذ…',
   'Deleting…': 'جارٍ الحذف…',

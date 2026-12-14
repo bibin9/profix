@@ -152,6 +152,21 @@ export function defaultTransferTo(whs: { id: string; branchId: string }[], fromW
 }
 
 /**
+ * Round 9 (UAT retest): the sales order footer's primary step, the same step the stepper's "Next:" line names. An invoice
+ * raised and waiting for its delivery note comes first; then goods that went out and are not invoiced yet (Invoice delivered
+ * goods), so "Deliver the rest" is never primary while the stepper says Invoice; then the delivery note while goods are left
+ * to go out; then the invoice. Each flag is true only while its button shows, so a step that is not offered is never primary.
+ */
+export type SoPrimary = 'pending-dn' | 'deliver' | 'invoice'
+export function soPrimaryStep(f: { pendingDn: boolean; deliver: boolean; invoice: boolean; deliveredNotInvoiced: boolean }): SoPrimary | undefined {
+  if (f.pendingDn) return 'pending-dn'
+  if (f.invoice && f.deliveredNotInvoiced) return 'invoice'
+  if (f.deliver) return 'deliver'
+  if (f.invoice) return 'invoice'
+  return undefined
+}
+
+/**
  * Round 6: the sales order footer's "Create invoice" (server flow: order, then delivery note, then invoice). It shows only
  * when invoicing is the valid next step: goods went out and are not invoiced yet, or nothing on the order is left to go out
  * on a delivery note (a service or non-stock order, or the service lines once every good has gone). Before anything is

@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
 import { AiHighlights } from '../pages/AiTools'
-import { t as tr, isRtl } from '../lib/i18n'
+import { t as tr, isRtl, getLang } from '../lib/i18n'
 import { useSteadyChart } from '../lib/chartData'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
@@ -51,6 +51,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, prefs.branch, prefs.warehouse])
 
+  const lang = getLang() // round 9: week names follow the reader's language
   const trend = useMemo(() => {
     const whs = new Set(whInScope(idx, prefs.branch, prefs.warehouse).map(w => w.id))
     const start = addDays(t, -(weeks * 7 - 1))
@@ -62,7 +63,9 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
       if (m.kind === 'RECEIPT') w.receipts += v; else if (m.kind === 'RETURN_OUT') w.receipts -= v; else if (m.kind === 'TRANSFER_IN') w.tin += v; else if (m.kind === 'ISSUE') w.issues += v; else w.tout += v
     }
     return wk.map(w => ({ ...w, receipts: Math.round(w.receipts), tin: Math.round(w.tin), issues: Math.round(w.issues), tout: Math.round(w.tout) }))
-  }, [idx, prefs.branch, prefs.warehouse, t, weeks])
+    // round 9: week names follow the reader's language ("22 Sep" stayed English after switching to Arabic)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, prefs.branch, prefs.warehouse, t, weeks, lang])
 
   const branches = useMemo(() => idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id)).map(b => {
     const rows = reportById('stock-valuation')!.build({ idx, f: { ...f, branch: b.id, warehouse: 'all' }, open: openDrawer }).rows

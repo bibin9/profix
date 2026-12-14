@@ -121,7 +121,7 @@ export function ProfitabilityPage() {
 
   return (
     <MisPage className="mis-profit" testid="mis-profitability">
-      <ReportHead eyebrow="Profitability & Margins" title={view.name} tone="violet"
+      <ReportHead eyebrow="Profitability & Margins" title={view.name} tone="teal"
         crumbs={<><button onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{t('Reports')}</button><span aria-hidden>›</span><span>{t('Profitability & Margins')}</span><span aria-hidden>›</span><span>{t(view.family)}</span></>}
         what={<>{t(view.what)} <ScopeBadge /></>}
         actions={<>{s.trail.length > 0 && <button className="mis-btn" onClick={back} data-testid="mis-back"><ArrowLeft size={15} aria-hidden /> {t('Back to')} {t(s.trail.at(-1)!.label)}</button>}

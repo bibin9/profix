@@ -116,7 +116,7 @@ export function ReportHub() {
 
   return (
     <MisPage className="hub-page" testid="report-hub">
-      <ReportHead eyebrow="Reports" title="Report library" tone="violet"
+      <ReportHead eyebrow="Reports" title="Report library" tone="teal"
         what="Every report, grouped by the business question it answers. Star the ones you use; recently opened reports are kept on the right."
         actions={<button type="button" className="mis-btn" onClick={() => builderLink({ source: 'sales-invoices', columns: sourceById('sales-invoices')!.defaults, conds: [], groupBy: '', chart: 'none' })} data-testid="lib-builder"><Wand2 size={15} aria-hidden /> {t('Report builder')}</button>} />
       <label className="hub-search">

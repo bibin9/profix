@@ -3,6 +3,9 @@
  * "To warehouse:", "draft → open" read as "Draft → Open". Shared by the history of transfers, orders, invoices and every
  * other document.
  */
+import { tStatus } from './i18n'
+import { statusCase } from './itemChecks'
+import { fmtAED } from './util'
 
 /** Field names said in words; any other camelCase or snake_case name is split into words. */
 export const HISTORY_KEY: Record<string, string> = {
@@ -22,4 +25,26 @@ export function statusWord(v: string): string {
   if (!/^[a-z]+(?:[_-][a-z]+)*$/.test(v)) return v
   const s = v.replace(/[_-]/g, ' ')
   return s[0].toUpperCase() + s.slice(1)
+}
+
+/* Round 9 (UAT retest): a transfer's history uses the status words of its badge ("Partially received", not "Partly
+ * received"), and its value is shown as money ("AED 24.35", not "24.35"). Display only: what is stored is unchanged. */
+
+/** A transfer's stored status code and the status its badge shows (lib/server's TR_STATUS). */
+const TRANSFER_STATUS: Record<string, string> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received', cancelled: 'Cancelled' }
+/** A stored status code in a history row of a `kind` document, in the reader's language. A transfer's reads as its badge
+ *  does (StatusBadge: the Arabic status, else the English in sentence case); any other document as before. */
+export function historyStatus(kind: string | undefined, v: string): string {
+  const badge = kind === 'transfer' ? TRANSFER_STATUS[v] : undefined
+  if (!badge) return tStatus(statusWord(v))
+  const shown = tStatus(badge)
+  return shown === badge ? statusCase(badge) : shown
+}
+/** Fields of a history row that hold an amount in the company's currency. */
+const MONEY: Record<string, string[]> = { transfer: ['value'] }
+/** A history value as shown: an amount field of the document as money, anything else as it is. */
+export function historyMoney(kind: string | undefined, k: string, v: unknown): unknown {
+  if (!kind || !MONEY[kind]?.includes(k) || v == null || v === '' || typeof v === 'object') return v
+  const n = Number(v)
+  return Number.isFinite(n) ? fmtAED(n) : v
 }
