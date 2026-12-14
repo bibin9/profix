@@ -197,7 +197,8 @@ export interface SalesOrder {
   /** First delivery and its invoice (kept for older saved data); every delivery, including the first, is in deliveries. */
   delivery?: PostingEvent; invoiceId?: string; quoteId?: string
   deliveries?: SODelivery[]; approvalId?: string; createdBy?: string
-  /** Server mode: the delivery notes sent against this order's invoices, for display on the order only (reports keep their own sources). */
+  /** Server mode: the delivery notes sent against this order's invoices, shown on the order; what is still reserved for the
+   *  order is its quantity less these (round 6). Reports keep their own sources. */
   serverDeliveries?: SODelivery[]
   /** Server mode (9 Dec flow: order → delivery note → invoice): the next steps the server offers this user, and per line what has
    *  gone out, what is still to go out and what went out but is not invoiced yet. */

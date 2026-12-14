@@ -1,6 +1,6 @@
 import { AiHighlights } from '../pages/AiTools'
 import { t as tr, isRtl } from '../lib/i18n'
-import { chartAnim } from '../lib/motion'
+import { useChartMotion } from '../lib/motion'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -97,6 +97,8 @@ export function Insights() {
     text: <>Payroll for this month is <b>not paid yet</b>. WPS salaries are due by month end.</> })
 
   const maxSales = Math.max(1, ...m.branches.map(b => b.sales))
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useChartMotion(m.months)
   return (
     <div className="overview insights">
       <Greeting />
@@ -121,8 +123,8 @@ export function Insights() {
               <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={(v, n) => [fmtAED(Number(v)), n]} cursor={{ fill: '#eef3f7' }} />
               <Legend wrapperStyle={{ fontSize: 13 }} />
-              <Bar dataKey="revenue" name="Sales" fill={chart.dark} radius={[6, 6, 0, 0]} maxBarSize={44} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
-              <Line dataKey="margin" name="Gross profit" stroke={chart.accent} strokeWidth={2.5} dot={{ r: 3.5 }} isAnimationActive={chartAnim()} animationDuration={750} />
+              <Bar dataKey="revenue" name="Sales" fill={chart.dark} radius={[6, 6, 0, 0]} maxBarSize={44} cursor="pointer" {...anim} />
+              <Line dataKey="margin" name="Gross profit" stroke={chart.accent} strokeWidth={2.5} dot={{ r: 3.5 }} {...anim} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>

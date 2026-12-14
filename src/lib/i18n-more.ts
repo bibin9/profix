@@ -2928,4 +2928,15 @@ export const MORE_AR: Record<string, string> = {
   'All brands': 'كل العلامات التجارية',
   'No brand': 'بدون علامة تجارية',
   'New purchase order': 'أمر شراء جديد',
+  // round 6: the question under a Profitability ranking chart, with the dimension in the plural ("Which items contribute most?")
+  'Which {things} contribute most? Click a bar to see its transactions.': 'أيّ {things} تساهم أكثر؟ انقر على عمود لعرض معاملاته.',
+  'Which {a} and {b} pairs contribute most? Click a bar to see its transactions.': 'أيّ ثنائيات من {a} و{b} تساهم أكثر؟ انقر على عمود لعرض معاملاته.',
+  categories: 'فئات', 'stock groups': 'مجموعات مخزون', brands: 'علامات تجارية', 'variant templates': 'قوالب متغيرات', divisions: 'قطاعات',
+  departments: 'أقسام', regions: 'مناطق', areas: 'مناطق فرعية', warehouses: 'مستودعات', 'customer types': 'أنواع عملاء',
+  'business types': 'أنواع أنشطة', salespeople: 'مندوبي مبيعات', channels: 'قنوات', branches: 'فروع',
+  // round 6: Sales & Gross Margin says what it reads: tax invoices on the server books, sales order deliveries in the demo
+  'Invoiced sales lines (tax invoices, less credit notes) in the date range with revenue, cost of goods sold and gross margin.': 'بنود المبيعات المفوترة (الفواتير الضريبية بعد خصم الإشعارات الدائنة) ضمن الفترة، مع الإيراد وتكلفة البضاعة المباعة وهامش الربح الإجمالي.',
+  'Revenue is the tax invoice line excluding VAT; credit notes reduce it. Cost of goods sold is the cost posted when the goods left the warehouse on the invoice\'s delivery, at the cost the books used at that moment. A line whose goods have not gone out yet shows as not costed and is kept out of the margin.': 'الإيراد هو بند الفاتورة الضريبية دون ضريبة القيمة المضافة، وتخفّضه الإشعارات الدائنة. تكلفة البضاعة المباعة هي التكلفة المرحّلة عند خروج البضاعة من المستودع بتسليم الفاتورة، بالتكلفة التي استخدمتها الدفاتر في تلك اللحظة. البند الذي لم تخرج بضاعته بعد يظهر غير محسوب التكلفة ويُستبعد من الهامش.',
+  'Delivered sales lines in the date range with revenue, cost of goods sold and gross margin.': 'بنود المبيعات المسلّمة ضمن الفترة، مع الإيراد وتكلفة البضاعة المباعة وهامش الربح الإجمالي.',
+  'Revenue excludes VAT. Cost of goods sold uses the moving weighted average cost at the moment of delivery.': 'الإيراد دون ضريبة القيمة المضافة. تكلفة البضاعة المباعة بمتوسط التكلفة المرجّح المتحرك لحظة التسليم.',
 }

@@ -15,7 +15,7 @@ import { chart } from '../lib/theme'
 import { TONE_COLOR } from './rx/palette'
 import { RxPie } from './rx/RxPie'
 import { pieSlices } from './rx/pieSlices'
-import { chartAnim } from '../lib/motion'
+import { useSteadyChart } from '../lib/chartData'
 import { addDays, cx, downloadText, fmtAED, fmtAEDShort, fmtAxis, today, fmtRange } from '../lib/util'
 import { UNTAGGED, salesmenOf } from '../lib/trade'
 import { SERVER, salesTargetOnServer } from '../lib/server'
@@ -81,6 +81,8 @@ export function SalesPerformancePage() {
   const leaders = useMemo(() => leaderboard(idx, from, to, branch), [idx, from, to, branch])
   const areas = useMemo(() => byArea(idx, from, to, level, branch), [idx, from, to, level, branch])
   const segs = useMemo(() => bySegment(idx, from, to, dim, branch), [idx, from, to, dim, branch])
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useSteadyChart([targets, leaders, areas, segs]).anim
   const matrix = useMemo(() => segmentMatrix(idx, from, to, dim, mcol, branch), [idx, from, to, dim, mcol, branch])
   const base = useMemo(() => customerBase(idx, from, to, branch), [idx, from, to, branch])
   const baseSum = useMemo(() => baseSummary(base), [base])
@@ -114,9 +116,9 @@ export function SalesPerformancePage() {
             <ComposedChart data={targets} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--line)" /><XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={ax} tick={{ fontSize: 12 }} width={52} />
               <Tooltip formatter={(v) => fmtAED(Number(v))} /><Legend />
-              <Bar dataKey="target" name="Target" fill={TONE_COLOR.amber} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />
-              <Bar dataKey="actual" name="Achieved" fill={TONE_COLOR.blue} radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />
-              {!closed && <Bar dataKey="forecast" name="Forecast" fill="#9DBDE8" radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={chartAnim()} />}
+              <Bar dataKey="target" name="Target" fill={TONE_COLOR.amber} radius={[6, 6, 0, 0]} maxBarSize={36} {...anim} />
+              <Bar dataKey="actual" name="Achieved" fill={TONE_COLOR.blue} radius={[6, 6, 0, 0]} maxBarSize={36} {...anim} />
+              {!closed && <Bar dataKey="forecast" name="Forecast" fill="#9DBDE8" radius={[6, 6, 0, 0]} maxBarSize={36} {...anim} />}
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -156,8 +158,8 @@ export function SalesPerformancePage() {
           <BarChart data={leaders.filter(r => r.net > 0 && r.id !== UNTAGGED)} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
             <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis reversed={isRtl()} type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={140} tick={{ fontSize: 12 }} />
             <Tooltip formatter={(v) => fmtAED(Number(v))} />
-            <Bar dataKey="net" name="Net sales" fill={TONE_COLOR.blue} radius={[0, 6, 6, 0]} maxBarSize={26} isAnimationActive={chartAnim()}>{leaders.filter(r => r.net > 0 && r.id !== UNTAGGED).map((r, i) => <Cell key={r.id} fill={i === 0 ? '#22345C' : TONE_COLOR.blue} />)}</Bar>
-            <Bar dataKey="target" name="Target for the period" fill={TONE_COLOR.amber} radius={[0, 6, 6, 0]} maxBarSize={10} isAnimationActive={chartAnim()} /><Legend />
+            <Bar dataKey="net" name="Net sales" fill={TONE_COLOR.blue} radius={[0, 6, 6, 0]} maxBarSize={26} {...anim}>{leaders.filter(r => r.net > 0 && r.id !== UNTAGGED).map((r, i) => <Cell key={r.id} fill={i === 0 ? '#22345C' : TONE_COLOR.blue} />)}</Bar>
+            <Bar dataKey="target" name="Target for the period" fill={TONE_COLOR.amber} radius={[0, 6, 6, 0]} maxBarSize={10} {...anim} /><Legend />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -181,7 +183,7 @@ export function SalesPerformancePage() {
             <BarChart data={areas.slice(0, 12)} layout="vertical" margin={{ top: 4, right: 20, left: 8, bottom: 0 }}>
               <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis reversed={isRtl()} type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="key" width={level === 'area' ? 170 : 130} tick={{ fontSize: 12 }} />
               <Tooltip formatter={(v) => fmtAED(Number(v))} />
-              {people.map((p, i) => <Bar key={p} dataKey={(r: { salesmen: Record<string, number> }) => r.salesmen[p] ?? 0} name={p} stackId="s" fill={SERIES()[i % 8]} maxBarSize={24} isAnimationActive={chartAnim()} />)}
+              {people.map((p, i) => <Bar key={p} dataKey={(r: { salesmen: Record<string, number> }) => r.salesmen[p] ?? 0} name={p} stackId="s" fill={SERIES()[i % 8]} maxBarSize={24} {...anim} />)}
               <Legend />
             </BarChart>
           </ResponsiveContainer>
@@ -220,7 +222,7 @@ export function SalesPerformancePage() {
             <BarChart data={segs} layout="vertical" margin={{ top: 4, right: 20, left: 8, bottom: 0 }}>
               <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis reversed={isRtl()} type="number" tickFormatter={ax} tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="key" width={150} tick={{ fontSize: 12 }} interval={0} />
               <Tooltip formatter={(v) => fmtAED(Number(v))} />
-              <Bar dataKey="net" name="Net sales" radius={[0, 6, 6, 0]} maxBarSize={26} isAnimationActive={chartAnim()}>{segs.map((r, i) => <Cell key={r.key} fill={SERIES()[i % 8]} />)}</Bar>
+              <Bar dataKey="net" name="Net sales" radius={[0, 6, 6, 0]} maxBarSize={26} {...anim}>{segs.map((r, i) => <Cell key={r.key} fill={SERIES()[i % 8]} />)}</Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>

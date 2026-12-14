@@ -1,7 +1,8 @@
 import { useContext } from 'react'
 import { DashEmbed } from '../lib/dashEmbed'
 import { t as tr, isRtl } from '../lib/i18n'
-import { chartAnim } from '../lib/motion'
+import { useChartMotion } from '../lib/motion'
+import { useSteadyChart } from '../lib/chartData'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -46,6 +47,8 @@ export function FinanceDash() {
     return { cash, cur, prev, ar, ap, inv, buckets: buckets.map(b => ({ ...b, value: Math.round(b.value) })), cats, overdueCust: [...byCust.values()].sort((a, b) => b.v - a.v).slice(0, 5), months: monthly(idx, t, 6) }
   }, [idx, prefs.branch, from, t, pFrom, pTo, catDays])
   const tones = [chart.accent, chart.light, '#d9a441', '#d97706', '#b42318']
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useSteadyChart([m.buckets, m.cats]).anim
   return (
     <div className="overview">
       {!emb && <Greeting />}
@@ -68,7 +71,7 @@ export function FinanceDash() {
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
               <XAxis reversed={isRtl()} dataKey="name" tick={AXIS} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={AXIS} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={v => [fmtAED(Number(v)), 'Balance']} cursor={{ fill: '#eef3f7' }} />
-              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750}>{m.buckets.map((b, i) => <Cell key={b.name} fill={tones[i]} />)}</Bar>
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" {...anim}>{m.buckets.map((b, i) => <Cell key={b.name} fill={tones[i]} />)}</Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -79,7 +82,7 @@ export function FinanceDash() {
               <CartesianGrid horizontal={false} stroke="#e6eaf0" />
               <XAxis reversed={isRtl()} type="number" tick={AXIS} tickFormatter={fmtAxis} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={{ fontSize: 13, fill: '#1a202c' }} width={96} />
               <Tooltip formatter={(v, _n, p) => [`${fmtAED(Number(v))} · ${((p?.payload?.pct ?? 0) * 100).toFixed(1)}% margin`, 'Gross profit']} cursor={{ fill: '#eef3f7' }} />
-              <Bar dataKey="margin" fill={chart.accent} radius={[0, 6, 6, 0]} maxBarSize={30} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750} />
+              <Bar dataKey="margin" fill={chart.accent} radius={[0, 6, 6, 0]} maxBarSize={30} cursor="pointer" {...anim} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -122,6 +125,8 @@ export function SalesDash() {
   const mine = idx.data.deals.filter(d => d.owner === user.name && !['Won', 'Lost'].includes(d.stage)).length
   const pipe = () => navigate({ module: 'crm', page: 'pipeline' })
   const colors = [chart.muted, chart.light, chart.mid, chart.accent, '#0f7a3d']
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useChartMotion(m.stages)
   return (
     <div className="overview">
       {!emb && <Greeting />}
@@ -143,7 +148,7 @@ export function SalesDash() {
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
               <XAxis reversed={isRtl()} dataKey="name" tick={AXIS} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={AXIS} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={(v, _n, p) => [`${fmtAED(Number(v))} · ${p?.payload?.count} deals`, 'Value']} cursor={{ fill: '#eef3f7' }} />
-              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" isAnimationActive={chartAnim()} animationDuration={750}>{m.stages.map((s, i) => <Cell key={s.name} fill={colors[i]} />)}</Bar>
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" {...anim}>{m.stages.map((s, i) => <Cell key={s.name} fill={colors[i]} />)}</Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -251,6 +256,8 @@ export function HRDash() {
   const m = monthOf(t), run = idx.data.payrolls.find(r => r.month === m)
   const byDept = [...new Set(emps.map(e => e.department))].map(d => ({ name: d, value: emps.filter(e => e.department === d).length })).sort((a, b) => b.value - a.value)
   const payroll = emps.reduce((s, e) => s + fixedPay(e), 0)
+  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  const anim = useSteadyChart(byDept).anim
   return (
     <div className="overview">
       {!emb && <Greeting />}
@@ -276,7 +283,7 @@ export function HRDash() {
           <ResponsiveContainer width="100%" height={230}>
             <BarChart data={byDept} layout="vertical" margin={{ left: 8, right: 16 }}>
               <CartesianGrid horizontal={false} stroke="var(--line-2)" /><XAxis reversed={isRtl()} type="number" allowDecimals={false} tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={110} tick={{ fontSize: 12 }} />
-              <Tooltip /><Bar dataKey="value" name="People" fill={chart.accent} radius={[0, 6, 6, 0]} maxBarSize={24} isAnimationActive={chartAnim()} animationDuration={750} />
+              <Tooltip /><Bar dataKey="value" name="People" fill={chart.accent} radius={[0, 6, 6, 0]} maxBarSize={24} {...anim} />
             </BarChart>
           </ResponsiveContainer>
         </div>
