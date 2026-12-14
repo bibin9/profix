@@ -6,8 +6,10 @@ import { MODULES } from '../src/lib/store'
 import { MASTERS } from '../src/lib/masters'
 import { routeAlias } from '../src/lib/routeAlias'
 import { editDistance, isWrongAddress, screenWords, suggestScreens, type ScreenRef } from '../src/lib/notFound'
-import { setLang, t } from '../src/lib/i18n'
-import { OLDER_AR } from '../src/lib/i18n-older'
+import { setLang, t, tCount, tTotalRows } from '../src/lib/i18n'
+import { OLDER_AR, OLDER_COUNT_AR } from '../src/lib/i18n-older'
+import { QUOTE_ACTION_TABS, QUOTE_TAB_KEY, actionTab, rememberedTab } from '../src/lib/startTab'
+import { zeroPriceLines } from '../src/lib/docFacts'
 import { closesMenu, menuBarStep, menuItemStep } from '../src/lib/menuKeys'
 import { TRANSACTIONS } from '../src/lib/transactions'
 
@@ -126,4 +128,91 @@ test('2: every Masters and Transactions entry has a one-line description', () =>
   assert.match(shell, /title=\{t\('Every master list on one page, by area\.'\)\}/)
   setLang('ar')
   try { for (const k of ['Every master list on one page, by area.', 'Every entry screen on one page, by area.', 'Documents waiting for your approval.']) assert.notEqual(t(k), k) } finally { setLang('en') }
+})
+
+// ---------- 3. Enquiries and Quotations lists ----------
+test('3: an empty list shows one picture, not the table picture and the empty state together', () => {
+  const dt = src('src/components/DataTable.tsx')
+  assert.match(dt, /const hasArt = \(empty: ReactNode\) => isValidElement\(empty\) && empty\.type === EmptyState/)
+  assert.match(dt, /className=\{cx\('empty-cell', hasArt\(empty\) && 'has-art'\)\}/)
+  assert.match(src('src/r8-older.css'), /\.dt \.empty-cell\.has-art::before \{ content: none; \}/)
+  assert.match(src('src/App.tsx'), /import '\.\/r8-older\.css'/)
+})
+
+test('3: Quotations open on the tab that needs action, and keep the tab last picked', () => {
+  const counts = (c: Record<string, number>) => (tb: string) => c[tb] ?? 0
+  assert.equal(actionTab(QUOTE_ACTION_TABS, counts({ Accepted: 3, All: 3 }), 'All'), 'All')
+  assert.equal(actionTab(QUOTE_ACTION_TABS, counts({ Sent: 1, Accepted: 3, All: 4 }), 'All'), 'Sent')
+  assert.equal(actionTab(QUOTE_ACTION_TABS, counts({ Draft: 2, Sent: 1, All: 3 }), 'All'), 'Draft')
+  assert.equal(actionTab(QUOTE_ACTION_TABS, counts({ 'Awaiting approval': 1, Sent: 1, All: 2 }), 'All'), 'Awaiting approval')
+  assert.ok(!(QUOTE_ACTION_TABS as readonly string[]).includes('Accepted'))
+  // the remembered tab: only one of the list's tabs counts
+  const store = new Map<string, string>()
+  const g = globalThis as unknown as { sessionStorage?: unknown }
+  const had = g.sessionStorage
+  g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) } }
+  try {
+    const tabs = ['Draft', 'Sent', 'All'] as const
+    assert.equal(rememberedTab(QUOTE_TAB_KEY, tabs), null)
+    store.set(QUOTE_TAB_KEY, 'Sent')
+    assert.equal(rememberedTab(QUOTE_TAB_KEY, tabs), 'Sent')
+    store.set(QUOTE_TAB_KEY, 'Gone')
+    assert.equal(rememberedTab(QUOTE_TAB_KEY, tabs), null)
+    assert.equal(rememberedTab(undefined, tabs), null)
+  } finally { g.sessionStorage = had }
+  const mod = src('src/pages/Modules.tsx')
+  assert.match(mod, /useStartTab\(actionTab\(QUOTE_ACTION_TABS, qCount, QUOTE_START_TAB\), QT_TABS, qCount, QUOTE_TAB_KEY\)/)
+  // the columns stay the same on every tab (judged on all quotations)
+  assert.match(mod, /colRows=\{all/)
+})
+
+test('3: list counts read "1 record", "2 records", with Arabic count forms', () => {
+  assert.equal(tCount(1, 'record', 'records'), '1 record')
+  assert.equal(tCount(2, 'record', 'records'), '2 records')
+  assert.equal(tCount(1, 'entry', 'entries'), '1 entry')
+  assert.equal(tCount(1, 'person', 'people'), '1 person')
+  assert.equal(tTotalRows(1), 'Total (1 row)')
+  setLang('ar')
+  try {
+    for (const k of Object.keys(OLDER_COUNT_AR)) {
+      const one = tCount(1, k, k + 's'), two = tCount(2, k, k + 's'), five = tCount(5, k, k + 's')
+      assert.ok(!/[a-z]/.test(one + two + five), k)
+      assert.notEqual(one, two)
+    }
+  } finally { setLang('en') }
+  // the lists that read "1 leads", "1 documents" and the like now count with tCount
+  const bad = /\{[\w.]+\.length\} (leads|activities|documents|requests|employees|entries|screens|rates|lists|bills|lines)\b/
+  for (const f of ['Crm', 'HR', 'ServerHr', 'Approvals', 'Trade', 'Masters', 'Finance']) assert.doesNotMatch(src(`src/pages/${f}.tsx`), bad, f)
+})
+
+// ---------- 4. Sales invoices ----------
+test('4: the open (eye) button stays on the card line at phone width', () => {
+  const dt = src('src/components/DataTable.tsx')
+  assert.match(dt, /acts\.length > 0 && 'has-key'/)
+  assert.match(dt, /actsOf\(r\)\.length > 1 && 'row-acts-more'/)
+  const css = src('src/r8-older.css')
+  assert.match(css, /td\.card-more-cell \{ flex: 1 1 calc\(100% - 96px\)/)
+  assert.match(css, /white-space: nowrap; margin-inline-start: auto/)
+})
+
+test('4: posting with a line at a price of 0 asks to confirm, and never blocks', () => {
+  assert.deepEqual(zeroPriceLines([{ sku: 'A', qty: 1, amount: 10, disc: 100 }, { sku: 'B', qty: 1, amount: 10, disc: 10 }]), [{ no: 1, sku: 'A' }])
+  assert.deepEqual(zeroPriceLines([{ sku: 'A', qty: 1, amount: 0 }, { sku: '', qty: 1, amount: 0 }, { sku: 'C', qty: 0, amount: 0 }]), [{ no: 1, sku: 'A' }])
+  const docs = src('src/drawers/Docs.tsx')
+  assert.match(docs, /const post = \(\) => \{ if \(zeroWarn\) \{ setZeroAsk\('post'\); return \} save2\(false\) \}/)
+  assert.match(docs, /const postAndInvoice = \(\) => \{ if \(zeroInvWarn\) \{ setZeroAsk\('invoice'\); return \} save2\(true\) \}/)
+  assert.match(docs, /onClick=\{postAndInvoice\} data-testid="so-save-invoice"/)
+  assert.match(docs, /<Modal title="Post with a price of 0\?"/)
+  assert.match(docs, /data-testid="zero-price-confirm">Post anyway</)
+  assert.match(docs, /save2\(k === 'invoice'\)/)
+  setLang('ar')
+  try { for (const k of ['Post with a price of 0?', 'Check the price', 'Free items are allowed. Check the price if this is a mistake.', 'Post anyway']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+})
+
+test('4: the Sales invoices subtitle reads in Arabic, in the demo and the server wording', () => {
+  const demo = "Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope)."
+  assert.ok(src('src/pages/Modules.tsx').includes(`sub={productWording("${demo}")}`))
+  const server = demo.replace(/ \(demo scope\)/g, '')
+  setLang('ar')
+  try { for (const k of [demo, server]) { assert.notEqual(t(k), k); assert.ok(!/[a-z]{3}/.test(t(k).replace(/VAT|New invoice/g, '')), t(k)) } } finally { setLang('en') }
 })

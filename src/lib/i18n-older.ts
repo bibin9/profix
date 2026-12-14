@@ -10,4 +10,23 @@ export const OLDER_AR: Record<string, string> = {
   // 2. menus
   'Every master list on one page, by area.': 'كل قوائم البيانات الأساسية في صفحة واحدة، حسب المجال.',
   'Every entry screen on one page, by area.': 'كل شاشات الإدخال في صفحة واحدة، حسب المجال.',
+  // 4. invoice: a line at a price of 0
+  'Post with a price of 0?': 'هل تريد الترحيل بسعر 0؟',
+  'Check the price': 'راجع السعر',
+  'Free items are allowed. Check the price if this is a mistake.': 'الأصناف المجانية مسموحة. راجع السعر إن كان هذا خطأً.',
+}
+
+/** Arabic count forms (one, two, 3 to 10, 11 and up) for the nouns the list counts use (round 8: "1 records"). */
+export const OLDER_COUNT_AR: Record<string, { one: string; two: string; few: string; many: string }> = {
+  screen: { one: 'شاشة واحدة', two: 'شاشتان', few: '{n} شاشات', many: '{n} شاشة' },
+  rate: { one: 'سعر واحد', two: 'سعران', few: '{n} أسعار', many: '{n} سعراً' },
+  entry: { one: 'إدخال واحد', two: 'إدخالان', few: '{n} إدخالات', many: '{n} إدخالاً' },
+  lead: { one: 'عميل محتمل واحد', two: 'عميلان محتملان', few: '{n} عملاء محتملين', many: '{n} عميلاً محتملاً' },
+  activity: { one: 'نشاط واحد', two: 'نشاطان', few: '{n} أنشطة', many: '{n} نشاطاً' },
+  list: { one: 'قائمة واحدة', two: 'قائمتان', few: '{n} قوائم', many: '{n} قائمة' },
+  document: { one: 'مستند واحد', two: 'مستندان', few: '{n} مستندات', many: '{n} مستنداً' },
+  person: { one: 'شخص واحد', two: 'شخصان', few: '{n} أشخاص', many: '{n} شخصاً' },
+  request: { one: 'طلب واحد', two: 'طلبان', few: '{n} طلبات', many: '{n} طلباً' },
+  receipt: { one: 'سند قبض واحد', two: 'سندا قبض', few: '{n} سندات قبض', many: '{n} سند قبض' },
+  payment: { one: 'دفعة واحدة', two: 'دفعتان', few: '{n} دفعات', many: '{n} دفعة' },
 }

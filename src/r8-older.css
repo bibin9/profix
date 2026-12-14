@@ -17,3 +17,19 @@
   .not-found-acts .btn { flex: 1 1 140px; justify-content: center; }
   .not-found-search { width: 100%; }
 }
+
+/* 3. One picture in an empty list: the list's own empty state (first use, or an empty tab) replaces the table's small
+   picture. Before, this relied on :has() alone, so browsers without it showed both pictures. */
+.dt .empty-cell.has-art::before { content: none; }
+/* the row's open (eye) button kept in view, the same rules as the :has() ones in styles.css, by class */
+.dt td.acts-cell.has-key { width: 40px; padding: 0 6px !important; text-align: end; }
+.dt td.acts-cell.has-key.has-more { width: 72px; }
+
+/* 4 and 9. Phones (390 px): on a list card the More link and the open (eye) button share the last line; the eye never
+   wraps onto a line of its own. More takes the line less the room the buttons need, with a margin for the gap. */
+@media (max-width: 600px) {
+  .dt-rowcards .dt tbody td.card-more-cell { flex: 1 1 calc(100% - 96px); min-width: 0; }
+  .dt-rowcards .dt tbody tr.row-acts-more td.card-more-cell { flex-basis: calc(100% - 132px); }
+  .dt-rowcards .dt tbody td.acts-cell, .dt-rowcards .dt tbody td.acts-cell.has-key { flex: 0 0 auto; width: auto; flex-wrap: nowrap; white-space: nowrap; margin-inline-start: auto; }
+  .dt-cardable .dt tbody td.acts-cell.has-key { width: auto; padding: 4px 0 0 !important; justify-content: flex-end; background: transparent !important; box-shadow: none !important; }
+}

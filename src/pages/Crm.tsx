@@ -1,4 +1,4 @@
-import { tStatus } from '../lib/i18n'
+import { tCount, tStatus } from '../lib/i18n'
 import { useState } from 'react'
 import { Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
 import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, cancelActivity, crmSummary, leads, relatedLabel, type Activity, type ActivityType, type LeadStatus } from '../lib/crm'
@@ -185,7 +185,7 @@ export function LeadsPage() {
         <div className="seg" role="tablist">{LEAD_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lead-tab-${o}`}>{o === 'Unqualified' ? 'Not qualified' : o}</button>)}</div>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <label className="tf inline"><span>Source</span><select value={source} onChange={e => setSource(e.target.value)}><option value="all">All</option>{LEAD_SOURCES.map(o => <option key={o}>{o}</option>)}</select></label>
-        <span className="chips-count">{rows.length} leads</span>
+        <span className="chips-count">{tCount(rows.length, 'lead', 'leads')}</span>
       </div>
       <div className="card table-card" data-testid="lead-list"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'lead', id: String(r._id) })} rowName={r => String(r.no)}
         empty={<span>No leads here. Add one with New lead.</span>}
@@ -231,7 +231,7 @@ export function ActivitiesPage() {
         <div className="seg" role="tablist">{ACT_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`act-tab-${o}`}>{tStatus(o)}</button>)}</div>
         <label className="tf inline"><span>Type</span><select value={type} onChange={e => setType(e.target.value as ActivityType | 'all')} data-testid="act-type-filter"><option value="all">All</option>{ACTIVITY_TYPES.map(t => <option key={t}>{t}</option>)}</select></label>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
-        <span className="chips-count">{list.length} activities</span>
+        <span className="chips-count">{tCount(list.length, 'activity', 'activities')}</span>
       </div>
       <div className="card table-card" data-testid="act-list"><DataTable rows={list.map(a => ({ _id: a.id, no: a.no, type: a.type, subject: a.subject, about: relatedLabel(d, a.related), aboutKind: a.related.kind, due: a.status === 'Done' ? a.doneOn ?? a.due : a.due, time: a.time ?? '', owner: a.owner, priority: a.priority, bucket: activityBucket(a), outcome: a.outcome ?? '' }))}
         rowName={r => String(r.no)} onRowClick={r => { const a = activities(d).find(x => x.id === r._id); if (a) openRel(a) }}
