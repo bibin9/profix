@@ -1,0 +1,11 @@
+/* Round 8: lists and form footers that fit (item 9: Transfers list at 1440px; item 12: transfer form footer). */
+/* Round 8 item 9: a long list (Transfers) fits a 1440px screen with no sideways scroll. Names take two lines inside a
+   capped width, and the Status column never wraps or gets cut. */
+.dt td.col-fit { min-width: 110px; max-width: 200px; overflow-wrap: anywhere; }
+.dt td.col-lines { max-width: 240px; }
+.dt td.col-lines .item-line > span:first-child { white-space: normal; }
+.dt th.col-status, .dt td.col-status { white-space: nowrap; min-width: 96px; }
+
+/* Round 8 item 12: on the new transfer form the short-stock reason sits on its own line just above the footer, so the
+   footer keeps its buttons on one line. */
+.drawer-body .above-foot { position: sticky; bottom: 0; z-index: 1; margin: 12px 0 0; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; white-space: normal; }
