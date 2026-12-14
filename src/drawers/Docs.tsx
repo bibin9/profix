@@ -1,4 +1,7 @@
-import { t as tx, tf, tStatus } from '../lib/i18n'
+import { t as tx, tCount, tf, tStatus } from '../lib/i18n'
+import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
+import { linesEntered } from '../lib/unsavedDrafts'
+import { tGoods } from '../lib/goodsWords'
 import { printSalesOrder } from '../lib/salesPrint'
 import { printPurchaseOrder } from '../lib/purchasePrint'
 import { returnable } from '../lib/buying'
@@ -291,7 +294,7 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
   const it = preset?.sku ? idx.items.get(preset.sku) : undefined
   return (
     <Drawer wide title="New stock transfer" subtitle={<ScopeLine />}
-      footer={<Actions>{shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="transfer-short">{shortWhy}</span>}<Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={short.length > 0} title={shortWhy || undefined} onClick={() => save(true)} data-testid="transfer-save-dispatch">Save and dispatch</Btn><Btn perm={['inventory', 'create']} onClick={() => save(false)} data-testid="transfer-save-draft">Save draft</Btn></Actions>}>
+      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={short.length > 0} title={shortWhy || undefined} onClick={() => save(true)} data-testid="transfer-save-dispatch">Save and dispatch</Btn><Btn perm={['inventory', 'create']} onClick={() => save(false)} data-testid="transfer-save-draft">Save draft</Btn></Actions>}>
       {preset?.reason && it && preset.toWh && (
         <div className="callout" data-testid="transfer-context">
           <b>{it.sku} {it.name}</b> · {idx.whs.get(preset.toWh)?.name} has {st.avail(it.sku, preset.toWh)} available against a reorder level of {it.reorderLevel}. {preset.reason}.
@@ -307,6 +310,8 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
         const a = st.avail(sku, fromWh)
         return <span className={qty > a ? 'neg' : ''}>{idx.whs.get(fromWh)?.name.replace(' Warehouse', '')}: <b>{a}</b> available{toWh ? <> · {idx.whs.get(toWh)?.name.replace(' Warehouse', '')}: {st.onHand(sku, toWh)} on hand</> : null}{qty > a ? ' · not enough stock' : ''}</span>
       }} />
+      {/* round 8 item 12: the short-stock reason on its own line above the footer, so the footer's buttons stay on one line */}
+      {shortWhy && <p className="small neg above-foot" role="status" data-testid="transfer-short">{shortWhy}</p>}
     </Drawer>
   )
 }
@@ -328,7 +333,7 @@ function TransferRoute({ from, to, stage, qty }: { from: string; to: string; sta
         </g>
       </svg>
       <div className="tr-route-names"><span>{from}</span><span>{to}</span></div>
-      {qty && <div className="tr-route-qty" data-testid="tr-route-qty"><span>{fmtQty(qty.units)} {tx('units')} · {tx('sent')} {fmtQty(qty.sent)}</span><span>{tx('received')} {fmtQty(qty.got)}</span></div>}
+      {qty && <div className="tr-route-qty" data-testid="tr-route-qty"><span>{tCount(qty.units, 'unit', 'units')} · {tx('sent')} {fmtQty(qty.sent)}</span><span>{tx('received')} {fmtQty(qty.got)}</span></div>}
     </div>
   )
 }
@@ -438,7 +443,9 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
-  const [lines, setLines] = useState<EditLine[]>(amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.uom ? { uom: l.uom } : {}), ...(l.discPct ? { disc: l.discPct } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
+  // round 8: the lines it opened with, so Cancel asks first once any are added or changed
+  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.uom ? { uom: l.uom } : {}), ...(l.discPct ? { disc: l.discPct } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
+  const [lines, setLines] = useState<EditLine[]>(startLines)
   // BR-42 (server): a discount % on each line, then a discount on the whole order spread over the lines by net; VAT on what is left
   const [docDisc, setDocDisc] = useState<string>(amendPo?.docDiscount ? String(amendPo.docDiscount) : '')
   const orderDisc = server ? Math.max(0, Number(docDisc) || 0) : 0
@@ -470,7 +477,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
   }
   return (
-    <Drawer wide dirty={server && lines.length > 0} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : 'Issue purchase order'}</Btn></Actions>}>
+    <Drawer wide dirty={linesEntered(startLines, lines)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : 'Issue purchase order'}</Btn></Actions>}>
       {amendPo && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       <div className="form-grid">
         <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier"><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
@@ -648,7 +655,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const amendSo = amend ? d.salesOrders.find(x => x.id === amend) : undefined
   const preCust = quote?.customerId ?? amendSo?.customerId ?? preCust0
   const [customerId, setCust] = useState(preCust ?? '')
-  const [salesmanId, setSalesman] = useState(preCust ? salesmanForCustomer(d, preCust) ?? '' : '')
+  // round 8: a changed order starts with its own salesman
+  const [salesmanId, setSalesman] = useState(amendSo?.salesmanId ?? (preCust ? salesmanForCustomer(d, preCust) ?? '' : ''))
   const [invDate, setInvDate] = useState(today())
   // a cash sale is due the day it is made; Cash Sales Collection then shows how long its money took to come in
   const [saleType, setSaleType] = useState<'credit' | 'cash'>('credit')
@@ -667,7 +675,9 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const [whFrom, setWhFrom] = useState<'' | 'customer'>('')
   const [whTouched, setWhTouched] = useState(false)
   const setWh = (v: string) => { setWhState(v); setWhFrom(''); setWhTouched(true); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
-  const [lines, setLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : [])
+  // round 8: the lines it opened with, so Cancel asks first once any are added or changed
+  const [startLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.uom ? { uom: l.uom } : {}) })) : [])
+  const [lines, setLines] = useState<EditLine[]>(() => startLines)
   const [discount, setDiscount] = useState('')
   const [riskReason, setRiskReason] = useState('')
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
@@ -698,7 +708,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const save = () => {
     let id = '', held = false, invId = '', invNo = ''
     const ok = act(dd => {
-      const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || undefined, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, risk, ...(direct ? { date: invDate } : {}), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }); id = so.id; held = so.status === 'On credit hold'
+      const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || null, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, risk, ...(direct ? { date: invDate } : {}), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }); id = so.id; held = so.status === 'On credit hold'
       audit(dd, user.id, so.id, so.no, direct ? 'Created for a direct invoice' : 'Created', salesmanName(dd, so.salesmanId) ? `Salesman ${salesmanName(dd, so.salesmanId)}` : undefined)
       if (direct && !held) { const inv = deliverSO(dd, so.id, invDate); invId = inv.id; invNo = inv.no; if (saleType === 'cash') { inv.saleType = 'cash'; inv.dueDate = inv.date } audit(dd, user.id, inv.id, inv.no, 'Direct sales invoice', `${so.no} delivered in the same step`) }
     }, () => held ? (direct ? 'Over the credit controls: saved as a sales order on credit hold. Deliver it once Finance releases it.' : 'Sales order saved on credit hold. Finance has been asked to release it.') : direct ? `Sales invoice ${invNo} raised. Stock issued and the sale posted.` : 'Sales order confirmed. Stock is reserved until delivery.')
@@ -730,10 +740,10 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}) }))
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
-    if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason }),
+    if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId }),
       r => r.approvalNeeded ? `Sales order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : `Sales order ${r.docNo} changed and confirmed again.${r.shortages?.length ? ` Waiting for stock: ${r.shortages.join(', ')}.` : ''}`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }),
+    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId }),
       r => r.waiting ? (r.id ? `${quote.no} accepted. Sales order ${r.docNo} saved as draft. ${r.waiting}` : `${quote.no} is not accepted yet. ${r.waiting}`) : r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx, saleType }), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
@@ -761,14 +771,14 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     if (!thenInvoice) return save()
     let id = '', invId = '', held = false
     const ok = act(dd => {
-      const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || undefined, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, risk, fx: { currency: fxp.currency, rate: Number(fxp.rate) } }); id = so.id; held = so.status === 'On credit hold'
+      const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || null, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, risk, fx: { currency: fxp.currency, rate: Number(fxp.rate) } }); id = so.id; held = so.status === 'On credit hold'
       audit(dd, user.id, so.id, so.no, 'Created', salesmanName(dd, so.salesmanId) ? `Salesman ${salesmanName(dd, so.salesmanId)}` : undefined)
       if (!held) { const inv = invoiceSO(dd, so.id); invId = inv.id; audit(dd, user.id, so.id, so.no, 'Invoiced', inv.no); audit(dd, user.id, inv.id, inv.no, 'Invoice raised from the sales order', `${so.no} · goods to follow on a delivery note`) }
     }, () => held ? 'Sales order saved on credit hold. Finance has been asked to release it; invoice it once released.' : 'Sales order confirmed and its tax invoice raised. Send the delivery note when the goods go out.')
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
   return (
-    <Drawer wide xwide dirty={server && lines.length > 0} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain">Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.</span> <ScopeLine /></> : <ScopeLine />}
+    <Drawer wide xwide dirty={linesEntered(startLines, lines)} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain">Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.</span> <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
@@ -802,7 +812,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
         <div className="paper-head">
           <div className="paper-bill">
             <span className="paper-lbl">Bill to</span>
-            <MasterSelect kind="customer" value={customerId} onChange={pickCustomer} testid="so-customer" disabled={!!quote || !!amendSo}><option value="">Choose customer…</option>{d.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.stage !== 'Customer' ? ` (${c.stage})` : ''}</option>)}</MasterSelect>
+            <MasterSelect kind="customer" value={customerId} onChange={pickCustomer} testid="so-customer" disabled={!!quote || !!amendSo}><option value="">Choose customer…</option>{(() => { const st = stagesOf(d); return d.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>
             {cust ? <div className="paper-cust" data-testid="so-cust-card">
               <b>{cust.name}</b>
               <span>{cust.contact}{cust.contact && cust.phone ? ' · ' : ''}{cust.phone && <Ltr testid="so-cust-phone">{cust.phone}</Ltr>}</span>
@@ -1175,7 +1185,7 @@ function DeliveryReceiptPanel({ inv, open, setOpen, onSaved }: { inv: SInvDetail
       <Btn variant="ghost" onClick={() => { setOpen(false); setQty({}) }} data-testid="drc-cancel">Cancel</Btn>
       {over && <span className="neg small">{tx('More than is waiting to be signed for.')}</span>}
     </div>}
-    {inv.receipts.length > 0 && <table className="dt" data-testid="drc-list"><thead><tr><th>{tx('Receipt')}</th><th>{tx('Date')}</th><th>{tx('Signed by')}</th><th>{tx('Items')}</th><th>{tx('Note')}</th></tr></thead>
+    {inv.receipts.length > 0 && <table className="dt" data-testid="drc-list"><thead><tr><th>{tGoods('Receipt')}</th><th>{tx('Date')}</th><th>{tx('Signed by')}</th><th>{tx('Items')}</th><th>{tx('Note')}</th></tr></thead>
       <tbody>{inv.receipts.map(r => <tr key={r.id}><td>{r.docNo}</td><td>{fmtDate(r.date)}</td><td>{r.receivedBy}</td><td>{r.lines.map(l => `${l.sku} × ${fmtQty(Number(l.qty))}`).join(', ')}</td><td className="muted">{r.note}</td></tr>)}</tbody></table>}
     {!inv.actions.includes('delivery_receipt') && !inv.receipts.length && <p className="muted small">{tx('Nothing delivered on this invoice yet.')}</p>}
   </Section>

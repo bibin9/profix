@@ -224,7 +224,8 @@ interface SODoc { id: string; docNo: string; date: string; customerId: string; c
 async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
-            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal"
+            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal",
+            o.salesman_id AS "salesmanId", o.salesman_set AS "salesmanSet"
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
   if (!r.rows[0]) return null
@@ -250,7 +251,8 @@ async function readSOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
   if (!ids.length) return out
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
-            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal"
+            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal",
+            o.salesman_id AS "salesmanId", o.salesman_set AS "salesmanSet"
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id = ANY($2)`, [companyId, ids])
   const dn = await tx.query<{ soId: string; id: string; docNo: string; date: string; invoiceId: string | null; sku: string; qty: string }>(
@@ -448,7 +450,27 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
 }
 
 const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn })
-const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn })
+const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
+  // round 8: the salesman on the order (null: Not tagged); left out, the order keeps no choice and its invoice goes as before
+  salesmanId: z.string().min(1).nullable().optional() })
+
+/**
+ * Round 8: who an invoice raised from a sales order is credited to. A salesman (or none) chosen on the invoice wins; then
+ * the salesman (or none) saved on the order; an order saved before the order kept one goes, as before, to whoever raised
+ * it, else to the user posting the invoice.
+ */
+export function orderInvoiceSalesman(given: string | null | undefined, order: { salesmanSet?: boolean | null; salesmanId?: string | null; createdBy?: string | null } | undefined, userId: string): string | null {
+  if (given !== undefined) return given
+  if (order?.salesmanSet) return order.salesmanId ?? null
+  return order?.createdBy ?? userId
+}
+async function soSalesman(tx: Tx, companyId: string, soId: string, given: string | null | undefined, userId: string) {
+  const o = (await tx.query<{ createdBy: string | null; salesmanId: string | null; salesmanSet: boolean }>(
+    'SELECT created_by AS "createdBy", salesman_id AS "salesmanId", salesman_set AS "salesmanSet" FROM sales_order WHERE company_id=$1 AND id=$2', [companyId, soId])).rows[0]
+  const sm = orderInvoiceSalesman(given, o, userId)
+  // one chosen on the invoice itself is checked as before; the order's own was checked when the order was saved
+  return given ? await salesman(tx, companyId, given) : sm ?? null
+}
 
 const SaleIn = {
   // salesmanId null (round 2): the form said Not tagged, so the invoice stores no salesman; left out, it goes as before to the
@@ -706,7 +728,8 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
     lines.push({ sku: x.sku, description: x.description, stock: x.stock, qty: x.qty, unitPrice: x.unitPrice, discount: x.discount, taxCode: x.tax.code, vatRate: x.tax.rate, net: x.net, vat: x.vat } as typeof lines[number])
   }
   const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]?.created_by
-  const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : b.salesmanId === null ? null : (soBy ?? p.userId)
+  // round 8: the order's own salesman (or none) goes on its invoice
+  const sm = await soSalesman(tx, p.companyId, id, b.salesmanId, p.userId)
   const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm, fx: [o.currency ?? null, o.fxRate ?? null],
     // MC-03: the invoice's own-currency amount is the order's, in proportion to the part invoiced (all of it: exactly the order's)
     fxTotal: o.currency && o.fxTotal && D(o.total).gt(0) && !extraLines.length ? r2(D(o.fxTotal).mul(lines.reduce((t, l) => t.plus(l.net).plus(l.vat), D(0))).div(o.total)) : null })
@@ -857,7 +880,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; sal
     }
   }
   const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, base.id])).rows[0]?.created_by
-  const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : b.salesmanId === null ? null : (soBy ?? p.userId)
+  const sm = await soSalesman(tx, p.companyId, base.id, b.salesmanId, p.userId)
   const refs = [...new Set(all.map(x => x.o.customerRef).filter(Boolean))].join(', ').slice(0, 60)
   const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: base.wh, branchId: base.branchId, soId: base.id, customerRef: refs, lines, saleType: b.saleType, salesmanId: sm, fx: [base.currency ?? null, base.fxRate ?? null] })
   for (const [k, l] of lines.entries()) if (l.stock && l.soLineNo && l.soId) await billDelivered(tx, p.companyId, l.soId, l.soLineNo, inv.id, k + 1, l.qty)
@@ -979,7 +1002,8 @@ export async function salesRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     // lines: the order as edited on accepting (quantities, prices and descriptions changed, lines added or left out, 9 Dec);
     // without them the order copies the quotation. The quotation itself is never changed.
-    const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''), lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, notes: z.string().max(1000).default('') }).parse(req.body)
+    const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''), lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, notes: z.string().max(1000).default(''),
+      salesmanId: z.string().min(1).nullable().optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const q = await readQuote(tx, p.companyId, id)
       if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
@@ -1001,8 +1025,10 @@ export async function salesRoutes(app: FastifyInstance) {
         : await priceLines(tx, p, c, q.lines.map((l: SLine) => ({ sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode })))
       const soId = randomUUID()
       const docNo = await proc.docNo(tx, p, 'sales', 'SO', today(), w.branchId)
-      await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, quotation_id, customer_ref, created_by, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [p.companyId, soId, docNo, today(), c.id, w.id, w.branchId, id, b.customerRef, p.userId, b.notes])
+      // round 8: the salesman (or none) chosen on accepting stays with the order and goes on its invoice
+      const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : null
+      await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, quotation_id, customer_ref, created_by, notes, salesman_id, salesman_set) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [p.companyId, soId, docNo, today(), c.id, w.id, w.branchId, id, b.customerRef, p.userId, b.notes, sm, b.salesmanId !== undefined])
       await writeLines(tx, p.companyId, 'so', soId, priced)
       await tagFx(tx, 'sales_order', p.companyId, soId, [q.currency ?? null, q.fxRate ?? null], !b.lines && q.fxTotal && priced.total.eq(q.total) ? D(q.fxTotal) : null)
       await audit(tx, p, 'convert', 'quotation', id, { status: 'draft' }, { status: 'accepted', salesOrder: docNo, ...(b.lines ? { edited: true } : {}) }, req.ip)
@@ -1064,8 +1090,9 @@ export async function salesRoutes(app: FastifyInstance) {
       await proc.requireFields(tx, p, 'sales', 'sales_order', w.branchId, { customerRef: b.customerRef, notes: b.notes })
       const id = randomUUID()
       const docNo = await proc.docNo(tx, p, 'sales', 'SO', b.date, w.branchId)
-      await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, customer_ref, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [p.companyId, id, docNo, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, p.userId])
+      const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : null
+      await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, customer_ref, notes, created_by, salesman_id, salesman_set) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [p.companyId, id, docNo, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, p.userId, sm, b.salesmanId !== undefined])
       await writeLines(tx, p.companyId, 'so', id, priced)
       await tagFx(tx, 'sales_order', p.companyId, id, fxc, priced.fxTotal)
       await audit(tx, p, 'create', 'sales_order', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
@@ -1094,6 +1121,8 @@ export async function salesRoutes(app: FastifyInstance) {
       const r = await tx.query(`UPDATE sales_order SET doc_date=$3, customer_id=$4, wh=$5, branch_id=$6, customer_ref=$7, notes=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$9`,
         [p.companyId, id, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
+      // round 8: a salesman (or none) sent with the change replaces the order's; left out, it stays as it was
+      if (b.salesmanId !== undefined) await tx.query('UPDATE sales_order SET salesman_id=$3, salesman_set=true WHERE company_id=$1 AND id=$2', [p.companyId, id, b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : null])
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)
       await tx.query('UPDATE sales_order SET currency=$3, fx_rate=$4, fx_total=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1], fxc[0] && priced.fxTotal ? priced.fxTotal.toFixed(4) : null])

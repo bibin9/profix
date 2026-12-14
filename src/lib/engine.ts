@@ -244,7 +244,7 @@ export function customerExposure(d: Data, customerId: string, excludeSo?: string
   const cheques = (d.pdcs ?? []).filter(c => c.direction === 'in' && c.partyId === customerId && (c.status === 'In hand' || c.status === 'Deposited')).reduce((s, c) => s + c.amount, 0)
   return round2(owed + open + cheques)
 }
-export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string; discount?: number; fx?: { currency: string; rate?: number }; risk?: { canOverride: boolean; reason?: string } }): SalesOrder {
+export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string | null; discount?: number; fx?: { currency: string; rate?: number }; risk?: { canOverride: boolean; reason?: string } }): SalesOrder {
   dRef = d
   const cust = d.customers.find(c => c.id === p.customerId) ?? fail('Choose a customer.')
   // the customer's rating from their own history: grade D under the block policy needs Finance and a reason
@@ -258,7 +258,8 @@ export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({
   if (p.discount || lines.some(l => l.disc)) lines = applyDiscounts(lines, p.discount ?? 0, p.by ? ctl.maxLineDiscount : 100)
   checkBottomPrice(d, lines)
   if (p.salesmanId && !(d.salesmen ?? []).some(s => s.id === p.salesmanId)) fail('Choose a salesman from the list.')
-  const salesmanId = p.salesmanId ?? salesmanForCustomer(d, cust.id)
+  // round 8: null is "Not tagged" on the form: the order, and so its invoice, has no salesman (left out: the customer's)
+  const salesmanId = p.salesmanId === null ? undefined : p.salesmanId ?? salesmanForCustomer(d, cust.id)
   const so: SalesOrder = { id: uid('so'), no: nextNo(d, 'SO'), date: p.date ?? today(), customerId: p.customerId, wh: p.wh, status: 'Confirmed', lines: lines.map(l => ({ ...l, price: round4(l.price) })), createdBy: p.by,
     ...(p.discount ? { discount: Math.round(p.discount * 100) / 100 } : {}), ...(salesmanId ? { salesmanId } : {}), ...orderFx(p.fx, cust) }
   d.salesOrders.push(so)

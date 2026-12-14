@@ -124,7 +124,16 @@ export function purchaseChain(f: PurchaseFacts): ChainStep[] {
       : (f.receipts.length || f.noOrder) && f.next !== 'receive' ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
         : { key: 'bill', label: 'Bill', sub: o?.cancelled ? '' : 'After receipt', state: 'todo' }
   const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })
-  return [order, receipt, bill, { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
+  const steps: ChainStep[] = [order, receipt, bill, { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
+  return f.next ? oneNextStep(steps, f.next === 'receive' ? 'receipt' : 'bill') : steps
+}
+
+/** Round 8 item 11: on the purchase order the stepper's one current step is the step its primary button does (Receive goods
+ *  or Create bill). Any other step that would also read as current waits (todo) and keeps its words; a step already done
+ *  stays done. */
+export function oneNextStep(steps: ChainStep[], key: string): ChainStep[] {
+  return steps.map(s => s.key === key ? (s.state === 'current' ? s : { ...s, state: 'current' as const })
+    : s.state === 'current' ? { ...s, state: 'todo' as const } : s)
 }
 
 export interface TransferFacts {
@@ -148,7 +157,7 @@ export function transferChain(f: TransferFacts): ChainStep[] {
   const received: ChainStep = all ? { key: 'received', label: 'Received', sub: f.receivedOn ?? '', state: 'done' }
     // round 6: part received and the rest still on the way: In transit is the one current step, and Received says it is in
     // progress with how much is in, so it reads neither as done nor as the step the transfer is on
-    : f.received > 0 ? { key: 'received', label: 'Received', sub: `In progress · ${f.qty(f.received)} of ${f.qty(f.units)} units`, state: 'todo' }
+    : f.received > 0 ? { key: 'received', label: 'Received', sub: `In progress · ${f.qty(f.received)} of ${f.qty(f.units)} ${Math.abs(f.units - 1) < 0.00001 ? 'unit' : 'units'}`, state: 'todo' }
       : { key: 'received', label: 'Received', sub: f.dispatched ? 'On arrival' : '', state: 'todo' }
   return [dispatched, transit, received]
 }

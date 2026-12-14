@@ -1,4 +1,4 @@
-import { isRtl, t } from '../lib/i18n'
+import { isRtl, t, t as tAria } from '../lib/i18n'
 /* Sales Performance: targets and achievement, who sold the most, which region and area the revenue came from and
    which salesman led there, what each type of customer buys, and how the customer base is moving. Each tab opens in
    the report builder for anyone who wants to cut it another way. */
@@ -227,12 +227,12 @@ export function SalesPerformancePage() {
           </ResponsiveContainer>
         </div>
         <div className="card sp-mix"><div className="card-head"><h3>Revenue mix</h3></div>
-          <div className="sp-mixbar" role="img" aria-label="Revenue mix">{segs.map((r, i) => <i key={r.key} style={{ width: `${total ? r.net / total * 100 : 0}%`, background: SERIES()[i % 8] }} title={`${r.key}: ${pct(r.share)}`} />)}</div>
+          <div className="sp-mixbar" role="img" aria-label={tAria('Revenue mix')}>{segs.map((r, i) => <i key={r.key} style={{ width: `${total ? r.net / total * 100 : 0}%`, background: SERIES()[i % 8] }} title={`${r.key}: ${pct(r.share)}`} />)}</div>
           <ul>{segs.map((r, i) => <li key={r.key}><span className="sp-sw" style={{ background: SERIES()[i % 8] }} /><b>{r.key}</b><span>{pct(r.share)}</span><span className="muted">{r.customers} customer{r.customers === 1 ? '' : 's'} · {fmtAEDShort(r.perCustomer)} each</span></li>)}</ul>
         </div>
       </div>
       <Matrix title={`What each ${label.toLowerCase()} buys`} rows={matrix.rows} cols={matrix.cols} testid="sp-type-matrix" share
-        actions={<div className="seg" role="tablist" aria-label="Columns">{(['category', 'brand', 'item'] as const).map(c => <button key={c} className={cx('seg-btn', mcol === c && 'on')} onClick={() => setMcol(c)} data-testid={`sp-mcol-${c}`}>By {c === 'category' ? 'item category' : c === 'brand' ? 'brand' : 'top items'}</button>)}</div>} />
+        actions={<div className="seg" role="tablist" aria-label={tAria('Columns')}>{(['category', 'brand', 'item'] as const).map(c => <button key={c} className={cx('seg-btn', mcol === c && 'on')} onClick={() => setMcol(c)} data-testid={`sp-mcol-${c}`}>By {c === 'category' ? 'item category' : c === 'brand' ? 'brand' : 'top items'}</button>)}</div>} />
     </>
   } else {
     const list = base.filter(r => status === 'all' || r.status === status)
@@ -250,7 +250,7 @@ export function SalesPerformancePage() {
         <Kpi label="Slipping away" value={String(baseSum.slipping)} sub={`${fmtAEDShort(baseSum.atRisk)} bought last period, nothing this one`} icon={<UserMinus size={18} />} tone={baseSum.slipping ? 'amber' : 'green'} testid="sp-base-slipping" onClick={() => setStatus('Slipping')} />
         <Kpi label="Top 20% of customers" value={pct(baseSum.topShare)} sub={`of sales from ${baseSum.topCount} customer${baseSum.topCount === 1 ? '' : 's'}`} icon={<Crown size={18} />} tone="teal" />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist" aria-label="Status">{(['all', 'New', 'Returning', 'Slipping', 'Dormant'] as const).map(s =>
+      <div className="toolbar slim"><div className="seg" role="tablist" aria-label={tAria('Status')}>{(['all', 'New', 'Returning', 'Slipping', 'Dormant'] as const).map(s =>
         <button key={s} className={cx('seg-btn', status === s && 'on')} onClick={() => setStatus(s)} data-testid={`sp-status-${s}`}>{s === 'all' ? 'All customers' : s} <span className="muted">{s === 'all' ? base.length : base.filter(r => r.status === s).length}</span></button>)}</div>
         <span className="small muted">New: first sale in the period. Slipping: bought in the previous period, not in this one. Dormant: nothing in either. ABC on this period's sales: A make the first 80%.</span></div>
     </>
@@ -271,14 +271,14 @@ export function SalesPerformancePage() {
         </>} />
       <div className="print-header"><div className="print-brand">{d.company.legalName} · prepared in PROfix</div><h1>Sales Performance: {TABS.find(x => x.id === tab)!.label}</h1><div>{usesPeriod ? periodText : monthLabel(month)}</div></div>
       <div className="toolbar slim sp-bar">
-        <div className="seg" role="tablist" aria-label="Report">{TABS.map(x => <button key={x.id} role="tab" aria-selected={tab === x.id} className={cx('seg-btn', tab === x.id && 'on')} onClick={() => setTab(x.id)} data-testid={`sp-tab-${x.id}`}>{x.icon} {x.label}</button>)}</div>
+        <div className="seg" role="tablist" aria-label={tAria('Report')}>{TABS.map(x => <button key={x.id} role="tab" aria-selected={tab === x.id} className={cx('seg-btn', tab === x.id && 'on')} onClick={() => setTab(x.id)} data-testid={`sp-tab-${x.id}`}>{x.icon} {x.label}</button>)}</div>
         <span className="toolbar-spacer" />
         {usesPeriod ? <>
           <label className="tf"><span>Period</span><select value={preset} onChange={e => setPreset(e.target.value as Preset)} data-testid="sp-period">{PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
           {preset === 'custom' && <><label className="tf"><span>From</span><input type="date" value={custom.from} onChange={e => setCustom(c => ({ ...c, from: e.target.value || c.from }))} data-testid="sp-from" /></label>
             <label className="tf"><span>To</span><input type="date" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value || c.to }))} data-testid="sp-to" /></label></>}
         </> : <label className="tf"><span>Month</span><select value={month} onChange={e => setMonth(e.target.value)} data-testid="sp-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>}
-        {tab === 'areas' && <div className="seg" aria-label="Level">{(['region', 'area'] as const).map(l => <button key={l} className={cx('seg-btn', level === l && 'on')} onClick={() => setLevel(l)} data-testid={`sp-level-${l}`}>{l === 'region' ? 'By region' : 'By area'}</button>)}</div>}
+        {tab === 'areas' && <div className="seg" aria-label={tAria('Level')}>{(['region', 'area'] as const).map(l => <button key={l} className={cx('seg-btn', level === l && 'on')} onClick={() => setLevel(l)} data-testid={`sp-level-${l}`}>{l === 'region' ? 'By region' : 'By area'}</button>)}</div>}
         {tab === 'customers' && <label className="tf"><span>Group customers by</span><select value={dim} onChange={e => setDim(e.target.value as CustomerDim)} data-testid="sp-dim">{CUSTOMER_DIMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>}
       </div>
       {body}
@@ -301,15 +301,15 @@ function TargetGrid({ months, history, editable, onSet, onCopy }: { months: stri
     <div className="card sp-targets" data-testid="sp-target-grid">
       <div className="card-head"><h3>Monthly targets</h3>
         {editable && <div className="sp-copy"><span className="small muted">Copy</span>
-          <select value={from} onChange={e => setFrom(e.target.value)} aria-label="Month to copy" data-testid="sp-copy-from">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>
+          <select value={from} onChange={e => setFrom(e.target.value)} aria-label={tAria('Month to copy')} data-testid="sp-copy-from">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>
           <span className="small muted">to the next 3 months, raised by</span>
-          <input type="number" value={up} onChange={e => setUp(Number(e.target.value))} aria-label="Raise by percent" data-testid="sp-copy-up" />%
+          <input type="number" value={up} onChange={e => setUp(Number(e.target.value))} aria-label={tAria('Raise by percent')} data-testid="sp-copy-up" />%
           <Btn size="sm" icon={<Copy size={14} />} onClick={() => onCopy(from, up)} data-testid="sp-copy">Copy</Btn></div>}
       </div>
       <div className="sp-scroll"><table className="sp-tgrid">
         <thead><tr><th>Salesman</th><th>Area</th>{months.map(m => <th key={m}>{monthLabel(m)}</th>)}</tr></thead>
         <tbody>{history.map(h => <tr key={h.id}><th>{h.name}</th><td className="muted">{h.area}</td>{h.months.map(m => <td key={m.month}>
-          {editable ? <input key={`${h.id}${m.month}${m.target}`} type="number" min={0} step={5000} defaultValue={m.target} aria-label={`${h.name} target ${monthLabel(m.month)}`} data-testid={`sp-t-${h.id}-${m.month}`}
+          {editable ? <input key={`${h.id}${m.month}${m.target}`} type="number" min={0} step={5000} defaultValue={m.target} aria-label={`${h.name} ${tAria('target')} ${monthLabel(m.month)}`} data-testid={`sp-t-${h.id}-${m.month}`}
             onBlur={e => { const v = Number(e.target.value); if (v !== m.target && v >= 0) onSet(h.id, m.month, v) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
             : fmtAED(m.target)}
           <div className={cx('sp-tsub', m.pct != null && (m.pct >= 1 ? 'ok' : m.pct >= 0.7 ? 'mid' : 'low'))}>{m.actual ? `${fmtAEDShort(m.actual)} · ${pct(m.pct)}` : '—'}</div></td>)}</tr>)}

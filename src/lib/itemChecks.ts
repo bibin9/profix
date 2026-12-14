@@ -134,3 +134,9 @@ export function statusCase(s: string): string {
 export function stockGroupOptions(items: { category?: string; group?: string }[], category = 'all'): string[] {
   return [...new Set(items.filter(i => category === 'all' || i.category === category).map(i => i.group ?? '').filter(g => g.trim() !== ''))]
 }
+
+/** Round 8 item 13: the categories a Category filter offers, each once and never a blank choice for items with no
+ *  category; the filter's own "All categories" stays its first option. */
+export function categoryOptions(items: { category?: string }[]): string[] {
+  return [...new Set(items.map(i => i.category ?? '').filter(c => c.trim() !== ''))]
+}

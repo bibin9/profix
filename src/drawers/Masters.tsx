@@ -24,7 +24,7 @@ import { NewList } from '../pages/Selling'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
-import { itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
+import { categoryOptions, itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
 import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
 import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer } from '../lib/server'
@@ -45,6 +45,8 @@ import { VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTa
 import { currencyOptions } from '../lib/currency'
 import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
+import { NEW_CUSTOMER_STAGE, customerStage } from '../lib/partyStage'
+import { nationalPhone, phoneShown } from '../lib/phone'
 
 type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'more'
 /** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
@@ -80,7 +82,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const [pic, setPic] = useState<PictureChange>({ kind: 'keep' })
   const family = server && !existing && mode === 'variants'
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
-  const cats = [...new Set(idx.data.items.map(i => i.category))], groups = [...new Set(idx.data.items.map(i => i.group))]
+  const cats = categoryOptions(idx.data.items), groups = [...new Set(idx.data.items.map(i => i.group))]
   const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
   const showOs = !stocked && !f.hasVariants && !f.kind && can('inventory', 'post')
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
@@ -397,7 +399,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
   // round 3 (13 Dec), server build: a party carries its VAT status (worked out for a record saved before it) and the calling code of its country
   const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(() => {
-    const start: Omit<Party, 'id' | 'code'> = existing ?? { name: typed?.trim() ?? '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? 'Lead' : undefined }
+    const start: Omit<Party, 'id' | 'code'> = existing ?? { name: typed?.trim() ?? '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? NEW_CUSTOMER_STAGE : undefined }
     if (!server) return start
     const vs = vatStatusOf(start)
     return { ...start, vatStatus: vs, vatTreatment: vatTreatmentFor(vs, type), phoneCode: start.phoneCode || callingCode(start.country ?? 'AE'), country: start.country ?? 'AE', ...((start.country ?? 'AE') === 'AE' && !start.state?.trim() ? { state: EMIRATE_OF_CITY[start.city] ?? '' } : {}) }
@@ -441,7 +443,8 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       const withOb = !hasOpening && ob.amount > 0 && can('finance', 'post')
       void serverAct(async () => {
         // the form says the currency outright, the base one included, so a party moved back to AED is saved as AED
-        const r = await savePartyOnServer(type, existing?.id, { ...f, currency: f.currency || currencyCode() })
+        // round 8: no trunk 0 after the calling code
+        const r = await savePartyOnServer(type, existing?.id, { ...f, phone: nationalPhone(f.phone, f.phoneCode), currency: f.currency || currencyCode() })
         // the opening balance goes in right after the party is saved, from the same form
         const o = withOb ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
         return { ...r, ob: o?.docNo }
@@ -451,7 +454,8 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     }
     let newId = id ?? ''
     // round 7: the message names the new customer or supplier
-    const ok = existing ? act(d => { updateParty(d, type, existing.id, f); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, tx('Saved.')) : act(d => { newId = addParty(d, type, f).id; postOb(d, newId) }, `${tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${ob.amount > 0 ? ` ${tf('Opening balance of {amount} posted.', { amount: fmtAED(ob.amount) })}` : ''}${pick || !again ? '' : nextLine(label)}`)
+    const fp = { ...f, phone: nationalPhone(f.phone, f.phoneCode) }
+    const ok = existing ? act(d => { updateParty(d, type, existing.id, fp); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, tx('Saved.')) : act(d => { newId = addParty(d, type, fp).id; postOb(d, newId) }, `${tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${ob.amount > 0 ? ` ${tf('Opening balance of {amount} posted.', { amount: fmtAED(ob.amount) })}` : ''}${pick || !again ? '' : nextLine(label)}`)
     if (ok) after(newId, again)
   }
   /** Round 7: once saved, a party asked for from a document is picked there; an edit closes onto what it was opened from
@@ -843,7 +847,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
   const pos = type === 'suppliers' ? idx.data.pos.filter(x => x.supplierId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
   const bal = invs.reduce((s, i) => s + invoiceBalance(i), 0)
   return (
-    <Drawer wide del={{ type: type === 'customers' ? 'customer' : 'supplier', id: p.id }} title={<>{p.name} {p.stage && <StatusBadge status={p.stage} />}</>} subtitle={`${p.code} · ${p.city}`}
+    <Drawer wide del={{ type: type === 'customers' ? 'customer' : 'supplier', id: p.id }} title={<>{p.name} {type === 'customers' && <StatusBadge status={customerStage(p, invs.length > 0 || idx.data.salesOrders.some(so => so.customerId === id))} />}</>} subtitle={`${p.code} · ${p.city}`}
       footer={<Actions><Btn variant="primary" onClick={() => openDrawer({ kind: 'party-edit', type, id })}>Edit details</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type, id } })} data-testid="party-profile">Profile</Btn>
         {type === 'customers' && !p.inactive && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id } })} data-testid="party-new-deal">New deal</Btn>}
@@ -852,7 +856,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', supplierId: id })}>New bill</Btn>}
         <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
       <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
-      <KV items={[['Contact', p.contact], ['Phone', p.phone], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
+      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
       {type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       {/* BRD BR-05: a customer no longer offers "Also a supplier"; one already linked still shows its combined balance */}

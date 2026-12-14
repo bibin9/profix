@@ -309,7 +309,19 @@ export function postingOrder(a: JournalEntry, b: JournalEntry) {
  *  a payment showed above the bill it pays, because the entries came in the order they were stored). */
 export function postingsOf(entries: JournalEntry[], ids: Iterable<string>): JournalEntry[] {
   const set = new Set(ids)
-  return entries.filter(e => !!e.source?.id && set.has(e.source.id)).sort(postingOrder)
+  return entries.filter(e => !!e.source?.id && set.has(e.source.id)).sort(panelPostingOrder)
+}
+
+/** Round 8 item 15: a panel's postings (invoice, bill, payment) by date, then number: the journal number where both have one
+ *  of the same series (the order they were posted in), else the number shown on the card (BILL-… before PAY-…, numbers
+ *  compared as numbers); only then the id. The ledgers keep postingOrder as it is. */
+export function panelPostingOrder(a: JournalEntry, b: JournalEntry): number {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1
+  if (a.docNo && b.docNo && a.docNo !== b.docNo && series(a.docNo) && series(a.docNo) === series(b.docNo))
+    return a.docNo.localeCompare(b.docNo, 'en', { numeric: true })
+  const an = a.ref || a.docNo, bn = b.ref || b.docNo
+  if (an && bn && an !== bn) return an.localeCompare(bn, 'en', { numeric: true })
+  return a.id.localeCompare(b.id)
 }
 
 /** Lines posted to one account, oldest first, with a running balance (debit positive). */

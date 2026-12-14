@@ -23,7 +23,7 @@ import { inventory, pipeline, receivables, fmtByUnit } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
 import { docAlerts, onLeave } from '../lib/hr'
 import { editionHidesPage } from '../lib/industry'
-import { t as tr, getLang } from '../lib/i18n'
+import { t as tr, getLang, t as tAria } from '../lib/i18n'
 import type { Filters, ModuleId } from '../lib/types'
 import { SERVER, employeesOnServer, type SEmployeeRow } from '../lib/server'
 import { TRANSACTIONS } from '../lib/transactions'
@@ -362,7 +362,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
           </button>)}
         </div>
       </section>}
-      {more.length > 0 && <nav className="home-more" aria-label="More" data-testid="home-more">
+      {more.length > 0 && <nav className="home-more" aria-label={tAria('More')} data-testid="home-more">
         {more.map(m => <button key={m.id} className="btn btn-ghost" onClick={m.go} data-testid={`home-more-${m.id}`}>{m.icon} {tr(m.label)}</button>)}
       </nav>}
 

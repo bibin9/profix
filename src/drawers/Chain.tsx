@@ -8,6 +8,7 @@ import { poUnitsLeft, uniqueById } from '../lib/docFacts'
 import { invoiceStatus } from '../lib/selling'
 import { cx, fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { t, tf, tStatus } from '../lib/i18n'
+import { tGoods } from '../lib/goodsWords'
 import type { Data, Transfer } from '../lib/types'
 import { LinkedDocsButton, salesGroups, purchaseGroups, type LinkedGroup } from './LinkedDocs'
 
@@ -34,7 +35,7 @@ const PART_TEMPLATES: [RegExp, string, string][] = [[/^(.+) open$/, '{amount} op
 const tPart = (x: string) => {
   for (const [re, tpl, key] of PART_TEMPLATES) { const m = re.exec(x); if (m) return tf(tpl, { [key]: m[1] }) }
   // round 6: a transfer partly received says how much is in, "4 of 10 units", both counts kept as they are
-  const of = /^(.+) of (.+) units$/.exec(x); if (of) return tf('{done} of {all} units', { done: of[1], all: of[2] })
+  const of = /^(.+) of (.+) units?$/.exec(x); if (of) return tf('{done} of {all} units', { done: of[1], all: of[2] })
   return tStatus(x)
 }
 const tSub = (sub: string) => sub.split(' · ').map(tPart).join(' · ')
@@ -138,7 +139,8 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   const bill1 = bills.length === 1 ? bills[0] : undefined
   const steps: Step[] = [
     toStep(co, { testid: 'chain-order', here: here === 'po', ...(po ? { onClick: open({ kind: 'po', id: po.id }) } : {}) }),
-    toStep(cr, { testid: 'chain-receipt', here: here === 'receipt', ...(receiptExtra ? { extra: receiptExtra } : {}), ...(rec1 && here !== 'receipt' ? { onClick: open({ kind: 'grn', id: rec1.id }) } : {}) }),
+    // round 8 item 10: the goods receipt step reads إيصال استلام in Arabic, not سند قبض (a receipt for money)
+    toStep(cr, { label: tGoods(cr.label), testid: 'chain-receipt', here: here === 'receipt', ...(receiptExtra ? { extra: receiptExtra } : {}), ...(rec1 && here !== 'receipt' ? { onClick: open({ kind: 'grn', id: rec1.id }) } : {}) }),
     toStep(cb, { testid: 'chain-bill', here: here === 'bill', ...(bill1 && here !== 'bill' ? { onClick: open({ kind: 'bill', id: bill1.id }) } : {}) }),
     toStep(cp, { testid: 'chain-payment' }),
   ]

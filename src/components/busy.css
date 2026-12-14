@@ -1,0 +1,4 @@
+/* Round 8: the pressed button's spinner while the server saves (the other main buttons only wait, greyed, as before). */
+.btn.btn-busy { cursor: progress; gap: 6px; }
+.btn .btn-spin { display: inline-block; width: 14px; height: 14px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pfx-spin .8s linear infinite; vertical-align: -2px; }
+@media (prefers-reduced-motion: reduce) { .btn .btn-spin { animation: none; border-right-color: currentColor; opacity: .6; } }
