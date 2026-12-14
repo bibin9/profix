@@ -249,7 +249,15 @@ test('delete: a customer nothing uses goes; one with documents names them; a dra
   await closeAll(page)
   await page.getByRole('cell', { name: 'Gulf Spark Contracting LLC', exact: true }).click()
   // the first few blockers are named, then "and N more": in a full run receipts and credit notes may come first (combined regression, 9 Dec)
-  await expect(page.getByTestId('rec-delete-blocked')).toContainText(/Can't delete: Used by other records\. Used by (Sales invoice|Sales order|Credit note|Customer receipt|Delivery note)/)
+  // round 6: with more than two linked records the note gives the reason and the count, and Show list opens every one of them
+  const blocked = page.getByTestId('rec-delete-blocked')
+  await expect(blocked).toContainText(/Can't delete: Used by other records\./)
+  if (await page.getByTestId('rec-delete-list').count()) {
+    await expect(blocked).toContainText(/It has \d+ linked records\./)
+    await page.getByTestId('rec-delete-list').click()
+    await expect(page.getByTestId('rec-delete-list-body')).toContainText(/Sales invoice|Sales order|Credit note|Customer receipt|Delivery note/)
+    await page.getByTestId('rec-delete-list-close').click()
+  } else await expect(blocked).toContainText(/Used by (Sales invoice|Sales order|Credit note|Customer receipt|Delivery note)/)
   await shot(page, 'as-19-customer-with-dependents-blocked')
   // a draft order goes; once confirmed it cannot
   await closeAll(page)

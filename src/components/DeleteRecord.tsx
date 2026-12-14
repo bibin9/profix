@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { api } from '../lib/server'
-import { deleteReasonText as reasonText } from '../lib/docFacts'
+import { deleteReasonText as reasonText, deleteNoteListed } from '../lib/docFacts'
 import { Btn, Modal } from './ui'
 
 /** What the server says about deleting a record (GET /api/records/:type/:id/dependents). */
@@ -39,8 +39,11 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
     api<DeleteCheck>('GET', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}/dependents`).then(r => { if (live) setC(r) }).catch(() => { if (live) setC(null) })
     return () => { live = false }
   }, [server, type, id, lazy, books])
-  const blockList = (x: DeleteCheck) => x.blockers.slice(0, 8).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{tx(b.label)}{' '}
-    {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => { setAsk(false); openDrawer({ kind: b.kind, id: b.id } as DrawerSpec) }}>{b.no}</button> : <b>{b.no}</b>}</li>)
+  // round 6: the note under a record with many linked records gives the reason and the count; Show list opens all of them here
+  const [list, setList] = useState(false)
+  const blockList = (x: DeleteCheck, all = false) => (all ? x.blockers : x.blockers.slice(0, 8)).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{tx(b.label)}{' '}
+    {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => { setAsk(false); setList(false); openDrawer({ kind: b.kind, id: b.id } as DrawerSpec) }}>{b.no}</button> : <b>{b.no}</b>}
+    {all && b.count && b.count > 1 && /record|line/.test(b.no) === false ? ` (${tf('{n} in all', { n: b.count })})` : ''}</li>)
   if (lazy) {
     if (!server || perm === false) return null
     const check = () => api<DeleteCheck>('GET', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}/dependents`).then(r => { setC(r); setAsk(true) }).catch(() => undefined)
@@ -62,6 +65,17 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
   }
   if (!server || !c || !c.allowed) return null
   if (!c.deletable) {
+    if (deleteNoteListed(c.blockers.length)) {
+      const n = c.blockers.length
+      return <span className="del-blocked" data-testid="rec-delete-blocked">
+        {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
+        <span className="small muted" data-testid="rec-delete-why" title={c.blockers.map(b => `${tx(b.label)} ${b.no}`).join(', ')}>{tx("Can't delete:")} {reasonText(c)} {tf('It has {n} linked records.', { n })}{' '}
+          <button type="button" className="link small" onClick={() => setList(true)} data-testid="rec-delete-list">{tx('Show list')}</button></span>
+        {list && <Modal title={tf("{name} can't be deleted", { name: c.name })} onClose={() => setList(false)} actions={<Btn variant="primary" onClick={() => setList(false)} data-testid="rec-delete-list-close" autoFocus>OK</Btn>}>
+          <div data-testid="rec-delete-list-body"><p>{reasonText(c)}</p><p className="small">{tf('Linked records ({n}):', { n })}</p><ul className="small del-list">{blockList(c, true)}</ul></div>
+        </Modal>}
+      </span>
+    }
     const shown = c.blockers.slice(0, 4)
     const more = c.blockers.length - shown.length
     return <span className="del-blocked" data-testid="rec-delete-blocked">

@@ -2939,4 +2939,8 @@ export const MORE_AR: Record<string, string> = {
   'Revenue is the tax invoice line excluding VAT; credit notes reduce it. Cost of goods sold is the cost posted when the goods left the warehouse on the invoice\'s delivery, at the cost the books used at that moment. A line whose goods have not gone out yet shows as not costed and is kept out of the margin.': 'الإيراد هو بند الفاتورة الضريبية دون ضريبة القيمة المضافة، وتخفّضه الإشعارات الدائنة. تكلفة البضاعة المباعة هي التكلفة المرحّلة عند خروج البضاعة من المستودع بتسليم الفاتورة، بالتكلفة التي استخدمتها الدفاتر في تلك اللحظة. البند الذي لم تخرج بضاعته بعد يظهر غير محسوب التكلفة ويُستبعد من الهامش.',
   'Delivered sales lines in the date range with revenue, cost of goods sold and gross margin.': 'بنود المبيعات المسلّمة ضمن الفترة، مع الإيراد وتكلفة البضاعة المباعة وهامش الربح الإجمالي.',
   'Revenue excludes VAT. Cost of goods sold uses the moving weighted average cost at the moment of delivery.': 'الإيراد دون ضريبة القيمة المضافة. تكلفة البضاعة المباعة بمتوسط التكلفة المرجّح المتحرك لحظة التسليم.',
+  // round 6: a record with many linked records gives the reason and the count; Show list opens all of them
+  'It has {n} linked records.': 'مرتبط به {n} سجلات.',
+  'Show list': 'عرض القائمة',
+  'Linked records ({n}):': 'السجلات المرتبطة ({n}):',
 }

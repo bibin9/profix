@@ -458,3 +458,7 @@ html.dark .hd .hk-soft.hk-is-zero .hk-value { color: #A9B6CA; }
 /* Dark mode, round 6: the record chips under Needs attention ("OB-INV-2026-00002 · Customer 1 · AED 5") read pale on pale.
    A dark blue fill with light blue text (about 7:1), as Home's dark design first had it. Light mode is untouched. */
 html.dark:not([data-theme="midnight"]) .hd .att-links .att-link { background: #18243a; border-color: #33476a; color: #8db7ee; }
+/* round 6: the sales trend with only one or two months of figures shows those figures and a short note, not a chart. The card keeps
+   that height instead of stretching to the tallest card in its row, so it is no longer a tall card that is mostly empty. */
+.hd-grid > .hw.hw-compact { align-self: start; }
+.hd-grid > .hw.hw-compact .hw-body { flex: 0 0 auto; }

@@ -2448,6 +2448,8 @@ tr:hover .profile-link-ico, .profile-link-ico:focus-visible { opacity: 1; backgr
 /* usability audit UX-017: with a form or document open, messages sit at the bottom left, clear of its title and buttons */
 @media (min-width: 761px) {
   body:has(.drawer-wrap) .toasts { top: auto; bottom: 20px; left: 20px; transform: none; align-items: flex-start; }
+  /* round 6: over a full-screen form the footer spans the width, so messages sit just above it, never over Save or Cancel */
+  body:has(.drawer-full .drawer-foot) .toasts { bottom: calc(var(--drawer-foot-h, 64px) + 12px); }
 }
 
 /* usability audit UX-011: Help links big enough to tap, and the Open link outside the fold's header */
@@ -3550,3 +3552,5 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
    is untouched; :where() keeps these rules no stronger than the light ones, so Home's greeting band keeps its own white chip. */
 :where(html.dark:not([data-theme="midnight"])) .scope { background: #183a40; color: #d9f3f1; border-color: #3f7a80; }
 :where(html.dark:not([data-theme="midnight"])) .popover.menu .look-pick button.look-opt.on { background: #183a40; color: #d9f3f1; border-color: #5fb8bd; }
+/* round 6: a sales order's Delivered cell may say "Not applicable" for a service line; it wraps so the line table stays inside its card */
+.doc-lines .dt td.so-delivered { white-space: normal; }

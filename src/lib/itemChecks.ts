@@ -117,3 +117,20 @@ export function newItemStart(o: { typed?: string; category?: string; group?: str
 /** The item form's stock-only fields (Reorder level, Shelf / bin) show for a stock item only (round 3: Shelf / bin still
  *  showed for a service). */
 export const showsStockFields = (kind?: string) => !kind
+
+/**
+ * Round 6: a status chip in sentence case, as most statuses already are ("Partly delivered"), so "In Transit" and
+ * "Partially Received" read "In transit" and "Partially received". Display only: the stored status is unchanged. Only a
+ * status written wholly in title case (every word one capital, then small letters) changes; one word, codes (OK, VAT) and
+ * statuses already in sentence case, or naming something ("Sent to Tally"), stay as they are.
+ */
+export function statusCase(s: string): string {
+  const w = s.split(' ')
+  if (w.length < 2 || !w.every(x => /^[A-Z][a-z]+$/.test(x))) return s
+  return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' ')
+}
+
+/** Round 6: the Stock group filter's choices: each group once, without the blank of items that have no group. */
+export function stockGroupOptions(items: { category?: string; group?: string }[], category = 'all'): string[] {
+  return [...new Set(items.filter(i => category === 'all' || i.category === category).map(i => i.group ?? '').filter(g => g.trim() !== ''))]
+}

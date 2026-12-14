@@ -23,6 +23,7 @@ import { RxPie } from './rx/RxPie'
 import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
 import { t as tr, isRtl } from '../lib/i18n'
+import { stockGroupOptions } from '../lib/itemChecks'
 
 const NO_BARS: { name: string; value: number }[] = []
 
@@ -110,7 +111,8 @@ export function ReportView({ id }: { id: string }) {
   const cats = [...new Set(idx.data.items.map(i => i.category))]
   // Brands for the stock reports' Brand filter; items with none show as "No brand" (12 Dec)
   const brands = [...new Set(idx.data.items.map(i => brandOf(i)))].sort((a, b) => a === NO_BRAND ? 1 : b === NO_BRAND ? -1 : a.localeCompare(b))
-  const groups = [...new Set(idx.data.items.filter(i => f.category === 'all' || i.category === f.category).map(i => i.group))]
+  // round 6: each stock group once, without a blank choice for items that have no group
+  const groups = stockGroupOptions(idx.data.items, f.category)
   const whOptions = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
   const chart = out.chart
   const fmtV = (v: number) => chart?.valueType === 'aed' ? fmtAEDShort(v) : fmtQty(v)

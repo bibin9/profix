@@ -1,5 +1,6 @@
 import type { Data, ModuleId, PermAction } from './types'
 import type { DrawerSpec } from './store'
+import { deliveryNoteCount } from './docFacts'
 /** The server build: credit notes there are a finance step (the demo keeps its own rule). */
 const SERVER = import.meta.env?.VITE_SERVER === '1'
 
@@ -39,7 +40,7 @@ export const TRANSACTIONS: TxDef[] = [
   { id: 'sales-order', label: 'Sales Order', group: 'sales', module: 'sales', page: 'orders', blurb: 'Confirmed order with salesman, discounts and credit checks.', create: { spec: { kind: 'so-new' }, perm: ['sales', 'create'] }, count: d => d.salesOrders.length },
   { id: 'delivery-invoice', label: 'Sales Invoice', group: 'sales', module: 'sales', page: 'invoices', blurb: 'Bill and deliver in one step, or invoice each delivery of an order.', create: { spec: { kind: 'invoice-new' }, perm: ['sales', 'create'], label: 'New invoice' }, count: d => d.invoices.length },
   // start at any stage (10 Dec, server): a delivery note without a sales order
-  ...(SERVER ? [{ id: 'delivery-note', label: 'Delivery Note', group: 'sales', module: 'sales', page: 'orders', blurb: 'Goods sent to a customer before any order or invoice; invoiced later.', create: { spec: { kind: 'dn-new' }, perm: ['sales', 'post'], label: 'New delivery note' } } as TxDef] : []),
+  ...(SERVER ? [{ id: 'delivery-note', label: 'Delivery Note', group: 'sales', module: 'sales', page: 'orders', blurb: 'Goods sent to a customer before any order or invoice; invoiced later.', create: { spec: { kind: 'dn-new' }, perm: ['sales', 'post'], label: 'New delivery note' }, count: deliveryNoteCount } as TxDef] : []),
   { id: 'sales-return', label: 'Sales Return / Credit Note', group: 'sales', module: 'sales', page: 'returns', blurb: SERVER ? 'Goods back from a customer, on an invoice or without one.' : 'Goods back from a customer against an invoice.', create: { spec: { kind: 'doc-pick', for: 'srn' }, perm: SERVER ? ['finance', 'create'] : ['sales', 'post'] }, count: d => n(d.salesReturns) },
   { id: 'package', label: 'Package & Shipment', group: 'sales', module: 'sales', page: 'packages', blurb: 'Pack a delivery, ship it by van or courier, record who signed.', start: { label: 'Pack a delivery', perm: ['sales', 'post'] }, count: d => n(d.packages) },
   { id: 'pos', label: 'Point of Sale', group: 'sales', module: 'sales', page: 'pos', blurb: 'Counter sales: scan, take payment, print the receipt.', start: { label: 'Open the till', perm: ['sales', 'create'] } },
