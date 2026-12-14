@@ -1,4 +1,5 @@
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tStatus } from '../lib/i18n'
+import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { CurrencyPicker, FxLine, FxTotal, fxPick, pickRate, type FxPick } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
@@ -97,7 +98,7 @@ export function EnquiryNew({ customerId }: { customerId?: string } = {}) {
   return (
     <Drawer wide title="New enquiry" subtitle="Record what the customer asked for. Prepare the quotation from it in one click." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="enq-save">Save enquiry</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer or lead"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.stage !== 'Customer' ? ` (${c.stage})` : ''}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
+        <Field label="Customer or lead"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{(() => { const st = stagesOf(idx.data); return idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
         <Field label="Received via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
         <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="e.g. LED panels for a new office floor" data-testid="enq-subject" /></Field>
         {(idx.data.campaigns ?? []).some(c => c.start <= today()) && <Field label="From campaign"><select value={f.campaignId ?? ''} onChange={e => setF({ ...f, campaignId: e.target.value || undefined })} data-testid="enq-campaign"><option value="">None</option>{(idx.data.campaigns ?? []).filter(c => c.start <= today()).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}

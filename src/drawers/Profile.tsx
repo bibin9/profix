@@ -17,6 +17,8 @@ import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { Party360 } from './Party360'
 import { rowKey } from '../lib/party360'
+import { customerStage } from '../lib/partyStage'
+import { phoneShown } from '../lib/phone'
 
 /**
  * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
@@ -41,17 +43,20 @@ export function ProfileView({ of }: { of: ProfileOf }) {
   let title = '', sub = '', tiles: [string, string, string?][] = [], facts: [string, string][] = [], rows: TxRow[] = [], actions: React.ReactNode = null, edit: DrawerSpec | null = null
   let att: React.ReactNode = null
   let bank: [string, string][] = []
+  // round 8: a customer's badge is its stage, by the same rule as the Customers list and the document pickers
+  let stage: string | null = null
   if (of.type === 'customers' || of.type === 'suppliers') {
     const p = d[of.type].find(x => x.id === of.id)
     if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
     title = p.name; sub = [p.code, p.city, p.trn ? `TRN ${p.trn}` : ''].filter(Boolean).join(' · ')
     edit = { kind: 'party-edit', type: of.type, id: p.id }
-    facts = [['Contact', p.contact || '—'], ['Phone', [p.phoneCode, p.phone].filter(Boolean).join(' ') || '—'], ['Email', p.email || '—'], ['Address', [p.address, p.city].filter(Boolean).join(', ') || '—'], ['Credit terms', `${p.creditDays} days`]]
+    facts = [['Contact', p.contact || '—'], ['Phone', phoneShown(p.phone, p.phoneCode) || '—'], ['Email', p.email || '—'], ['Address', [p.address, p.city].filter(Boolean).join(', ') || '—'], ['Credit terms', `${p.creditDays} days`]]
     // bank details, when any are on file (UAT 8 Dec)
     // BRD BR-05/09: bank details stay on the supplier profile only; a customer's are kept on file but not shown
     if (of.type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban)) bank = [['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]
     if (of.type === 'customers') {
       const invs = d.invoices.filter(i => i.customerId === p.id)
+      stage = customerStage(p, invs.length > 0 || d.salesOrders.some(so => so.customerId === p.id))
       const due = invs.reduce((s, i) => s + invoiceBalance(i), 0)
       const overdue = invs.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)
       const ytd = invs.filter(i => i.date >= yearStart).reduce((s, i) => s + i.total, 0)
@@ -133,7 +138,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     ...shown.map(r => isItem ? [fmtDate(r.date), r.kind, r.no, r.party ?? '', fmtQty(r.qty ?? 0)] : [fmtDate(r.date), r.kind, r.no, r.amount != null ? fmtAED(r.amount) : '', r.balance != null ? fmtAED(r.balance) : '', r.status ?? ''])])
   const kindLabel = of.type === 'customers' ? 'Customer' : of.type === 'suppliers' ? 'Supplier' : 'Item'
   return (
-    <Drawer full del={{ type: of.type === 'customers' ? 'customer' : of.type === 'suppliers' ? 'supplier' : 'item', id: of.id }} title={<>{title} <StatusBadge status={kindLabel} /></>} subtitle={sub}
+    <Drawer full del={{ type: of.type === 'customers' ? 'customer' : of.type === 'suppliers' ? 'supplier' : 'item', id: of.id }} title={<>{title} <StatusBadge status={stage ?? kindLabel} /></>} subtitle={sub}
       footer={<Actions>{actions}
         <Btn icon={<Pencil size={16} />} perm={isItem ? ['inventory', 'create'] : [of.type === 'customers' ? 'sales' : 'procurement', 'create']} onClick={() => edit && openDrawer(edit)} data-testid="profile-edit">Edit</Btn>
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>
