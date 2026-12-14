@@ -3,7 +3,7 @@ import { useOnReportBar } from '../lib/exportActions'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
 import { t as tr, tAccount, tf, tMemo, tStatus } from '../lib/i18n'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 // four charts (12 Dec): the balance-over-time chart loads with the chart library only when Bank & Cash opens
 const BankBalanceChart = lazy(() => import('../reports/charts/BankBalanceChart'))
 import { BankMatch } from './AiTools'
@@ -14,6 +14,7 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { SERVER, productWording, bankClearOnServer, bankStatementOnServer } from '../lib/server'
 import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, billStatus, billSourceLabel, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
 import { useGridControls } from '../components/GridControls'
+import { useJustCreated } from '../components/justCreated'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
 import { DensityToggle } from '../components/TableBits'
@@ -29,13 +30,15 @@ import { useStartTab } from '../lib/startTab'
 /* ---------------- account groups (Tally style): one tree, totals rolled up ---------------- */
 const drcr = (n: number) => `${fmtAED(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`
 /** Rows of a group tree: a group row with its rolled-up total, then its accounts and sub-groups, folded or open. */
-function GroupRows({ nodes, mode, closed, toggle, onGroup, onAccount, onAddSub, onAddAcc }: { nodes: GroupNode[]; mode: 'amount' | 'drcr' | 'balance'; closed: Set<string>; toggle: (id: string) => void; onGroup?: (id: string) => void; onAccount: (a: Account) => void; onAddSub?: (id: string) => void; onAddAcc?: (id: string) => void }) {
+function GroupRows({ nodes, mode, closed, toggle, onGroup, onAccount, onAddSub, onAddAcc, fresh }: { nodes: GroupNode[]; mode: 'amount' | 'drcr' | 'balance'; closed: Set<string>; toggle: (id: string) => void; onGroup?: (id: string) => void; onAccount: (a: Account) => void; onAddSub?: (id: string) => void; onAddAcc?: (id: string) => void
+  /** Round 7: the group id or account code just created from the chart of accounts; its row flashes once. */
+  fresh?: string | null }) {
   const cells = (n: number) => mode === 'drcr' ? <><td className="num">{n > 0 ? fmtAED(n) : ''}</td><td className="num">{n < 0 ? fmtAED(-n) : ''}</td></> : <td className="num">{mode === 'balance' ? drcr(n) : fmtAED(n)}</td>
   const walk = (n: GroupNode): React.ReactNode[] => {
     const open = !closed.has(n.group.id)
     const pad = { paddingInlineStart: 8 + n.depth * 20 }
     return [
-      <tr key={n.group.id} className={cx('grp-row', n.depth === 0 && 'grp-root')} data-testid={`grp-${n.group.name}`}>
+      <tr key={n.group.id} className={cx('grp-row', n.depth === 0 && 'grp-root', fresh === n.group.id && 'row-new')} data-new={fresh === n.group.id || undefined} data-testid={`grp-${n.group.name}`}>
         <td style={pad}><button className="grp-toggle" onClick={() => toggle(n.group.id)} aria-expanded={open} aria-label={`${open ? 'Fold' : 'Open'} ${n.group.name}`}><ChevronRight size={14} className={cx('grp-chev', open && 'open')} /></button>
           {onGroup ? <button className="link grp-name" onClick={() => onGroup(n.group.id)}>{tAccount(n.group.name)}</button> : <b className="grp-name">{tAccount(n.group.name)}</b>}
           {onAddSub && <button className="grp-add" title={`New sub-group under ${n.group.name}`} aria-label={`New sub-group under ${n.group.name}`} onClick={() => onAddSub(n.group.id)} data-testid={`grp-add-${n.group.name}`}><FolderPlus size={13} /> Sub-group</button>}
@@ -43,7 +46,7 @@ function GroupRows({ nodes, mode, closed, toggle, onGroup, onAccount, onAddSub, 
         {cells(n.total)}
       </tr>,
       ...(open ? [
-        ...n.accounts.map(x => <tr key={x.account.code} className="clickable grp-acc" onClick={() => onAccount(x.account)} data-testid={`acc-${x.account.code}`}><td style={{ paddingInlineStart: 30 + n.depth * 20 }}><span className="muted">{x.account.code}</span> {tAccount(x.account.name)}</td>{cells(x.amount)}</tr>),
+        ...n.accounts.map(x => <tr key={x.account.code} className={cx('clickable grp-acc', fresh === x.account.code && 'row-new')} data-new={fresh === x.account.code || undefined} onClick={() => onAccount(x.account)} data-testid={`acc-${x.account.code}`}><td style={{ paddingInlineStart: 30 + n.depth * 20 }}><span className="muted">{x.account.code}</span> {tAccount(x.account.name)}</td>{cells(x.amount)}</tr>),
         ...n.groups.flatMap(walk),
       ] : []),
     ]
@@ -342,6 +345,14 @@ export function ChartOfAccounts() {
   const [view, setView] = useState<'tree' | 'list'>('tree')
   const folds = useFolds()
   const own = (d.accountGroups ?? []).length
+  // round 7: a group or account just created here flashes in the tree and is scrolled into view
+  const fresh = useJustCreated([...rows, ...(d.accountGroups ?? []).map(g => ({ _id: g.id }))])
+  const treeRef = useRef<HTMLTableElement>(null)
+  useEffect(() => {
+    if (!fresh || view !== 'tree') return
+    const h = requestAnimationFrame(() => treeRef.current?.querySelector('tr.row-new')?.scrollIntoView?.({ block: 'nearest' }))
+    return () => cancelAnimationFrame(h)
+  }, [fresh, view])
   return (
     <div>
       <PageHeader title="Chart of Accounts" subtitle={<span className="muted">{tf('{n} accounts in {g} groups ({own} of your own). Groups and sub-groups work as in Tally: totals roll up from the accounts beneath.', { n: rows.length, g: PRIMARY_COUNT + own, own })}</span>}
@@ -351,9 +362,9 @@ export function ChartOfAccounts() {
         <button role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} data-testid="coa-list"><List size={14} /> List</button></div>
         <span className="chips-count">Click a group name to add sub-groups or move accounts into it. Click an account to move it to another group.</span></div>
       {view === 'tree' ? (
-        <div className="card table-card"><table className="dt statement grp-tree" data-testid="coa-groups">
+        <div className="card table-card"><table ref={treeRef} className="dt statement grp-tree" data-testid="coa-groups">
           <thead><tr><th>Group / account</th><th className="num">Balance</th></tr></thead>
-          <tbody>{TYPES.map(t => <GroupRows key={t} nodes={groupTree(d, [t], a => bal.get(a.code) ?? 0, { showEmpty: true, keep: () => true })} mode="balance" closed={folds.closed} toggle={folds.toggle}
+          <tbody>{TYPES.map(t => <GroupRows key={t} nodes={groupTree(d, [t], a => bal.get(a.code) ?? 0, { showEmpty: true, keep: () => true })} mode="balance" closed={folds.closed} toggle={folds.toggle} fresh={fresh}
             onGroup={id => openDrawer({ kind: 'group', id })} onAccount={a => openDrawer({ kind: 'account', code: a.code })} onAddSub={can('finance', 'create') ? id => openDrawer({ kind: 'group', parentId: id }) : undefined} onAddAcc={can('finance', 'create') ? id => openDrawer({ kind: 'account-new', groupId: id }) : undefined} />)}</tbody>
         </table></div>
       ) : (

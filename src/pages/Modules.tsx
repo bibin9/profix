@@ -8,7 +8,8 @@ import { BankAccountsPage, CostCentresMaster, CustomerTypesPage, TitlesPage, Int
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useJustCreated } from '../components/justCreated'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
 const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
 import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
@@ -533,21 +534,29 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
 /* ---------------- Branches ---------------- */
 function Locations() {
   const { idx, openDrawer, setPrefs, navigate, server, can } = useApp()
+  // round 7: a branch or warehouse just created from its New form flashes once and is scrolled into view
+  const fresh = useJustCreated([...idx.data.branches, ...idx.data.warehouses].map(x => ({ _id: x.id })))
+  const gridRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!fresh) return
+    const h = requestAnimationFrame(() => gridRef.current?.querySelector('.row-new')?.scrollIntoView?.({ block: 'nearest' }))
+    return () => cancelAnimationFrame(h)
+  }, [fresh])
   return (
     <div>
       <PageHeader title="Branches & Warehouses" subtitle={<span className="muted">Locations that hold stock. Select one to view its stock.</span>}
         actions={<><Btn perm={['branches', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'branch-new' })}>New branch</Btn><Btn perm={['branches', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'warehouse-new' })}>New warehouse</Btn></>} />
-      <div className="branch-grid">
+      <div ref={gridRef} className="branch-grid">
         {idx.data.branches.map(b => {
           const whs = idx.data.warehouses.filter(w => w.branchId === b.id)
           return (
-            <Section key={b.id} title={<>{b.name} <span className="muted small">{b.code}</span></>}>
+            <Section key={b.id} className={fresh === b.id ? 'row-new' : undefined} title={<>{b.name} <span className="muted small">{b.code}</span></>}>
               {!whs.length && <EmptyState title="No warehouses yet" action={<Btn size="sm" onClick={() => openDrawer({ kind: 'warehouse-new' })}>Add warehouse</Btn>} />}
               {whs.map(w => {
                 let value = 0, skus = 0
                 for (const i of idx.data.items) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; if (q) { skus++; value += q * avgCostAsOf(idx, i.sku, today()) } }
                 return (
-                  <div key={w.id} className="wh-row">
+                  <div key={w.id} className={cx('wh-row', fresh === w.id && 'row-new')} data-new={fresh === w.id || undefined}>
                     <div><b>{w.name}</b><div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
                     <Btn size="sm" onClick={() => { setPrefs(p => ({ ...p, branch: b.id, warehouse: w.id })); navigate({ module: 'inventory', page: 'stock' }) }}>View stock</Btn>
                     {server && can('branches', 'create') && <DeleteRecord type="warehouse" id={w.id} lazy />}

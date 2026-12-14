@@ -31,6 +31,8 @@ import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer } 
 import { PictureField, type PictureChange } from '../components/ItemPicture'
 import { familyRows, previewProblems, type FamilyState } from '../lib/catalogue'
 import { Btn, Actions } from './common'
+import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
+import { useMasterDone } from '../components/justCreated'
 import { PartyStart } from './PartyStart'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trade'
@@ -51,7 +53,8 @@ const EMIRATE_OF_CITY: Record<string, string> = { Dubai: 'Dubai', 'Jebel Ali': '
 const EMIRATES = ['Abu Dhabi', 'Dubai', 'Sharjah', 'Ajman', 'Umm Al Quwain', 'Ras Al Khaimah', 'Fujairah'] as const
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
 export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: string; pick?: string; typed?: string; family?: boolean }) {
-  const { idx, act, openDrawer, closeDrawer, setPicked, user, can, prefs, server, serverAct, toast } = useApp()
+  const { idx, act, closeDrawer, setPicked, user, can, prefs, server, serverAct, toast } = useApp()
+  const done = useMasterDone()
   const existing = sku ? idx.items.get(sku) : undefined
   // opening stock can be entered here while the item has no stock movement yet (a new item, or one set up but never stocked)
   const stocked = !!existing && idx.data.movements.some(m => m.sku === existing.sku)
@@ -94,7 +97,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       setPic({ kind: 'keep' })
     } catch (e) { toast('err', `${code} ${tx('was saved, but its picture was not')}: ${(e as Error).message}`) }
   }
-  const save = () => {
+  /** again: "Save and add another" (round 7); Save itself closes onto the list, or puts the item on the document it was asked from. */
+  const save = (again = false) => {
     if (osNoRate.length) { setTab('opening'); toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
     if (server) {
       // required on the server build: a code, a name, the stock unit and, for a stock item, its stock category (round 2: a
@@ -102,29 +106,33 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       // item catalogue (BR-15): Brand (a service exempt), SKU / Part Number, name, unit and, for a stock item, its category in the tree
       const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.catId ?? (existing && !existing.catId ? f.category : ''), kind: family ? undefined : f.kind, catalogue: true }))
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
-      if (family) { saveFamily(); return }
+      if (family) { saveFamily(again); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
       void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined)
         // paper or board ticked (or unticked): its GSM and sheet size, with REAM and PLT packs, saved on the server too (full test, 9 Dec)
         .then(async r => { if (f.paper || existing?.paper) await itemPaperOnServer(code, f.paper ?? null); return r })
         // the picture, once the item is saved: a picture that cannot be saved never undoes the item (BR-59)
         .then(async r => { await applyPicture(code); return r }),
-        existing ? `Item updated.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}` : `Item ${code} created.${osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted.` : ''}${pick ? '' : ' Enter the next item.'}`)
-        .then(r => { if (!r) return; if (pick) { setPicked(pick, code); closeDrawer() } else if (existing) openDrawer({ kind: 'item', sku: code }, true); else next() })
+        `${existing ? tx('Item updated.') : tf('Item {code} created.', { code })}${osLines.length ? ` ${tf('Opening stock of {qty} {uom} posted.', { qty: osLines.reduce((t, l) => t + Number(l.qty), 0), uom: f.uom })}` : ''}${existing || pick || !again ? '' : nextLine('item')}`)
+        .then(r => { if (r) after(code, again) })
       return
     }
     const { uoms, buyUom, sellUom, ...base } = f
     const opening = (d: Data, sku: string) => { if (osLines.length) postOpeningStock(d, { date: osDate, note: 'Entered on the item', lines: osLines.map(l => ({ sku, wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, batch: base.batchTracked ? l.batch : undefined, expiry: base.batchTracked ? l.expiry || undefined : undefined })) }, user.id) }
-    const withOs = osLines.length ? ` Opening stock of ${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom} posted (${fmtAED(osValue)}).` : ''
+    const withOs = osLines.length ? ` ${tf('Opening stock of {qty} {uom} posted ({value}).', { qty: osLines.reduce((t, l) => t + Number(l.qty), 0), uom: f.uom, value: fmtAED(osValue) })}` : ''
     const units = () => (d: Data, sku: string) => saveItemUnits(d, sku, (uoms ?? []).filter(u => u.uom || u.factor), buyUom, sellUom)
     const paper = (d: Data, sku: string) => { if (base.paper || existing?.paper) setPaper(d, sku, base.paper, user.id) }
-    const ok = existing ? act(d => { updateItem(d, existing.sku, base); units()(d, existing.sku); paper(d, existing.sku); opening(d, existing.sku) }, `Item updated.${withOs}`) : act(d => { addItem(d, base); units()(d, f.sku.trim().toUpperCase()); paper(d, f.sku.trim().toUpperCase()); opening(d, f.sku.trim().toUpperCase()) }, `Item ${f.sku.toUpperCase()} created.${withOs}${pick ? '' : ' Enter the next item.'}`)
-    if (ok && pick) { setPicked(pick, f.sku.trim().toUpperCase()); closeDrawer() }
-    else if (ok && existing) openDrawer({ kind: 'item', sku: existing.sku }, true)
-    else if (ok) next()
+    const ok = existing ? act(d => { updateItem(d, existing.sku, base); units()(d, existing.sku); paper(d, existing.sku); opening(d, existing.sku) }, `${tx('Item updated.')}${withOs}`) : act(d => { addItem(d, base); units()(d, f.sku.trim().toUpperCase()); paper(d, f.sku.trim().toUpperCase()); opening(d, f.sku.trim().toUpperCase()) }, `${tf('Item {code} created.', { code: f.sku.toUpperCase() })}${withOs}${pick || !again ? '' : nextLine('item')}`)
+    if (ok) after(existing?.sku ?? f.sku.trim().toUpperCase(), again)
+  }
+  /** Round 7: once saved, the item goes on the document that asked for it; an edit closes onto what it was opened from
+   *  (the item's panel or the list); a new one closes onto the list, on top, unless "Save and add another" was pressed. */
+  const after = (code: string, again: boolean) => {
+    const a = afterMasterSave({ pick, editing: !!existing, again })
+    if (a === 'pick') { setPicked(pick!, code); closeDrawer() } else if (a === 'back') closeDrawer(); else if (a === 'again') next(); else done('items', code)
   }
   /** A product family and the variants left ticked on the preview, each its own stock item (BR-20). */
-  const saveFamily = () => {
+  const saveFamily = (again = false) => {
     const famIn = { sku: f.sku.trim().toUpperCase(), name: f.name.trim(), uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }
     const axes = fam.axes.filter(a => a.name.trim() && a.values.length)
     const rows = familyRows(famIn, fam).filter(r => r.on)
@@ -139,9 +147,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       // the family's picture: each variant shows it until it has its own (BR-59)
       .then(async r => { await applyPicture(famIn.sku); return r }),
     r => `Family ${famIn.sku} created with ${r.made.length} variant${r.made.length === 1 ? '' : 's'}: ${r.made.join(', ')}.`)
-      .then(r => { if (r) { setFam({ axes: [], edits: {} }); setMode('simple'); next() } })
+      .then(r => { if (!r) return; if (again) { setFam({ axes: [], edits: {} }); setMode('simple'); next() } else done('items', famIn.sku) })
   }
-  /** After saving a new item from Masters the form stays open, blank, for the next one (UAT 8 Dec). Unit, category and
+  /** "Save and add another" (round 7; before it, every Save from Masters, UAT 8 Dec): the form stays open, blank, for the next one. Unit, category and
    *  group stay as they were, since items are usually entered a category at a time. */
   const next = () => {
     setF(x => ({ sku: '', name: '', barcode: '', uom: x.uom, cost: 0, price: 0, reorderLevel: x.kind ? 0 : 10, category: x.category, group: x.group, ...(x.kind ? { kind: x.kind } : {}), ...(x.costCentre ? { costCentre: x.costCentre } : {}),
@@ -152,7 +160,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   }
   const [more, setMore] = useState(!!pick)
   const [tab, setTab] = useState<ItemTab>('basic')
-  const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={save} data-testid="item-save">{existing ? 'Save changes' : 'Save'}</Btn>
+  const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={() => save()} data-testid="item-save">{existing ? 'Save changes' : 'Save'}</Btn>
+  // round 7: a new item from the list closes on Save; this keeps the form open for the next one
+  const againBtn = offersAddAnother({ pick, editing: !!existing }) && <Btn perm={['inventory', 'create']} onClick={() => save(true)} data-testid="item-save-again">Save and add another</Btn>
   if (pick && !existing && !more) return (
     <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-item">
@@ -223,7 +233,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       </div>
   </>
   return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
       {tabbed && <div className="item-tabs seg" role="tablist" aria-label="Item details" data-testid="item-tabs">{tabList.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={active === k} className={cx('seg-btn', active === k && 'on')} data-tab-for={k} onClick={e => { setTab(k); e.currentTarget.closest('.drawer-body')?.scrollTo({ top: 0 }) }} data-testid={`item-form-tab-${k}`}>{label}{tabNote[k] ? <span className="tab-note"> · {tabNote[k]}</span> : null}</button>)}</div>}
       <div data-tab-pane="basic" hidden={hid('basic')}>
       <div className="form-grid">
@@ -383,6 +393,7 @@ const STAGES: LeadStage[] = ['Lead', 'Qualified', 'Customer', 'Inactive']
 const SLIM_CUSTOMER = true
 export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'suppliers'; id?: string; pick?: string; typed?: string }) {
   const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct, toast } = useApp()
+  const done = useMasterDone()
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
   // round 3 (13 Dec), server build: a party carries its VAT status (worked out for a record saved before it) and the calling code of its country
   const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(() => {
@@ -416,7 +427,8 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     {dupes.phone && <p className="warn-text" data-testid="party-dupe-phone">This phone is also on {label} {dupes.phone.code} · {dupes.phone.name}. Save only if this is a different company.</p>}
     {dupes.email && <p className="warn-text" data-testid="party-dupe-email">This email is also on {label} {dupes.email.code} · {dupes.email.name}. Save only if this is a different company.</p>}
   </div>
-  const save = () => {
+  /** again: "Save and add another" (round 7); Save itself closes onto the list, or picks the party on the document it was asked from. */
+  const save = (again = false) => {
     if (dupes.trn) { toast('err', `TRN ${f.trn.trim()} is already on ${label} ${dupes.trn.code} · ${dupes.trn.name}.`); return }
     if (server) {
       // required on the server build: who they are, how to reach them, and what their VAT status needs (round 3, 13 Dec)
@@ -433,17 +445,22 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         // the opening balance goes in right after the party is saved, from the same form
         const o = withOb ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
         return { ...r, ob: o?.docNo }
-      }, r => `${existing ? 'Saved.' : `New ${label} created: ${f.name.trim()}.`}${r.ob ? ` Opening balance posted (${r.ob}).` : ''}${existing || pick ? '' : ` Enter the next ${label}.`}`)
-        .then(r => { if (!r) return; if (pick) { setPicked(pick, r.id); closeDrawer() } else if (existing) openDrawer({ kind: 'party', type, id: r.id }, true); else next() })
+      }, r => `${existing ? tx('Saved.') : tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${r.ob ? ` ${tf('Opening balance posted ({doc}).', { doc: r.ob })}` : ''}${existing || pick || !again ? '' : nextLine(label)}`)
+        .then(r => { if (r) after(r.id, again) })
       return
     }
     let newId = id ?? ''
-    const ok = existing ? act(d => { updateParty(d, type, existing.id, f); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, 'Saved.') : act(d => { newId = addParty(d, type, f).id; postOb(d, newId) }, ob.amount > 0 ? `New ${label} created with an opening balance of ${fmtAED(ob.amount)}.` : `New ${label} created.`)
-    if (ok && pick) { setPicked(pick, newId); closeDrawer() }
-    else if (ok && existing) openDrawer({ kind: 'party', type, id: newId }, true)
-    else if (ok) next()
+    // round 7: the message names the new customer or supplier
+    const ok = existing ? act(d => { updateParty(d, type, existing.id, f); syncCounterpart(d, type, existing.id); if (!hasOpening) postOb(d, existing.id) }, tx('Saved.')) : act(d => { newId = addParty(d, type, f).id; postOb(d, newId) }, `${tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${ob.amount > 0 ? ` ${tf('Opening balance of {amount} posted.', { amount: fmtAED(ob.amount) })}` : ''}${pick || !again ? '' : nextLine(label)}`)
+    if (ok) after(newId, again)
   }
-  /** A new customer or supplier saved from Masters: the form stays open and blank for the next one (UAT 8 Dec). */
+  /** Round 7: once saved, a party asked for from a document is picked there; an edit closes onto what it was opened from
+   *  (the party's panel, its profile or the list); a new one closes onto the list, on top, unless "Save and add another" was pressed. */
+  const after = (pid: string, again: boolean) => {
+    const a = afterMasterSave({ pick, editing: !!existing, again })
+    if (a === 'pick') { setPicked(pick!, pid); closeDrawer() } else if (a === 'back') closeDrawer(); else if (a === 'again') next(); else done(type, pid)
+  }
+  /** "Save and add another" (round 7; before it, every Save from Masters, UAT 8 Dec): the form stays open and blank for the next one. */
   const next = () => {
     setF(x => ({ name: '', contact: '', phone: '', email: '', city: x.city, trn: '', creditDays: x.creditDays, stage: x.stage, ...(x.country ? { country: x.country } : {}),
       // round 3: the next one starts as a company on the same country, state, calling code, VAT status and currency
@@ -495,7 +512,9 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const srvPhone = <Field key="phone" label="Phone" required><input value={f.phone} inputMode="tel" onChange={s('phone')} data-testid="party-phone" />{fieldNote(phoneWarning(f.phone, f.phoneCode), 'party-phone-check', 'warn')}</Field>
   const srvEmail = <Field key="email" label="Email"><input type="email" value={f.email} onChange={s('email')} className={emailProblem(f.email) && tried ? 'input-bad' : undefined} data-testid="party-email" />{tried && fieldNote(emailProblem(f.email), 'party-email-check')}</Field>
   const [more, setMore] = useState(!!pick)
-  const createBtn = <Btn variant="primary" onClick={save} disabled={!!dupes.trn} title={dupes.trn ? `TRN already on ${dupes.trn.code}` : undefined} data-testid="party-save">{existing ? 'Save changes' : 'Save'}</Btn>
+  // round 7: a new customer or supplier from the list closes on Save; this keeps the form open for the next one
+  const againBtn = offersAddAnother({ pick, editing: !!existing }) && <Btn onClick={() => save(true)} disabled={!!dupes.trn} data-testid="party-save-again">Save and add another</Btn>
+  const createBtn = <Btn variant="primary" onClick={() => save()} disabled={!!dupes.trn} title={dupes.trn ? `TRN already on ${dupes.trn.code}` : undefined} data-testid="party-save">{existing ? 'Save changes' : 'Save'}</Btn>
   if (pick && !existing && !more) return (
     <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
@@ -642,7 +661,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     const oldGaps = existing && missing.length > 0 && <p className="small warn-text" role="note" data-testid="party-old-gaps">This {label} was saved before these fields were needed. Fill in {[...new Set(missing.map(m => m.label))].join(', ')} to save changes. Its invoices and bills still post.</p>
     const ccField = <Field label="Cost centre" hint={`Where this ${label}'s ${cust ? 'sales' : 'purchases'} are reported`}><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="party-cc" /></Field>
     return (
-      <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
+      <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
         <div className={cust ? undefined : 'supp-form'} data-testid={cust ? 'cust-form' : 'supp-form'}>
         <div className="item-tabs seg" role="tablist" aria-label={`${Noun} details`} data-testid="party-tabs">{tabList.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={shown(k)} className={cx('seg-btn', shown(k) && 'on')} data-tab-for={k} {...(missOn(k) ? { 'data-invalid': 'true' } : {})} onClick={e => { setTab(k); e.currentTarget.closest('.drawer-body')?.scrollTo({ top: 0 }) }} data-testid={`party-form-tab-${k}`}>{tx(l)}{missOn(k) ? <span className="tab-note"> · {missOn(k)} missing</span> : null}</button>)}</div>
         <div data-tab-pane="basic" hidden={!shown('basic')}>
@@ -745,12 +764,12 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
     )
   }
   if (type === 'customers') return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
       {customerBody}
     </Drawer>
   )
   return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{createBtn}</Actions>}>
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
       <div className="form-grid">
         <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
@@ -859,11 +878,19 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
 
 export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }) {
   const { idx, act, closeDrawer, prefs, setPicked, server, serverAct, toast } = useApp()
+  const done = useMasterDone()
   const [f, setF] = useState({ code: '', name: typed?.trim() ?? '', branchId: prefs.branch !== 'all' ? prefs.branch : idx.data.branches[0]?.id ?? '' })
-  const saveOnServer = () => { const miss = missingFields([['Branch', f.branchId], ['Warehouse code', f.code], ['Warehouse name', f.name]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return } return saveWh() }
-  const saveWh = () => void serverAct(() => warehouseOnServer(f), `Warehouse ${f.name} created.`).then(r => { if (r) { if (pick) setPicked(pick, r.id); closeDrawer() } })
+  const saveOnServer = (again: boolean) => { const miss = missingFields([['Branch', f.branchId], ['Warehouse code', f.code], ['Warehouse name', f.name]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return } return saveWh(again) }
+  const msg = (again: boolean) => `${tf('Warehouse {name} created.', { name: f.name })}${pick || !again ? '' : nextLine('warehouse')}`
+  const saveWh = (again: boolean) => void serverAct(() => warehouseOnServer(f), msg(again)).then(r => { if (r) after(r.id, again) })
+  /** Round 7: picked on the document that asked; else closed onto the list (the new one flashes), or blank again for the next one. */
+  const after = (id: string, again: boolean) => {
+    const a = afterMasterSave({ pick, again })
+    if (a === 'pick') { setPicked(pick!, id); closeDrawer() } else if (a === 'again') setF(x => ({ code: '', name: '', branchId: x.branchId })); else done('locations', id)
+  }
+  const save = (again = false) => { if (server) return saveOnServer(again); let id = ''; if (act(d => { id = addWarehouse(d, f).id }, msg(again))) after(id, again) }
   return (
-    <Drawer quick={!!pick} full={!pick} cancel={!pick} title="New warehouse" footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="wh-save" onClick={() => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addWarehouse(d, f).id }, `Warehouse ${f.name} created.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create warehouse</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} cancel={!pick} title="New warehouse" footer={<Actions>{offersAddAnother({ pick }) && <Btn perm={server ? ['branches', 'create'] : undefined} data-testid="wh-save-again" onClick={() => save(true)}>Save and add another</Btn>}<Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="wh-save" onClick={() => save()}>Create warehouse</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Branch" required={server}><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="wh-branch">{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
         <Field label="Warehouse code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" data-testid="wh-code" /></Field>
@@ -874,10 +901,18 @@ export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }
 }
 export function BranchForm({ pick, typed }: { pick?: string; typed?: string } = {}) {
   const { act, closeDrawer, server, serverAct, toast, setPicked } = useApp()
+  const done = useMasterDone()
   const [f, setF] = useState({ code: '', name: typed?.trim() ?? '', city: '' })
   const brMiss = () => { const miss = missingFields([['Branch code', f.code], ['Branch name', f.name], ['City / emirate', f.city]]); if (miss.length) toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return miss.length > 0 }
+  const msg = (again: boolean) => `${tf('Branch {name} created. Add a warehouse to start holding stock.', { name: f.name })}${pick || !again ? '' : nextLine('branch')}`
+  /** Round 7: picked on the document that asked; else closed onto the list (the new one flashes), or blank again for the next one. */
+  const after = (id: string, again: boolean) => {
+    const a = afterMasterSave({ pick, again })
+    if (a === 'pick') { setPicked(pick!, id); closeDrawer() } else if (a === 'again') setF({ code: '', name: '', city: '' }); else done('locations', id)
+  }
+  const save = (again = false) => { if (server) { if (brMiss()) return; void serverAct(() => branchOnServer(f), msg(again)).then(r => { if (r) after(r.id, again) }); return } let id = ''; if (act(d => { id = addBranch(d, f).id }, msg(again))) after(id, again) }
   return (
-    <Drawer full={!pick} quick={!!pick} cancel={!pick} title="New branch" subtitle={pick ? 'Fill in the required fields; the branch is picked on your document as soon as it is created.' : undefined} footer={<Actions><Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="br-save" onClick={() => { if (server) { if (brMiss()) return; void serverAct(() => branchOnServer(f), `Branch ${f.name} created. Add a warehouse to start holding stock.`).then(r => { if (r) { if (pick) setPicked(pick, r.id); closeDrawer() } }); return } let id = ''; if (act(d => { id = addBranch(d, f).id }, `Branch ${f.name} created. Add a warehouse to start holding stock.`)) { if (pick) setPicked(pick, id); closeDrawer() } }}>Create branch</Btn></Actions>}>
+    <Drawer full={!pick} quick={!!pick} cancel={!pick} title="New branch" subtitle={pick ? 'Fill in the required fields; the branch is picked on your document as soon as it is created.' : undefined} footer={<Actions>{offersAddAnother({ pick }) && <Btn perm={server ? ['branches', 'create'] : undefined} data-testid="br-save-again" onClick={() => save(true)}>Save and add another</Btn>}<Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="br-save" onClick={() => save()}>Create branch</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Branch code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. RAK" data-testid="br-code" /></Field>
         <Field label="Branch name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" data-testid="br-name" /></Field>
@@ -888,27 +923,34 @@ export function BranchForm({ pick, typed }: { pick?: string; typed?: string } = 
 }
 export function AccountForm({ pick, type, groupId, typed }: { pick?: string; type?: AccountType; groupId?: string; typed?: string }) {
   const { act, closeDrawer, setPicked, data, server, serverAct, toast, can } = useApp()
+  const done = useMasterDone()
   const first = groupId ?? (type === 'Asset' ? 'g-current-assets' : type === 'Liability' ? 'g-current-liab' : type === 'Equity' ? 'g-capital' : type === 'Income' ? 'g-indirect-inc' : 'g-indirect-exp')
   const [f, setF] = useState({ name: typed?.trim() ?? '', groupId: first })
   const opts = groupOptions(data, type)
   const g = groupById(data, f.groupId)
   // the ledger code comes from the group (and sub-group) chosen: nobody types it in
   const sug = suggestLedgerCode(data, f.groupId)
-  const save = () => {
+  const msg = (code: string, again: boolean) => `${tf('Account {code} created: {name}.', { code, name: f.name.trim() })}${pick || !again ? '' : nextLine('account')}`
+  /** again: "Save and add another" (round 7); Save itself closes onto the chart (or the group it was opened from), or picks the account on the document. */
+  const save = (again = false) => {
     if (server) {
       const miss = missingFields([['Account name', f.name], ['Under (group)', f.groupId]]); if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       const t = groupById(data, f.groupId)?.type; if (!t) return
-      void serverAct(() => accountOnServer({ name: f.name, type: t, groupId: f.groupId }), r => `Account ${r.code} created: ${f.name.trim()}.${pick ? '' : ' Enter the next account.'}`).then(r => { if (r) { if (pick) { setPicked(pick, r.code); closeDrawer() } else next() } })
+      void serverAct(() => accountOnServer({ name: f.name, type: t, groupId: f.groupId }), r => msg(r.code, again)).then(r => { if (r) after(r.code, again) })
       return
     }
     const code = suggestLedgerCode(data, f.groupId)?.code
     if (!code) { toast('err', 'No free ledger code is left for this group.'); return }
-    if (act(d => addAccountUnder(d, { ...f, code }), `Account ${code} created: ${f.name.trim()}.${pick ? '' : ' Enter the next account.'}`)) { if (pick) { setPicked(pick, code); closeDrawer() } else next() }
+    if (act(d => addAccountUnder(d, { ...f, code }), msg(code, again))) after(code, again)
   }
-  /** From Masters the form stays open for the next account under the same group (UAT 8 Dec: "new account, save"). */
+  const after = (code: string, again: boolean) => {
+    const a = afterMasterSave({ pick, again })
+    if (a === 'pick') { setPicked(pick!, code); closeDrawer() } else if (a === 'again') next(); else done('accounts', code)
+  }
+  /** "Save and add another" (round 7; before it, every Save from Masters, UAT 8 Dec: "new account, save"): the form stays open for the next account under the same group. */
   const next = () => { setF(x => ({ ...x, name: '' })); setTimeout(() => (document.querySelector('[data-testid="acc-name"]') as HTMLInputElement | null)?.focus(), 0) }
   return (
-    <Drawer quick={!!pick} full={!pick} cancel={!pick} title="New ledger account" footer={<Actions><Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={save} data-testid="acc-save">Save</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} cancel={!pick} title="New ledger account" footer={<Actions>{offersAddAnother({ pick }) && <Btn perm={server ? ['finance', 'create'] : undefined} onClick={() => save(true)} data-testid="acc-save-again">Save and add another</Btn>}<Btn variant="primary" perm={server ? ['finance', 'create'] : undefined} onClick={() => save()} data-testid="acc-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Ledger code" hint={sug ? `Automatic from the group: ${sug.basis}` : 'Automatic from the group'}><input value={sug?.code ?? ''} readOnly tabIndex={-1} className="auto-code" data-testid="acc-code" /></Field>
         <Field label="Account name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoFocus data-testid="acc-name" /></Field>
@@ -956,10 +998,18 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
   const [bring, setBring] = useState('')
   const edit = can('finance', 'create')
   const parent = groupById(data, f.parentId)
+  /** Round 7: a new group's own next steps (sub-groups, accounts moved into it) are on its panel, which takes the form's
+   *  place, so closing it goes back to the chart, where the new group flashes. "Save and add another" keeps the form open. */
+  const createGrp = (again = false) => {
+    const msg = `${tf('Group {name} created.', { name: f.name.trim() })}${again ? nextLine('group') : ''}`
+    const after = (made: string) => { markCreated(made); if (again) setF(x => ({ ...x, name: '' })); else openDrawer({ kind: 'group', id: made }, true) }
+    if (server) { void serverAct(() => groupCreateOnServer(f), msg).then(r => { if (r) after(r.id) }); return }
+    let made = ''; if (act(d => { made = createGroup(d, f).id }, msg)) after(made)
+  }
   if (id && !g) return <Drawer title="Group not found"><p className="muted">This group was deleted.</p></Drawer>
   if (!g) return (
     <Drawer cancel title="New account group" subtitle="A group or sub-group to file ledger accounts under, as in Tally"
-      footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => groupCreateOnServer(f), `Group ${f.name.trim()} created.`).then(r => { if (r) openDrawer({ kind: 'group', id: r.id }) }); return } let made = ''; if (act(d => { made = createGroup(d, f).id }, `Group ${f.name.trim()} created.`)) openDrawer({ kind: 'group', id: made }) }} data-testid="grp-save">Create group</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'create']} onClick={() => createGrp(true)} data-testid="grp-save-again">Save and add another</Btn><Btn perm={['finance', 'create']} variant="primary" onClick={() => createGrp()} data-testid="grp-save">Create group</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Group name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Dubai Debtors" data-testid="grp-name" /></Field>
         <Field label="Under" required={server} hint={parent ? `${groupPath(data, parent.id).join(' › ')}. Accounts in it will be ${parent.type.toLowerCase()} accounts.` : undefined}>
@@ -1033,19 +1083,29 @@ export function AccountEditForm({ code }: { code: string }) {
 
 export function UnitForm({ pick, compound, typed }: { pick?: string; compound?: boolean; typed?: string }) {
   const { idx, act, closeDrawer, setPicked, server, serverAct } = useApp()
+  const done = useMasterDone()
   const simple = simpleUnits(idx.data)
   const [type, setType] = useState<'simple' | 'compound'>(compound ? 'compound' : 'simple')
   const [f, setF] = useState({ symbol: (typed ?? '').toUpperCase().replace(/\s+/g, ''), name: '', whole: true, uqc: '' })
   const [c, setC] = useState({ first: '', factor: 0, second: '' })
-  const save = () => {
-    if (server && type === 'compound') { void serverAct(() => compoundUnitOnServer(c), r => `Unit ${r.code} added.`).then(r => { if (r) closeDrawer() }); return }
-    if (server && type === 'simple') { void serverAct(() => unitOnServer({ code: f.symbol, name: f.name, whole: f.whole, uqc: f.uqc }), r => `Unit ${r.code} added.`).then(r => { if (r) { if (pick) setPicked(pick, r.code); closeDrawer() } }); return }
+  const msg = (code: string, again: boolean) => `${tf('Unit {code} added.', { code })}${pick || !again ? '' : nextLine('unit')}`
+  /** Round 7: a simple unit is picked on the document that asked for it; else the form closes onto the list (the new unit
+   *  flashes), or with "Save and add another" stays open, blank, for the next one. */
+  const after = (code: string, again: boolean) => {
+    const a = afterMasterSave({ pick, again })
+    if (a === 'pick') { if (type === 'simple') setPicked(pick!, code); closeDrawer() }
+    else if (a === 'again') { setF(x => ({ symbol: '', name: '', whole: x.whole, uqc: '' })); setC({ first: '', factor: 0, second: '' }) }
+    else done('units', code)
+  }
+  const save = (again = false) => {
+    if (server && type === 'compound') { void serverAct(() => compoundUnitOnServer(c), r => msg(r.code, again)).then(r => { if (r) after(r.code, again) }); return }
+    if (server && type === 'simple') { void serverAct(() => unitOnServer({ code: f.symbol, name: f.name, whole: f.whole, uqc: f.uqc }), r => msg(r.code, again)).then(r => { if (r) after(r.code, again) }); return }
     let code = ''
-    if (act(d => { code = type === 'simple' ? addUnit(d, { code: f.symbol, name: f.name, whole: f.whole }) : addCompoundUnit(d, c); if (type === 'simple' && f.uqc.trim()) setUnitUqc(d, code, { uqc: f.uqc }) }, () => `Unit ${code} added.`)) { if (pick && type === 'simple') setPicked(pick, code); closeDrawer() }
+    if (act(d => { code = type === 'simple' ? addUnit(d, { code: f.symbol, name: f.name, whole: f.whole }) : addCompoundUnit(d, c); if (type === 'simple' && f.uqc.trim()) setUnitUqc(d, code, { uqc: f.uqc }) }, () => msg(code, again))) after(code, again)
   }
   const preview = c.first && c.second && c.factor > 1 ? compoundName(c) : ''
   return (
-    <Drawer quick={!!pick} full={!pick} cancel={!pick} title="New unit" subtitle="A simple unit is one you count in, such as PCS, BOX or KG. A compound unit is made of two of them, such as BOX of 12 PCS." footer={<Actions><Btn variant="primary" onClick={save} data-testid="unit-save">Create unit</Btn></Actions>}>
+    <Drawer quick={!!pick} full={!pick} cancel={!pick} title="New unit" subtitle="A simple unit is one you count in, such as PCS, BOX or KG. A compound unit is made of two of them, such as BOX of 12 PCS." footer={<Actions>{offersAddAnother({ pick }) && <Btn onClick={() => save(true)} data-testid="unit-save-again">Save and add another</Btn>}<Btn variant="primary" onClick={() => save()} data-testid="unit-save">Create unit</Btn></Actions>}>
       <div className="seg" role="radiogroup" aria-label="Unit type">
         <button role="radio" aria-checked={type === 'simple'} className={`seg-btn${type === 'simple' ? ' on' : ''}`} onClick={() => setType('simple')} data-testid="unit-type-simple">{tx('Simple unit')}</button>
         <button role="radio" aria-checked={type === 'compound'} className={`seg-btn${type === 'compound' ? ' on' : ''}`} onClick={() => setType('compound')} data-testid="unit-type-compound">{tx('Compound unit')}</button>

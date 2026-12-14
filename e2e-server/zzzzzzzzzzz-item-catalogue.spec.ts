@@ -129,7 +129,8 @@ test('Owner: new simple item: one SKU / Part Number first, Description on the fi
   await shot(page, 'cat-06-required-attribute-refused')
   await dr.getByTestId('item-attr-Ink colour').selectOption('Black')
   await dr.getByTestId('item-attr-Model').fill('1423')
-  await dr.getByTestId('item-save').click()
+  // round 7: "Save and add another" keeps the form for the next item (plain Save closes onto the list)
+  await dr.getByTestId('item-save-again').click()
   await expect(toast(page)).toContainText(`Item FC${n}-BK created`)
   // the next item starts with the same brand and category
   await expect(dr.getByTestId('item-sku')).toHaveValue('')

@@ -19,8 +19,8 @@ async function stepInView(page: Page, id: string) {
 }
 
 /* UAT feedback of 8 Dec on masters and the enquiry flow, each scenario from the first step to the last, as each role:
-   search finds words in between, a 0 is replaced by what is typed, masters say Save and stay on a blank form for the
-   next record, a same-name warning that goes once the name differs, an error that goes once it is corrected, the
+   search finds words in between, a 0 is replaced by what is typed, masters offer Save and add another for a blank form for the
+   next record (Save itself closes onto the list since round 7), a same-name warning that goes once the name differs, an error that goes once it is corrected, the
    opening stock rate is typed (never filled from the standard cost) and each store keeps its own rate, customers and
    suppliers carry bank details, the party balance shows where the party is picked, a salesman is created by name
    (no login) and from "+ New salesman" in the salesman dropdown, the enquiry list shows items with quantities, and
@@ -50,7 +50,7 @@ const printed = async (page: Page, click: () => Promise<void>) => {
   return frame.evaluate(f => (f as HTMLIFrameElement).contentDocument?.documentElement.outerHTML ?? '')
 }
 
-test('items as the Owner: Save keeps a blank form, a 0 is replaced by typing, the opening rate is typed for each store and each store keeps its own rate', async ({ page }) => {
+test('items as the Owner: Save and add another keeps a blank form, a 0 is replaced by typing, the opening rate is typed for each store and each store keeps its own rate', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')
@@ -87,7 +87,8 @@ test('items as the Owner: Save keeps a blank form, a 0 is replaced by typing, th
   await expect(page.locator('.toast-err')).toHaveCount(0)
   await dr.getByTestId('item-os-rate-1').fill('6')
   await shot(page, 'uat-03-opening-own-rates')
-  await dr.getByTestId('item-save').click()
+  // round 7: Save closes the form onto the list; "Save and add another" keeps a blank form for the next item
+  await dr.getByTestId('item-save-again').click()
   await expect(toast(page)).toContainText(`Item UAT-${n} created. Opening stock of 30 PCS posted. Enter the next item.`)
   // still on the new-item form, blank, with the category kept for the next one
   await expect(dr.locator('h2')).toHaveText('New item')
@@ -148,7 +149,7 @@ test('opening stock on an item as the Sharjah storekeeper: only Sharjah stores a
   await closeAll(page)
 })
 
-test('customers and suppliers as the Owner: Save keeps a blank form, a same-name warning, bank details saved and shown, words found in between', async ({ page }) => {
+test('customers and suppliers as the Owner: Save and add another keeps a blank form, Save closes onto the list, a same-name warning, bank details saved and shown, words found in between', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'layla')
   await page.goto('/#/crm/customers')
@@ -167,7 +168,8 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await expect(dr.getByTestId('party-bank-name')).toBeVisible()
   await shot(page, 'uat-08-customer-bank-details-on-finance-tab')
   await completeTax(dr)
-  await dr.getByTestId('party-save').click()
+  // round 7: "Save and add another" keeps a blank form; plain Save closes onto the list (below, for the supplier)
+  await dr.getByTestId('party-save-again').click()
   await expect(toast(page)).toContainText(`New customer created: Harbour Lights Trading ${n}. Enter the next customer.`)
   await expect(dr.locator('h2')).toHaveText('New customer')
   await expect(dr.getByTestId('party-name')).toHaveValue('')
@@ -207,7 +209,7 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await ds.getByTestId('party-iban').fill('AE460260001015555555501')
   await ds.getByTestId('party-swift').fill('ebilaead')
   await shot(page, 'uat-08b-supplier-bank-details')
-  await ds.getByTestId('party-save').click()
+  await ds.getByTestId('party-save-again').click()
   await expect(toast(page)).toContainText(`New supplier created: Dune Cables FZE ${n}. Enter the next supplier.`)
   await expect(ds.getByTestId('party-name')).toHaveValue('')
   // a wrong IBAN is refused with a plain message, and the message goes once it is corrected
@@ -222,25 +224,33 @@ test('customers and suppliers as the Owner: Save keeps a blank form, a same-name
   await expect(page.locator('.toast-err')).toHaveCount(0)
   await ds.getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New supplier created: Dune Cables Two ${n}.`)
+  await expect(toast(page)).not.toContainText('Enter the next supplier.')
+  // round 7: Save closes the form and opens the suppliers list, the new one first and marked
+  await expect(page.locator('.drawer')).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/crm\/suppliers/)
+  await expect(page.locator('tr[data-new]')).toContainText(`Dune Cables Two ${n}`)
   await shot(page, 'uat-12-supplier-saved')
   const sr = await apiGet<{ rows: { name: string; bankName: string; iban: string; swift: string; bankAccountNo: string }[] }>(page, '/suppliers?active=all')
   expect(sr.rows.find(x => x.name === `Dune Cables FZE ${n}`)).toMatchObject({ bankName: 'Emirates NBD', iban: 'AE460260001015555555501', swift: 'EBILAEAD', bankAccountNo: '1012345678901' })
   await closeAll(page)
 })
 
-test('ledger account as Finance: Save keeps the form open for the next account under the same group', async ({ page }) => {
+test('ledger account as Finance: Save and add another keeps the form open for the next account under the same group; Save closes onto the chart', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'arjun')
   await page.goto('/#/finance/accounts')
   await page.getByTestId('acc-new').click()
   await expect(page.getByTestId('acc-save')).toHaveText('Save')
   await page.getByTestId('acc-name').fill(`Courier charges ${n}`)
-  await page.getByTestId('acc-save').click()
+  await page.getByTestId('acc-save-again').click()
   await expect(toast(page)).toContainText(/Account \d+ created: Courier charges .+\. Enter the next account\./)
   await expect(page.getByTestId('acc-name')).toHaveValue('')
   await page.getByTestId('acc-name').fill(`Parking fees ${n}`)
   await page.getByTestId('acc-save').click()
   await expect(toast(page)).toContainText(/Account \d+ created: Parking fees/)
+  // round 7: the form closes and the new account is marked in the chart of accounts
+  await expect(page.getByTestId('acc-name')).toHaveCount(0)
+  await expect(page.locator('tr[data-new]')).toContainText(`Parking fees ${n}`)
   await shot(page, 'uat-13-account-saved-next')
   const accs = await apiGet<{ name: string }[]>(page, '/accounts')
   expect(accs.filter(a => a.name.endsWith(n)).length).toBe(2)
@@ -258,7 +268,10 @@ test('salesmen as the Owner: a new person by name with no login, "+ New salesman
   await shot(page, 'uat-14-salesman-new-person')
   await page.getByTestId('sm-save').click()
   await expect(toast(page)).toContainText(`Salesman Rashid Agent ${n} (SM-`)
+  // round 7: the form closes after Save and the new salesman is first in the list, marked
+  await expect(page.getByTestId('sm-save')).toHaveCount(0)
   await expect(page.locator('table.dt')).toContainText(`Rashid Agent ${n}`)
+  await expect(page.locator('tr[data-new]')).toContainText(`Rashid Agent ${n}`)
   await shot(page, 'uat-15-salesman-listed')
   // a new invoice: "+ New salesman" in the salesman list, saved in a popup and picked straight back
   await page.goto('/#/sales/invoices')

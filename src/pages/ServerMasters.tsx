@@ -13,6 +13,8 @@ import type { BankAccountRec, ListValue } from '../lib/types'
 import { fmtAED, today, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import { MasterSelect } from '../components/MasterSelect'
+import { markCreated } from '../lib/masterSave'
+import { t, tf } from '../lib/i18n'
 
 const tid = (s: string) => s.replace(/\W+/g, '-').toLowerCase()
 
@@ -31,7 +33,8 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
   const label = (title ?? def?.label ?? list)
   const one = label.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '')
   if (!def) return null
-  const add = () => nw && void serverAct(() => listValueOnServer(list, { name: nw.name, code: def.enterCode ? nw.code : undefined, parent: nw.parent || undefined }), r => `${r.name} added to ${label.toLowerCase()}.`).then(r => { if (r) setNw(null) })
+  // round 7: the popup closes onto the list, where the new value flashes on top; "Save and add another" keeps it open, blank, under the same parent
+  const add = (again = false) => nw && void serverAct(() => listValueOnServer(list, { name: nw.name, code: def.enterCode ? nw.code : undefined, parent: nw.parent || undefined }), r => tf('{name} added to {list}.', { name: r.name, list: t(label.toLowerCase()) })).then(r => { if (!r) return; markCreated(r.code); setNw(again ? { name: '', code: '', parent: nw.parent } : null) })
   return (
     <Section title={heading ?? label} actions={def.canCreate ? <Btn size="sm" icon={<Plus size={14} />} onClick={() => setNw({ name: '', code: '', parent: '' })} data-testid={`lm-${list}-new`}>New {one}</Btn> : undefined}>
       <div data-testid={`lm-${list}`}><DataTable tools compact cols={[
@@ -51,7 +54,8 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
       ]} rows={rows.map(v => ({ _id: v.code, name: v.name, code: v.code, parent: parentDef ? listName(d, parentDef.list, v.parent) : '', n: counts?.(v.code) ?? 0, status: v.active ? 'Active' : 'Switched off', active: v.active }))}
         empty={`No ${label.toLowerCase()} yet.`} /></div>
       {nw && <Modal title={`New ${one}`} onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn>
-        <Btn variant="primary" disabled={!nw.name.trim() || (def.enterCode && !nw.code.trim()) || (!!parentDef && !nw.parent)} onClick={add} data-testid={`lm-${list}-save`}>Add</Btn></>}>
+        <Btn disabled={!nw.name.trim() || (def.enterCode && !nw.code.trim()) || (!!parentDef && !nw.parent)} onClick={() => add(true)} data-testid={`lm-${list}-save-again`}>Save and add another</Btn>
+        <Btn variant="primary" disabled={!nw.name.trim() || (def.enterCode && !nw.code.trim()) || (!!parentDef && !nw.parent)} onClick={() => add()} data-testid={`lm-${list}-save`}>Add</Btn></>}>
         <div className="form-grid flat">
           {def.enterCode && <Field label="Code" required><input autoFocus value={nw.code} onChange={e => setNw({ ...nw, code: e.target.value.toUpperCase() })} data-testid={`lm-${list}-code`} /></Field>}
           <Field label="Name" required><input autoFocus={!def.enterCode} value={nw.name} onChange={e => setNw({ ...nw, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') add() }} data-testid={`lm-${list}-name`} /></Field>
@@ -221,13 +225,14 @@ export function BankAccountsPage() {
   const [form, setForm] = useState<{ cur?: BankAccountRec; f: ReturnType<typeof blankBank>; active: boolean } | null>(null)
   const edit = can('finance', 'create')
   const set = (k: keyof ReturnType<typeof blankBank>) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm(x => x && ({ ...x, f: { ...x.f, [k]: e.target.value } }))
-  const save = () => {
+  const save = (again = false) => {
     if (!form) return
     const miss = bankMissing(form.f)
     if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
     const { account, openingBalance, openingDate, openingRate, ...b } = form.f
     if (form.cur) { void serverAct(() => bankAccountUpdateOnServer(form.cur!, { ...b, active: form.active }), 'Bank account saved.').then(r => { if (r) setForm(null) }); return }
-    void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate, openingRate }), r => `Bank account added as ledger ${r.account}${r.openingDocNo ? `; opening balance posted (${r.openingDocNo})` : ''}.`).then(r => { if (r) setForm(null) })
+    // round 7: closed onto the list, where the new account flashes on top; "Save and add another" opens a blank one
+    void serverAct(() => bankAccountOnServer({ ...b, account, openingBalance: Number(openingBalance) || 0, openingDate, openingRate }), r => r.openingDocNo ? tf('Bank account added as ledger {account}; opening balance posted ({doc}).', { account: r.account, doc: r.openingDocNo }) : tf('Bank account added as ledger {account}.', { account: r.account })).then(r => { if (!r) return; markCreated(r.id); setForm(again ? { f: blankBank(), active: true } : null) })
   }
   const unlinked = d.accounts.filter(a => a.bank && !banks.some(b => b.account === a.code) && !/cash|till/i.test(a.name))
   return (
@@ -244,7 +249,8 @@ export function BankAccountsPage() {
         {!banks.length && <p className="small muted">Total {fmtAED(0)}</p>}
       </Section>
       {form && <Modal title={form.cur ? `Edit ${form.cur.bankName}` : 'New bank account'} onClose={() => setForm(null)} actions={<><Btn onClick={() => setForm(null)}>Cancel</Btn>
-        <Btn variant="primary" disabled={!form.f.bankName.trim()} onClick={save} data-testid="bank-save">{form.cur ? 'Save changes' : 'Add bank account'}</Btn></>}>
+        {!form.cur && <Btn disabled={!form.f.bankName.trim()} onClick={() => save(true)} data-testid="bank-save-again">Save and add another</Btn>}
+        <Btn variant="primary" disabled={!form.f.bankName.trim()} onClick={() => save()} data-testid="bank-save">{form.cur ? 'Save changes' : 'Add bank account'}</Btn></>}>
         <BankFields f={form.f} set={set} setF={p => setForm(x => x && ({ ...x, f: { ...x.f, ...p } }))} isNew={!form.cur} unlinked={unlinked} closed={!form.active} setClosed={c => setForm(x => x && ({ ...x, active: !c }))} />
       </Modal>}
     </div>

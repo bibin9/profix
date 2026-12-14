@@ -1,6 +1,6 @@
 import { t, tTotalRows } from '../lib/i18n'
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pager, usePrinting } from './Pager'
 import { ArrowDown, ArrowUp, ChevronsUpDown, MoreHorizontal, Search } from 'lucide-react'
 import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
@@ -8,6 +8,8 @@ import { cx, csvEscape, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { useApp } from '../lib/store'
 import { ProfileLink } from './ProfileLink'
 import { SelCheck, type Selection } from './Selection'
+import { useJustCreated } from './justCreated'
+import { pinFirst } from '../lib/masterSave'
 
 export type Row = Record<string, any> & { _id: string }
 export interface Col {
@@ -108,7 +110,15 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
       return words.every(w => text.includes(w))
     })
   }, [rows, cols, tools, q, preset, dateCol])
-  const sorted = useMemo(() => sortRows(filtered, cols, effSort), [filtered, cols, effSort])
+  // round 7: a record just created from a master's New form comes first, on the first page, and flashes once
+  const fresh = useJustCreated(rows)
+  const sorted = useMemo(() => pinFirst(sortRows(filtered, cols, effSort), fresh), [filtered, cols, effSort, fresh])
+  const wrapRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!fresh) return
+    const f = requestAnimationFrame(() => wrapRef.current?.querySelector('tr.row-new')?.scrollIntoView?.({ block: 'nearest' }))
+    return () => cancelAnimationFrame(f)
+  }, [fresh])
   // and a long table shows 50 rows a page, unless the page pages it itself (totalsOf) or it is grouped
   const [size, setSize] = useState(50)
   // compact phone cards: rows opened to show every column
@@ -118,7 +128,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const [actsOpen, setActsOpen] = useState<string | null>(null)
   const toggleCard = (id: string) => setOpenCards(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const [page, setPage] = useState(0)
-  useEffect(() => { setPage(0) }, [rows.length, effSort, size, q, preset])
+  useEffect(() => { setPage(0) }, [rows.length, effSort, size, q, preset, fresh])
   const printing = usePrinting()
   const paged = !printing && !totalsOf && !groupBy && size > 0 && sorted.length > 50
   const shownRows = paged ? sorted.slice(page * size, page * size + size) : sorted
@@ -156,7 +166,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     else setSort(null)
   }
   const renderRow = (r: Row) => (
-    <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', rowCards && openCards.has(r._id) && 'card-open', select?.has(r._id) && 'row-sel')} onClick={onRowClick ? () => onRowClick(r) : undefined}
+    <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', fresh === r._id && 'row-new', rowCards && openCards.has(r._id) && 'card-open', select?.has(r._id) && 'row-sel')} onClick={onRowClick ? () => onRowClick(r) : undefined} data-new={fresh === r._id || undefined}
       tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter') onRowClick(r) } : undefined}>
       {select && <td className="sel-cell" onClick={e => e.stopPropagation()}>{(!selectable || selectable(r)) && <SelCheck state={select.has(r._id)} onChange={() => select.toggle(r._id)} label={`${t('Select')} ${rowName ? rowName(r) : String(r.no ?? r.name ?? r._id)}`} testid={`sel-${r._id}`} />}</td>}
       {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap', c.cls)}>{cell(c, r)}</td>)}
@@ -181,7 +191,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
       {dateCol && <select value={preset} onChange={e => setPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.filter(p => p !== 'Custom').map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
       {(q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
     </div>}
-    <div className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && 'dt-cardable', rowCards && 'dt-rowcards')}>
+    <div ref={wrapRef} className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && 'dt-cardable', rowCards && 'dt-rowcards')}>
       <table className="dt">
         {caption && <caption className="sr-only">{t(caption)}</caption>}
         <thead>

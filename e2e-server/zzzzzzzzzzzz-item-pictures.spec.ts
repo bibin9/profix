@@ -157,7 +157,8 @@ test('Owner: a new item saved with its picture in one go; a picture never blocks
   await dr.getByTestId('item-picture-file').setInputFiles(fx('pen-family.png'))
   await expect(dr.getByTestId('item-picture-status')).toContainText('New picture')
   await shot(page, 'pic-11-new-item-with-picture')
-  await dr.getByTestId('item-save').click()
+  // round 7: "Save and add another" keeps the form for the next item (plain Save closes onto the list)
+  await dr.getByTestId('item-save-again').click()
   await expect(toast(page)).toContainText(`Item SVC-PIC-${n} created`)
   // the form is ready for the next item, with no picture carried over
   await expect(dr.getByTestId('item-picture-status')).toContainText('No picture yet')

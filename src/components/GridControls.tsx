@@ -5,6 +5,8 @@ import { sortRows, cellValue, type Col, type Row, type Sort } from './DataTable'
 import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
 export { DATE_PRESETS, presetRange, type DatePreset }
 import { t } from '../lib/i18n'
+import { useJustCreated } from './justCreated'
+import { pinFirst } from '../lib/masterSave'
 
 /**
  * The tools every list shares (8 Dec request): a search box over every column, a date range (presets or from/to),
@@ -39,7 +41,7 @@ export function useGridControls(rows: Row[], cols: Col[], o: { title: string; se
       return words.every(w => all.includes(w))
     })
   }, [rows, cols, q, range?.from, range?.to, dateCol]) // eslint-disable-line react-hooks/exhaustive-deps
-  const sorted = useMemo(() => {
+  const sorted0 = useMemo(() => {
     // by date, the same day is ordered by document number (or entry order) in the same direction
     if (sort && sort.key === dateCol && !cols.find(c => c.key === dateCol)?.value) {
       const m = sort.dir === 'asc' ? 1 : -1
@@ -49,9 +51,12 @@ export function useGridControls(rows: Row[], cols: Col[], o: { title: string; se
     }
     return sortRows(filtered, cols, sort)
   }, [filtered, cols, sort, dateCol])
+  // round 7: a record just created from a master's New form is put first, so it is on page 1 whatever the sort
+  const fresh = useJustCreated(rows)
+  const sorted = useMemo(() => pinFirst(sorted0, fresh), [sorted0, fresh])
   const pages = size ? Math.max(1, Math.ceil(sorted.length / size)) : 1
   // a new search, range, sort or page size starts again at page 1
-  useEffect(() => { setPage(0) }, [q, preset, from, to, size, sort])
+  useEffect(() => { setPage(0) }, [q, preset, from, to, size, sort, fresh])
   const at = Math.min(page, pages - 1)
   const printing = usePrinting()
   const pageRows = size && !printing ? sorted.slice(at * size, at * size + size) : sorted
