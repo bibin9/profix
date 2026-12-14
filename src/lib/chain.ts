@@ -97,6 +97,9 @@ export interface PurchaseFacts {
   /** the bill panel (UAT retest 4): the chain of this bill. Its receipts are in and it is billed, so neither step reads
    *  "more to come" or "more to bill"; what is still open on the order shows on the order */
   ownBill?: boolean
+  /** round 10: the receipt panel's chain. Its Bill and Payment steps follow this receipt's own billing (toBill), not the units
+   *  of the order still to come, so a fully billed receipt never reads "more to bill" */
+  ownReceipt?: boolean
   /** the purchase order panel's one next step (round 3, poNextStep), which its primary button also follows: while units are
    *  still to receive the Bill step does not read "Next step"; once all is in and not billed, it does */
   next?: 'receive' | 'bill'
@@ -123,7 +126,7 @@ export function purchaseChain(f: PurchaseFacts): ChainStep[] {
     : f.bills.length ? { key: 'bill', label: 'Bill', sub: `${list(f.bills)} · more to bill`, state: 'current' }
       : (f.receipts.length || f.noOrder) && f.next !== 'receive' ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
         : { key: 'bill', label: 'Bill', sub: o?.cancelled ? '' : 'After receipt', state: 'todo' }
-  const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })
+  const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.ownReceipt ? f.toBill : f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })
   const steps: ChainStep[] = [order, receipt, bill, { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
   return f.next ? oneNextStep(steps, f.next === 'receive' ? 'receipt' : 'bill') : steps
 }

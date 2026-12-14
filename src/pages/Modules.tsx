@@ -22,6 +22,7 @@ import { Pager } from '../components/Pager'
 import { LAZY_FROM } from '../lib/lazyList'
 import { updateItem } from '../lib/engine'
 import { transferValue } from '../lib/moneyfigures'
+import { soPanelStatus } from '../lib/chain'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare, type Index } from '../lib/engine'
@@ -457,8 +458,11 @@ function SalesOrders() {
   for (const s of idx.data.salesOrders) if (scope.has(s.wh) && (s.status === 'Confirmed' || s.status === 'Partly delivered')) openBy.set(s.customerId, (openBy.get(s.customerId) ?? 0) + 1)
   const twoOpen = [...openBy.values()].some(n => n >= 2)
   const [tab, setTab] = useState('All')
-  const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || s.status === tab)).map(s => ({
-    _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: s.status, delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
+  // round 10 (UAT retest): the list says what went out, as the order's panel does (soPanelStatus): an order with part of its
+  // goods delivered on a delivery note alone read Confirmed here while its panel said Partly delivered
+  const shownStatus = (s: typeof idx.data.salesOrders[number]) => soPanelStatus(s.status, server ? s.serverFlow : undefined).status
+  const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || shownStatus(s) === tab)).map(s => ({
+    _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: shownStatus(s), delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
     shipped: soShippedShare(s),
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}

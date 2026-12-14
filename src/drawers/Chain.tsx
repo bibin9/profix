@@ -123,7 +123,10 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   // or "more to bill" when nothing is left, and says how many units when something is
   const u = po ? poUnitsLeft(d, po) : undefined
   const toReceive = !!po && !po.cancelled && po.status !== 'Received' && (u?.toCome ?? 0) > 0.0001
-  const toBill = po ? unbilledReceipts(d, po.id).length > 0 || (toReceive && po.status !== 'Awaiting approval') : !!billable
+  // round 10 (UAT retest): on a receipt's own panel the Bill and Payment steps are about this receipt: once it is fully billed
+  // they no longer read "more to bill" because other units of the order are still to come (those show on the order)
+  const ownGrn = here === 'receipt' && !!grn
+  const toBill = ownGrn ? grn!.lines.some(l => l.toBill > 0.0001) : po ? unbilledReceipts(d, po.id).length > 0 || (toReceive && po.status !== 'Awaiting approval') : !!billable
   const payDocs = here === 'bill' && bill ? [bill] : bills
   const balance = payDocs.reduce((s, b) => s + billBalance(b), 0), paid = payDocs.reduce((s, b) => s + b.paid, 0)
   const src = bill?.source
@@ -132,7 +135,7 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
     order: po ? { no: po.no, date: fmtDate(po.date), expected: fmtDate(po.expected), awaitingApproval: po.status === 'Awaiting approval' && !!po.approvalId, draft: po.status === 'Awaiting approval' && !po.approvalId, cancelled: !!po.cancelled } : undefined,
     noOrder, receipts: here === 'bill' && bill?.receiptNo ? [bill.receiptNo] : recs.map(r => r.no), toReceive, bills: here === 'bill' && bill ? [bill.no] : bills.map(b => b.no), toBill,
     balance, paid, due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, money: fmtAED,
-    unitsToCome: u?.toCome, unitsToBill: u ? u.unbilled + (toReceive && po!.status !== 'Awaiting approval' ? u.toCome : 0) : undefined, qty: fmtQty, ownBill: here === 'bill',
+    unitsToCome: u?.toCome, unitsToBill: ownGrn ? undefined : u ? u.unbilled + (toReceive && po!.status !== 'Awaiting approval' ? u.toCome : 0) : undefined, qty: fmtQty, ownBill: here === 'bill', ownReceipt: ownGrn,
     ...(here === 'po' ? { next, receiptLineShown: !!receiptExtra } : {}),
   })
   const rec1 = recs.length === 1 && d.grns?.some(g => g.id === recs[0].id) ? recs[0] : undefined

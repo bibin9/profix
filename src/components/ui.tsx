@@ -265,7 +265,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
           <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
           : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
+            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
           : del ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div></div>{more}</footer>
           : footer && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
       </aside>
@@ -283,7 +283,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
  *  already has a Cancel beside Save. */
 export function FormCtl({ onReset, onCancel, dirty = true }: { onReset: () => void; onCancel?: () => void; dirty?: boolean }) {
   const [ask, setAsk] = useState(false)
-  return <>
+  // round 10 (UAT retest): a panel's Reset and Cancel sit beside its footer, outside Actions, so they stayed live while the
+  // save ran (SO confirm, supplier payment). They are footer steps too: while a save runs they wait like the others.
+  const foot = useContext(FootSaving)
+  return <FootSaving.Provider value={foot ?? { saving: false }}>
     <Btn variant="ghost" onClick={() => { if (dirty) setAsk(true); else onReset() }} data-testid="form-reset">Reset</Btn>
     {onCancel && <Btn onClick={onCancel} data-testid="form-cancel">Cancel</Btn>}
     {ask && <Modal title="Clear what you entered?" onClose={() => setAsk(false)} actions={<>
@@ -291,7 +294,7 @@ export function FormCtl({ onReset, onCancel, dirty = true }: { onReset: () => vo
       <Btn variant="danger" onClick={() => { setAsk(false); onReset() }} data-testid="reset-yes">Clear the form</Btn></>}>
       <p>{t('Reset clears everything entered on this form and starts it again. Nothing has been saved.')}</p>
     </Modal>}
-  </>
+  </FootSaving.Provider>
 }
 
 /** A popup takes the cursor when it opens, so Esc closes it and typing goes into it (combined regression, 9 Dec): the first
