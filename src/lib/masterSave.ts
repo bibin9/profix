@@ -1,4 +1,4 @@
-import { t } from './i18n'
+import { t, tf } from './i18n'
 import { masterById } from './masters'
 import type { ModuleId } from './types'
 
@@ -62,3 +62,13 @@ const NEXT: Record<string, string> = {
 export const nextLine = (kind: keyof typeof NEXT | string) => (NEXT[kind] ? ` ${t(NEXT[kind])}` : '')
 /** A saved record's message with "Enter the next …" after it when the form stays open for another one. */
 export const withNext = (text: string, kind: string, again: boolean) => text + (again ? nextLine(kind) : '')
+
+/** Round 8: a value added to a company list (cost centre, brand, customer type…) is announced like every other master:
+ *  "Cost centre Projects created.", from the list's name ("Cost centres") made singular. */
+export function listSingular(label: string): string {
+  const s = label.trim().replace(/ies$/i, 'y').replace(/(ch|sh|x)es$/i, '$1').replace(/s$/i, '')
+  return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s
+}
+export const listCreated = (label: string, name: string) => tf('{kind} {name} created.', { kind: t(listSingular(label)), name })
+/** Round 8 item 10: the "+ New item…" line of a document's pick list, in the screen's language ("+ إضافة صنف…"). */
+export const newOptionText = (kind: string) => t('+ New {kind}…').replace('{kind}', t(kind)) // a word, not a value: no isolates
