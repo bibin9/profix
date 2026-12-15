@@ -38,6 +38,8 @@ import { ProjectsList, TasksPage, TimesheetsPage, ServiceCallsPage, ShiftsPage }
 import { CurrenciesPage, RevaluationPage } from './Fx'
 import { GroupPage } from './Group'
 import { EstimatesPage } from './Estimates'
+import { poStatusOf } from '../lib/docFacts'
+import { PO_STATUS_TABS } from '../lib/postatus'
 import { QualityPage, ScorecardsPage } from './Quality'
 import { RemindersPage } from './Reminders'
 import { CommissionsPage } from './Commissions'
@@ -276,8 +278,10 @@ function PurchaseOrders() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
-  const rows: Row[] = [...idx.data.pos].reverse().filter(p => scope.has(p.wh) && (tab === 'All' || (!p.cancelled && p.status === tab))).map(p => ({
-    _id: p.id, no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: p.cancelled ? 'Cancelled' : p.status,
+  // BR-95: the status words follow receipt and billing (Pending Receipt, Partially Received, Pending Billing, Closed (Billed))
+  const shown = new Map(idx.data.pos.map(p => [p.id, poStatusOf(idx.data, p)]))
+  const rows: Row[] = [...idx.data.pos].reverse().filter(p => scope.has(p.wh) && (tab === 'All' || (!p.cancelled && shown.get(p.id) === tab))).map(p => ({
+    _id: p.id, no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: shown.get(p.id)!,
     value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.cancelled ? 0 : p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
     overdue: !p.cancelled && p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
   }))
@@ -295,7 +299,7 @@ function PurchaseOrders() {
   </div>
   return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)), del: 'purchase_order', delModule: 'procurement' }}
-    tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), 'Open', 'Partially Received', 'Received'] }}
+    tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
     cols={[{ key: 'no', label: 'PO', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier', card: 'party' }, { key: 'wh', label: 'Deliver to' },
       { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'remaining', label: 'Remaining value', type: 'aed', total: true },

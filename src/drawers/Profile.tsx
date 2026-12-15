@@ -22,6 +22,7 @@ import { customerStage } from '../lib/partyStage'
 import { phoneShown } from '../lib/phone'
 import { partyShownName } from '../lib/partyRules'
 import { LicenceWarning, PartyFinance } from './PartyFinance'
+import { poStatusOf } from '../lib/docFacts'
 
 /**
  * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
@@ -89,7 +90,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       rows = [
         ...bills.map((b): TxRow => ({ date: b.date, kind: 'Bill', no: b.no, amount: b.total, balance: billBalance(b), status: billStatus(b, today()), open: { kind: 'bill', id: b.id } })),
         ...d.payments.filter(x => x.kind === 'supplier' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Payment', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
-        ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: round2(o.lines.reduce((s, l) => s + l.qty * l.cost, 0) * (1 + VAT_RATE)), status: o.status, open: { kind: 'po', id: o.id } })),
+        ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: round2(o.lines.reduce((s, l) => s + l.qty * l.cost, 0) * (1 + VAT_RATE)), status: poStatusOf(d, o), open: { kind: 'po', id: o.id } })),
       ]
       actions = <>
         {!p.inactive && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { supplierId: p.id } })}>New purchase order</Btn>}

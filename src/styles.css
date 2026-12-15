@@ -3682,3 +3682,7 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 /* BRD v1.3, stream E: a line's tax code (SR, ZR, EX…) with its taxability written under it */
 .tax-cell { display: inline-block; }
 .tax-cell .tax-sel { height: 30px; font-size: 12.5px; max-width: 190px; }
+/* BRD v1.3, BR-98: on a purchase order changed after receipt, what can no longer change reads as locked, as a disabled
+   text field already does (.field input:disabled) */
+.line-table input:disabled, .line-table select:disabled, .field select:disabled { background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
+.line-lock-note { display: flex; align-items: center; gap: 4px; white-space: normal; }

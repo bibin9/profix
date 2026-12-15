@@ -31,7 +31,7 @@ import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
 import { costRestricted } from '../lib/costAccess'
 import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
-import { defaultTransferTo, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
+import { defaultTransferTo, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, poStatusOf, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument, printedHtml } from '../lib/printDoc'
@@ -41,7 +41,7 @@ import { ProcessBox } from '../components/ProcessBox'
 import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
-import { Btn, LineEditor, Postings, Actions, type EditLine, lineUnit, QtyShown, OverpayBox, ItemCell } from './common'
+import { Btn, LineEditor, Postings, Actions, type EditLine, type LineLock, lineUnit, QtyShown, OverpayBox, ItemCell } from './common'
 import { SOInvoiceEdit, ServerPostings, LinkedPostings, type LinkedDoc } from './AnyStage'
 import { chainPostingDocs, soPanelStatus, invoicedMessage, type ChainDoc } from '../lib/chain'
 import { ApprovalBox, History } from '../components/Approvals'
@@ -124,11 +124,11 @@ export function PartyBalance({ type, id }: { type: 'customers' | 'suppliers'; id
   </div>
 }
 function ScopeLine() { const s = useScope(); return <span className="muted small scope-line">{tx('Working in')} <b>{tx(s.branch)}</b> · {tx(s.warehouse)}</span> }
-const WhSelect = ({ value, onChange, label, exclude, testid }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string }) => {
+const WhSelect = ({ value, onChange, label, exclude, testid, disabled }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string; disabled?: boolean }) => {
   const { idx } = useApp()
   return (
     <Field label={label}>
-      <MasterSelect kind="warehouse" value={value} onChange={onChange} testid={testid}>
+      <MasterSelect kind="warehouse" value={value} onChange={onChange} testid={testid} disabled={disabled}>
         <option value="">Choose warehouse…</option>
         {idx.data.branches.map(b => <optgroup key={b.id} label={b.name}>{idx.data.warehouses.filter(w => w.branchId === b.id && w.id !== exclude).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}
       </MasterSelect>
@@ -453,6 +453,17 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId ?? idx.data.suppliers[0]?.id
   // changing an order (10 Dec, server): it opens with its own lines to change, add to or remove
   const amendPo = amend ? idx.data.pos.find(x => x.id === amend) : undefined
+  // BRD v1.3, BR-98: an order with goods received on it is changed within rules (the server checks them again): its lines stay,
+  // a received line keeps its price, discount and unit and never goes below what came in, a billed line does not change, and the
+  // supplier, store and currency stay. Lines can be added.
+  const afterReceipt = !!amendPo && amendPo.lines.some(l => l.received > 0)
+  const lockOf = (sku: string): LineLock | undefined => {
+    const l = afterReceipt ? amendPo!.lines.find(x => x.sku === sku) : undefined
+    if (!l) return undefined
+    if ((l.billed ?? 0) > 0) return { keep: true, all: true, note: tf('{n} on a supplier bill: this line cannot change', { n: fmtQty(l.billed ?? 0) }) }
+    if (l.received > 0) return { keep: true, price: true, unit: true, minQty: l.received, note: tf('{n} received: not below that; price and unit stay', { n: fmtQty(l.received) }) }
+    return { keep: true, note: tx('Nothing received yet: can change, stays on the order') }
+  }
   const [supplierId, setSup] = useState(amendPo?.supplierId ?? preset?.supplierId ?? supFor(preset?.sku) ?? '')
   const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
@@ -492,11 +503,14 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   // out, and a line already on the form names the reason and holds Issue back. Sales documents still take service lines.
   const notOnPO = (sku: string) => tf("{sku} is a service or non-stock item. A purchase order takes stock items only: put it on the supplier's bill.", { sku })
   const badLines = server ? lines.filter(l => { const it = idx.items.get(l.sku); return !!it && !transferable(it) }).map(l => l.sku) : []
-  const badWhy = badLines.length ? tf("Remove {skus} to save this purchase order: it takes stock items only. Put services and non-stock items on the supplier's bill.", { skus: badLines.join(', ') }) : ''
+  // BR-98: a received line below what came in holds the save back, with the reason
+  const belowReceived = afterReceipt ? lines.filter(l => { const was = amendPo!.lines.find(x => x.sku === l.sku); return !!was && l.qty < was.received - 0.0001 }).map(l => l.sku) : []
+  const badWhy = badLines.length ? tf("Remove {skus} to save this purchase order: it takes stock items only. Put services and non-stock items on the supplier's bill.", { skus: badLines.join(', ') })
+    : belowReceived.length ? tf('{skus}: the quantity cannot go below what was already received.', { skus: belowReceived.join(', ') }) : ''
   // round 9: the stock check before the save counts as the save, so Issue shows Saving… and the footer waits from the press
   const [checking, setChecking] = useState(false)
   const issue = async () => {
-    if (badLines.length) return
+    if (badLines.length || belowReceived.length) return
     setChecking(true)
     try { const c = await latest(); if (lines.some(l => hasWarning(c[l.sku]))) { setConfirming(true); return } save() } finally { setChecking(false) }
   }
@@ -504,7 +518,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     setConfirming(false)
     if (server && amendPo) {
       void serverAct(() => amendPOOnServer(amendPo.id, { supplierId, wh, expected, lines: sendLines(), docDiscount: orderDisc, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }),
-        r => r.approvalNeeded ? `Purchase order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : r.status === 'open' ? `Purchase order ${r.docNo} changed and issued again.` : `Purchase order ${r.docNo} changed. It is still a draft: confirm it to issue it.`)
+        r => r.status === 'partly_received' || r.status === 'received' ? `Purchase order ${r.docNo} changed. ${r.status === 'partly_received' ? 'It is waiting for the rest of the goods.' : 'Everything on it has been received.'}` : r.approvalNeeded ? `Purchase order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : r.status === 'open' ? `Purchase order ${r.docNo} changed and issued again.` : `Purchase order ${r.docNo} changed. It is still a draft: confirm it to issue it.`)
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
@@ -518,15 +532,17 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
   }
   return (
-    <Drawer wide dirty={linesEntered(startLines, lines)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : 'Issue purchase order'}</Btn></Actions>}>
-      {amendPo && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
+    <Drawer wide dirty={linesEntered(startLines, lines)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0 || belowReceived.length > 0} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : 'Issue purchase order'}</Btn></Actions>}>
+      {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
+      {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price and unit and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
-        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier"><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
-        <WhSelect label="Deliver to" value={wh} onChange={setWh} />
+        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
+        <WhSelect label="Deliver to" value={wh} onChange={setWh} disabled={afterReceipt} />
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
-        <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />
+        {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
+          : <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />}
       </div>
-      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax, locked: supVat === 'overseas' } : undefined}
+      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax, locked: supVat === 'overseas' } : undefined}
         info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
         // BRD v1.2, BR-49: one compact row of flags per line; each flag's detail opens over the line on hover, focus or tap
         return <>{badLines.includes(sku) && <span className="neg" role="status" data-testid={`po-nonstock-${sku}`}>{notOnPO(sku)}</span>}<LineFlags className="so-checks" testid={`line-flags-${sku}`}>
@@ -535,7 +551,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
             <span data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span></LineFlag>}
           <SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></LineFlags></> }}
         rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={supplierId || undefined} />} />
-      {server && <div className="form-grid" data-testid="po-discounts"><Field label="Discount on the whole order (AED)" hint="Spread over the lines by their net, after any line discount. VAT is on what is left."><input type="number" min={0} step={0.01} value={docDisc} placeholder="0.00" onChange={e => setDocDisc(e.target.value)} data-testid="po-doc-discount" /></Field></div>}
+      {server && <div className="form-grid" data-testid="po-discounts"><Field label="Discount on the whole order (AED)" hint="Spread over the lines by their net, after any line discount. VAT is on what is left."><input type="number" min={0} step={0.01} value={docDisc} placeholder="0.00" disabled={afterReceipt} title={afterReceipt ? tx('Goods came in at the discounted cost, so the order discount stays.') : undefined} onChange={e => setDocDisc(e.target.value)} data-testid="po-doc-discount" /></Field></div>}
       <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span data-testid="po-vat">{showTax && lines.some(l => (supVat === 'overseas' ? 'RC' : l.tax ?? buyTax(undefined, l.sku)) !== 'SR') ? tx('VAT') : VAT_LABEL} {fmtAED(poVat)}</span><b data-testid="po-total">{tx('Total')} {fmtAED(net + poVat)}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net + poVat)} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
       {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
@@ -556,6 +572,8 @@ export function POView({ id }: { id: string }) {
   const [extra, setExtra] = useState<EditLine[]>([])
   if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
   const canReceive = !po.cancelled && po.status !== 'Received' && po.status !== 'Awaiting approval'
+  // BRD v1.3, BR-98: goods have come in and the order is not closed (closed short, or everything received and billed): it can still be changed
+  const changeAfterReceipt = !po.cancelled && !po.closedShort && (po.status === 'Partially Received' || po.status === 'Received') && poStatusOf(idx.data, po) !== 'Closed (Billed)'
   // a draft on the server with no approval request behind it (awarded quote, back order): confirm it or cancel it here
   const isDraft = server && !po.cancelled && po.status === 'Awaiting approval' && !po.approvalId
   const q = (sku: string, rem: number) => rec[sku] ?? rem
@@ -599,7 +617,7 @@ export function POView({ id }: { id: string }) {
           : <span className="ds-done" data-testid="po-step-fully">{tf('{done} of {all} units received', { done: fmtQty(rl.done), all: fmtQty(rl.all) })} · {tx('Order closed, nothing more to come')}</span>}
   </span>
   return (
-    <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }} title={<>{po.no} <StatusBadge status={po.cancelled ? 'Cancelled' : po.status} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
+    <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }} title={<>{po.no} <StatusBadge status={poStatusOf(idx.data, po)} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), the same on the order, its receipts and its bills
       head={<PurchaseChain here="po" poId={po.id} testid="po-steps" receiptExtra={receiptProgress} next={next} />}
       aside={<>
@@ -615,7 +633,7 @@ export function POView({ id }: { id: string }) {
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
       </>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · {tf('deliver to {wh}', { wh: idx.whs.get(po.wh)?.name ?? '' })} · {tf('ordered {date}', { date: fmtDate(po.date) })} · {tf('expected {date}', { date: fmtDate(po.expected) })}</>}
-      footer={canReceive || canReturn || isDraft || !po.cancelled ? <Actions>{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}{combinable.length > 0 && can('procurement', 'post') && <Btn icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive-multi" onClick={() => openDrawer({ kind: 'grn-multi', poId: po.id })}>{tf('Receive with {n} other order(s)', { n: combinable.length })}</Btn>}{server && !po.cancelled && (isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Change order</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => confirmPOOnServer(po.id), r => `Purchase order ${r.docNo} confirmed and issued. Receive the goods when they arrive.`)}>Confirm and issue order</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant={next === 'receive' ? 'primary' : undefined} icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { const more = extra.filter(l => l.sku && l.qty > 0); void serverAct(() => more.length
+      footer={canReceive || canReturn || isDraft || !po.cancelled ? <Actions>{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}{combinable.length > 0 && can('procurement', 'post') && <Btn icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive-multi" onClick={() => openDrawer({ kind: 'grn-multi', poId: po.id })}>{tf('Receive with {n} other order(s)', { n: combinable.length })}</Btn>}{server && !po.cancelled && (((isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length) || changeAfterReceipt) && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Change order</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => confirmPOOnServer(po.id), r => `Purchase order ${r.docNo} confirmed and issued. Receive the goods when they arrive.`)}>Confirm and issue order</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant={next === 'receive' ? 'primary' : undefined} icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { const more = extra.filter(l => l.sku && l.qty > 0); void serverAct(() => more.length
           ? goodsReceiptOnServer({ poId: po.id, orderLines: po.lines.map((l, i) => ({ lineNo: i + 1, qty: q(l.sku, l.qty - l.received), batch: lots[l.sku] })), extra: more.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) })
           : receivePOOnServer(po.id, today(), po.lines.map(l => q(l.sku, l.qty - l.received)), po.lines.map(l => lots[l.sku])), r => `Goods received into ${idx.whs.get(po.wh)?.name} (${r.docNo}).${more.length ? ` ${more.length} item(s) not on the order came in on the same receipt; the order itself is unchanged.` : ''}`).then(r => { if (r) { setRec({}); setExtra([]) } }); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
         {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>

@@ -4,6 +4,7 @@
  */
 import type { Data, PurchaseOrder } from './types'
 import { unbilledReceipts } from './accounting'
+import { poShownStatus, type PoShownStatus } from './postatus'
 import { t as tx, tf } from './i18n'
 
 /** The server's reason in the screen's language: "Posted to the books, so it is kept." and its undo step are two sentences. */
@@ -32,6 +33,11 @@ export function poUnitsLeft(d: Data, po: PurchaseOrder): { toCome: number; unbil
   const toCome = po.cancelled || po.status === 'Received' ? 0 : po.lines.reduce((s, l) => s + Math.max(0, l.qty - l.received), 0)
   const unbilled = unbilledReceipts(d, po.id).reduce((s, r) => s + r.lines.reduce((t, l) => t + Math.max(0, l.qty), 0), 0)
   return { toCome, unbilled }
+}
+
+/** BR-95: the status words a purchase order shows, from its stored status and whether received goods are still to be billed. */
+export function poStatusOf(d: Data, po: PurchaseOrder): PoShownStatus {
+  return poShownStatus(po, unbilledReceipts(d, po.id).length > 0)
 }
 
 /** Nothing has come in on a live purchase order yet: its Receipt step reads "Not received yet", not "Partly received" (3c). */

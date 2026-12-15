@@ -128,7 +128,8 @@ export const showsStockFields = (kind?: string) => !kind
  */
 export function statusCase(s: string): string {
   const w = s.split(' ')
-  if (w.length < 2 || !w.every(x => /^[A-Z][a-z]+$/.test(x))) return s
+  // BR-95: a word in brackets counts as a word ("Closed (Billed)" reads "Closed (billed)")
+  if (w.length < 2 || !w.every(x => /^\(?[A-Z][a-z]+\)?$/.test(x))) return s
   return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(' ')
 }
 

@@ -238,7 +238,7 @@ export function tn<T>(v: T): T | string { return typeof v === 'string' ? t(v) : 
 const STATUS_AR: Record<string, string> = {
   Open: 'مفتوحة', Overdue: 'متأخرة', Paid: 'مدفوعة', 'Partly paid': 'مدفوعة جزئياً', Unpaid: 'غير مدفوعة', All: 'الكل', Draft: 'مسودة', Posted: 'مرحّلة',
   Confirmed: 'مؤكدة', Delivered: 'مسلّمة', 'Partly delivered': 'مسلّمة جزئياً', Cancelled: 'ملغاة', Closed: 'مغلقة', Sent: 'مرسلة', Accepted: 'مقبولة',
-  Won: 'مكسوبة', Lost: 'خاسرة', Expired: 'منتهية', Received: 'مستلمة', 'Partially Received': 'مستلمة جزئياً', 'In Transit': 'قيد النقل', Approved: 'معتمدة',
+  Won: 'مكسوبة', Lost: 'خاسرة', Expired: 'منتهية', Received: 'مستلمة', 'Partially Received': 'مستلمة جزئياً', 'In Transit': 'قيد النقل', 'Pending Receipt': 'بانتظار الاستلام', 'Pending Billing': 'بانتظار الفوترة', 'Closed (Billed)': 'مغلقة (مفوترة)', Approved: 'معتمدة',
   Rejected: 'مرفوضة', 'Awaiting approval': 'بانتظار الاعتماد', 'On credit hold': 'موقوفة ائتمانياً', Pending: 'معلّقة', Done: 'منجزة', Active: 'نشطة', Inactive: 'غير نشطة',
 }
 export function tStatus(s: string): string {
