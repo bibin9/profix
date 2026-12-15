@@ -251,20 +251,12 @@ function StockByLocation() {
     </div>
   )
 }
-/** A transfer's lines in the list: the item name, with its code under it (review 11 Dec, batch 6 item 4); the text
- *  column behind it (search, export) keeps "qty × name (code)". */
-function DocLines({ lines }: { lines: { sku: string; qty: number; name: string }[] }) {
-  const shown = lines.slice(0, 3)
-  return <span className="transfer-lines">{shown.map(l => <span key={l.sku} className="item-line"><span>{fmtQty(l.qty)} × <b>{l.name || l.sku}</b></span>{l.name && <span className="muted item-line-code">{l.sku}</span>}</span>)}
-    {lines.length > shown.length && <span className="item-line muted small">+{lines.length - shown.length} {t('more')}</span>}</span>
-}
 function Transfers() {
   const { idx, openDrawer } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
     _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ? `${idx.items.get(l.sku)!.name} (${l.sku})` : l.sku}`).join(', '),
-    _lines: t.lines.map(l => ({ sku: l.sku, qty: l.qty, name: idx.items.get(l.sku)?.name ?? '' })),
     qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],
@@ -275,7 +267,7 @@ function Transfers() {
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
     // round 8 item 9: warehouse and item names take two lines, so the Status column fits at 1440px with no sideways scroll
-    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From', wrap: true, cls: 'col-fit' }, { key: 'to', label: 'To', wrap: true, cls: 'col-fit' }, { key: 'items', label: 'Lines', wrap: true, cls: 'col-fit col-lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
+    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From', wrap: true, cls: 'col-fit' }, { key: 'to', label: 'To', wrap: true, cls: 'col-fit' },
       { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, costRestricted(idx.data) ? { key: 'transitValue', label: 'In transit value', noSort: true, noCsv: true, render: () => <span className="muted" data-testid="transit-value-restricted">{t('Restricted')}</span> } : { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', cls: 'col-status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 
@@ -314,7 +306,6 @@ function GoodsReceipts() {
   const scope = useWhScope()
   // server: one row per goods receipt document (its own GRN number), not the order's billing summary, which reads
   // "PO-… received" and folds several receipts into one row (UAT check 11 Dec)
-  const named = (ls: { sku: string; qty: number }[]) => ls.map(l => ({ sku: l.sku, qty: l.qty, name: idx.items.get(l.sku)?.name ?? '' }))
   const recs = (p: (typeof idx.data.pos)[number]) => server && p.grns ? p.grns.map(g => ({ id: g.id, no: g.no, date: g.date, lines: g.lines })) : p.receipts
   // server (UAT 15 Dec): one row per goods receipt, read from the receipts themselves. A receipt that took several orders
   // showed once per order, with only that order's lines and value, and a click opened the order instead of the receipt.
@@ -328,7 +319,7 @@ function GoodsReceipts() {
   const seen = new Set<string>()
   const own: Row[] = docs.filter(g => scope.has(g.wh)).map(g => ({ _id: g.id, _po: '', _grn: true, no: g.no, date: g.date, po: orderNos(g), supplier: idx.suppliers.get(g.supplierId)?.name, wh: idx.whs.get(g.wh)?.name,
     lines: g.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), value: g.lines.reduce((s, l) => s + l.value, 0) }))
-  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap<Row>(p => recs(p).filter(r => !loaded.has(r.id)).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), _lines: named(r.lines),
+  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap<Row>(p => recs(p).filter(r => !loaded.has(r.id)).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '),
     value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })))
     // server: receipts without an order too (start at any stage, 9 Dec); they open on their own
     .concat(own)
