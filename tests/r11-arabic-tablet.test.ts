@@ -46,7 +46,9 @@ test('report charts: titles, the donut legend and the method line read in Arabic
   assert.match(rv, /<h3>\{tr\(chart\.title\)\}<\/h3>/)
   assert.match(rv, /<b>\{tr\('Method\.'\)\}<\/b>/)
   const pie = readFileSync('src/reports/rx/RxPie.tsx', 'utf8')
-  assert.match(pie, /<span className="nm">\{t\(s\.name\)\}<\/span>/)
+  // round 12: the legend names go through labelOf, which is t unless a report passes its own words (rw)
+  assert.match(pie, /<span className="nm">\{labelOf\(s\.name\)\}<\/span>/)
+  assert.match(pie, /labelOf = t/)
 })
 
 test('every report Method line reads in Arabic, in both the demo and the server wording', () => {

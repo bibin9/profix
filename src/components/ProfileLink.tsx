@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { t } from '../lib/i18n'
 import { ArrowUpRight } from 'lucide-react'
 import { useApp } from '../lib/store'
 
@@ -18,10 +19,10 @@ export function ProfileLink({ type, id, children, compact }: { type: 'customers'
   const what = type === 'items' ? 'item' : type === 'customers' ? 'customer' : 'supplier'
   // the record's preview card (13 Dec) shows on pointing at the name
   const rec = `${type === 'items' ? 'item' : type === 'customers' ? 'customer' : 'supplier'}:${id}`
-  if (compact) return <span className="profile-inline" data-rec={rec}><button type="button" className="profile-link profile-link-ico" data-testid={`profile-link-${type}`} title={`Open the ${what} profile`} aria-label={`Open the ${what} profile: ${typeof name === 'string' ? name : ''}`.trim()}
+  if (compact) return <span className="profile-inline" data-rec={rec}><button type="button" className="profile-link profile-link-ico" data-testid={`profile-link-${type}`} title={t(`Open the ${what} profile`)} aria-label={`${t(`Open the ${what} profile`)}: ${typeof name === 'string' ? name : ''}`.trim()}
     onClick={e => { e.stopPropagation(); openDrawer({ kind: 'profile', of: { type, id } }) }} onKeyDown={e => e.stopPropagation()}><ArrowUpRight size={14} aria-hidden /></button>{name}</span>
   return (
-    <button type="button" className="link profile-link" data-rec={rec} data-testid={`profile-link-${type}`} title={`Open the ${type === 'items' ? 'item' : type === 'customers' ? 'customer' : 'supplier'} profile`}
+    <button type="button" className="link profile-link" data-rec={rec} data-testid={`profile-link-${type}`} title={t(`Open the ${what} profile`)}
       onClick={e => { e.stopPropagation(); openDrawer({ kind: 'profile', of: { type, id } }) }} onKeyDown={e => e.stopPropagation()}>{name}</button>
   )
 }

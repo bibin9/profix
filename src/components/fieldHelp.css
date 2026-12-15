@@ -12,7 +12,7 @@
 .fh-pop .fh-title { display: block; font-weight: 600; margin-bottom: 2px; }
 .fh-pop .fh-text { display: block; }
 .fh-pop .fh-keys { display: block; margin-top: 6px; font-size: 11.5px; color: #A9B4C6; }
-thead th[data-fh], .paper dt[data-fh], .paper .paper-lbl[data-fh] { text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; cursor: help; }
+thead th[data-fh], .paper dt[data-fh], .paper .paper-lbl[data-fh], .rx-kpi-label[data-fh] { text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; cursor: help; }
 thead th[data-fh].sortable { cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) { .fh-pop { animation: pop-in .12s ease-out; } }
-@media print { .fh, .fh-pop { display: none !important; } thead th[data-fh], .paper dt[data-fh], .paper .paper-lbl[data-fh] { text-decoration: none; } }
+@media print { .fh, .fh-pop { display: none !important; } thead th[data-fh], .paper dt[data-fh], .paper .paper-lbl[data-fh], .rx-kpi-label[data-fh] { text-decoration: none; } }

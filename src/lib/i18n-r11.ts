@@ -63,4 +63,5 @@ export const R11_REPORT_WORDS_AR: Record<string, string> = {
   'Stock entry out': 'إخراج مخزون', Open: 'مفتوح', Received: 'مستلم', 'Partially Received': 'مستلم جزئياً', Overdue: 'متأخر', 'In Transit': 'قيد النقل',
   Pending: 'معلق', Dispatched: 'تم الإرسال', None: 'لا يوجد', 'None available': 'لا يوجد متاح', more: 'أخرى', Transfer: 'تحويل', Purchase: 'شراء',
   'Get quotes': 'طلب عروض أسعار', 'Not costed yet': 'لم تُحتسب تكلفته بعد',
+  'Reserved elsewhere': 'محجوز في مواقع أخرى', 'No stock elsewhere': 'لا مخزون في مواقع أخرى', 'None in your branches': 'لا يوجد في فروعك',
 }

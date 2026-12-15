@@ -105,7 +105,9 @@ test('report charts keep their data stable and use the bounded draw-in', () => {
   const rv = readFileSync('src/reports/ReportView.tsx', 'utf8')
   assert.match(rv, /const f = useMemo\(\(\) => \(\{ \.\.\.rs\.filters, branch: prefs\.branch, warehouse: prefs\.warehouse \}\), \[rs\.filters, prefs\.branch, prefs\.warehouse\]\)/)
   assert.match(rv, /const rs = useMemo<ReportState>\(\(\) => saved \?\? \{ filters: defaultFilters\(\)/)
-  assert.match(rv, /const \{ data: plot, anim \} = useSteadyChart\(chart\?\.data \?\? NO_BARS\)/)
+  // round 12: the bars are the chart data, less an outlier such as opening stock when the person has it left out
+  assert.match(rv, /splitOutlier\(chart\?\.data \?\? NO_BARS, chart\?\.outlier, showOut\)/)
+  assert.match(rv, /const \{ data: plot, anim \} = useSteadyChart\(bars\)/)
   assert.match(rv, /<BarChart data=\{plot\}/)
   const mis = readFileSync('src/reports/mis/charts.tsx', 'utf8')
   for (const name of ['TrendChart', 'SortedBars', 'GroupedBars', 'Waterfall', 'MarginScatter', 'BucketBars']) {
