@@ -1,3 +1,4 @@
+import { markFromLink, takePanelFromAddress } from './panelLink'
 import { clearTrail, replaceScreen } from './backTrail'
 import { routeAlias } from './routeAlias'
 import { applyTheme, resolveTheme } from './theme'
@@ -215,6 +216,9 @@ function askedRoute(): string | null {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [asked0] = useState(askedRoute)
   const asked = useRef<string | null>(asked0)
+  // a record panel the address asks for (Open in new window, 15 Dec): opened once the books are loaded and someone is signed in
+  const [askedPanel0] = useState(takePanelFromAddress)
+  const askedPanel = useRef(askedPanel0)
   const [data, setData] = useState<Data>(() => (SERVER ? emptyData() : load(LS.data, seedData, v => v.version === DATA_VERSION)))
   const dataRef = useRef(data)
   // a new browser session (nothing in this tab's session storage yet): sign-in then starts on the user's own branch
@@ -386,6 +390,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // round 8: closing or cancelling a form takes its error message away with it
   const closeDrawer = useCallback(() => { setDrawers(s => s.slice(0, -1)); setToasts(withoutErrors) }, [])
   const closeAllDrawers = useCallback(() => { setDrawers([]); setToasts(withoutErrors) }, [])
+  useEffect(() => {
+    if (!signedIn || !serverReady || !askedPanel.current) return
+    const d = askedPanel.current as DrawerSpec; askedPanel.current = null
+    markFromLink(d)
+    openDrawer(d)
+  }, [signedIn, serverReady, openDrawer])
   useMemo(() => setLang(prefs.lang ?? 'en'), [prefs.lang])
   useMemo(() => applyCountry(data.company), [data.company])
   useMemo(() => applyTheme((prefs.look ?? 'daylight') !== 'company' ? resolveTheme(prefs.look ?? 'daylight') : resolveTheme(data.company.theme, data.company.brandColor), !!prefs.dark), [data.company.theme, data.company.brandColor, prefs.dark, prefs.look])

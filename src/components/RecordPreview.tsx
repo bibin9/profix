@@ -1,3 +1,4 @@
+import { OpenInNewWindow } from './ui'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Info, X, ExternalLink, PanelRightOpen } from 'lucide-react'
@@ -405,6 +406,7 @@ function DetailsPanel({ p, ctx, cache, server, onOpenFull }: { p: Panel; ctx: Pr
       </div>
       <footer className="rp-panel-foot">
         {rec?.open && <button type="button" className="btn" onClick={() => onOpenFull(rec)} data-testid="rp-open-full"><ExternalLink size={15} aria-hidden /> {t('Open full record')}</button>}
+        {rec?.open && <OpenInNewWindow spec={rec.open} text />}
         <button type="button" className="btn btn-primary" onClick={() => closeDetails()} data-testid="rp-panel-done">{t('Close')}</button>
       </footer>
     </aside>, document.body)

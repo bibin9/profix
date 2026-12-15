@@ -9,6 +9,7 @@ import { PDCView, PDCNew } from './Cheques'
 import { STEView, STENew, LCVView, LCVNew } from './StockDocs'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { DrawerFull, DrawerTop } from '../components/ui'
+import { DrawerSpecOf } from '../components/drawerSpec'
 import { DrawerReset } from '../components/drawerReset'
 import { useState } from 'react'
 import { ItemDrawer, TransferNew, TransferView, PONew, POView, SONew, SOView, InvoiceView, OpeningView } from './Docs'
@@ -57,7 +58,7 @@ export function Drawers() {
     const id = i + ':' + JSON.stringify(d)
     const n = resets[id] ?? 0
     const reset = isCreate(d) ? () => setResets(r => ({ ...r, [id]: (r[id] ?? 0) + 1 })) : null
-    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerReset.Provider value={reset}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></DrawerReset.Provider></DrawerFull.Provider></DrawerTop.Provider>
+    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerReset.Provider value={reset}><DrawerSpecOf.Provider value={d}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></DrawerSpecOf.Provider></DrawerReset.Provider></DrawerFull.Provider></DrawerTop.Provider>
   })}</>
 }
 function one(d: DrawerSpec, k: string) {
