@@ -36,7 +36,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
   const pick = (i: number) => { const s = slices[i]; if (onPick && !s.parts) onPick(s.name) }
   return (
     <div className={cx('rx-pie', variant)} data-testid={testid}>
-      <div className="rx-pie-fig" role="img" aria-label={`${label}. ${t('Total')} ${fmtFull(Math.round((total + negSum) * 100) / 100)}. ${slices.map(s => `${s.name} ${fmtFull(s.value)} (${pctTxt(s.share)})`).join(', ')}`}
+      <div className="rx-pie-fig" role="img" aria-label={`${label}. ${t('Total')} ${fmtFull(Math.round((total + negSum) * 100) / 100)}. ${slices.map(s => `${t(s.name)} ${fmtFull(s.value)} (${pctTxt(s.share)})`).join(', ')}`}
         style={{ width: size, height: size }}>
         <PieChart width={size} height={size}>
           <defs>{slices.map((s, i) => <radialGradient key={i} id={`${gid}-${i}`} cx="50%" cy="50%" r="50%"><stop offset="55%" stopColor={s.color} stopOpacity={0.82} /><stop offset="100%" stopColor={s.color} stopOpacity={1} /></radialGradient>)}</defs>
@@ -53,7 +53,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
           {/* the centre always gives the true total, the same figure as the card above it; a part below zero is not drawn
               and the note under the legend names it (UAT check 11 Dec: 140 on the card, 142.40 in the pie) */}
           <span className="v" data-testid={testid ? `${testid}-centre` : undefined}>{fmt(cur ? cur.value : Math.round((total + negSum) * 100) / 100)}</span>
-          <span className="l">{cur ? `${cur.name.length > 16 ? cur.name.slice(0, 15) + '…' : cur.name} · ${pctTxt(cur.share)}` : t(centre)}</span>
+          <span className="l">{cur ? `${t(cur.name).length > 16 ? t(cur.name).slice(0, 15) + '…' : t(cur.name)} · ${pctTxt(cur.share)}` : t(centre)}</span>
         </div>}
       </div>
       <ul className="rx-pie-legend" aria-label={`${label}: ${t('legend')}`}>
@@ -62,7 +62,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
             <button type="button" onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)} onFocus={() => setActive(i)} onBlur={() => setActive(null)}
               onClick={() => pick(i)} aria-pressed={onPick && !s.parts ? picked === s.name : undefined} title={s.parts ? s.parts.join(', ') : fmtFull(s.value)}
               data-testid={testid ? `${testid}-slice-${i}` : undefined}>
-              <span className="sw" style={{ background: s.color }} aria-hidden /><span className="nm">{s.name}</span>
+              <span className="sw" style={{ background: s.color }} aria-hidden /><span className="nm">{t(s.name)}</span>
               <span className="val">{fmt(s.value)}</span><b>{pctTxt(s.share)}</b>
             </button>
           </li>))}
