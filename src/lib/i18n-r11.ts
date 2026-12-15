@@ -53,6 +53,19 @@ export const R11_AR: Record<string, string> = {
   'How long current stock has been held at each location, split into age bands.': 'مدة بقاء المخزون الحالي في كل موقع، مقسمة إلى فئات عمرية.',
   'Invoiced sales lines (tax invoices, less credit notes) in the date range with revenue, cost of goods sold and gross margin.': 'بنود المبيعات المفوترة (الفواتير الضريبية ناقص الإشعارات الدائنة) ضمن الفترة مع الإيرادات وتكلفة البضاعة المباعة وهامش الربح الإجمالي.',
   'Delivered sales lines in the date range with revenue, cost of goods sold and gross margin.': 'بنود المبيعات المسلّمة ضمن الفترة مع الإيرادات وتكلفة البضاعة المباعة وهامش الربح الإجمالي.',
+  // 15 Dec (order lines compared with Business Central): margin, held and coming on the sales order, billed on the purchase order
+  'No cost': 'لا توجد تكلفة', 'Margin {pct}': 'الهامش {pct}', 'Margin -': 'الهامش -', 'sells for': 'يُباع بـ',
+  'Margin: no cost on any line': 'الهامش: لا توجد تكلفة لأي سطر', '({n} without cost left out)': '(استُبعد {n} بدون تكلفة)',
+  'This item has no cost yet: no receipt and no standard cost. Its margin cannot be worked out.': 'لا توجد تكلفة لهذا الصنف بعد: لا استلام ولا تكلفة قياسية. لا يمكن حساب هامشه.',
+  'After every discount, against current average cost. Seen by Owner, Finance and Branch Manager only.': 'بعد كل الخصومات، مقابل متوسط التكلفة الحالي. يراه المالك والمالية ومدير الفرع فقط.',
+  "After every discount, against the item's current average cost. Seen by Owner, Finance and Branch Manager only.": 'بعد كل الخصومات، مقابل متوسط تكلفة الصنف الحالي. يراه المالك والمالية ومدير الفرع فقط.',
+  'Ordered, less what has gone out': 'المطلوب ناقص ما تم إرساله',
+  'Held for open sales orders': 'محجوز لأوامر بيع مفتوحة', 'Coming in on purchase orders': 'وارد على أوامر الشراء',
+  'first expected {date}': 'أول وصول متوقع {date}', '{n} coming on purchase orders': '{n} وارد على أوامر الشراء', '{n} held for open sales orders': '{n} محجوز لأوامر بيع مفتوحة',
+  'Profit on the line as a share of what it sells for after every discount, against the item\'s current average cost. "No cost" when the item has none yet. Seen by Owner, Finance and Branch Manager only.':
+    'ربح السطر كنسبة مما يُباع به بعد كل الخصومات، مقابل متوسط تكلفة الصنف الحالي. "لا توجد تكلفة" إذا لم تكن له تكلفة بعد. يراه المالك والمالية ومدير الفرع فقط.',
+  'Ordered, less what has already gone out on delivery notes: what the warehouse still has to send.': 'المطلوب ناقص ما خرج على إشعارات التسليم: ما يزال على المستودع إرساله.',
+  'Received and put on a supplier bill': 'مستلم ومسجل في فاتورة المورد', '{n} to bill': '{n} للفوترة',
 }
 
 /** Words shown inside report tables (15 Dec). Kept apart from the shared dictionary, where "Open" is the verb "to open" and
@@ -64,14 +77,4 @@ export const R11_REPORT_WORDS_AR: Record<string, string> = {
   Pending: 'معلق', Dispatched: 'تم الإرسال', None: 'لا يوجد', 'None available': 'لا يوجد متاح', more: 'أخرى', Transfer: 'تحويل', Purchase: 'شراء',
   'Get quotes': 'طلب عروض أسعار', 'Not costed yet': 'لم تُحتسب تكلفته بعد',
   'Reserved elsewhere': 'محجوز في مواقع أخرى', 'No stock elsewhere': 'لا مخزون في مواقع أخرى', 'None in your branches': 'لا يوجد في فروعك',
-  // 15 Dec (order lines compared with Business Central): margin, held and coming on the sales order, billed on the purchase order
-  'No cost': 'لا توجد تكلفة', 'Margin {pct}': 'الهامش {pct}', 'Margin -': 'الهامش -', 'sells for': 'يُباع بـ',
-  'Margin: no cost on any line': 'الهامش: لا توجد تكلفة لأي سطر', '({n} without cost left out)': '(استُبعد {n} بدون تكلفة)',
-  'This item has no cost yet: no receipt and no standard cost. Its margin cannot be worked out.': 'لا توجد تكلفة لهذا الصنف بعد: لا استلام ولا تكلفة قياسية. لا يمكن حساب هامشه.',
-  'After every discount, against current average cost. Seen by Owner, Finance and Branch Manager only.': 'بعد كل الخصومات، مقابل متوسط التكلفة الحالي. يراه المالك والمالية ومدير الفرع فقط.',
-  "After every discount, against the item's current average cost. Seen by Owner, Finance and Branch Manager only.": 'بعد كل الخصومات، مقابل متوسط تكلفة الصنف الحالي. يراه المالك والمالية ومدير الفرع فقط.',
-  'Ordered, less what has gone out': 'المطلوب ناقص ما تم إرساله',
-  'Held for open sales orders': 'محجوز لأوامر بيع مفتوحة', 'Coming in on purchase orders': 'وارد على أوامر الشراء',
-  'first expected {date}': 'أول وصول متوقع {date}', '{n} coming on purchase orders': '{n} وارد على أوامر الشراء', '{n} held for open sales orders': '{n} محجوز لأوامر بيع مفتوحة',
-  'Received and put on a supplier bill': 'مستلم ومسجل في فاتورة المورد', '{n} to bill': '{n} للفوترة',
 }
