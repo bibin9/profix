@@ -124,6 +124,9 @@ export interface DocNav { pos: number; total: number; label: string; prev?: () =
 export const DrawerTop = createContext(true)
 /** Entry screens with lines (vouchers) open full screen, as in Tally; views and small forms stay side panels. */
 export const DrawerFull = createContext(false)
+/** BR-90 (client list, 15 Dec): a sales, purchase, stock or finance document, new or saved, uses the whole window width.
+ *  "+ New" popups and master forms keep their own sizes. */
+export const DrawerTxn = createContext(false)
 /** Round 6: the height of the top full-screen form's footer, as --drawer-foot-h, so messages (toasts) sit just above it. */
 function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
   useLayoutEffect(() => {
@@ -138,7 +141,9 @@ function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
 }
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+  /** BR-93 (client list, 15 Dec): Edit and Print of a saved document, side by side in its header. Each shows only while valid. */
+  top?: ReactNode
   /** The panel's line table (its Section has className "doc-lines") needs the panel's whole width (UAT 11 Dec): on a desktop the
    *  side cards follow the table in a row instead of sitting beside it, so no column runs under a card or is cut off. */
   linesWide?: boolean
@@ -189,6 +194,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const top = useContext(DrawerTop)
   const fullCtx = useContext(DrawerFull)
   full = full || fullCtx
+  const txn = useContext(DrawerTxn) && !quick
   const ref = useRef<HTMLDivElement>(null)
   // phones (UAT 11 Dec): a line table marked dt-stack shows one card per line, each figure under its column's name
   useEffect(() => {
@@ -243,7 +249,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   return (
     <div className="drawer-wrap" role="presentation">
       <div className="drawer-backdrop" onClick={closeAllDrawers} />
-      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
+      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', txn && 'drawer-txn', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >
         <header className="drawer-head">
           {/* Back on every panel (10 Dec request): over another panel it returns to that one; a panel opened from a
@@ -253,6 +259,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitle}</div>}
           </div>
+          {topActs && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}</div>}
           {nav && <div className="doc-nav" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
             <span className="doc-pos" data-testid="doc-pos">{t(nav.label)} <b>{nav.pos}</b> {t('of')} {nav.total}</span>
             <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
