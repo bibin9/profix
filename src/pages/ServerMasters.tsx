@@ -23,9 +23,11 @@ const tid = (s: string) => s.replace(/\W+/g, '-').toLowerCase()
  * Values are never deleted (records keep their code); a switched-off value leaves the dropdowns but stays on old records.
  */
 export function ListMaster({ list, title, heading, counts }: { list: string; title?: string; heading?: string; counts?: (code: string) => number }) {
-  const { idx, serverAct } = useApp()
+  const { idx, serverAct, can } = useApp()
   const d = idx.data
   const def = listDef(d, list)
+  // 15 Dec: a value of a switched-off list of your own can still be deleted by whoever runs Settings (nothing else is offered on it)
+  const delOnly = !def?.canCreate && !!def?.custom && can('settings', 'create')
   const parentDef = def?.parent ? listDef(d, def.parent) : undefined
   const rows = (d.lists?.values ?? []).filter(v => v.list === list)
   const [nw, setNw] = useState<{ name: string; code: string; parent: string } | null>(null)
@@ -49,7 +51,7 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
             <button className="link small" onClick={() => setEdit({ v, name: v.name, parent: v.parent ?? '' })} data-testid={`lm-${list}-${tid(v.code)}-edit`}>Rename</button>
             <button className="link small" onClick={() => void serverAct(() => listValueUpdateOnServer(list, v, { active: !v.active }), `${v.name} ${v.active ? 'switched off' : 'switched on'}.`)} data-testid={`lm-${list}-${tid(v.code)}-toggle`}>{v.active ? 'Switch off' : 'Switch on'}</button>
             <DeleteRecord lazy type={`list:${list}`} id={v.code} />
-          </span> : null
+          </span> : delOnly ? <span className="rem-acts" onClick={e => e.stopPropagation()}><DeleteRecord lazy type={`list:${list}`} id={v.code} /></span> : null
         } },
       ]} rows={rows.map(v => ({ _id: v.code, name: v.name, code: v.code, parent: parentDef ? listName(d, parentDef.list, v.parent) : '', n: counts?.(v.code) ?? 0, status: v.active ? 'Active' : 'Switched off', active: v.active }))}
         empty={`No ${label.toLowerCase()} yet.`} /></div>
@@ -196,6 +198,8 @@ export function OwnListsPage() {
             return admin ? <span className="rem-acts" onClick={e => e.stopPropagation()}>
               {ON.map(([k, lbl]) => <label key={k} className="check-row small"><input type="checkbox" checked={l.appliesTo.includes(k)} onChange={e => void serverAct(() => listDefUpdateOnServer(l, { appliesTo: e.target.checked ? [...l.appliesTo, k] : l.appliesTo.filter(x => x !== k) }), `${l.label} ${e.target.checked ? 'shown on' : 'taken off'} ${lbl.toLowerCase()}.`)} data-testid={`ol-${l.list}-on-${k}`} /> {lbl}</label>)}
               <button className="link small" onClick={() => void serverAct(() => listDefUpdateOnServer(l, { active: !l.active }), `${l.label} ${l.active ? 'switched off' : 'switched on'}.`)} data-testid={`ol-${l.list}-toggle`}>{l.active ? 'Switch off' : 'Switch on'}</button>
+              {/* 15 Dec: delete a list while no item, customer or supplier holds one of its values; its values go with it */}
+              <DeleteRecord lazy type="listdef" id={l.list} onDeleted={() => setOpen(null)} />
             </span> : null
           } },
         ]} rows={defs.map(l => ({ _id: l.list, label: l.label, on: l.appliesTo.map(a => ON.find(o => o[0] === a)?.[1]).join(', ') || 'Not shown on a form yet', n: (idx.data.lists?.values ?? []).filter(v => v.list === l.list && v.active).length, status: l.active ? 'Active' : 'Off', active: l.active }))}
