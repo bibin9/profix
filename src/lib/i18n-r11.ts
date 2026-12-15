@@ -64,4 +64,14 @@ export const R11_REPORT_WORDS_AR: Record<string, string> = {
   Pending: 'معلق', Dispatched: 'تم الإرسال', None: 'لا يوجد', 'None available': 'لا يوجد متاح', more: 'أخرى', Transfer: 'تحويل', Purchase: 'شراء',
   'Get quotes': 'طلب عروض أسعار', 'Not costed yet': 'لم تُحتسب تكلفته بعد',
   'Reserved elsewhere': 'محجوز في مواقع أخرى', 'No stock elsewhere': 'لا مخزون في مواقع أخرى', 'None in your branches': 'لا يوجد في فروعك',
+  // 15 Dec (order lines compared with Business Central): margin, held and coming on the sales order, billed on the purchase order
+  'No cost': 'لا توجد تكلفة', 'Margin {pct}': 'الهامش {pct}', 'Margin -': 'الهامش -', 'sells for': 'يُباع بـ',
+  'Margin: no cost on any line': 'الهامش: لا توجد تكلفة لأي سطر', '({n} without cost left out)': '(استُبعد {n} بدون تكلفة)',
+  'This item has no cost yet: no receipt and no standard cost. Its margin cannot be worked out.': 'لا توجد تكلفة لهذا الصنف بعد: لا استلام ولا تكلفة قياسية. لا يمكن حساب هامشه.',
+  'After every discount, against current average cost. Seen by Owner, Finance and Branch Manager only.': 'بعد كل الخصومات، مقابل متوسط التكلفة الحالي. يراه المالك والمالية ومدير الفرع فقط.',
+  "After every discount, against the item's current average cost. Seen by Owner, Finance and Branch Manager only.": 'بعد كل الخصومات، مقابل متوسط تكلفة الصنف الحالي. يراه المالك والمالية ومدير الفرع فقط.',
+  'Ordered, less what has gone out': 'المطلوب ناقص ما تم إرساله',
+  'Held for open sales orders': 'محجوز لأوامر بيع مفتوحة', 'Coming in on purchase orders': 'وارد على أوامر الشراء',
+  'first expected {date}': 'أول وصول متوقع {date}', '{n} coming on purchase orders': '{n} وارد على أوامر الشراء', '{n} held for open sales orders': '{n} محجوز لأوامر بيع مفتوحة',
+  'Received and put on a supplier bill': 'مستلم ومسجل في فاتورة المورد', '{n} to bill': '{n} للفوترة',
 }

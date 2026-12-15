@@ -78,6 +78,7 @@ import { processRoutes } from './routes/process.js'
 import { registerSaveOnce } from './once.js'
 import { procReportRoutes } from './routes/procreports.js'
 import { catReportRoutes } from './routes/catreports.js'
+import { lineCostRoutes } from './routes/linecost.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -220,6 +221,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(catalogueRoutes, { prefix: '/api' })
   await app.register(itemSearchRoutes, { prefix: '/api' })
   await app.register(priceHistoryRoutes, { prefix: '/api' })
+  await app.register(lineCostRoutes, { prefix: '/api' })
   await app.register(commissionRoutes, { prefix: '/api' })
   await app.register(packageRoutes, { prefix: '/api' })
   await app.register(hrRoutes, { prefix: '/api' })
