@@ -33,9 +33,18 @@ const TYPES = {
   item: ['item', 'inventory', ['inventory'], false],
   customer: ['party', 'crm', ['crm', 'sales'], false],
   supplier: ['party', 'procurement', ['procurement', 'crm'], false],
-} as const satisfies Record<string, readonly [string, ModuleId, readonly ModuleId[], boolean]>
+  // BRD v1.3, BR-79: the documents dropbox also on enquiries, delivery notes and purchase returns. 'wh' means the
+  // document has no branch column of its own: its branch is its warehouse's.
+  enquiry: ['enquiry', 'sales', ['sales'], 'wh'],
+  delivery_note: ['delivery_note', 'sales', ['sales', 'inventory'], 'wh'],
+  purchase_return: ['purchase_return', 'procurement', ['procurement', 'finance'], true],
+} as const satisfies Record<string, readonly [string, ModuleId, readonly ModuleId[], boolean | 'wh']>
 type DocType = keyof typeof TYPES
 const DocTypeZ = z.enum(Object.keys(TYPES) as [DocType, ...DocType[]])
+/** BR-79: what the file is, optional (the four the client named). Stored as a code; the screens show the words. */
+const DOC_KINDS = ['credit_terms', 'trade_licence', 'lpo', 'other'] as const
+const DocKindZ = z.enum(DOC_KINDS).nullish().transform(v => v ?? null)
+const KIND_WORDS: Record<(typeof DOC_KINDS)[number], string> = { credit_terms: 'Credit terms form', trade_licence: 'Trade licence', lpo: 'LPO', other: 'Other' }
 
 // What may be uploaded, by its first bytes as well as its name; scripts and HTML (and SVG) are refused.
 const KINDS: { mime: string; ext: string[]; magic?: (b: Buffer) => boolean }[] = [
@@ -62,9 +71,11 @@ export async function attachmentRoutes(app: FastifyInstance) {
   /** Check the document exists in this company, in a branch the user may see. */
   async function docCheck(p: Principal, t: DocType, id: string) {
     const [table, , , branch] = TYPES[t]
-    const key = table === 'item' ? 'sku' : 'id'
+    // a manual journal is opened on the screens by its own id (the source id its ledger journal carries)
+    const key = table === 'item' ? 'sku=$2' : t === 'journal' ? `(id=$2 OR (source_type='manual' AND source_id=$2))` : 'id=$2'
     const kind = t === 'customer' ? `AND kind='customer'` : t === 'supplier' ? `AND kind='supplier'` : ''
-    const r = (await cq(db, p.companyId, `SELECT ${branch ? 'branch_id' : 'NULL'} AS b FROM ${table} WHERE company_id=$1 AND ${key}=$2 ${kind}`, [p.companyId, id])).rows[0]
+    const b = branch === 'wh' ? `(SELECT w.branch_id FROM warehouse w WHERE w.company_id=d.company_id AND w.id=d.wh)` : branch ? 'branch_id' : 'NULL'
+    const r = (await cq(db, p.companyId, `SELECT ${b} AS b FROM ${table} d WHERE company_id=$1 AND ${key} ${kind} LIMIT 1`, [p.companyId, id])).rows[0]
     if (!r) throw notFound('Document')
     if (r.b && !canBranch(p, r.b)) throw forbidden('That document is in a branch you do not have access to.')
   }
@@ -75,7 +86,7 @@ export async function attachmentRoutes(app: FastifyInstance) {
     if (!mayView(p, q.docType)) throw forbidden('Your role cannot see these documents.')
     await docCheck(p, q.docType, q.docId)
     return (await cq(db, p.companyId,
-      `SELECT a.id, a.file_name AS "fileName", a.mime, a.size_bytes AS size, a.note, a.uploaded_at AS "uploadedAt", u.name AS "uploadedBy"
+      `SELECT a.id, a.file_name AS "fileName", a.mime, a.size_bytes AS size, a.note, a.doc_kind AS "kind", a.uploaded_at AS "uploadedAt", u.name AS "uploadedBy"
          FROM attachment a LEFT JOIN app_user u ON u.company_id=a.company_id AND u.id=a.uploaded_by
         WHERE a.company_id=$1 AND a.doc_type=$2 AND a.doc_id=$3 AND a.removed_at IS NULL ORDER BY a.uploaded_at, a.id`,
       [p.companyId, q.docType, q.docId])).rows.map(r => ({ ...r, canRemove: mayAdd(p, q.docType) }))
@@ -83,7 +94,7 @@ export async function attachmentRoutes(app: FastifyInstance) {
 
   app.post('/attachments', { bodyLimit: 8 * 1024 * 1024 }, async req => {
     const p = me(req)
-    const b = z.object({ docType: DocTypeZ, docId: z.string().min(1), fileName: z.string().trim().min(1).max(200), content: z.string().min(1), note: z.string().trim().max(300).default('') }).parse(req.body)
+    const b = z.object({ docType: DocTypeZ, docId: z.string().min(1), fileName: z.string().trim().min(1).max(200), content: z.string().min(1), note: z.string().trim().max(300).default(''), kind: DocKindZ }).parse(req.body)
     if (!mayAdd(p, b.docType)) throw forbidden('Your role cannot add supporting documents here.')
     await docCheck(p, b.docType, b.docId)
     const k = kindOf(b.fileName)
@@ -105,11 +116,11 @@ export async function attachmentRoutes(app: FastifyInstance) {
       if (q.n >= DOC_MAX_FILES) throw badRequest(`A document can have at most ${DOC_MAX_FILES} supporting files. Remove one first.`)
       if (Number(q.bytes) + bytes.length > DOC_MAX_BYTES) throw badRequest(`A document's supporting files can add up to at most ${DOC_MAX_BYTES / 1024 / 1024} MB. Remove one first.`)
       if (Number(q.mine) + bytes.length > USER_HOUR_BYTES) throw new HttpError(429, 'You have uploaded a lot in the last hour. Try again later.', 'rate_limited')
-      await tx.query(`INSERT INTO attachment (company_id, id, doc_type, doc_id, file_name, mime, size_bytes, content, note, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [p.companyId, id, b.docType, b.docId, name, k.mime, bytes.length, bytes, b.note, p.userId])
-      await audit(tx, p, 'attach', b.docType, b.docId, null, { attachmentId: id, fileName: name, size: bytes.length }, req.ip)
+      await tx.query(`INSERT INTO attachment (company_id, id, doc_type, doc_id, file_name, mime, size_bytes, content, note, uploaded_by, doc_kind) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [p.companyId, id, b.docType, b.docId, name, k.mime, bytes.length, bytes, b.note, p.userId, b.kind])
+      await audit(tx, p, 'attach', b.docType, b.docId, null, { attachmentId: id, fileName: name, size: bytes.length, ...(b.kind ? { documentType: KIND_WORDS[b.kind] } : {}) }, req.ip)
     })
-    return { id, fileName: name, mime: k.mime, size: bytes.length }
+    return { id, fileName: name, mime: k.mime, size: bytes.length, kind: b.kind }
   })
 
   app.get('/attachments/:id/file', async (req, reply) => {
@@ -119,7 +130,8 @@ export async function attachmentRoutes(app: FastifyInstance) {
     if (!a) throw notFound('Document')
     if (!mayView(p, a.doc_type as DocType)) throw forbidden('Your role cannot see these documents.')
     await docCheck(p, a.doc_type as DocType, a.doc_id)
-    const inline = a.mime === 'application/pdf' || a.mime.startsWith('image/')
+    // BR-79: Download saves the file (?download=1); open shows a PDF or picture in the browser, as before
+    const inline = (a.mime === 'application/pdf' || a.mime.startsWith('image/')) && !(req.query as { download?: string }).download
     reply.header('content-type', a.mime)
       .header('content-disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.file_name)}`)
       .header('x-content-type-options', 'nosniff')

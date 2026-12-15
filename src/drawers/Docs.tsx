@@ -10,7 +10,7 @@ import { returnable } from '../lib/buying'
 import { ProfileLink } from '../components/ProfileLink'
 import { ApplyAdvancePanel } from './Advance'
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
-import { Attachments, usePendingFiles } from '../components/Attachments'
+import { Attachments, usePendingFiles, DeliveryNoteDocs } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
 import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, poForPrintOnServer, type SInvDetail } from '../lib/server'
 import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
@@ -283,6 +283,8 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
   const setFrom = (v: string) => { setFromWh(v); if (!toChosen || toWh === v) setToWh(defaultTransferTo(idx.data.warehouses, v, prefs.branch)) }
   const [note, setNote] = useState(preset?.reason ?? '')
   const [lines, setLines] = useState<EditLine[]>(preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
+  // BRD v1.3, BR-79: the transfer's papers, attached while it is entered
+  const att = usePendingFiles('stock')
   // round 3: dispatch takes the stock out of From at once and never below zero, so it waits until every line fits; a draft can still be saved
   const short = transferShortLines(lines, fromWh, { isStock: sku => transferable(idx.items.get(sku)), avail: sku => st.avail(sku, fromWh) })
   // round 10 (UAT retest): a transfer with no lines has nothing to send, so Save and dispatch waits for a line
@@ -291,7 +293,7 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
   const save = (dispatch: boolean) => {
     if (server) {
       void serverAct(() => transferOnServer({ fromWh, toWh, note, lines }, dispatch), r => r.waiting ? `Transfer ${r.docNo} saved as draft. ${r.waiting}` : dispatch ? `Transfer ${r.docNo} created and dispatched. Stock is now in transit.` : `Transfer ${r.docNo} saved as draft.`)
-        .then(r => { if (r) openDrawer({ kind: 'transfer', id: r.id }, true) })
+        .then(async r => { if (r) { await att.uploadTo('transfer', r.id); openDrawer({ kind: 'transfer', id: r.id }, true) } })
       return
     }
     let id = ''
@@ -319,6 +321,7 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
         return <span className={qty > a ? 'neg' : ''}>{idx.whs.get(fromWh)?.name.replace(' Warehouse', '')}: <b>{a}</b> available{toWh ? <> · {idx.whs.get(toWh)?.name.replace(' Warehouse', '')}: {st.onHand(sku, toWh)} on hand</> : null}{qty > a ? ' · not enough stock' : ''}</span>
       }} />
       {/* round 8 item 12: the short-stock reason on its own line above the footer, so the footer's buttons stay on one line */}
+      {att.picker}
       {shortWhy && <p className="small neg above-foot" role="status" data-testid="transfer-short">{shortWhy}</p>}
     </Drawer>
   )
@@ -1086,6 +1089,8 @@ export function SOView({ id }: { id: string }) {
       })()}</Section>
       <CustomFieldsSection doctype="so" id={so.id} perm={['sales', 'create']} />
       <Attachments docType="sales_order" docId={so.id} canAdd={can('sales', 'create')} />
+      {/* BRD v1.3, BR-79: the signed delivery note and other papers, on each delivery note of the order */}
+      {server && <DeliveryNoteDocs notes={dels.map(x => ({ id: x.event.id, no: x.event.no }))} />}
       <History docId={so.id} kind="sales_order" />
     </Drawer>
   )
@@ -1189,6 +1194,8 @@ export function InvoiceView({ id }: { id: string }) {
       {!inv.opening && !inv.posShiftId && <EInvoicePanel kind="invoice" docId={inv.id} date={inv.date} />}
       <CustomFieldsSection doctype="invoice" id={inv.id} perm={['sales', 'create']} />
       <Attachments docType="sales_invoice" docId={inv.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
+      {/* BR-79: the invoice's own delivery notes (an invoice with goods to follow has no order to show them on) */}
+      {server && detail && <DeliveryNoteDocs notes={detail.deliveries.map(x => ({ id: x.id, no: x.docNo }))} />}
       <History docId={inv.id} kind="sales_invoice" />
     </Drawer>
   )
