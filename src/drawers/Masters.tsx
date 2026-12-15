@@ -44,7 +44,6 @@ import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, grou
 import { CurrencySelect } from '../components/CurrencySelect'
 import { callingCode, followCallingCode } from '../lib/callingCodes'
 import { CT_MAX, MS_PREFIX, TRN_MAX, licenceExpiryNote, licenceExpiryState, partyShownName } from '../lib/partyRules'
-import { FormJump, FormSeg } from '../components/FormSegments'
 import { LicenceWarning, PartyFinance } from './PartyFinance'
 import { VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTaxLabel, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor, type PartyTab } from '../lib/partyRules'
 import { currencyOptions } from '../lib/currency'
