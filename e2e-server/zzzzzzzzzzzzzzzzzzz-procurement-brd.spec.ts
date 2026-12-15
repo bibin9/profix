@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* BRD v1.2 stream B (procurement), each role on the screens: a purchase order in boxes with a line discount and a
    discount on the whole order (BR-38, BR-42), its print and PDF (BR-36), a part receipt, two orders of one supplier
@@ -23,6 +24,9 @@ const toast = (page: Page) => page.locator('.toast').last()
 const SKU = 'BRDB-TIE'
 
 let po1: Row, po2: Row, po3: Row, poDxb: Row
+
+// each test starts on the user's default branch, whatever branch an earlier spec left them on (kept per user since 14 Dec)
+test.beforeEach(() => forgetBranches())
 
 test('setup (owner): an item bought in boxes of 10', async ({ page }) => {
   await signIn(page, 'layla')

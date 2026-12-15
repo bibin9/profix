@@ -12,6 +12,8 @@ import { R8_AR, R8_COUNT_AR } from './i18n-r8'
 import { OLDER_AR, OLDER_COUNT_AR } from './i18n-older'
 import { R9A_AR, R9A_COUNT_AR, R9A_ROLE_AR } from './i18n-r9a'
 import { R10_AR, R10_COUNT_AR } from './i18n-r10'
+import { R11_AR } from './i18n-r11'
+import { R12_AR } from './i18n-r12'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -171,6 +173,8 @@ for (const [k, v] of Object.entries(R9A_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R9A_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(R10_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R10_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
+for (const [k, v] of Object.entries(R11_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(R12_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

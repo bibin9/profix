@@ -1,4 +1,4 @@
-import { t, tCount, tTotalRows } from '../lib/i18n'
+import { t, tCount, tTotalRows, isoLtr } from '../lib/i18n'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Fragment, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pager, usePrinting } from './Pager'
@@ -46,7 +46,7 @@ function qtyTotal(rows: Row[], c: Col): ReactNode {
   for (const r of rows) { const u = r._uom ?? ''; by.set(u, (by.get(u) ?? 0) + (Number(cellValue(c, r)) || 0)) }
   const parts = [...by].filter(([, v]) => v !== 0 || by.size === 1)
   if (!parts.length) return '0'
-  return parts.map(([u, v]) => `${fmtQty(v)}${u ? ' ' + u : ''}`).join(' · ')
+  return parts.map(([u, v]) => isoLtr(`${fmtQty(v)}${u ? ' ' + u : ''}`)).join(' · ')
 }
 function totalOf(c: Col, rows: Row[]): ReactNode {
   if (c.totalFn) return fmtCell(c, c.totalFn(rows))
@@ -133,6 +133,20 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     onMatch(narrowed ? { rows: sorted, q: q.trim() } : null)
   })
   const wrapRef = useRef<HTMLDivElement>(null)
+  // round 11 (UAT retest, tablet 768px): a wide table scrolls sideways and its money totals sat off screen; while the table
+  // is wider than its box, a total line under it keeps them in view (a table that fits shows no extra line)
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const check = () => setWide(el.scrollWidth > el.clientWidth + 1)
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    const tb = el.querySelector('table')
+    if (tb) ro.observe(tb)
+    check()
+    return () => ro.disconnect()
+  }, [])
   useEffect(() => {
     if (!fresh) return
     const f = requestAnimationFrame(() => wrapRef.current?.querySelector('tr.row-new')?.scrollIntoView?.({ block: 'nearest' }))
@@ -169,7 +183,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   }
   // a quantity shows its unit (UAT 8 Dec: UOM in reports), unless the table already has a unit column
   const unitCol = cols.some(c => c.key === 'uom')
-  const cell = (c: Col, r: Row) => { if (c.render) return c.render(r); const pf = profileOf(c, r); const v = cellValue(c, r); const shown = c.type === 'qty' && r._uom && !unitCol && v != null && v !== '' ? `${fmtQty(v)} ${r._uom}` : fmtCell(c, v); return pf ? <ProfileLink type={pf.type} id={pf.id} compact={!!onRowClick && pf.type !== 'items'}>{shown}</ProfileLink> : shown }
+  const cell = (c: Col, r: Row) => { if (c.render) return c.render(r); const pf = profileOf(c, r); const v = cellValue(c, r); const shown = c.type === 'qty' && r._uom && !unitCol && v != null && v !== '' ? isoLtr(`${fmtQty(v)} ${r._uom}`) : fmtCell(c, v); return pf ? <ProfileLink type={pf.type} id={pf.id} compact={!!onRowClick && pf.type !== 'items'}>{shown}</ProfileLink> : shown }
   const groups = useMemo(() => {
     if (!groupBy) return null
     const gc = cols.find(c => c.key === groupBy)
@@ -224,7 +238,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
             {cols.map(c => {
               const active = effSort?.key === c.key
               return (
-                <th key={c.key} className={cx(isNum(c) && 'num', !c.noSort && 'sortable', c.sticky && 'sticky-r', c.cls)} title={c.title}
+                <th key={c.key} className={cx(isNum(c) && 'num', !c.noSort && 'sortable', c.sticky && 'sticky-r', c.cls)} title={c.title ? t(c.title) : undefined} data-label={c.label}
                   aria-sort={active ? (effSort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
                   {!c.noSort ? (
                     <button className="th-btn" onClick={() => clickSort(c)}>
@@ -235,7 +249,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
               )
             })}
             {rowCards && <th className="card-more-cell" aria-hidden />}
-            {rowActions && <th className="acts-cell" aria-label="Row actions" />}
+            {rowActions && <th className="acts-cell" aria-label={t('Row actions')} />}
           </tr>
         </thead>
         <tbody>
@@ -263,6 +277,12 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
         )}
       </table>
     </div>
+      {wide && !printing && hasTotals && sorted.length > 0 && !groups && (
+        <p className="dt-total-bar" role="note" data-testid="dt-total-bar">
+          <b>{tTotalRows((totalsOf ?? sorted).length)}</b>
+          {cols.filter(c => c.total).map(c => <span key={c.key}><span className="muted">{t(c.label)}</span> <b className="num">{totalOf(c, totalsOf ?? sorted)}</b></span>)}
+        </p>
+      )}
       {!printing && (paged || (!totalsOf && !groupBy && sorted.length > 50)) ? <Pager total={sorted.length} size={size} page={Math.min(page, Math.max(0, Math.ceil(sorted.length / (size || 1)) - 1))} setSize={setSize} setPage={setPage} label={caption ?? 'Table'} /> : null}
     </>
   )

@@ -72,8 +72,8 @@ test('review 4 and 5: the transfers list counts lines instead of listing items; 
   await page.goto('/#/inventory/transfers')
   // 15 Dec: item lines came out of every list so the grid has room for other fields; the drawer still lists every item
   const thead = page.locator('main .dt thead')
+  // Dispatched and Received start hidden while every listed transfer leaves them empty (empty columns rule), so only Lines is certain
   await expect(thead).toContainText('Lines')
-  await expect(thead).toContainText('Received')
   await expect(page.locator('main .dt tbody .item-line')).toHaveCount(0)
   await shot(page, 'rs-04-transfer-list')
   await page.goto('/#/procurement/receipts')

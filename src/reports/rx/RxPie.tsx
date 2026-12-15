@@ -8,23 +8,27 @@ import { useId, useMemo, useState } from 'react'
 import { Cell, Pie, PieChart, Sector, Tooltip } from 'recharts'
 import { useChartMotion } from '../../lib/motion'
 import { useStableData } from '../../lib/chartData'
-import { t } from '../../lib/i18n'
+import { t, getLang, isoLtr } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import { pieSlices, type PiePart } from './pieSlices'
 
-const pctTxt = (s: number) => `${s >= 0.995 ? 100 : s < 0.01 ? '<1' : Math.round(s * 100)}%`
+// round 12: the share keeps its left-to-right order in Arabic, so "<1%" never shows reversed (UAT 15 Dec)
+const pctTxt = (s: number) => isoLtr(`${s >= 0.995 ? 100 : s < 0.01 ? '<1' : Math.round(s * 100)}%`)
 
-export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'donut', size = 168, max = 6, first, onPick, picked, testid, label, minSlices = 2 }: {
+export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'donut', size = 168, max = 6, first, onPick, picked, testid, label, minSlices = 2, labelOf = t }: {
   data: PiePart[]; fmt: (v: number) => string; fmtFull?: (v: number) => string; centre?: string; variant?: 'donut' | 'pie'; size?: number; max?: number
   /** Colour of the largest slice (the measure's own colour); the rest follow the pie palette. */ first?: string
   onPick?: (name: string) => void; picked?: string | null; testid?: string; label: string
   /** Fewest slices worth drawing: report screens hide a one-slice pie; a dashboard widget the user chose still shows it. */ minSlices?: number
+  /** How a slice name reads (round 12: report words such as stock movement kinds have their own Arabic). */ labelOf?: (name: string) => string
 }) {
   const gid = useId().replace(/[^a-zA-Z0-9]/g, '')
   // round 6: the parts keep the same array until a figure changes, and the slices always end drawn (UAT 14 Dec: the
   // report donuts were built afresh on every render and stayed empty)
   const parts = useStableData(data)
-  const { slices, total, negatives } = useMemo(() => pieSlices(parts, max, 0.03, first), [parts, max, first])
+  // round 12: the language is part of the key, so "Others" follows a switch of language without a reload (UAT 15 Dec)
+  const lang = getLang()
+  const { slices, total, negatives } = useMemo(() => pieSlices(parts, max, 0.03, first), [parts, max, first, lang])
   const anim = useChartMotion(slices)
   // the centre adds up the positive parts only; the note gives the left-out amount and the true total, so the pie never
   // claims a total that disagrees with the card above it (UX review 11 Dec, problem 1)
@@ -36,7 +40,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
   const pick = (i: number) => { const s = slices[i]; if (onPick && !s.parts) onPick(s.name) }
   return (
     <div className={cx('rx-pie', variant)} data-testid={testid}>
-      <div className="rx-pie-fig" role="img" aria-label={`${label}. ${t('Total')} ${fmtFull(Math.round((total + negSum) * 100) / 100)}. ${slices.map(s => `${s.name} ${fmtFull(s.value)} (${pctTxt(s.share)})`).join(', ')}`}
+      <div className="rx-pie-fig" role="img" aria-label={`${label}. ${t('Total')} ${fmtFull(Math.round((total + negSum) * 100) / 100)}. ${slices.map(s => `${labelOf(s.name)} ${fmtFull(s.value)} (${pctTxt(s.share)})`).join(', ')}`}
         style={{ width: size, height: size }}>
         <PieChart width={size} height={size}>
           <defs>{slices.map((s, i) => <radialGradient key={i} id={`${gid}-${i}`} cx="50%" cy="50%" r="50%"><stop offset="55%" stopColor={s.color} stopOpacity={0.82} /><stop offset="100%" stopColor={s.color} stopOpacity={1} /></radialGradient>)}</defs>
@@ -47,13 +51,13 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
             {...({ activeIndex: active ?? undefined } as object)}>
             {slices.map((s, i) => <Cell key={s.name} fill={`url(#${gid}-${i})`} cursor={onPick && !s.parts ? 'pointer' : 'default'} opacity={picked && picked !== s.name ? 0.35 : 1} />)}
           </Pie>
-          {variant === 'pie' && <Tooltip formatter={(v, n) => [`${fmtFull(Number(v))} (${pctTxt(Number(v) / total)})`, String(n)]} />}
+          {variant === 'pie' && <Tooltip formatter={(v, n) => [`${fmtFull(Number(v))} (${pctTxt(Number(v) / total)})`, labelOf(String(n))]} />}
         </PieChart>
         {variant === 'donut' && <div className="rx-pie-centre" aria-hidden>
           {/* the centre always gives the true total, the same figure as the card above it; a part below zero is not drawn
               and the note under the legend names it (UAT check 11 Dec: 140 on the card, 142.40 in the pie) */}
           <span className="v" data-testid={testid ? `${testid}-centre` : undefined}>{fmt(cur ? cur.value : Math.round((total + negSum) * 100) / 100)}</span>
-          <span className="l">{cur ? `${cur.name.length > 16 ? cur.name.slice(0, 15) + '…' : cur.name} · ${pctTxt(cur.share)}` : t(centre)}</span>
+          <span className="l">{cur ? `${labelOf(cur.name).length > 16 ? labelOf(cur.name).slice(0, 15) + '…' : labelOf(cur.name)} · ${pctTxt(cur.share)}` : t(centre)}</span>
         </div>}
       </div>
       <ul className="rx-pie-legend" aria-label={`${label}: ${t('legend')}`}>
@@ -62,7 +66,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
             <button type="button" onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)} onFocus={() => setActive(i)} onBlur={() => setActive(null)}
               onClick={() => pick(i)} aria-pressed={onPick && !s.parts ? picked === s.name : undefined} title={s.parts ? s.parts.join(', ') : fmtFull(s.value)}
               data-testid={testid ? `${testid}-slice-${i}` : undefined}>
-              <span className="sw" style={{ background: s.color }} aria-hidden /><span className="nm">{s.name}</span>
+              <span className="sw" style={{ background: s.color }} aria-hidden /><span className="nm">{labelOf(s.name)}</span>
               <span className="val">{fmt(s.value)}</span><b>{pctTxt(s.share)}</b>
             </button>
           </li>))}

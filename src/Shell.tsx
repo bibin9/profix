@@ -694,7 +694,10 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     const go = (d: DrawerSpec) => () => { openDrawer(d); setQ(''); setOpen(false) }
     // on the server its answer is used as soon as it arrives; until then (and in the demo) the books in the browser are searched
     if (remote && remote.q === q.trim()) {
-      for (const g of remote.groups) for (const h of g.hits) { const to = SEARCH_OPEN[g.type]; if (to) out.push({ group: g.label, label: h.title, sub: [h.sub, h.date ? fmtDate(h.date) : ''].filter(Boolean).join(' · '), open: go(to(h)) }) }
+      for (const g of remote.groups) for (const h of g.hits) {
+        // a goods receipt found by search opens its own screen (UAT 15 Dec: it opened its purchase order), the order only
+        // when the receipt is not among those loaded for this role
+        const to = g.type === 'goods-receipts' && idx.data.grns?.some(x => x.id === h.id) ? (): DrawerSpec => ({ kind: 'grn', id: h.id }) : SEARCH_OPEN[g.type]; if (to) out.push({ group: g.label, label: h.title, sub: [h.sub, h.date ? fmtDate(h.date) : ''].filter(Boolean).join(' · '), open: go(to(h)) }) }
       return out
     }
     // several words match anywhere, in any order: "panel led" finds LED Panel 12W (UAT 8 Dec: "searching in between")
@@ -723,7 +726,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
   return (
     <div className={cx('search', home && 'search-home')} role="combobox" aria-expanded={open && hits.length > 0} aria-haspopup="listbox">
       <Search size={home ? 20 : 17} aria-hidden />
-      <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search items, barcodes, customers, orders…')} aria-label={home ? 'Search everything' : 'Global search'} data-testid={home ? 'home-search' : 'global-search'}
+      <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search items, barcodes, customers, orders…')} aria-label={t(home ? 'Search everything' : 'Global search')} data-testid={home ? 'home-search' : 'global-search'}
         onChange={e => { setQ(e.target.value); setOpen(true); setSel(0) }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(hits.length - 1, s + 1)) }

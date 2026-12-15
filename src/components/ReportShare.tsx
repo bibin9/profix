@@ -1,4 +1,5 @@
 /* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
+import { t } from '../lib/i18n'
 import { useState } from 'react'
 import { FieldLabel } from './FieldHelp'
 import { MessageCircle, Send } from 'lucide-react'
@@ -66,7 +67,7 @@ export function ReportShare() {
   }
   const phones = [...new Map([...idx.data.customers, ...idx.data.suppliers].filter(p => p.phone && !p.internal).map(p => [p.phone, `${p.contact || p.name} · ${p.name}`])).entries()]
   return (
-    <span className="report-share" role="group" aria-label="Share this report" data-testid="report-share">
+    <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
       <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
       {canExport && <button onClick={openWa} className="wa" title="Send on WhatsApp" data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
       {wa && <Modal title={`Send "${wa.r.title}" on WhatsApp`} onClose={() => setWa(null)} actions={<>

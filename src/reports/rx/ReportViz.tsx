@@ -41,7 +41,7 @@ export interface RxKpi { id: string; label: string; value: string; exact?: strin
 export function RxKpiCard({ k, testid }: { k: RxKpi; testid?: string }) {
   return (
     <div className={cx('rx-kpi', `rx-tone-${k.tone}`, k.rich && 'rich')} data-testid={testid} title={k.exact}>
-      <div className="rx-kpi-top"><span className="rx-kpi-icon" aria-hidden>{k.icon ?? <Hash size={15} />}</span><span className="rx-kpi-label">{t(k.label)}</span>
+      <div className="rx-kpi-top"><span className="rx-kpi-icon" aria-hidden>{k.icon ?? <Hash size={15} />}</span><span className="rx-kpi-label" data-label={k.label}>{t(k.label)}</span>
         {k.spark && <RxSpark values={k.spark} color={k.rich ? '#ffffff' : TONE_COLOR[k.tone]} />}</div>
       <div className="rx-kpi-value">{k.value}</div>
       {k.note && <div className="rx-kpi-note">{k.note}</div>}

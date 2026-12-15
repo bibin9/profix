@@ -12,6 +12,7 @@ import { WORKFLOWS, type Click, type Workflow } from '../lib/help/workflows'
 import { SCREEN_HELP, type ScreenHelp } from '../lib/help/screens'
 import { printHtml } from '../lib/printDoc'
 import { t } from '../lib/i18n'
+import { markHintSeen } from './FirstHint'
 
 const RANK: Record<EditionId, number> = { starter: 0, business: 1, enterprise: 2 }
 const FOCUS = 'qanat.help.focus'
@@ -29,24 +30,24 @@ export function useHelpScope(everything = false) {
 }
 
 function Clicks({ clicks, start = 1 }: { clicks: Click[]; start?: number }) {
-  return <ol className="help-clicks" start={start}>{clicks.map((c, i) => <li key={i}><span>{c.do}</span>{c.see && <span className="help-see">You'll see: {c.see}</span>}</li>)}</ol>
+  return <ol className="help-clicks" start={start}>{clicks.map((c, i) => <li key={i}><span>{t(c.do)}</span>{c.see && <span className="help-see">{t("You'll see:")} {t(c.see)}</span>}</li>)}</ol>
 }
 function Terms({ terms }: { terms?: string[] }) {
   const list = (terms ?? []).map(x => GLOSSARY.find(g => g.term === x)).filter(Boolean) as typeof GLOSSARY
   if (!list.length) return null
-  return <div className="help-terms"><h4>Words on this screen</h4><dl>{list.map(g => <div key={g.term}><dt>{g.term}</dt><dd>{g.meaning}</dd></div>)}</dl></div>
+  return <div className="help-terms"><h4>{t('Words on this screen')}</h4><dl>{list.map(g => <div key={g.term}><dt>{t(g.term)}</dt><dd>{t(g.meaning)}</dd></div>)}</dl></div>
 }
 function ScreenBody({ h }: { h: ScreenHelp }) {
   return <>
-    <p className="help-purpose">{h.purpose}</p>
-    {h.steps.map((s, i) => <div key={i} className="help-block"><h4>{s.title}</h4><Clicks clicks={s.clicks} /></div>)}
-    {h.tips?.length ? <div className="help-block help-tip"><h4>Tips</h4><ul>{h.tips.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null}
-    {h.mistakes?.length ? <div className="help-block help-warn"><h4>Common mistakes</h4><ul>{h.mistakes.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null}
+    <p className="help-purpose">{t(h.purpose)}</p>
+    {h.steps.map((s, i) => <div key={i} className="help-block"><h4>{t(s.title)}</h4><Clicks clicks={s.clicks} /></div>)}
+    {h.tips?.length ? <div className="help-block help-tip"><h4>{t('Tips')}</h4><ul>{h.tips.map((x, i) => <li key={i}>{t(x)}</li>)}</ul></div> : null}
+    {h.mistakes?.length ? <div className="help-block help-warn"><h4>{t('Common mistakes')}</h4><ul>{h.mistakes.map((x, i) => <li key={i}>{t(x)}</li>)}</ul></div> : null}
     <Terms terms={h.terms} />
   </>
 }
 function FlowChain({ w, onGo }: { w: Workflow; onGo: (screen: string) => void }) {
-  return <div className="help-chain">{w.steps.map((s, i) => <span key={i}>{i > 0 && <ChevronRight size={13} aria-hidden />}<button className="link" onClick={() => onGo(s.screen)}>{s.title}</button></span>)}</div>
+  return <div className="help-chain">{w.steps.map((s, i) => <span key={i}>{i > 0 && <ChevronRight size={13} aria-hidden />}<button className="link" onClick={() => onGo(s.screen)}>{t(s.title)}</button></span>)}</div>
 }
 
 /** The ? panel: help for the screen you are on, the workflows it belongs to, and the words it uses. */
@@ -64,21 +65,25 @@ export function HelpButton() {
   const go = (screen: string) => { const [m, p] = screen.split(':'); setOpen(false); navigate({ module: m as ModuleId, page: p }) }
   const manual = (focus: string) => { try { ss.set(FOCUS, focus) } catch { /* ignore */ } setOpen(false); navigate({ module: 'reports', page: 'help' }) }
   return <>
-    <button className="help-btn" onClick={() => setOpen(true)} aria-label={`Help for ${page}`} title="Help for this screen" data-testid="help-btn"><CircleHelp size={16} /> <span>{t('Help')}</span></button>
-    {open && <div className="drawer-wrap" role="dialog" aria-label={`Help: ${page}`} data-testid="help-panel">
+    <button className="help-btn" onClick={() => { markHintSeen(key); setOpen(true) }} aria-label={`${t('Help for')} ${t(page)}`} title={t('Help for this screen')} data-testid="help-btn"><CircleHelp size={16} /> <span>{t('Help')}</span></button>
+    {open && <div className="drawer-wrap" role="dialog" aria-label={`${t('Help')}: ${t(page)}`} data-testid="help-panel">
       <div className="drawer-backdrop" onClick={() => setOpen(false)} />
       <aside className="drawer help-drawer">
-        <div className="drawer-head"><div className="drawer-titles"><h2><CircleHelp size={20} /> {t(page)}</h2><div className="drawer-sub">How to use this screen</div></div>
-          <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close help" data-testid="help-close"><X size={18} /></button></div>
+        <div className="drawer-head"><div className="drawer-titles"><h2><CircleHelp size={20} /> {t(page)}</h2><div className="drawer-sub">{t('How to use this screen')}</div></div>
+          <button className="icon-btn" onClick={() => setOpen(false)} aria-label={t('Close help')} data-testid="help-close"><X size={18} /></button></div>
         <div className="drawer-body">
           <ScreenBody h={h} />
-          {flows.length > 0 && <div className="help-block"><h4>Where this screen fits</h4>
-            {flows.map(w => <div key={w.id} className="help-flow-mini"><b>{w.title}</b><FlowChain w={w} onGo={go} />
-              <button className="link small" onClick={() => manual('flow-' + w.id)} data-testid={`help-flow-${w.id}`}>Full steps for this workflow</button></div>)}</div>}
-          <div className="help-block" data-testid="help-keys"><h4>Keyboard shortcuts (as in Tally)</h4>
-            <ul className="plain small">{TALLY_KEYS.map(k => <li key={k.key}><kbd>{k.key}</kbd> {k.label}</li>)}</ul></div>
+          {flows.length > 0 && <div className="help-block"><h4>{t('Where this screen fits')}</h4>
+            {flows.map(w => <div key={w.id} className="help-flow-mini"><b>{t(w.title)}</b><FlowChain w={w} onGo={go} />
+              <button className="link small" onClick={() => manual('flow-' + w.id)} data-testid={`help-flow-${w.id}`}>{t('Full steps for this workflow')}</button></div>)}</div>}
+          <div className="help-block" data-testid="help-keys">
+            {/* round 12: a report lists its own keys first; the voucher keys still open on top of any screen (UAT 15 Dec) */}
+            {h.keys?.length ? <><h4>{t('Keys on this screen')}</h4>
+              <ul className="plain small" data-testid="help-screen-keys">{h.keys.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></> : null}
+            <h4>{t(h.keys?.length ? 'From any screen (as in Tally)' : 'Keyboard shortcuts (as in Tally)')}</h4>
+            <ul className="plain small">{TALLY_KEYS.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></div>
         </div>
-        <div className="drawer-foot"><button className="btn" onClick={() => manual('screen-' + key)} data-testid="help-manual"><BookOpen size={16} /> Open the full user manual</button></div>
+        <div className="drawer-foot"><button className="btn" onClick={() => manual('screen-' + key)} data-testid="help-manual"><BookOpen size={16} /> {t('Open the full user manual')}</button></div>
       </aside>
     </div>}
   </>
