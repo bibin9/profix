@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Search, X, ClipboardPaste, ShoppingBasket, ChevronLeft, ChevronRight, Trash2, Check } from 'lucide-react'
+import { Search, X, ClipboardPaste, ShoppingBasket, ChevronLeft, ChevronRight, Trash2, Check, Plus, Minus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
@@ -266,11 +266,14 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                     {here ? <span className="muted">{fmtQty(here)} {it.uom} {t('already on this document')}</span> : null}
                     {ctx === 'buy' && av === 0 && <span className="muted">{t('Out of stock: can be ordered')}</span>}
                   </div>
+                  {/* round 13 (15 Dec, phone): Add puts one in the basket, then − and + change it; − at one takes it out. Phone only. */}
                   {b ? <div className="ip-qty">
-                    <input type="number" min={0} step="any" value={b.qty || ''} onChange={e => setB(it.sku, { qty: Math.max(0, Number(e.target.value)) })} aria-label={`${t('Quantity for')} ${it.sku}`} data-testid={`ip-qty-${it.sku}`} />
+                    <button type="button" className="ip-step" onClick={() => (b.qty <= 1 ? toggle(it) : setB(it.sku, { qty: b.qty - 1 }))} aria-label={`${t(b.qty <= 1 ? 'Take out' : 'One less')} ${it.sku}`} data-testid={`ip-dec-${it.sku}`} tabIndex={-1}>{b.qty <= 1 ? <Trash2 size={15} /> : <Minus size={16} />}</button>
+                    <input type="number" min={0} step="any" inputMode="decimal" value={b.qty || ''} onChange={e => setB(it.sku, { qty: Math.max(0, Number(e.target.value)) })} aria-label={`${t('Quantity for')} ${it.sku}`} data-testid={`ip-qty-${it.sku}`} />
+                    <button type="button" className="ip-step" onClick={() => setB(it.sku, { qty: b.qty + 1 })} aria-label={`${t('One more')} ${it.sku}`} data-testid={`ip-inc-${it.sku}`} tabIndex={-1}><Plus size={16} /></button>
                     {b.units.length > 1 ? <select value={b.uom} data-nosearch onChange={e => setB(it.sku, { uom: e.target.value })} aria-label={`${t('Unit for')} ${it.sku}`} data-testid={`ip-uom-${it.sku}`}>
                       {b.units.map(x => <option key={x.uom} value={x.uom}>{x.factor === 1 ? x.uom : `${x.uom} (${x.factor} ${it.uom})`}</option>)}</select> : <span className="muted small">{b.uom}</span>}
-                  </div> : <div className="ip-qty" />}
+                  </div> : <div className="ip-qty">{!why && <button type="button" className="ip-add1" onClick={() => toggle(it)} aria-label={`${t('Add')} ${it.sku}`} data-testid={`ip-add1-${it.sku}`} tabIndex={-1}><Plus size={16} /> {t('Add')}</button>}</div>}
                   {seesBuying && <Suppliers rows={sup[it.sku]} uom={it.uom} open={supOpen === it.sku} onToggle={() => setSupOpen(o => (o === it.sku ? null : it.sku))} sku={it.sku} buying={ctx === 'buy'} />}
                 </div>
               })}

@@ -59,6 +59,13 @@ export function HelpButton() {
   const h = SCREEN_HELP[key]
   const scope = useHelpScope()
   useEffect(() => { setOpen(false) }, [key])
+  // round 13 (UAT 15 Dec): Esc closes this help, as its key list says, and only the help, not the panel under it
+  useEffect(() => {
+    if (!open) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); setOpen(false) } }
+    window.addEventListener('keydown', k, true)
+    return () => window.removeEventListener('keydown', k, true)
+  }, [open])
   if (!h) return null
   const { page } = labelOf(key)
   const flows = scope.flows.filter(w => h.flows?.includes(w.id) || w.steps.some(s => s.screen === key))
