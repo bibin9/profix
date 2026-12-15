@@ -10,9 +10,11 @@ import { onOrderQty, openPOLines } from '../lib/onorder'
 import { avgCostAsOf, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, suggestQty, transitLines, whInScope, type Index } from '../lib/engine'
 import type { DrawerSpec } from '../lib/store'
 import type { Col, Row } from '../components/DataTable'
-import { addDays, daysBetween, fmtAED, fmtQty, round2 } from '../lib/util'
+import { addDays, cx, daysBetween, fmtAED, fmtQty, round2 } from '../lib/util'
 import { backOrderedByLocation } from '../lib/backorders'
+import { stockStatus, type StockFigure } from '../lib/stockstatus'
 import { profitLines, type ProfitLine } from './mis/profit'
+import { poStatusOf } from '../lib/docFacts'
 
 export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
@@ -22,7 +24,9 @@ export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => voi
   /** Low Stock: set when this user may ask suppliers for quotes; open holds the requests still waiting for prices. */
   rfq?: { open: { no: string; wh: string; skus: string[] }[] }
   /** Round 12: set when the user sees only some branches, so "no stock elsewhere" is said of their branches only. */
-  scoped?: boolean }
+  scoped?: boolean
+  /** Item Stock Status (BR-89): the server's figures (null while they are read); left out, they are worked out from the books. */
+  stock?: Map<string, import('../lib/stockstatus').StockStatus> | null }
 export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; extraTitle?: string; empty?: string
   /** Columns made from stock cost (unit cost, value, COGS, margin). A role the server withholds cost from never sees them:
       the screen drops them and says why, so a withheld cost is never shown as 0 (SME review, P1). */
@@ -34,6 +38,8 @@ export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupa
 export interface ReportDef {
   id: string; title: string; short: string; description: string; method?: string
   filters: FilterKey[]; build: (c: BuildCtx) => ReportOut; rowOpen?: (r: Row) => DrawerSpec | null
+  /** Grouping the report opens with, until the user picks another (BR-89: Item Stock Status opens grouped by item, so each item has its total). */
+  defaultGroupBy?: string
 }
 
 /** An item with no brand set shows, groups and filters as "No brand" on the stock reports (12 Dec). */
@@ -244,6 +250,50 @@ const low: ReportDef = {
   rowOpen: r => ({ kind: 'item', sku: r.sku }),
 }
 
+/* ---------- Item Stock Status (BRD v1.3, BR-89) ---------- */
+const FIGURE_TIP: Record<string, string> = {
+  onHand: 'In the warehouse now (stock ledger). Click to open the item.',
+  committed: 'Held for open sales orders and not yet delivered',
+  available: 'On hand less Committed. Never below 0',
+  backOrder: 'Still owed on open sales orders and not covered by stock',
+  inTransit: 'Dispatched on transfers to this warehouse and not yet received',
+  onOrder: 'Still to come into this warehouse on purchase orders not cancelled or fully received',
+}
+const stockStatusReport: ReportDef = {
+  id: 'stock-status', title: 'Item Stock Status', short: 'Stock Status',
+  description: 'Six stock figures per item and warehouse: on hand, committed, available, back order, in transit and on order, with totals per item.',
+  method: 'Current stock (live). Committed = held for open sales orders and not yet delivered. Available = on hand − committed, never below 0. Back order = still owed on open sales orders and not covered by stock. In transit = dispatched on transfers to this warehouse, not yet received. On order = still to come on purchase orders not cancelled or fully received. Click a figure to see the documents behind it.',
+  filters: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
+  defaultGroupBy: 'sku',
+  build: ({ idx, f, open, stock }) => {
+    const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
+    const rows: Row[] = []
+    for (const s of (stock === null ? new Map() : stock ?? stockStatus(idx)).values()) {
+      const it = idx.items.get(s.sku), w = idx.whs.get(s.wh)
+      if (!w || !whs.has(s.wh) || !itemOk(it, f)) continue
+      if (!s.onHand && !s.committed && !s.backOrder && !s.inTransit && !s.onOrder) continue
+      rows.push({ _id: key(s.sku, s.wh), _uom: it!.uom, _wh: s.wh, sku: s.sku, name: it!.name, category: it!.category, brand: brandOf(it), group: it!.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, uom: it!.uom,
+        onHand: s.onHand, committed: s.committed, available: s.available, backOrder: s.backOrder, inTransit: s.inTransit, onOrder: s.onOrder })
+    }
+    const fig = (k: StockFigure | 'onHand' | 'available', label: string): Col => ({ key: k, label, type: 'qty', total: true, title: FIGURE_TIP[k],
+      render: r => {
+        const v = r[k] as number
+        const shown = isoLtr(`${fmtQty(v)} ${r.uom}`)
+        if (!v || k === 'available') return <span className={v ? undefined : 'muted'} data-testid={`ss-${k}-${r.sku}-${r._wh}`}>{shown}</span>
+        return <button type="button" className={cx('link', k === 'backOrder' && 'neg')} data-testid={`ss-${k}-${r.sku}-${r._wh}`} title={tAria(k === 'onHand' ? 'Open the item' : 'Show the documents behind this figure')}
+          onClick={e => { e.stopPropagation(); open(k === 'onHand' ? { kind: 'item', sku: r.sku } : { kind: 'stock-figure', sku: r.sku, wh: r._wh, figure: k }) }}>{shown}</button>
+      } })
+    return {
+      rows, groupable: ['sku', 'branch', 'warehouse', 'category', 'brand', 'group'],
+      cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true, render: r => displayCase(r.category as string) }, { key: 'brand', label: 'Brand', defaultHidden: true, render: r => rw(r.brand) }, { key: 'group', label: 'Stock group', defaultHidden: true },
+        { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse' },
+        fig('onHand', 'On hand'), fig('committed', 'Committed'), fig('available', 'Available'), fig('backOrder', 'Back order'), fig('inTransit', 'In transit'), fig('onOrder', 'On order')],
+      empty: stock === null ? 'Loading…' : 'No stock, orders or transfers for this selection.',
+    }
+  },
+  rowOpen: r => ({ kind: 'item', sku: r.sku }),
+}
+
 /* ---------- Purchase Status (id kept: procurement-status) ---------- */
 const procurement: ReportDef = {
   id: 'procurement-status', title: 'Purchase Status', short: 'Purchase',
@@ -260,7 +310,7 @@ const procurement: ReportDef = {
         const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
         const outstanding = l.qty - l.received
         const overdue = outstanding > 0 && po.expected < f.to ? daysBetween(po.expected, f.to) : 0
-        rows.push({ _id: po.id + l.sku, _uom: it!.uom, _po: po.id, po: po.no, date: po.date, expected: po.expected, supplier: idx.suppliers.get(po.supplierId)?.name, warehouse: idx.whs.get(po.wh)!.name, status: overdue ? 'Overdue' : po.status,
+        rows.push({ _id: po.id + l.sku, _uom: it!.uom, _po: po.id, po: po.no, date: po.date, expected: po.expected, supplier: idx.suppliers.get(po.supplierId)?.name, warehouse: idx.whs.get(po.wh)!.name, status: overdue ? 'Overdue' : poStatusOf(idx.data, po),
           sku: l.sku, name: it!.name, ordered: l.qty, received: l.received, outstanding, cost: l.cost, value: round2(l.qty * l.cost), outValue: round2(outstanding * l.cost), overdue })
       }
     }
@@ -439,7 +489,7 @@ const salesMargin: ReportDef = {
   rowOpen: r => (r._srn ? { kind: 'srn', id: r._srn } : r._inv ? { kind: 'invoice', id: r._inv } : { kind: 'so', id: r._so }),
 }
 
-export const REPORTS: ReportDef[] = [valuation, ledger, inTransit, low, procurement, receivables, stockAging, salesMargin]
+export const REPORTS: ReportDef[] = [valuation, ledger, inTransit, low, stockStatusReport, procurement, receivables, stockAging, salesMargin]
 export const reportById = (id: string) => REPORTS.find(r => r.id === id)
 export const rangePresets = (t: string) => [
   { label: 'Last 7 days', from: addDays(t, -6), to: t }, { label: 'Last 30 days', from: addDays(t, -29), to: t },

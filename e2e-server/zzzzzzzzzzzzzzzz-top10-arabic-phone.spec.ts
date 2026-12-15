@@ -75,6 +75,7 @@ test('Arabic sales order panel: stepper, column headings and footer are in Arabi
     // footer: every button with words reads in Arabic, and no known English label is left
     const foot = d.locator('.drawer-foot')
     await noEnglish(foot, 'footer')
+    // a document number (the "Can't delete" note links the invoice that blocks it, e.g. INV-2026-00026) is not a label to translate
     // a button that is only a document number (the invoice made from the order, INV-2026-00004) is a link, not a word to translate (15 Dec)
     for (const b of await foot.locator('button').allInnerTexts()) if (b.trim() && /[A-Za-z]{3}/.test(b) && !/^[A-Z]{2,5}-\d{4}-\d+$/.test(b.trim())) expect(b, `footer button "${b}"`).toMatch(ARABIC)
     // side cards: the customer card's labels

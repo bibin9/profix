@@ -286,6 +286,21 @@ html.presentation .dt { font-size: 1em; }
 .drawer.drawer-full { width: 100vw; box-shadow: none; }
 .drawer-full .drawer-head, .drawer-full .drawer-foot { padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
 .drawer-full .drawer-body { padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
+/* BR-90 (client list, 15 Dec): sales, purchase, stock and finance documents, new and saved, use the whole window width;
+   the line table takes the extra width instead of a centred 1,180 px column or an 820 px side panel. Popups keep their sizes. */
+.drawer.drawer-txn { width: 100vw; box-shadow: none; }
+.drawer.drawer-txn .drawer-head, .drawer.drawer-txn .drawer-foot, .drawer.drawer-txn .drawer-body { padding-inline: 18px; }
+.drawer.drawer-txn .drawer-strip { padding-inline: 18px; }
+/* BR-93: Edit and Print of a saved document, side by side in its header */
+.drawer-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-inline-start: auto; }
+.drawer-top-actions:empty { display: none; }
+.drawer-titles + .drawer-top-actions { align-self: center; }
+/* phones: the header keeps its title row; Edit and Print take a row of their own under it */
+@media (max-width: 760px) {
+  .drawer-head:has(> .drawer-top-actions) { flex-wrap: wrap; }
+  .drawer-top-actions { order: 10; flex-basis: 100%; margin-inline-start: 0; }
+  .drawer-top-actions > .btn { flex: 1 1 0; justify-content: center; }
+}
 .drawer.drawer-quick { inset: 0; margin: auto; width: min(480px, 94vw); height: fit-content; max-height: 88vh; border-radius: 12px; overflow: hidden; animation: quick-pop .14s ease-out; box-shadow: 0 18px 48px rgba(15, 27, 45, .3); }
 .drawer-quick .form-grid { grid-template-columns: 1fr 1fr; }
 .drawer-quick .quick-note { margin: 0 0 10px; }
@@ -2390,6 +2405,23 @@ html.dark .ss-opt.hl { background: var(--teal-2); }
 .party-bal { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--bg); color: var(--text-2); }
 .party-bal b { color: var(--text); font-weight: 600; }
 .party-bal .warn-text b { color: inherit; }
+/* BRD v1.3 BR-73: a company's name box carries a fixed "M/s" in front; BR-82: the Finance block on a party's panel and profile */
+.party-ms { display: flex; align-items: stretch; width: 100%; }
+.party-ms-prefix { display: inline-flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-inline-end: 0; border-radius: 8px 0 0 8px; background: var(--bg); color: var(--text-2); font-weight: 600; white-space: nowrap; }
+[dir="rtl"] .party-ms-prefix { border-radius: 0 8px 8px 0; }
+.party-ms input { flex: 1; min-width: 0; border-start-start-radius: 0; border-end-start-radius: 0; }
+.party-addr-head { margin-top: 14px; }
+/* BR-73 on a phone: the title row keeps its badge on screen; a long M/s name ends in … (the full name shows on hover and in the record) */
+@media (max-width: 600px) { .drawer-head h2 > .party-title-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
+.party-fin { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.party-fin-tile { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--card); text-align: start; font: inherit; color: var(--text); }
+button.party-fin-tile { cursor: pointer; }
+button.party-fin-tile:hover, button.party-fin-tile:focus-visible { border-color: var(--teal); }
+.party-fin-tile span { display: block; font-size: 12px; color: var(--muted); }
+.party-fin-tile b { font-size: 16px; font-weight: 650; }
+.party-fin-tile small { display: block; color: var(--muted); }
+.party-licence-warn { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, #f59e0b 14%, transparent); }
+.party-licence-warn.bad-text { background: color-mix(in srgb, var(--red, #b91c1c) 12%, transparent); }
 .enq-items { display: inline-block; max-width: 340px; white-space: normal; line-height: 1.35; }
 /* UAT 8 Dec: each stage from enquiry to invoice opens its document */
 .doc-steps .ds-link { background: none; border: 0; padding: 0; text-align: inherit; font: inherit; color: inherit; cursor: pointer; }
@@ -3647,6 +3679,52 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 /* Open in new window (15 Dec): a record panel's header icon and the preview panel's New window. Phones show one screen at a
    time and their header has no room to spare, so it is left out there; the panel looks as before. */
 @media (max-width: 760px) { .drawer-new-window, .rp-new-window { display: none !important; } }
+/* Master forms on one page with headed segments (BRD v1.3: BR-75 customers and suppliers, BR-85 to BR-87 items): a short
+   jump bar stays at the top while the page scrolls; a segment holding a field to fix is marked red on the bar */
+.form-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; position: sticky; top: -16px; z-index: 3; margin: -16px -18px 12px; padding: 10px 18px; background: var(--card); border-bottom: 1px solid var(--line); }
+.drawer-full .form-jump { margin-inline: calc(-1 * max(18px, calc((100vw - 1180px) / 2))); padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
+.form-jump-label { margin-inline-end: 4px; }
+.form-jump-btn { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--text); }
+.form-jump-btn:hover, .form-jump-btn:focus-visible { border-color: var(--teal); color: var(--teal); }
+.form-jump-btn .tab-note { color: var(--muted); }
+.form-jump-btn[data-invalid] { color: var(--red); border-color: var(--red); }
+.form-jump-btn[data-invalid]::after { content: " !"; font-weight: 700; }
+.form-seg { padding: 4px 0 14px; scroll-margin-top: 56px; }
+.form-seg + .form-seg { border-top: 1px solid var(--line); padding-top: 12px; }
+.form-seg-title { margin: 6px 0 8px; font-size: 15px; font-weight: 650; color: var(--text); }
+.form-seg-hint { margin: -4px 0 8px; }
+/* BRD v1.3, BR-79: the documents dropbox. Drop files on the box, or pick them; it lights up while files are dragged over. */
+.att-drop { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 8px 12px; margin: 6px 0 10px; color: var(--text-2); background: var(--surface-2); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.att-drop.over { border-color: var(--teal, #0f766e); background: var(--teal-hover, #e6f4f2); }
+.att-kind { font-size: .9em; padding: 3px 6px; max-width: 200px; }
+.att-chip .att-kind { padding: 1px 4px; }
+.att-table td.att-row-actions { text-align: end; white-space: nowrap; }
+.card-actions .att-kind { margin-inline-end: 6px; }
+.att-dn-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 4px; }
+/* BRD v1.3, BR-89: Item Stock Status keeps its six figures in view at 1280 and 1440 wide. A grand total over items in
+   different units ("34 PCS · 12 BOX") wraps in its footer cell instead of widening the whole column past the screen. */
+.table-card[data-report="stock-status"] .dt tfoot td { white-space: normal; }
+/* BRD v1.3, stream E: a line's tax code (SR, ZR, EX…) with its taxability written under it */
+.tax-cell { display: inline-block; }
+.tax-cell .tax-sel { height: 30px; font-size: 12.5px; max-width: 190px; }
+/* BRD v1.3, BR-98: on a purchase order changed after receipt, what can no longer change reads as locked, as a disabled
+   text field already does (.field input:disabled) */
+.line-table input:disabled, .line-table select:disabled, .field select:disabled { background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
+.line-lock-note { display: flex; align-items: center; gap: 4px; white-space: normal; }
+
+/* Round 7 (combined regression, 15 Dec): tablets in portrait (761 to 1024 px) after full-width documents (BR-90, BR-93), the
+   tax code column (BR-91) and the touch changes met on one screen. A saved order's Edit and Print take a row of their own
+   under the title, as on a phone, so the number and status keep their room; the line table's cells sit closer together so its
+   columns fit the screen; the footer's steps wrap under each other instead of running off the screen. Laptops
+   and phones are unchanged. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .drawer-head:has(> .drawer-top-actions) { flex-wrap: wrap; }
+  .drawer-head > .drawer-top-actions { order: 10; flex-basis: 100%; margin-inline-start: 0; }
+  .drawer .doc-lines .dt th, .drawer .doc-lines .dt td { padding-inline: 6px; }
+  .drawer-foot-row:has(> .foot-capped) { flex-wrap: wrap; }
+  .drawer-foot-row > .foot-capped { flex-wrap: wrap; flex: 1 1 auto; max-width: 100%; }
+  .drawer-foot-row:has(> .foot-capped) > .drawer-del { flex: 1 1 100%; justify-content: flex-start; }
+}
 
 /* ---------- round 13 (15 Dec): order screens on a phone (iPhone and Android) ---------- */
 /* − and + beside a line's quantity: a phone only, so a salesman needs no keyboard */
@@ -3693,4 +3771,11 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
   .flow-strip .fs-txt > span.muted, .flow-strip .fs-txt > button.link { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Help on a phone: the help button stays beside Back */
   .mobile-layout .crumbs:has(.page-back) > .crumbs-help { display: inline-flex; margin-inline-start: auto; }
+}
+/* Round 7 (combined regression, 15 Dec): on a tablet (761 to 1024 px) a list with many next-step buttons (Sales Orders with
+   Deliver several orders and Invoice several orders) made the page 962 px wide in a 768 px window. The buttons now wrap
+   under the title instead, as on a phone; a computer keeps its one row. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .page-header:has(> .page-actions) { flex-wrap: wrap; }
+  .page-header > .page-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; max-width: 100%; justify-content: flex-end; margin-inline-start: auto; }
 }

@@ -53,3 +53,22 @@ export function poNextStep(f: { canReceive: boolean; toCome: number; unbilled: n
   if (f.unbilled > 0.0001) return 'bill'
   return undefined
 }
+
+/**
+ * BRD v1.3, BR-95: the status a purchase order shows on every screen (list, tabs, panel, linked documents, reports, print).
+ * The stored status is unchanged; the words follow what has happened to the order:
+ *   approved, nothing received yet:            Pending Receipt
+ *   some received, more to come:              Partially Received
+ *   everything received (or closed short), some received goods not billed yet: Pending Billing
+ *   everything received and billed:            Closed (Billed)
+ * Waiting for approval and Cancelled are as before.
+ */
+export type PoShownStatus = 'Awaiting approval' | 'Pending Receipt' | 'Partially Received' | 'Pending Billing' | 'Closed (Billed)' | 'Cancelled'
+/** The filter tabs on the purchase order list, in the order an order moves through them. */
+export const PO_STATUS_TABS: PoShownStatus[] = ['Pending Receipt', 'Partially Received', 'Pending Billing', 'Closed (Billed)']
+export function poShownStatus(po: { status: POStatus; cancelled?: boolean }, unbilled: boolean): PoShownStatus {
+  if (po.cancelled) return 'Cancelled'
+  if (po.status === 'Open') return 'Pending Receipt'
+  if (po.status === 'Received') return unbilled ? 'Pending Billing' : 'Closed (Billed)'
+  return po.status
+}

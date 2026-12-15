@@ -39,6 +39,7 @@ const participantId = (trn: string) => `0235:${trn.replace(/\D/g, '').slice(0, 1
 const NOT_ON_PEPPOL = '0235:9900000098', EXPORT = '0235:9900000099'
 const UNIT_CODES: Record<string, string> = { PCS: 'H87', BOX: 'XBX', CTN: 'XCT', PKT: 'XPA', DZN: 'DZN', SET: 'SET', PLT: 'XPX', ROLL: 'XRO', LEN: 'H87', MTR: 'MTR', KG: 'KGM', LTR: 'LTR', HRS: 'HUR', REAM: 'RM' }
 const unitCode = (u?: string | null) => UNIT_CODES[(u ?? 'PCS').toUpperCase()] ?? 'C62'
+// BRD v1.3 BR-88: a UQC set on the unit (Units of Measure, or on the item's Unit & Pack) is used in place of the code above
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 interface Settings { asp: string; appointed: boolean; licenceNo: string; licenceType: string; legalName: string; address: string; city: string; emirate: string; goLive: string | null
@@ -180,19 +181,19 @@ async function payloads(tx: Tx, p: Principal, s: Settings | null, list: Doc[]) {
   const co = (await tx.query<{ name: string; trn: string | null }>('SELECT name, trn FROM company WHERE id=$1', [p.companyId])).rows[0]!
   const custs = new Map((await tx.query<Cust>(CUST_SQL, [p.companyId])).rows.map(c => [c.id, c]))
   const invIds = list.filter(d => d.kind === 'invoice').map(d => d.id), cnIds = list.filter(d => d.kind === 'credit-note').map(d => d.id)
-  type L = { docId: string; n: number; name: string; qty: string; net: string; rate: string; uom: string | null }
+  type L = { docId: string; n: number; name: string; qty: string; net: string; rate: string; uom: string | null; uqc: string | null }
   const lines = [
-    ...(await tx.query<L>(`SELECT l.invoice_id AS "docId", l.line_no AS n, COALESCE(NULLIF(l.description,''), i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, l.vat_rate::text AS rate, i.uom
-        FROM sales_invoice_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.invoice_id = ANY($2) ORDER BY l.line_no`, [p.companyId, invIds])).rows,
-    ...(await tx.query<L>(`SELECT l.credit_id AS "docId", l.invoice_line_no AS n, COALESCE(i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, CASE WHEN l.net > 0 THEN round(l.vat / l.net, 2) ELSE 0 END::text AS rate, i.uom
-        FROM credit_note_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.credit_id = ANY($2) ORDER BY l.invoice_line_no`, [p.companyId, cnIds])).rows,
+    ...(await tx.query<L>(`SELECT l.invoice_id AS "docId", l.line_no AS n, COALESCE(NULLIF(l.description,''), i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, l.vat_rate::text AS rate, i.uom, NULLIF(u.uqc,'') AS uqc
+        FROM sales_invoice_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE l.company_id=$1 AND l.invoice_id = ANY($2) ORDER BY l.line_no`, [p.companyId, invIds])).rows,
+    ...(await tx.query<L>(`SELECT l.credit_id AS "docId", l.invoice_line_no AS n, COALESCE(i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, CASE WHEN l.net > 0 THEN round(l.vat / l.net, 2) ELSE 0 END::text AS rate, i.uom, NULLIF(u.uqc,'') AS uqc
+        FROM credit_note_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE l.company_id=$1 AND l.credit_id = ANY($2) ORDER BY l.invoice_line_no`, [p.companyId, cnIds])).rows,
   ]
   return list.map(d => {
     const c = custs.get(d.customerId)!
     const exp = isExport(c)
     const ls = lines.filter(l => l.docId === d.id).map((l, i) => {
       const qty = Number(l.qty), amount = r2(Number(l.net)), pct = r2(Number(l.rate) * 100)
-      return { id: i + 1, name: l.name, quantity: qty, unit: unitCode(l.uom), price: qty ? r2(amount / qty) : 0, amount, category: (pct > 0 ? 'S' : 'Z') as 'S' | 'Z', percent: pct }
+      return { id: i + 1, name: l.name, quantity: qty, unit: l.uqc || unitCode(l.uom), price: qty ? r2(amount / qty) : 0, amount, category: (pct > 0 ? 'S' : 'Z') as 'S' | 'Z', percent: pct }
     })
     const payload: Payload = {
       kind: d.kind, number: d.no, date: d.date, ...(d.dueDate ? { dueDate: d.dueDate } : {}), ...(d.billingRef ? { billingRef: d.billingRef } : {}), transactionType: `0000000${exp ? '1' : '0'}`,

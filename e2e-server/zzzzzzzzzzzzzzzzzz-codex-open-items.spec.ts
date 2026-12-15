@@ -166,7 +166,8 @@ test('item: a BOX of 1 is refused with a clear message, not dropped while the sa
   await dr(page).getByTestId('iu-factor-0').fill('1')
   await dr(page).getByTestId('item-save').click()
   await expect(toast(page)).toContainText('BOX must hold a whole number of PCS, more than 1')
-  await expect(dr(page).getByTestId('item-form-tab-units')).toHaveAttribute('aria-selected', 'true')
+  // the one-page form (BR-86) brings the Unit & Pack segment into view (it opened the Units tab before)
+  await expect(dr(page).locator('[data-seg="units"]')).toBeInViewport()
   await shot(page, 'pack-01-box-of-1-refused')
   // a BOX of 12 is saved and is there when the item is opened again
   await dr(page).getByTestId('iu-factor-0').fill('12')

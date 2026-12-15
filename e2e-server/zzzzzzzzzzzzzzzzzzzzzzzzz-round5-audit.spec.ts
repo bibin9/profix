@@ -55,7 +55,7 @@ for (const [device, viewport] of [['laptop', { width: 1440, height: 900 }], ['ph
       await page.getByRole('button', { name: /New supplier/ }).first().click()
       const name = `Round5 Supplier ${sfx} ${String(Date.now()).slice(-5)}`
       await dr(page).getByTestId('party-name').fill(name)
-      await dr(page).getByTestId('party-form-tab-finance').click()
+      await dr(page).getByTestId('party-jump-finance').click()
       await dr(page).getByTestId('party-currency').selectOption('__new__')
       await expect(page.getByTestId('party-currency-new-symbol')).toBeVisible()
       await expect(page.getByTestId('party-currency-new-decimals')).toBeVisible()
@@ -67,7 +67,7 @@ for (const [device, viewport] of [['laptop', { width: 1440, height: 900 }], ['ph
       await expect(toast(page)).toContainText(`(${codes.party}) added to currencies`)
       // the new currency is picked, and nothing typed on the supplier is lost
       await expect(dr(page).getByTestId('party-currency')).toHaveValue(codes.party)
-      await dr(page).getByTestId('party-form-tab-basic').click()
+      await dr(page).getByTestId('party-jump-basic').click()
       await expect(dr(page).getByTestId('party-name')).toHaveValue(name)
       await shot(page, `r5-${sfx}04-supplier-form-kept-after-new-currency`)
       expect((await cur(page, codes.party))?.decimals).toBe(2)
@@ -98,7 +98,7 @@ for (const [device, viewport] of [['laptop', { width: 1440, height: 900 }], ['ph
       await expect(page.getByTestId('cur-new')).toHaveCount(0)
       await page.goto('/#/masters/customers')
       await page.getByRole('button', { name: /New customer/ }).first().click()
-      await dr(page).getByTestId('party-form-tab-finance').click()
+      await dr(page).getByTestId('party-jump-finance').click()
       await expect(dr(page).getByTestId('party-currency').locator('option[value="__new__"]')).toHaveCount(0)
       await shot(page, `r5-${sfx}07-sales-customer-currency-no-new`)
     })

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
-/* Customer and supplier master, round 3 (13 Dec, owner's approved list): one layout for customers and suppliers in the
-   item form's tabs; company or individual for both, with a title; the country fills the calling code, emirate and
+/* Customer and supplier master, round 3 (13 Dec, owner's approved list): one layout for customers and suppliers, since
+   BRD v1.3 (BR-75) on one page in segments with a jump bar instead of tabs; company or individual for both, with a title; the country fills the calling code, emirate and
    currency; the VAT status decides which tax and address fields are required, and UAE tax fields are optional outside
    the UAE; a record saved before opens with its gaps marked; a bill from a supplier not registered for VAT says so. */
 const SHOTS = process.env.PARTY_SHOTS ?? 'test-results/party-tabs'
@@ -18,30 +18,30 @@ const signIn = async (page: Page, who: string) => {
 const dr = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
 const shot = async (page: Page, name: string) => { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
-const tab = (page: Page, k: string) => dr(page).getByTestId(`party-form-tab-${k}`)
-const tabs = async (page: Page) => dr(page).locator('[data-testid^="party-form-tab-"]').evaluateAll(bs => bs.map(b => b.getAttribute('data-tab-for')))
+// BRD v1.3 (BR-75): the tabs became segments on one page; the jump bar goes to each ('address' is under the name, in basic)
+const tab = (page: Page, k: string) => dr(page).getByTestId(`party-jump-${k === 'address' ? 'basic' : k}`)
+const tabs = async (page: Page) => dr(page).locator('[data-testid^="party-jump-"]').evaluateAll(bs => bs.map(b => b.getAttribute('data-tab-for')))
 const api = async <T,>(page: Page, path: string): Promise<T> => page.evaluate(async p => (await fetch(`/api${p}`, { credentials: 'include' })).json(), path)
 type Row = { id: string; name: string; vatStatus: string; vatTreatment: string; trn: string | null; title: string; country: string; currency: string; tradeLicenceNo: string; foreignTaxNo: string; state: string; address: string }
 const find = async (page: Page, kind: 'customers' | 'suppliers', name: string) => (await api<{ rows: Row[] }>(page, `/${kind}?active=all&limit=500&q=${encodeURIComponent(name)}`)).rows.find(r => r.name === name)
 const open = async (page: Page, kind: 'customers' | 'suppliers') => {
   await page.goto(`/#/crm/${kind}`)
   await page.getByRole('button', { name: kind === 'customers' ? 'New customer' : 'New supplier' }).first().click()
-  await expect(tab(page, 'basic')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'basic')).toBeVisible()
 }
 
 test.describe.configure({ mode: 'serial' })
 
-test('Owner: a new UAE company customer, VAT registered: five tabs, country fills calling code and emirate, TRN, address and emirate required', async ({ page }) => {
+test('Owner: a new UAE company customer, VAT registered: four segments on one page, country fills calling code and emirate, TRN, address and emirate required', async ({ page }) => {
   await signIn(page, 'layla')
   await open(page, 'customers')
-  expect(await tabs(page)).toEqual(['basic', 'address', 'tax', 'finance', 'more'])
+  expect(await tabs(page)).toEqual(['basic', 'tax', 'finance', 'more'])
   await expect(dr(page).getByTestId('party-country')).toHaveValue('AE')
   await expect(dr(page).getByTestId('party-phone-code')).toHaveValue('+971')
   await expect(dr(page).getByTestId('party-vat-status')).toHaveValue('registered')
   await expect(dr(page).getByTestId('party-state')).toHaveValue('Dubai')
-  await expect(dr(page).getByTestId('party-basic-hint')).toBeVisible()
   await shot(page, 'pt-01-customer-basic-tab')
-  // nothing filled: the message names every required field and they are marked on Basic
+  // nothing filled: the message names every required field and they are marked where they are
   await dr(page).getByTestId('party-save').click()
   await expect(toast(page)).toContainText('Fill in the required fields: Company name, Phone, TRN, Address line 1.')
   await expect(dr(page).locator('.field-invalid')).toHaveCount(4)
@@ -62,17 +62,17 @@ test('Owner: a new UAE company customer, VAT registered: five tabs, country fill
   await dr(page).getByTestId('party-address').fill('Al Khan Tower 2, Corniche St')
   await dr(page).getByTestId('party-contact-title').selectOption('Mrs')
   await dr(page).getByTestId('party-contact').fill('Noura Saeed')
-  // the other tabs hold the rest, on the same screen
+  // the other segments hold the rest, on the same page
   await tab(page, 'address').click(); await dr(page).getByTestId('party-pobox').fill('54321'); await shot(page, 'pt-04-address-tab')
   await tab(page, 'tax').click(); await expect(dr(page).getByTestId('party-trade-licence')).toBeVisible(); await shot(page, 'pt-05-tax-tab')
   await tab(page, 'finance').click(); await expect(dr(page).getByTestId('party-bank-name')).toBeVisible(); await shot(page, 'pt-06-finance-tab-with-bank')
   await tab(page, 'more').click(); await expect(dr(page).getByTestId('party-customerType')).toBeVisible(); await shot(page, 'pt-07-more-tab')
   await tab(page, 'basic').click()
-  // round 7: plain Save now closes onto the list; "Save and add another" keeps a blank form on the Basic tab
+  // round 7: plain Save now closes onto the list; "Save and add another" keeps a blank form, back at the top
   await dr(page).getByTestId('party-save-again').click()
   await expect(toast(page)).toContainText(`New customer created: Harbour Fitout LLC ${n}. Enter the next customer.`)
   await expect(dr(page).getByTestId('party-name')).toHaveValue('')
-  await expect(tab(page, 'basic')).toHaveAttribute('aria-selected', 'true')
+  await expect(dr(page).getByTestId('party-name')).toBeInViewport()
   await shot(page, 'pt-08-saved-next-blank')
   const c = await find(page, 'customers', `Harbour Fitout LLC ${n}`)
   expect(c).toMatchObject({ vatStatus: 'registered', vatTreatment: 'standard', state: 'Sharjah', address: 'Al Khan Tower 2, Corniche St' })
@@ -142,10 +142,10 @@ test('Sales: a customer in India: calling code, currency and "Outside UAE" follo
   expect(c).toMatchObject({ vatStatus: 'outside', vatTreatment: 'zero', country: 'IN', foreignTaxNo: '27ABCDE1234F1Z5', currency: 'INR' })
 })
 
-test('Owner: suppliers have the same tabs; not registered needs the trade licence and no TRN; designated zone needs the free zone number', async ({ page }) => {
+test('Owner: suppliers have the same segments; not registered needs the trade licence and no TRN; designated zone needs the free zone number', async ({ page }) => {
   await signIn(page, 'layla')
   await open(page, 'suppliers')
-  expect(await tabs(page)).toEqual(['basic', 'address', 'tax', 'finance', 'more'])
+  expect(await tabs(page)).toEqual(['basic', 'tax', 'finance', 'more'])
   await expect(dr(page).getByTestId('party-type-individual')).toBeVisible()
   await dr(page).getByTestId('party-name').fill(`Small Works Trading ${n}`)
   await dr(page).getByTestId('party-phone').fill('06 555 0199')
@@ -191,7 +191,9 @@ test('Owner: a customer saved before opens with its gaps marked, and is saved on
   await page.locator('table.dt tbody tr').first().click()
   await page.getByRole('button', { name: 'Edit details' }).click()
   await expect(dr(page).getByTestId('party-old-gaps')).toContainText('Fill in TRN, Address line 1')
-  await expect(tab(page, 'basic')).toHaveAttribute('data-invalid', 'true')
+  // the jump bar counts what is still missing in each segment: TRN in Tax / E-Invoice, address line 1 under the name
+  await expect(tab(page, 'basic')).toContainText('missing')
+  await expect(tab(page, 'tax')).toContainText('missing')
   await shot(page, 'pt-17-old-customer-gaps-marked')
   await dr(page).getByTestId('party-save').click()
   await expect(toast(page)).toContainText('Fill in the required fields: TRN, Address line 1.')
@@ -230,7 +232,7 @@ test('Warehouse and HR: no New customer or New supplier for roles that may not c
   }
 })
 
-test('Phone (390 wide): the supplier form in tabs fits the screen', async ({ page }) => {
+test('Phone (390 wide): the supplier form on one page fits the screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')
   await open(page, 'suppliers')

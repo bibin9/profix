@@ -14,4 +14,13 @@ export const BRD_AR: Record<string, string> = {
   'Payables Due': 'الذمم الدائنة المستحقة',
   'Purchase Register': 'سجل المشتريات',
   'Goods Receipt Register': 'سجل إيصالات الاستلام',
+  // BRD v1.3, stream E: the tax code on order and bill lines
+  'Tax code': 'رمز الضريبة',
+  'VAT': 'ضريبة القيمة المضافة',
+  'Standard rated': 'خاضع للنسبة الأساسية',
+  'Zero rated': 'خاضع لنسبة الصفر',
+  'Exempt': 'معفى',
+  'Reverse charge': 'احتساب عكسي',
+  'Out of scope': 'خارج نطاق الضريبة',
+  'An overseas supplier is always reverse charge.': 'المورد من خارج الدولة يخضع دائماً للاحتساب العكسي.',
 }

@@ -10,7 +10,7 @@ import { fmtDate, fmtQty } from '../lib/util'
  * New purchase order: before an item is bought, show the open orders that already bring it (raised by anyone) and the
  * stock other warehouses or branches hold, with a transfer as the alternative. The data comes from useBuyChecks.
  */
-const STATUS: Record<string, string> = { 'Awaiting approval': 'awaiting approval', Open: 'open', 'Partially Received': 'partly received' }
+const STATUS: Record<string, string> = { 'Awaiting approval': 'awaiting approval', Open: 'pending receipt', 'Partially Received': 'partly received' }
 
 /** The warnings of one line of the order. BRD v1.2, BR-49: a compact flag each ("On order", "In other stores") on the line's
  *  own row; the full detail (every open order with its links, the stock elsewhere and Transfer instead) opens over the line
@@ -48,7 +48,7 @@ export function BuyWarning({ check, wh, qty }: { check?: BuyCheck; wh: string; q
 }
 
 /** The question asked when the order is issued while any of its items has a warning. */
-export function BuyConfirmBody({ checks, skus }: { checks: Record<string, BuyCheck>; skus: string[] }) {
+export function BuyConfirmBody({ checks, skus, change }: { checks: Record<string, BuyCheck>; skus: string[]; change?: boolean }) {
   const { idx } = useApp()
   const warned = [...new Set(skus)].filter(s => hasWarning(checks[s]))
   return (
@@ -57,7 +57,7 @@ export function BuyConfirmBody({ checks, skus }: { checks: Record<string, BuyChe
       <ul>{warned.map(s => { const c = checks[s]; const uom = idx.items.get(s)?.uom ?? ''
         const coming = c.openPOs.reduce((a, o) => a + o.toCome, 0), free = c.elsewhere.reduce((a, e) => a + e.available, 0)
         return <li key={s}><b>{s}</b> {idx.items.get(s)?.name}: {[coming > 0 && `${fmtQty(coming)} ${uom} already on order (${c.openPOs.map(o => o.no).join(', ')})`, free > 0 && `${fmtQty(free)} ${uom} available in ${c.elsewhere.length} other warehouse${c.elsewhere.length === 1 ? '' : 's'}`].filter(Boolean).join('; ')}.</li> })}</ul>
-      <p>Do you still want to issue this purchase order?</p>
+      <p>{change ? tx('Do you still want to save the changes to this purchase order?') : 'Do you still want to issue this purchase order?'}</p>
     </div>
   )
 }

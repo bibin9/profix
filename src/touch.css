@@ -1,0 +1,68 @@
+/*
+ * Phones and tablets (mobile review 15 Dec): iPhone, Android phones, iPads and Android tablets.
+ * Only screens worked by a finger ("pointer: coarse") get these rules, so a laptop with a mouse looks exactly as before.
+ * Nothing is removed or moved: boxes and buttons only get a finger-sized tap area, and text boxes a 16px font.
+ */
+
+@media (pointer: coarse) {
+  /* iPhone and iPad zoom the whole page in when a box with text under 16px is tapped, and the user must pinch back out.
+     A 16px font in every text box and dropdown stops that, on every screen and popup. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+  select, textarea { font-size: 16px !important; }
+
+  /* finger-sized tap areas: about 40px, Apple asks 44 and Android 48 for the main buttons */
+  .btn, .btn-sm, summary.btn { min-height: 40px; }
+  .icon-btn, .layout-toggle, .notif-btn, .lang-btn, .recent-btn { min-width: 40px; min-height: 40px; }
+  .page-back, .help-btn, .export-trigger, .wa, .drawer-back, .chip, .seg button, .tabs button, .fs-tabs button,
+  .tn-btn, .tn-page, .tn-mod, .crumbs button { min-height: 40px; }
+  [data-testid^="density-"] { min-width: 40px; min-height: 40px; }
+  .ctx-sel select, .scope-wh, .search input { min-height: 40px; }
+  .crumbs button { min-width: 40px; }
+  .col-chooser-pop label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+  .search { min-height: 44px; }
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), select { min-height: 40px; }
+  input[type=checkbox], input[type=radio] { width: 22px; height: 22px; }
+
+  /* table column headers sort on a tap: the whole header height is the button */
+  .th-btn { min-height: 40px; }
+
+  /* small text links (a record's name in a list, List and Create in the menu, Open, Clear...): a bigger invisible
+     tap area around the same words, so the table and the text keep their size */
+  button.link, a.link, .rp-info, .grp-toggle, .row-act, .hd-ghost, .page-info-btn, .ms-open, .grp-add { position: relative; }
+  button.link::after, a.link::after, .rp-info::after, .grp-toggle::after, .row-act::after, .hd-ghost::after, .page-info-btn::after, .ms-open::after, .grp-add::after { content: ""; position: absolute; inset: -10px -6px; }
+  .row-act::after { inset: -7px -3px; }
+  .rp-info { min-width: 28px; min-height: 28px; }
+
+  /* nothing on a touch screen waits for a mouse to point at it: a row's Open and ⋯ buttons show at full strength
+     (the ⋯ button already pins the other actions open on a tap) */
+  .dt .row-key-act, .dt .row-more { opacity: 1; }
+}
+
+/* Phones: the top bar slides up while the page scrolls down and comes back on the first scroll up (see Topbar) */
+.topbar { transition: transform .22s ease; }
+@media (max-width: 760px) {
+  .mobile-layout .topbar.tb-slid { transform: translateY(-110%); box-shadow: none; }
+  /* a message after saving spans the phone at the bottom instead of a narrow box over the middle of the document */
+  .mobile-layout .toasts { left: 12px; right: 12px; transform: none; align-items: stretch; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  .mobile-layout .toast { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
+
+/* Installed on the home screen (opens without the browser bar): keep clear of the notch and the home bar */
+@media (display-mode: standalone) {
+  .mobile-layout .topbar { padding-top: max(6px, env(safe-area-inset-top)); }
+  .drawer-head { padding-top: max(8px, env(safe-area-inset-top)); }
+}
+
+/* "Install app" steps for iPhone and iPad */
+.install-steps p { margin: 0 0 10px; }
+.install-steps ol { margin: 0; padding-inline-start: 20px; display: grid; gap: 10px; }
+.install-steps li { line-height: 1.45; }
+.install-steps li svg { vertical-align: -3px; color: var(--teal); margin-inline-end: 4px; }
+
+/* small Android phones (360 wide): the branch and the search share one row too, as they already do on an iPhone,
+   so the top bar takes one row less */
+@media (max-width: 380px) {
+  .mobile-layout .ctx { flex-basis: 38%; }
+  .mobile-layout .search { flex-basis: 52%; }
+}

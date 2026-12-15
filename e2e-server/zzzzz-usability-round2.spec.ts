@@ -147,23 +147,24 @@ test('UX-015 and UX-014 (owner\'s choice 9 Dec): the role dashboard is part of H
   // BRD BR-04: the customer form is in the client's order, Customer information, Address, Finance, E-Invoice / Tax Fields
   await page.goto('/#/masters/customers')
   await page.getByRole('button', { name: /New customer/ }).click()
-  // round 3 (13 Dec, owner's approved list): the sections sit in the item form's tabs; who, where and VAT on Basic, then
-  // Tax & e-invoice and Finance
-  const heads = await drawer(page).locator('[data-testid^="cust-sec-"]').evaluateAll(es => es.map(e => e.getAttribute('data-testid')))
-  expect(heads).toEqual(['cust-sec-info', 'cust-sec-address', 'cust-sec-vat', 'cust-sec-tax', 'cust-sec-finance'])
+  // BRD v1.3 (BR-75): one page; who they are with the address under the name, then Tax / E-Invoice, Finance and More
+  const heads = await drawer(page).locator('[data-testid^="party-seg-"]').evaluateAll(es => es.map(e => e.getAttribute('data-testid')))
+  expect(heads).toEqual(['party-seg-basic', 'party-seg-tax', 'party-seg-finance', 'party-seg-more'])
   await shot(page, 'ub-10-new-customer-sections')
   await page.keyboard.press('Escape')
-  // a supplier has the same tabs: the optional details wait on the other tabs (was: folded under More details)
+  // a supplier has the same page: every address field sits under the name, nothing waits behind a tab (BRD v1.3 BR-78)
   await page.goto('/#/masters/suppliers')
   await page.getByRole('button', { name: /New supplier/ }).click()
-  await expect(drawer(page).getByTestId('party-form-tab-basic')).toHaveAttribute('aria-selected', 'true')
-  await expect(drawer(page).getByTestId('party-address2')).toBeHidden()
+  await expect(drawer(page).getByTestId('party-jump-basic')).toBeVisible()
+  await expect(drawer(page).getByTestId('party-address2')).toBeVisible()
   await partyTab(drawer(page), 'address')
   await expect(drawer(page).getByTestId('party-address2')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
-  // the item form is in tabs now (13 Dec): a new item opens on Basic, the optional fields wait on the More tab
-  await expect(drawer(page).getByTestId('item-form-tab-basic')).toHaveAttribute('aria-selected', 'true')
-  await expect(drawer(page).getByTestId('item-more')).toBeHidden()
+  // the item form is one page now (BRD v1.3 BR-85 to BR-87, 15 Dec; tabs from 13 Dec): a new item opens at Item
+  // information, and the optional fields wait in the More segment further down, one press away on the jump bar
+  await expect(drawer(page).getByTestId('form-jump')).toBeVisible()
+  await expect(drawer(page).getByTestId('item-sku')).toBeInViewport()
+  await expect(drawer(page).getByTestId('item-more')).not.toBeInViewport()
 })

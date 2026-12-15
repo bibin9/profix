@@ -21,6 +21,7 @@ import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
+import { useStockStatusData } from '../components/StockStatusData'
 import { RxKpiCard, type RxKpi } from './rx/ReportViz'
 import { oneHeadline } from '../lib/headline'
 import { TONE_COLOR, toneOf } from './rx/palette'
@@ -37,7 +38,7 @@ const NO_BARS: { name: string; value: number }[] = []
 export function useReportFilters(id: string): [Filters, ReportState] {
   const { reportState, prefs } = useApp()
   const saved = reportState[id]
-  const rs = useMemo<ReportState>(() => saved ?? { filters: defaultFilters(), columns: null, sort: null, groupBy: '', viewId: null }, [saved])
+  const rs = useMemo<ReportState>(() => saved ?? { filters: defaultFilters(), columns: null, sort: null, groupBy: reportById(id)?.defaultGroupBy ?? '', viewId: null }, [saved, id])
   // round 6: the same filters stay the same object between renders, so the report (and its chart) is built again only when
   // a filter changes; a new object on every render rebuilt the chart data each time and started its bars over (UAT 14 Dec)
   const f = useMemo(() => ({ ...rs.filters, branch: prefs.branch, warehouse: prefs.warehouse }), [rs.filters, prefs.branch, prefs.warehouse])
@@ -69,7 +70,10 @@ export function ReportView({ id }: { id: string }) {
   // Low Stock: "Get quotes" shows only where this user and company can ask suppliers for quotes (10 Dec)
   const rfqOk = useRfqOk()
   const rfqs = useLinkedRfqs(undefined, id === 'low-stock' && rfqOk)
-  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, scoped: app.branchesAllowed !== 'all', rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open') } : undefined }), [def, idx, f, openDrawer, app.can, app.branchesAllowed, id, rfqOk, rfqs])
+  // BR-89: Item Stock Status reads the server's figures (the demo works them out in the browser)
+  const stockData = useStockStatusData(id === 'stock-status')
+  const stock = id === 'stock-status' && app.server ? stockData ?? null : undefined
+  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, scoped: app.branchesAllowed !== 'all', rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open') } : undefined, stock }), [def, idx, f, openDrawer, app.can, app.branchesAllowed, id, rfqOk, rfqs, stock])
   // BR-60, BR-61: item pictures, after the SKU, on reports whose rows are single items, when the administrator has
   // switched them on for the company (off: no column and no picture is fetched). Totals, filters and grouping are unchanged.
   const picsShown = usePicturesShown()
@@ -303,7 +307,7 @@ export function ReportView({ id }: { id: string }) {
         </div>
       ) : null}
 
-      <div className="card table-card">
+      <div className="card table-card" data-report={id}>
         <DataTable tools searchScope onMatch={onMatch} cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
           onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={emptyNode} caption={def.title} />
       </div>

@@ -158,11 +158,18 @@ const PartyProfileIn = {
   // round 3 (13 Dec): titles, VAT status, Emirates ID or passport, a foreign party's tax number
   title: idText(20), contactTitle: idText(20), vatStatus: z.enum(['', 'registered', 'unregistered', 'designated_zone', 'outside']).optional(),
   idNo: idText(40), foreignTaxNo: idText(40),
+  // BRD v1.3 BR-80 and BR-81: CT registration number (at most 15 characters) and trade licence expiry (blank = none)
+  ctNo: z.string().trim().max(15, 'The CT registration number is at most 15 characters.').optional(),
+  // a record read back and sent again carries null for "no date"; that is the same as blank
+  tradeLicenceExpiry: z.string().trim().refine(v => v === '' || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), 'Enter the trade licence expiry as a date.').nullish().transform(v => v === null ? '' : v),
 }
 const PROFILE_COLS: [keyof typeof PartyProfileIn, string][] = [['partyType', 'party_type'], ['firstName', 'first_name'], ['lastName', 'last_name'], ['legalName', 'legal_name'],
   ['phoneCode', 'phone_code'], ['tin', 'tin'], ['peppolId', 'peppol_id'], ['partyZone', 'party_zone'], ['freeZoneNo', 'free_zone_no'], ['dlnIssuer', 'dln_issuer'], ['dln', 'dln'],
   ['dinIssuer', 'din_issuer'], ['din', 'din'], ['agencyId', 'agency_id'], ['legalAgencyId', 'legal_agency_id'], ['tradeLicenceNo', 'trade_licence_no'], ['agencyName', 'agency_name'],
-  ['title', 'title'], ['contactTitle', 'contact_title'], ['vatStatus', 'vat_status'], ['idNo', 'id_no'], ['foreignTaxNo', 'foreign_tax_no']]
+  ['title', 'title'], ['contactTitle', 'contact_title'], ['vatStatus', 'vat_status'], ['idNo', 'id_no'], ['foreignTaxNo', 'foreign_tax_no'],
+  ['ctNo', 'ct_no'], ['tradeLicenceExpiry', 'trade_licence_expiry']]
+/** A date column takes a blank as "none". */
+const profileSet = (c: string, i: number) => c === 'trade_licence_expiry' ? `${c}=NULLIF($${i},'')::date` : `${c}=$${i}`
 
 const PartyIn = z.object({
   code: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/).optional(),
@@ -278,7 +285,7 @@ function maskBank<T extends Record<string, unknown> | undefined>(p: Principal, r
 async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Record<keyof typeof PartyProfileIn, string>>, kind: 'customer' | 'supplier') {
   const given = PROFILE_COLS.filter(([k]) => b[k] !== undefined)
   if (given.length)
-    await tx.query(`UPDATE party SET ${given.map(([, c], i) => `${c}=$${i + 3}`).join(', ')} WHERE company_id=$1 AND id=$2`, [companyId, id, ...given.map(([k]) => b[k])])
+    await tx.query(`UPDATE party SET ${given.map(([, c], i) => profileSet(c, i + 3)).join(', ')} WHERE company_id=$1 AND id=$2`, [companyId, id, ...given.map(([k]) => b[k])])
   const r = (await tx.query<{ party_type: string; first_name: string; party_zone: string; free_zone_no: string }>(
     'SELECT party_type, first_name, party_zone, free_zone_no FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
   if (!r) return
@@ -333,6 +340,7 @@ const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, addres
   tin, peppol_id AS "peppolId", party_zone AS "partyZone", free_zone_no AS "freeZoneNo", dln_issuer AS "dlnIssuer", dln, din_issuer AS "dinIssuer", din,
   agency_id AS "agencyId", legal_agency_id AS "legalAgencyId", trade_licence_no AS "tradeLicenceNo", agency_name AS "agencyName",
   title, contact_title AS "contactTitle", vat_status AS "vatStatus", id_no AS "idNo", foreign_tax_no AS "foreignTaxNo",
+  ct_no AS "ctNo", to_char(trade_licence_expiry, 'YYYY-MM-DD') AS "tradeLicenceExpiry",
   (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
@@ -595,7 +603,8 @@ export async function masterRoutes(app: FastifyInstance) {
       }
       const it = { ...body, sku: code }
       checkItem(it)
-      // Brand is optional (owner's ask, 14 Dec)
+      // BRD v1.3 BR-84 (reverses the 14 Dec choice): a new stock item needs its brand; a service or non-stock item is exempt
+      if (it.kind === 'stock' && !it.brand?.trim()) throw badRequest('Choose the brand. Every new stock item needs one; a service or non-stock item does not.')
       await itemLists(tx, p.companyId, it)
       await oldCodeFree(tx, p.companyId, it.oldCode)
       await batchRules(tx, p.companyId, it)

@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
 /*
- * Item master (owner's ask, 14 Dec): the description is on the first (Basic) tab, Brand is optional and sits beside
+ * Item master (owner's ask, 14 Dec; Brand rule and order changed by BRD v1.3 BR-84/85, 15 Dec: Brand required on a new
+ * stock item and placed after Barcode, before Category): the description is on the first segment under the name, beside
  * Category, and the description shows wherever an item is previewed or viewed: the hover card and its details panel,
  * the document line tooltip, the item picker popup, the item view and the item profile. As Owner, Sales, Finance,
  * Warehouse and HR, and on a phone. Screenshots go to SHOTS when set.
@@ -24,42 +25,46 @@ async function signIn(page: Page, who: string) {
   const me = await (await page.request.get('/api/auth/me')).json() as { company?: { id: string } }
   if (me.company?.id !== 'marwa') { await page.request.post('/api/auth/switch', { data: { companyId: 'marwa' } }); await page.reload() }
 }
-const labelsOf = async (page: Page) => (await dr(page).locator('[data-tab-pane="basic"] .form-grid').first().locator('.field-label').allInnerTexts()).map(s => s.replace(/\s*\*$/, '').trim())
+const labelsOf = async (page: Page) => (await dr(page).locator('[data-seg="basic"] .form-grid').first().locator('.field-label').allInnerTexts()).map(s => s.replace(/\s*\*$/, '').trim())
 
 test.describe.configure({ mode: 'serial' })
+// BR-84: a new stock item needs a brand; make sure the one these steps pick is on the Brands list (it may be there already)
+test.beforeAll(async ({ playwright }) => {
+  const r = await playwright.request.newContext({ baseURL: 'http://localhost:4100' })
+  await r.post('/api/auth/login', { data: { email: 'layla@marwacoast.example', password: PW } })
+  await r.post('/api/lists/brand', { data: { name: 'E2E Brand' } })
+  await r.dispose()
+})
 test.beforeEach(async ({ page }) => { page.on('pageerror', e => { throw e }) })
 
-test('Owner: new item: Description on the first tab, Brand optional beside Category; saved with no brand', async ({ page }) => {
+test('Owner: new item: Description under the name, Brand (required) before Category; saved with a brand and the description', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const labels = await labelsOf(page)
   const at = (l: string) => labels.findIndex(x => x.startsWith(l))
   expect(at('Description')).toBe(at('Item name') + 1)
-  expect(at('Brand')).toBe(at('Category') + 1)
+  expect(at('Category')).toBe(at('Brand') + 1)
   await expect(dr(page).getByTestId('item-desc')).toBeVisible()
-  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
+  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).toHaveClass(/field-required/)
   await shot(page, 'db-01-owner-new-item-basic-tab')
-  // the More tab keeps the picture, without the description
-  await dr(page).getByTestId('item-form-tab-more').click()
-  await expect(dr(page).getByTestId('item-desc')).toBeHidden()
-  await expect(dr(page).locator('h3', { hasText: 'Picture' })).toBeVisible()
-  await shot(page, 'db-02-owner-more-tab-picture-only')
-  await dr(page).getByTestId('item-form-tab-basic').click()
-  // blank: Brand is not among the required fields named
+  // the picture is in the first segment now (BR-85), after Category
+  expect(at('Picture')).toBe(at('Category') + 1)
+  await shot(page, 'db-02-owner-picture-in-first-segment')
+  // blank: Brand is among the required fields named, Category is not
   await dr(page).getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name, Category.')
-  await expect(toast(page)).not.toContainText('Brand')
+  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name, Brand.')
   await dr(page).getByTestId('item-sku').fill(`DB-${n}`)
-  await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`No brand panel ${n}`)
+  await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Branded panel ${n}`)
   await dr(page).getByTestId('item-desc').fill(DESC)
+  await dr(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await dr(page).getByTestId('item-cat').selectOption({ label: 'Accessories' })
-  await shot(page, 'db-03-owner-filled-no-brand')
+  await shot(page, 'db-03-owner-filled')
   await dr(page).getByTestId('item-save').click()
   await expect(toast(page)).toContainText(`Item DB-${n} created`)
-  await shot(page, 'db-04-owner-saved-no-brand')
+  await shot(page, 'db-04-owner-saved')
   const it = await (await page.request.get(`/api/items/DB-${n}`)).json() as { brand: string; description: string }
-  expect(it.brand).toBe('')
+  expect(it.brand).toBe('E2E Brand')
   expect(it.description).toBe(DESC)
 })
 
@@ -99,18 +104,19 @@ test('Owner: hover card and details panel show the description', async ({ page }
   await shot(page, 'db-09-owner-details-panel-description')
 })
 
-test('Owner: quick item popup from an invoice: Brand beside Category, optional; saved with no brand and put on the line', async ({ page }) => {
+test('Owner: quick item popup from an invoice: Brand (required) before Category; saved and put on the line', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
   await page.getByTestId('line-add-item').selectOption(NEW)
   await expect(dr(page).locator('h2')).toHaveText('New item')
   const labels = await labelsOf(page)
-  expect(labels.findIndex(x => x.startsWith('Brand'))).toBe(labels.findIndex(x => x.startsWith('Category')) + 1)
+  expect(labels.findIndex(x => x.startsWith('Category'))).toBe(labels.findIndex(x => x.startsWith('Brand')) + 1)
   expect(labels.findIndex(x => x.startsWith('Description'))).toBe(labels.findIndex(x => x.startsWith('Item name')) + 1)
-  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
+  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).toHaveClass(/field-required/)
   await dr(page).getByTestId('item-sku').fill(`DQ-${n}`)
-  await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Quick no brand ${n}`)
+  await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Quick item ${n}`)
+  await dr(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await dr(page).getByTestId('item-desc').fill(`Quick item description ${n}`)
   await dr(page).getByTestId('item-cat').selectOption({ label: 'Accessories' })
   await shot(page, 'db-10-owner-quick-popup-from-invoice')
@@ -144,19 +150,20 @@ test('Sales: invoice line tooltip, hover card and item picker show the descripti
   await shot(page, 'db-14-sales-hover-card-description')
 })
 
-test('Warehouse: new item with no brand is saved; the item profile shows the description', async ({ page }) => {
+test('Warehouse: new item with a brand is saved; the item profile shows the description', async ({ page }) => {
   await signIn(page, 'yousuf')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const labels = await labelsOf(page)
-  expect(labels.findIndex(x => x.startsWith('Brand'))).toBe(labels.findIndex(x => x.startsWith('Category')) + 1)
+  expect(labels.findIndex(x => x.startsWith('Category'))).toBe(labels.findIndex(x => x.startsWith('Brand')) + 1)
   await dr(page).getByTestId('item-sku').fill(`DW-${n}`)
-  await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Store no brand ${n}`)
+  await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Store item ${n}`)
+  await dr(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await dr(page).getByTestId('item-desc').fill(`Warehouse description ${n}`)
   await dr(page).getByTestId('item-cat').selectOption({ label: 'Accessories' })
   await dr(page).getByTestId('item-save').click()
   await expect(toast(page)).toContainText(`Item DW-${n} created`)
-  await shot(page, 'db-15-warehouse-saved-no-brand')
+  await shot(page, 'db-15-warehouse-saved')
   await page.keyboard.press('Escape')
   await page.goto('/#/inventory/items')
   await page.locator('main button.link', { hasText: /^LED-12$/ }).first().click()
@@ -184,7 +191,7 @@ test('HR: no item master, as before', async ({ page }) => {
   await shot(page, 'db-19-hr-no-item-master')
 })
 
-test('Phone (390 wide): the first tab with Description, Category and Brand', async ({ page }) => {
+test('Phone (390 wide): the first segment with Description, Brand and Category', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')

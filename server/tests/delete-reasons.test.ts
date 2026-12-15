@@ -38,8 +38,8 @@ test('purchase order: partly received, received and billed say what to do instea
   assert.match(both, /received and billed/); assert.match(both, /debit note/); assert.doesNotMatch(both, /Cancel/)
   for (const [st, made] of [['open', []], ['received', [grn]], ['open', [bill]], ['closed', []], ['closed', [grn]]] as const)
     assert.doesNotMatch(deleteReason('purchase_order', { status: st }, [...made])!, /Cancel/, st)
-  // issued, nothing received: the panel offers Change order, so the note points there
-  assert.match(deleteReason('purchase_order', { status: 'open' })!, /issued to the supplier.*Change order/)
+  // issued, nothing received: the panel offers Edit order (BR-93; Change order before), so the note points there
+  assert.match(deleteReason('purchase_order', { status: 'open' })!, /issued to the supplier.*Edit order/)
 })
 
 // round 2 (11 Dec, item 5): a transfer's note follows what has arrived
