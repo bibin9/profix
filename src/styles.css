@@ -3633,3 +3633,50 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .rv-outlier .link { margin-inline-start: 2px; }
 .low-no-transfer { white-space: nowrap; }
 @media print { .first-hint, .rv-empty-acts, .rv-outlier button { display: none; } }
+
+/* ---------- round 13 (15 Dec): order screens on a phone (iPhone and Android) ---------- */
+/* − and + beside a line's quantity: a phone only, so a salesman needs no keyboard */
+.qty-step { display: none; }
+@media (max-width: 760px) {
+  .line-cards tr { grid-template-columns: minmax(0, 1.55fr) minmax(0, .85fr) minmax(0, 1.25fr); gap: 6px 8px; padding: 10px 10px 8px; }
+  .line-cards td, .line-cards tr td { background: transparent !important; }
+  .line-cards td.lc-item { grid-column: 1 / -1; min-height: 0; padding-inline-end: 40px; }
+  .line-cards td.lc-qty, .line-cards td:has(> .qty-in) { grid-column: 1 / -1; }
+  .line-cards .qty-in { display: flex; width: 100%; align-items: center; gap: 6px; }
+  .line-cards .qty-in input { flex: 1 1 auto; min-width: 0; width: auto; min-height: 44px; text-align: center; font-size: 17px; }
+  .line-cards .qty-in > .uom-sel, .line-cards .qty-in > span.muted { flex: 0 1 auto; max-width: 34%; min-height: 44px; }
+  .line-cards .qty-step { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line-strong); background: var(--card); color: var(--text); padding: 0; }
+  .line-cards .qty-step:disabled { opacity: .4; }
+  .line-cards tr:not(:has(td.lc-disc)) td.lc-amt { grid-column: span 2; }
+  .line-cards td.lc-amt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 4px; min-width: 0; }
+  .line-cards td.lc-amt::before { grid-column: 1 / -1; }
+  .line-cards td.lc-amt > input { min-width: 0; width: 100%; }
+  .line-cards td.lc-amt .ph-wrap { margin-inline-start: 0; }
+  .line-cards td.lc-amt .icon-btn.ph-btn { min-width: 36px; min-height: 44px; padding: 2px; }
+  .line-cards td.lc-disc input, .line-cards td.lc-amt input { min-height: 44px; }
+  .line-cards td.lc-net { text-align: end; font-weight: 700; align-self: end; padding-bottom: 8px; }
+  .line-cards td.lc-net::before { text-align: end; font-weight: 400; }
+  .line-cards td.lc-remove .icon-btn { min-width: 44px; min-height: 44px; }
+  .line-cards td.num, .line-cards td.num::before { text-align: start; }
+  .line-cards td.lc-net, .line-cards td.lc-net::before { text-align: end; }
+  .line-cards td.lc-amt > input.amt, .line-cards td.lc-disc > input.amt { width: 100% !important; max-width: none !important; }
+  .line-cards .qty-in > span.muted { display: inline-flex; align-items: center; }
+  .line-cards .qty-in > .uom-eq { flex-basis: 100%; }
+  .line-cards td.lc-info, .line-cards td.lc-info * { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+  /* Find items first and big; then the barcode box, the item list and Select lines */
+  .lines > .scan-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .lines > .scan-row > * { min-width: 0; width: 100%; }
+  .lines > .scan-row > .ip-open { order: -1; min-height: 48px; justify-content: center; font-size: 16px; font-weight: 600; background: var(--teal); color: var(--on-accent, #fff); border-color: var(--teal); }
+  .lines > .scan-row > .scan input, .lines > .scan-row > .ms-pick select { min-height: 44px; font-size: 16px; }
+  /* where the order stands: one short row, not a tall list */
+  .flow-strip { padding: 8px 10px; }
+  .flow-strip ol { display: flex !important; gap: 4px; }
+  .flow-strip li { flex: 1 1 0; min-width: 0; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; text-align: center; }
+  .flow-strip li .fs-dot { width: 22px; height: 22px; font-size: 11px; }
+  .flow-strip .fs-txt, .flow-strip li .fs-txt { flex-direction: column; align-items: center; gap: 0; min-width: 0; width: 100%; }
+  .flow-strip .fs-txt b { font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
+  .flow-strip li:not(.now) .fs-txt > span.muted { display: none; }
+  .flow-strip .fs-txt > span.muted, .flow-strip .fs-txt > button.link { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Help on a phone: the help button stays beside Back */
+  .mobile-layout .crumbs:has(.page-back) > .crumbs-help { display: inline-flex; margin-inline-start: auto; }
+}
