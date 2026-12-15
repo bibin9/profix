@@ -79,7 +79,10 @@ export const SOURCES: Source[] = [
             FROM purchase_order d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
            WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.supplier_ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'goods-receipts', label: 'Goods receipts', allowed: p => can(p, 'procurement', 'view') || can(p, 'inventory', 'view'),
-    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, 'for ' || o.doc_no, NULLIF(d.delivery_note, '')) AS sub, d.doc_date AS date, d.po_id AS ref
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, 'for ' || COALESCE(
+              -- a receipt of several orders names every one (UAT 15 Dec), the order on the header first
+              (SELECT string_agg(x.doc_no, ', ' ORDER BY x.doc_no IS DISTINCT FROM o.doc_no, x.doc_no) FROM (SELECT DISTINCT po.doc_no FROM goods_receipt_line gl
+                 JOIN purchase_order po ON po.company_id=gl.company_id AND po.id=gl.po_id WHERE gl.company_id=d.company_id AND gl.receipt_id=d.id) x), o.doc_no), NULLIF(d.delivery_note, '')) AS sub, d.doc_date AS date, d.po_id AS ref
             FROM goods_receipt d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id LEFT JOIN purchase_order o ON o.company_id=d.company_id AND o.id=d.po_id
            WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.delivery_note ILIKE $2) AND ${WH_BR('d.wh')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'bills', label: 'Purchase bills', allowed: p => can(p, 'finance', 'view'),

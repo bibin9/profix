@@ -316,17 +316,30 @@ function GoodsReceipts() {
   // "PO-… received" and folds several receipts into one row (UAT check 11 Dec)
   const named = (ls: { sku: string; qty: number }[]) => ls.map(l => ({ sku: l.sku, qty: l.qty, name: idx.items.get(l.sku)?.name ?? '' }))
   const recs = (p: (typeof idx.data.pos)[number]) => server && p.grns ? p.grns.map(g => ({ id: g.id, no: g.no, date: g.date, lines: g.lines })) : p.receipts
-  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap(p => recs(p).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), _lines: named(r.lines),
+  // server (UAT 15 Dec): one row per goods receipt, read from the receipts themselves. A receipt that took several orders
+  // showed once per order, with only that order's lines and value, and a click opened the order instead of the receipt.
+  // Receipts of an order that are not among those loaded (older than the 500 latest) still show from their order.
+  const docs = server ? idx.data.grns ?? [] : []
+  const loaded = new Set(docs.map(g => g.id))
+  const orderNos = (g: (typeof docs)[number]) => {
+    const ids = [...new Set([g.poId, ...(g.orders ?? []).map(o => o.id), ...g.lines.map(l => l.poId)].filter((x): x is string => !!x))]
+    return ids.length ? ids.map(id => g.orders?.find(o => o.id === id)?.docNo ?? idx.data.pos.find(p => p.id === id)?.no ?? g.lines.find(l => l.poId === id)?.poNo ?? '').filter(Boolean).join(', ') : '—'
+  }
+  const seen = new Set<string>()
+  const own: Row[] = docs.filter(g => scope.has(g.wh)).map(g => ({ _id: g.id, _po: '', _grn: true, no: g.no, date: g.date, po: orderNos(g), supplier: idx.suppliers.get(g.supplierId)?.name, wh: idx.whs.get(g.wh)?.name,
+    lines: g.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), value: g.lines.reduce((s, l) => s + l.value, 0) }))
+  const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap<Row>(p => recs(p).filter(r => !loaded.has(r.id)).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), _lines: named(r.lines),
     value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })))
     // server: receipts without an order too (start at any stage, 9 Dec); they open on their own
-    .concat((idx.data.grns ?? []).filter(g => !g.poId && scope.has(g.wh)).map(g => ({ _id: g.id, _po: '', no: g.no, date: g.date, po: '—', supplier: idx.suppliers.get(g.supplierId)?.name, wh: idx.whs.get(g.wh)?.name,
-      lines: g.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), _lines: named(g.lines), value: g.lines.reduce((s, l) => s + l.value, 0) })))
+    .concat(own)
+    // an older receipt of several orders, shown from its orders: once
+    .filter(r => !seen.has(r._id) && !!seen.add(r._id))
     .sort((a, b) => b.date.localeCompare(a.date))
-  return <ListPage title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._po ? { kind: 'po', id: r._po } : { kind: 'grn', id: r._id })}
+  return <ListPage title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._grn || !r._po ? { kind: 'grn', id: r._id } : { kind: 'po', id: r._po })}
     bulk={{ noun: ['goods receipt', 'goods receipts'], all: new Set(rows.map(x => x._id)) }}
     // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
-    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'lines', label: 'Lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
+    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
 }
 
 function HrEmployees() { const { server } = useApp(); return server ? <ServerEmployeesPage /> : <Employees /> }
