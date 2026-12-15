@@ -639,7 +639,7 @@ addClick('procure-to-pay', 'Pay the supplier', { do: 'One payment settles severa
 /* 15 Dec: the end-to-end workflows mention what changed today: To deliver, margin and the stock flag on the sales order,
    the goods receipts list (one row per receipt, opens the receipt), billing a receipt of several orders in one step, the
    Billed column on the purchase order, and mixed units on both sides. Added only. */
-addClick('quote-to-cash', 'Customer accepts: create the sales order', { do: 'Before you save the order, point at the stock flag under each line.', see: 'Available, what other open orders already hold, and what is coming in on purchase orders with the first expected date.' })
+addClick('quote-to-cash', 'Customer accepts: create the sales order', { do: 'Before you save the order, point at the stock flag under each line.', see: 'Available, what other open orders already hold, and what is coming in on purchase orders (with the expected date when the order has one).' })
 addClick('quote-to-cash', 'Customer accepts: create the sales order', { do: 'Owner, Finance and Branch Manager: check the margin flag on each line and the order margin under the total. No cost means the item has no cost yet, not a 100% margin.' })
 addClick('quote-to-cash', 'Customer accepts: create the sales order', { do: 'Customer orders in cartons and packets? Pick the pack in the unit box, or Mixed units… and type for example 2 CTN 10 PKT.', see: 'The unit carries from the enquiry and quotation to the order, the delivery and the invoice.' })
 addClick('quote-to-cash', 'Deliver the goods', { do: 'Open the order to see To deliver on each line: what is still to send after earlier deliveries.' })

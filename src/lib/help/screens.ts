@@ -1486,7 +1486,8 @@ const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
     ] },
     { title: 'Check stock and margin while you type a new order', clicks: [
       { do: 'Click New sales order, choose the customer and the warehouse, then add the items.', see: 'Each line has one row of small flags under it.' },
-      { do: 'Point at (or tap) the stock flag, for example 120 available.', see: 'Available in this warehouse, then Held for open sales orders (what other confirmed orders already hold) and Coming in on purchase orders, with the first expected date.' },
+      { do: 'Point at (or tap) the stock flag, for example 120 available.', see: 'Available in this warehouse, then Held for open sales orders (what other confirmed orders already hold) and Coming in on purchase orders, with the expected date when the order has one.' },
+      { do: 'When the flags do not fit on the row, a small +1 (or +2) button shows. Click it to see the rest, such as the Margin flag.' },
       { do: 'The Owner, Finance and buyers also see the purchase order numbers in brackets. Sales sees only the quantity and the date.' },
       { do: 'When a line is short, the red message says so and adds how much is held and how much is coming, so you can give the customer a date.' },
       { do: 'Owner, Finance and Branch Manager also see a Margin flag on each line (cost, sells for, margin) and the order margin under the total.', see: 'Change a price or a discount and the margin changes at once, before you save.' },
