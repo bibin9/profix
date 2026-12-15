@@ -1,11 +1,12 @@
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { DeleteRecord } from './DeleteRecord'
 import { pageIcon } from './PageIcon'
-import { BarChart3, X, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
+import { BarChart3, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
 import { getLang, t, tStatus } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
+import { DrawerSpecOf } from './drawerSpec'
 import { FieldHelp } from './FieldHelp'
 import { fieldHelp, helpKey } from '../lib/help/fields'
 import { footFold, footKeep } from '../lib/footFold'
@@ -17,6 +18,8 @@ import { LIST_SOURCE, openListAsReport } from '../reports/builder'
 import { useFinancialStatements } from './statementTabs'
 import { busyLabel, clearPressed, isPressed, markPressed } from '../lib/busy'
 import { FootSaving } from './footSaving'
+import { isFromLink, isMissingTitle, newWindowFeatures, NOT_AVAILABLE, NOT_ON_SERVER, panelHref } from '../lib/panelLink'
+import { SERVER } from '../lib/server'
 
 export function Btn({ variant = 'default', size, icon, children, className, perm, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'link'; size?: 'sm'; icon?: ReactNode; perm?: [ModuleId, PermAction] }) {
   const { can, role, server, busy } = useApp()
@@ -124,6 +127,21 @@ export interface DocNav { pos: number; total: number; label: string; prev?: () =
 export const DrawerTop = createContext(true)
 /** Entry screens with lines (vouchers) open full screen, as in Tally; views and small forms stay side panels. */
 export const DrawerFull = createContext(false)
+
+/** Open in new window, in a record panel's header: a plain click opens a new window the size of this one; Ctrl, Cmd,
+ *  Shift or a middle click opens a new tab, as any link does. Shown only for a saved record, never on a form. */
+function NewWindowLink() {
+  const spec = useContext(DrawerSpecOf)
+  return spec ? <OpenInNewWindow spec={spec} /> : null
+}
+/** The Open in new window link for one record panel: an icon in a panel header, or a button with words (text) in a footer. */
+export function OpenInNewWindow({ spec, text }: { spec: { kind: string } & Record<string, unknown>; text?: boolean }) {
+  const href = typeof location !== 'undefined' && !(SERVER && NOT_ON_SERVER.includes(spec.kind)) ? panelHref(spec, { href: location.href, hash: location.hash }) : null
+  if (!href) return null
+  const label = t('Open in new window')
+  return <a className={text ? 'btn rp-new-window' : 'icon-btn drawer-new-window'} href={href} target="_blank" rel="noopener" aria-label={label} title={t('Open this record in a new window. Ctrl+click opens a new tab.')} data-testid={text ? 'open-new-window' : 'drawer-new-window'}
+    onClick={e => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); window.open(href, '_blank', newWindowFeatures(window)) }}><ExternalLink size={text ? 15 : 18} aria-hidden />{text && <> {t('New window')}</>}</a>
+}
 /** Round 6: the height of the top full-screen form's footer, as --drawer-foot-h, so messages (toasts) sit just above it. */
 function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
   useLayoutEffect(() => {
@@ -152,6 +170,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   /** instead: shown in place of Delete when the record can't be deleted (UX review 11 Dec, problem 6) */
   del?: { type: string; id: string; instead?: ReactNode } }) {
   const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll, toasts } = useApp()
+  // a record that is not there: no Open in new window; opened from an address, it says the record is not available to them
+  const specOf = useContext(DrawerSpecOf)
+  const missing = isMissingTitle(title)
+  if (missing && isFromLink(specOf)) { title = NOT_AVAILABLE.title; children = <p data-testid="panel-not-available">{t(NOT_AVAILABLE.text)}</p> }
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
   const reset = useContext(DrawerReset)
   // any form: once something is typed or picked in it and not yet saved, closing asks first (usability audit UX-003).
@@ -258,6 +280,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
             <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
+          {top && !quick && !missing && <NewWindowLink />}
           <button className="icon-btn" onClick={closeAllDrawers} aria-label={t('Close')}><X size={20} /></button>
         </header>
         {head && <div className="drawer-strip">{head}</div>}
