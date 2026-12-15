@@ -88,9 +88,9 @@ export function ServerMaterialRequestsPage() {
         </div>
       </Section>}
       <div className="toolbar slim"><div className="seg" role="tablist">{MR_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
-      <div className="card table-card" data-testid="mr-list"><DataTable tools rows={shown.map(m => ({ _id: m.id, no: m.docNo, date: m.date, needed: m.neededBy, wh: m.whName, purpose: m.purpose, lines: m.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', '), by: m.requestedByName ?? '', status: m.status }))}
+      <div className="card table-card" data-testid="mr-list"><DataTable tools rows={shown.map(m => ({ _id: m.id, no: m.docNo, date: m.date, needed: m.neededBy, wh: m.whName, purpose: m.purpose, lines: m.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', '), lineCount: m.lines.length, by: m.requestedByName ?? '', status: m.status }))}
         onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No material requests here."
-        cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lines', label: 'Items' }, { key: 'by', label: 'Requested by' },
+        cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lineCount', label: 'Lines', type: 'num' }, { key: 'by', label: 'Requested by' },
           { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
     </div>
   )

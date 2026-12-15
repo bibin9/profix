@@ -56,8 +56,8 @@ function DemoPickLists() {
         <div data-testid="pick-ready-list"><DataTable compact cols={[
           { key: 'tick', label: '', noSort: true, noCsv: true, render: r => <input type="checkbox" aria-label={`Pick ${r.no}`} checked={ticked.includes(String(r._id))} onChange={e => setTicked(e.target.checked ? [...ticked, String(r._id)] : ticked.filter(x => x !== r._id))} data-testid={`pick-tick-${r.no}`} /> },
           { key: 'no', label: 'Sales order' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'cust', label: 'Customer' },
-          { key: 'items', label: 'To deliver' }, { key: 'value', label: 'Value', type: 'aed' },
-        ]} rows={ready.map(s => ({ _id: s.id, no: s.no, date: s.date, cust: d.customers.find(c => c.id === s.customerId)?.name ?? '', items: soOutstanding(s).map(l => `${l.sku} × ${l.qty}`).join(', '), value: soOutstanding(s).reduce((t, l) => t + l.qty * l.price, 0) }))}
+          { key: 'lineCount', label: 'Lines', type: 'num' }, { key: 'value', label: 'Value', type: 'aed' },
+        ]} rows={ready.map(s => ({ _id: s.id, no: s.no, date: s.date, cust: d.customers.find(c => c.id === s.customerId)?.name ?? '', items: soOutstanding(s).map(l => `${l.sku} × ${l.qty}`).join(', '), lineCount: soOutstanding(s).length, value: soOutstanding(s).reduce((t, l) => t + l.qty * l.price, 0) }))}
           onRowClick={r => openDrawer({ kind: 'so', id: String(r._id) })} empty="No orders waiting to be picked in this warehouse." /></div>
         {awaitingApproval(d, wh).length > 0 && <p className="small muted">{awaitingApproval(d, wh).map(s => s.no).join(', ')} {awaitingApproval(d, wh).length === 1 ? 'is' : 'are'} waiting for approval and can be picked once approved.</p>}
         {ready.length > 1 && canPost && <button className="link small" onClick={() => setTicked(ready.map(s => s.id))} data-testid="pick-all">Tick all {ready.length}</button>}
@@ -144,8 +144,8 @@ function ServerPickLists() {
         <div data-testid="pick-ready-list"><DataTable compact cols={([
           { key: 'tick', label: '', noSort: true, noCsv: true, render: r => <input type="checkbox" aria-label={`Pick ${r.no}`} onClick={e => e.stopPropagation()} checked={ticked.includes(String(r._id))} onChange={e => setTicked(e.target.checked ? [...ticked, String(r._id)] : ticked.filter(x => x !== r._id))} data-testid={`pick-tick-${r.no}`} /> },
           { key: 'no', label: 'Sales order' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'cust', label: 'Customer' },
-          { key: 'items', label: 'To deliver' }, { key: 'value', label: 'Value', type: 'aed' },
-        ] as Col[]).filter(c => c.key !== 'tick' || can('inventory', 'post'))} rows={ready.map(s => ({ _id: s.id, no: s.docNo, date: s.date, cust: s.customer, items: s.lines.map(l => `${l.sku} × ${n(l.qty)}`).join(', '), value: s.lines.reduce((t, l) => t + n(l.value), 0) }))}
+          { key: 'lineCount', label: 'Lines', type: 'num' }, { key: 'value', label: 'Value', type: 'aed' },
+        ] as Col[]).filter(c => c.key !== 'tick' || can('inventory', 'post'))} rows={ready.map(s => ({ _id: s.id, no: s.docNo, date: s.date, cust: s.customer, items: s.lines.map(l => `${l.sku} × ${n(l.qty)}`).join(', '), lineCount: s.lines.length, value: s.lines.reduce((t, l) => t + n(l.value), 0) }))}
           onRowClick={r => openDrawer({ kind: 'so', id: String(r._id) })} empty="No orders waiting to be picked in this warehouse." /></div>
         {ready.length > 1 && can('inventory', 'post') && <button className="link small" onClick={() => setTicked(ready.map(s => s.id))} data-testid="pick-all">Tick all {ready.length}</button>}
       </Section>

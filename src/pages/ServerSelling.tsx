@@ -259,10 +259,10 @@ export function ServerPackagesPage() {
       </div>
       {tab === 'queue' ? <Section title="Deliveries waiting to be packed">
         <div data-testid="pkg-queue"><DataTable tools cols={[
-          { key: 'del', label: 'Delivery' }, { key: 'date', label: 'Delivered on', type: 'date' }, { key: 'inv', label: 'Invoice' }, { key: 'customer', label: 'Customer' }, { key: 'wh', label: 'From' },
-          { key: 'items', label: 'Items' },
+          { key: 'del', label: 'Delivery' }, { key: 'date', label: 'Delivered on', type: 'date' }, { key: 'inv', label: 'Invoice' }, { key: 'orders', label: 'Orders' }, { key: 'customer', label: 'Customer' }, { key: 'wh', label: 'From' },
+          { key: 'lineCount', label: 'Lines', type: 'num' },
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => data?.canPack ? <Btn size="sm" variant="primary" icon={<Box size={14} />} onClick={e => { e.stopPropagation(); setPackFor(queue.find(x => x.deliveryId === r._id) ?? null); setPf({ boxes: '1', weightKg: '', dims: '', notes: '' }); setSel(null) }} data-testid={`pkg-pack-${r.del}`}>Pack</Btn> : null },
-        ]} rows={queue.map(x => ({ _id: x.deliveryId, del: x.deliveryNo, date: x.date, inv: x.invoiceNo ?? (x.soNo ? `${x.soNo.includes(',') ? 'Orders' : 'Order'} ${x.soNo}` : ''), customer: x.customerName, wh: x.whName, items: x.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', ') }))}
+        ]} rows={queue.map(x => ({ _id: x.deliveryId, del: x.deliveryNo, date: x.date, inv: x.invoiceNo ?? '', orders: x.soNo ?? '', customer: x.customerName, wh: x.whName, items: x.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', '), lineCount: x.lines.length }))}
           empty="Nothing to pack. Every posted delivery has a package." /></div>
       </Section>
         : <Section title={tab === 'all' ? 'All packages' : `${tab} packages`}>
