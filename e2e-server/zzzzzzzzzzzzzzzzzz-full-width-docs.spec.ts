@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* BR-90 and BR-93 (client list, 15 Dec): every sales, purchase, stock and finance document opens at the full window width,
    when it is made and when it is opened saved, and its line table takes the extra width; "+ New" popups stay popups.
@@ -16,6 +17,16 @@ const signIn = async (page: Page, who: string) => {
   await expect(page.getByTestId('user-menu')).toBeVisible()
 }
 const top = (page: Page) => page.locator('.drawer').last()
+/* Since 14 Dec each user's last branch is kept with their account. Sales (Dubai and Abu Dhabi) starts in Abu Dhabi when
+   nothing is kept, so the Dubai orders below are opened after Sales was last in Dubai, whatever ran before this file. */
+const lastIn = async (page: Page, who: string, branch: string) => {
+  await page.context().clearCookies()
+  const r = await page.request.post('/api/auth/login', { data: { email: `${who}@marwacoast.example`, password: PW } })
+  expect(r.ok(), await r.text()).toBeTruthy()
+  const b = await page.request.put('/api/auth/branch', { data: { branch } })
+  expect(b.ok(), await b.text()).toBeTruthy()
+}
+test.afterAll(() => forgetBranches())
 const api = async <T,>(page: Page, path: string, data?: unknown) => {
   const r = await page.request.post(`/api${path}`, { data: data ?? {} })
   expect(r.ok(), `POST ${path}: ${await r.text()}`).toBeTruthy()
@@ -135,6 +146,7 @@ test('BR-93: saved sales order shows Edit and Print side by side at the top; Edi
   const so = await api<{ id: string; docNo: string }>(page, '/sales-orders', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 2, unitPrice: '38' }] })
   await api(page, `/sales-orders/${so.id}/confirm`)
   for (const who of ['layla', 'aisha']) {
+    if (who === 'aisha') await lastIn(page, 'aisha', 'BR-DXB')
     await signIn(page, who)
     await page.goto('/#/sales/orders')
     await page.getByRole('cell', { name: so.docNo, exact: true }).click()
@@ -176,6 +188,10 @@ test('BR-93 uniformity: purchase order, invoice, quotation and enquiry print fro
   await signIn(page, 'layla')
   const po = await api<{ id: string; docNo: string }>(page, '/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', date: today(), lines: [{ sku: 'CBL-25', qty: '4', unitPrice: '20' }] })
   await api(page, `/purchase-orders/${po.id}/confirm`)
+  // one of each, so the lists below have a row even on a new database
+  await api(page, '/sales-invoices', { customerId: 'c2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '38' }], deliver: true })
+  await api(page, '/quotations', { customerId: 'c2', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }] })
+  await api(page, '/enquiries', { customerId: 'c2', subject: 'Full-width check', wh: 'WH-DXB-MAIN' })
   await page.goto('/#/procurement/orders')
   await page.getByRole('cell', { name: po.docNo, exact: true }).click()
   const head = top(page).locator('.drawer-head')
@@ -210,6 +226,7 @@ test('BR-93 uniformity: purchase order, invoice, quotation and enquiry print fro
 
 test('BR-90 and BR-93 on a phone: the order fills the screen, Edit and Print sit on their own row, nothing scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  await lastIn(page, 'aisha', 'BR-DXB')
   await signIn(page, 'aisha')
   const so = await api<{ id: string; docNo: string }>(page, '/sales-orders', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '38' }] })
   await api(page, `/sales-orders/${so.id}/confirm`)
