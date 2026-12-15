@@ -166,6 +166,8 @@ export interface PurchaseOrder {
   receipts: PostingEvent[]; note: string; approvalId?: string; createdBy?: string
   /** Server mode: the order was cancelled. Nothing more is coming on it, so it is never counted as on order. */
   cancelled?: true
+  /** Server mode: closed before everything came in ("stop waiting for the rest"); it can no longer be changed (BR-98). */
+  closedShort?: true
   /** Server mode: each goods receipt as posted (number, date, store, quantities), for display. receipts stays the billing view. */
   grns?: (PostingEvent & { deliveryNote?: string })[]
   /** Ordered in a foreign currency: currency and the AED rate agreed on the order (costs stay in AED). Its bills carry it. */

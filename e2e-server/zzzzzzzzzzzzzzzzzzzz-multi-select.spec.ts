@@ -227,7 +227,7 @@ test('goods receipt (warehouse, Sharjah): the header box ticks every order that 
   await page.getByTestId('pick-multi-btn').click()
   await page.getByTestId('grn-multi-supplier').selectOption({ label: 'Northgate Switchgear Trading LLC' })
   await expect(page.getByTestId(`grn-multi-po-${gA.docNo}`)).toBeVisible()
-  await expect(page.getByTestId(`grn-multi-status-${gA.docNo}`)).toHaveText('Open')
+  await expect(page.getByTestId(`grn-multi-status-${gA.docNo}`)).toHaveText('Pending receipt')
   await page.getByTestId('grn-multi-pick-all').check()
   await expect(page.getByTestId(`grn-multi-pick-${gA.docNo}`)).toBeChecked()
   await expect(page.getByTestId(`grn-multi-pick-${gB.docNo}`)).toBeChecked()

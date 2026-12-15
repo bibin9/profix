@@ -13,6 +13,7 @@ import type { Col, Row } from '../components/DataTable'
 import { addDays, daysBetween, fmtAED, fmtQty, round2 } from '../lib/util'
 import { backOrderedByLocation } from '../lib/backorders'
 import { profitLines, type ProfitLine } from './mis/profit'
+import { poStatusOf } from '../lib/docFacts'
 
 export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
@@ -259,7 +260,7 @@ const procurement: ReportDef = {
         const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
         const outstanding = l.qty - l.received
         const overdue = outstanding > 0 && po.expected < f.to ? daysBetween(po.expected, f.to) : 0
-        rows.push({ _id: po.id + l.sku, _uom: it!.uom, _po: po.id, po: po.no, date: po.date, expected: po.expected, supplier: idx.suppliers.get(po.supplierId)?.name, warehouse: idx.whs.get(po.wh)!.name, status: overdue ? 'Overdue' : po.status,
+        rows.push({ _id: po.id + l.sku, _uom: it!.uom, _po: po.id, po: po.no, date: po.date, expected: po.expected, supplier: idx.suppliers.get(po.supplierId)?.name, warehouse: idx.whs.get(po.wh)!.name, status: overdue ? 'Overdue' : poStatusOf(idx.data, po),
           sku: l.sku, name: it!.name, ordered: l.qty, received: l.received, outstanding, cost: l.cost, value: round2(l.qty * l.cost), outValue: round2(outstanding * l.cost), overdue })
       }
     }

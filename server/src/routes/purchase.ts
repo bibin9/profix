@@ -226,9 +226,14 @@ const POIn = z.object({
   fx: FxIn,
 })
 
-/** Write an order's lines. `rate` (MC-03): the prices and discounts given are in the order's foreign currency; the order
- *  is calculated in it and each line converted to the base currency at the rate. Returns the own-currency total then. */
-async function writePOLines(tx: Tx, p: Principal, id: string, b: z.infer<typeof POIn>, vatTreatment: string, rate?: Decimal): Promise<Decimal | null> {
+/** An order line as it is stored: what writePOLines inserts, and what a change after receipt (BR-98) compares and updates. */
+interface POLineRow { sku: string; description: string; qty: Decimal; unitPrice: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal
+  discountPct: Decimal | null; lineDiscount: Decimal; docDiscount: Decimal; uom: string | null; uomFactor: Decimal; mix: boolean }
+/** The cost one stock unit comes in at, as the net_unit column works it out (migration 082). */
+const netUnitOf = (r: Pick<POLineRow, 'qty' | 'unitPrice' | 'net' | 'lineDiscount' | 'docDiscount'>) => r.lineDiscount.plus(r.docDiscount).isZero() ? r.unitPrice : r.net.div(r.qty).toDecimalPlaces(4)
+
+/** An order's lines worked out (units, tax, discounts, base-currency amounts) without writing anything, with the order's totals. */
+async function preparePOLines(tx: Tx, p: Principal, b: z.infer<typeof POIn>, vatTreatment: string, rate?: Decimal) {
   const prepared = []
   const seen = new Set<string>()
   for (const l of b.lines) {
@@ -245,9 +250,9 @@ async function writePOLines(tx: Tx, p: Principal, id: string, b: z.infer<typeof 
   // D9: line discount first, then the order discount spread by the net of each line; VAT on what is left
   const docDiscount = b.docDiscount ?? D(0)
   const calc = calcPurchase(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })), docDiscount, rate && b.fx ? await currencyDecimals(tx, p.companyId, b.fx.currency) : 2)
-  let n = 0
   let payableVat = D(0), fxPayable = D(0), baseNet = D(0)
   const cv = (x: Decimal) => rate ? r2(x.mul(rate)) : x
+  const rows: POLineRow[] = []
   for (const [i, l] of prepared.entries()) {
     const c0 = calc.lines[i]!
     if (c0.taxable.isNeg()) throw badRequest(`${l.sku}: the discounts are more than the line amount.`)
@@ -255,17 +260,31 @@ async function writePOLines(tx: Tx, p: Principal, id: string, b: z.infer<typeof 
     const c = { taxable: cv(c0.taxable), vat: cv(c0.vat), lineDiscount: cv(c0.lineDiscount), docDiscountShare: cv(c0.docDiscountShare) }
     if (rate) l.unitPrice = r4(l.unitPrice.mul(rate))
     baseNet = baseNet.plus(c.taxable)
-    await tx.query(
-      `INSERT INTO purchase_order_line (company_id, po_id, line_no, sku, description, qty, unit_price, tax_code, vat_rate, net, vat, discount_pct, line_discount, doc_discount, uom, uom_factor, uom_mix)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-      [p.companyId, id, ++n, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, l.tax.rate.toFixed(5), c.taxable.toFixed(2), c.vat.toFixed(2),
-        l.discountPct && l.discountPct.gt(0) ? l.discountPct.toFixed(4) : null, c.lineDiscount.toFixed(2), c.docDiscountShare.toFixed(2), l.unit.uom, l.unit.factor.toFixed(6), !!l.mix])
+    rows.push({ sku: l.sku, description: l.description, qty: D(l.qty.toFixed(4)), unitPrice: D(l.unitPrice.toFixed(4)), taxCode: l.tax.code, vatRate: D(l.tax.rate.toFixed(5)), net: D(c.taxable.toFixed(2)), vat: D(c.vat.toFixed(2)),
+      discountPct: l.discountPct && l.discountPct.gt(0) ? D(l.discountPct.toFixed(4)) : null, lineDiscount: D(c.lineDiscount.toFixed(2)), docDiscount: D(c.docDiscountShare.toFixed(2)), uom: l.unit.uom, uomFactor: D(l.unit.factor.toFixed(6)), mix: !!l.mix })
     if (l.tax.kind !== 'reverse') payableVat = payableVat.plus(c.vat)
   }
   // Reverse-charge VAT is accounted for by us, not paid to the supplier, so it is not in the order total.
+  return { rows, subtotal: baseNet, vat: payableVat, total: baseNet.plus(payableVat), docDiscount: cv(docDiscount), fxTotal: rate ? calc.taxable.plus(fxPayable) : null }
+}
+
+async function insertPOLine(tx: Tx, companyId: string, id: string, lineNo: number, l: POLineRow) {
+  await tx.query(
+    `INSERT INTO purchase_order_line (company_id, po_id, line_no, sku, description, qty, unit_price, tax_code, vat_rate, net, vat, discount_pct, line_discount, doc_discount, uom, uom_factor, uom_mix)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+    [companyId, id, lineNo, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.taxCode, l.vatRate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2),
+      l.discountPct ? l.discountPct.toFixed(4) : null, l.lineDiscount.toFixed(2), l.docDiscount.toFixed(2), l.uom, l.uomFactor.toFixed(6), l.mix])
+}
+
+/** Write an order's lines. `rate` (MC-03): the prices and discounts given are in the order's foreign currency; the order
+ *  is calculated in it and each line converted to the base currency at the rate. Returns the own-currency total then. */
+async function writePOLines(tx: Tx, p: Principal, id: string, b: z.infer<typeof POIn>, vatTreatment: string, rate?: Decimal): Promise<Decimal | null> {
+  const x = await preparePOLines(tx, p, b, vatTreatment, rate)
+  let n = 0
+  for (const l of x.rows) await insertPOLine(tx, p.companyId, id, ++n, l)
   await tx.query('UPDATE purchase_order SET subtotal=$3, vat=$4, total=$5, doc_discount=$6 WHERE company_id=$1 AND id=$2',
-    [p.companyId, id, baseNet.toFixed(2), payableVat.toFixed(2), baseNet.plus(payableVat).toFixed(2), cv(docDiscount).toFixed(2)])
-  return rate ? calc.taxable.plus(fxPayable) : null
+    [p.companyId, id, x.subtotal.toFixed(2), x.vat.toFixed(2), x.total.toFixed(2), x.docDiscount.toFixed(2)])
+  return x.fxTotal
 }
 
 interface ChargeIn { supplierId: string; supplierInvoiceNo: string; chargeType: string; description: string; amount: Decimal; taxCode?: string; dueDate?: string }
@@ -384,6 +403,74 @@ export async function openPOLines(tx: Tx, companyId: string, sku: string, wh?: s
       WHERE o.company_id=$1 AND l.sku=$2 AND o.status IN ('draft','open','partly_received') AND ($3::text IS NULL OR o.wh=$3)
       GROUP BY o.company_id, o.id, s.name, w.name, b.name, u.name HAVING sum(greatest(l.qty - l.received_qty, 0)) > 0
       ORDER BY o.doc_date, o.doc_no`, [companyId, sku, wh ?? null])).rows
+}
+
+/**
+ * BRD v1.3, BR-98: change a purchase order after goods have come in on it. The order is changed in place, never sent back to
+ * draft, and every line keeps its number (goods receipts, bills, returns and landed costs point to it):
+ *  - lines can be added, and dates, the supplier's reference and notes changed;
+ *  - a line with nothing received can change in quantity, price, discount, unit and tax code;
+ *  - a line with goods received can only have its quantity raised or lowered, never below what was received: the goods came
+ *    in at its cost (stock and goods received not invoiced were posted at it, and the bill clears them at it), so its price,
+ *    discounts, unit and tax code stay. A different price from the supplier goes on the supplier's bill, as today;
+ *  - a line already on a supplier bill does not change at all;
+ *  - no line is removed (the database refuses it once the order is issued), and the supplier, warehouse and currency stay.
+ * The status follows: something still to come in makes it partly received, otherwise received. Logged as a change.
+ */
+async function amendReceived(tx: Tx, p: Principal, before: PODoc, b: z.infer<typeof POIn> & { version: number }, ip?: string) {
+  if (b.supplierId !== before.supplierId) throw badRequest('Goods have been received on this order, so its supplier cannot change.')
+  if (b.wh !== before.wh) throw badRequest('Goods have been received on this order, so the warehouse they go to cannot change.')
+  const base = await baseCurrency(tx, p.companyId)
+  const curNow = b.fx && b.fx.currency !== base ? b.fx.currency : null
+  if (curNow !== (before.currency && before.currency !== base ? before.currency : null)) throw badRequest('Goods have been received on this order, so its currency cannot change.')
+  const given = new Map(b.lines.map(l => [l.sku, l]))
+  const missing = before.lines.filter(l => !given.has(l.sku))
+  if (missing.length) throw badRequest(`${missing.map(l => l.sku).join(', ')} cannot be removed: goods have been received on this order, so its lines stay. Lower a quantity instead, never below what was received.`)
+  // the order keeps the exchange rate it was issued and received at: the received goods were valued at it
+  const fx = b.fx && curNow && before.fxRate ? { ...b.fx, rate: D(before.fxRate) } : b.fx
+  // the lines it had, in their order (each keeps its own description when none is given), then the new ones: so each line keeps its number
+  const ordered = { ...b, fx, lines: [...before.lines.map(l => { const g = given.get(l.sku)!; return { ...g, description: g.description || l.description } }), ...b.lines.filter(l => !before.lines.some(x => x.sku === l.sku))] }
+  const s = await supplier(tx, p.companyId, b.supplierId)
+  const fxc = await fxCols(tx, p.companyId, fx)
+  const x = await preparePOLines(tx, p, ordered, s.vat_treatment, pricingRate(fx, fxc))
+  const changed: string[] = []
+  for (const [i, was] of before.lines.entries()) {
+    const now = x.rows[i]!
+    const same = { qty: D(was.qty).eq(now.qty), price: D(was.unitPrice).eq(now.unitPrice) && D(was.lineDiscount).eq(now.lineDiscount) && D(was.docDiscount).eq(now.docDiscount) && D(was.discountPct ?? 0).eq(now.discountPct ?? 0),
+      tax: was.taxCode === now.taxCode, unit: (was.uom ?? null) === (now.uom ?? null) && D(was.uomFactor).eq(now.uomFactor) && !!was.uomMix === now.mix, net: D(was.net).eq(now.net) && D(was.vat).eq(now.vat) }
+    const all = same.qty && same.price && same.tax && same.unit && same.net && was.description === now.description
+    if (!all) changed.push(was.sku)
+    if (D(was.billed).gt(0) && !all) throw badRequest(`${was.sku} is already on a supplier bill, so it cannot change.${!same.net && same.qty && same.price ? ' The order discount is spread over every line: leave it as it is.' : ''}`)
+    if (D(was.received).gt(0)) {
+      if (now.qty.lt(D(was.received))) throw badRequest(`${was.sku}: ${D(was.received).toFixed()} already received, so the quantity cannot go below that.`)
+      if (!same.unit) throw badRequest(`${was.sku}: goods have been received on this line, so its unit cannot change.`)
+      if (!same.tax) throw badRequest(`${was.sku}: goods have been received on this line, so its tax code cannot change. Choose the tax code on the supplier's bill.`)
+      if (!D(was.unitPrice).eq(now.unitPrice) || !D(was.discountPct ?? 0).eq(now.discountPct ?? 0)) throw badRequest(`${was.sku}: goods came in at this line's cost, so its price and discount cannot change. Put the supplier's price on their bill instead.`)
+      if (!D(was.netUnit).eq(netUnitOf(now))) throw badRequest(`${was.sku}: this change would alter the cost the received goods came in at (the order discount is spread over every line). Leave the order discount and this line's quantity as they are.`)
+    }
+  }
+  const added = x.rows.slice(before.lines.length)
+  if (!changed.length && !added.length && String(before.expectedDate ?? '').slice(0, 10) === String(b.expectedDate ?? '').slice(0, 10) && before.supplierRef === b.supplierRef && before.notes === b.notes && D(before.docDiscount ?? 0).eq(x.docDiscount)) throw badRequest('Nothing was changed on the order.')
+  const left = x.rows.some((r, i) => r.qty.gt(D(before.lines[i]?.received ?? 0)))
+  const status = left ? 'partly_received' : 'received'
+  const r = await tx.query(`UPDATE purchase_order SET expected_date=$3, supplier_ref=$4, notes=$5, status=$6, subtotal=$7, vat=$8, total=$9, doc_discount=$10, fx_total=$11, version=version+1
+                             WHERE company_id=$1 AND id=$2 AND status IN ('partly_received','received') AND version=$12`,
+    [p.companyId, before.id, b.expectedDate ?? null, b.supplierRef, b.notes, status, x.subtotal.toFixed(2), x.vat.toFixed(2), x.total.toFixed(2), x.docDiscount.toFixed(2), fxc[0] && x.fxTotal ? x.fxTotal.toFixed(4) : null, b.version])
+  if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
+  for (const [i, was] of before.lines.entries()) {
+    if (!changed.includes(was.sku)) continue
+    const l = x.rows[i]!
+    await tx.query(`UPDATE purchase_order_line SET description=$4, qty=$5, unit_price=$6, tax_code=$7, vat_rate=$8, net=$9, vat=$10, discount_pct=$11, line_discount=$12, doc_discount=$13, uom=$14, uom_factor=$15, uom_mix=$16
+                     WHERE company_id=$1 AND po_id=$2 AND line_no=$3`,
+      [p.companyId, before.id, was.lineNo, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.taxCode, l.vatRate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2),
+        l.discountPct ? l.discountPct.toFixed(4) : null, l.lineDiscount.toFixed(2), l.docDiscount.toFixed(2), l.uom, l.uomFactor.toFixed(6), l.mix])
+  }
+  let n = before.lines.reduce((m, l) => Math.max(m, l.lineNo), 0)
+  for (const l of added) await insertPOLine(tx, p.companyId, before.id, ++n, l)
+  const { grns: _g, ...was } = before; void _g
+  await audit(tx, p, 'amend', 'purchase_order', before.id, was, { ...b, afterReceipt: true, status, changedLines: changed, addedLines: added.map(l => l.sku) }, ip)
+  const o = (await readPO(tx, p.companyId, before.id))!
+  return poOut(tx, p, o)
 }
 
 export async function purchaseRoutes(app: FastifyInstance) {
@@ -511,6 +598,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const before = await readPO(tx, p.companyId, id)
       if (!before || !canBranch(p, before.branchId)) throw notFound('Purchase order')
+      // BRD v1.3, BR-98: an order with goods received on it is changed in place, within the rules of amendReceived
+      if (before.status === 'partly_received' || before.status === 'received') return amendReceived(tx, p, before, b, req.ip)
       if (before.status !== 'open') throw conflict(before.status === 'draft' ? 'This order is still a draft: edit it.' : `A ${before.status.replace('_', ' ')} order cannot be changed.`)
       if (before.lines.some(l => D(l.received).gt(0) || D(l.billed).gt(0)) || before.grns?.length) throw conflict('Goods have been received on this order. Add items on the goods receipt instead.')
       const s = await supplier(tx, p.companyId, b.supplierId)

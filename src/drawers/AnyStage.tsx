@@ -15,7 +15,7 @@ import { t as tr, tf } from '../lib/i18n'
 import { SelCheck } from '../components/Selection'
 import { pageState, toggle as toggleSel } from '../lib/selection'
 /** An open order's state, as the receipt screen names it. */
-const PO_STATE: Record<string, string> = { open: 'Open', partly_received: 'Partly received', draft: 'Draft' }
+const PO_STATE: Record<string, string> = { open: 'Pending receipt', partly_received: 'Partly received', draft: 'Draft' }
 import { MasterSelect } from '../components/MasterSelect'
 import { ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'

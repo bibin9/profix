@@ -393,7 +393,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Order from a supplier', clicks: [
       { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.' },
       { do: 'Add each item, quantity and price, and the date you expect it.' },
-      { do: 'Click Issue purchase order.', see: 'The order shows as Open, or waits for approval if it is large.' },
+      { do: 'Click Issue purchase order.', see: 'The order shows as Pending receipt, or waits for approval if it is large.' },
     ] },
     { title: 'When goods arrive', clicks: [
       { do: 'Open the order. To receive part, type the quantities that arrived; otherwise leave them.' },
@@ -420,7 +420,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Receive goods', clicks: [
       { do: 'Click New goods receipt.', see: 'A list of purchase orders still waiting for goods opens, with what is still to come.' },
       { do: 'Type a number, supplier or item in the filter, then click the order the goods came in on.', see: 'The purchase order opens at its receive form.' },
-      { do: 'Enter the quantities that arrived (all, or part) and click Receive.', see: 'Stock goes up, a GRN number is given and the order shows Partially Received or Received.' },
+      { do: 'Enter the quantities that arrived (all, or part) and click Receive.', see: 'Stock goes up, a GRN number is given and the order shows Partially received, or Pending billing once everything is in.' },
     ] },
     { title: 'Check a receipt', clicks: [{ do: 'Click a row to open the receipt and its purchase order.' }] },
   ], flows: ['procure-to-pay'], terms: ['GRN'] },
@@ -1485,6 +1485,17 @@ const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
     ] },
   ], terms: ['Linked documents'] },
   'procurement:orders': { steps: [
+    { title: 'Read the order status', clicks: [
+      { do: 'Pending receipt: the order is issued and nothing has come in yet.' },
+      { do: 'Partially received: some goods are in and more are to come.' },
+      { do: 'Pending billing: everything is in (or the order was closed short) and the supplier\'s bill is still to be recorded.' },
+      { do: 'Closed (billed): everything received is on a supplier bill. Awaiting approval and Cancelled are as before.', see: 'The tabs on the list filter by the same words.' },
+    ] },
+    { title: 'Change an order after goods came in', clicks: [
+      { do: 'Open the purchase order and click Change order (the buyer, Finance and the Owner; not shown once everything is received and billed).' },
+      { do: 'Add items, raise a quantity, or change the expected date. A line with nothing received yet can also change its price, discount, unit or tax code.', see: 'Lines already received are marked: their price, unit and tax stay, and their quantity cannot go below what came in. Lines already on a supplier bill are locked.' },
+      { do: 'Click Save changes.', see: 'The order shows Partially received again while added goods are to come, and the change is in its History.' },
+    ] },
     { title: 'See how much of each line is billed (Billed column)', clicks: [
       { do: 'Open a purchase order.', see: 'Each line shows Ordered, Received, Remaining and Billed.' },
       { do: 'Read Billed: how much of the line is already on a supplier bill.', see: 'Underneath, in orange, "… to bill" is what was received and still waits for the supplier\'s bill. Nothing is shown when everything received is billed.' },

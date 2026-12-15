@@ -22,6 +22,7 @@ import type { RFQ, SalesOrder } from '../lib/types'
 import { liveSource, orderAllocation } from '../lib/backorders'
 import { useLinkedRfqs, useOpenRfq, useRfqOk } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
+import { poStatusOf } from '../lib/docFacts'
 
 const csv = (name: string, rows: (string | number)[][]) => {
   const body = rows.map(r => r.map(c => { const e = csvEscape(c); return e.startsWith('"') ? e : `"${e}"` }).join(',')).join('\n')
@@ -181,7 +182,7 @@ export function RFQView({ id }: { id: string }) {
         {c.best && <AsideRow label="Lowest complete"><ProfileLink type="suppliers" id={c.best} /></AsideRow>}
         {c.saving > 0 && <AsideRow label="Saving vs highest">{fmtAED(c.saving)}</AsideRow>}
         {mr && <AsideRow label="From"><button className="link" onClick={() => openDrawer({ kind: 'mr', id: mr.id })}>{mr.no}</button></AsideRow>}
-        {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button> <StatusBadge status={po.status} /></AsideRow>}
+        {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button> <StatusBadge status={poStatusOf(idx.data, po)} /></AsideRow>}
         {rfq.award?.reason && <AsideRow label="Award reason">{rfq.award.reason}</AsideRow>}
       </AsideBlock>}
       footer={<Actions>

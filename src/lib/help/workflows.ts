@@ -154,11 +154,11 @@ export const WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Or order directly', screen: 'procurement:orders', clicks: [
         { do: 'Click New purchase order, choose the supplier and the warehouse to deliver to.' },
-        { do: 'Add items, quantities and prices, set the expected date and click Issue purchase order.', see: 'The PO shows as Open. Large orders may wait for approval first.' },
+        { do: 'Add items, quantities and prices, set the expected date and click Issue purchase order.', see: 'The PO shows as Pending receipt. Large orders may wait for approval first.' },
       ] },
       { title: 'Receive the goods (GRN)', screen: 'procurement:orders', clicks: [
         { do: 'When the truck arrives, open the purchase order.' },
-        { do: 'Count what arrived. To receive everything, click Receive goods. To receive part, type the quantities first.', see: 'A goods receipt (GRN) is created and stock goes up. The PO shows Partially Received until everything has arrived.' },
+        { do: 'Count what arrived. To receive everything, click Receive goods. To receive part, type the quantities first.', see: 'A goods receipt (GRN) is created and stock goes up. The PO shows Partially received until everything has arrived, then Pending billing until the supplier\'s bill is recorded, then Closed (billed).' },
       ] },
       { title: 'Record the supplier\'s bill', screen: 'finance:bills', clicks: [
         { do: 'On the purchase order, click Record supplier bill (or New bill here).' },

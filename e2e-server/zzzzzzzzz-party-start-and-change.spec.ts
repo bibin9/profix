@@ -184,11 +184,12 @@ test('purchase: change an issued order before goods arrive; bill it in part at t
   const after = await api<{ status: string; lines: { sku: string; qty: string }[] }>(page, 'GET', `/purchase-orders/${po.id}`)
   expect(after.status).toBe('open')
   expect(after.lines.map(l => [l.sku, Number(l.qty)])).toEqual([['CBL-25', 10], ['CBL-40', 5]])
-  // goods arrive: Change order is gone (no longer the valid next step)
+  // goods arrive: BRD v1.3, BR-98 lets the order be changed after receipt, within rules, so Change order stays (it goes once
+  // everything is received and billed: e2e-server/…-po-status-edit-after-receipt.spec.ts)
   await api(page, 'POST', `/purchase-orders/${po.id}/receive`, { date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()) })
   await fresh(page, '/#/procurement/orders')
   await page.getByRole('cell', { name: po.docNo, exact: true }).click()
-  await expect(drawer(page).getByTestId('po-amend')).toHaveCount(0)
+  await expect(drawer(page).getByTestId('po-amend')).toBeVisible()
   // the bill: 6 of 10 at 21, CBL-40 left off, DB-12W added
   await profileOf(page, 'suppliers', /Northgate Switchgear/)
   await drawer(page).getByTestId('start-bill').click()

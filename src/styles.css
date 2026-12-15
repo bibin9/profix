@@ -3633,3 +3633,8 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .rv-outlier .link { margin-inline-start: 2px; }
 .low-no-transfer { white-space: nowrap; }
 @media print { .first-hint, .rv-empty-acts, .rv-outlier button { display: none; } }
+
+/* BRD v1.3, BR-98: on a purchase order changed after receipt, what can no longer change reads as locked, as a disabled
+   text field already does (.field input:disabled) */
+.line-table input:disabled, .line-table select:disabled, .field select:disabled { background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
+.line-lock-note { display: flex; align-items: center; gap: 4px; white-space: normal; }
